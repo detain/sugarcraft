@@ -650,7 +650,7 @@ CandyCode — ターミナル向けAIコーディングアシスタント。
                          不能な台帳は理由を表示して exit 1;
                          価格未設定のモデルを含む集計の金額は
                          ≥ 下限値として表示し、単純合計では表示しない。
-  workflow run|status|resume [NAME] [--param k=v] [--format=json]
+  workflow run|status|resume|help [NAME] [--param k=v] [--format=json]
                          ワークフローをモデルなしで実行・状態確認・中断からの再開
 
 オプション:
@@ -1545,7 +1545,7 @@ TXT,
     'cli.workflow.report_heading' => 'candy-code workflow {action}: {name} — {status}（{stages} ステージ）',
     'cli.workflow.status_heading' => 'candy-code workflow status: {name} — {status}',
     'cli.workflow.unknown_action' => 'workflow: 不明なアクション: {action}',
-    'cli.workflow.usage' => '使い方: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
+    'cli.workflow.usage' => '使い方: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json] | help',
     'cli.worktree.bad_name' => '--worktree {name}: ワークツリー名は英数字で始まり、英数字、"."、"-"、"_" のみを含める必要があります',
     'cli.worktree.kept_announce' => 'candy-code: ワークツリー {path} をそのまま残しました — ブランチ {branch} に固有の作業があるか、明示的に命名されています。`candy-code --worktree {name}` で再開してください',
     'cli.worktree.kept_size' => '{path} に残されたエージェントの worktree が少なくとも {size} GB を使用しています。いずれも未統合の作業を含む可能性があります。`/agents handoff <run id>` で確認し、`git worktree remove <path>` で削除してください。',
@@ -3436,13 +3436,15 @@ TXT,
     'host.workflow.help.heading' => '**利用可能な /workflow コマンド:**',
     'host.workflow.help.lint' => '`/workflow lint <name|file>` — エージェントを実行せずにワークフロー計画を静的に検査',
     'host.workflow.help.list' => '`/workflow list` — 利用可能なワークフローを一覧表示',
-    'host.workflow.help.note' => '注意: 一時停止/再開の粒度はステージ単位のみです。実際の割り込み (Ctrl-C/SIGTERM) は、完了したステージを保持しますが、\'parallel\' ステージの実行中に発生した場合、そのステージ内の進行中エージェントの結果は保持されません — 再開時にステージが最初から再実行されます。parallel サブステージに対する部分再開はありません。',
+    'host.workflow.help.note' => '一時停止または停止した実行は `/workflow resume` で続きから進みます。完了したステージは繰り返されず、終わっていない parallel ステージや map では、完了していなかったエージェントと項目だけが再実行されます。',
     'host.workflow.help.pause' => '`/workflow pause <workflowId>` — 実行中のワークフローを一時停止',
     'host.workflow.help.resume' => '`/workflow resume <workflowId>` — 一時停止したワークフローを再開',
     'host.workflow.help.run' => '`/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]` — 名前でワークフローを実行（オプションでコンテキスト指定可）',
     'host.workflow.help.self' => '`/workflow` — このヘルプを表示',
     'host.workflow.help.status' => '`/workflow status <workflowId>` — ワークフローのステータスを確認',
     'host.workflow.help.view' => '`/workflow view <runId>` — 実行を開き、ステップとその記録を表示します(終了後も可)',
+    'host.workflow.help.writing' => '`.candy-code/workflows/<name>.yaml` として保存します。セッションでは `/workflow lint <name>` が何も実行せずに検査し、`/workflow-authoring <させたいこと>` と入力すると、モデルは計画の書き方を読んでから書きます。',
+    'host.workflow.help.writing_heading' => '**ワークフローを書く:**',
     'host.workflow.list_heading' => '**利用可能なワークフロー:**',
     'host.workflow.no_run' => '実行 \'{id}\' の記録はありません',
     'host.workflow.none' => 'ワークフローが見つかりません。`.candy-code/workflows/*.yaml`（プロジェクト、YAML のみ — このディレクトリがチェックアウト外に解決される場合は完全にスキップされ、起動時に stderr に報告されます）または `~/.candy-code/workflows/*.{yaml,php}` から読み込まれます。',
@@ -3474,6 +3476,11 @@ TXT,
     'host.workflow.report.status' => 'ステータス: {status}',
     'host.workflow.report.tokens' => '総トークン数: {tokens}',
     'host.workflow.report.view' => 'ステップ: `/workflow view {id}`',
+    'host.workflow.rule.command' => '正しいコマンドが一つだけで、判断することがないステージは `type: command` にします。「これだけを実行せよ」と言われたエージェントは、省いたり、書き換えたり、失敗を成功として報告したりすることがあります。',
+    'host.workflow.rule.exit' => 'コマンドは終了ステータスだけで判定されます。何もしなかったスクリプトは 0 以外で終わる必要があります。そうしないと、実行では済んだものと数えられます。',
+    'host.workflow.rule.first' => '作業の前に成り立っていなければならないこと (行の確保、ディレクトリの作成、ブランチの取得) は最初のステージにします。起動前に覚えておく手順にしてはいけません。結果の記帳もステージで、後片付けは `always: true` を付けたステージです。',
+    'host.workflow.rule.tools' => 'プロンプトに必要なコマンドをすべて書き出し、`tools:` と比べます。`Read` と `Bash(git fetch *)` のようなパターンを持つエージェントは、プロジェクトのファイルを読むだけのコマンド (`ls`、`head`、`git grep`) も実行できます。それ以外のコマンドにはそれぞれのパターンが必要で、なければエージェントの作業中に拒否されます。',
+    'host.workflow.rule.width' => '`maxConcurrent` には、実際に同時に進められる項目の数を設定します。同じロックを待つ項目や、互いを待つ項目があると、残りの枠は空いたままになります。',
     'host.workflow.runs_heading' => '**このセッションの実行:**',
     'host.workflow.status' => 'ワークフロー `{id}` のステータス: **{status}**',
     'host.workflow.status_progress' => '進行状況: {progress}',

@@ -74,6 +74,36 @@ shape as a `WorkflowLoadException` that becomes one transcript line.
 
 ---
 
+## Before you write one
+
+Most workflows that waste a run break one of five rules, and no check can find
+all of it. Go through them for each stage before you write its prompt:
+
+1. A stage with one right command and nothing to judge is `type: command`. An
+   agent told to run exactly that can skip it, reword it, or report its failure
+   as a success.
+2. What must be true before the work starts (rows claimed, a directory made, a
+   branch fetched) is the first stage, never a step to remember before the
+   launch. Booking the results is a stage too, and cleaning up is one with
+   `always: true`.
+3. A command is judged by its exit status alone: a script that did nothing must
+   exit non-zero, or the run counts it as done.
+4. List every command a prompt needs and compare the list with `tools:`. An agent
+   with `Read` and a pattern such as `Bash(git fetch *)` may also run what only
+   reads files of the project (`ls`, `head`, `git grep`). Every other command needs
+   its own pattern, or it is refused while the agent works.
+5. Set `maxConcurrent` to the number of items that can really run together. Items
+   that wait for the same lock, or for each other, leave the other lanes idle.
+
+`examples/workflows/drive-board.yaml` keeps all five: it claims the open rows of a
+board with a command, drives them, books what was approved and gives back the
+rest. `/workflow lint <name>` finds the mistakes that can be found without
+running anything. To have the model write a workflow, type
+`/workflow-authoring <what it should do>`: it reads the
+[skill](SKILLS.md) with the patterns and the checklist first.
+
+---
+
 ## The YAML schema
 
 `examples/workflows/lint-then-fix.yaml` in this repo is a working reference.
@@ -996,7 +1026,7 @@ fixed command that works on a stage's result is a command stage, not an agent
 told to find a path in its prompt:
 
 ```yaml
-  - {name: drive, type: map, from: {context: steps, key: /id}, steps: [...]}
+  - {name: drive, type: map, from: {context: steps, key: /id}, steps: [{name: work, prompt: "Do {{item.title}}"}]}
   - {name: book, type: command, command: [php, tools/board.php, book, --from-capture, "{{drive.capture}}"]}
 ```
 
@@ -1051,8 +1081,10 @@ always re-dispatched.
 
 A stage may carry an explicit `type:` beside its name. Absent means `type: stage`
 — the plain single-task or `tasks:`-list shape above. The accepted spellings are
-exactly `stage`, `parallel`, `pipeline`, `verification` and `map` (the last has
-[its own section](#type-map-streams-each-item-through-its-steps)); anything
+exactly `stage`, `parallel`, `pipeline`, `verification`,
+[`map`](#type-map-streams-each-item-through-its-steps),
+[`command`](#type-command-runs-argv-without-a-shell-or-a-model) and
+[`review-fix`](#type-review-fix-loops-review-and-fix-until-clean); anything
 else is refused at load, naming the offending word. `parallel: true` remains the flag
 form of `type: parallel` — carrying both spellings at once, or pairing
 `parallel: true` with one of the compound types, is a contradiction the loader
@@ -2072,7 +2104,7 @@ of these rather than loading a workflow that quietly does less:
 - **two stages with the same name** — stage names are how `{{name.output}}`
   interpolates, so duplicates make every reference ambiguous.
 - a top-level key outside `name`, `description`, `config`, `schemas`,
-  `stages` (`has unknown top-level key "<key>"; supported keys: …`).
+  `stages`, `result` (`has unknown top-level key "<key>"; supported keys: …`).
 - `config:` not a map; a `config:` key outside its roster (`"config" has
   unknown key "<key>"; supported keys: …`); `maxConcurrent` not a whole number
   >= 0 (0 means no cap); `timeout` not a positive integer; `maxAgents` not a
@@ -2115,7 +2147,9 @@ of these rather than loading a workflow that quietly does less:
   offender.
 - `from:` with no source or more than one (`from carries "glob" and
   "context"; a fan-out reads exactly one source`), an unknown key (the
-  roster is `glob`, `stage`, `context`, `pointer`, `key`, `chunk`, `max`), a
+  roster is `glob`, `stage`, `context`, `queue`, `pointer`, `key`, `chunk`,
+  `batch`, `max`, and beside `queue` also `take`, `orderBy`, `satisfies`,
+  `lockRoot`, `claim`, `cascade`, `settle`), a
   `stage:` that is not a stage declared before this one, a `stage:` without
   `pointer:`, a `pointer:` beside `context:`, `key:`/`pointer:` beside
   `glob:`, an invalid pointer, a `context:` that is empty or starts with `@`,
@@ -2733,7 +2767,11 @@ directly — no model in the loop, no TUI, no turn machinery:
 candy-code workflow run <name-or-path> [--param k=v | --param k:=json | --param k:=@file.json]... [--format json]
 candy-code workflow status <id-or-name> [--format json]
 candy-code workflow resume <id-or-name> [--format json]
+candy-code workflow help
 ```
+
+`help` prints these commands, the [five rules](#before-you-write-one) and a small
+example; `/workflow` says the same in a session.
 
 `run` resolves `<name-or-path>` through the same tiers `WorkflowEngine::run()`
 uses, seeds the run context with the `--param` pairs, lints the plan, and prints
@@ -2884,13 +2922,15 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
 {"plan": "stages:\n  - name: survey\n    agent: explorer\n    prompt: List the callers of Foo::bar.\n    tools: [Read, Grep]\n  - name: fix\n    prompt: \"Update every caller: {{survey.output}}\"\n    tools: [Read, Edit, \"Bash(composer test*)\"]\n"}
 ```
 
-- **The description is the grammar.** The tool's description is generated
-  from the loader's own rosters (`WorkflowGrammarGlossary::grammar()`): every
-  stage type, stage key, task key and interpolation form, one gloss line
-  each, walked in the loader's order — a key the loader learns is printed
-  even before its gloss lands, and `WorkflowToolDescriptionDriftTest` holds
-  the glossary set-equal to the rosters. It ends by pointing the model at the
-  `workflow-authoring` skill for non-trivial plans.
+- **What the model is told.** The tool's description goes out with every
+  request, so it is short (`WorkflowToolGuide::description()`): it begins by
+  sending the model to the `workflow-authoring` skill, then has the
+  [five rules](#before-you-write-one), the shapes of a stage, the names of all
+  keys and one whole plan. What a key takes is in the skill, and comes back with
+  the refusal of a plan that got it wrong: a load error ends with the entries of
+  the keys it names (`WorkflowGrammarGlossary::entriesFor()`), a YAML error with
+  how to quote a text. `WorkflowToolDescriptionDriftTest` holds the names and the
+  entries to the loader's rosters.
 - **Same loader, same checks.** `WorkflowRegistry::fromYamlString()` runs the
   plan through the validation a file gets, so a plan and a file cannot mean two
   different things. The plan's `name` is optional (it defaults to `plan`); a
@@ -3088,7 +3128,8 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   mode (a `plan`-mode session's run cannot write, whatever the daemon's own
   gate). Each stage agent is held to its stage's timeout; the run as a whole
   has no wall-clock bound. The launch message lists the lint warnings of the
-  plan. A `resumeFrom` that carries an edited plan or a new
+  plan and how to correct it: cancel, and call again with the corrected plan and
+  `resumeFrom`. A `resumeFrom` that carries an edited plan or a new
   `context` runs that edit in the daemon; a `resumeFrom` of a run the daemon
   (or another process) is still driving is refused, so a run never has two
   drivers. When it settles, a compact summary — one line per stage with its
@@ -3176,7 +3217,7 @@ stage(s) did not run.` when the run stopped early, and a fenced
  "stages": [{"name": "survey", "status": "completed", "error": null,
              "attempts": 1, "tokens": 5120, "cost": 0.0123,
              "capture": "…/.running/plan-1a2b3c4d-1.stages/0-survey.txt",
-             "data": {"callers": ["src/A.php"]}, "dispatch": "…"}]}
+             "output": "{\"callers\":[\"src/A.php\"]}", "dispatch": "…"}]}
 ```
 
 - `runId` is the record's ID — pass it back as `resumeFrom`. `carried` is how
@@ -3195,17 +3236,16 @@ stage(s) did not run.` when the run stopped early, and a fenced
   the file with all of it.
 - `attempts` is the most tries any one agent of the stage took (0 for a stage
   refused before dispatch); `tokens` and `cost` sum the stage's agents.
-- `data` appears when **every** task the stage declares (a plain stage, a
-  `tasks:` list, a parallel stage) carries an `outputSchema` and the output
-  decodes to a JSON object or array (one whole-output ```` ```json ```` fence
-  is accepted). It **replaces** `output` and is never clipped — a clipped
-  document is a corrupt one. Pipeline and verification stages report
-  `output`.
-- `output` is the prose, its middle elided past 8192 bytes; the marker names
-  where the elided bytes are — `[… N bytes elided; the full output is in
-  <capture path> …]`, or, when the capture file could not be written, `[… N
-  bytes elided; its capture file could not be written; re-run with capture:
-  true on this stage to keep the full output …]`.
+- `output` is what the stage said. Past 2048 bytes its middle is left out and
+  the marker names the file with all of it: `[… N bytes elided; the full output
+  is in <capture path> …]`. When that file could not be written, the limit is
+  8192 bytes and the marker says so: `[… N bytes elided; its capture file could
+  not be written; re-run with capture: true on this stage to keep the full
+  output …]`.
+- `data` stands in place of `output`, whole, only when the capture file could
+  not be written and **every** task the stage declares (a plain stage, a
+  `tasks:` list, a parallel stage) carries an `outputSchema` whose answer decodes
+  to a JSON object or array.
 - `capture` is the file holding the stage's **full** output. Every stage with
   output gets one, at the engine's path rule
   (`<runId>.stages/<index>-<stage>.txt`, index 0-based), written by the tool

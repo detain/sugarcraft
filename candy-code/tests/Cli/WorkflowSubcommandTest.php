@@ -11,6 +11,7 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowToolGuide;
 
 /**
  * W-1: the native headless `candy-code workflow run|status|resume` verb,
@@ -542,6 +543,25 @@ final class WorkflowSubcommandTest extends TestCase
         // so the two halves are asserted separately.
         self::assertStringContainsString('candy-code', $err, 'the refusal carries the tool name');
         self::assertStringContainsString('workflow', $err, 'the refusal carries the verb name');
+    }
+
+    /** Whoever asks how a workflow is written is answered without a workflow, a provider or a session. */
+    public function testHelpPrintsTheUsageAndHowAWorkflowIsWritten(): void
+    {
+        self::boundWorkflowVerbAlarm();
+        [$code, $out, $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'help']);
+
+        self::assertSame(0, $code, $err);
+        self::assertStringContainsString('candy-code workflow run <name>', $out);
+        foreach (array_values(WorkflowToolGuide::RULES) as $i => $rule) {
+            self::assertStringContainsString("\n" . ($i + 1) . ". {$rule}\n", $out);
+        }
+        self::assertStringContainsString(WorkflowToolGuide::SMALL_EXAMPLE, $out);
+        self::assertStringContainsString('/workflow-authoring', $out);
+
+        [$code, , $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'help', '--format', 'json']);
+        self::assertSame(2, $code, 'a flag it does not read is refused');
+        self::assertStringContainsString('--format', $err);
     }
 
     // ------------------------------------------------------------------

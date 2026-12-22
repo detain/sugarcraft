@@ -133,7 +133,7 @@ final class BuiltInSkillsTest extends TestCase
             ],
             'workflow-authoring' => [
                 'name' => 'workflow-authoring',
-                'description' => 'Reference for writing a workflow plan (YAML for the Workflow tool or a saved workflow file) — stage shapes, keys, interpolation, fan-out, verifier panels, budgets, resume, and quality patterns. Load before authoring a non-trivial plan; loading it does not justify running one.',
+                'description' => 'Reference for writing a workflow plan (YAML for the Workflow tool or a saved workflow file): the rules that keep a run from being wasted, stage shapes, keys, interpolation, fan-out, verifier panels, resume, and plans to copy. Load it before you write a plan with a map, a loop or more than one stage; loading it does not justify running one.',
                 'userInvocable' => true,
                 'effort' => null,
                 'allowedTools' => null,

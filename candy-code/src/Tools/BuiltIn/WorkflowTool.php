@@ -25,7 +25,6 @@ use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowAnswer;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Workflows\WorkflowEngine;
-use SugarCraft\Code\Workflows\WorkflowGrammarGlossary;
 use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotFoundException;
@@ -36,6 +35,7 @@ use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowTask;
+use SugarCraft\Code\Workflows\WorkflowToolGuide;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
@@ -245,39 +245,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
     public function description(): string
     {
-        return 'Run a multi-stage plan of sub-agents, written as a YAML workflow, and get back every stage\'s '
-            . 'result. Reach for it when a task splits into ordered phases (survey, change, review) or into '
-            . 'independent pieces for a fan-out; for one delegated task use Task, and for anything you can do '
-            . "in a few tool calls do it yourself.\n\n"
-            . WorkflowGrammarGlossary::grammar()
-            . "\n\n"
-            . 'Every stage agent works with this session\'s tools and permissions, limited to its `tools` list '
-            . 'when it has one; stage agents cannot call Task or Workflow and do not see this conversation. '
-            . 'Stages run one after another and the run stops at the first stage that fails. The plan is linted '
-            . 'before anything runs: lint errors refuse the run (nothing is dispatched) and come back in the '
-            . 'result, lint warnings ride the result\'s header. `dryRun: true` lints and returns the stage rows '
-            . 'without dispatching; it resolves `preset:` first, so a row shows the preset, tools and model the step really '
-            . 'runs with, and a model this session cannot serve shows as `asked → model` with a warning. '
-            . '`uses: <name>` loads a saved workflow from `<project>/.candy-code/workflows` then `~/.candy-code/workflows` '
-            . '(a name in neither is a lint error); the included run sees only its `with:` values (strings, interpolated '
-            . 'here), not this plan\'s context, and nothing flows back but its stage result. The result is a one-line headline plus a ```json block '
-            . '`{status, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?, output?, capture?, dispatch?}]}`: '
-            . '`output` is prose with its middle elided — past ' . self::STAGE_CAPTURED_INLINE_MAX_BYTES . ' bytes when a '
-            . '`capture` file holds the full output (the marker names it), past ' . self::STAGE_OUTPUT_MAX_BYTES . ' bytes otherwise; '
-            . 'a schema\'d stage decodes to `data` only when no capture was written, and there it is never clipped. '
-            . 'A run has no token or cost ceiling by default. Set `budget: N`, `config.maxTokens` or `config.maxCost` only when the user names one ("+500k", "at most $5"); '
-            . '`max:`, `maxAgents` and `minSuccess` are what bounds loops and fan-outs. `budget: N` caps this call\'s token spend (the tighter of it and `config.maxTokens` wins; a dispatch past it pauses the run). '
-            . 'Every run returns a `runId`; to iterate, edit the plan and call again with `resumeFrom: <runId>`: the longest unchanged '
-            . 'prefix of stages is carried from the record at no cost, the first changed stage and everything after it run live '
-            . '(omit `context` to reuse the run\'s; one that changes a key a finished stage read is refused unless `restart: true`). '
-            . '`resumeFrom` alone runs the stored plan again, and with `dryRun: true` says what would be carried. '
-            . 'A parallel stage\'s agents run concurrently only when none of their tools could ask permission under '
-            . 'this session\'s mode and rules; an agent that might ask runs inline, one at a time, and `dispatch` says which happened. '
-            . 'To run or resume an established workflow without re-sending its text, pass `workflow: "<saved name or path>"` — '
-            . 'a `.yaml` in the session\'s workflows directory (what `/workflow list` enumerates) or a file inside the root — '
-            . 'and, for a bulky context, `contextFile: "<path>"` naming a JSON/YAML file whose object becomes the context '
-            . '(inline `context` keys override the file\'s). '
-            . 'Load the `workflow-authoring` skill before authoring a non-trivial plan.';
+        return WorkflowToolGuide::description(self::STAGE_CAPTURED_INLINE_MAX_BYTES);
     }
 
     public function inputSchema(): array
@@ -287,7 +255,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             'properties' => [
                 'plan' => [
                     'type' => 'string',
-                    'description' => WorkflowGrammarGlossary::planDescription(),
+                    'description' => 'The workflow as YAML, `stages:` and whatever else it needs. The `' . WorkflowToolGuide::SKILL . '` skill explains the keys.',
                 ],
                 'workflow' => [
                     'type' => 'string',
@@ -302,14 +270,14 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 ],
                 'context' => [
                     'type' => 'object',
-                    'description' => 'The run context: values for `{{key}}` placeholders in the stage prompts (an array or object '
-                        . 'renders as compact JSON) and the lists a `from: {context: key}` fan-out walks. Any JSON value; '
-                        . 'keys must not start with `@`.',
+                    'description' => 'Values for the `{{key}}` tokens of the plan (an array or object is filled in as compact JSON) '
+                        . 'and the lists that `from: {context: key}` walks. Any JSON value: pass a list as a list, not as text. '
+                        . 'Keys must not start with `@`.',
                     'additionalProperties' => new \stdClass(),
                 ],
                 'dryRun' => [
                     'type' => 'boolean',
-                    'description' => 'true: lint the plan and return its stage rows and findings without dispatching any agent.',
+                    'description' => 'true: check the plan and return its stage table and every finding; nothing runs. Do this first with every new plan.',
                 ],
                 'budget' => [
                     'type' => 'integer',
@@ -501,7 +469,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             try {
                 $workflow = $registry->fromYamlString((string) $plan, $planSource);
             } catch (WorkflowLoadException $e) {
-                return new ToolResult($toolCallId, 'Error: the plan was not run. ' . $e->getMessage(), true);
+                return new ToolResult($toolCallId, 'Error: the plan was not run. ' . $e->getMessage() . WorkflowToolGuide::afterRefusal($e->getMessage()), true);
             }
         }
 
@@ -577,7 +545,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         if ($lint->hasErrors()) {
             return new ToolResult(
                 $toolCallId,
-                sprintf("Error: the plan was not run: lint found %s (nothing was dispatched).\n", self::lintCounts($lint)) . $lint->renderFindings(),
+                sprintf("Error: the plan was not run: lint found %s (nothing was dispatched).\n", self::lintCounts($lint)) . $lint->renderFindings()
+                    . "\n\n" . WorkflowToolGuide::nextStep(),
                 true,
             );
         }
@@ -653,7 +622,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         $runId,
                         WorkflowRunSidecars::editablePlanPath($recordDirectory, $runId),
                     ) . ($preview === null ? '' : "\n\nResume: " . $preview->line() . '.')
-                        . ($warnings === '' ? '' : "\n\n" . $warnings),
+                        . ($warnings === '' ? '' : "\n\n" . $warnings . "\n\nThe run goes on with them. If one means that work will be wasted, cancel the run with the Subagents tool now, correct the plan and call again with it and resumeFrom {$runId}."),
                 );
             }
             $foregroundNote = 'Foreground note: ' . $why . '. The run executes here instead. ';

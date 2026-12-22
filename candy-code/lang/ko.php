@@ -649,7 +649,7 @@ CandyCode — 터미널용 AI 코딩 어시스턴트.
                          대장은 사유를 밝히고 1로 종료;
                          미가격 모델이 포함된 폴드의 달러는
                          ≥ 하한으로만 표시되며, 단순 합산으로는 표시되지 않는다.
-  workflow run|status|resume [NAME] [--param k=v] [--format=json]
+  workflow run|status|resume|help [NAME] [--param k=v] [--format=json]
                          워크플로를 모델 없이 실행, 상태 확인, 중단 지점부터 재개
 
 옵션:
@@ -1544,7 +1544,7 @@ TXT,
     'cli.workflow.report_heading' => 'candy-code workflow {action}: {name} — {status} ({stages}단계)',
     'cli.workflow.status_heading' => 'candy-code workflow status: {name} — {status}',
     'cli.workflow.unknown_action' => 'workflow: 알 수 없는 작업: {action}',
-    'cli.workflow.usage' => '사용법: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
+    'cli.workflow.usage' => '사용법: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json] | help',
     'cli.worktree.bad_name' => '--worktree {name}: worktree 이름은 문자 또는 숫자로 시작하고 문자, 숫자, ".", "-", "_"만 포함해야 함',
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} 유지 — 해당 브랜치 {branch}에 자체 작업이 있거나 이름이 지정됨; `candy-code --worktree {name}`로 다시 열기',
     'cli.worktree.kept_size' => '{path}에 남아 있는 에이전트 worktree가 최소 {size} GB를 차지합니다. 각각 아직 통합되지 않은 작업을 담고 있을 수 있습니다. `/agents handoff <run id>`로 검토하고 `git worktree remove <path>`로 제거하세요.',
@@ -3435,13 +3435,15 @@ TXT,
     'host.workflow.help.heading' => '**사용 가능한 /workflow 명령:**',
     'host.workflow.help.lint' => '`/workflow lint <name|file>` — 에이전트를 실행하지 않고 워크플로 계획을 정적으로 검사',
     'host.workflow.help.list' => '`/workflow list` — 사용 가능한 워크플로 목록 표시',
-    'host.workflow.help.note' => '참고: 일시정지/재개 세분화는 스테이지 전체 단위만 지원됩니다. 실제 인터럽트(Ctrl-C/SIGTERM)는 현재까지 완료된 스테이지를 캡처하지만, \'parallel\' 스테이지가 실행 중일 때 발생하면 해당 스테이지의 개별 진행 중 에이전트 결과는 캡처되지 않습니다 — 재개 시 해당 스테이지가 처음부터 다시 실행됩니다. 병렬 하위 스테이지에 대한 부분 크레딧 재개는 없습니다.',
+    'host.workflow.help.note' => '일시정지되거나 중지된 실행은 `/workflow resume`으로 이어집니다. 끝난 스테이지는 반복되지 않으며, 끝나지 않은 parallel 스테이지나 map에서는 완료되지 않은 에이전트와 항목만 다시 실행됩니다.',
     'host.workflow.help.pause' => '`/workflow pause <workflowId>` — 실행 중인 워크플로 일시정지',
     'host.workflow.help.resume' => '`/workflow resume <workflowId>` — 일시정지된 워크플로 재개',
     'host.workflow.help.run' => '`/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]` — 이름으로 워크플로 실행 (선택적 컨텍스트)',
     'host.workflow.help.self' => '`/workflow` — 이 도움말 표시',
     'host.workflow.help.status' => '`/workflow status <workflowId>` — 워크플로 상태 확인',
     'host.workflow.help.view' => '`/workflow view <runId>` — 실행을 열어 단계와 그 기록을 봅니다(끝난 뒤에도 가능)',
+    'host.workflow.help.writing' => '`.candy-code/workflows/<name>.yaml`로 저장하십시오. 세션에서 `/workflow lint <name>`은 아무것도 실행하지 않고 검사하며, `/workflow-authoring <할 일>`을 입력하면 모델이 계획 작성법을 먼저 읽고 나서 작성합니다.',
+    'host.workflow.help.writing_heading' => '**워크플로 작성:**',
     'host.workflow.list_heading' => '**사용 가능한 워크플로:**',
     'host.workflow.no_run' => '실행 \'{id}\'의 기록이 없습니다',
     'host.workflow.none' => '워크플로를 찾을 수 없습니다. `.candy-code/workflows/*.yaml` (프로젝트, YAML 전용 — 해당 디렉터리가 체크아웃 외부로 해석되면 완전히 건너뛰며, 실행 시 stderr로 보고) 또는 `~/.candy-code/workflows/*.{yaml,php}`에서 읽습니다.',
@@ -3473,6 +3475,11 @@ TXT,
     'host.workflow.report.status' => '상태: {status}',
     'host.workflow.report.tokens' => '총 토큰: {tokens}',
     'host.workflow.report.view' => '단계: `/workflow view {id}`',
+    'host.workflow.rule.command' => '올바른 명령이 하나뿐이고 판단할 것이 없는 스테이지는 `type: command`입니다. 바로 그 명령을 실행하라는 지시를 받은 에이전트는 건너뛰거나, 바꿔 쓰거나, 실패를 성공으로 보고할 수 있습니다.',
+    'host.workflow.rule.exit' => '명령은 종료 상태로만 판정됩니다. 아무것도 하지 않은 스크립트는 0이 아닌 값으로 끝나야 하며, 그렇지 않으면 실행은 그것을 완료로 봅니다.',
+    'host.workflow.rule.first' => '작업을 시작하기 전에 갖춰져야 하는 것(행 선점, 디렉터리 생성, 브랜치 가져오기)은 첫 스테이지이며, 시작 전에 기억해 두어야 하는 단계가 아닙니다. 결과 기록도 스테이지이고, 정리는 `always: true`가 있는 스테이지입니다.',
+    'host.workflow.rule.tools' => '프롬프트에 필요한 명령을 모두 적고 `tools:`와 비교하십시오. `Read`와 `Bash(git fetch *)` 같은 패턴을 가진 에이전트는 프로젝트의 파일을 읽기만 하는 명령(`ls`, `head`, `git grep`)도 실행할 수 있습니다. 그 밖의 명령은 각자의 패턴이 필요하며, 없으면 에이전트가 일하는 도중에 거부됩니다.',
+    'host.workflow.rule.width' => '`maxConcurrent`는 실제로 함께 실행될 수 있는 항목 수로 정하십시오. 같은 잠금을 기다리거나 서로를 기다리는 항목이 있으면 나머지 자리는 비어 있게 됩니다.',
     'host.workflow.runs_heading' => '**이 세션의 실행:**',
     'host.workflow.status' => '워크플로 `{id}` 상태: **{status}**',
     'host.workflow.status_progress' => '진행 상황: {progress}',

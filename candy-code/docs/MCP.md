@@ -1409,7 +1409,7 @@ Git itself, hooks included, runs under three guarantees:
 
 `candy-code --help` lists exactly eighteen under its **Subcommands** heading —
 `config show`, `doctor`, `gc`, `import claude`, `login <provider>`, `models`, `permissions list`, `session list|show|rename|delete|pin|unpin|archive|unarchive`, `mcp list|trust|import|serve`, `lsp install|list`, `serve`,
-`self-update`, `attach`, `acp`, `bundles list|install`, `completion bash|zsh|fish`, `usage [7|30|all]`, `workflow run|status|resume` —
+`self-update`, `attach`, `acp`, `bundles list|install`, `completion bash|zsh|fish`, `usage [7|30|all]`, `workflow run|status|resume|help` —
 and none of those but `attach` and `acp` needs a terminal, and none needs a
 provider or an API key but `attach`, `acp` and `workflow` — `workflow run`
 reaches the configured provider when a stage runs a model, while `status`

@@ -8,13 +8,16 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowGrammarGlossary;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowToolGuide;
 
 /**
- * wf-impl P0-1: the `Workflow` tool's description is the model's ONLY view of
- * the grammar, so it is generated from the loader's own rosters and pinned
- * here. A key the loader learns without a gloss — or a gloss for a key the
- * loader refuses — goes red, in the style of ReadmeRosterDriftTest.
+ * What a model is told of the grammar without the skill: the description of
+ * the `Workflow` tool, short because every request carries it, and the entries
+ * that come back with a refused plan. Both are made from the loader's own
+ * rosters. A key the loader learns without a gloss, or a gloss for a key the
+ * loader refuses, goes red, in the style of ReadmeRosterDriftTest.
  */
 final class WorkflowToolDescriptionDriftTest extends TestCase
 {
@@ -42,39 +45,65 @@ final class WorkflowToolDescriptionDriftTest extends TestCase
         }
     }
 
-    public function testTheDescriptionCarriesEveryTypeAndKeyWithItsGloss(): void
+    /** It is sent with every request, so what grows here is paid for by everybody. */
+    public function testTheDescriptionIsShortAndBeginsWithWhereTheRestIs(): void
     {
+        $tool = new WorkflowTool();
+        $this->assertLessThan(5200, \strlen($tool->description()));
+        $this->assertLessThan(2700, \strlen((string) json_encode($tool->inputSchema())));
+
+        $start = substr($tool->description(), 0, 500);
+        $this->assertStringContainsString('load the `workflow-authoring` skill', $start);
+        $this->assertStringContainsString('`dryRun: true` first', $start);
+    }
+
+    public function testTheDescriptionNamesEveryShapeAndEveryKey(): void
+    {
+        $this->assertEqualsCanonicalizing(Workflow::STAGE_TYPES, array_keys(WorkflowGrammarGlossary::STAGE_SHAPES));
+        $this->assertSame([], array_diff(WorkflowGrammarGlossary::SHAPE_STAGE_KEYS, self::registryStageKeys()), 'a shape key the loader does not know');
+
         $description = (new WorkflowTool())->description();
-
-        foreach (Workflow::STAGE_TYPES as $type) {
-            $this->assertStringContainsString("- `{$type}`: " . WorkflowGrammarGlossary::STAGE_TYPES[$type], $description);
+        foreach (WorkflowGrammarGlossary::STAGE_SHAPES as $type => $shape) {
+            $this->assertStringContainsString("- {$type}: {$shape}\n", $description);
         }
-        foreach (self::registryStageKeys() as $key) {
-            $this->assertStringContainsString("- `{$key}`: " . WorkflowGrammarGlossary::STAGE_KEYS[$key], $description);
+        foreach (array_diff([...self::registryStageKeys(), ...WorkflowRegistry::YAML_TASK_KEYS], WorkflowGrammarGlossary::SHAPE_STAGE_KEYS) as $key) {
+            $this->assertStringContainsString("`{$key}`", $description);
         }
-        foreach (WorkflowRegistry::YAML_TASK_KEYS as $key) {
-            $this->assertStringContainsString("- `{$key}`: " . WorkflowGrammarGlossary::TASK_KEYS[$key], $description);
-        }
-        foreach (array_keys(WorkflowGrammarGlossary::INTERPOLATION) as $form) {
-            $this->assertStringContainsString("`{$form}`", $description);
+        foreach (WorkflowToolGuide::RULES as $rule) {
+            $this->assertStringContainsString("- {$rule}\n", $description);
         }
     }
 
-    public function testATaskKeyWithoutAGlossStillReachesTheModelBare(): void
+    /** A model that never opened the skill corrects the plan from the refusal. */
+    public function testARefusedPlanComesBackWithTheEntriesOfItsKeys(): void
     {
-        // The generator walks the LOADER's roster, so a new key is never
-        // invisible to the model even before its gloss lands.
-        $grammar = WorkflowGrammarGlossary::grammar(['name', 'brandNewKey']);
+        $refusal = static function (string $plan): string {
+            try {
+                (new WorkflowRegistry(sys_get_temp_dir()))->fromYamlString($plan);
+            } catch (WorkflowLoadException $e) {
+                return WorkflowToolGuide::afterRefusal($e->getMessage());
+            }
+            self::fail("it loads: {$plan}");
+        };
+        $entry = static fn (string $key, array $glosses): string => "- `{$key}`: {$glosses[$key]}\n";
+        $stage = "stages:\n  - name: a\n    prompt: hi\n";
 
-        $this->assertStringContainsString("- `brandNewKey`\n", $grammar);
-    }
-
-    public function testTheDescriptionEndsByPointingAtTheSkill(): void
-    {
-        $this->assertStringEndsWith(
-            'Load the `workflow-authoring` skill before authoring a non-trivial plan.',
-            (new WorkflowTool())->description(),
-        );
+        foreach ([
+            [$stage . "    capture: {perItem: true}\n", ['capture'], WorkflowGrammarGlossary::STAGE_KEYS],
+            ["stages:\n  - name: a\n    instructions: hi\n", ['prompt'], WorkflowGrammarGlossary::TASK_KEYS],
+            ["config: {maxAgent: 5}\n" . $stage, ['config'], WorkflowGrammarGlossary::WORKFLOW_KEYS],
+            ["stages:\n  a: {prompt: hi}\n", ['stages'], WorkflowGrammarGlossary::WORKFLOW_KEYS],
+            ["stages:\n  - {name: a, type: pipeline}\n", ['stages'], WorkflowGrammarGlossary::STAGE_KEYS],
+            ["stages:\n  - {name: a, type: map, steps: []}\n", ['from'], WorkflowGrammarGlossary::STAGE_KEYS],
+        ] as [$plan, $keys, $glosses]) {
+            foreach ($keys as $key) {
+                $this->assertStringContainsString($entry($key, $glosses), $refusal($plan), $plan);
+            }
+            $this->assertStringContainsString('`workflow-authoring` skill', $refusal($plan));
+        }
+        // The list of supported keys is no list of mistakes.
+        $this->assertStringNotContainsString('- `retries`', $refusal("stages:\n  - {name: a, prompt: hi, colour: red}\n"));
+        $this->assertStringContainsString('`description: "Audit: every step"`', $refusal("description: Audit: every step\n" . $stage));
     }
 
     /** C6: the top-level gloss and the loader's document roster are one set. */
@@ -83,44 +112,11 @@ final class WorkflowToolDescriptionDriftTest extends TestCase
         $this->assertEqualsCanonicalizing(WorkflowRegistry::YAML_WORKFLOW_KEYS, array_keys(WorkflowGrammarGlossary::WORKFLOW_KEYS));
     }
 
-    /** C6: every `config:` key the loader reads is glossed and named in the plan schema. */
-    public function testEveryConfigKeyIsGlossedAndInThePlanSchema(): void
+    /** C6: every `config:` key the loader reads is glossed. */
+    public function testEveryConfigKeyIsGlossed(): void
     {
-        $plan = (new WorkflowTool())->inputSchema()['properties']['plan']['description'];
         foreach (WorkflowRegistry::YAML_CONFIG_KEYS as $key) {
             $this->assertStringContainsString($key . ':', WorkflowGrammarGlossary::WORKFLOW_KEYS['config'], "config.{$key} has no gloss");
-            $this->assertStringContainsString($key, $plan);
-        }
-    }
-
-    public function testThePlanSchemaDescriptionNamesEveryStageShape(): void
-    {
-        $plan = (new WorkflowTool())->inputSchema()['properties']['plan']['description'];
-
-        foreach (['tasks:', 'parallel: true', 'agents:', 'from:', 'type: pipeline', 'type: verification', 'task:', 'verifier:', 'uses:', 'when', 'loop', 'capture'] as $shape) {
-            $this->assertStringContainsString($shape, $plan);
-        }
-    }
-
-    /**
-     * E1/C5: the plan schema is generated from the rosters too — every stage
-     * type has a shape spelling, and every modifier stage key and task key
-     * the loader knows is named.
-     */
-    public function testThePlanSchemaDescriptionIsGeneratedFromTheRosters(): void
-    {
-        $this->assertEqualsCanonicalizing(Workflow::STAGE_TYPES, array_keys(WorkflowGrammarGlossary::STAGE_SHAPES));
-        $this->assertSame([], array_diff(WorkflowGrammarGlossary::SHAPE_STAGE_KEYS, self::registryStageKeys()), 'a shape key the loader does not know');
-
-        $plan = (new WorkflowTool())->inputSchema()['properties']['plan']['description'];
-        foreach (['type: map', 'steps:', 'minSuccess', 'announce'] as $shape) {
-            $this->assertStringContainsString($shape, $plan);
-        }
-        foreach (array_diff(self::registryStageKeys(), WorkflowGrammarGlossary::SHAPE_STAGE_KEYS) as $modifier) {
-            $this->assertStringContainsString('`' . $modifier . '`', $plan);
-        }
-        foreach (WorkflowRegistry::YAML_TASK_KEYS as $key) {
-            $this->assertStringContainsString('`' . $key . '`', $plan);
         }
     }
 

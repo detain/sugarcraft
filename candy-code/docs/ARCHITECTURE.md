@@ -45,7 +45,7 @@ The order in it is deliberate, and its size is whatever `wc -l bin/candy-code`
 says today — this sentence used to carry a line count and quotes none on
 purpose — quoted figures rot within rounds. `--help`, `--version` and the eighteen
 subcommands (`config show`, `doctor`, `gc`, `import claude`, `login <provider>`, `models`, `permissions list`, `session list|show|rename|delete|pin|unpin|archive|unarchive`, `mcp list`, `lsp install|list`,
-`serve`, `self-update`, `attach`, `acp`, `bundles list|install`, `completion bash|zsh|fish`, `usage [7|30|all]`, `workflow run|status|resume`) are answered **before** `Program`, `Bootstrap::app()`
+`serve`, `self-update`, `attach`, `acp`, `bundles list|install`, `completion bash|zsh|fish`, `usage [7|30|all]`, `workflow run|status|resume|help`) are answered **before** `Program`, `Bootstrap::app()`
 or `NonInteractive` is reached, because every one of them but `attach`, `acp` and `workflow` is a question about
 the *install* rather than a turn of conversation: they must answer on a machine
 with no provider, no API key and no TTY. `serve` is the one that does not exit:

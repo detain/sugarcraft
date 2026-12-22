@@ -651,7 +651,7 @@ esecuzione; acp esegue turni per un editor, finché l'editor non si disconnette)
                          registro illeggibile indica il motivo ed esce con 1;
                          i dollari per raggruppamenti che includono un modello non prezzato
                          vengono stampati come limite inferiore ≥, mai come somma semplice.
-  workflow run|status|resume [NAME] [--param k=v] [--format=json]
+  workflow run|status|resume|help [NAME] [--param k=v] [--format=json]
                          esegui i workflow senza il modello, leggi lo stato, riprendi
 
 Opzioni:
@@ -1549,7 +1549,7 @@ TXT,
     'cli.workflow.report_heading' => 'candy-code workflow {action}: {name} — {status} ({stages} fasi)',
     'cli.workflow.status_heading' => 'candy-code workflow status: {name} — {status}',
     'cli.workflow.unknown_action' => 'workflow: azione sconosciuta: {action}',
-    'cli.workflow.usage' => 'Uso: candy-code workflow run <nome> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <nome> [--format text|json] | resume <id> [--format text|json]',
+    'cli.workflow.usage' => 'Uso: candy-code workflow run <nome> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <nome> [--format text|json] | resume <id> [--format text|json] | help',
     'cli.worktree.bad_name' => '--worktree {name}: il nome di un worktree deve iniziare con una lettera o cifra e contenere solo lettere, cifre, ".", "-" e "_"',
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} lasciato in posizione — il suo branch {branch} contiene lavoro proprio o è stato nominato; riaprilo con `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'I worktree degli agenti conservati in {path} occupano almeno {size} GB. Ognuno può contenere lavoro non integrato. Esaminalo con `/agents handoff <run id>` e rimuovilo con `git worktree remove <path>`.',
@@ -3440,13 +3440,15 @@ TXT,
     'host.workflow.help.heading' => '**Available /workflow commands:**',
     'host.workflow.help.lint' => '`/workflow lint <name|file>` — Verifica staticamente un piano di workflow senza eseguire agenti',
     'host.workflow.help.list' => '`/workflow list` — Elenca i workflow disponibili',
-    'host.workflow.help.note' => 'Nota: la granularità di pausa/ripresa è solo per intero stage. Un\'interruzione reale (Ctrl-C/SIGTERM) cattura gli stage effettivamente completati finora, ma se cade mentre uno stage \'parallel\' è in corso, i risultati individuali degli agenti in esecuzione in quello stage NON vengono catturati — lo stage viene semplicemente rieseguito da zero alla ripresa. Non esiste ripresa parziale per un sub-stage parallelo.',
+    'host.workflow.help.note' => 'Un\'esecuzione in pausa o fermata prosegue con `/workflow resume`: gli stage finiti non si ripetono, e di uno stage parallelo o di un map non finito ripartono solo gli agenti e gli elementi che non avevano terminato.',
     'host.workflow.help.pause' => '`/workflow pause <workflowId>` — Metti in pausa un workflow in esecuzione',
     'host.workflow.help.resume' => '`/workflow resume <workflowId>` — Riprendi un workflow in pausa',
     'host.workflow.help.run' => '`/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]` — Esegui un workflow per nome con contesto opzionale',
     'host.workflow.help.self' => '`/workflow` — Mostra questo testo di aiuto',
     'host.workflow.help.status' => '`/workflow status <workflowId>` — Verifica lo stato del workflow',
     'host.workflow.help.view' => '`/workflow view <runId>` — Apre un\'esecuzione, i suoi passi e le loro trascrizioni, anche dopo la fine',
+    'host.workflow.help.writing' => 'Salvalo come `.candy-code/workflows/<name>.yaml`. In una sessione, `/workflow lint <name>` lo controlla senza eseguire nulla, e con `/workflow-authoring <che cosa deve fare>` il modello legge prima come si scrivono i piani e poi lo scrive.',
+    'host.workflow.help.writing_heading' => '**Scrivere un workflow:**',
     'host.workflow.list_heading' => '**Available workflows:**',
     'host.workflow.no_run' => 'nessuna esecuzione \'{id}\' è registrata',
     'host.workflow.none' => 'Nessun workflow trovato. Vengono letti da `.candy-code/workflows/*.yaml` (progetto, solo YAML — saltati interamente se quella directory risolve fuori dal checkout, cosa che l\'avvio riporta su stderr) o `~/.candy-code/workflows/*.{yaml,php}`.',
@@ -3478,6 +3480,11 @@ TXT,
     'host.workflow.report.status' => 'Stato: {status}',
     'host.workflow.report.tokens' => 'Token totali: {tokens}',
     'host.workflow.report.view' => 'I suoi passi: `/workflow view {id}`',
+    'host.workflow.rule.command' => 'Uno stage con un solo comando giusto e niente da valutare è `type: command`. Un agente incaricato di eseguire esattamente quello può saltarlo, riformularlo o riferire il suo fallimento come un successo.',
+    'host.workflow.rule.exit' => 'Un comando si giudica solo dal codice di uscita: uno script che non ha fatto nulla deve terminare con un valore diverso da zero, altrimenti l\'esecuzione lo considera fatto.',
+    'host.workflow.rule.first' => 'Ciò che deve essere vero prima che il lavoro inizi (righe prenotate, una directory creata, un branch scaricato) è il primo stage, mai un passo da ricordare prima dell\'avvio. Anche registrare i risultati è uno stage, e fare pulizia è uno stage con `always: true`.',
+    'host.workflow.rule.tools' => 'Elenca tutti i comandi che servono a un prompt e confronta l\'elenco con `tools:`. Un agente con `Read` e un modello come `Bash(git fetch *)` può eseguire anche ciò che legge soltanto file del progetto (`ls`, `head`, `git grep`). Ogni altro comando ha bisogno di un modello proprio, altrimenti viene rifiutato mentre l\'agente lavora.',
+    'host.workflow.rule.width' => 'Imposta `maxConcurrent` sul numero di elementi che possono davvero procedere insieme. Gli elementi che aspettano lo stesso blocco, o l\'uno l\'altro, lasciano vuoti gli altri posti.',
     'host.workflow.runs_heading' => '**Esecuzioni di questa sessione:**',
     'host.workflow.status' => 'Workflow `{id}` stato: **{status}**',
     'host.workflow.status_progress' => 'Avanzamento: {progress}',

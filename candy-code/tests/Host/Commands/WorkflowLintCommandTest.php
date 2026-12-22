@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowToolGuide;
 
 /**
  * C5 (wf-wfa): `/workflow lint <name|file>` through the real command entry.
@@ -106,6 +107,22 @@ final class WorkflowLintCommandTest extends TestCase
         self::assertFalse($result->rows[1]->error, 'only errors fail the lint; the run may still seed the name');
     }
 
+    /** The help says how one is written; a mistyped command gets the list of commands only. */
+    public function testTheHelpSaysHowAWorkflowIsWritten(): void
+    {
+        $say = fn (string $input): string => (string) $this->say($input)->rows[1]->content;
+
+        $help = $say('/workflow');
+        foreach (array_values(WorkflowToolGuide::RULES) as $i => $rule) {
+            self::assertStringContainsString("\n" . ($i + 1) . ". {$rule}\n", $help);
+        }
+        self::assertStringContainsString("```yaml\n" . WorkflowToolGuide::SMALL_EXAMPLE . "\n```", $help);
+        self::assertStringContainsString('/workflow-authoring', $help);
+        self::assertStringNotContainsString(WorkflowToolGuide::SMALL_EXAMPLE, $say('/workflow frobnicate'));
+
+        self::assertStringContainsString('Verdict: clean — no findings', $this->lint($this->writeWfaPlan(WorkflowToolGuide::SMALL_EXAMPLE))->rows[1]->content);
+    }
+
     public function testAMissingFileIsCannotLoad(): void
     {
         $result = $this->lint('/no/such/wfa-plan.yml');
@@ -153,6 +170,11 @@ final class WorkflowLintCommandTest extends TestCase
 
     private function lint(string $target): \SugarCraft\Code\Host\Commands\CommandResult
     {
+        return $this->say('/workflow lint' . ($target === '' ? '' : ' ' . $target));
+    }
+
+    private function say(string $input): \SugarCraft\Code\Host\Commands\CommandResult
+    {
         $engine = new class () implements WorkflowEngineInterface {
             public function run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null): WorkflowResult
             {
@@ -182,7 +204,7 @@ final class WorkflowLintCommandTest extends TestCase
 
         return (new WorkflowCommand())->run(
             CommandContext::new(workflowEngine: $engine, root: sys_get_temp_dir()),
-            '/workflow lint' . ($target === '' ? '' : ' ' . $target),
+            $input,
         );
     }
 

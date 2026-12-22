@@ -3276,6 +3276,7 @@ final class Subcommands
         'run'    => ['--param', '--format'],
         'status' => ['--format'],
         'resume' => ['--format'],
+        'help'   => [],
     ];
 
     /**
@@ -7243,7 +7244,7 @@ final class Subcommands
         'serve' => Serve::ACTIONS,
         'completion' => self::SHELLS,
         // cc-eval w1b: the headless workflow verbs, in dispatch-arm order.
-        'workflow' => ['run', 'status', 'resume'],
+        'workflow' => ['run', 'status', 'resume', 'help'],
     ];
 
     /**
@@ -7459,7 +7460,7 @@ final class Subcommands
     }
 
     /**
-     * `candy-code workflow run|status|resume <name|id>` - the native
+     * `candy-code workflow run|status|resume <name|id>`, or `help` - the native
      * headless door onto the workflow engine (W-1). The engine runs on this
      * process with NO chat session and no model in the loop for the
      * dispatch itself, so a workflow can be executed and scripted directly.
@@ -7489,6 +7490,12 @@ final class Subcommands
                     Lang::t('cli.workflow.accepts', ['action' => $verb, 'flags' => \implode(', ', self::WORKFLOW_ACTION_FLAGS[$verb])]),
                 );
             }
+        }
+
+        if ($verb === 'help') {
+            echo self::workflowUsage() . "\n\n" . \SugarCraft\Code\Host\Commands\WorkflowCommand::writingHelp() . "\n";
+
+            return 0;
         }
 
         $spelled = isset($args->subcommandFlags['--format'])

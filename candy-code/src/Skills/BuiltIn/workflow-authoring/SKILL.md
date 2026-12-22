@@ -1,6 +1,6 @@
 ---
 name: workflow-authoring
-description: Reference for writing a workflow plan (YAML for the Workflow tool or a saved workflow file) — stage shapes, keys, interpolation, fan-out, verifier panels, budgets, resume, and quality patterns. Load before authoring a non-trivial plan; loading it does not justify running one.
+description: "Reference for writing a workflow plan (YAML for the Workflow tool or a saved workflow file): the rules that keep a run from being wasted, stage shapes, keys, interpolation, fan-out, verifier panels, resume, and plans to copy. Load it before you write a plan with a map, a loop or more than one stage; loading it does not justify running one."
 user-invocable: true
 disable-model-invocation: false
 paths:
@@ -43,8 +43,50 @@ single-purpose workflows across turns, and read each result before choosing the 
 | **Research** | Multi-modal sweep → completeness critic → second round |
 | **Migrate** | Scout sites → transform each in a worktree → verify → report |
 
-Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
-(`review-changes`, `judge-panel`, `research`, `migrate`, `fix-wave`, `review-loop`).
+Worked versions of these ship in candy-code's `examples/workflows/`
+(`review-changes`, `judge-panel`, `research`, `migrate`, `fix-wave`, `review-loop`, `drive-board`).
+
+### Choose the type of every stage first
+
+Most workflows that waste a run break one of these five rules. No check can find all of it for
+you, so go through them for each stage before you write its prompt:
+
+1. A stage with one right command and nothing to judge is `type: command`. An agent told to run
+   exactly that can skip it, reword it, or report its failure as a success.
+2. What must be true before the work starts (rows claimed, a directory made, a branch fetched) is
+   the first stage, never a step to remember before the launch. Booking the results is a stage
+   too, and cleaning up is one with `always: true`.
+3. A command is judged by its exit status alone: a script that did nothing must exit non-zero, or
+   the run counts it as done.
+4. List every command a prompt needs and compare the list with `tools:`. An agent with `Read` and
+   a pattern such as `Bash(git fetch *)` may also run what only reads files of the project (`ls`,
+   `head`, `git grep`). Every other command needs its own pattern, or it is refused while the
+   agent works.
+5. Set `maxConcurrent` to the number of items that can really run together. Items that wait for
+   the same lock, or for each other, leave the other lanes idle.
+
+How to keep them:
+
+- **Rule 1.** The words of a command can come from the run: `{{drive.capture}}` is the path of a
+  file with everything the stage `drive` said, `{{claim.rows}}` a member of a JSON answer,
+  `{{run.id}}` the run. So "find the path in the text above and run the script with it" needs no
+  agent. A command cannot ask for permission: when the session does not allow it already, the
+  check names the rule to add (`Bash(php tools/board.php *)`), and the user has to add it.
+- **Rule 2.** Let the claiming command print its rows as JSON and fan out over them:
+  `from: {stage: claim, pointer: /rows, key: /id}`. Then nobody has to hand the run a list that was
+  made elsewhere, and no agent starts on a row the run does not own. "The rows of run X are
+  already claimed" in a description is a run that is lost as soon as somebody forgets it. When the
+  claim has to stay outside, make the first stage a command that fails unless it was done.
+- **Rule 3.** Read the script before you use it. `book` must fail when it booked no row, `claim`
+  when it claimed none; when the script is the user's and does not do so, say it to them.
+- **Rule 4.** To audit a git repository, `tools: [Read, Grep, Glob, "Bash(git fetch *)"]` is enough:
+  the fetch has its pattern, and `git log`, `git show x:a.php | head -50`, `git ls-tree` or
+  `sed -n 1,20p a.php` only read. Without the pattern the agent has no shell at all, and without
+  `Read` it has the patterns and nothing else. In a pipe each command is judged by itself. A test
+  runner, a script, `git worktree` and files outside the project need patterns. When three calls or
+  more of a stage were refused, the run says so at its end, with the patterns to add.
+- **Rule 5.** Count what is ready before the launch. With 40 rows and one lock per package, five
+  packages are five lanes, whatever `maxConcurrent` says; split the locks or start a smaller wave.
 
 ## 2. The ways to run a plan
 
@@ -61,16 +103,24 @@ Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
 - **The plan is linted before anything runs.** Lint errors refuse the call with nothing
   dispatched; warnings ride the result. `dryRun: true` lints and returns the expanded stage
   table without dispatching — use it whenever a plan has more than a few stages or a big fan-out.
+- `workflow: "<name or path>"` runs a saved file instead of `plan`, so its text is not sent again;
+  `contextFile: "<path>"` reads the context from a JSON or YAML file of the project (keys given in
+  `context` win). Both are the way to go for a long plan or a long list.
+- A run goes to the background when none of its agents could have to ask the user something: the
+  call returns at once with the `runId`, and the answer arrives later as a message, so do not wait or
+  poll. `background: false` keeps it in this turn. The answer to the launch lists what the check
+  warns of. Read it: that is the last moment at which a mistake costs nothing.
 - `budget` is an optional token ceiling for this call. A run has none by default: pass one only when
   the user names it ("+500k"). The tighter of it and `config.maxTokens` wins, and a dispatch at or
   past it pauses the run (resume with a larger `budget`).
 - The result is a headline, any lint warnings, one line per failed stage, then a JSON block
   `{status, optionalFailed, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?|output?, capture?, dispatch?}]}`.
-  - `data` is a schema'd stage's decoded answer, present when every task of the stage has an
-    `outputSchema`. It replaces `output` and is never clipped.
-  - `output` is prose, its middle elided past 8 KiB. **Every stage's full output is written to
-    its `capture` file** after the run; the elision marker names it. This is report-side only:
-    later stages still read the full text unless the stage itself declares `capture: true`.
+  - `output` is what the stage said, cut in the middle past 2 KiB, and `capture` is the file with
+    all of it: every stage gets one after the run. Read the file before you conclude anything from
+    a cut output. Later stages are not affected: they read the whole text unless the stage itself
+    declares `capture: true`.
+  - `data` stands in place of `output`, whole, only when that file could not be written and every
+    task of the stage has an `outputSchema`.
   - `dispatch` (parallel stages) says which agents forked and which ran inline, and why.
   - `announcements` holds your `announce:` lines plus every truncation, `minSuccess` casualty,
     budget stop and agent-ceiling stop; they also stream live while the run works.
@@ -166,8 +216,9 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 
 - `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`
   or `<name>.php` (the user tier also runs PHP workflows; the project tier is YAML only);
-  a name in neither is a lint error. The included run sees **only** its `with:` values (strings,
-  interpolated in this plan's scope), not this plan's context, and what comes back is the
+  a name in neither is a lint error. The included run sees **only** its `with:` values, not this
+  plan's context. A value may be a list or a map, and one that is a single token hands on what it
+  names (`rows: "{{find.items}}"` is the list itself). What comes back is the
   `result:` that workflow declares at its top level (`result: {stage: verify, pointer: /confirmed}` or
   a text): `{{sub.output}}`, `{{sub.sha}}`, `from: {stage: sub, pointer: ""}`. Without one only
   `name: status` lines come back.
@@ -216,10 +267,11 @@ verification `task:`/`verifier:`.
 | `prompt` | The **entire** instruction; must be self-contained (§9) |
 | `tools` | Allowed tools, argument-scoping allowed: `[Read, Grep, "Bash(git *)", "Bash(vendor/bin/phpunit *)"]`. **Omitted means the session's tools; `[]` means no tools at all** (a schema'd agent still answers through StructuredOutput; any other call is refused). An explicit `[]` also overrides a preset's tools. Give read-only stages an explicit narrow list such as `[Read]`, and a pure judge that reads only its prompt `[]`. `Task` and `Workflow` are always withheld |
 | `outputSchema` | A JSON Schema (inline map, a `{…}` string, a file path, or `{$ref: name}`). **Enforced**: the agent must end with a `StructuredOutput` call whose arguments validate; a mismatch is sent back for correction; ending without it gets one re-prompt, then the agent fails. Enforced keywords: `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `oneOf`, `$ref` into `$defs`, `maxItems`, `maxLength`, `minimum`, `maximum` (not `minItems`, `minLength`, `pattern`, `const`, `anyOf`, `allOf`, `format`). The output is the validated compact JSON, and the stage records a typed row |
-| `model` | Run this task on a named model; an unservable name fails the stage. Usually leave it unset |
+| `model` | Run this task on a named model. One the session cannot serve runs on the session's model, with a notice. Usually leave it unset |
 | `effort` | `low` · `medium` · `high` · `xhigh` · `max`. `low` for mechanical stages (collect, format, summarise); high tiers only for the hardest judges. Usually leave it unset |
 | `isolation` | `worktree`: its own fresh git worktree and branch (under `.candy-code/worktrees/`). Kept if dirty, **never auto-merged**; fails if the directory isn't a checkout. Every isolated task gets a NEW tree; no later step can enter an earlier one, so the agent that edits the tree must also run its checks there |
 | `timeout` | This task's own seconds; the smaller of it and the stage budget wins |
+| `maxTurns` | This task's step cap. Unset: the preset's, then the user's setting, then none |
 | `retries` | Re-run after `failed`/`timed_out`. **Only on agents that are safe to run twice** (readers, judges), never on file-editing fixers |
 | `stallTimeout` / `restarts` | Expire a worker silent for N s; `restarts` is its own re-dispatch budget, separate from `retries` |
 | `resource` / `lockWaitSeconds` | Exclusive host lock (GPU, display, benchmark) held for the whole stage; contention waits (default 60 s), then fails loudly |
@@ -560,7 +612,50 @@ schema'd `gaps` list (empty = complete). A second round runs
 `vendor/`), then a verification step whose skeptic reads the kept tree → a report naming the
 branches to merge. In a monorepo, run the touched package's suite, not the root's.
 
-**Drive a plan board.** When the work already lives in a TSV/JSONL plan board (rows with `id`,
+**Claim, drive, book, clean up** (the user's own board and script). Nothing here is done by hand
+before the launch, no agent presses a button, and rows nobody finished are free again when the run
+ends, also when it fails:
+
+```yaml
+name: drive-board
+schemas:
+  work:
+    type: object
+    properties: {landed: {type: boolean}, notes: {type: string}}
+    required: [landed, notes]
+  verdict:
+    type: object
+    properties: {approve: {type: boolean}, findings: {type: string}}
+    required: [approve, findings]
+stages:
+  - name: claim                       # prints {"rows": [{"id": …, "task": …}]}, fails when there are none
+    type: command
+    command: [php, tools/board.php, claim, --run, "{{run.id}}", --take, "15"]
+  - name: drive
+    type: map
+    from: {stage: claim, pointer: /rows, key: /id}
+    minSuccess: 1                     # a row that fails is booked as such, the others go on
+    steps:
+      - name: work
+        prompt: "Do {{item.task}} (row {{item.id}}). landed is true only when its tests pass."
+        tools: [Read, Grep, Glob, Edit, "Bash(vendor/bin/phpunit *)"]
+        outputSchema: {$ref: work}
+      - name: review
+        when: {step: work, pointer: /landed, equals: "true"}
+        prompt: "Review the change for {{item.task}}: {{work.notes}} Try to show that it is wrong."
+        tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)"]
+        outputSchema: {$ref: verdict}
+  - name: book                        # fails when it booked no row
+    type: command
+    command: [php, tools/board.php, book, --run, "{{run.id}}", --from, "{{drive.capture}}"]
+  - name: release                     # also after a failure or a cancel; safe to run twice
+    type: command
+    always: true
+    command: [php, tools/board.php, release, --run, "{{run.id}}"]
+result: {stage: book}
+```
+
+**Drive a plan board without a script.** When the work already lives in a TSV/JSONL plan board (rows with `id`,
 `prereqs`, `locks`, `status`), a `map` with `from: {queue: plan/board.tsv, take: 4}` runs the
 board's ready rows: pending, prereqs done, locks free. The rows are claimed `running` at stage
 entry, and each item's row is settled `done` or `blocked` as it finishes.
@@ -588,15 +683,18 @@ only failures at `high` behind a `when:`) compose from the same keys.
 3. Does every hand-off use `outputSchema` + pointers instead of prose re-parsing?
 4. Are barriers only where cross-item context is needed, with `map` everywhere else?
 5. Is every claim that matters verified by ≥2 independent votes or lenses?
-6. Do writers have disjoint files or worktrees? Are retries only on idempotent agents and commands?
-7. Is `Bash` argument-scoped, and does every stage have an explicit, minimal `tools:` list?
-8. Are width, `max:`, `minSuccess` set, and is every cap announced? Is there a token or cost
-   ceiling only if the user named one?
-9. Are names `snake_case` so `{{name.results}}` resolves? Do fan-outs read `/items` after an
+6. Is every stage with one right command a `type: command`? Is everything that must be true
+   before the work a stage at the start, and does each script exit non-zero when it did nothing?
+7. Do writers have disjoint files or worktrees? Are retries only on idempotent agents and commands?
+8. Did you read each prompt again and compare the commands it needs with `tools:`? Is `Bash`
+   argument-scoped, and does every agent have an explicit, minimal list?
+9. Is `maxConcurrent` what can really run together? Are `max:` and `minSuccess` set, and is every
+   cap announced? Is there a token or cost ceiling only if the user named one?
+10. Are names `snake_case` so `{{name.results}}` resolves? Do fan-outs read `/items` after an
    accumulate loop?
-10. Does every review-fix loop have `max:` or `stall:`, read-only reviewers and a fixer that can
+11. Does every review-fix loop have `max:` or `stall:`, read-only reviewers and a fixer that can
     write?
-11. For anything big, run `dryRun: true` first and read the lint warnings.
+12. Did you run it with `dryRun: true` and correct every warning, or know why it may stay?
 
 ## 13. Resume and debugging
 
@@ -617,7 +715,8 @@ only failures at `high` behind a `when:`) compose from the same keys.
 - A `when:` skip stays skipped. `cache: true` additionally carries an unchanged stage's recorded result.
 - Capture files live under `<workflowsPath>/.running/<runId>.stages/<n>-<stage>.txt` and outlive
   the run. Before concluding a stage "returned nothing", **read its capture file**.
-- Common load errors: a `stages:` map instead of a list · `agent:` inside `agents:` (use
+- Common load errors: a text with `: ` in it that is not in quotes (`description: Audit: all of it`) ·
+  `capture: {perItem: true}` (write `capture: perItem`) · a `stages:` map instead of a list · `agent:` inside `agents:` (use
   `type:`) · `prompt:` beside `tasks:` · `reject:`/`votes:` outside a verifier · `loop:` on a
   pipeline or beside `uses:` · `{dry: N}` without `accumulate` · `input.from` or `from.stage`
   naming a later stage · `minSuccess` on a plain stage · a quoted boolean (`capture: "true"`,
@@ -635,6 +734,8 @@ only failures at `high` behind a `when:`) compose from the same keys.
   or `from: {stage, pointer}`.
 - Barrier → reshape → barrier. Use `map`.
 - `retries` on a fixer that edits files.
+- "Claim the rows before you start this" in a description. Make it the first stage.
+- An agent with `[Bash]` told to run one command and repeat what it prints. That is a command stage.
 - Leaving `tools:` out on a judge "because it only reads": that is the session's full set. Grant
   `[Read]`, or `[]` when everything it needs is in its prompt.
 - An unbounded `from: {glob: "**/*"}` with no `max`/`chunk`, or `maxConcurrent: 0`.

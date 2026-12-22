@@ -34,6 +34,7 @@ use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowStepFeed;
+use SugarCraft\Code\Workflows\WorkflowToolGuide;
 
 /**
  * `/workflow run|pause|resume|status|list|lint` (roadmap O-2h moved it out of
@@ -200,8 +201,31 @@ final class WorkflowCommand implements HostCommand
         $lines[] = Lang::t('host.workflow.help.self');
         $lines[] = '';
         $lines[] = Lang::t('host.workflow.help.note');
+        // Whoever mistyped a command wants the commands, not how a plan is written.
+        if ($error === null) {
+            $lines[] = '';
+            $lines[] = self::writingHelp();
+        }
 
         return self::respond($inputText, implode("\n", $lines), $error !== null);
+    }
+
+    /** How a workflow is written, for a person and in their language; Markdown. */
+    public static function writingHelp(): string
+    {
+        $rules = [
+            Lang::t('host.workflow.rule.command'),
+            Lang::t('host.workflow.rule.first'),
+            Lang::t('host.workflow.rule.exit'),
+            Lang::t('host.workflow.rule.tools'),
+            Lang::t('host.workflow.rule.width'),
+        ];
+        $lines = [Lang::t('host.workflow.help.writing_heading'), '', Lang::t('host.workflow.help.writing'), ''];
+        foreach ($rules as $i => $rule) {
+            $lines[] = ($i + 1) . '. ' . $rule;
+        }
+
+        return implode("\n", $lines) . "\n\n```yaml\n" . WorkflowToolGuide::SMALL_EXAMPLE . "\n```";
     }
 
     /**

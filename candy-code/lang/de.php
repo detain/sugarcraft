@@ -651,7 +651,7 @@ Sitzung aus; acp führt Runden für einen Editor aus, bis der Editor sich trennt
                          unlesbares Ledger nennt seinen Grund und beendet sich mit 1;
                          Dollar für Folds, die ein nicht bepreistes Modell enthalten
                          als ≥ Untergrenze ausgeben, niemals als einfache Summe.
-  workflow run|status|resume [NAME] [--param k=v] [--format=json]
+  workflow run|status|resume|help [NAME] [--param k=v] [--format=json]
                          Workflows ohne Modell ausführen, Status lesen, pausierte fortsetzen
 
 Optionen:
@@ -1548,7 +1548,7 @@ TXT,
     'cli.workflow.report_heading' => 'candy-code workflow {action}: {name} — {status} ({stages} Stufen)',
     'cli.workflow.status_heading' => 'candy-code workflow status: {name} — {status}',
     'cli.workflow.unknown_action' => 'workflow: unbekannte Aktion: {action}',
-    'cli.workflow.usage' => 'Usage: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
+    'cli.workflow.usage' => 'Usage: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json] | help',
     'cli.worktree.bad_name' => '--worktree {name}: Ein Worktree-Name muss mit einem Buchstaben oder einer Ziffer beginnen und darf nur Buchstaben, Ziffern, ".", "-" und "_" enthalten',
     'cli.worktree.kept_announce' => 'candy-code: Worktree {path} belassen — sein Branch {branch} enthält eigene Arbeit oder wurde benannt; wieder öffnen mit `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'Behaltene Agent-Worktrees unter {path} belegen mindestens {size} GB. Jeder kann Arbeit enthalten, die noch nicht übernommen wurde. Mit `/agents handoff <run id>` ansehen und mit `git worktree remove <path>` entfernen.',
@@ -3439,13 +3439,15 @@ TXT,
     'host.workflow.help.heading' => '**Available /workflow commands:**',
     'host.workflow.help.lint' => '`/workflow lint <name|file>` — Workflow-Plan statisch prüfen, ohne Agenten auszuführen',
     'host.workflow.help.list' => '`/workflow list` — Verfügbare Workflows auflisten',
-    'host.workflow.help.note' => 'Hinweis: Die Pause/Fortsetzung-Granularität gilt nur pro ganzem Stage. Ein echtes Interrupt (Ctrl-C/SIGTERM) erfasst alle Stages, die bisher tatsächlich abgeschlossen sind, aber wenn es eintrifft, während ein \'parallel\'-Stage läuft, werden die einzelnen In-Progress-Agent-Ergebnisse dieses Stages NICHT erfasst — der Stage wird beim Fortsetzen einfach komplett neu ausgeführt. Es gibt kein Teilkredit-Fortsetzen für einen parallelen Sub-Stage.',
+    'host.workflow.help.note' => 'Ein pausierter oder gestoppter Lauf geht mit `/workflow resume` weiter: Fertige Stages werden nicht wiederholt, und von einer unfertigen Parallel- oder Map-Stage laufen nur die Agenten und Einträge noch einmal, die nicht fertig waren.',
     'host.workflow.help.pause' => '`/workflow pause <workflowId>` — Laufenden Workflow pausieren',
     'host.workflow.help.resume' => '`/workflow resume <workflowId>` — Pausierten Workflow fortsetzen',
     'host.workflow.help.run' => '`/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]` — Workflow nach Namen mit optionalem Kontext ausführen',
     'host.workflow.help.self' => '`/workflow` — Diese Hilfe anzeigen',
     'host.workflow.help.status' => '`/workflow status <workflowId>` — Workflow-Status prüfen',
     'host.workflow.help.view' => '`/workflow view <runId>` — Einen Lauf mit seinen Schritten und deren Verläufen öffnen, auch nach seinem Ende',
+    'host.workflow.help.writing' => 'Speichern Sie ihn als `.candy-code/workflows/<name>.yaml`. In einer Sitzung prüft `/workflow lint <name>` ihn, ohne etwas auszuführen, und mit `/workflow-authoring <was er tun soll>` liest das Modell erst nach, wie Pläne geschrieben werden, und schreibt ihn dann.',
+    'host.workflow.help.writing_heading' => '**Einen Workflow schreiben:**',
     'host.workflow.list_heading' => '**Available workflows:**',
     'host.workflow.no_run' => 'zu Lauf \'{id}\' gibt es keine Aufzeichnung',
     'host.workflow.none' => 'Keine Workflows gefunden. Sie werden aus `.candy-code/workflows/*.yaml` gelesen (Projekt, nur YAML — komplett übersprungen, wenn sich dieses Verzeichnis außerhalb des Checkouts auflöst, was beim Start auf stderr gemeldet wird) oder `~/.candy-code/workflows/*.{yaml,php}`.',
@@ -3477,6 +3479,11 @@ TXT,
     'host.workflow.report.status' => 'Status: {status}',
     'host.workflow.report.tokens' => 'Gesamt-Tokens: {tokens}',
     'host.workflow.report.view' => 'Seine Schritte: `/workflow view {id}`',
+    'host.workflow.rule.command' => 'Eine Stage mit genau einem richtigen Befehl, bei der nichts zu beurteilen ist, ist `type: command`. Ein Agent, der genau diesen Befehl ausführen soll, kann ihn auslassen, umformulieren oder seinen Fehlschlag als Erfolg melden.',
+    'host.workflow.rule.exit' => 'Ein Befehl wird nur nach seinem Exit-Status beurteilt: Ein Skript, das nichts getan hat, muss mit einem Wert ungleich null enden, sonst gilt es im Lauf als erledigt.',
+    'host.workflow.rule.first' => 'Was vor Beginn der Arbeit erfüllt sein muss (Zeilen belegt, ein Verzeichnis angelegt, ein Branch geholt), ist die erste Stage und nie ein Schritt, an den man vor dem Start denken muss. Das Verbuchen der Ergebnisse ist auch eine Stage, und das Aufräumen ist eine mit `always: true`.',
+    'host.workflow.rule.tools' => 'Schreiben Sie alle Befehle auf, die ein Prompt braucht, und vergleichen Sie die Liste mit `tools:`. Ein Agent mit `Read` und einem Muster wie `Bash(git fetch *)` darf auch ausführen, was nur Dateien des Projekts liest (`ls`, `head`, `git grep`). Jeder andere Befehl braucht sein eigenes Muster, sonst wird er abgelehnt, während der Agent arbeitet.',
+    'host.workflow.rule.width' => 'Setzen Sie `maxConcurrent` auf die Zahl der Einträge, die wirklich gleichzeitig laufen können. Einträge, die auf dieselbe Sperre oder aufeinander warten, lassen die übrigen Plätze leer.',
     'host.workflow.runs_heading' => '**Läufe dieser Sitzung:**',
     'host.workflow.status' => 'Workflow `{id}` Status: **{status}**',
     'host.workflow.status_progress' => 'Fortschritt: {progress}',

@@ -1,0 +1,92 @@
+# drive-board — take the open rows of a board, work on each, book the results.
+#
+# Pattern: the steps with one right answer are commands of the plan, and only
+# the work itself is done by agents. What has to be true first is the first
+# stage, so there is nothing to remember before the launch.
+#
+# Parameters: none. The board is plan/board.json, a list of rows such as
+#   {"id": "a", "task": "add a --json flag to the export command", "status": "pending"}
+# tools/board.php reads and writes it; copy it from tools/ beside this file, or
+# write your own. For a board in TSV or JSONL that needs no script at all, see
+# `from: {queue: …}` in docs/WORKFLOWS.md.
+#
+# Run it:
+#   /workflow run drive-board
+#   candy-code workflow run drive-board
+#   Workflow tool: {"plan": "<this file's YAML>"}
+#   A command cannot ask for permission. In a session that asks before it runs
+#   commands, allow this one first: Bash(php tools/board.php *)
+#
+# How it works:
+#   - "claim" marks up to 15 rows as this run's and prints them. With no row to
+#     claim it exits non-zero, and the run ends before an agent is paid for.
+#   - "drive" goes over those rows, whatever they are: nobody hands the run a
+#     list that was made earlier. A row whose agent fails does not stop the
+#     others (minSuccess).
+#   - "book" gets the path of a file with everything "drive" answered. It exits
+#     non-zero when it booked nothing, so the run cannot end well without it.
+#   - "release" runs in any case and gives back the rows nobody booked. It may
+#     run twice without harm, which a resume can make it do.
+#   - The agents all work in one checkout. maxConcurrent is 1 for that reason;
+#     raise it when the rows touch different files.
+
+name: drive-board
+description: Claim the open rows of a board, do and review each, book what was approved.
+
+config:
+  maxConcurrent: 1
+
+schemas:
+  work:
+    type: object
+    properties:
+      landed: {type: boolean}
+      notes: {type: string}
+    required: [landed, notes]
+  verdict:
+    type: object
+    properties:
+      approve: {type: boolean}
+      findings: {type: string}
+    required: [approve, findings]
+
+stages:
+  - name: claim
+    type: command
+    command: [php, tools/board.php, claim, --run, "{{run.id}}", --take, "15"]
+    timeout: 60
+
+  - name: drive
+    type: map
+    from: {stage: claim, pointer: /rows, key: /id}
+    minSuccess: 1
+    steps:
+      - name: work
+        prompt: >
+          Do this and nothing else: {{item.task}} (row {{item.id}}). Answer
+          landed: true only when it is done and you have checked it; say in
+          notes what you changed, as file:line.
+        tools: [Read, Grep, Glob, Edit, Write]
+        outputSchema: {$ref: work}
+
+      - name: review
+        when: {step: work, pointer: /landed, equals: "true"}
+        prompt: >
+          Review what was done for "{{item.task}}": {{work.notes}} Try to show
+          that it is wrong or not finished. approve is true only when you
+          cannot.
+        tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)"]
+        outputSchema: {$ref: verdict}
+
+  - name: book
+    type: command
+    command: [php, tools/board.php, book, --run, "{{run.id}}", --from, "{{drive.capture}}"]
+    timeout: 60
+
+  - name: release
+    type: command
+    always: true
+    command: [php, tools/board.php, release, --run, "{{run.id}}"]
+    timeout: 60
+
+result: {stage: book}

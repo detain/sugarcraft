@@ -648,7 +648,7 @@ CandyCode — 终端 AI 编程助手。
                          账本不可读时说明原因并退出码 1；
                          包含未定价模型的聚合中，金额
                          以 ≥ 下界显示，而非简单求和。
-  workflow run|status|resume [NAME] [--param k=v] [--format=json]
+  workflow run|status|resume|help [NAME] [--param k=v] [--format=json]
                          无模型运行工作流、读取状态、从暂停处继续
 
 选项：
@@ -1541,7 +1541,7 @@ TXT,
     'cli.workflow.report_heading' => 'candy-code workflow {action}: {name} — {status}（{stages} 个阶段）',
     'cli.workflow.status_heading' => 'candy-code workflow status: {name} — {status}',
     'cli.workflow.unknown_action' => 'workflow: 未知操作: {action}',
-    'cli.workflow.usage' => '用法: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
+    'cli.workflow.usage' => '用法: candy-code workflow run <name> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json] | help',
     'cli.worktree.bad_name' => '--worktree {name}：工作树名称必须以字母或数字开头，且仅包含字母、数字、"."、"-" 和 "_"',
     'cli.worktree.kept_announce' => 'candy-code：工作树 {path} 已保留——其分支 {branch} 有独立工作或被命名；使用 `candy-code --worktree {name}` 重新打开',
     'cli.worktree.kept_size' => '{path} 下保留的代理 worktree 至少占用 {size} GB。每个都可能包含尚未合入的工作。用 `/agents handoff <run id>` 查看，用 `git worktree remove <path>` 删除。',
@@ -3432,13 +3432,15 @@ TXT,
     'host.workflow.help.heading' => '**Available /workflow commands:**',
     'host.workflow.help.lint' => '`/workflow lint <name|file>` — 静态检查工作流计划，不运行代理',
     'host.workflow.help.list' => '`/workflow list` — 列出可用工作流',
-    'host.workflow.help.note' => '注意：暂停/恢复的粒度仅为整个阶段级别。真正的中断（Ctrl-C/SIGTERM）会捕获至此已真正完成的阶段，但若中断发生在 \'parallel\' 阶段执行中途，该阶段内各代理的进度结果不会被捕获 — 恢复时该阶段将从头重新执行。并行子阶段不支持部分进度恢复。',
+    'host.workflow.help.note' => '已暂停或已停止的运行可用 `/workflow resume` 继续：已完成的阶段不会重复，未完成的 parallel 阶段或 map 只会重新运行尚未完成的代理和条目。',
     'host.workflow.help.pause' => '`/workflow pause <workflowId>` — 暂停正在运行的工作流',
     'host.workflow.help.resume' => '`/workflow resume <workflowId>` — 恢复已暂停的工作流',
     'host.workflow.help.run' => '`/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]` — 按名称运行工作流，可附带上下文',
     'host.workflow.help.self' => '`/workflow` — 显示此帮助文本',
     'host.workflow.help.status' => '`/workflow status <workflowId>` — 查看工作流状态',
     'host.workflow.help.view' => '`/workflow view <runId>` — 打开一次运行，查看其步骤及其记录，结束后也可以',
+    'host.workflow.help.writing' => '将其保存为 `.candy-code/workflows/<name>.yaml`。在会话中，`/workflow lint <name>` 会检查它而不运行任何内容；输入 `/workflow-authoring <要做的事>`，模型会先阅读计划的写法，再来编写。',
+    'host.workflow.help.writing_heading' => '**编写工作流：**',
     'host.workflow.list_heading' => '**可用工作流：**',
     'host.workflow.no_run' => '没有运行 \'{id}\' 的记录',
     'host.workflow.none' => '未找到工作流。工作流从 `.candy-code/workflows/*.yaml`（项目级，仅 YAML — 若该目录解析到检出目录之外则完全跳过，启动时会在 stderr 报告）或 `~/.candy-code/workflows/*.{yaml,php}` 读取。',
@@ -3470,6 +3472,11 @@ TXT,
     'host.workflow.report.status' => '状态：{status}',
     'host.workflow.report.tokens' => '总 token 数：{tokens}',
     'host.workflow.report.view' => '其步骤：`/workflow view {id}`',
+    'host.workflow.rule.command' => '只有一条正确命令且无需判断的阶段应为 `type: command`。被要求只运行这条命令的代理可能会跳过它、改写它，或把失败报告为成功。',
+    'host.workflow.rule.exit' => '命令只按退出状态判断：什么都没做的脚本必须以非零值退出，否则运行会把它算作已完成。',
+    'host.workflow.rule.first' => '工作开始前必须成立的事（占用行、创建目录、获取分支）应作为第一个阶段，而不是启动前要记住的步骤。登记结果也是一个阶段，清理则是带有 `always: true` 的阶段。',
+    'host.workflow.rule.tools' => '列出提示词需要的每一条命令，并与 `tools:` 对照。拥有 `Read` 和类似 `Bash(git fetch *)` 的模式的代理，也可以运行只读取项目文件的命令（`ls`、`head`、`git grep`）。其他每条命令都需要自己的模式，否则会在代理工作时被拒绝。',
+    'host.workflow.rule.width' => '将 `maxConcurrent` 设为真正能同时运行的条目数。等待同一把锁或彼此等待的条目会让其余位置空闲。',
     'host.workflow.runs_heading' => '**本会话的运行：**',
     'host.workflow.status' => '工作流 `{id}` 状态：**{status}**',
     'host.workflow.status_progress' => '进度：{progress}',

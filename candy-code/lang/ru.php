@@ -651,7 +651,7 @@ acp выполняет ходы для редактора, пока редакт
                          реестр сообщает причину и выходит с кодом 1;
                          доллары для сводов, включающих неценованную модель
                          печатаются как нижняя граница ≥, никогда как обычная сумма.
-  workflow run|status|resume [NAME] [--param k=v] [--format=json]
+  workflow run|status|resume|help [NAME] [--param k=v] [--format=json]
                          запуск workflow без модели, чтение статуса, возобновление пауз
 
 Параметры:
@@ -1548,7 +1548,7 @@ TXT,
     'cli.workflow.report_heading' => 'candy-code workflow {action}: {name} — {status} (этапов: {stages})',
     'cli.workflow.status_heading' => 'candy-code workflow status: {name} — {status}',
     'cli.workflow.unknown_action' => 'workflow: неизвестное действие: {action}',
-    'cli.workflow.usage' => 'Использование: candy-code workflow run <имя> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <имя> [--format text|json] | resume <id> [--format text|json]',
+    'cli.workflow.usage' => 'Использование: candy-code workflow run <имя> [--param k=v | --param k:=json | --param k:=@file.json ...] [--format text|json] | status <имя> [--format text|json] | resume <id> [--format text|json] | help',
     'cli.worktree.bad_name' => '--worktree {name}: имя worktree должно начинаться с буквы или цифры и содержать только буквы, цифры, «.», «-» и «_»',
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} оставлен на месте — его ветка {branch} содержит собственную работу или была названа; откройте заново: `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'Сохранённые worktree агентов в {path} занимают не менее {size} ГБ. В каждом может быть работа, которая ещё не влита. Просмотрите её через `/agents handoff <run id>` и удалите через `git worktree remove <path>`.',
@@ -3439,13 +3439,15 @@ TXT,
     'host.workflow.help.heading' => '**Доступные команды /workflow:**',
     'host.workflow.help.lint' => '`/workflow lint <name|file>` — Статическая проверка плана рабочего процесса без запуска агентов',
     'host.workflow.help.list' => '`/workflow list` — Список доступных рабочих процессов',
-    'host.workflow.help.note' => 'Примечание: пауза/возобновление работают только на уровне целых стадий. Реальное прерывание (Ctrl-C/SIGTERM) фиксирует все полностью завершённые стадии, но если оно приходится на середину стадии \'parallel\', индивидуальные незавершённые результаты агентов этой стадии НЕ сохраняются — стадия просто перезапускается с нуля при возобновлении. Частичного возобновления для параллельной подстадии нет.',
+    'host.workflow.help.note' => 'Приостановленный или остановленный запуск продолжается командой `/workflow resume`: завершённые стадии не повторяются, а в незавершённой параллельной стадии или map заново запускаются только те агенты и элементы, которые не успели закончить.',
     'host.workflow.help.pause' => '`/workflow pause <workflowId>` — Приостановить запущенный рабочий процесс',
     'host.workflow.help.resume' => '`/workflow resume <workflowId>` — Возобновить приостановленный рабочий процесс',
     'host.workflow.help.run' => '`/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]` — Запустить рабочий процесс по имени с необязательным контекстом',
     'host.workflow.help.self' => '`/workflow` — Показать эту справку',
     'host.workflow.help.status' => '`/workflow status <workflowId>` — Проверить статус рабочего процесса',
     'host.workflow.help.view' => '`/workflow view <runId>` — Открыть запуск, его шаги и их записи, в том числе после завершения',
+    'host.workflow.help.writing' => 'Сохраните его как `.candy-code/workflows/<name>.yaml`. В сеансе `/workflow lint <name>` проверяет его, ничего не запуская, а по команде `/workflow-authoring <что он должен делать>` модель сначала читает, как пишутся планы, и затем пишет его.',
+    'host.workflow.help.writing_heading' => '**Как написать рабочий процесс:**',
     'host.workflow.list_heading' => '**Доступные рабочие процессы:**',
     'host.workflow.no_run' => 'запуск \'{id}\' нигде не записан',
     'host.workflow.none' => 'Рабочие процессы не найдены. Они читаются из `.candy-code/workflows/*.yaml` (проект, только YAML — пропускается полностью, если каталог выходит за пределы репозитория, о чём запуск сообщает в stderr) или `~/.candy-code/workflows/*.{yaml,php}`.',
@@ -3477,6 +3479,11 @@ TXT,
     'host.workflow.report.status' => 'Статус: {status}',
     'host.workflow.report.tokens' => 'Всего токенов: {tokens}',
     'host.workflow.report.view' => 'Его шаги: `/workflow view {id}`',
+    'host.workflow.rule.command' => 'Стадия с одной правильной командой, где нечего оценивать, — это `type: command`. Агент, которому велено выполнить именно её, может пропустить её, изменить или выдать её сбой за успех.',
+    'host.workflow.rule.exit' => 'О команде судят только по коду завершения: скрипт, который ничего не сделал, должен завершиться с ненулевым кодом, иначе запуск сочтёт его выполненным.',
+    'host.workflow.rule.first' => 'То, что должно быть готово до начала работы (строки заняты, каталог создан, ветка загружена), — это первая стадия, а не шаг, о котором надо помнить перед запуском. Запись результатов — тоже стадия, а уборка — стадия с `always: true`.',
+    'host.workflow.rule.tools' => 'Выпишите все команды, которые нужны промпту, и сравните список с `tools:`. Агент, у которого есть `Read` и шаблон вроде `Bash(git fetch *)`, может выполнять и то, что только читает файлы проекта (`ls`, `head`, `git grep`). Любой другой команде нужен свой шаблон, иначе она будет отклонена во время работы агента.',
+    'host.workflow.rule.width' => 'Задайте в `maxConcurrent` число элементов, которые действительно могут выполняться одновременно. Если элементы ждут одну и ту же блокировку или друг друга, остальные места простаивают.',
     'host.workflow.runs_heading' => '**Запуски этого сеанса:**',
     'host.workflow.status' => 'Статус рабочего процесса `{id}`: **{status}**',
     'host.workflow.status_progress' => 'Ход выполнения: {progress}',

@@ -51,7 +51,7 @@ final class PlansThatRunStillStartTest extends TestCase
     /** The tools the plans name, each a stand-in: only command stages do anything. */
     private const TOOLS = ['Bash', 'Read', 'Grep', 'Glob', 'Write', 'Edit', 'WebSearch', 'WebFetch'];
 
-    private const LISTS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'WebSearch', 'WebFetch', 'Workflow', 'Bash(git log*)', 'Bash(sh make.sh *)', 'Bash(sh out/run.sh)'];
+    private const LISTS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'WebSearch', 'WebFetch', 'Workflow', 'Bash(git log*)', 'Bash(sh make.sh *)', 'Bash(sh out/run.sh)', 'Bash(php tools/board.php *)'];
 
     private const MAKE_BOARD = "  - {name: make, type: command, command: [sh, make.sh, board]}\n";
 
@@ -213,9 +213,14 @@ final class PlansThatRunStillStartTest extends TestCase
         $shipped = !str_contains($plan, "\n");
         if ($shipped) {
             copy(self::SHIPPED . "/{$plan}.yaml", "{$root}/user/{$plan}.yaml");
+            // The board one of them works on.
+            mkdir("{$root}/tools");
+            mkdir("{$root}/plan");
+            copy(self::SHIPPED . '/tools/board.php', "{$root}/tools/board.php");
+            file_put_contents("{$root}/plan/board.json", '[{"id":"a","task":"tidy","status":"pending"}]');
         }
 
-        // The budget ends a shipped workflow after its first agents: none has a command that could be refused later.
+        // The budget ends a shipped workflow after its first agents.
         return $this->tool($root, $way)
             ->execute(($shipped ? ['workflow' => $plan, 'budget' => 1] : ['plan' => "stages:\n" . $plan]) + ['context' => $context])
             ->content();
@@ -250,7 +255,7 @@ final class PlansThatRunStillStartTest extends TestCase
         $tools = array_map(static fn (string $name): Tool => self::standIn($name, $root), self::TOOLS);
         $gate = new PermissionGate(
             $limited ? PermissionMode::Default : PermissionMode::from($way),
-            array_map(static fn (string $rule): PermissionRule => new PermissionRule($rule, PermissionAction::Allow), ['Bash(sh make.sh *)', 'Bash(cd ./out/deep && sh make.sh *)', 'Bash(./out/tool)', 'Bash(touch shipped)', 'Bash(sh out/run.sh)', 'Write']),
+            array_map(static fn (string $rule): PermissionRule => new PermissionRule($rule, PermissionAction::Allow), ['Bash(sh make.sh *)', 'Bash(cd ./out/deep && sh make.sh *)', 'Bash(./out/tool)', 'Bash(touch shipped)', 'Bash(sh out/run.sh)', 'Bash(php tools/board.php *)', 'Write']),
             new SafetyClassifier(),
         );
         $engine = EngineBackend::new(new ScriptedProvider([...$answers, new CompleteResponse(content: 'done', tokensUsed: 1000)]), 'm')->withTools($tools)->withPermissionGate($gate);
