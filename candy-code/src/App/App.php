@@ -100,6 +100,7 @@ use SugarCraft\Code\Tui\Window\WindowList;
 use SugarCraft\Code\Tui\Window\WindowRef;
 use SugarCraft\Code\Tui\Window\WindowStrip;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
+use SugarCraft\Code\Tui\Transcript\OutputToggle;
 use SugarCraft\Code\Tui\Transcript\RowWalkUnits;
 use SugarCraft\Code\Tui\Window\WindowViewport;
 use SugarCraft\Code\Tui\Window\WindowViewports;
@@ -5247,7 +5248,7 @@ final class App implements Model, RevisionCapable
 
             return match ($paneId) {
                 Pane::Tools->value => [
-                    $chat === null ? $this : $this->withChat($chat->toggleToolOutput($key))->withToolRowCursor($key),
+                    $chat === null ? $this : $this->withChat(OutputToggle::hold($chat, $chat->toggleToolOutput($key), $key))->withToolRowCursor($key),
                     null,
                 ],
                 Pane::Agents->value => [$this->toggleAgentExpanded($key), null],
@@ -6782,6 +6783,9 @@ final class App implements Model, RevisionCapable
      * named one — the press toggles exactly THAT row unit and nothing else:
      * the older-row expand the mouse always had, now on the keyboard.
      *
+     * With the transcript scrolled back and no cursor, every press is Chat's
+     * own, which answers the last row in view ({@see OutputToggle}).
+     *
      * Otherwise the FIRST press of a burst is delegated to Chat untouched —
      * the newest-unit behavior users already have, byte-identical. Each
      * further press within {@see TOOL_WALK_WINDOW_SECONDS} toggles the
@@ -6813,6 +6817,7 @@ final class App implements Model, RevisionCapable
                 }
             }
 
+            $chat = OutputToggle::hold($this->chat, $chat, $units[$focused][0]);
             $app = $chat === $this->chat ? $this : $this->withChat($chat)->autoEnablePanes();
 
             return [$app->mutate(['toolWalkState' => [
@@ -6821,6 +6826,17 @@ final class App implements Model, RevisionCapable
                 'settled' => true,
                 'key' => $units[$focused][0],
             ]]), null];
+        }
+
+        // Scrolled back, the key means the row in view, and a second press
+        // closes that same row: walking to an older one would leave the view.
+        if ($this->chat->scrollOffset() > 0) {
+            [$next, $cmd] = $this->chat->update($msg);
+            $app = $next instanceof Chat && $next !== $this->chat
+                ? $this->withChat($next)->autoEnablePanes()
+                : $this;
+
+            return [$app->mutate(['toolWalkState' => null]), $cmd];
         }
 
         $index = ($state !== null && $now - $state['at'] <= self::TOOL_WALK_WINDOW_SECONDS

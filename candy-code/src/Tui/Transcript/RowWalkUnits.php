@@ -15,9 +15,8 @@ use SugarCraft\Code\ToolResult;
  *
  * One unit per history message carrying a settled thought, a running
  * placeholder, or tool results. The keys are the same ones `Chat::$expanded`
- * is keyed by ({@see Renderer::messageThoughtKey()} and Chat's
- * `latestToolResultIds()` — the identical `$result->id ?? $result->name`
- * ladder), so the click zones, Chat's own `Ctrl+O` and this walk drive ONE
+ * is keyed by ({@see Renderer::messageThoughtKey()} and the
+ * `$result->id ?? $result->name` ladder {@see OutputToggle} reads too), so the click zones, Chat's own `Ctrl+O` and this walk drive ONE
  * expansion state.
  *
  * An activity group ({@see ActivityRuns}) is a unit of its own, ahead of its

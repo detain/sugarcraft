@@ -43,6 +43,7 @@ use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\SessionTabs;
 use SugarCraft\Code\Tui\TextSelection;
+use SugarCraft\Code\Tui\Transcript\OutputToggle;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\EnvBool;
@@ -420,7 +421,7 @@ trait HandlesPointer
         // names the exact row the user pointed at, so this also reaches the
         // older calls the keyboard cannot.
         if ($typed->inNamespace(self::zoneNamespace(Renderer::TOOL_CALL_ZONE_PREFIX))) {
-            return [$this->toggleToolOutput($typed->key), null];
+            return [OutputToggle::hold($this, $this->toggleToolOutput($typed->key), $typed->key), null];
         }
 
         if ($typed->inNamespace(self::zoneNamespace(Renderer::PALETTE_ITEM_ZONE_PREFIX))) {

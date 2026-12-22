@@ -8388,37 +8388,6 @@ final class Chat implements Model
     }
 
     /**
-     * Ctrl+O's target: every tool-call id carried by the most recent
-     * tool-result message in history, or [] when the conversation has none.
-     *
-     * Chat has no cursor or selection model over history - the transcript is
-     * a flat rendered string, not a navigable list - so "the last tool call"
-     * is the only unambiguous referent a single keystroke can name, and it is
-     * also the one a user pressing Ctrl+O right after a call almost always
-     * means. A per-result selector belongs with a real history cursor, which
-     * this item does not introduce.
-     *
-     * @return list<string>
-     */
-    private function latestToolResultIds(): array
-    {
-        foreach (array_reverse($this->history) as $msg) {
-            if ($msg->toolResults === []) {
-                continue;
-            }
-
-            $ids = [];
-            foreach ($msg->toolResults as $result) {
-                $ids[] = $result->id ?? $result->name;
-            }
-
-            return $ids;
-        }
-
-        return [];
-    }
-
-    /**
      * The {@see $expanded} key of the newest thought on screen, or null when
      * there is none: the in-flight thought ({@see Renderer::THOUGHT_LIVE_KEY})
      * while one is being written, otherwise the newest history entry carrying
@@ -8442,31 +8411,14 @@ final class Chat implements Model
     }
 
     /**
-     * Toggle every id {@see latestToolResultIds()} returns, plus the
-     * {@see latestThoughtKey()}, as one unit, so a batch of parallel tool
-     * calls and the thought beside them open and close together instead of
-     * needing one keypress each. The unit follows the FIRST id's current
-     * state so a half-expanded unit converges rather than inverting into a
-     * different half-expanded one. When the newest result row is folded into
-     * a collapsed activity group, the group is the unit instead
-     * ({@see Tui\Transcript\ActivityRuns::ctrlOTargets()}).
+     * `Ctrl+O`: open or close the newest output, or, scrolled back, the last
+     * one in view ({@see Tui\Transcript\OutputToggle}).
      *
      * @return array{0: self, 1: null}
      */
     private function toggleLatestToolOutput(): array
     {
-        $ids = Tui\Transcript\ActivityRuns::ctrlOTargets($this) ?? [...$this->latestToolResultIds(), ...array_filter([$this->latestThoughtKey()])];
-        if ($ids === []) {
-            return [$this, null];
-        }
-
-        $expand = !$this->isToolOutputExpanded($ids[0]);
-        $expanded = $this->expanded;
-        foreach ($ids as $id) {
-            self::recordExpansion($expanded, $id, $expand);
-        }
-
-        return [$this->mutate(['expanded' => $expanded]), null];
+        return [Tui\Transcript\OutputToggle::press($this), null];
     }
 
     /**

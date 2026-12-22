@@ -61,6 +61,24 @@ final class RenderFrame
     private array $toolRowHeads = [];
 
     /**
+     * The {@see Chat::expanded()} key of each row in {@see $toolRowHeads}, by
+     * the same index: which output a head on screen belongs to, known with
+     * clicks off too.
+     *
+     * @var list<string>
+     */
+    private array $toolRowKeys = [];
+
+    /**
+     * Where the viewport stood in the transcript this frame laid out: the
+     * body row at its top (negative while the tab strip is above it) and its
+     * height. Null for a frame that kept no layout.
+     *
+     * @var array{0: int, 1: int}|null
+     */
+    private ?array $transcriptView = null;
+
+    /**
      * The key of the one thought Ctrl+O reaches in this frame — the only
      * collapsed row {@see \SugarCraft\Code\Renderer::renderThought()} may
      * advertise the chord on. Set at the top of the paint from
@@ -299,13 +317,14 @@ final class RenderFrame
         return $this->toolCallZones;
     }
 
-    /** Note the styled head of a tool row this frame emitted, in document order. */
-    public function recordToolRowHead(string $head): void
+    /** Note the styled head of a tool row this frame emitted, in document order, and its expansion key. */
+    public function recordToolRowHead(string $head, string $key = ''): void
     {
         if ($this->capture !== null) {
-            $this->capture[] = ['h', $head];
+            $this->capture[] = ['h', $head, $key];
         }
         $this->toolRowHeads[] = $head;
+        $this->toolRowKeys[] = $key;
     }
 
     /** @return list<string> */
@@ -314,9 +333,27 @@ final class RenderFrame
         return $this->toolRowHeads;
     }
 
+    /** @return list<string> */
+    public function toolRowKeys(): array
+    {
+        return $this->toolRowKeys;
+    }
+
+    public function noteTranscriptView(int $top, int $rows): void
+    {
+        $this->transcriptView = [$top, $rows];
+    }
+
+    /** @return array{0: int, 1: int}|null */
+    public function transcriptView(): ?array
+    {
+        return $this->transcriptView;
+    }
+
     public function resetToolRowHeads(): void
     {
         $this->toolRowHeads = [];
+        $this->toolRowKeys = [];
     }
 
     /**
@@ -329,10 +366,12 @@ final class RenderFrame
      * @param list<string>                                      $heads
      * @param array<array-key, array{id: string, label: string}> $toolCallZones
      * @param list<array{id: string, label: string}>             $agentLineZones
+     * @param list<string>                                      $rowKeys        each head's expansion key
      */
-    public function restoreTranscriptRegistries(array $heads, array $toolCallZones, array $agentLineZones): void
+    public function restoreTranscriptRegistries(array $heads, array $toolCallZones, array $agentLineZones, array $rowKeys = []): void
     {
         $this->toolRowHeads = $heads;
+        $this->toolRowKeys = $rowKeys;
         $this->toolCallZones = $toolCallZones;
         $this->agentLineZones = $agentLineZones;
     }
@@ -476,7 +515,7 @@ final class RenderFrame
     {
         foreach ($writes as $write) {
             if ($write[0] === 'h') {
-                $this->recordToolRowHead($write[1]);
+                $this->recordToolRowHead($write[1], $write[2] ?? '');
             } elseif ($write[0] === 'z') {
                 $this->recordToolCallZone($write[1], $write[2] ?? '');
             } else {

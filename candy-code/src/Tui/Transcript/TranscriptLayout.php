@@ -113,6 +113,9 @@ final class TranscriptLayout
     /** @var list<string> the frame's tool-row heads */
     public array $heads = [];
 
+    /** @var list<string> each head's expansion key */
+    public array $headKeys = [];
+
     /** @var array<array-key, array{id: string, label: string}> */
     public array $toolZones = [];
 

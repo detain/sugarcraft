@@ -30,6 +30,7 @@ use SugarCraft\Code\Tui\Transcript\ActivityRuns;
 use SugarCraft\Code\Tui\Transcript\FailedShellExcerpt;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
+use SugarCraft\Code\Tui\Transcript\OutputToggle;
 use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockRecord;
@@ -1484,6 +1485,43 @@ final class Renderer
     }
 
     /**
+     * The transcript of the last painted frame, as laid out, and where the
+     * viewport stood in it; null when that frame kept no layout (an open
+     * Agent View, an empty transcript). For {@see OutputToggle}, which like a
+     * click is asked between frames. The layout is the live one: the next
+     * paint writes over it.
+     *
+     * @return array{layout: TranscriptLayout, top: int, rows: int}|null
+     */
+    public static function paintedTranscript(): ?array
+    {
+        $view = self::publishedFrame()->transcriptView();
+        $layout = self::$blockCache?->layout();
+
+        return $view === null || $layout === null || !$layout->valid
+            ? null
+            : ['layout' => $layout, 'top' => $view[0], 'rows' => $view[1]];
+    }
+
+    /**
+     * How many rows $chat's transcript takes, found by painting its next
+     * frame early: every block that did not change is taken from the last
+     * one, and the paint that follows takes this one's work in turn.
+     */
+    public static function transcriptRowsOf(Chat $chat): int
+    {
+        self::paintView($chat, null, [], true);
+
+        return self::paintedTranscript()['layout']->bodyRows ?? 0;
+    }
+
+    /** The rows an open thought takes at $width, its head included ({@see renderThought()}). */
+    public static function thoughtRowCount(string $reasoning, int $width): int
+    {
+        return 1 + \count(self::fitRows(implode("\n", self::thoughtLines($reasoning)), max(1, $width), static fn(string $row): bool => false));
+    }
+
+    /**
      * Content width the keybinding reference aims for, before its own border
      * and padding — see {@see renderKeyHelp()}. Chosen to hold the widest
      * declared row ({@see KeyBindingRegistry}'s key column plus its longest
@@ -1997,6 +2035,7 @@ final class Renderer
                 $whole->images != $windowed->images => 'images',
                 $wholeZones != self::scanner()->all() => 'zones',
                 $wholeFrame->toolRowHeads() !== $frame->toolRowHeads() => 'toolRowHeads',
+                $wholeFrame->toolRowKeys() !== $frame->toolRowKeys() => 'toolRowKeys',
                 $wholeFrame->toolCallZones() !== $frame->toolCallZones() => 'toolCallZones',
                 $wholeFrame->agentLineZones() !== $frame->agentLineZones() => 'agentLineZones',
                 $wholeFrame->maxScrollOffset() !== $frame->maxScrollOffset() => 'maxScrollOffset',
@@ -2402,6 +2441,7 @@ final class Renderer
         self::$windowStats['windowLines'] = $bodyLines - $skipped;
         if ($zoned && $zoneMarks !== null) {
             self::commitLayout($layout, $draft, \array_slice($blocks, 0, $settledBlocks), $drawing, $zoneMarks, $bodyLines);
+            $drawing->noteTranscriptView($sliceStart - $aboveRows, $available);
         }
         $drawing->noteMaxScrollOffset($overflow);
         if ($overflow > 0) {
@@ -5249,6 +5289,7 @@ final class Renderer
             \array_slice($layout->heads, 0, $layout->headMarks[$block] ?? 0),
             \array_slice($layout->toolZones, 0, $zones, true),
             \array_slice($layout->agentZones, 0, $lines),
+            \array_slice($layout->headKeys, 0, $layout->headMarks[$block] ?? 0),
         );
     }
 
@@ -5337,6 +5378,7 @@ final class Renderer
         $layout->headMarks = $draft['headMarks'];
         $layout->headMarks[] = $draft['end'][2];
         $layout->heads = $frame->toolRowHeads();
+        $layout->headKeys = $frame->toolRowKeys();
         $layout->toolZones = $frame->toolCallZones();
         $layout->agentZones = $frame->agentLineZones();
         $layout->history = $draft['history'];
@@ -6665,7 +6707,7 @@ final class Renderer
         $faint = self::dim($theme);
 
         $head = self::toolRowStyle($theme, self::isFocusedToolRow($key, $frame))->italic()->render('💭 ' . Lang::t(self::THOUGHT_ROW_LABEL));
-        $frame->recordToolRowHead($head);
+        $frame->recordToolRowHead($head, $key);
         self::recordToolCallZone($key, $head, $frame);
 
         $count = count($lines);
@@ -6726,7 +6768,7 @@ final class Renderer
         $head = self::toolRowStyle($theme, self::isFocusedToolRow($key, $frame))
             ->italic()
             ->render(self::untrusted($msg->content));
-        $frame->recordToolRowHead($head);
+        $frame->recordToolRowHead($head, $key);
         self::recordToolCallZone($key, $head, $frame);
 
         $clicks = Chat::mouseClicksEnabled();
@@ -6982,7 +7024,7 @@ final class Renderer
             // whether this row can also become a click zone: fitToPane() has to
             // know a tool row when it sees one even with the mouse off, or the
             // row is wrapped into a lookalike second line. See RenderFrame::$toolRowHeads.
-            $frame->recordToolRowHead($head);
+            $frame->recordToolRowHead($head, $key);
             $row = $label . self::toolCallSuffix($result, $theme, $width, Width::of($label), $frame->displayPath());
             $rawBody = $result->isError() ? ($result->error ?? '') : $result->result;
             $isExpanded = self::expandedFor($expanded, $key);
@@ -8241,7 +8283,7 @@ final class Renderer
             ? Style::new()->foreground($theme->shellError)
             : self::toolRowStyle($theme, $focused);
         $head = $style->render($summary);
-        $frame->recordToolRowHead($head);
+        $frame->recordToolRowHead($head, $run->key);
         self::recordToolCallZone($run->key, $head, $frame);
 
         $clicks = Chat::mouseClicksEnabled();

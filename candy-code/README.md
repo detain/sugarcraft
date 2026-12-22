@@ -1072,7 +1072,8 @@ twice (`Compress(refs: ["r3","r5"])`), and `Todo`/`Prune` rows summarise
 their payload. The
 model's thinking streams in full while it thinks, then folds into a collapsed
 `💭 Thought` row once the reply (or a tool call) starts; click the row to open
-or close it (`Ctrl+O` toggles the newest one). While it thinks, the row
+or close it (`Ctrl+O` toggles the newest one, or, scrolled back, the last one
+in view). While it thinks, the row
 animates the registry spinner and counts turn-elapsed `M:SS`; sixty seconds
 without token growth append a `no tokens for M:SS · Esc Esc to cancel` stall
 hint (`CANDY_CODE_REDUCED_MOTION` parks the glyph but keeps the clock). Only
