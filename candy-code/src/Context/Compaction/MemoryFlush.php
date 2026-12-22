@@ -42,6 +42,11 @@ use SugarCraft\Code\Tools\BuiltIn\MemoryTool;
  * flush answers every permission question with no — nobody is asked anything
  * during a step nobody sees.
  *
+ * IT ONLY ADDS TO WHAT PEOPLE WROTE. Nobody is asked and nobody watches, so its
+ * Memory tool is the automatic one ({@see MemoryTool::asAutomatic()}): it
+ * deletes nothing and edits only automatic notes nobody changed, each copied
+ * first.
+ *
  * ONCE PER COMPACTION CYCLE. The engine runs it right before a step summary it
  * is about to write, and not again until that summary has landed: a summary
  * that fails and is retried on a later step does not flush twice.
@@ -55,7 +60,8 @@ final readonly class MemoryFlush implements HookInterface
         . 'with a summary, and anything the summary does not carry will be lost. Before that, save what is worth '
         . 'keeping beyond this session with the Memory tool — durable facts about the project, the user\'s '
         . 'preferences and corrections, decisions and why they were taken — using "save", or "str_replace" to '
-        . 'update a note that already exists. Do not save task progress or anything the summary will carry, and '
+        . 'correct a note that was saved automatically; no other note can be changed and none deleted here, so '
+        . 'save a correction to one of those as a new note. Do not save task progress or anything the summary will carry, and '
         . 'prefer saving nothing to saving noise. When a note says why something failed, write the cause as '
         . '"suspected" unless the output of a command above proves it: a later session reads a note as fact. `tags` is '
         . 'a JSON array of strings. Only the Memory tool runs here. If there is nothing to save, '
@@ -132,7 +138,7 @@ final readonly class MemoryFlush implements HookInterface
             }
             foreach (\array_slice($tool->notesChangedSince($since), 0, self::RECENT_NOTES) as $entry) {
                 $text = trim((string) preg_replace('/\s+/u', ' ', $entry->content()));
-                $lines[] = '- ' . $entry->id() . ': ' . PromptFence::escape(
+                $lines[] = '- ' . $entry->id() . ($tool->mayEditUnasked($entry) ? ' (automatic): ' : ': ') . PromptFence::escape(
                     mb_strlen($text) > self::RECENT_NOTE_CHARS ? mb_substr($text, 0, self::RECENT_NOTE_CHARS) . '…' : $text,
                 );
             }
@@ -140,8 +146,8 @@ final readonly class MemoryFlush implements HookInterface
         }
 
         return $lines === [] ? self::INSTRUCTION : self::INSTRUCTION
-            . "\n\nSaved in the last few minutes, by you or by the harness. If one covers the fact, correct it with "
-            . "\"str_replace\" instead of saving another:\n" . implode("\n", $lines);
+            . "\n\nSaved in the last few minutes, by you or by the harness. Do not save again what one of them says. Correct "
+            . "one marked (automatic) with \"str_replace\" instead of saving another:\n" . implode("\n", $lines);
     }
 
     /**
@@ -166,10 +172,8 @@ final readonly class MemoryFlush implements HookInterface
         ?callable $onHeartbeat = null,
     ): array {
         $request = $app->withMessages([...$app->messages, UserMessage::harness(self::request($app->tools))]);
-        // The model gets no second step to answer a refusal in, so a note that
-        // resembles another is saved beside it.
         $request = $request->withTools(array_map(
-            static fn (mixed $tool): mixed => $tool instanceof MemoryTool ? $tool->withSimilarSaves() : $tool,
+            static fn (mixed $tool): mixed => $tool instanceof MemoryTool ? $tool->asAutomatic() : $tool,
             $app->tools,
         ));
         $refuseAsks = static fn (): bool => false;

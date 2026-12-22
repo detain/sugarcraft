@@ -292,19 +292,17 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
     /**
      * The saved count is the notes the flush WROTE: a `recall` or `view` it
      * made to check what memory already holds succeeds as well, and used to
-     * be counted as a saved note. A save, an edit and a delete each count.
+     * be counted as a saved note. A save and an edit each count.
      */
     public function testOnlyTheMemoryCallsThatWriteAreCountedAsSaved(): void
     {
-        $kept = $this->store->add('tabs are four spaces wide');
-        $gone = $this->store->add('an outdated note');
+        $kept = $this->store->add('tabs are four spaces wide', 'user', [\SugarCraft\Code\Memory\AutoMemoryConsolidator::TAG]);
         $provider = new ScriptedProvider([
             new CompleteResponse(content: '', toolCalls: [
                 new ToolCall('r1', 'Memory', ['action' => 'recall', 'query' => 'build']),
                 new ToolCall('v1', 'Memory', ['action' => 'view', 'id' => '']),
                 new ToolCall('s1', 'Memory', ['action' => 'save', 'content' => 'the build runs through make ci', 'scope' => 'user', 'type' => 'convention']),
                 new ToolCall('e1', 'Memory', ['action' => 'str_replace', 'id' => $kept, 'old_str' => 'four', 'new_str' => 'two']),
-                new ToolCall('d1', 'Memory', ['action' => 'delete', 'id' => $gone]),
             ]),
             new CompleteResponse(content: 'flushed'),
         ]);
@@ -318,9 +316,57 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         $saved = MemoryFlush::run(new Runtime($provider, $hooks), $app, static function (AssistantMessage $reply): void {
         });
 
-        self::assertCount(3, $saved, 'the save, the edit and the delete; not the recall or the view');
+        self::assertCount(2, $saved, 'the save and the edit; not the recall or the view');
         self::assertMatchesRegularExpression('/^Saved note /', $saved[0]);
-        self::assertSame(["Updated note {$kept}.", "Deleted note {$gone}."], \array_slice($saved, 1));
+        self::assertSame("Updated note {$kept}.", $saved[1]);
+    }
+
+    /**
+     * Nobody asked for the flush and nobody watches it, so it keeps to what the
+     * automatic passes may do: no deletes, no edit of a note a person wrote or
+     * changed, and a copy before it edits one of its own.
+     */
+    public function testTheFlushDeletesNothingAndEditsOnlyAutomaticNotesAfterACopy(): void
+    {
+        $auto = [\SugarCraft\Code\Memory\AutoMemoryConsolidator::TAG];
+        $mine = $this->store->add('merges need two reviews', 'user');
+        $changed = $this->store->add('deploys need one approval', 'user', $auto);
+        $this->store->update($changed, $this->store->get($changed)?->withContent('deploys need two approvals')->withModifiedAt(new \DateTimeImmutable('+1 minute')) ?? self::fail('no note'));
+        $own = $this->store->add('releases go out on monday', 'user', $auto);
+        $before = (string) file_get_contents((string) $this->store->notePath($own));
+        $edit = static fn (string $call, string $id, string $old, string $new): ToolCall => new ToolCall($call, 'Memory', ['action' => 'str_replace', 'id' => $id, 'old_str' => $old, 'new_str' => $new]);
+        $flush = function (ToolCall ...$calls): array {
+            $provider = new ScriptedProvider([new CompleteResponse(content: '', toolCalls: $calls), new CompleteResponse(content: 'flushed')]);
+            $hooks = new HookManager(new HookRegistry());
+            $hooks->register(MemoryFlush::new());
+            $app = App::new($provider, 'm')->withRoot($this->dir . '/repo')->withTools([$this->memoryTool()])->withMessages([new UserMessage('map the project')]);
+
+            return MemoryFlush::run(new Runtime($provider, $hooks), $app, static function (AssistantMessage $reply): void {
+            });
+        };
+
+        $saved = $flush(
+            new ToolCall('d1', 'Memory', ['action' => 'delete', 'id' => $mine]),
+            new ToolCall('d2', 'Memory', ['action' => 'delete', 'id' => $own]),
+            $edit('e1', $mine, 'two reviews', 'no review'),
+            $edit('e2', $changed, 'two approvals', 'no approval'),
+            $edit('e3', $own, 'monday', 'tuesday'),
+            new ToolCall('s1', 'Memory', ['action' => 'save', 'content' => 'the build runs through make ci', 'scope' => 'user']),
+        );
+
+        self::assertSame("Updated note {$own}.", $saved[0] ?? null);
+        self::assertCount(2, $saved, 'the edit of its own note and the save');
+        self::assertSame('merges need two reviews', $this->store->get($mine)?->content());
+        self::assertSame('deploys need two approvals', $this->store->get($changed)?->content());
+        self::assertSame('releases go out on tuesday', $this->store->get($own)?->content());
+        $copies = glob($this->store->path() . '/' . \SugarCraft\Code\Memory\AutoNotes::COPIES . '/*/*.md') ?: [];
+        self::assertCount(1, $copies);
+        self::assertSame($before, file_get_contents($copies[0]));
+
+        // What it wrote is automatic, so a later flush may correct it.
+        preg_match('/[0-9a-f]{32}/', $saved[1], $id);
+        self::assertSame(["Updated note {$id[0]}."], $flush($edit('e4', $id[0], 'make ci', 'make check')));
+        self::assertSame(["Updated note {$own}."], $flush($edit('e5', $own, 'tuesday', 'friday')));
     }
 
     /**
@@ -372,6 +418,9 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
 
         self::assertStringStartsWith(MemoryFlush::INSTRUCTION, $request);
         self::assertStringEndsWith("\n- {$id}: the build runs through make ci", $request);
+        $this->store->delete($id);
+        $auto = $this->store->add('the build runs through make ci', 'user', [\SugarCraft\Code\Memory\AutoMemoryConsolidator::TAG]);
+        self::assertStringEndsWith("\n- {$auto} (automatic): the build runs through make ci", MemoryFlush::request([$this->memoryTool()]), 'the only kind it may edit');
         self::assertSame(
             MemoryFlush::INSTRUCTION,
             MemoryFlush::request([$this->memoryTool()], new \DateTimeImmutable('+' . (MemoryFlush::RECENT_SECONDS + 5) . ' seconds')),

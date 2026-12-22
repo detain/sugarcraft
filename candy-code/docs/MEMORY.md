@@ -826,6 +826,10 @@ it.
   15 minutes, so the flush corrects one instead of writing the same fact again,
   and asks for a cause to be written as "suspected" unless a command's output
   proves it.
+- **It keeps to the rules of the automatic passes.** It may save, and it may edit only
+  an automatic note nobody changed, after copying it to `replaced/`
+  ([above](#undoing-an-automatic-change)). It deletes nothing, and never edits a note
+  you wrote or edited. Its notes are tagged `auto-memory`.
 - **One step, only the `Memory` tool.** The request is the one the model was
   last sent plus one instruction row — same system prompt, same tools — so its
   prefix is already cached. Every tool stays advertised, but on the flush's own

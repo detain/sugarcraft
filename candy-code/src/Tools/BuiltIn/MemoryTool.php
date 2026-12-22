@@ -8,6 +8,7 @@ use SugarCraft\Code\Tools\ArgumentCheck;
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Context\ProjectMemoryWriter;
+use SugarCraft\Code\Memory\AutoNotes;
 use SugarCraft\Code\Memory\CompactionJournal;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemorySearchIndex;
@@ -110,13 +111,13 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
      *                                form `sessions.cwd` stores it; from the catalog
      * @param string|null $sessionRef the turn's session id ({@see withShellOwner()});
      *                                a `sessions` recall never returns this session
-     * @param bool        $similarSaves see {@see withSimilarSaves()}
+     * @param bool        $automatic  see {@see asAutomatic()}
      */
     public function __construct(
         private ?MemoryWriter $writer = null,
         private ?string $root = null,
         private ?string $sessionRef = null,
-        private bool $similarSaves = false,
+        private bool $automatic = false,
     ) {
     }
 
@@ -153,7 +154,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
      */
     public function withWriter(?MemoryWriter $writer): self
     {
-        return new self($writer, $this->root, $this->sessionRef, $this->similarSaves);
+        return new self($writer, $this->root, $this->sessionRef, $this->automatic);
     }
 
     /**
@@ -168,14 +169,17 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
      */
     public function withShellOwner(?string $owner): self
     {
-        return new self($this->writer, $this->root, $owner, $this->similarSaves);
+        return new self($this->writer, $this->root, $owner, $this->automatic);
     }
 
     /**
-     * This tool saving a note that resembles another instead of refusing it, for
-     * a step that reads no answer: only a repeat of the very text is refused.
+     * This tool for a step nobody asked for and nobody watches. It holds to the
+     * rules of the automatic passes ({@see AutoNotes}): it deletes nothing, edits
+     * only an automatic note nobody changed, after keeping a copy, and marks
+     * what it writes as automatic. No answer is read either, so a save that
+     * resembles another note goes through; only the very text is refused.
      */
-    public function withSimilarSaves(): self
+    public function asAutomatic(): self
     {
         return new self($this->writer, $this->root, $this->sessionRef, true);
     }
@@ -285,6 +289,16 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
         return $this->writer?->changedSince($since) ?? [];
     }
 
+    /**
+     * Whether an automatic step may edit $entry ({@see AutoNotes::mayChange()}).
+     */
+    public function mayEditUnasked(MemoryEntry $entry): bool
+    {
+        $located = $this->writer?->locate($entry->id());
+
+        return $located !== null && AutoNotes::mayChange(...$located);
+    }
+
     private function view(string $id): string
     {
         $id = trim($id);
@@ -388,7 +402,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
             ? $args['when']
             : null;
         $type = (string) ($args['type'] ?? 'pattern');
-        $forced = $this->similarSaves || ($args['force'] ?? false) === true;
+        $forced = $this->automatic || ($args['force'] ?? false) === true;
         $same = $type === 'intent' ? null : $this->writer?->similar($content, $scope, true);
         $like = $same ?? ($type === 'intent' || $forced ? null : $this->writer?->similar($content, $scope));
         if ($like !== null) {
@@ -402,6 +416,9 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
         }
         $result = $this->writer?->save($content, $scope, $type, $tags, $when)
             ?? throw new \RuntimeException('the memory store is not available');
+        if ($this->automatic) {
+            AutoNotes::seal($result->id, $this->writer);
+        }
 
         $where = $result->inRepository
             ? 'in this repository (' . ProjectMemoryWriter::RELATIVE_DIRECTORY . ')'
@@ -440,13 +457,29 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
         $old = $this->requireString($args, 'old_str');
         $new = \is_string($args['new_str'] ?? null) ? $args['new_str'] : '';
 
+        if ($this->automatic) {
+            $home = $this->writer?->home();
+            [$entry, $store] = $this->writer?->locate($id) ?? throw new \InvalidArgumentException("no memory note '{$id}'");
+            if (!AutoNotes::mayChange($entry, $store)) {
+                throw new \InvalidArgumentException("note '{$id}' is not an automatic note, or somebody changed it: save the correction as a new note");
+            }
+            if ($home === null || !AutoNotes::keep($entry, $store, $home)) {
+                throw new \RuntimeException("note '{$id}' could not be copied first, so it was not changed");
+            }
+        }
         $this->writer?->replace($id, $old, $new);
+        if ($this->automatic) {
+            AutoNotes::seal($id, $this->writer);
+        }
 
         return "Updated note {$id}.";
     }
 
     private function delete(string $id): string
     {
+        if ($this->automatic) {
+            throw new \InvalidArgumentException('an automatic step deletes no note');
+        }
         $id = $this->writer?->resolve(trim($id)) ?? $id;
         if ($this->writer?->delete($id) !== true) {
             throw new \InvalidArgumentException("no memory note '{$id}'");
