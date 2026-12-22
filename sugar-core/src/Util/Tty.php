@@ -82,13 +82,7 @@ final class Tty
      */
     private static function backend($stream, ?Termios $termios = null): \SugarCraft\Core\Util\Tty\Backend
     {
-        $class = self::decideBackendClass(
-            DIRECTORY_SEPARATOR === '\\',
-            Tty\EnvDetect::isWsl(),
-            Tty\EnvDetect::isMintty(),
-            Tty\EnvDetect::isCygwin(),
-            self::windowsConsoleAttached($stream, ...self::stdStreams()),
-        );
+        $class = self::concreteBackendClass($stream);
 
         // WindowsBackend does not take a Termios — the sugar-pty contract is
         // POSIX-only in v1.
@@ -222,59 +216,28 @@ final class Tty
 
     /**
      * Return the fully-qualified name of the concrete backend class for
-     * the current process environment.
+     * the current process environment, and for the stream an instance is
+     * built on.
      *
-     * Delegates to the same {@see decideBackendClass()} the instance path
-     * uses — that is the whole point (finding sugar-core-056): the static
-     * and instance APIs can no longer disagree about which backend owns
-     * this process.
+     * The one caller of {@see decideBackendClass()}, for the static and the
+     * instance path alike — that is the whole point (finding sugar-core-056):
+     * the two APIs can no longer disagree about which backend owns this
+     * process.
+     *
+     * @param resource|null $stream
+     * @return class-string<Tty\Backend>
      */
-    private static function concreteBackendClass(): string
+    private static function concreteBackendClass($stream = null): string
     {
+        $console = Tty\WindowsBackend::consoleAttached($stream);
+
         return self::decideBackendClass(
-            DIRECTORY_SEPARATOR === '\\',
+            // Only a native Windows process has a Windows console.
+            $console || DIRECTORY_SEPARATOR === '\\',
             Tty\EnvDetect::isWsl(),
             Tty\EnvDetect::isMintty(),
             Tty\EnvDetect::isCygwin(),
-            self::windowsConsoleAttached(...self::stdStreams()),
+            $console,
         );
-    }
-
-    /**
-     * Whether one of $streams is a Windows console handle (conhost or ConPTY).
-     * PHP's Windows stream_isatty() asks GetConsoleMode, so a mintty pipe
-     * answers false here and a Windows Terminal / VS Code console answers true.
-     *
-     * Every std stream is asked, not stdin alone: `something | program` from
-     * Git Bash has a pipe there and its console on stdout, and judged by stdin
-     * it got the POSIX arm, which has no /dev/tty to read the keys from.
-     */
-    private static function windowsConsoleAttached(mixed ...$streams): bool
-    {
-        return \PHP_OS_FAMILY === 'Windows' && self::anyTerminal(...$streams);
-    }
-
-    private static function anyTerminal(mixed ...$streams): bool
-    {
-        foreach ($streams as $stream) {
-            if (\is_resource($stream) && @\stream_isatty($stream)) {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** @return list<mixed> the std streams this SAPI defines */
-    private static function stdStreams(): array
-    {
-        $streams = [];
-        foreach (['STDIN', 'STDOUT', 'STDERR'] as $name) {
-            if (\defined($name)) {
-                $streams[] = \constant($name);
-            }
-        }
-
-        return $streams;
     }
 }

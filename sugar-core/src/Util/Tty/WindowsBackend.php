@@ -140,6 +140,14 @@ final class WindowsBackend implements Backend
      */
     private bool $shutdownRegistered = false;
 
+    /**
+     * Stand-ins for the std streams, for testing: while set, the host counts
+     * as Windows in {@see consoleAttached()}.
+     *
+     * @var list<resource>|null
+     */
+    private static ?array $testStdStreams = null;
+
     // ─── Constructor ────────────────────────────────────────────────────────
 
     /**
@@ -315,6 +323,37 @@ final class WindowsBackend implements Backend
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Whether $stream or one of the std streams is a Windows console (conhost
+     * or ConPTY); false off Windows. PHP's Windows stream_isatty() asks
+     * GetConsoleMode, so a mintty pipe answers false here and a Windows
+     * Terminal / VS Code console answers true.
+     *
+     * Every std stream is asked, not stdin alone: `something | program` from
+     * Git Bash has a pipe there and its console on stdout, and judged by stdin
+     * it got the POSIX backend, which has no /dev/tty to read the keys from.
+     *
+     * @param resource|null $stream
+     */
+    public static function consoleAttached($stream = null): bool
+    {
+        if (self::$testStdStreams === null && \PHP_OS_FAMILY !== 'Windows') {
+            return false;
+        }
+
+        $streams = self::$testStdStreams ?? \array_map(
+            static fn (string $name): mixed => \defined($name) ? \constant($name) : null,
+            ['STDIN', 'STDOUT', 'STDERR'],
+        );
+        foreach ([$stream, ...$streams] as $candidate) {
+            if (\is_resource($candidate) && @\stream_isatty($candidate)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static function isConsole(Kernel32Interface $k, int $handle): bool
@@ -785,6 +824,18 @@ final class WindowsBackend implements Backend
     }
 
     /**
+     * Stand in for the std streams and for a Windows host in
+     * {@see consoleAttached()}. Pass null to restore the real ones.
+     *
+     * @internal test-only
+     * @param list<resource>|null $streams
+     */
+    public static function setTestStdStreams(?array $streams): void
+    {
+        self::$testStdStreams = $streams;
+    }
+
+    /**
      * Reset all static state (called via reflection in test setUp).
      *
      * @internal test-only
@@ -793,6 +844,7 @@ final class WindowsBackend implements Backend
     {
         self::$testKernel32        = null;
         self::$testInterruptFlags  = null;
+        self::$testStdStreams      = null;
         self::$resizeCallback      = null;
         self::$resizeLastSize      = null;
         self::$coninHandle         = null;

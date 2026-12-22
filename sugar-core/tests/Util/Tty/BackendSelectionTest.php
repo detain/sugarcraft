@@ -7,6 +7,7 @@ namespace SugarCraft\Core\Tests\Util\Tty;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
+use ReflectionProperty;
 use SugarCraft\Core\Util\Tty;
 use SugarCraft\Core\Util\Tty\PosixBackend;
 use SugarCraft\Core\Util\Tty\WindowsBackend;
@@ -124,8 +125,8 @@ final class BackendSelectionTest extends TestCase
 
     /**
      * Structural pin (mutation-armed guard against a re-duplicated order):
-     * exactly the two entry points derive the separator boolean, and exactly
-     * the two of them consult the single decision function. A re-inlined
+     * one place derives the separator boolean and consults the decision
+     * function, for the static and the instance path alike. A re-inlined
      * if-chain in either path changes one of these counts.
      */
     public function testSelectionOrderLivesInExactlyOneFunction(): void
@@ -133,14 +134,14 @@ final class BackendSelectionTest extends TestCase
         $source = (string) file_get_contents((new ReflectionClass(Tty::class))->getFileName());
 
         self::assertSame(
-            2,
+            1,
             substr_count($source, "DIRECTORY_SEPARATOR === '\\\\'"),
-            'the separator boolean may be derived once per public entry point (backend + concreteBackendClass) and nowhere else',
+            'the separator boolean is derived in concreteBackendClass() and nowhere else',
         );
         self::assertSame(
-            2,
+            1,
             substr_count($source, 'self::decideBackendClass('),
-            'both entry points must delegate to decideBackendClass() — an inlined order is the sc-40 defect returning',
+            'both paths go through concreteBackendClass() — an inlined order is the sc-40 defect returning',
         );
     }
 
@@ -158,20 +159,38 @@ final class BackendSelectionTest extends TestCase
 
     /**
      * `something | program` from Git Bash: stdin is the pipe, the console is
-     * on stdout. Judged by stdin alone it got the POSIX arm and no keyboard.
+     * on stdout. Judged by stdin alone it got the POSIX arm and no keyboard,
+     * so both ways into the backends are asked here, not the check by itself.
      */
-    public function testAConsoleOnAnyStdStreamCounts(): void
+    public function testAConsoleOnAnyStdStreamPicksTheWindowsBackendOnBothPaths(): void
     {
-        $anyTerminal = new ReflectionMethod(Tty::class, 'anyTerminal');
-        $pipe = fopen('php://memory', 'r+');
-        self::assertNotFalse($pipe);
-        self::assertFalse($anyTerminal->invoke(null, $pipe, null, $pipe));
-
         $terminal = @fopen('/dev/ptmx', 'r+');
         if ($terminal === false) {
             self::markTestSkipped('no /dev/ptmx to stand in for a terminal');
         }
-        self::assertTrue($anyTerminal->invoke(null, $pipe, $terminal, $pipe));
-        self::assertTrue($anyTerminal->invoke(null, $pipe, $pipe, $terminal));
+        $pipe = fopen('php://memory', 'r+');
+        self::assertNotFalse($pipe);
+        $class   = new ReflectionMethod(Tty::class, 'concreteBackendClass');
+        $backend = new ReflectionProperty(Tty::class, 'backend');
+
+        try {
+            foreach (
+                [
+                    'no console'        => [[$pipe, $pipe, $pipe], PosixBackend::class],
+                    'console on stdin'  => [[$terminal, $pipe, $pipe], WindowsBackend::class],
+                    'console on stdout' => [[$pipe, $terminal, $pipe], WindowsBackend::class],
+                    'console on stderr' => [[$pipe, $pipe, $terminal], WindowsBackend::class],
+                ] as $shape => [$stdStreams, $expected]
+            ) {
+                WindowsBackend::setTestStdStreams($stdStreams);
+                self::assertSame($expected, $class->invoke(null), "static path, {$shape}");
+                self::assertInstanceOf($expected, $backend->getValue(new Tty($pipe)), "instance path, {$shape}");
+            }
+
+            WindowsBackend::setTestStdStreams([$pipe, $pipe, $pipe]);
+            self::assertInstanceOf(WindowsBackend::class, $backend->getValue(new Tty($terminal)), 'its own stream counts too');
+        } finally {
+            WindowsBackend::resetStaticState();
+        }
     }
 }
