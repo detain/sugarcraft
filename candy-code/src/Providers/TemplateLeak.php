@@ -40,6 +40,20 @@ final class TemplateLeak
     /** The end of a sentence, which an end token after it does not belong to. In bytes: the text may be cut inside a character. */
     private const SENTENCE_END = '/(?:[.!?]|…|。|！|？)(?:["\')*_\]]|”|’|」)*$/D';
 
+    /**
+     * An end that the token after it is not part of, though no sentence ends
+     * there: a word or a closed bracket or fence with the token right behind it,
+     * or a line break between the two. Only without {@see NAMES_TOKENS}: "the
+     * reply ends on:\n<token>" looks the same. Not after a script that writes
+     * without spaces, where the token may be the next word.
+     */
+    private const LOOSE_END = '/(?:[\p{Latin}\p{Nd})\]}|*_`]|\R\s*)$/uD';
+
+    /** Words of a conversation that may be about such tokens, in the languages of the interface. */
+    private const NAMES_TOKENS = '/token|chat ?-?ml|delimit|separat|special|qwen|sentinel|\bstop|\bend[ -]of|marker|\btags?\b|template'
+        . '|jeton|balise|délimit|séparat|spécia|gabarit|marqueur|zeichen|vorlage|trenn|marke|símbol|simbol|símbolo|marcador|etiquet|plantilla|modelo de|modello|segnapost'
+        . '|токен|символ|шаблон|маркер|тег|раздел|トークン|テンプレ|記号|マーカー|タグ|区切|토큰|템플릿|기호|마커|태그|구분|标记|令牌|模板|符|标签|分隔|標記|權杖|範本|標籤/iu';
+
     /** Bytes of dropped text the log keeps. */
     private const EXCERPT_BYTES = 200;
 
@@ -65,7 +79,7 @@ final class TemplateLeak
     /** Whether the reply makes a tool call at all. */
     private bool $calls = false;
 
-    private function __construct()
+    private function __construct(private readonly CompleteRequest $request)
     {
     }
 
@@ -85,7 +99,7 @@ final class TemplateLeak
      */
     public static function stream(ProviderInterface $provider, CompleteRequest $request, iterable $chunks): iterable
     {
-        return self::applies($provider) && !self::isSubjectOf($request) ? self::filtered($chunks) : $chunks;
+        return self::applies($provider) && !self::isSubjectOf($request) ? self::filtered($request, $chunks) : $chunks;
     }
 
     /** The same for a reply that arrives whole. */
@@ -94,7 +108,7 @@ final class TemplateLeak
         if (!self::applies($provider) || self::isSubjectOf($request)) {
             return $response;
         }
-        $leak = new self();
+        $leak = new self($request);
         $read = $leak->read($response);
         $rest = $leak->finish();
         $leak->report();
@@ -126,9 +140,9 @@ final class TemplateLeak
      * @param iterable<CompleteResponse> $chunks
      * @return \Generator<int, CompleteResponse>
      */
-    private static function filtered(iterable $chunks): \Generator
+    private static function filtered(CompleteRequest $request, iterable $chunks): \Generator
     {
-        $leak = new self();
+        $leak = new self($request);
         foreach ($chunks as $chunk) {
             yield $leak->read($chunk);
         }
@@ -184,8 +198,13 @@ final class TemplateLeak
     /**
      * Those of $calls the model had begun when the invented turn started. A
      * provider hands a call on when it is complete, which is after the text
-     * that followed it. In a reply that arrives whole the order is not known,
-     * and none counts as earlier.
+     * that followed it.
+     *
+     * In a reply that arrives whole none counts as earlier. The server took the
+     * calls out of the model's output and lists them beside the text, without
+     * saying where they stood, so a call made on the invented turn's instruction
+     * looks like one made before it. Running that one is worse than losing the
+     * other, and the notice says how many were lost.
      *
      * @param list<ToolCall> $calls
      *
@@ -264,15 +283,35 @@ final class TemplateLeak
         }
         // The end token by itself, last: the server let its own stop token
         // through. Taken off only where it cannot be the last word of a
-        // sentence about it.
-        if ($ended && $after === '' && $token[1][0] === 'end' && !self::inCode($before)
-            && (trim($before) === '' ? $this->calls : preg_match(self::SENTENCE_END, $before) === 1)
+        // sentence about it. Right behind a fence it hides that the fence
+        // closes the block.
+        if ($ended && $after === '' && $token[1][0] === 'end'
+            && !self::inCode(preg_match('/^[ \t>]*(?:`{3,}|~{3,})\z/m', $before) === 1 ? $before . "\n" : $before)
+            && (trim($before) === '' ? $this->calls : $this->isOver($before))
         ) {
             return $this->pass($channel, substr($text, 0, $at), $at);
         }
         $this->subject = true;
 
         return $text;
+    }
+
+    /** Whether a reply ending as $before does is over there, with the end token after it no part of it. */
+    private function isOver(string $before): bool
+    {
+        if (preg_match(self::SENTENCE_END, $before) === 1) {
+            return true;
+        }
+        if (preg_match(self::LOOSE_END, $before) !== 1 || preg_match(self::NAMES_TOKENS, $this->passed['reasoning'] . $this->passed['content'] . $before) !== 0) {
+            return false;
+        }
+        foreach ($this->request->messages as $message) {
+            if ($message instanceof UserMessage && preg_match(self::NAMES_TOKENS, $message->content()) !== 0) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -384,7 +423,8 @@ final class TemplateLeak
             return;
         }
         RuntimeNoticeSink::warn(
-            Lang::t('provider.template_leak.notice'),
+            Lang::t('provider.template_leak.notice')
+                . ($this->droppedCalls === 0 ? '' : ' ' . Lang::t('provider.template_leak.calls_dropped', ['count' => (string) $this->droppedCalls])),
             sprintf('(%d tool call(s) dropped with it; it began: %s)', $this->droppedCalls, mb_scrub($this->dropped, 'UTF-8')),
         );
     }
