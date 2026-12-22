@@ -13,6 +13,7 @@ use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
@@ -44,6 +45,8 @@ final class CustomCommandDispatchTest extends TestCase
         $this->project = $this->sandbox . '/project';
         mkdir($this->project . '/.candy-code/commands', 0700, true);
         $this->useHomeSandbox($this->sandbox . '/home');
+        // /help lays out for the last painted screen, here one of an earlier test.
+        (new \ReflectionProperty(Renderer::class, 'frame'))->setValue(null, null);
     }
 
     protected function tearDown(): void
