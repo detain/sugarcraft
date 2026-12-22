@@ -148,6 +148,18 @@ final class WebStringsTest extends TestCase
         }
     }
 
+    /** What the page says when the server is out of reach is the page's own text, in every language. */
+    public function testTheLostConnectionIsToldInEveryLanguage(): void
+    {
+        $english = WebStrings::for('en');
+        foreach (['de', 'es', 'fr', 'it', 'ja', 'ko', 'pt', 'pt-br', 'ru', 'zh-cn', 'zh-tw'] as $locale) {
+            foreach (['lost', 'unknown', 'asking', 'not_received', 'cut', 'queue_lost', 'files_lost'] as $name) {
+                $key = 'web.chrome.connection.' . $name;
+                self::assertNotSame($english[$key], WebStrings::for($locale)[$key], $locale . ' ' . $key);
+            }
+        }
+    }
+
     /**
      * The handler's mercy leg: ServerMethods::strings() catches the grammar
      * refusal and answers in English instead of faulting, so a browser with a

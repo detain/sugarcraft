@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { flush } from '../../__tests__/fakes'
+import { resetWebStrings, setWebStrings } from '../../lib/i18n'
 import { createAppRouter } from '../../router'
 import { useSessionsStore } from '../../stores/sessions'
 import { Wire } from '../grid/__tests__/harness'
@@ -163,6 +164,24 @@ describe('what a search says and covers', () => {
 
     expect(wrapper.find('[data-testid="sidebar-error"]').text()).toBe('the index is locked')
     expect(wrapper.find('[data-testid="search-empty"]').exists()).toBe(false)
+  })
+
+  it('says in the language of the page that there is no connection', async () => {
+    const wire = await Wire.connect()
+    router = createAppRouter(createMemoryHistory())
+    const wrapper = mount(SessionSidebar, { props: { activeId: null }, global: { plugins: [router] } })
+    setWebStrings({ 'web.chrome.connection.lost': 'Die Verbindung zum Server ist abgebrochen' })
+    try {
+      const asked = () => wire.sent('session.list').filter((frame) => (frame.params as { find?: string }).find === 'octopus')
+      wire.socket.drop(1006, '')
+      await wrapper.find('input[type="search"]').setValue('octopus')
+      await new Promise((resolve) => setTimeout(resolve, 400))
+      expect(wrapper.find('[data-testid="sidebar-error"]').text()).toBe('Die Verbindung zum Server ist abgebrochen')
+      expect(wrapper.find('[data-testid="search-empty"]').exists()).toBe(false)
+      expect(asked()).toHaveLength(0)
+    } finally {
+      resetWebStrings()
+    }
   })
 
   it('asks for the archived ones as well while they are shown, and lists them after the others', async () => {
