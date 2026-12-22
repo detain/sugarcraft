@@ -263,4 +263,12 @@ final class UnknownSlashCommandTest extends TestCase
         $this->assertTrue($next->inFlight, 'the file command runs, ISS-037 not withstanding');
         $this->assertSame('Review it.', $this->added($next)[0]->content);
     }
+
+    public function testTheSuggestionIsTheCommandFewestSlipsAwayOrNone(): void
+    {
+        $rows = \SugarCraft\Code\Commands\CommandRegistry::slashCommands();
+        foreach (['modle' => 'model', 'compac' => 'compact', 'THEEM' => 'theme', 'xyzzy' => null, 'zq' => null] as $typed => $expected) {
+            self::assertSame($expected, \SugarCraft\Code\Commands\CommandSuggestion::for($typed, $rows), $typed);
+        }
+    }
 }

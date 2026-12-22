@@ -2215,12 +2215,6 @@ parameters:
 			path: src/Tui/ComposerVim.php
 
 		-
-			message: '#^Strict comparison using \!\=\= between null and null will always evaluate to false\.$#'
-			identifier: notIdentical.alwaysFalse
-			count: 1
-			path: src/Tui/DirectoryPicker/DirectoryPicker.php
-
-		-
 			message: '#^Method SugarCraft\\Code\\Tui\\KeyboardHandler\:\:handleAgentAttachKey\(\) should return array\{SugarCraft\\Code\\App\\App, SugarCraft\\Code\\Tui\\Commands\\KeyCmd\|null\} but returns array\{SugarCraft\\Code\\App\\App, SugarCraft\\Code\\App\\CloseAgentViewMsg\|null\}\.$#'
 			identifier: return.type
 			count: 1

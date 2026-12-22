@@ -44,6 +44,7 @@ use SugarCraft\Code\Tui\SessionTabs;
 use SugarCraft\Code\Tui\TextSelection;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Code\Tui\Keys\KeyReference;
+use SugarCraft\Code\Tui\Keys\KeyReferenceView;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\EnvBool;
@@ -1180,11 +1181,10 @@ final class Chat implements Model
         private readonly ?string $projectRoot = null,
     /**
          * Scroll position of the in-app keybinding reference, in lines from
-         * its first row; null while the reference is closed (
-         * Phase 8 item 2). One nullable int rather than a bool plus an int
-         * for the same reason {@see $palette} is one nullable object: "is it
+         * its first row, and its filter; null while the reference is closed.
+         * One nullable object for the reason {@see $palette} is one: "is it
          * open" and "where in it am I" are never independently meaningful,
-         * and a pair would let them disagree.
+         * and separate fields would let them disagree.
          *
          * Only the lower bound is clamped on the way in
          * ({@see withKeyHelp()}); the upper bound belongs to the frame that
@@ -1192,7 +1192,7 @@ final class Chat implements Model
          * against its own content the way the transcript's scroll offset is
          * re-clamped in {@see Renderer::renderView()}.
          */
-        private readonly ?int $keyHelp = null,
+        private readonly ?KeyReferenceView $keyHelp = null,
     /**
          * The draft's editing widget — `sugar-forms`' {@see TextArea}, which
          * owns the value AND the cursor (Phase 3 item 1).
@@ -3610,16 +3610,25 @@ final class Chat implements Model
      * spellings agree; the day the reference can be opened over a draft they
      * would not, and appending is the reading that stays correct.
      *
+     * After `/` every letter is the filter's, `q` and `?` among them, and the
+     * first Esc drops the filter ({@see KeyReferenceView::edited()}).
+     *
      * @return array{0:Chat,1:?\Closure}
      */
     private function handleKeyHelpKey(KeyMsg $msg): array
     {
-        $offset = $this->keyHelp ?? 0;
+        $view = $this->keyHelp ?? new KeyReferenceView();
+        $edited = $view->edited($msg);
+        if ($edited !== null) {
+            return [$this->mutate(['keyHelp' => $edited]), null];
+        }
+        $offset = $view->offset;
         // The overlay's body is rows() - 5 lines tall (rows() - 2 for the box,
         // less its two border rows and its footer hint — see
         // Renderer::renderKeyHelp()). One less than that, so a page leaves a
         // row of context rather than jumping to wholly unfamiliar text.
-        $page = max(1, $this->rows() - 6);
+        // The filter line, when there is one, takes a row more.
+        $page = max(1, $this->rows() - ($view->filter === null ? 6 : 7));
         $rune = $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt ? $msg->rune : null;
 
         return match (true) {
@@ -3643,6 +3652,12 @@ final class Chat implements Model
      * to draw the overlay at all.
      */
     public function keyHelp(): ?int
+    {
+        return $this->keyHelp?->offset;
+    }
+
+    /** The open keybinding reference, its filter included. */
+    public function keyHelpView(): ?KeyReferenceView
     {
         return $this->keyHelp;
     }
@@ -3670,11 +3685,13 @@ final class Chat implements Model
             ? null
             : max(0, min($offset, Renderer::keyHelpMaxOffset()));
 
-        if ($clamped === $this->keyHelp) {
+        if ($clamped === $this->keyHelp?->offset) {
             return $this;
         }
 
-        return $this->mutate(['keyHelp' => $clamped]);
+        return $this->mutate([
+            'keyHelp' => $clamped === null ? null : ($this->keyHelp ?? new KeyReferenceView())->scrolledTo($clamped),
+        ]);
     }
 
     /**
@@ -6811,7 +6828,7 @@ final class Chat implements Model
         // $keyHelp), the transcript counts BACK from its newest line, so the
         // notch is negated to keep "wheel up" meaning "towards the start".
         if ($this->keyHelp !== null) {
-            return [$this->withKeyHelp($this->keyHelp - $notch), null];
+            return [$this->withKeyHelp($this->keyHelp->offset - $notch), null];
         }
 
         return $this->scrollBy($notch);

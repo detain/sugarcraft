@@ -35,6 +35,8 @@ use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\App\PermissionReplyMsg;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tui\Keys\KeyReferenceRows;
 use SugarCraft\Code\Session\SessionStore;
 use SugarCraft\Code\Tui\SessionPicker;
 
@@ -1214,8 +1216,10 @@ final class KeyHelpTest extends TestCase
         // fitting at 100x221. Ctrl+J as a newline declared
         // `chat.newline-any-terminal`: 217 lines, 191 -> 192 at 100x30,
         // fitting at 100x222. `palette.clear`: 218 lines, 192 -> 193 at
-        // 100x30, fitting at 100x223.
-        foreach ([[100, 30, 193], [100, 223, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // 100x30, fitting at 100x223. A description too long for the box
+        // continues on a second line: 219 lines at 100 columns, 193 -> 194,
+        // fitting at 100x224.
+        foreach ([[100, 30, 194], [100, 224, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1279,7 +1283,8 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 223 rows, not 80: the list is 218 content lines now (183 live
+            // 240 rows, not 80: the list is 218 content lines and one more per
+            // description the box is too narrow for (183 live
             // rows, 18 headers, 17 separators; 217 before `palette.clear`, 216 before
             // `chat.newline-any-terminal`, 215 before `wizard.field-move`,
             // 213 before `chat.newest` and
@@ -1298,7 +1303,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 223))),
+                Width::of($this->footer($this->chat('', $cols, 240))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }
@@ -1380,73 +1385,97 @@ final class KeyHelpTest extends TestCase
      * render-side half of the anti-drift contract: a row added to
      * {@see KeyBindingRegistry} that the renderer drops (or a column layout
      * that truncates one away) fails here.
+     *
+     * @dataProvider referenceWidths
      */
-    public function testScrollingThroughItShowsEveryLiveBinding(): void
+    public function testScrollingThroughItShowsEveryLiveBindingInFull(int $cols, bool $wraps): void
     {
-        // 80 columns: the box at its old 64-cell width, the overlay ladder's
-        // floor. A wider pane widens it to its longest row and clips nothing
-        // (OverlayWidthTest); this one is where the ellipsis is still spent.
-        [$chat] = $this->chat('', 80, 40)->update(new KeyMsg(KeyType::Char, '?'));
-
-        $seen = '';
-        for ($i = 0; $i < 200; $i++) {
-            $seen .= $this->body($chat) . "\n";
-            [$chat] = $chat->update(new KeyMsg(KeyType::Down));
-        }
-
-        // The description column's room is derived, not hardcoded, mirroring
-        // renderKeyHelp(): a full-width box spends KEY_HELP_COLS, the key column
-        // takes the widest live chord (14 here), and one space separates them.
-        // A description over that budget is NOT a dropped row — the renderer
-        // clips it WITH an ellipsis (ISS-099), so the guard here is "the row
-        // surfaces, in full if it fits, in its signed-clipped form otherwise",
-        // plus a roster leg that any NEW overflow must be added to deliberately.
-        // P-CTX.e put two rows over the line: `mouse.side-row` grew its
-        // description to name the Context pane, and `mouse.context-meter` is a
-        // new row whose sentence is one column too long. The run's cycling keys
-        // put three more over it: `chat.agent-cycle` and
-        // `chat.session-cycle-prev` at sixty columns and `chat.session-cycle`
-        // at fifty-six, against the 49 the box leaves. All five are pinned in
-        // clipped form below, and a further long sentence arrives only by
-        // editing this roster on purpose.
-        $keyCol = 0;
-        foreach (KeyBindingRegistry::live() as $binding) {
-            $keyCol = max($keyCol, Width::of($binding->keys));
-        }
-        $room = (new \ReflectionClass(Renderer::class))->getConstant('KEY_HELP_COLS') - $keyCol - 1;
-        $overflows = [];
-
+        $all = $this->plainRows($this->chat('', $cols, 1000)->withKeyHelp(0));
+        $text = (string) preg_replace('/\s+/', ' ', implode(' ', $all));
         foreach (KeyBindingRegistry::live() as $binding) {
             $this->assertStringContainsString(
-                $binding->keys,
-                $seen,
-                $binding->id . ' is documented but never painted',
-            );
-
-            if (Width::of($binding->description) <= $room) {
-                $this->assertStringContainsString(
-                    $binding->description,
-                    $seen,
-                    $binding->id . "'s description is never painted in full",
-                );
-
-                continue;
-            }
-
-            $overflows[] = $binding->id;
-            $this->assertStringContainsString(
-                rtrim(Width::truncate($binding->description, $room - 1)) . '…',
-                $seen,
-                $binding->id . "'s description is not even painted clipped — it is missing, not shortened",
+                preg_replace('/\s+/', ' ', $binding->keys . ' ' . $binding->description),
+                $text,
+                $binding->id . ' is documented but not painted in full',
             );
         }
+        $this->assertSame($wraps, [] !== preg_grep('/^ {8,}\S/', $all), 'a long description continues under itself');
 
-        $this->assertSame(
-            ['chat.agent-cycle', 'chat.session-cycle', 'chat.session-cycle-prev', 'permission.always_dir', 'mouse.side-row', 'mouse.context-meter'],
-            $overflows,
-            'exactly these live rows exceed the box\'s ' . $room . '-column description room and ride the '
-            . 'ellipsis; a new one must be measured, shortened, or adjudicated into this roster',
+        [$chat] = $this->chat('', $cols, 40)->update(new KeyMsg(KeyType::Char, '?'));
+        $seen = [];
+        for ($i = 0; $i < 60; $i++) {
+            $seen += array_flip($this->plainRows($chat));
+            [$chat] = $chat->update(new KeyMsg(KeyType::PageDown));
+        }
+        $this->assertSame([], array_values(array_diff($all, array_keys($seen))), 'and every line can be scrolled to');
+    }
+
+    /** @return array<string, array{0: int, 1: bool}> columns, whether the longest description needs a second line there */
+    public static function referenceWidths(): array
+    {
+        return ['a narrow pane' => [44, true], 'the classic width' => [80, true], 'a wide terminal' => [160, false]];
+    }
+
+    /**
+     * The painted rows of the list, the box and its footer taken off.
+     *
+     * @return list<string>
+     */
+    private function plainRows(Chat $chat): array
+    {
+        return array_map(
+            static fn (string $line): string => rtrim(mb_substr((string) preg_replace('/\e\[[0-9;]*m/', '', $line), 2, -2)),
+            \array_slice($this->overlay($chat), 1, -2),
         );
+    }
+
+    public function testSlashFiltersTheReference(): void
+    {
+        [$chat] = $this->chat('', 80, 24)->update(new KeyMsg(KeyType::Char, '?'));
+        $this->assertStringContainsString('/ filters', $this->overlay($chat)[0], 'the border offers the filter');
+        $height = \count($this->overlay($chat));
+        [$chat] = $chat->update(new KeyMsg(KeyType::PageDown));
+        foreach (mb_str_split('/quit') as $rune) {
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, $rune));
+        }
+
+        $rows = $this->plainRows($chat);
+        $this->assertSame('/ quit▏', $rows[0]);
+        $this->assertSame('Chat', $rows[1], 'read from the top, under its heading');
+        $this->assertStringContainsString('Quit CandyCode', implode("\n", $rows));
+        $this->assertStringNotContainsString('Open the command palette', implode("\n", $rows));
+        $this->assertCount($height, $this->overlay($chat), 'the box keeps its height under the typing');
+        $this->assertSame('', $chat->inputBuf, 'nothing is typed behind it');
+
+        foreach (['q', '?'] as $rune) {
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, $rune));
+        }
+        $this->assertSame('quitq?', $chat->keyHelpView()?->filter, 'every character is the filter\'s');
+        $this->assertStringContainsString('No matches', implode("\n", $this->plainRows($chat)));
+
+        [$erased] = $chat->update(new KeyMsg(KeyType::Backspace));
+        $this->assertSame('quitq', $erased->keyHelpView()?->filter);
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape));
+        $this->assertNotNull($chat->keyHelp(), 'the first Esc shows all rows again');
+        $this->assertStringContainsString('Send, or accept', implode("\n", $this->plainRows($chat)));
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape));
+        $this->assertNull($chat->keyHelp());
+    }
+
+    public function testEveryWordOfTheFilterHasToOccurAndTheHeadingCounts(): void
+    {
+        $lines = static fn (string $filter): string => (string) preg_replace(
+            '/\e\[[0-9;]*m/',
+            '',
+            implode("\n", KeyReferenceRows::lines(Theme::byName('dark'), 90, $filter)),
+        );
+
+        $this->assertStringContainsString('Wheel', $lines('MOUSE scroll'));
+        $this->assertStringNotContainsString('PgUp', $lines('MOUSE scroll'));
+        $this->assertStringContainsString('Search past prompts', $lines('ctrl+g'), 'the key counts');
+        $this->assertSame('', $lines('scroll nosuchword'));
+        $this->assertSame($lines(''), $lines('  '));
     }
 
     /**
@@ -4035,39 +4064,22 @@ final class KeyHelpTest extends TestCase
      */
     public function testAClippedKeyHelpFieldEndsWithAnEllipsis(): void
     {
-        $chat = $this->chat('', 49, 30)->withKeyHelp(0);
-        $box = $this->overlay($chat);
-        $this->assertNotSame([], $box, 'fixture: the box must be drawn at 49 columns');
+        $chat = $this->chat('', 34, 1000)->withKeyHelp(0);
+        $this->assertNotSame([], $this->overlay($chat), 'fixture: the box must be drawn at 34 columns');
 
-        $clippedDescriptions = 0;
+        // Too narrow to continue a description under itself in anything but
+        // single words: there it is cut, and says so.
         $longest = '';
         foreach (KeyBindingRegistry::live() as $binding) {
             if (Width::of($binding->description) > Width::of($longest)) {
                 $longest = $binding->description;
             }
         }
-        $this->assertGreaterThan(40, Width::of($longest), 'fixture: a live description must overflow 49 columns');
-
-        $needle = mb_substr($longest, 0, 12);
-        // §7(1) re-pin: the longest row no longer sits in the first frame at
-        // this size (the cycling keys outrank what P-CTX.e pinned), so walk
-        // the scroll range and mark every frame that paints the row.
-        $max = Renderer::keyHelpMaxOffset();
-        for ($offset = 0; $offset <= $max; $offset++) {
-            $rows = array_map(
-                static fn(string $line): string => (string) preg_replace('/\e\[[0-9;]*m/', '', $line),
-                $this->overlay($chat->withKeyHelp($offset)),
-            );
-            foreach ($rows as $row) {
-                if (!str_contains($row, $needle)) {
-                    continue;
-                }
-                ++$clippedDescriptions;
-                $body = trim($row, "\u{2502} ");
-                $this->assertStringEndsWith('…', $body, "clipped description row must mark the loss: {$row}");
-            }
+        $rows = preg_grep('/ ' . preg_quote(mb_substr($longest, 0, 6), '/') . '/', $this->plainRows($chat));
+        $this->assertNotSame([], $rows, 'fixture: the longest description is painted');
+        foreach ($rows as $row) {
+            $this->assertStringEndsWith('…', $row, "clipped description row must mark the loss: {$row}");
         }
-        $this->assertGreaterThan(0, $clippedDescriptions, 'the longest live description must be drawn clipped at 49 columns');
     }
 
     /**

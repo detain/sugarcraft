@@ -23,6 +23,7 @@ use SugarCraft\Code\Media\Voice\VoiceSession;
 use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\StartupSummary;
 use SugarCraft\Code\Tui\DisplayPath;
+use SugarCraft\Code\Tui\Keys\KeyReferenceRows;
 use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\ToolRowTarget;
 use SugarCraft\Code\Tui\Transcript\ActivityRun;
@@ -51,10 +52,6 @@ use SugarCraft\Markdown\Render\SectionStream;
 use SugarCraft\Markdown\Renderer as Markdown;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
-use SugarCraft\Widgets\Help\Help as KeyHelpWidget;
-use SugarCraft\Widgets\Help\Styles as KeyHelpStyles;
-use SugarCraft\Widgets\Key\Binding as KeyHelpBinding;
-use SugarCraft\Widgets\Key\HelpRow;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\Veil;
 use SugarCraft\Code\Agents\AgentManager;
@@ -1776,36 +1773,9 @@ final class Renderer
         }
 
         return [
-            \SugarCraft\Code\Tui\OverlayWidth::inner($chat->cols(), self::keyHelpNatural(), self::KEY_HELP_COLS, self::KEY_HELP_MAX_COLS, self::KEY_HELP_CHROME_COLS),
+            \SugarCraft\Code\Tui\OverlayWidth::inner($chat->cols(), KeyReferenceRows::naturalWidth(), self::KEY_HELP_COLS, self::KEY_HELP_MAX_COLS, self::KEY_HELP_CHROME_COLS),
             $boxRows,
         ];
-    }
-
-    /**
-     * The widest row the key reference would paint unclipped: the key column,
-     * a space and the longest description, a user's command-binding row, or a
-     * group heading.
-     */
-    private static function keyHelpNatural(): int
-    {
-        // The key column as renderKeyHelp() measures it: every live chord.
-        $keyCol = 0;
-        foreach (KeyBindingRegistry::live() as $binding) {
-            $keyCol = max($keyCol, Width::of(self::keyHelpChord($binding)));
-        }
-        $widest = Width::of(Lang::t('keys.command.heading'));
-        $description = 0;
-        foreach (KeyBindingRegistry::grouped() as $context => $bindings) {
-            $widest = max($widest, Width::of($context));
-            foreach ($bindings as $binding) {
-                $description = max($description, Width::of($binding->description));
-            }
-        }
-        foreach (array_keys(KeyBindingRegistry::commandBindings()) as $id) {
-            $description = max($description, Width::of(Lang::t('keys.command.runs', ['name' => '/' . substr($id, strlen(KeyBindingRegistry::COMMAND_BINDING_PREFIX))])));
-        }
-
-        return max($widest, $keyCol + 1 + $description);
     }
 
     /**
@@ -9785,48 +9755,22 @@ final class Renderer
     }
 
     /**
-     * What the key column shows for one row: the shipped chord, unless the
-     * `keybindings` setting has moved the binding — then its EFFECTIVE chord
-     * with the shipped one in parentheses. The reference should paint the key
-     * that actually fires while still naming the muscle-memory default the
-     * user left behind (ISS-047 display leg); the column budget is measured
-     * from the same string, so the parenthetical widens the key column and
-     * never overruns the row.
-     */
-    private static function keyHelpChord(KeyBinding $binding): string
-    {
-        // Only an override or a suppression makes the chord differ from the
-        // row's own. Asking chordFor() for an untouched row lands in byId(),
-        // which rebuilds every row, and the reference asks twice per row per
-        // frame: about 75 ms of a 193 ms frame at 175 rows, measured.
-        if (!isset(KeyBindingRegistry::overrides()[$binding->id])
-            && !\in_array($binding->id, KeyBindingRegistry::suppressed(), true)) {
-            return $binding->keys;
-        }
-
-        $effective = KeyBindingRegistry::chordFor($binding->id);
-        if ($effective === null || $effective === $binding->keys) {
-            return $binding->keys;
-        }
-
-        return $effective . ' (shipped ' . $binding->keys . ')';
-    }
-
-    /**
      * The in-app keybinding reference, composited over the whole frame by
      * {@see renderView()} via {@see Veil} (Phase 8 item 2).
      * Returns '' (nothing composited) when it is closed — see
      * {@see Chat::keyHelp()}.
      *
-     * Rows come from {@see KeyBindingRegistry}, the same list
+     * Rows come from {@see KeyReferenceRows}, over {@see KeyBindingRegistry},
+     * the same list
      * {@see \SugarCraft\Code\Tui\KeyboardHandler} derives its claimed-chord
      * sets from, so this screen cannot describe a keyboard the app does not
      * have — the drift that made a hand-written cheat sheet not worth
      * shipping. Only {@see KeyBindingRegistry::live()} rows are painted;
      * a row marked dormant is a chord some handler claims but nothing acts
-     * on, and promising it here would be worse than omitting it. A row whose
-     * chord the `keybindings` setting moves shows the EFFECTIVE chord with the
-     * shipped one beside it ({@see keyHelpChord()}, ISS-047 display leg).
+     * on, and promising it here would be worse than omitting it.
+     *
+     * With a filter being typed its line stands above the rows and the box
+     * keeps its height, so it does not jump about under the typing.
      *
      * Sizing is the ladder every overlay shares
      * ({@see \SugarCraft\Code\Tui\OverlayWidth}) — the box's OWN chrome
@@ -9836,8 +9780,8 @@ final class Renderer
      */
     private static function renderKeyHelp(Chat $chat, Theme $theme, RenderFrame $frame): string
     {
-        $offset = $chat->keyHelp();
-        if ($offset === null) {
+        $view = $chat->keyHelpView();
+        if ($view === null) {
             $frame->noteKeyHelpMaxOffset(0);
 
             return '';
@@ -9866,81 +9810,18 @@ final class Renderer
         $viewport = $boxRows - 2;
         $showHint = $viewport > 1;
 
-        $keyCol = 0;
-        foreach (KeyBindingRegistry::live() as $binding) {
-            $keyCol = max($keyCol, Width::of(self::keyHelpChord($binding)));
+        $lines = KeyReferenceRows::lines($theme, $width, $view->filter);
+        $noteStyle = Style::new()->foreground($theme->systemLabel)->faint();
+        if ($lines === []) {
+            $lines = [$noteStyle->render(self::clipWithEllipsis(Lang::t('palette.no_matches'), $width))];
         }
-        // A pathologically narrow box truncates the KEY so that a column is
-        // always left for the description and the space before it: `$room`
-        // below is `$width - $keyCol - 1`, and this cap is what keeps it
-        // positive. Measured (ISS-099 re-measured with the ellipsis), the
-        // Enter row renders `…` at cols=5, `… …` at 7 and `E… …` at 8 — the
-        // key losing characters, not the description losing its column.
-        // (Under width 3 there is nothing to split and the description does go.)
-        //
-        // Deliberately the reverse of what happens without it: Style::width()
-        // TRUNCATES the assembled line rather than wrapping it (measured: a
-        // 16-column row at width 4 renders `Ente`), so dropping the cap would
-        // spend the whole box on the key and lose the description entirely.
-        // Both fields staying present and aligned at every width is worth more
-        // than four characters of key, since neither is legible down here.
-        $keyCol = min($keyCol, max(1, $width - 2));
-
-        $keyStyle = Style::new()->foreground($theme->userLabel)->bold();
-        $headerStyle = Style::new()->foreground($theme->assistantLabel)->bold();
-        $descStyle = Style::new()->foreground($theme->systemLabel);
-        $hintStyle = Style::new()->foreground($theme->systemLabel)->faint();
-
-        // 'renderKeyHelp onto Help' (CC2-CHAT): each key/description row is
-        // composed by the sugar-widgets Help widget — styles carried in its
-        // Styles struct, the key column via its opt-in withKeyColumn pad, the
-        // gap a single space. Group headers, the blank separators, and the
-        // viewport paging stay here: the widget renders binding rows, not the
-        // reference's layout. Byte-for-byte this replaces the hand-built
-        // concat; KeyHelpTest and the width sweeps pin that unchanged.
-        $help = KeyHelpWidget::new(keyDescGap: ' ')
-            ->withStyles(new KeyHelpStyles(fullKey: $keyStyle, fullDesc: $descStyle))
-            ->withKeyColumn($keyCol);
-
-        /** @var list<string> $lines already-styled content rows */
-        $lines = [];
-        foreach (KeyBindingRegistry::grouped() as $context => $bindings) {
-            if ($lines !== []) {
-                $lines[] = '';
-            }
-            $lines[] = $headerStyle->render(self::clipWithEllipsis($context, $width));
-            foreach ($bindings as $binding) {
-                // ISS-099: clipWithEllipsis, not Width::truncate — a row that
-                // ends mid-word said "Move the cursor one charac" at 49
-                // columns with no sign the sentence went on. The ellipsis is
-                // that sign.
-                $key = self::clipWithEllipsis(self::keyHelpChord($binding), $keyCol);
-                $room = $width - $keyCol - 1;
-                $desc = $room > 0 ? self::clipWithEllipsis($binding->description, $room) : '';
-                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new HelpRow($key, $desc))]]);
-            }
-        }
-
-        // The user's OWN command bindings (plan_comparison C-EXT-5), listed
-        // last under a heading of their own: they are not part of the shipped
-        // reference, and the /keys scroll budget should spend a shipped row
-        // before it spends theirs. The chord is shown exactly as the setting
-        // spells it — there is no shipped row to relabel from.
-        $commandBindings = KeyBindingRegistry::commandBindings();
-        if ($commandBindings !== []) {
-            if ($lines !== []) {
-                $lines[] = '';
-            }
-            $lines[] = $headerStyle->render(self::clipWithEllipsis(Lang::t('keys.command.heading'), $width));
-            foreach ($commandBindings as $id => $chord) {
-                $key = self::clipWithEllipsis($chord, $keyCol);
-                $room = $width - $keyCol - 1;
-                $desc = $room > 0 ? self::clipWithEllipsis(
-                    Lang::t('keys.command.runs', ['name' => '/' . substr($id, strlen(KeyBindingRegistry::COMMAND_BINDING_PREFIX))]),
-                    $room,
-                ) : '';
-                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new HelpRow($key, $desc))]]);
-            }
+        $filterLine = null;
+        if ($view->filter !== null && $viewport > 1) {
+            // The end of a long filter is what is being typed, so its start is
+            // what goes.
+            $typed = '/ ' . PaneLabel::safe($view->filter) . '▏';
+            $filterLine = Width::dropAnsi($typed, max(0, Width::string($typed) - $width));
+            $showHint = $viewport > 2;
         }
 
         // Clamped here rather than trusted from Chat for the reason
@@ -9948,14 +9829,17 @@ final class Renderer
         // clamped against whatever frame was on screen when the key was
         // pressed, and this frame's geometry can differ (a resize, a narrower
         // hosted pane).
-        $body = $viewport - ($showHint ? 1 : 0);
+        $body = $viewport - ($showHint ? 1 : 0) - ($filterLine === null ? 0 : 1);
         $max = max(0, count($lines) - $body);
         $frame->noteKeyHelpMaxOffset($max);
-        $start = max(0, min($offset, $max));
+        $start = max(0, min($view->offset, $max));
         $visible = array_slice($lines, $start, $body);
+        if ($filterLine !== null) {
+            $visible = [$filterLine, ...array_pad($visible, $body, '')];
+        }
 
         if ($showHint) {
-            $visible[] = $hintStyle->render(self::clipWithEllipsis(
+            $visible[] = $noteStyle->render(self::clipWithEllipsis(
                 // The footer is where the MODAL's own keys are stated — the
                 // rows above describe the app's ordinary keyboard, which is
                 // not what those keys do while this screen is up. The wheel
@@ -9985,15 +9869,26 @@ final class Renderer
                 // ORDER is what makes that acceptable — Esc first so it is the
                 // last thing standing, the scroll clause last so a narrow box
                 // spends it first.
-                $max > 0
-                    ? Lang::t('tui.key_help.footer_scroll')
-                    : Lang::t('tui.key_help.footer'),
+                Lang::t(match (true) {
+                    // `?` and `q` are text while a filter is typed.
+                    $view->filter !== null => 'tui.key_help.footer_filter',
+                    $max > 0 => 'tui.key_help.footer_scroll',
+                    default => 'tui.key_help.footer',
+                }),
                 $width,
             ));
         }
 
+        // The filter's key is named in the border: the footer has no column
+        // left for it.
+        $title = Lang::t('tui.key_help.title');
+        $offer = $title . ' · ' . Lang::t('tui.key_help.filter');
+        if ($view->filter === null && Width::string($offer) <= $width - 2) {
+            $title = $offer;
+        }
+
         return Style::new()
-            ->border(ScreenReaderMode::border(Border::rounded()->withTitle(' ' . Lang::t('tui.key_help.title') . ' ')))
+            ->border(ScreenReaderMode::border(Border::rounded()->withTitle(' ' . $title . ' ')))
             ->borderForeground($theme->border)
             ->padding(0, 1)
             ->width($width)

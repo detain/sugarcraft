@@ -326,7 +326,7 @@ final class SlashMenuTabCompletionTest extends TestCase
         );
         $this->assertNotNull($palette->chat->palette(), 'fixture: the palette must be open');
 
-        $reference = $this->shell()->withChat(new Chat(inputBuf: '/compa', keyHelp: 0));
+        $reference = $this->shell()->withChat(new Chat(inputBuf: '/compa', keyHelp: new \SugarCraft\Code\Tui\Keys\KeyReferenceView()));
 
         foreach (['palette' => $palette, 'keyHelp' => $reference] as $label => $app) {
             $this->assertNotSame([], $app->chat->slashMenuMatches(), "{$label}: fixture, the popup's data is there");
