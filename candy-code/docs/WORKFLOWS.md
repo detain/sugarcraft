@@ -488,8 +488,7 @@ A retry runs the agent from scratch: it gets the same prompt again, on a tree
 that the failed attempt may already have edited. Give `retries` only to an
 agent that is safe to run twice. A reviewer or a test runner usually is; a
 fixer that edits files may apply a change twice, unless `isolation: worktree`
-gives each attempt a tree of its own. The lint warns when an agent with `retries`
-has a tool that edits, a `Bash` without patterns, or no `tools:` at all. `AgentPoolConfig::$maxRetries`
+gives each attempt a tree of its own. The lint does not check this. `AgentPoolConfig::$maxRetries`
 gives every agent of a pool at least that many retries. It defaults to 0, and
 the launch leaves it there.
 
@@ -2455,8 +2454,7 @@ the plan names a preset), a blank `announce:`, a hand-built `maxTokens` below
 unknown `{{token}}`, an empty prompt, an unnamed stage,
 two or more agents of a parallel stage that can write the shared checkout
 (below), an unsatisfiable
-`rejectMinOccurrences`, retries above the warn ceiling, retries on an agent that
-can edit files, `maxConcurrent: 0`
+`rejectMinOccurrences`, retries above the warn ceiling, `maxConcurrent: 0`
 (no cap), `{dry: N}` with N not below `max`, `stopOnFirstFailure` beside
 `minSuccess`, a panel with no `reject:`, `{{lens}}` with no lenses, a
 `{{X.failed}}` naming no `minSuccess` stage, a model the session cannot serve

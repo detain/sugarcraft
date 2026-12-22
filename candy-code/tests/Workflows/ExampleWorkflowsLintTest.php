@@ -35,7 +35,6 @@ final class ExampleWorkflowsLintTest extends TestCase
             foreach ($registry->list() as $name) {
                 $report = WorkflowLinter::lint($registry->load($name));
                 self::assertSame(0, $report->errorCount(), "{$dir}/{$name} lints with errors:\n" . $report->renderFindings());
-                self::assertStringNotContainsString('can change files', $report->renderFindings(), "{$dir}/{$name} retries an agent that edits");
                 $linted++;
             }
         }

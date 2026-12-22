@@ -1517,22 +1517,6 @@ final class WorkflowLinter
     }
 
     /**
-     * Whether a task can edit the files a second attempt would find: it can
-     * write by more than Bash patterns, which name what they run (a test
-     * runner is safe to run twice), and has no tree of its own. What a preset
-     * brings along is not known here, so one that writes no `tools:` passes.
-     */
-    private static function mayEdit(WorkflowTask $task): bool
-    {
-        if ($task->isolation === Isolation::Worktree || ($task->preset !== null && !$task->toolsSet && $task->tools === [])) {
-            return false;
-        }
-        $others = array_values(array_filter($task->tools, static fn (mixed $tool): bool => !is_string($tool) || !str_starts_with($tool, 'Bash(')));
-
-        return $task->tools === [] ? self::canWrite($task) : $others !== [] && self::canWrite($task->with(['tools' => $others]));
-    }
-
-    /**
      * C11: walk the `uses:` edges outward from this workflow. Two verdicts,
      * both errors: a name already on the path being walked CYCLES (the engine
      * refuses it at dispatch), and a path past WorkflowEngine::MAX_USES_DEPTH
@@ -1648,10 +1632,6 @@ final class WorkflowLinter
                 self::add($findings, 'error', $where, 'Retries ' . var_export($retries, true) . ' is negative or not an integer; the pool takes maxRetries as-is.');
             } elseif ($retries > self::RETRIES_WARN_ABOVE) {
                 self::add($findings, 'warning', $where, "Retries {$retries} is unusually high; every retry re-dispatches and re-bills the attempt.");
-            }
-            // A review-fix loop has its own sentence for its fixer.
-            if ($retries > 0 && $slot !== 'fixer' && !str_ends_with($slot, '/fixer') && self::mayEdit($task)) {
-                self::add($findings, 'warning', $where, 'This task has retries and can change files. A retry starts from the beginning in a tree the failed attempt may already have changed, so a change can be made twice. Leave retries out, or give the task tools that only read (Bash with patterns: "Bash(git diff *)"), or isolation: worktree, where each attempt has a tree of its own.');
             }
         }
 

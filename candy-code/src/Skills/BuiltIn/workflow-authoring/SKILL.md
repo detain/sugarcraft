@@ -279,7 +279,7 @@ verification `task:`/`verifier:`.
 | `isolation` | `worktree`: its own fresh git worktree and branch (under `.candy-code/worktrees/`). Kept if dirty, **never auto-merged**; fails if the directory isn't a checkout. Every isolated task gets a NEW tree; no later step can enter an earlier one, so the agent that edits the tree must also run its checks there |
 | `timeout` | This task's own seconds; the smaller of it and the stage budget wins |
 | `maxTurns` | This task's step cap. Unset: the preset's, then the user's setting, then none |
-| `retries` | Re-run after `failed`/`timed_out`. **Only on agents that are safe to run twice** (readers, judges), never on one that edits files outside a worktree of its own (lint warns) |
+| `retries` | Re-run after `failed`/`timed_out`. **Only on agents that are safe to run twice** (readers, judges), never on one that edits files outside a worktree of its own; the lint does not check this |
 | `stallTimeout` / `restarts` | Expire a worker silent for N s; `restarts` is its own re-dispatch budget, separate from `retries` |
 | `resource` / `lockWaitSeconds` | Exclusive host lock (GPU, display, benchmark) held for the whole stage; contention waits (default 60 s), then fails loudly |
 | `input` | `{from: [stageA, stageB], as: file-list\|first\|all\|results}` joins prior stages into `{{input}}` (§9) |

@@ -7,6 +7,10 @@ namespace SugarCraft\Code\Tests\Tools;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AgentPresetRegistry;
+use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use Symfony\Component\Yaml\Yaml;
@@ -606,7 +610,13 @@ final class ReviewBoardTest extends TestCase
         foreach ($presets as $preset) {
             $this->assertFileExists(__DIR__ . '/../../../.candy-code/agents/' . $preset . '.md');
         }
-        $lint = WorkflowLinter::lint($plan, ['run' => 'rp1'], null, null, $presets);
+        // Every launch merges the presets into the plan before it is checked, so do it here too.
+        $registry = new AgentPresetRegistry([__DIR__ . '/../../../.candy-code/agents']);
+        $engine = new WorkflowEngine(new WorkflowRegistry($this->root . '/wf'), new AgentWorkerPool());
+        $engine->setAgentRoster(array_map(static fn (string $preset): Agent => Agent::fromPreset($registry->load($preset), 'echo', 'm'), $presets));
+        $seen = $engine->lintView($plan);
+        $this->assertNotEquals($plan, $seen, 'the presets are merged');
+        $lint = WorkflowLinter::lint($seen, ['run' => 'rp1'], null, null, $presets);
         $this->assertSame('', trim($lint->hasFindings() ? $lint->renderFindings() : ''), "$name lints clean with nothing but its label");
         $this->assertNull($plan->maxTokens, "$name: a run has no token ceiling its owner did not name");
 
