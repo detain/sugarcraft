@@ -239,7 +239,8 @@ export function generate(schema, schemaLabel) {
     push('')
     push('/** Texts as code points, and how the server spells them read each way: what `lib/visibleText.ts` is tested with. */')
     push('export const SPELLED_SAMPLES: readonly { readonly codes: readonly number[]; readonly exact: string; readonly prose: string; readonly code: string }[] = [')
-    for (const sample of samples) push(`  ${literal(sample)},`)
+    // As escapes, like the code points: half of these show nothing, or something else.
+    for (const sample of samples) push(`  ${literal(sample).replace(/[^\x20-\x7e]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)},`)
     push(']')
   }
 
