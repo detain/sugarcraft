@@ -56,7 +56,7 @@ final class WorkflowRegistry
      * The keys a parallel stage's `from:` sub-map may carry (C8 + P0-3
      * `max`), listed once for the same rider law as the rosters above.
      */
-    public const YAML_FROM_KEYS = ['glob', 'stage', 'context', 'queue', 'pointer', 'key', 'chunk', 'max', 'take', 'orderBy', 'satisfies', 'lockRoot', 'claim', 'cascade', 'settle'];
+    public const YAML_FROM_KEYS = ['glob', 'stage', 'context', 'queue', 'pointer', 'key', 'chunk', 'max', 'batch', 'take', 'orderBy', 'satisfies', 'lockRoot', 'claim', 'cascade', 'settle'];
 
     /**
      * C6 (wf-impl): the top-level document keys this loader reads, listed once
@@ -2856,6 +2856,9 @@ final class WorkflowRegistry
                 );
             }
             $spec['max'] = $max;
+        }
+        if (array_key_exists('batch', $map)) {
+            $spec['batch'] = $this->requireTaskPositiveInt($map['batch'], 'batch', $at);
         }
 
         return $spec;

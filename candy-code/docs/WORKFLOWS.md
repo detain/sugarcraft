@@ -570,9 +570,12 @@ source. A queue map is not affected: each round takes the rows ready then.
 `accumulate: {pointer, key?}` keeps one deduplicated item set across the
 rounds. Each round, every completed **schema'd** agent's answer contributes —
 all agents of a parallel stage (in declaration order), all tasks of a `tasks:`
-stage, only the TASK slot of a verification stage (never the verifier), the
-map document of a map stage — and the array at `pointer` in each answer is
-folded in. An item's identity is its `key` leaf (a string, number or bool);
+stage, only the TASK slot of a verification stage (never the verifier), and
+of a map stage each completed item — and the array at `pointer` in each answer
+is folded in ([`*`](#one-list-out-of-many-answers-) works here too). For a map
+item that is the typed answer of the last step that has a list there; a
+`pointer` into the map's own document (`/items`,
+`/items/*/steps/scan/data/findings`) is tried first. An item's identity is its `key` leaf (a string, number or bool);
 without `key` it is the item itself (a scalar's text, otherwise its compact
 JSON). Dedup is against everything seen so far, first sighting wins, order is
 kept.
@@ -1201,8 +1204,9 @@ reads **exactly one source** (`WorkflowRegistry::YAML_FROM_KEYS`):
   whole row) in a **prior** stage's typed row: a schema'd single-task stage
   named `stage`, a [`loop.accumulate`](#accumulate--loop-until-nothing-new-turns-up)
   stage's `{"items":…}` document, or a map stage's document. A parallel stage
-  without `accumulate` keeps its rows under `<stage>_<n>`, so it has no row
-  under its stage name to point into, and the fan-out fails loudly.
+  has no answer of its own: here it stands for the list of its agents' typed
+  answers. `*` in the pointer makes
+  [one list out of many answers](#one-list-out-of-many-answers-).
 - **`context:`** — a run-context key whose value is a JSON list (handed in
   through the `Workflow` tool's `context`, a PHP caller's array, or a
   `key:=<json>` pair on either command line — `/workflow run fix-wave
@@ -1223,6 +1227,11 @@ Optional keys beside the source:
 - **`chunk:`** caps the stage's in-flight window — a ceiling, never a floor:
   it can narrow the workflow's width, never widen it; omit it and the
   workflow's own width applies.
+- **`batch:`** (any source but `queue`) hands several entries to one agent:
+  each item is a list of up to N of them, `{{item}}` the JSON of that list.
+  `key:` and `max:` judge the entries before they are put together, `chunk:`
+  counts batches, and items record as `<stage>_<n>`. With a `glob:` the item is
+  a list of paths and there is no `{{path}}`.
 - **`max:`** (1..4096) keeps the first N items — of the sorted expansion for a
   glob, in source order for data — and drops the rest *visibly*. When it
   drops anything the stage output is headed and tailed with the cut:
@@ -1241,6 +1250,31 @@ Optional keys beside the source:
   without `max`. Past 4096 items without `max`, the
   [fan-out ceiling](#width-the-fan-out-ceiling-and-the-agent-budget) fails the
   stage.
+
+#### One list out of many answers: `*`
+
+`*` in `from.pointer` and in `accumulate.pointer` stands for every entry of the
+list it meets. What the rest of the pointer finds in each of them makes one
+list: a list there adds its entries, any other value itself.
+
+```yaml
+  - name: scan
+    type: map
+    from: {context: files}
+    steps:
+      - {name: look, prompt: "Find bugs in {{item}}", outputSchema: {type: object, properties: {findings: {type: array}}}}
+  - name: fix
+    parallel: true
+    from: {stage: scan, pointer: /items/*/steps/look/data/findings, key: /id}   # the findings of all files
+    prompt: "Fix {{item}}"
+```
+
+After a parallel stage `r` whose agents each answer `{"findings": […]}` it is
+`from: {stage: r, pointer: /*/findings}`. An item that failed and a step that
+was skipped add nothing. Any other entry that has nothing there is counted in an
+announcement, and when none has, the stage fails like any pointer to nothing.
+Everywhere else, in `when:`, `until:` and `{{stage.member}}`, a `*` is a member's
+name.
 
 **The item tokens.** In every fan-out (glob included) the template sees
 `{{item}}` — a string verbatim, a boolean as `true`/`false`, a number as text,
@@ -1614,8 +1648,8 @@ candy's own `pipeline` is the sequential one-item chain (see the
   `stallTimeout`/`restarts`, `resource`, `isolation`, `model`,
   `outputSchema`, `input`) work as on any task, and every step dispatch,
   vote and retry counts against `config.maxAgents`.
-- `loop:` attaches to a map (`accumulate` reads the map document, e.g.
-  `pointer: /items`), and `cache:` hashes every step's prompt, model and
+- `loop:` attaches to a map (`accumulate: {pointer: /findings, key: /id}`
+  gathers the list each item's typed answer has there), and `cache:` hashes every step's prompt, model and
   schema in order (not the step `when:` or the `from:` spec).
 - PHP: `WorkflowBuilder::map($name, $from, $steps)` with steps built from a
   named `TaskBuilder`, `WorkflowBuilder::mapStep($task, when: …)` or
@@ -2159,6 +2193,8 @@ the run is handed. Each finding says what to write instead:
 | `from: {queue: file}` where the file is not a plan queue, or lies outside the project root | warning; error when this stage is the first to run |
 | `{{item.x}}` that is in none of the items (or none of the board's rows) | warning |
 | `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
+| A `from.pointer` or `accumulate.pointer` that finds no list in what it reads: an agent without an `outputSchema`, the document of a map (`/findings` for `/items/*/steps/look/data/findings`) or the answers of a parallel stage (`/findings` for `/*/findings`) | warning |
+| `{{item.x}}` or `{{path}}` beside `batch:`, where an item is a list | warning |
 | `from: {stage: a, pointer: /list, key: /k}` or `{{item.x}}` that the `outputSchema` of `a` does not declare for the items; a condition that waits for a value its `enum` does not have | warning |
 | Braces that no rule fills in: `{{ find.output }}`, `{{find}}`, `{{stages.find.output}}`, `${find.output}`, `{{item.a.b}}` for `{{item.a/b}}`, `{{find.summary}}` where `find` has no `outputSchema`; in prompts, commands, `cwd:` and `with:` | warning |
 | A command stage the permission gate would refuse or ask about, with the narrowest rule that would allow it (none is offered when the program or its code is filled in at run time) | error; warning for a map step, for a command with `{{tokens}}` when the words around them are not allowed, and after the first stage for a refusal that rests on where the command reads: a link or a file may have changed by then. Silent when all that is missing is a `cwd:` an earlier stage could make |

@@ -39,6 +39,9 @@ final class PlanDataLint
     /** @var array<string, list<array<array-key, mixed>>> result name => the schemas its writers answer to */
     private array $schemas = [];
 
+    /** @var array<string, array<array-key, mixed>> the stages before the one looked at */
+    private array $before = [];
+
     private bool $mayHaveWritten = false;
 
     /** Whether the stage looked at is the first that is still to run. */
@@ -71,7 +74,11 @@ final class PlanDataLint
             default => null,
         };
         $texts = self::texts($stage);
+        if (isset($from['glob'], $from['batch']) && str_contains(implode("\n", $texts), '{{path}}')) {
+            $this->add(false, $name, '{{path}} is one file, but with batch: an item is a list of files, so the braces are passed on as they are. Write {{item}} for the list.');
+        }
         $width = min($from['chunk'] ?? PHP_INT_MAX, $this->width ?? PHP_INT_MAX);
+        $items = $items === null ? null : FanOutSource::batches($items, $from);
         $count = count($items ?? []);
         if ($count > 0 && $width < PHP_INT_MAX && $count * 2 <= $width) {
             $this->add(false, $name, "{$count} item(s) for {$width} lanes (" . (($from['chunk'] ?? null) === $width ? 'chunk' : 'maxConcurrent') . ": {$width}): at most {$count} run at once and the other lanes stay empty until the stage ends. If more work is ready, hand it over in the same run.");
@@ -91,12 +98,14 @@ final class PlanDataLint
         $this->schemaPointers($name, $texts);
         $this->conditionPointers($name, $stage);
         if (is_string($from['stage'] ?? null) && is_string($from['pointer'] ?? null)) {
-            $this->schemaPointer($name, $from['stage'], $from['pointer'], 'from.pointer', $from['pointer']);
+            $this->listPointer($name, $this->before[$from['stage']] ?? [], $this->listShapes($from['stage']), $from['stage'], $from['pointer'], 'from.pointer');
             $this->itemSchema($name, $from, $texts);
         }
+        $this->accumulated($name, $stage);
         if (($stage['type'] ?? null) === 'map') {
             $this->schemas = $outside;
         }
+        $this->before[$name] = $stage;
         $this->mayHaveWritten = $this->mayHaveWritten || self::mayWrite($stage);
     }
 
@@ -140,7 +149,7 @@ final class PlanDataLint
         if ($list === []) {
             $this->add(false, $stage, "from.context \"{$name}\" is an empty list; the stage would run with no items.");
         }
-        $count = $key === null ? count($list) : count(array_unique(array_map(static fn (mixed $item): ?string => FanOutSource::scalar(JsonPointer::resolve($item, $key)['value']), $list)));
+        $count = $key === null ? count(FanOutSource::batches($list, $from)) : count(array_unique(array_map(static fn (mixed $item): ?string => FanOutSource::scalar(JsonPointer::resolve($item, $key)['value']), $list)));
         if (!is_int($from['max'] ?? null) && $count > Workflow::FAN_OUT_CEILING) {
             $this->add($sure, $stage, "from.context \"{$name}\" holds {$count} items and one stage takes at most " . Workflow::FAN_OUT_CEILING . '. Add max: ' . Workflow::FAN_OUT_CEILING . ' to its from:, or split the list.');
         }
@@ -212,6 +221,10 @@ final class PlanDataLint
                     }
                 }
                 $names = array_map('strval', array_keys($names));
+                if (is_array($items[0]) && array_is_list($items[0]) && $items[0] !== [] && in_array($pointer, array_map('strval', array_keys((array) $items[0][0])), true)) {
+                    $this->add(false, $stage, "{{item.{$pointer}}} is a member of one entry, but with batch: an item is a list of entries. Write {{item}} for the whole list, or {{item.0/{$pointer}}} for the first entry's.");
+                    continue;
+                }
                 $deeper = str_replace('.', '/', $pointer);
                 $nested = $deeper !== $pointer && array_filter($items, static fn (mixed $item): bool => JsonPointer::resolve($item, $deeper)['found']) !== [];
                 $meant = $nested ? $deeper : NearestName::of($pointer, $names);
@@ -320,9 +333,11 @@ final class PlanDataLint
         }
         foreach ($read as $where => [$pointer, $isKey]) {
             $closed = null;
-            foreach ($this->schemas[$from['stage']] ?? [] as $schema) {
+            foreach ($this->listShapes($from['stage']) as $schema) {
                 $list = self::schemaAt($schema, JsonPointer::tokens($from['pointer']));
-                $closed = is_array($list) && is_array($list['items'] ?? null) ? self::undeclared($list['items'], JsonPointer::tokens($pointer)) : null;
+                $entry = PointerSpread::isSpread($from['pointer']) && is_array($list) && ($list['type'] ?? null) !== 'array' ? $list : (is_array($list) ? ($list['items'] ?? null) : null);
+                $item = !$isKey && isset($from['batch']) && is_array($entry) ? ['type' => 'array', 'items' => $entry] : $entry;
+                $closed = is_array($item) ? self::undeclared($item, JsonPointer::tokens($pointer)) : null;
                 if ($closed === null) {
                     break;
                 }
@@ -331,6 +346,10 @@ final class PlanDataLint
                 continue;
             }
             [$leaf, $declared, $before] = $closed;
+            if (!$isKey && isset($from['batch']) && $before === []) {
+                $this->add(false, $stage, "{$where} is a member of one entry, but with batch: an item is a list of entries. Write {{item}} for the whole list, or {{item.0/{$pointer}}} for the first entry's.");
+                continue;
+            }
             $meant = NearestName::of($leaf, $declared);
             $fixed = $meant === null ? null : implode('/', [...$before, $meant]);
             $this->add(false, $stage, "{$where} reads \"{$leaf}\", which the outputSchema of \"{$from['stage']}\" does not declare for the items of its list, so "
@@ -353,10 +372,99 @@ final class PlanDataLint
             if (!is_array($schema) || array_intersect(self::OPEN_KEYWORDS, array_keys($schema)) !== []) {
                 return null;
             }
-            $schema = ($schema['type'] ?? null) === 'array' ? ($schema['items'] ?? null) : ($schema['properties'][$token] ?? null);
+            $schema = ($schema['type'] ?? null) === 'array' ? ($token === '*' || ctype_digit($token) ? ($schema['items'] ?? null) : null) : ($schema['properties'][$token] ?? null);
         }
 
         return $schema;
+    }
+
+    /** @return list<array<array-key, mixed>> what is known of the document a `from: {stage: $name}` reads */
+    private function listShapes(string $name): array
+    {
+        return $this->schemas[$name] ?? AnswerShapes::of($this->before[$name] ?? []);
+    }
+
+    /**
+     * A pointer to the list a stage gathers its items from, held against the
+     * shapes of what it reads.
+     *
+     * @param array<array-key, mixed> $source the stage that is read, [] for one that is not known
+     * @param list<array<array-key, mixed>> $shapes one of them has to fit
+     */
+    private function listPointer(string $stage, array $source, array $shapes, string $name, string $pointer, string $where): void
+    {
+        if (in_array($source['type'] ?? null, ['stage', 'parallel'], true) && !isset($source['loop']['accumulate']) && array_filter($shapes) === []
+            && array_filter(is_array($source['tasks'] ?? null) ? $source['tasks'] : [], static fn (mixed $task): bool => !$task instanceof WorkflowTask || $task->outputSchema !== null) === []) {
+            $this->add(false, $stage, "{$where} \"{$pointer}\" reads a JSON answer, but \"{$name}\" declares no outputSchema and answers in plain text, so this stage would fail once \"{$name}\" is paid for. Give \"{$name}\" an outputSchema with that list.");
+
+            return;
+        }
+        $noList = static function (array $shape, string $try): ?string {
+            $leaf = self::schemaAt($shape, JsonPointer::tokens($try));
+            $type = is_array($leaf) ? ($leaf['type'] ?? null) : null;
+
+            return is_string($type) && $type !== 'array' && !PointerSpread::isSpread($try) ? $type : null;
+        };
+        $fits = static function (string $try) use ($shapes, $noList): bool {
+            foreach ($shapes as $shape) {
+                if (self::undeclared($shape, JsonPointer::tokens($try), true) === null && $noList($shape, $try) === null) {
+                    return true;
+                }
+            }
+
+            return false;
+        };
+        if ($shapes === [] || $fits($pointer)) {
+            return;
+        }
+        $closed = self::undeclared($shapes[0], JsonPointer::tokens($pointer), true);
+        if ($closed === null) {
+            $meant = AnswerShapes::meant($source, $pointer, $fits);
+            $this->add(false, $stage, "{$where} \"{$pointer}\" reads a value that is no list ({$noList($shapes[0], $pointer)}) in the answer of \"{$name}\", so this stage would fail once \"{$name}\" is paid for. "
+                . ($meant === null ? 'Point it at a list.' : "Did you mean \"{$meant}\"?"));
+
+            return;
+        }
+        [$leaf, $declared, $before] = $closed;
+        $near = NearestName::of($leaf, $declared);
+        $meant = AnswerShapes::meant($source, $pointer, $fits)
+            ?? ($near === null ? null : '/' . implode('/', [...$before, $near, ...array_slice(JsonPointer::tokens($pointer), count($before) + 1)]));
+        $this->add(false, $stage, "{$where} \"{$pointer}\" reads \"{$leaf}\", which the answer of \"{$name}\" does not have there, so this stage would fail once \"{$name}\" is paid for. " . match (true) {
+            $meant !== null => "Did you mean \"{$meant}\"?",
+            $declared === [] => 'The value there has no members.',
+            default => 'It has: ' . implode(', ', $declared) . '.',
+        });
+    }
+
+    /**
+     * The list each round of a loop adds to its set.
+     *
+     * @param array<array-key, mixed> $stage
+     */
+    private function accumulated(string $name, array $stage): void
+    {
+        $pointer = $stage['loop']['accumulate']['pointer'] ?? null;
+        if (!is_string($pointer)) {
+            return;
+        }
+        $shapes = [];
+        if (($stage['type'] ?? null) === 'map') {
+            $shapes = AnswerShapes::of(array_diff_key($stage, ['loop' => true]));
+            foreach (is_array($stage['steps'] ?? null) ? $stage['steps'] : [] as $step) {
+                $answer = is_array($step) ? AnswerShapes::ofStep($step) : null;
+                $shapes = $answer === null ? $shapes : [...$shapes, $answer];
+            }
+            // What the items answered is what is meant, so say what that has.
+            $shapes = array_reverse($shapes);
+        } else {
+            $tasks = ($stage['type'] ?? null) === 'verification' ? [$stage['task'] ?? null] : ($stage['tasks'] ?? []);
+            foreach (is_array($tasks) ? $tasks : [] as $task) {
+                if ($task instanceof WorkflowTask && $task->outputSchema !== null) {
+                    $shapes[] = $task->outputSchema;
+                }
+            }
+        }
+        $this->listPointer($name, [], $shapes, $name, $pointer, 'loop.accumulate pointer');
     }
 
     /** @param ?string $written the pointer as the plan spells it, null for a `{{name.pointer}}` token */
@@ -376,6 +484,7 @@ final class PlanDataLint
         $meant = NearestName::of($leaf, $declared);
         $fixed = $meant === null ? null : implode('/', [...$before, $meant]);
         $this->add(false, $stage, "{$where} reads \"{$leaf}\", which the outputSchema of \"{$name}\" does not declare, so it would find nothing. " . match (true) {
+            $leaf === '*' => 'Only from.pointer and accumulate.pointer walk a list with "*"; here it is the name of a member.',
             $fixed !== null && $written !== null => "Did you mean \"/{$fixed}\"?",
             $fixed !== null => "Did you mean {{{$name}.{$fixed}}}?",
             $declared === [] => 'The value there has no members.',
@@ -389,9 +498,10 @@ final class PlanDataLint
      * there.
      *
      * @param list<string> $tokens
+     * @param bool $walks whether `*` stands for every entry here, as it does where a list is gathered
      * @return array{0: string, 1: list<string>, 2: list<string>}|null
      */
-    private static function undeclared(mixed $schema, array $tokens): ?array
+    private static function undeclared(mixed $schema, array $tokens, bool $walks = false): ?array
     {
         foreach ($tokens as $depth => $token) {
             if (!is_array($schema) || array_intersect(self::OPEN_KEYWORDS, array_keys($schema)) !== []) {
@@ -400,7 +510,7 @@ final class PlanDataLint
             $before = array_slice($tokens, 0, $depth);
             $type = $schema['type'] ?? null;
             if ($type === 'array') {
-                if (!ctype_digit($token)) {
+                if (!ctype_digit($token) && !($walks && $token === '*')) {
                     return [$token, [], $before];
                 }
                 $schema = $schema['items'] ?? null;
@@ -410,7 +520,7 @@ final class PlanDataLint
                 return [$token, [], $before];
             }
             $properties = $schema['properties'] ?? null;
-            if (!is_array($properties) || $properties === []) {
+            if (!is_array($properties) || $properties === [] || ($walks && $token === '*')) {
                 return null;
             }
             if (!array_key_exists($token, $properties)) {

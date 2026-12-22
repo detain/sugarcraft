@@ -12,6 +12,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Workflows\CommandStart;
 use SugarCraft\Code\Workflows\FanOutSource;
+use SugarCraft\Code\Workflows\PlanCaptureLint;
 use SugarCraft\Code\Workflows\PlanCommandLint;
 use SugarCraft\Code\Workflows\PlanDataLint;
 use SugarCraft\Code\Workflows\PlanLedgerLint;
@@ -35,7 +36,7 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 final class CorrectedPlanTest extends TestCase
 {
     private const SOURCES = [
-        CommandStart::class, FanOutSource::class, PlanCommandLint::class, PlanDataLint::class, PlanLedgerLint::class,
+        CommandStart::class, FanOutSource::class, PlanCaptureLint::class, PlanCommandLint::class, PlanDataLint::class, PlanLedgerLint::class,
         PlanPromptLint::class, PlanTokenLint::class, WorkflowKeyAudit::class, WorkflowKeyRemedy::class,
     ];
 
@@ -98,6 +99,21 @@ final class CorrectedPlanTest extends TestCase
         yield 'item the schema lacks' => [self::TYPED . $each('stage: typed, pointer: /files, key: /id', '{{item.pth}}'), '{{item.pth}}', '{{item.path}}'];
         yield 'key the schema lacks' => [self::TYPED . $each('stage: typed, pointer: /files, key: /idd'), 'key: /idd', 'key: /id'];
         yield 'member of an item the schema calls text' => [self::TYPED . $each('stage: typed, pointer: /names', '{{item.id}}'), '{{item.id}}', '{{item}}'];
+
+        $scan = "  - {name: scan, type: map, from: {context: rows}, steps: [{name: look, prompt: 'Look at {{item.id}}', outputSchema: {type: object, properties: {files: {type: array, items: {type: object, properties: {id: {type: string}}}}}}}]}\n";
+        yield 'list of a map' => [$scan . $each('stage: scan, pointer: /files, key: /id'), '/files, key', '/items/*/steps/look/data/files, key', $rows, 'Did you mean "/items/*/steps/look/data/files"?'];
+        yield 'list of a map in the spelling of jq' => [$scan . $each('stage: scan, pointer: "$.items[].steps.look.data.files", key: /id'), '"$.items[].steps.look.data.files"', '"/items/*/steps/look/data/files"', $rows];
+        yield 'list of parallel agents' => ["  - {name: scan, type: parallel, agents: [{name: r, tools: [], prompt: x, outputSchema: {type: object, properties: {files: {type: array}}}}]}\n" . $each('stage: scan, pointer: /files, key: /id'), '/files, key', '/*/files, key', [], 'Did you mean "/*/files"?'];
+        yield 'capture of a step' => ["  - {name: each, type: map, from: {context: rows}, steps: [{name: s, prompt: 'Do {{item.id}}'}]}\n" . $use('{{s.capture}}'), '{{s.capture}}', '{{each.capture}}', $rows];
+        yield 'capture of a misspelled stage' => [$find . $use('{{fidn.capture}}'), '{{fidn.capture}}', '{{find.capture}}'];
+        yield 'file of a stage' => [$find . $use('{{find.path}}'), '{{find.path}}', '{{find.capture}}'];
+        yield 'run of another tool' => [$use('{{runId}}'), '{{runId}}', '{{run.id}}'];
+        yield 'list of a gathered set' => ["  - {name: scan, prompt: x, loop: {max: 3, until: {dry: 1}, accumulate: {pointer: /files}}, outputSchema: {type: object, properties: {files: {type: array}}}}\n" . $each('stage: scan, pointer: /files, key: /id'), 'scan, pointer: /files', 'scan, pointer: "/items"', [], 'Did you mean "/items"?'];
+        yield 'value that is no list' => [self::TYPED . $each('stage: typed, pointer: /sha, key: /id'), '/sha', '/files', [], 'Point it at a list.'];
+        yield 'list within a list' => ["  - {name: typed, prompt: p, outputSchema: {type: object, properties: {groups: {type: array, items: {type: object, properties: {files: {type: array}}}}}}}\n" . $each('stage: typed, pointer: /groups/files, key: /id'), '/groups/files', '/groups/*/files'];
+        yield 'member of a batch' => [$each('context: rows, key: /id, batch: 2'), '{{item.id}}', '{{item.0/id}}', $rows];
+        yield 'member of a batch to come' => [self::TYPED . $each('stage: typed, pointer: /files, key: /id, batch: 2'), '{{item.id}}', '{{item.0/id}}'];
+        yield 'path of a batch' => [$each("glob: '*.sh', batch: 2", '{{path}}'), '{{path}}', '{{item}}'];
 
         yield 'context under another name' => [$each('context: row, key: /id'), '{context: row, key: /id}', '{context: rows, key: /id}', $rows];
         yield 'context missing' => [$each('context: rows, key: /id'), '', '', [], 'context: {"rows": [...]}', $rows];

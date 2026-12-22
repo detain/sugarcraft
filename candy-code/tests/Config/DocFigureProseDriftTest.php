@@ -669,8 +669,10 @@ final class DocFigureProseDriftTest extends TestCase
             // file never close on `);`, so the wider window still admits three.
             // 2026-12-21 widened 20000 -> 24000: the record written as each
             // stage starts, the looped queue map's round slot and the loop's
-            // merged row shifted the last arm.
-            preg_match_all('/\$workflow->timeout(?:, null, \$votes)?\);/', self::bodyExcerpt($engine, 'runGuardedFromWorkflow', 24_000)),
+            // merged row shifted the last arm. 2026-12-22 widened 24000 ->
+            // 40000: the capture files, the gathered answers and the stages
+            // that run after a failure sit ahead of the arms.
+            preg_match_all('/\$workflow->timeout(?:, null, \$votes)?\);/', self::bodyExcerpt($engine, 'runGuardedFromWorkflow', 40_000)),
             'runGuardedFromWorkflow() no longer hands Workflow::$timeout to the stage, pipeline and verification executors',
         );
         preg_match_all('/maxRetries: \$\w+->retries \?\? (\d+)/', $engine, $engineRetries);

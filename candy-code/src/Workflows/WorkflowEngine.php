@@ -3916,6 +3916,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // reports and its first render pays the full five polls.
             $this->stageWriteSignal = null;
 
+            $gathered = PointerSpread::gathered($workflow->stages);
+            foreach ($stageResults as $row) {
+                if (isset($gathered[$row->stageName])) {
+                    $context = self::withGathered($context, $row->stageName, array_map(static fn (AgentResult $agent): array => ['result' => $agent, 'schema' => true], $row->agents), true);
+                }
+            }
             $capturesRead = RunTokens::capturesRead($workflow->stages);
             $context = $this->withCarriedCaptures($context, $capturesRead, $workflow, $stageResults, $captureId);
             if (RunTokens::reads($workflow->stages, 'dir')) {
@@ -3993,7 +3999,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $context[$cached->stageName . '.output'] = ($stage['capture'] ?? false) !== false
                         ? $this->captureStageOutput($captureId, $stageIndex, $cached, ($stage['capture'] ?? false))
                         : $cached->output ?? '';
-                    $context = $this->withCapturePath($context, $capturesRead, $captureId, $stageIndex, $cached);
+                    $context = $this->addCapturePath($context, $capturesRead, $captureId, $stageIndex, $cached);
+                    if (isset($gathered[$cached->stageName])) {
+                        $context = self::withGathered($context, $cached->stageName, array_map(static fn (AgentResult $agent): array => ['result' => $agent, 'schema' => true], $cached->agents), true);
+                    }
                     $stageResults[] = $cached;
                     if (($prior['totalsCountRecordedRows'] ?? false) !== true) {
                         $totalTokens += $this->sumTokens($cached);
@@ -4185,7 +4194,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // before anything reads the round — a round whose rows
                     // cannot be folded fails like any other failed round.
                     if ($accumulate !== null) {
-                        $stageResult = self::accumulateRound($stage, $stageType, $stageResult, $dispatched, $accumulate, $accumulator);
+                        $gatherNotice = null;
+                        $stageResult = self::accumulateRound($stage, $stageType, $stageResult, $dispatched, $accumulate, $accumulator, $gatherNotice);
+                        if ($gatherNotice !== null) {
+                            $this->announce($gatherNotice, 'truncation', $loopName);
+                        }
                         $context[StageCondition::LOOP_DRY_ROUNDS_CONTEXT_KEY] = $accumulator['dry'];
                     }
 
@@ -4202,8 +4215,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false && !$stageResult->isFailure()
                         ? $this->captureStageOutput($captureId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                         : $stageResult->output ?? '';
-                    $context = $this->withCapturePath($context, $capturesRead, $captureId, $stageIndex, $stageResult);
+                    $context = $this->addCapturePath($context, $capturesRead, $captureId, $stageIndex, $stageResult);
                     $context = self::withResults($context, $dispatched);
+                    if (isset($gathered[$stageResult->stageName])) {
+                        $context = self::withGathered($context, $stageResult->stageName, $dispatched);
+                    }
                     // P1-3: a minSuccess stage records its casualties for
                     // `{{<stage>.failed}}` — a JSON list (empty when none
                     // failed) under the `<stage>.failed` context key, beside
@@ -4307,7 +4323,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false
                             ? $this->captureStageOutput($captureId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                             : $document;
-                        $context = $this->withCapturePath($context, $capturesRead, $captureId, $stageIndex, $stageResult);
+                        $context = $this->addCapturePath($context, $capturesRead, $captureId, $stageIndex, $stageResult);
                         $typedRows = is_array($context[self::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[self::TYPED_RESULTS_CONTEXT_KEY] : [];
                         $typedRows[$stageResult->stageName] = $document;
                         $context[self::TYPED_RESULTS_CONTEXT_KEY] = $typedRows;
@@ -5252,7 +5268,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, true> $read {@see RunTokens::capturesRead()}
      * @return array<array-key, mixed>
      */
-    private function withCapturePath(array $context, array $read, string $captureId, int $stageIndex, StageResult $stageResult): array
+    private function addCapturePath(array $context, array $read, string $captureId, int $stageIndex, StageResult $stageResult): array
     {
         $name = $stageResult->stageName;
         if (!isset($read[$name]) || $stageResult->isFailure()) {
@@ -5289,7 +5305,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($settled as $row) {
             $file = $context[$row->stageName . '.capture'] ?? null;
             if ($row->isSuccess() && isset($places[$row->stageName]) && (!is_string($file) || !is_file($file))) {
-                $context = $this->withCapturePath($context, $read, $captureId, $places[$row->stageName], $row);
+                $context = $this->addCapturePath($context, $read, $captureId, $places[$row->stageName], $row);
             }
         }
 
@@ -6936,7 +6952,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if ($globbed instanceof StageResult) {
                     return $globbed;
                 }
-                ['paths' => $paths, 'chunk' => $chunk, 'notice' => $fromNotice] = $globbed;
+                ['items' => $itemValues, 'names' => $names, 'paths' => $paths, 'chunk' => $chunk, 'notice' => $fromNotice] = $globbed;
                 $this->announceTruncation($stageName, $globbed, 'files');
 
                 if ($paths === []) {
@@ -6948,9 +6964,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         completedAt: new \DateTimeImmutable(),
                     );
                 }
-
-                $itemValues = $paths;
-                $names = $paths;
             } else {
                 $expansion = $this->expandFromData($stageName, $from, $context, $waveLedger, $stageStartedAt);
                 if ($expansion instanceof StageResult) {
@@ -7770,8 +7783,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if ($expansion['paths'] === []) {
                 return $fail("Stage '{$stageName}' expanded no files from \"{$from['glob']}\"");
             }
-            $items = $expansion['paths'];
-            $keys = $expansion['paths'];
+            $items = $expansion['items'];
+            $keys = $expansion['names'];
         } elseif (isset($from['queue'])) {
             $expansion = $this->expandFromQueue($stageName, $from, $waveLedger, $stageStartedAt, ['fanOut' => FanOutIdentity::of($stage), 'round' => $round]);
             if ($expansion instanceof StageResult) {
@@ -7787,7 +7800,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $items = $expansion['items'];
             $keys = [];
             foreach ($items as $item) {
-                $leaf = isset($from['key']) ? JsonPointer::resolve($item, (string) $from['key']) : ['found' => false, 'value' => null];
+                $leaf = isset($from['key']) && !isset($from['batch']) ? JsonPointer::resolve($item, (string) $from['key']) : ['found' => false, 'value' => null];
                 $keys[] = $leaf['found'] ? FanOutSource::scalar($leaf['value']) : null;
             }
         }
@@ -8349,13 +8362,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * C8 + P0-3: materialise a `from: {glob}` fan-out — or replay the list a
      * pause recorded for it — shared by the parallel and map executors.
-     * Returns the stage's refusal, or the kept paths, the in-flight `chunk`,
+     * Returns the stage's refusal, or the kept paths, the items and names made
+     * of them (the same, unless `batch` puts several into one), the in-flight `chunk`,
      * the `[header, tail]` truncation notice and the raw `matched`/`dropped`
      * record (P1-2: a map stage records its cut inside its JSON output).
      *
      * @param array<string, mixed> $from
      * @param ?array<array-key, mixed> $waveLedger
-     * @return StageResult|array{paths: list<string>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>}
+     * @return StageResult|array{paths: list<string>, items: list<mixed>, names: list<?string>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>}
      */
     private function expandGlobSource(string $stageName, array $from, ?array &$waveLedger, \DateTimeImmutable $stageStartedAt): StageResult|array
     {
@@ -8380,7 +8394,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // Judged BEFORE the ledger records anything: a resume of a
             // refused wave must re-glob the author's narrowed pattern,
             // not replay the list that was too wide.
-            $ceilingRefusal = self::fanOutCeilingRefusal($stageName, count($paths), (string) $from['glob'], $stageStartedAt);
+            $ceilingRefusal = self::fanOutCeilingRefusal($stageName, count(FanOutSource::batches($paths, $from)), (string) $from['glob'], $stageStartedAt);
             if ($ceilingRefusal !== null) {
                 return $ceilingRefusal;
             }
@@ -8428,7 +8442,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $paths = $recorded['paths'];
             $chunk = $recorded['chunk'] ?? $from['chunk'];
 
-            $ceilingRefusal = self::fanOutCeilingRefusal($stageName, count($paths), (string) $from['glob'], $stageStartedAt);
+            $ceilingRefusal = self::fanOutCeilingRefusal($stageName, count(FanOutSource::batches($paths, $from)), (string) $from['glob'], $stageStartedAt);
             if ($ceilingRefusal !== null) {
                 return $ceilingRefusal;
             }
@@ -8440,8 +8454,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         }
 
+        $items = FanOutSource::batches($paths, $from);
+
         return [
             'paths' => $paths,
+            'items' => $items,
+            // A batch of files has no one path to be named by.
+            'names' => isset($from['batch']) ? array_fill(0, count($items), null) : $paths,
             'chunk' => $chunk,
             'notice' => $fromNotice,
             'matched' => $matched,
@@ -8559,8 +8578,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * Contributing rows: every completed, schema'd agent of the round — all
      * of a parallel stage's (their arrays are unioned in declaration order),
-     * a `tasks:` stage's, and only the TASK of a verification stage (the
-     * verifier's verdict is not the work). Each must decode to JSON whose
+     * a `tasks:` stage's, only the TASK of a verification stage (the
+     * verifier's verdict is not the work), and of a map the answers of its
+     * items ({@see PointerSpread::ofItems()}). Each must decode to JSON whose
      * `pointer` is an array; anything else fails the round loudly, as does a
      * round with no contributing row at all. A failed round folds nothing
      * and leaves the dry count where it was.
@@ -8575,8 +8595,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<array{key: string, result: AgentResult, schema: bool}> $records
      * @param array{pointer: string, key?: string} $accumulate
      * @param array{items: list<mixed>, keys: list<string>, index: array<string, true>, fresh: list<mixed>, dry: int} $accumulator
+     * @param ?string $notice what to announce of the round: the entries of a map that had no list
      */
-    private static function accumulateRound(array $stage, string $stageType, StageResult $round, array $records, array $accumulate, array &$accumulator): StageResult
+    private static function accumulateRound(array $stage, string $stageType, StageResult $round, array $records, array $accumulate, array &$accumulator, ?string &$notice = null): StageResult
     {
         if (!$round->isSuccess()) {
             return $round;
@@ -8610,7 +8631,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 continue;
             }
             $contributors++;
-            $hit = JsonPointer::resolveJson($record['result']->output ?? '', $pointer);
+            if ($stageType === 'map') {
+                $gathered = PointerSpread::ofItems((array) json_decode($record['result']->output ?? '', true), $pointer);
+                if ($gathered['list'] === null) {
+                    return $fail("loop.accumulate: none of the {$gathered['entries']} completed items of stage '{$stageName}' has an array at \"{$pointer}\" in the typed answer of a step; point it at the list inside the answer and give that step an outputSchema");
+                }
+                if ($gathered['missing'] > 0) {
+                    $notice = "Stage '{$stageName}': {$gathered['missing']} of {$gathered['entries']} entries have nothing at \"{$pointer}\" and add no item";
+                }
+                foreach ($gathered['list'] as $item) {
+                    $roundItems[] = [$record['key'], $item];
+                }
+                continue;
+            }
+            $hit = PointerSpread::resolveJson($record['result']->output ?? '', $pointer);
             if (!$hit['found'] || !is_array($hit['value']) || !array_is_list($hit['value'])) {
                 return $fail(
                     "loop.accumulate: agent '{$record['key']}' of stage '{$stageName}' answered "
@@ -8971,7 +9005,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 'names' => $recorded['names'],
                 'chunk' => $recorded['chunk'] ?? $from['chunk'] ?? null,
                 'notice' => array_key_exists('max', $recorded)
-                    ? self::fromTruncationNotice(count($recorded['items']), $recorded['matched'], $recorded['max'], $recorded['dropped'])
+                    ? self::fromTruncationNotice($recorded['matched'] - count($recorded['dropped']), $recorded['matched'], $recorded['max'], $recorded['dropped'])
                     : ['', ''],
                 'matched' => array_key_exists('max', $recorded) ? $recorded['matched'] : count($recorded['items']),
                 'dropped' => array_key_exists('max', $recorded) ? $recorded['dropped'] : [],
@@ -8988,9 +9022,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     . 'or by a loop.accumulate stage)'
                 );
             }
-            $hit = JsonPointer::resolveJson($row, (string) $from['pointer']);
+            $hit = PointerSpread::resolveJson($row, (string) $from['pointer']);
             $list = $hit['found'] ? $hit['value'] : null;
-            $missing = $hit['found'] ? null : 'nothing';
+            $missing = $hit['found'] ? null : 'nothing' . ($hit['missing'] === 0 ? '' : " in any of the {$hit['missing']} entries it looked in");
+            if ($hit['found'] && $hit['missing'] > 0) {
+                $this->announce("Stage '{$stageName}': {$hit['missing']} of {$hit['entries']} entries have nothing at \"{$from['pointer']}\" and add no item", 'truncation', $stageName);
+            }
         } else {
             $present = array_key_exists($from['context'], $context);
             $list = $present ? $context[$from['context']] : null;
@@ -9036,6 +9073,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $names = array_slice($names, 0, $max);
         }
 
+        $kept = count($items);
+        if (isset($from['batch'])) {
+            $items = FanOutSource::batches($items, $from);
+            $names = array_fill(0, count($items), null);
+        }
+
         // Judged BEFORE the ledger records anything, like the glob leg.
         $ceiling = self::fanOutCeilingRefusal($stageName, count($items), $sourceLabel, $startedAt, 'items');
         if ($ceiling !== null) {
@@ -9051,7 +9094,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'items' => $items,
             'names' => $names,
             'chunk' => $chunk,
-            'notice' => self::fromTruncationNotice(count($items), $matched, $max, $dropped),
+            'notice' => self::fromTruncationNotice($kept, $matched, $max, $dropped),
             'matched' => $matched,
             'dropped' => $dropped,
         ];
@@ -10156,6 +10199,37 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($typed !== []) {
             $context[self::TYPED_RESULTS_CONTEXT_KEY] = $typed;
         }
+
+        return $context;
+    }
+
+    /**
+     * $context with a typed row for a parallel stage whose agents' answers a
+     * later fan-out reads together: the array of them ({@see PointerSpread::gathered()}).
+     *
+     * @param array<array-key, mixed> $context
+     * @param list<array{result: AgentResult, schema: bool}> $records
+     * @param bool $keep leave a row that is there already: the record's, of which $records is a copy
+     * @return array<array-key, mixed>
+     */
+    private static function withGathered(array $context, string $stage, array $records, bool $keep = false): array
+    {
+        $typed = is_array($context[self::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[self::TYPED_RESULTS_CONTEXT_KEY] : [];
+        if ($keep && is_string($typed[$stage] ?? null)) {
+            return $context;
+        }
+        unset($typed[$stage]);
+        $answers = [];
+        foreach ($records as $record) {
+            $answer = $record['schema'] && $record['result']->status === AgentStatus::Completed ? json_decode((string) $record['result']->output, true) : null;
+            if (is_array($answer)) {
+                $answers[] = $answer;
+            }
+        }
+        if ($answers !== []) {
+            $typed[$stage] = self::compactJson($answers);
+        }
+        $context[self::TYPED_RESULTS_CONTEXT_KEY] = $typed;
 
         return $context;
     }

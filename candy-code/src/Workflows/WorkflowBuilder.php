@@ -282,7 +282,8 @@ final class WorkflowBuilder
      *          list, one task per element.
      *        Plus optional `chunk` (in-flight ceiling, >= 1), `max` (keep the
      *        first N and record the rest as dropped, 1 to
-     *        {@see Workflow::FAN_OUT_CEILING}) and — data sources only —
+     *        {@see Workflow::FAN_OUT_CEILING}), `batch` (one item is a list
+     *        of up to N entries) and — data sources only —
      *        `key` (a pointer into each item: dedups items by that leaf and
      *        names each item's task `<stage>_<key>`). The template in
      *        $tasks[0] is what gets fanned out; its prompt sees `{{item}}`,
@@ -348,6 +349,11 @@ final class WorkflowBuilder
             );
         }
 
+        $batch = $from['batch'] ?? null;
+        if ($batch !== null && (!is_int($batch) || $batch < 1)) {
+            throw new \InvalidArgumentException("Stage '{$stage}' from \"batch\" must be a whole number of at least 1");
+        }
+
         if (array_key_exists('glob', $from) && !array_key_exists('stage', $from) && !array_key_exists('context', $from)) {
             $glob = $from['glob'];
             if (!is_string($glob) || trim($glob) === '') {
@@ -361,7 +367,7 @@ final class WorkflowBuilder
             throw new \InvalidArgumentException("Stage '{$stage}' {$e->getMessage()}", 0, $e);
         }
 
-        return $source + ['chunk' => $chunk] + ($max !== null ? ['max' => $max] : []);
+        return $source + ['chunk' => $chunk] + ($max !== null ? ['max' => $max] : []) + ($batch !== null ? ['batch' => $batch] : []);
     }
 
     /**
@@ -491,8 +497,8 @@ final class WorkflowBuilder
      *   step condition (`step:` leaves) a completed item must also meet to
      *   settle done; the notes are templates over the item's context.
      *
-     * `pointer`, `key` and `max` are refused beside it: rows are keyed by
-     * their `id` and `take` is the cap.
+     * `pointer`, `key`, `max` and `batch` are refused beside it: rows are
+     * keyed by their `id`, `take` is the cap and each row settles by itself.
      *
      * @param array<array-key, mixed> $from
      * @return array<string, mixed>
@@ -503,6 +509,9 @@ final class WorkflowBuilder
             if (array_key_exists($refused, $from)) {
                 throw new \InvalidArgumentException("from \"{$refused}\" does not apply to a \"queue\" source (rows are keyed by id; \"take\" is the cap)");
             }
+        }
+        if (array_key_exists('batch', $from)) {
+            throw new \InvalidArgumentException('from "batch" does not apply to a "queue" source: a row is claimed and settled by itself (delete it)');
         }
         $queue = $from['queue'];
         if (!is_string($queue) || trim($queue) === '') {

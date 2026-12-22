@@ -1,0 +1,63 @@
+# sweep-and-fix — every file is searched by an agent of its own, all findings
+# become one list, and each fixer gets a few of them.
+#
+# Pattern: a map, then a fan-out over what ALL its items found (`*` in
+# from.pointer), a handful per agent (from.batch).
+#
+# Parameters:
+#   - files: a JSON list of files. On a command line write files:='[...]'; a
+#     plain files=... is a string and the run is refused before it starts.
+#
+# Run it:
+#   /workflow run sweep-and-fix files:='["src/A.php","src/B.php"]'
+#   candy-code workflow run sweep-and-fix --param 'files:=["src/A.php"]'
+#   Workflow tool: {"plan": "<this file's YAML>", "context": {"files": ["src/A.php"]}}
+#
+# How it works:
+#   - "sweep" reads each file. An item that fails adds no finding and does not
+#     stop the others (minSuccess).
+#   - "fix" reads /items/*/steps/look/data/findings: the findings of every item,
+#     one list, the same id only once. batch: 5 gives each agent up to five of
+#     them as a JSON list in {{item}}.
+#   - With no findings at all "fix" completes without an agent.
+
+name: sweep-and-fix
+description: Search each file for bugs, then fix all findings in batches.
+
+config:
+  maxConcurrent: 4
+
+stages:
+  - name: sweep
+    type: map
+    from: {context: files}
+    minSuccess: 50%
+    steps:
+      - name: look
+        prompt: >
+          Read {{item}} and report the bugs in it. Give each finding an id made
+          of the file name and the line. Report nothing you cannot show.
+        tools: [Read, Grep, Glob]
+        outputSchema:
+          type: object
+          required: [findings]
+          properties:
+            findings:
+              type: array
+              items:
+                type: object
+                required: [id, file, line, claim]
+                properties:
+                  id: {type: string}
+                  file: {type: string}
+                  line: {type: integer}
+                  claim: {type: string}
+
+  - name: fix
+    parallel: true
+    from: {stage: sweep, pointer: /items/*/steps/look/data/findings, key: /id, batch: 5}
+    prompt: >
+      Fix these findings, each with the smallest change that does it: {{item}}
+      List what you changed as file:line.
+    tools: [Read, Grep, Glob, Edit]
+    isolation: worktree

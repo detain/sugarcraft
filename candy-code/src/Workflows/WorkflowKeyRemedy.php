@@ -22,7 +22,10 @@ final class WorkflowKeyRemedy
         'allowedtools' => ['tools'], 'schema' => ['outputSchema'], 'responseformat' => ['outputSchema'],
         'workdir' => ['cwd'], 'workingdirectory' => ['cwd'], 'dir' => ['cwd'], 'directory' => ['cwd'],
         'if' => ['when'], 'condition' => ['when'], 'id' => ['name'], 'title' => ['name'],
-        'timeoutseconds' => ['timeout'], 'concurrency' => ['maxConcurrent'], 'parallelism' => ['maxConcurrent'],
+        'batchsize' => ['batch'], 'batches' => ['batch'], 'groupof' => ['batch'], 'groupsize' => ['batch'], 'itemsperagent' => ['batch'], 'peragent' => ['batch'],
+        'limit' => ['max'], 'maxitems' => ['max'], 'path' => ['pointer'], 'jsonpath' => ['pointer'], 'field' => ['pointer'], 'dedupe' => ['key'], 'dedupby' => ['key'], 'dedupeby' => ['key'], 'uniqueby' => ['key'],
+        'maxparallel' => ['chunk', 'maxConcurrent'],
+        'timeoutseconds' => ['timeout'], 'concurrency' => ['chunk', 'maxConcurrent'], 'parallelism' => ['chunk', 'maxConcurrent'],
     ];
 
     /** Keys that say which stage waits for which. */

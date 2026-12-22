@@ -50,7 +50,8 @@ final class FanOutSource
     }
 
     /**
-     * The items of $list the stage takes: the first of each key, up to `max`.
+     * The items of $list the stage takes: the first of each key, up to `max`,
+     * `batch` of them at a time.
      *
      * @param list<mixed> $list
      * @param array<array-key, mixed> $from
@@ -69,7 +70,20 @@ final class FanOutSource
             }));
         }
 
-        return is_int($from['max'] ?? null) ? array_slice($list, 0, $from['max']) : $list;
+        return self::batches(is_int($from['max'] ?? null) ? array_slice($list, 0, $from['max']) : $list, $from);
+    }
+
+    /**
+     * $list as the items of a fan-out: itself, or lists of up to `batch` of
+     * its entries.
+     *
+     * @param list<mixed> $list
+     * @param array<array-key, mixed> $from
+     * @return list<mixed>
+     */
+    public static function batches(array $list, array $from): array
+    {
+        return is_int($from['batch'] ?? null) && $from['batch'] > 0 ? array_chunk($list, $from['batch']) : $list;
     }
 
     /** A JSON value's kind, for a refusal: "an object", "a string", "null", … */

@@ -106,7 +106,7 @@ final class PlansThatRunStillStartTest extends TestCase
             ['audit_units' => [['id' => 'u1']]],
         ];
 
-        $contexts = ['fix-wave' => ['files' => ['a.php', 'b.php'], 'instruction' => 'tidy']];
+        $contexts = ['fix-wave' => ['files' => ['a.php', 'b.php'], 'instruction' => 'tidy'], 'sweep-and-fix' => ['files' => ['a.php']]];
         foreach ((new WorkflowRegistry(self::SHIPPED))->list() as $name) {
             yield "shipped: {$name}" => [$name, self::EVERYWHERE, $contexts[$name] ?? ['question' => 'why']];
         }

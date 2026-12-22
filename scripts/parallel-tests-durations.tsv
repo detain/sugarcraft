@@ -499,6 +499,7 @@ candy-code/tests/Workflows/WorkflowProviderHandoffTest.php	1.938	6
 candy-code/tests/Server/StateDirTest.php	1.937	11
 candy-code/tests/Cli/BundleRecommendationNoticeTest.php	1.906	14
 candy-code/tests/Backend/DocumentAggregateBudgetTest.php	1.905	11
+candy-code/tests/Workflows/GatheredListsTest.php	1.900	35
 candy-code/tests/Context/MemoryRecallBlockTest.php	1.897	18
 candy-code/tests/Backend/AwaitPromiseDiagnosticArmTest.php	1.888	11
 candy-code/tests/Protocol/SessionFeedBufferTest.php	1.881	3
