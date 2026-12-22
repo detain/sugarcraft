@@ -177,7 +177,7 @@ final class CoveringViewTest extends TestCase
         $chat = static fn (string $field, mixed $value): array => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, $field, $value))];
 
         yield 'chat inputBuf' => [static fn (App $app): App => self::type($app, 'please st')];
-        yield 'chat keyHelp' => $chat('keyHelp', 1);
+        yield 'chat keyHelp' => $chat('keyHelp', new \SugarCraft\Code\Tui\Keys\KeyReferenceView());
         yield 'chat titleEditor' => $chat('titleEditor', TextInput::new());
         yield 'chat pendingQuickAdd' => $chat('pendingQuickAdd', ['note' => 'use tabs', 'draft' => '# use tabs']);
         yield 'chat composerVim' => $chat('composerVim', new ComposerVim(pending: 'd'));
