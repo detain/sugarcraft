@@ -11,11 +11,16 @@ use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\Msg\PasteMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 
 /**
  * section 8 E4 — scrollwheel in the chat transcript.
@@ -252,6 +257,54 @@ final class ChatScrollTest extends TestCase
         $wide = $chat->withSize(160, self::ROWS)->withScrollOffset(3);
         $bar = explode("\n", Renderer::render($wide));
         self::assertMatchesRegularExpression('~↑ 3/\d+ scrolled · End ↓~u', end($bar));
+    }
+
+    /**
+     * The default shell at the widths people use: the general hints fill the
+     * row there, and they give way to the key that leads back.
+     *
+     * @return iterable<string, array{int, int}>
+     */
+    public static function shells(): iterable
+    {
+        yield '80x24' => [80, 24];
+        yield '100x30' => [100, 30];
+    }
+
+    /** @dataProvider shells */
+    public function testTheShellsStatusRowNamesTheWayBackWhileScrolled(int $cols, int $rows): void
+    {
+        TuiRenderer::setSize($cols, $rows);
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model');
+        [$app] = $app->withChat($this->tallChat(160))->update(new WindowSizeMsg($cols, $rows));
+        $atBottom = $this->statusRow($app);
+        $scrolled = $this->statusRow($app->withChat($app->chat->withScrollOffset(20)));
+        TuiRenderer::setSize(200, 60);
+
+        self::assertStringContainsString('^C to quit', $atBottom, 'at the newest output the hints keep their room');
+        self::assertMatchesRegularExpression('~↑ 20/\d+ · End ↓~u', $scrolled);
+        self::assertStringContainsString('Ctrl+P menu', $scrolled, 'the key to every other action stays');
+    }
+
+    /** Only a general hint gives way: how to stop the turn is told nowhere else. */
+    public function testTheReadoutShortensBeforeTheStopKeyGoes(): void
+    {
+        $chat = new Chat(history: $this->tallChat()->history, inFlight: true, rows: self::ROWS, cols: self::COLS);
+        $wide = explode("\n", Ansi::strip(Renderer::render($chat->withSize(60, self::ROWS)->withScrollOffset(20))));
+        $narrow = explode("\n", Ansi::strip(Renderer::render($chat->withSize(34, self::ROWS)->withScrollOffset(20))));
+
+        self::assertMatchesRegularExpression('~↑ 20/\d+ · End ↓.*Esc Esc~u', end($wide));
+        self::assertMatchesRegularExpression('~↑20 .*Esc Esc~u', end($narrow));
+    }
+
+    private function statusRow(App $app): string
+    {
+        foreach (array_reverse(explode("\n", Ansi::strip($app->view()->body))) as $row) {
+            if (str_contains($row, 'Ctrl+P menu')) {
+                return $row;
+            }
+        }
+        self::fail('the status row names the palette key at every width used here');
     }
 
     public function testAScrolledFrameNeverOverflowsTheTerminalWidth(): void

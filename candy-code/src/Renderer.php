@@ -2907,11 +2907,17 @@ final class Renderer
         $voiceCue = VoiceSession::active()
             ? Lang::t('chat.voice.recording')
             : (TranscribeCmd::inFlight() ? Lang::t('chat.voice.transcribing') : '');
+        // Scrolled back, the readout that names the way back is claimed before
+        // the general hints: they say what every input box does, it says why
+        // the newest output is not on screen.
+        $indicators = self::scrollIndicators($chat, $frame);
+        $scrollReserve = $indicators === [] ? 0 : Width::of($indicators[1]);
         $processing = $voiceCue !== ''
             ? $voiceCue
             : self::fitProcessingHint(
                 $chat,
                 $cols - Width::of(' · ') - Width::of(self::contextIndicator($chat, 0)),
+                $scrollReserve,
             );
         // Messages the user sent while this turn was running
         // ({@see Chat::enqueuePrompt()}). The transcript notice each one wrote
@@ -3010,8 +3016,7 @@ final class Renderer
         // readout's reserved form (plus its separator) before it claims any.
         if ($chat->contextWindowAssumed()) {
             $segment = ' · ' . Lang::t('tui.status.context_assumed');
-            $scrollReserved = self::scrollIndicators($chat, $frame)[1] ?? '';
-            $scrollRoom = $scrollReserved === '' ? 0 : Width::of($scrollReserved) + 3;
+            $scrollRoom = $scrollReserve === 0 ? 0 : $scrollReserve + 3;
             $floor = Width::of(self::stripZoneMarkers($processing)) + Width::of($segment) + 3 + 2 + $scrollRoom;
             if ($floor <= $cols) {
                 $processing .= $segment;
@@ -3056,8 +3061,6 @@ final class Renderer
         // (StatusCommand, cmd.status.model.name). The collapse ladder itself
         // is pinned by StatusBarModelAndReadOnlyTest.
         $separator = ' · ';
-        $indicators = self::scrollIndicators($chat, $frame);
-        $scrollReserve = $indicators === [] ? 0 : Width::of($indicators[1]);
         $room = $cols
             - Width::of(self::stripZoneMarkers($processing))
             - Width::of($separator)
@@ -3426,8 +3429,13 @@ final class Renderer
      * that stop is asked for, the hint says the turn is stopping and that the
      * next Escape cancels at once. A turn that reports no steps keeps the
      * original forms.
+     *
+     * $reserve is what the scroll readout wants of $room. A hint gives way to
+     * it down to the last form that still names a key only this row tells
+     * (`$keyed` forms: how to stop the turn, what Escape does to the prompt);
+     * past that the hint keeps its room and the readout shortens.
      */
-    private static function fitProcessingHint(Chat $chat, int $room): string
+    private static function fitProcessingHint(Chat $chat, int $room, int $reserve = 0): string
     {
         $step = $chat->liveStep();
 
@@ -3446,6 +3454,7 @@ final class Renderer
                 $waiting,
                 WindowAttention::Waiting->glyph(),
             ];
+            $keyed = 1;
         } elseif ($chat->inFlight && $chat->stopRequested()) {
             $stopping = $step !== null ? Lang::t('tui.status.stopping_after_step', ['step' => $step->step]) : Lang::t('tui.status.stopping');
             $forms = [
@@ -3454,6 +3463,7 @@ final class Renderer
                 $spin . ' ' . Lang::t('tui.status.stopping_ellipsis'),
                 $spin,
             ];
+            $keyed = 1;
         } elseif ($chat->inFlight && $step !== null) {
             $tag = Lang::t('tui.status.step', ['step' => $step->step]);
             if ($step->pressure?->isOverBudget() === true) {
@@ -3466,6 +3476,7 @@ final class Renderer
                 $spin . ' ' . $tag,
                 $spin,
             ];
+            $keyed = 3;
         } elseif ($chat->inFlight) {
             $forms = [
                 $spin . ' ' . Lang::t('tui.status.thinking') . ' · ' . Lang::t('tui.status.esc_esc_cancel'),
@@ -3473,6 +3484,7 @@ final class Renderer
                 $spin . ' ' . Lang::t('tui.status.thinking'),
                 $spin,
             ];
+            $keyed = 2;
         } else {
             $menu = self::markPane(Pane::Menu, Lang::t('tui.status.menu'));
             $forms = [
@@ -3482,6 +3494,15 @@ final class Renderer
                 $menu,
                 self::markPane(Pane::Menu, Lang::t('tui.status.menu_short')),
             ];
+            $keyed = \count($forms);
+        }
+
+        if ($reserve > 0) {
+            foreach (\array_slice($forms, 0, $keyed) as $form) {
+                if (Width::of(self::stripZoneMarkers($form)) <= $room - $reserve) {
+                    return $form;
+                }
+            }
         }
 
         return self::firstFitting($forms, $room);
@@ -3987,7 +4008,8 @@ final class Renderer
      * take the most informative one the row still has room for; an empty list
      * means "not scrolled, draw nothing". The first two name End, the key that
      * returns to the newest output; the second is the one the bar keeps room
-     * for, so the way back is on screen wherever the position is.
+     * for, ahead of its general hints ({@see fitProcessingHint()}). The last
+     * is for a row that cannot hold both it and the key that stops the turn.
      *
      * @return list<string>
      */
