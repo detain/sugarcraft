@@ -2465,16 +2465,20 @@ final class Program
 
     /**
      * The Windows console record reader for this program's keyboard, or null
-     * to watch the input stream as usual: off Windows, for caller-supplied
-     * streams, for a piped or mintty stdin (not a console), and without FFI.
+     * to watch the input stream as usual: off Windows, for a stream that is
+     * neither stdin nor the console Tty::openTty() opened, for a piped or
+     * mintty stdin (not a console), and without FFI. A caller may pass either
+     * of the two itself: a program that keeps its stdout for data opens the
+     * terminal and hands its input side over.
      */
     private function windowsConsoleInput(): ?Util\Tty\WindowsConsoleInput
     {
-        if (\PHP_OS_FAMILY !== 'Windows' || $this->options->input !== null) {
-            return null;
+        $opened = Util\Tty\WindowsBackend::consoleInputFor($this->input);
+        if ($opened !== null) {
+            return $opened;
         }
-        if ($this->options->openTty && $this->input !== STDIN) {
-            return Util\Tty\WindowsBackend::consoleInput();
+        if (\PHP_OS_FAMILY !== 'Windows' || $this->input !== STDIN) {
+            return null;
         }
 
         return Util\Tty\WindowsConsoleInput::forStdin();

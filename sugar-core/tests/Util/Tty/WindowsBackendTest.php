@@ -57,6 +57,15 @@ final class WindowsBackendTest extends TestCase
         return $this->windowsBackend;
     }
 
+    /** A process whose stdin is a Windows console. */
+    private static function consoleKernel(): FakeKernel32
+    {
+        $fake = new FakeKernel32();
+        $fake->setConsoleModeStdin(0x01F7);
+
+        return $fake;
+    }
+
     // ─── isTty() ─────────────────────────────────────────────────────────────
 
     public function testIsTtyFalseForMemoryStream(): void
@@ -419,14 +428,9 @@ final class WindowsBackendTest extends TestCase
 
     public function testOpenTtyReturnsHandlesWhenCreateFileSucceeds(): void
     {
-        // openTty() requires a real console; on headless Windows CI (no ConHost)
-        // it returns null. Skip the test in that environment.
-        if (DIRECTORY_SEPARATOR === '\\' && WindowsBackend::openTty() === null) {
-            $this->markTestSkipped('openTty() returned null: no console attached on this Windows environment');
-        }
         // Use default FakeKernel32 — createFile returns fds 0/1 (stdio fds)
         // for CONIN$/CONOUT$, so fopen("php://fd/0") succeeds.
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         WindowsBackend::setTestKernel32($fake);
 
         $handles = WindowsBackend::openTty();
@@ -440,12 +444,93 @@ final class WindowsBackendTest extends TestCase
         WindowsBackend::resetStaticState();
     }
 
+    /**
+     * The CI shape: a Windows runner's step has a console (CONIN$ and CONOUT$
+     * open), but stdin is NUL and stdout and stderr are pipes. A program that
+     * took that console waited 30 minutes for a key.
+     */
+    public function testOpenTtyRefusesAConsoleNoneOfTheStdHandlesIs(): void
+    {
+        $fake = new FakeKernel32();
+        WindowsBackend::setTestKernel32($fake);
+        WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
+
+        $this->assertNull(WindowsBackend::openTty());
+
+        $fake->setReadConsoleInputSequence([self::keyRecord(0x41, char: 0x61)]);
+        WindowsBackend::drainSignals();
+        $this->assertSame('', WindowsBackend::takePendingKeyBytes(), 'a refused console is not read either');
+    }
+
+    /** @return array<string, array{0: string}> */
+    public static function provideStdHandles(): array
+    {
+        return [
+            'stdin: program > file'         => ['setConsoleModeStdin'],
+            'stdout: something | program'   => ['setConsoleModeStdout'],
+            'stderr: something | program > file' => ['setConsoleModeStderr'],
+        ];
+    }
+
+    /** @dataProvider provideStdHandles */
+    public function testOneStdHandleOnTheConsoleIsEnoughToOpenIt(string $setMode): void
+    {
+        $fake = new FakeKernel32();
+        $fake->{$setMode}(0x0003);
+        WindowsBackend::setTestKernel32($fake);
+
+        $handles = WindowsBackend::openTty();
+
+        $this->assertNotNull($handles);
+        $this->assertNotNull(WindowsBackend::consoleInputFor($handles[0]), 'the keys are read as records');
+        $this->assertNull(WindowsBackend::consoleInputFor($handles[1]));
+    }
+
+    /**
+     * `something | program > file`: raw mode and the size belong to the
+     * console, not to the pipes. Asked of the pipes they failed, so the
+     * console stayed in line mode and never sent an arrow key.
+     */
+    public function testRawModeAndSizeReachTheOpenedConsoleWhenTheStdHandlesArePipes(): void
+    {
+        $fake = new FakeKernel32();
+        $fake->setConsoleModeStderr(0x0003);
+        $fake->setConsoleModeOf(0, 0x01F7); // CONIN$
+        $fake->setScreenBufferInfo(['cols' => 100, 'rows' => 30]);
+        WindowsBackend::setTestKernel32($fake);
+        $this->assertNotNull(WindowsBackend::openTty());
+
+        $backend = $this->backend($fake);
+        $this->assertSame(['cols' => 100, 'rows' => 30], $backend->size());
+        $this->assertSame([12], $fake->screenBufferInfoHandles, 'stderr is where the console is');
+        $backend->enableRawMode();
+        $backend->restore();
+
+        $calls = $fake->getSetConsoleModeCalls();
+        $this->assertSame([0, 12, 0, 12], \array_column($calls, 0));
+        $this->assertSame(
+            Kernel32Interface::ENABLE_VIRTUAL_TERMINAL_INPUT,
+            $calls[0][1] & (Kernel32Interface::ENABLE_VIRTUAL_TERMINAL_INPUT | Kernel32Interface::ENABLE_LINE_INPUT),
+        );
+        $this->assertSame([0x01F7, 0x0003], [$calls[2][1], $calls[3][1]], 'restored as found');
+    }
+
+    /** Only stdin on the console: what is left for the output is CONOUT$. */
+    public function testTheOpenedConsoleOutputStandsInWhenStdoutAndStderrAreFiles(): void
+    {
+        $fake = self::consoleKernel();
+        $fake->setConsoleModeOf(1, 0x0003); // CONOUT$
+        WindowsBackend::setTestKernel32($fake);
+        $this->assertNotNull(WindowsBackend::openTty());
+
+        $this->backend($fake)->enableRawMode();
+
+        $this->assertSame([10, 1], \array_column($fake->getSetConsoleModeCalls(), 0));
+    }
+
     public function testOpenTtyReturnsNullWhenConinFails(): void
     {
-        if (DIRECTORY_SEPARATOR !== '\\') {
-            $this->markTestSkipped('CONIN$ failure simulation requires Windows');
-        }
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         // Simulate createFile returning false for CONIN$ (no console attached).
         $fake->setCreateFileHandle('CONIN$', false);
         WindowsBackend::setTestKernel32($fake);
@@ -491,7 +576,7 @@ final class WindowsBackendTest extends TestCase
      */
     public function testDrainSignalsMapsOnlyCtrlCKeyDownAndForwardsPlainKeys(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
         $this->assertNotNull(WindowsBackend::openTty());
@@ -517,7 +602,7 @@ final class WindowsBackendTest extends TestCase
 
     public function testDrainSignalsMapsCtrlBreakKeyDownToInterrupt(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
         $this->assertNotNull(WindowsBackend::openTty());
@@ -542,7 +627,7 @@ final class WindowsBackendTest extends TestCase
      */
     public function testPlainCtrlCombinationsAreInputNotInterrupt(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
         $this->assertNotNull(WindowsBackend::openTty());
@@ -566,7 +651,7 @@ final class WindowsBackendTest extends TestCase
      */
     public function testConsecutiveInterruptPressesBothSignal(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
         $this->assertNotNull(WindowsBackend::openTty());
@@ -592,7 +677,7 @@ final class WindowsBackendTest extends TestCase
      */
     public function testFakeReadConsoleInputCarriesTheDataIndexContractSlot(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         $fake->setReadConsoleInputSequence([['type' => Kernel32Interface::KEY_EVENT]]);
 
         // Peek first — it must NOT consume (the real API leaves the queue
@@ -619,7 +704,7 @@ final class WindowsBackendTest extends TestCase
      */
     public function testOpenTtyKeepsConsolePollWhenStreamWrapFails(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         // Realistic Windows handles: large pointer-ish ints, no such fd here,
         // so both php://fd wraps fail.
         $fake->setCreateFileHandle('CONIN$', 999);
@@ -643,7 +728,7 @@ final class WindowsBackendTest extends TestCase
     /** The output side refusing to open must not blind the input side either. */
     public function testOpenTtyKeepsConsolePollWhenConoutRefuses(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         $fake->setCreateFileHandle('CONOUT$', false);
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());
@@ -663,7 +748,7 @@ final class WindowsBackendTest extends TestCase
     /** Only a failed CONIN$ acquisition itself leaves the machine dormant. */
     public function testOpenTtyStaysDormantWhenConinAcquisitionFails(): void
     {
-        $fake = new FakeKernel32();
+        $fake = self::consoleKernel();
         $fake->setCreateFileHandle('CONIN$', false);
         WindowsBackend::setTestKernel32($fake);
         WindowsBackend::setTestInterruptFlags(new FakeInterruptFlags());

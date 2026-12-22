@@ -87,7 +87,7 @@ final class Tty
             Tty\EnvDetect::isWsl(),
             Tty\EnvDetect::isMintty(),
             Tty\EnvDetect::isCygwin(),
-            self::windowsConsoleAttached($stream),
+            self::windowsConsoleAttached($stream, ...self::stdStreams()),
         );
 
         // WindowsBackend does not take a Termios — the sugar-pty contract is
@@ -109,12 +109,13 @@ final class Tty
      * PosixBackend was written for; only an unequipped native Windows process
      * takes the FFI WindowsBackend.
      *
-     * ONE exception outranks the order law: a native Windows process whose
-     * stdin is a real Windows console ($windowsConsole). The MSYS runtime
-     * exports MSYSTEM into every native child, so php.exe started from Git
-     * Bash, or from VS Code's Git Bash terminal, read as "mintty" while it sat
-     * on a ConPTY console with no `/dev/tty` and no `stty` — PosixBackend's
-     * raw mode then threw "stty -g failed" out of Program::run() (measured).
+     * ONE exception outranks the order law: a native Windows process with a
+     * real Windows console on one of its std streams ($windowsConsole). The
+     * MSYS runtime exports MSYSTEM into every native child, so php.exe started
+     * from Git Bash, or from VS Code's Git Bash terminal, read as "mintty"
+     * while it sat on a ConPTY console with no `/dev/tty` and no `stty` —
+     * PosixBackend's raw mode then threw "stty -g failed" out of
+     * Program::run() (measured).
      * A real mintty pipe (no winpty) is not a console, so it keeps the POSIX
      * arm it was written for.
      *
@@ -225,19 +226,45 @@ final class Tty
             Tty\EnvDetect::isWsl(),
             Tty\EnvDetect::isMintty(),
             Tty\EnvDetect::isCygwin(),
-            self::windowsConsoleAttached(\defined('STDIN') ? \STDIN : null),
+            self::windowsConsoleAttached(...self::stdStreams()),
         );
     }
 
     /**
-     * Whether $stream is a Windows console handle (conhost or ConPTY). PHP's
-     * Windows stream_isatty() asks GetConsoleMode, so a mintty pipe answers
-     * false here and a Windows Terminal / VS Code console answers true.
+     * Whether one of $streams is a Windows console handle (conhost or ConPTY).
+     * PHP's Windows stream_isatty() asks GetConsoleMode, so a mintty pipe
+     * answers false here and a Windows Terminal / VS Code console answers true.
      *
-     * @param resource|null $stream
+     * Every std stream is asked, not stdin alone: `something | program` from
+     * Git Bash has a pipe there and its console on stdout, and judged by stdin
+     * it got the POSIX arm, which has no /dev/tty to read the keys from.
      */
-    private static function windowsConsoleAttached($stream): bool
+    private static function windowsConsoleAttached(mixed ...$streams): bool
     {
-        return \PHP_OS_FAMILY === 'Windows' && \is_resource($stream) && @\stream_isatty($stream);
+        return \PHP_OS_FAMILY === 'Windows' && self::anyTerminal(...$streams);
+    }
+
+    private static function anyTerminal(mixed ...$streams): bool
+    {
+        foreach ($streams as $stream) {
+            if (\is_resource($stream) && @\stream_isatty($stream)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<mixed> the std streams this SAPI defines */
+    private static function stdStreams(): array
+    {
+        $streams = [];
+        foreach (['STDIN', 'STDOUT', 'STDERR'] as $name) {
+            if (\defined($name)) {
+                $streams[] = \constant($name);
+            }
+        }
+
+        return $streams;
     }
 }

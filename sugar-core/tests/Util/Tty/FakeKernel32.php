@@ -29,6 +29,8 @@ final class FakeKernel32 implements \SugarCraft\Core\Util\Tty\Kernel32Interface
 
     private int|null $consoleModeStdin  = null;
     private int|null $consoleModeStdout = null;
+    /** @var array<int, int> handle => mode, for the handles createFile() returns and stderr */
+    private array $consoleModes = [];
     private int $consoleCpIn  = 437;
     private int $consoleCpOut = 437;
 
@@ -87,6 +89,7 @@ final class FakeKernel32 implements \SugarCraft\Core\Util\Tty\Kernel32Interface
     {
         $this->consoleModeStdin           = null;
         $this->consoleModeStdout          = null;
+        $this->consoleModes               = [];
         $this->consoleCpIn                = 437;
         $this->consoleCpOut               = 437;
         $this->screenBufferInfo           = null;
@@ -110,6 +113,17 @@ final class FakeKernel32 implements \SugarCraft\Core\Util\Tty\Kernel32Interface
     public function setConsoleModeStdout(int $mode): void
     {
         $this->consoleModeStdout = $mode;
+    }
+
+    public function setConsoleModeStderr(int $mode): void
+    {
+        $this->consoleModes[self::H_STDERR] = $mode;
+    }
+
+    /** Make $handle (one createFile() returns) a console with this mode. */
+    public function setConsoleModeOf(int $handle, int $mode): void
+    {
+        $this->consoleModes[$handle] = $mode;
     }
 
     /**
@@ -255,7 +269,7 @@ final class FakeKernel32 implements \SugarCraft\Core\Util\Tty\Kernel32Interface
         if ($h === self::H_STDOUT && $this->consoleModeStdout !== null) {
             return $this->consoleModeStdout;
         }
-        return false;
+        return $this->consoleModes[$h] ?? false;
     }
 
     public function setConsoleMode(int $h, int $mode): bool
@@ -286,8 +300,12 @@ final class FakeKernel32 implements \SugarCraft\Core\Util\Tty\Kernel32Interface
         return $this->consoleCpOut;
     }
 
+    /** @var list<int> handles getConsoleScreenBufferInfo() was asked about */
+    public array $screenBufferInfoHandles = [];
+
     public function getConsoleScreenBufferInfo(int $_h): ?array
     {
+        $this->screenBufferInfoHandles[] = $_h;
         if ($this->screenBufferInfoSequence !== []) {
             return array_shift($this->screenBufferInfoSequence);
         }

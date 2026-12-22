@@ -278,6 +278,13 @@ cannot watch `proc_open()` pipes, so the two streams are polled through
 `Util\Proc\WindowsPipes` instead — is detailed in **Composing Cmds** below;
 it is called out here so the Windows story lives in one place.
 
+`Tty::openTty()` answers null on Windows unless stdin, stdout or stderr is a
+console. A service or a CI step has a console too, one nobody sees, and
+CONIN$ and CONOUT$ open there; a program that took it would wait for a key
+forever. Redirecting one or two streams of a program started at a prompt
+keeps its terminal, as `/dev/tty` does on POSIX; redirecting all three gives
+it up.
+
 **Four stream-watch legs ride one Windows line: `select()` only takes
 sockets.** When `ext-uv` is absent, `Loop::get()` returns
 `StreamSelectLoop`, whose stream watches run through `select()` — and on
@@ -293,7 +300,8 @@ follows parks the whole loop (all measured on Windows 11;
 - **`WorkerPool` stderr tail** — the watcher is never armed;
   `pollWorkerOnWindows()` drains stderr on the worker poll tick instead.
 - **`Program` input** — a Windows *console* is routed to a record poll
-  (`Program::pollConsole()`) before the watcher is ever armed; redirected
+  (`Program::pollConsole()`) before the watcher is ever armed, also when the
+  caller passes in STDIN or the input side of `Tty::openTty()`; redirected
   (pipe) input still takes the watch, and between feeders the loop parks
   in the read — the `@` on `stream_set_blocking` there admits exactly
   that.

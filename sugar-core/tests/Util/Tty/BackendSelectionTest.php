@@ -155,4 +155,23 @@ final class BackendSelectionTest extends TestCase
         // The console flag means nothing off Windows.
         self::assertSame(PosixBackend::class, $this->decide(false, false, true, false, true));
     }
+
+    /**
+     * `something | program` from Git Bash: stdin is the pipe, the console is
+     * on stdout. Judged by stdin alone it got the POSIX arm and no keyboard.
+     */
+    public function testAConsoleOnAnyStdStreamCounts(): void
+    {
+        $anyTerminal = new ReflectionMethod(Tty::class, 'anyTerminal');
+        $pipe = fopen('php://memory', 'r+');
+        self::assertNotFalse($pipe);
+        self::assertFalse($anyTerminal->invoke(null, $pipe, null, $pipe));
+
+        $terminal = @fopen('/dev/ptmx', 'r+');
+        if ($terminal === false) {
+            self::markTestSkipped('no /dev/ptmx to stand in for a terminal');
+        }
+        self::assertTrue($anyTerminal->invoke(null, $pipe, $terminal, $pipe));
+        self::assertTrue($anyTerminal->invoke(null, $pipe, $pipe, $terminal));
+    }
 }

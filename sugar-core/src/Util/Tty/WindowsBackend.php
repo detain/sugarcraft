@@ -84,6 +84,23 @@ final class WindowsBackend implements Backend
     private static ?int $coninHandle = null;
 
     /**
+     * CONOUT$ handle opened by {@see openTty()}, or null when not opened.
+     *
+     * The console's output mode and size are asked through it when neither
+     * stdout nor stderr is the console ({@see consoleOutputHandle()}).
+     */
+    private static ?int $conoutHandle = null;
+
+    /**
+     * Resource ids of the input streams {@see openTty()} handed out, by which
+     * {@see consoleInputFor()} recognizes the console behind a stream. Ids,
+     * not the streams, so that none is kept open; PHP never reuses one.
+     *
+     * @var array<int, true>
+     */
+    private static array $openedInputs = [];
+
+    /**
      * Injected InterruptFlags instance (or test double) for testing.
      *
      * @var object|null
@@ -198,12 +215,30 @@ final class WindowsBackend implements Backend
      * (and even that no longer goes unnoticed — see the Program constructor
      * notice in the openTty fallback).
      *
+     * A console nobody sits at is not a terminal. CONIN$ and CONOUT$ open in
+     * any process that merely HAS a console, and a service, a scheduled job
+     * or a CI step has a hidden one: a program that took it drew into nothing
+     * and waited forever for a key. POSIX has no such case, there `/dev/tty`
+     * does not open without a controlling terminal. So the console counts
+     * only while one of the three std handles still is one, which holds for
+     * every program a user starts at a prompt, `something | program` and
+     * `$x = program` included. With all three redirected the two cases cannot
+     * be told apart, and the answer is the refusal a POSIX host without a
+     * terminal gives.
+     *
      * @return array{0:resource,1:resource}|null on success, null on failure
      */
     public static function openTty(): ?array
     {
         try {
             $k = self::$testKernel32 ?? Kernel32::self();
+
+            if (!self::isConsole($k, $k->stdIn())
+                && !self::isConsole($k, $k->stdOut())
+                && !self::isConsole($k, $k->stdErr())
+            ) {
+                return null;
+            }
 
             // Open CONIN$ (console input) for raw read access.
             // sc-02 (finding sugar-core-051): this IS the CreateFile('CONIN$')
@@ -239,6 +274,13 @@ final class WindowsBackend implements Backend
                 return null;
             }
 
+            // Kept for the console's output mode and size; a repeated open
+            // must not leak the one before it.
+            if (self::$conoutHandle !== null) {
+                $k->closeHandle(self::$conoutHandle);
+            }
+            self::$conoutHandle = $conout;
+
             // Wrap the raw handles as PHP stream resources.
             // NAMED SURVIVOR (sc-02, live-Windows leg): a Windows HANDLE is not
             // a CRT file descriptor, so `php://fd/<handle>` can legitimately
@@ -253,12 +295,11 @@ final class WindowsBackend implements Backend
             // candy-code` lost the keyboard. On the real console the streams
             // come from PHP's plain wrapper instead, which opens CONIN$ and
             // CONOUT$ by name through CreateFile; the FFI CONIN$ handle above
-            // stays for ReadConsoleInputW, and the FFI CONOUT$ one is closed
-            // because nothing reads it. The php://fd arm remains for the
+            // stays for ReadConsoleInputW, and the FFI CONOUT$ one for the
+            // output mode and size. The php://fd arm remains for the
             // injected FakeKernel32 (Linux CI), where fopen('CONOUT$', 'wb')
             // would create a file of that name in the working directory.
             if (self::$testKernel32 === null && \PHP_OS_FAMILY === 'Windows') {
-                $k->closeHandle($conout);
                 $fin  = @fopen('CONIN$', 'rb');
                 $fout = @fopen('CONOUT$', 'wb');
             } else {
@@ -279,10 +320,48 @@ final class WindowsBackend implements Backend
                 return null;
             }
 
+            self::$openedInputs[\get_resource_id($fin)] = true;
+
             return [$fin, $fout];
         } catch (\Throwable) {
             return null;
         }
+    }
+
+    private static function isConsole(Kernel32Interface $k, int $handle): bool
+    {
+        return $k->getConsoleMode($handle) !== false;
+    }
+
+    /**
+     * The handle the keyboard's mode is set on: stdin, or the CONIN$ handle
+     * {@see openTty()} opened when stdin is a pipe or a file. Asking the pipe
+     * instead left the console in line mode, so `something | program` never
+     * saw an arrow key. With neither, stdin: the mode calls fail on it and
+     * raw mode stays off, as before.
+     */
+    private static function consoleInputHandle(Kernel32Interface $k): int
+    {
+        $stdin = $k->stdIn();
+
+        return self::$coninHandle === null || self::isConsole($k, $stdin) ? $stdin : self::$coninHandle;
+    }
+
+    /**
+     * The handle the console's output mode and size are asked through:
+     * stdout, else stderr (`$x = program` draws there), else the CONOUT$
+     * handle {@see openTty()} opened, else stdout. All of them name the same
+     * screen buffer, and a mode belongs to the buffer, not to the handle.
+     */
+    private static function consoleOutputHandle(Kernel32Interface $k): int
+    {
+        $stdout = $k->stdOut();
+        if (self::isConsole($k, $stdout)) {
+            return $stdout;
+        }
+        $stderr = $k->stdErr();
+
+        return self::isConsole($k, $stderr) ? $stderr : self::$conoutHandle ?? $stdout;
     }
 
     // ─── Dimensions ──────────────────────────────────────────────────────────
@@ -292,7 +371,7 @@ final class WindowsBackend implements Backend
     {
         try {
             $info = $this->kernel32->getConsoleScreenBufferInfo(
-                $this->kernel32->stdOut(),
+                self::consoleOutputHandle($this->kernel32),
             );
             if ($info !== null) {
                 return $info;
@@ -321,8 +400,8 @@ final class WindowsBackend implements Backend
         }
 
         try {
-            $stdin  = $this->kernel32->stdIn();
-            $stdout = $this->kernel32->stdOut();
+            $stdin  = self::consoleInputHandle($this->kernel32);
+            $stdout = self::consoleOutputHandle($this->kernel32);
 
             // Capture current modes and codepages for restore().
             $this->savedInputMode  = $this->kernel32->getConsoleMode($stdin) ?? 0;
@@ -497,7 +576,7 @@ final class WindowsBackend implements Backend
         // 3. Poll resize detection via GetConsoleScreenBufferInfo.
         $cb = self::$resizeCallback;
         if ($cb !== null) {
-            $info = $k->getConsoleScreenBufferInfo($k->stdOut());
+            $info = $k->getConsoleScreenBufferInfo(self::consoleOutputHandle($k));
 
             if ($info !== null) {
                 $current = ['cols' => $info['cols'], 'rows' => $info['rows']];
@@ -543,6 +622,20 @@ final class WindowsBackend implements Backend
     }
 
     /**
+     * The record reader of the console behind $stream, when $stream is the
+     * input side of a pair {@see openTty()} handed out; null for any other
+     * stream, so always null off Windows. A Program that reads its keyboard from the
+     * opened console polls this instead of the stream, whose fread() would
+     * block the loop on a non-key record.
+     *
+     * @param resource $stream
+     */
+    public static function consoleInputFor($stream): ?WindowsConsoleInput
+    {
+        return isset(self::$openedInputs[\get_resource_id($stream)]) ? self::$keyDecoder : null;
+    }
+
+    /**
      * Take the keystroke bytes a signal drain forwarded, leaving '' behind.
      *
      * sc-02 (finding 052) input-pump seam: production wiring for the
@@ -552,17 +645,6 @@ final class WindowsBackend implements Backend
      * read now wait here, already decoded to the same UTF-8 bytes
      * WindowsConsoleInput::read() yields, until a reader takes them.
      */
-    /**
-     * The record reader bound to the CONIN$ handle {@see openTty()} acquired;
-     * null when openTty() never succeeded in this process. A Program that
-     * reads its keyboard from the opened console polls this instead of the
-     * stream, whose fread() would block the loop on a non-key record.
-     */
-    public static function consoleInput(): ?WindowsConsoleInput
-    {
-        return self::$keyDecoder;
-    }
-
     public static function takePendingKeyBytes(): string
     {
         $bytes = self::$pendingKeyBytes;
@@ -613,8 +695,8 @@ final class WindowsBackend implements Backend
             // actually restore.
             try {
                 $k = self::$testKernel32 ?? Kernel32::self();
-                $k->setConsoleMode($k->stdIn(), self::$lastInputMode);
-                $k->setConsoleMode($k->stdOut(), self::$lastOutputMode);
+                $k->setConsoleMode(self::consoleInputHandle($k), self::$lastInputMode);
+                $k->setConsoleMode(self::consoleOutputHandle($k), self::$lastOutputMode);
                 $k->setConsoleCP(self::$lastInputCp);
                 $k->setConsoleOutputCP(self::$lastOutputCp);
             } catch (\Throwable) {
@@ -631,8 +713,8 @@ final class WindowsBackend implements Backend
         // ever enabled in this process — enableRawMode seeds the slot above).
         try {
             $k = self::$testKernel32 ?? Kernel32::self();
-            $stdin  = $k->stdIn();
-            $stdout = $k->stdOut();
+            $stdin  = self::consoleInputHandle($k);
+            $stdout = self::consoleOutputHandle($k);
             self::$lastInputMode  = $k->getConsoleMode($stdin) ?? 0;
             self::$lastOutputMode = $k->getConsoleMode($stdout) ?? 0;
             self::$lastInputCp    = $k->getConsoleCP();
@@ -656,8 +738,8 @@ final class WindowsBackend implements Backend
         }
 
         try {
-            $stdin  = $this->kernel32->stdIn();
-            $stdout = $this->kernel32->stdOut();
+            $stdin  = self::consoleInputHandle($this->kernel32);
+            $stdout = self::consoleOutputHandle($this->kernel32);
 
             $this->kernel32->setConsoleMode($stdin, (int) $this->savedInputMode);
             $this->kernel32->setConsoleMode($stdout, (int) $this->savedOutputMode);
@@ -725,6 +807,8 @@ final class WindowsBackend implements Backend
         self::$resizeCallback      = null;
         self::$resizeLastSize      = null;
         self::$coninHandle         = null;
+        self::$conoutHandle        = null;
+        self::$openedInputs        = [];
         self::$keyDecoder          = null;
         self::$pendingKeyBytes     = '';
         // sc-02: the superseded $interruptPending / $interruptKeySeen latches
