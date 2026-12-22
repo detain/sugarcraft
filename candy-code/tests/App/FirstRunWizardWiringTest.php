@@ -155,6 +155,23 @@ final class FirstRunWizardWiringTest extends TestCase
         self::assertInstanceOf(EngineBackend::class, $app->chat?->backend());
     }
 
+    /** Going through the form again, to replace a key say, must not reset the server it belongs to. */
+    public function testReopeningOnAConfiguredServerKeepsItsAddressAndModel(): void
+    {
+        $block = ['type' => 'custom', 'baseUrl' => 'http://127.0.0.1:9/v1', 'model' => 'my-model', 'apiKey' => 'old-credential'];
+        $this->seedConfig(['provider' => 'custom', 'providers' => ['custom' => $block]]);
+        [$app] = $this->app()->withChat($this->chat())->update(new OpenFirstRunWizardMsg());
+        while ($app->firstRunWizard?->selectedProvider() !== 'custom') {
+            [$app] = $app->update(new KeyMsg(KeyType::Down));
+        }
+        for ($i = 0; $i < 4; $i++) {
+            [$app] = $app->update(new KeyMsg(KeyType::Enter));
+        }
+
+        self::assertNull($app->firstRunWizard);
+        self::assertSame($block, Bootstrap::readUserConfig()['providers']['custom'] ?? null);
+    }
+
     /** What is missing is said, and the choice still stands for the next launch. */
     public function testAProviderThatCannotStartYetStaysSelected(): void
     {

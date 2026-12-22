@@ -2428,11 +2428,13 @@ final class App implements Model, RevisionCapable
         MenuBar::closeMenu();
 
         $stored = \SugarCraft\Code\Cli\Bootstrap::readUserConfig()['providers'] ?? null;
+        $stored = is_array($stored) ? $stored : [];
         $types = (new \SugarCraft\Code\Providers\ProviderFactory())->availableTypes();
 
         return $this->mutate(['firstRunWizard' => FirstRunWizard::open(
             $types,
-            \SugarCraft\Code\Providers\ProviderCredentials::detectedAmong($types, is_array($stored) ? $stored : []),
+            \SugarCraft\Code\Providers\ProviderCredentials::detectedAmong($types, $stored),
+            $stored,
         )]);
     }
 

@@ -67,6 +67,7 @@ final class FirstRunWizard
      * @param array<string, string>     $detected type => what this machine has for it
      * @param array<string, Input>|null $fields   step 2's fields by setting name; null on step 1
      * @param string                    $active   the focused field's name
+     * @param array<string, array<string, string>> $stored type => what config.json says for step 2's fields
      */
     private function __construct(
         private readonly array $types,
@@ -75,6 +76,7 @@ final class FirstRunWizard
         private readonly ?array $fields,
         private readonly string $active,
         private readonly string $notice,
+        private readonly array $stored = [],
     ) {
     }
 
@@ -83,9 +85,20 @@ final class FirstRunWizard
      *
      * @param list<string>|null     $providerTypes
      * @param array<string, string> $detected {@see ProviderCredentials::detectedAmong()}: these types come first
+     * @param array<array-key, mixed> $providers the config's `providers` map: step 2 starts from it, so that
+     *                                  going through the form again changes only what is typed
      */
-    public static function open(?array $providerTypes = null, array $detected = []): self
+    public static function open(?array $providerTypes = null, array $detected = [], #[\SensitiveParameter] array $providers = []): self
     {
+        $stored = [];
+        foreach ($providers as $type => $block) {
+            foreach (['baseUrl', 'model', 'resource'] as $name) {
+                if (\is_array($block) && \is_string($block[$name] ?? null) && \trim($block[$name]) !== '') {
+                    $stored[(string) $type][$name] = $block[$name];
+                }
+            }
+        }
+
         $types = $providerTypes ?? (new ProviderFactory())->availableTypes();
         $has = static fn (string $type): bool => isset($detected[$type]);
 
@@ -99,6 +112,7 @@ final class FirstRunWizard
             null,
             '',
             '',
+            $stored,
         );
     }
 
@@ -225,8 +239,8 @@ final class FirstRunWizard
         // deployments carry whatever name their owner gave them.
         if ($provider === 'azure') {
             return [
-                'resource' => [Lang::t('tui.wizard.field_resource'), ''],
-                'model' => [Lang::t('tui.wizard.field_deployment'), self::defaults($provider)['model']],
+                'resource' => [Lang::t('tui.wizard.field_resource'), $this->stored[$provider]['resource'] ?? ''],
+                'model' => [Lang::t('tui.wizard.field_deployment'), $this->prefill($provider)['model']],
                 'apiKey' => $key,
             ];
         }
@@ -234,22 +248,24 @@ final class FirstRunWizard
         return match ($kind) {
             ProviderCredentialKind::ApiKey => ['apiKey' => $key],
             ProviderCredentialKind::Endpoint => [
-                'baseUrl' => [Lang::t('tui.wizard.field_base_url'), self::defaults($provider)['baseUrl']],
-                'model' => [Lang::t('tui.wizard.field_model'), self::defaults($provider)['model']],
+                'baseUrl' => [Lang::t('tui.wizard.field_base_url'), $this->prefill($provider)['baseUrl']],
+                'model' => [Lang::t('tui.wizard.field_model'), $this->prefill($provider)['model']],
                 'apiKey' => [Lang::t('tui.wizard.field_key_optional'), ''],
             ],
             default => [],
         };
     }
 
-    /** @return array{baseUrl: string, model: string} */
-    private static function defaults(string $provider): array
+    /** @return array{baseUrl: string, model: string} what is stored, else the factory's default */
+    private function prefill(string $provider): array
     {
         try {
             $config = (new ProviderFactory())->defaultConfig($provider);
         } catch (\InvalidArgumentException) {
             $config = [];
         }
+
+        $config = [...$config, ...($this->stored[$provider] ?? [])];
 
         return [
             'baseUrl' => \is_string($config['baseUrl'] ?? null) ? $config['baseUrl'] : '',
@@ -610,6 +626,7 @@ final class FirstRunWizard
             $fields ?? $this->fields,
             $active ?? $this->active,
             $notice ?? $this->notice,
+            $this->stored,
         );
     }
 }
