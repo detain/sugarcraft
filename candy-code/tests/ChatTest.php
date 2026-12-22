@@ -2031,6 +2031,15 @@ final class ChatTest extends TestCase
         $this->assertStringContainsString('/workflow resume', $response);
         $this->assertStringContainsString('/workflow status', $response);
         $this->assertStringContainsString('/workflow list', $response);
+        $this->assertStringContainsString('/workflow [help]', $response);
+        $this->assertStringStartsWith('**Available /workflow commands:**', $response, 'help is a command, not a mistyped one');
+        $this->assertStringContainsString('Writing a workflow', $response);
+        $this->assertFalse($next->history[1]->error);
+
+        [$bare, ] = (new Chat(inputBuf: '/workflow', workflowEngine: $engine))->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertSame($bare->history[1]->content, $response, 'a bare /workflow says the same');
+        [$typo, ] = (new Chat(inputBuf: '/workflow hepl', workflowEngine: $engine))->update(new KeyMsg(KeyType::Enter, ''));
+        $this->assertStringContainsString("Unknown command 'hepl'", $typo->history[1]->content);
     }
 
     public function testWorkflowHelpHonestlyDescribesPauseResumeLimitation(): void
@@ -2041,9 +2050,8 @@ final class ChatTest extends TestCase
         [$next, ] = $chat->update(new KeyMsg(KeyType::Enter, ''));
 
         $response = $next->history[1]->content;
-        $this->assertStringContainsString('per-whole-stage only', $response);
-        $this->assertStringContainsString('parallel', $response);
-        $this->assertStringContainsString('partial-credit resume', $response);
+        $this->assertStringContainsString('finished stages are not repeated', $response);
+        $this->assertStringContainsString('of a parallel stage or a map that was not finished only the agents and items that were not done run again', $response, 'what is lost: the work of an agent or item that had not finished');
     }
 
     public function testWorkflowListWithNoWorkflowsShowsEmptyMessage(): void

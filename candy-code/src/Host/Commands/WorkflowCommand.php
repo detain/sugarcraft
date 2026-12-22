@@ -74,11 +74,9 @@ final class WorkflowCommand implements HostCommand
         }
 
         [$command, $args] = self::subcommand($inputText);
-        if ($command === '') {
-            return self::help($inputText);
-        }
 
         return match ($command) {
+            '', 'help' => self::help($inputText),
             'run' => self::start($engine, $inputText, $args, $context),
             'pause' => WorkflowDaemonControl::pause($context, $inputText, trim($args)) ?? self::pause($engine, $inputText, $args),
             'resume' => WorkflowDaemonControl::resume($context, $inputText, trim($args), self::registryFor($context)) ?? self::resume($engine, $inputText, $args, $context),
@@ -120,7 +118,7 @@ final class WorkflowCommand implements HostCommand
     public static function answersAtOnce(string $inputText): bool
     {
         return match (self::subcommand($inputText)[0]) {
-            '', 'list', 'status', 'view' => true,
+            '', 'help', 'list', 'status', 'view' => true,
             default => false,
         };
     }

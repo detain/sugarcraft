@@ -403,7 +403,7 @@ edit it by hand.
 | `/budget` | ✓ | ✓ | `[amount\|off]` | Show this session's reported spend, or cap it |
 | `/usage` | ✓ | | `[sources\|7\|30\|all]` | Show the durable spend ledger folded by day, model and source |
 | `/insights` | ✓ | | `[days]` | Show insights on session activity and spend across the durable store |
-| `/workflow` | ✓ | | — | Run, pause, resume, or inspect a workflow |
+| `/workflow` | ✓ | | `[list\|run <name>\|pause\|resume\|status\|view <id>\|lint <name>\|help]` | Run, pause, resume, or inspect a workflow |
 | `/memory` | ✓ | | — | Add, list, search, edit, import, clear, or restore memory entries, and show their history |
 | `/instructions` | ✓ | | `[open <n\|path>]` | List the instruction files this session reads, and open one in the editor |
 | `/skills` | ✓ | | `[installed\|new <name> [description]\|proposed\|accept <name> [--replace]\|reject <name>\|enable <name>\|disable <name>\|reload\|history <name>\|undo <name>]` | List the invocable skills, switch them on or off, review the dream pass drafts: accept or reject one, or step a learned skill back through its history |

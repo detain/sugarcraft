@@ -182,7 +182,7 @@ final class BuiltInCommandsTest extends TestCase
         $spec = BuiltInCommands::forSpelling('workflow');
         self::assertNotNull($spec);
 
-        foreach (['/workflow', '/workflow list', '/workflow status 7'] as $draft) {
+        foreach (['/workflow', '/workflow help', '/workflow list', '/workflow status 7'] as $draft) {
             self::assertSame(MidTurnPolicy::Run, $spec->midTurnFor($draft), $draft . ' answers at once');
         }
 

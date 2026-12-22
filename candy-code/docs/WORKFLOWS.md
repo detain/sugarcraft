@@ -2394,6 +2394,7 @@ four `as:` shapes:
 /workflow status <id>
 /workflow view <id>
 /workflow lint <name|file>
+/workflow help
 ```
 
 `/workflow run` of a YAML workflow does not hold the turn. It is claimed as a
@@ -2777,7 +2778,7 @@ candy-code workflow help
 ```
 
 `help` prints these commands, the [five rules](#before-you-write-one) and a small
-example; `/workflow` says the same in a session.
+example; `/workflow help` says the same in a session, and so does a bare `/workflow`.
 
 `run` resolves `<name-or-path>` through the same tiers `WorkflowEngine::run()`
 uses, seeds the run context with the `--param` pairs, lints the plan, and prints

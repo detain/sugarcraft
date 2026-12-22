@@ -317,6 +317,7 @@ final class CmdMediaLangCatalogueTest extends TestCase
         'cmd.websearch.hint',
         'cmd.websearch.label',
         'cmd.workflow.description',
+        'cmd.workflow.hint',
         'cmd.workflow.label',
     ];
 
