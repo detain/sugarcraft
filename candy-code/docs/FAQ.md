@@ -153,11 +153,11 @@ restores an earlier checkpoint, and `/redo` steps forward again
 snapshotted into a shadow repository beside `session.db`
 (`src/Workspace/WorkspaceCheckpointer.php:37-40`), so `/rewind --files` still has
 a point to restore. Two cases have none. Your home directory and its Desktop,
-Documents and Downloads folders are refused (`src/Workspace/WorkspaceCheckpointer.php:43-47`,
-`:197-230`), and a session store kept only in memory keeps no shadow repository
-(`src/Session/EnhancedSessionStore.php:1609-1622`, `src/Workspace/WorkspaceCheckpointer.php:1161-1163`).
+Documents and Downloads folders are refused (`src/Workspace/WorkspaceCheckpointer.php:50-54`,
+`:216-249`), and a session store kept only in memory keeps no shadow repository
+(`src/Session/EnhancedSessionStore.php:1684-1697`, `src/Workspace/WorkspaceCheckpointer.php:1271-1273`).
 `/rewind --files` says why there is nothing to restore in either case
-(`src/Workspace/WorkspaceCheckpointer.php:56-61`). The agent's edits are written
+(`src/Workspace/WorkspaceCheckpointer.php:63-68`). The agent's edits are written
 to disk either way.
 
 ### How do I find an old session?

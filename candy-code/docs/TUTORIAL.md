@@ -99,19 +99,19 @@ hooks and tool as a model's call (`src/Providers/EchoProvider.php:23-30`):
 ```
 
 In `default` mode a `Write` waits for your reply. The keys are bound in
-`src/Commands/KeyBindingRegistry.php:1361-1382`:
+`src/Commands/KeyBindingRegistry.php:1409-1430`:
 
 | Key | Reply | What it does |
 |---|---|---|
 | `y` | `Once` | Runs this one call. |
 | `a` | `Always` | Allows calls like this one for the rest of the session. |
-| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1369-1371`). |
-| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3533`). |
-| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3506`, `src/Commands/KeyBindingRegistry.php:1381`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:775`, `src/Commands/KeyBindingRegistry.php:1382`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
+| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1417-1419`). |
+| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3536`). |
+| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3509`, `src/Commands/KeyBindingRegistry.php:1429`). |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:775`, `src/Commands/KeyBindingRegistry.php:1430`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
-turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1171`).
+turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1219`).
 
 The TUI starts in `default` mode (`src/Permissions/PermissionMode.php:13`). There
 are six modes in all. [PERMISSIONS.md](PERMISSIONS.md#the-six-modes) describes
@@ -137,11 +137,11 @@ beside `session.db` instead (`src/Workspace/WorkspaceCheckpointer.php:37-40`), s
 `/rewind --files` still has a point to restore. Two limits apply. Untracked
 files that are too large, too many, or match the excluded patterns are never
 snapshotted, so a restore does not touch them either
-(`src/Workspace/WorkspaceCheckpointer.php:34-41`). Your home directory and the
+(`src/Workspace/WorkspaceCheckpointer.php:41-48`). Your home directory and the
 Desktop, Documents and Downloads folders directly inside it are refused outright
-(`:43-47`, `:197-230`). When a capture is
+(`:50-54`, `:216-249`). When a capture is
 refused or fails, the checkpoint row records why, and `/rewind --files` reports
-it (`:56-61`).
+it (`:63-68`).
 
 ## 6. Run your own commands
 
