@@ -149,12 +149,15 @@ documents the protocol and the UI).
   every settled fold, *Expand tool cards* opens every card until a card is
   toggled by hand; a failure or refusal always opens.
 - **Permission cards**: once / always (this session) / always (save) /
-  reject / reject & stop, `y` `a` `n` on a focused card, and the number of a
+  reject / reject & stop, `y` `a` `e` `n` on a focused card, and the number of a
   question's choice. The card shows the whole command and every argument; a
   long one loses its middle, named with its size, and *Show all* opens it.
   Characters that are not seen, or pass for others, are written out like
   `<U+202E>`. *Always* says exactly what it covers: a pattern, this exact
-  call, or every call of the tool. A plan is drawn, with a switch to its
+  call, or every call of the tool. *Always, but narrower…* (`e`) opens that
+  pattern for writing: what is written has to cover this call and may allow
+  nothing that was not offered, otherwise the card says why and the question
+  stays open. After an *Always* the page says what the server granted. A plan is drawn, with a switch to its
   source. The keys count on the card itself, not on a control inside it. A
   client that is not shown what is asked has no way to answer it. A
   protect-files question offers *Always this file* and *Always

@@ -57,6 +57,33 @@ test.describe('a session', () => {
     await expect(page.locator('[data-kind="assistant"]').last()).toContainText('Tool Bash failed')
   })
 
+  test('an always can be written narrower than it is offered', async ({ page, server }) => {
+    await openApp(page, server)
+    await newSession(page)
+    const ask = page.getByTestId('permission-card')
+    const done = page.getByTestId('tool-card').and(page.locator('[data-status="done"], [data-status="error"]'))
+    await send(page, '::tool Bash {"command":"git branch feature-one"}')
+    await press(ask, 'ask-always-edit')
+    const scope = page.getByTestId('ask-scope-text')
+    await expect(scope).toHaveValue('git branch *')
+
+    await scope.fill('git *')
+    await scope.press('Enter')
+    await expect(page.getByTestId('ask-scope-refused')).toContainText('git branch *')
+    await expect(scope).toBeFocused()
+
+    await scope.fill('git branch feature-*')
+    await scope.press('Enter')
+    await expect(ask).toHaveCount(0)
+    await expect(page.getByTestId('session-save-notice')).toContainText('git branch feature-*')
+    await expect(done).toHaveCount(1)
+
+    await send(page, '::tool Bash {"command":"git branch feature-two"}')
+    await expect(done).toHaveCount(2)
+    await send(page, '::tool Bash {"command":"git branch other"}')
+    await press(ask, 'ask-reject')
+  })
+
   test('a question that comes up while the user types takes none of the keys', async ({ page, server }) => {
     await openApp(page, server)
     await newSession(page)

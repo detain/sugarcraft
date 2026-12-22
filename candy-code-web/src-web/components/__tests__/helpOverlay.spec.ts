@@ -248,7 +248,7 @@ describe('help overlay listing (C-WEB-4.b)', () => {
     expect(heading).toContain(WEB_STRINGS_EN['web.chrome.help.surprises'])
     const rows = view.findAll('[data-testid="help-surprise-row"]')
     expect(rows).toHaveLength(5)
-    expect(rows.map((row) => row.find('.keys').text())).toEqual(['↑ / ↓', 'Tab', 'Tab · →', 'y · a · d · n', '1 – 6'])
+    expect(rows.map((row) => row.find('.keys').text())).toEqual(['↑ / ↓', 'Tab', 'Tab · →', 'y · a · e · d · n', '1 – 6'])
     const proseKeys = [
       'web.chrome.help.surprise_cycle',
       'web.chrome.help.surprise_accept',

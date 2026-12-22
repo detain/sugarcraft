@@ -3,7 +3,8 @@ import { askKey } from '../../lib/askContent'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import LiveReply from '../LiveReply.vue'
-import PermissionCard, { type PolicyScope, type Reply } from '../PermissionCard.vue'
+import PermissionCard from '../PermissionCard.vue'
+import { answerOptions, type PolicyScope, type Refused, type Reply } from '../../lib/askAnswer'
 import { sessionLabel } from '../../lib/format'
 import { keyArgument, oneLine, spendLabel } from '../../lib/format'
 import { unsentText } from '../../lib/unsentText'
@@ -100,7 +101,7 @@ async function send(): Promise<void> {
   }
 }
 
-async function answer(askId: string, reply: Reply, cascade: boolean, note: string, failed: () => void, save = false, scope?: PolicyScope): Promise<void> {
+async function answer(askId: string, reply: Reply, cascade: boolean, note: string, failed: Refused, save = false, scope?: PolicyScope, pattern?: string): Promise<void> {
   notice.value = null
   // candy-code-web-033: the refusal row must not outlive the card it names.
   // A terminal refusal (already_resolved/ask_not_found) is swallowed into the
@@ -109,11 +110,10 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note: strin
   // non-terminal refusal re-sets it in the catch (MA-34 posture, unchanged).
   error.value = null
   try {
-    notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}), ...(scope !== undefined ? { scope } : {}) })
+    notice.value = await session.value.respond(askId, reply, answerOptions(cascade, note, save, scope, pattern))
   } catch (failure) {
-    error.value = describe(failure)
     // The question is still open: its buttons are the user's again.
-    failed()
+    if (!failed(failure)) error.value = describe(failure)
   }
 }
 </script>

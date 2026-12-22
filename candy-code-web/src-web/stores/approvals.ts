@@ -1,12 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type { Events, PendingAsk } from '../protocol/generated'
+import type { AnswerOptions, Reply } from '../lib/askAnswer'
 import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import { useConnectionStore } from './connection'
 import { useDraftsStore } from './drafts'
 
 export type SessionAsk = PendingAsk & { sessionId: string }
-export type Reply = 'once' | 'always' | 'reject'
 
 /** One session's open questions, for the drawer. */
 export interface SessionAsks {
@@ -75,7 +75,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
 
   // What was typed under a question goes with the question.
   watch(byAsk, (now, before) => {
-    for (const askId of Object.keys(before)) if (now[askId] === undefined) useDraftsStore().drop(`ask:${askId}`)
+    for (const askId of Object.keys(before)) if (now[askId] === undefined) for (const kind of ['ask', 'ask-scope']) useDraftsStore().drop(`${kind}:${askId}`)
   })
 
   function remove(askId: string): void {
@@ -122,7 +122,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
    * how the question was answered before this answer arrived; null when there
    * was nothing to say.
    */
-  async function respond(ask: SessionAsk, reply: Reply, options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user'; scope?: 'file' | 'dir' } = {}): Promise<string | null> {
+  async function respond(ask: SessionAsk, reply: Reply, options: AnswerOptions = {}): Promise<string | null> {
     try {
       // A question relayed from a background run names its asking; the
       // server refuses an answer that does not echo it.

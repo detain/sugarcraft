@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { t } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
 import { useRouter } from 'vue-router'
-import PermissionCard, { type PolicyScope, type Reply } from '../PermissionCard.vue'
+import PermissionCard from '../PermissionCard.vue'
+import { answerOptions, type PolicyScope, type Refused, type Reply } from '../../lib/askAnswer'
 import { useApprovalsStore, type SessionAsk } from '../../stores/approvals'
 import { useConnectionStore } from '../../stores/connection'
 import { useLayoutStore } from '../../stores/layout'
@@ -34,17 +35,16 @@ const notice = ref<string | null>(null)
 const canAnswer = computed(() => connection.scopes.includes('approve'))
 const notificationsAvailable = typeof Notification !== 'undefined'
 
-async function answer(ask: SessionAsk, reply: Reply, cascade: boolean, note: string, failed: () => void, save = false, scope?: PolicyScope): Promise<void> {
+async function answer(ask: SessionAsk, reply: Reply, cascade: boolean, note: string, failed: Refused, save = false, scope?: PolicyScope, pattern?: string): Promise<void> {
   error.value = null
   notice.value = null
   try {
-    notice.value = await approvals.respond(ask, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}), ...(scope !== undefined ? { scope } : {}) })
+    notice.value = await approvals.respond(ask, reply, answerOptions(cascade, note, save, scope, pattern))
   } catch (failure) {
-    error.value = describe(failure)
     // ISS-110: the question is still open — the card's own failed() re-arms
     // its buttons in place, so the typed note survives (SessionView's catch
     // does exactly this; remounting the card here only wiped the draft).
-    failed()
+    if (!failed(failure)) error.value = describe(failure)
   }
 }
 

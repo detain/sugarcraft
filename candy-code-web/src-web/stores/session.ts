@@ -7,6 +7,7 @@ import { ProtocolError } from '../protocol/jsonrpc'
 import { runClientAction } from '../lib/clientActions'
 import { findCommand } from '../lib/commandRows'
 import { t } from '../lib/i18n'
+import type { AnswerOptions } from '../lib/askAnswer'
 import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
@@ -603,7 +604,7 @@ function setup(sessionId: string) {
    * it, or how the question was answered before this answer arrived; null
    * when there was nothing to say.
    */
-  async function respond(askId: string, reply: 'once' | 'always' | 'reject', options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user'; scope?: 'file' | 'dir' } = {}): Promise<string | null> {
+  async function respond(askId: string, reply: 'once' | 'always' | 'reject', options: AnswerOptions = {}): Promise<string | null> {
     try {
       const askToken = state.asks.find((ask) => ask.askId === askId)?.askToken
       const result = await connection.request('permission.respond', { sessionId, askId, reply, ...(reply === 'reject' ? { byUser: true } : {}), ...(askToken !== undefined ? { askToken } : {}), ...options })

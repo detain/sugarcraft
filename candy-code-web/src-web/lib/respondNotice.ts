@@ -1,5 +1,6 @@
 import { ProtocolError } from '../protocol/jsonrpc'
 import { t } from './i18n'
+import { visibleLine } from './visibleText'
 
 /**
  * The persistence verdict of a permission answer (M-22: CW-COVER-B F1).
@@ -24,13 +25,15 @@ import { t } from './i18n'
 
 /**
  * The notice a surface should paint after an answer attempt: the server's
- * verdict verbatim, or null when there is nothing to announce — either
- * nothing was generalisable to persist, or the question was already
- * settled elsewhere and the card left without an outcome to report.
+ * verdict verbatim, or else what the session allows from now on because of
+ * the answer, which need not be what was asked for. Null when neither is
+ * there: nothing is remembered after an `once` or a refusal.
  */
-export function respondNotice(result: { saved?: string | null } | undefined | null): string | null {
+export function respondNotice(result: { saved?: string | null; granted?: string | null } | undefined | null): string | null {
   const saved = result?.saved
-  return typeof saved === 'string' && saved !== '' ? saved : null
+  if (typeof saved === 'string' && saved !== '') return saved
+  const granted = result?.granted
+  return typeof granted === 'string' && granted !== '' ? t('web.approvals.granted', { scope: visibleLine(granted) }) : null
 }
 
 /**

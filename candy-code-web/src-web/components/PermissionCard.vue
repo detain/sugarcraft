@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
 import { askArguments, hasSpelled } from '../lib/askContent'
+import type { PolicyScope, Refused, Reply } from '../lib/askAnswer'
 import { t } from '../lib/i18n'
 import { askDiffPreview, diffCounts } from '../lib/lineDiff'
 import { useSteadyTarget } from '../lib/steadyTarget'
@@ -11,17 +12,15 @@ import { useConnectionStore } from '../stores/connection'
 import DiffView from './DiffView.vue'
 import ExactText from './ExactText.vue'
 import MessageMarkdown from './MessageMarkdown.vue'
-import { useDraft } from '../stores/drafts'
+import { useDraft, useDraftsStore } from '../stores/drafts'
 import type { PendingAsk } from '../protocol/generated'
-
-export type Reply = 'once' | 'always' | 'reject'
-/** What an `always` to a policy question is given for. */
-export type PolicyScope = 'file' | 'dir'
+import { ProtocolError } from '../protocol/jsonrpc'
 
 const props = defineProps<{ ask: PendingAsk; canAnswer: boolean }>()
 // `save` is the "Always (save)" verdict: it answers `always` and asks the
 // server to persist the grant (`remember: "user"`, the terminal's `p`).
-const emit = defineEmits<{ answer: [reply: Reply, cascade: boolean, note: string, failed: () => void, save: boolean, scope?: PolicyScope] }>()
+// `pattern` is a narrower scope written in place of the offered one.
+const emit = defineEmits<{ answer: [reply: Reply, cascade: boolean, note: string, failed: Refused, save: boolean, scope?: PolicyScope, pattern?: string] }>()
 
 /** The verdicts' row: whatever is put above it, or grows there, moves it. */
 const actions = ref<HTMLElement | null>(null)
@@ -77,6 +76,35 @@ const alwaysLabel = computed(() => {
 })
 /** What would be saved; '' when no rule says it, and then saving is not offered. */
 const saves = computed(() => (relayed.value ? '' : (props.ask.alwaysScope?.saves ?? '')))
+
+/** The most a written scope may hold (the server's PermissionMethods::PATTERN_BYTES). */
+const SCOPE_LIMIT = 2048
+/**
+ * What an editor for a narrower `always` starts from. '' when the server does
+ * not name it: it would then not read what was written and grant all of it.
+ */
+const editable = computed(() => (relayed.value || !offersAlways.value ? '' : (props.ask.alwaysScope?.edit ?? '')))
+const narrowed = useDraft(() => `ask-scope:${props.ask.askId}`, () => editable.value)
+const editing = ref(editable.value !== '' && narrowed.value !== editable.value)
+/** Why the server did not take the written scope. */
+const scopeRefused = ref('')
+const scopeField = ref<HTMLInputElement | null>(null)
+const scopeButton = ref<HTMLButtonElement | null>(null)
+
+function editScope(): void {
+  if (locked.value || editable.value === '') return
+  editing.value = true
+  void nextTick(() => scopeField.value?.focus())
+}
+
+function leaveScope(): void {
+  editing.value = false
+  scopeRefused.value = ''
+  arm(null)
+  if (getActivePinia() === undefined) narrowed.value = editable.value
+  else useDraftsStore().drop(`ask-scope:${props.ask.askId}`)
+  scopeButton.value?.focus()
+}
 
 /** Until when an answer counts: the question's own end, or the server's shorter wait. */
 const expires = computed(() => {
@@ -161,20 +189,27 @@ const listed = computed(() =>
  * the first press of either only says what it would do; the second answers, and
  * any other verdict takes the first back.
  */
-const armed = ref<'save' | 'dir' | null>(null)
+type Twice = 'save' | 'dir' | 'scope'
+const armed = ref<Twice | null>(null)
 /** How long a first press waits for its second; later it is forgotten, and so is what it said. */
 const ARMED_MS = 6_000
 let armedTimer: ReturnType<typeof setTimeout> | null = null
 
-function arm(what: 'save' | 'dir' | null): void {
+function arm(what: Twice | null): void {
   if (armedTimer !== null) clearTimeout(armedTimer)
   armedTimer = what === null ? null : setTimeout(() => arm(null), ARMED_MS)
   armed.value = what
 }
+// What was said about the text before is not true of the next one.
+watch(narrowed, () => {
+  scopeRefused.value = ''
+  if (armed.value === 'scope') arm(null)
+})
 
-function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: boolean; scope?: PolicyScope } = {}): void {
+function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: boolean; scope?: PolicyScope; pattern?: string } = {}): void {
   if (locked.value) return
   arm(null)
+  scopeRefused.value = ''
   missed.value = false
   busy.value = true
   const text = extra.note ?? note.value.trim()
@@ -182,9 +217,13 @@ function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: 
   // disappears. It may not (ISS-110): a transport failure or a non-terminal
   // refusal leaves the same question open, and a permanently greyed card is
   // a dead end. The `failed` callback lets the caller re-arm the buttons.
-  const failed = () => {
+  const failed: Refused = (failure) => {
     clearBusyTimer()
     busy.value = false
+    if (extra.pattern === undefined || !(failure instanceof ProtocolError) || failure.kind !== 'scope_refused') return false
+    scopeRefused.value = failure.message
+    void nextTick(() => scopeField.value?.focus())
+    return true
   }
   // The card's own leash (MA-34): whoever takes `failed` may never call it —
   // the RPC resolved while the ask lingered server-side. Re-arm after a beat.
@@ -194,16 +233,35 @@ function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: 
     failed()
   }, BUSY_REARM_MS)
   const sent = reply === 'reject' || (reply === 'once' && question.value) ? text : ''
-  if (extra.scope === undefined) emit('answer', reply, extra.cascade ?? false, sent, failed, extra.save ?? false)
+  if (extra.pattern !== undefined) emit('answer', 'always', false, '', failed, extra.save ?? false, undefined, extra.pattern)
+  else if (extra.scope === undefined) emit('answer', reply, extra.cascade ?? false, sent, failed, extra.save ?? false)
   else emit('answer', reply, false, sent, failed, false, extra.scope)
 }
 
 /** First press of a wide grant: say what it covers. Second: answer. */
-function press(what: 'save' | 'dir'): void {
+function press(what: Twice): void {
   if (locked.value) return
   if (armed.value !== what) arm(what)
   else if (what === 'save') answer('always', { save: true })
+  else if (what === 'scope') allowNarrowed(true)
   else answer('always', { scope: 'dir' })
+}
+
+/** An `always` for what was written. Nothing written is no scope: the server would take it for the whole offer. */
+function allowNarrowed(save = false): void {
+  const pattern = narrowed.value.trim()
+  if (pattern !== '') answer('always', { pattern, save })
+}
+
+/** Enter allows, Escape goes back to the question; neither reaches the drawer around it. */
+function onScopeKey(event: KeyboardEvent): void {
+  if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.key !== 'Enter' && event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.repeat) return
+  if (event.key === 'Enter') allowNarrowed()
+  else leaveScope()
 }
 
 /** Runs $verdict for a click that was meant for it. */
@@ -214,14 +272,14 @@ function click(event: MouseEvent, verdict: () => void): void {
 }
 
 /** As {@link click}, for a button that asks twice: the second half of a double-click is no second thought. */
-function clickTwice(event: MouseEvent, what: 'save' | 'dir'): void {
+function clickTwice(event: MouseEvent, what: Twice): void {
   if (event.detail > 1 && armed.value === what) return
   click(event, () => press(what))
 }
 
 /**
- * The terminal's keys, on the focused card: y / a / d / n, and the number of a
- * choice. On the card itself: whoever stands on "Show all", on a folded part
+ * The terminal's keys, on the focused card: y / a / e / d / n, and the number
+ * of a choice. On the card itself: whoever stands on "Show all", on a folded part
  * or on a button is reading or about to press that, and types nothing there.
  */
 function onKey(event: KeyboardEvent): void {
@@ -241,7 +299,10 @@ function onKey(event: KeyboardEvent): void {
   if (choice !== undefined) answer('once', { note: choice })
   else if (event.key === 'y' && choices.value.length === 0) answer('once')
   else if (event.key === 'a' && offersAlways.value && choices.value.length === 0) answer('always')
-  else if (event.key === 'a' && policy.value?.files.length) answer('always', { scope: 'file' })
+  else if (event.key === 'e' && editable.value !== '' && choices.value.length === 0) {
+    event.preventDefault() // or the field it opens holds an e
+    editScope()
+  } else if (event.key === 'a' && policy.value?.files.length) answer('always', { scope: 'file' })
   else if (event.key === 'd' && policy.value?.dirs.length) press('dir')
   else if (event.key === 'n') answer('reject')
   else if (event.key.length === 1) arm(null)
@@ -326,6 +387,7 @@ function onKey(event: KeyboardEvent): void {
         <button v-if="choices.length === 0 || ownWords" type="button" class="primary" :disabled="locked" data-testid="ask-once" @click="click($event, () => answer('once'))">{{ planText ? t('web.approvals.approve_plan') : choices.length ? t('web.approvals.send_answer') : t('web.approvals.allow_once') }}</button>
         <template v-if="offersAlways && choices.length === 0">
           <button type="button" :disabled="locked" data-testid="ask-always" @click="click($event, () => answer('always'))">{{ alwaysLabel }}</button>
+          <button v-if="editable" ref="scopeButton" type="button" :disabled="locked" :aria-expanded="editing" data-testid="ask-always-edit" @click="click($event, () => (editing ? leaveScope() : editScope()))">{{ t('web.approvals.always_edit') }}</button>
           <button v-if="saves" type="button" :disabled="locked" data-testid="ask-always-save" :aria-describedby="armed === 'save' ? `ask-confirm-${ask.askId}` : undefined" @click="clickTwice($event, 'save')">{{ t('web.approvals.always_save') }}</button>
         </template>
         <button v-if="policy?.files.length" type="button" :disabled="locked" data-testid="ask-always-file" @click="click($event, () => answer('always', { scope: 'file' }))">{{ t('web.approvals.always_file') }}</button>
@@ -333,7 +395,33 @@ function onKey(event: KeyboardEvent): void {
         <button type="button" :disabled="locked" data-testid="ask-reject" @click="click($event, () => answer('reject'))">{{ t('web.approvals.reject') }}</button>
         <button v-if="!relayed" type="button" class="danger" :disabled="locked" data-testid="ask-reject-stop" @click="click($event, () => answer('reject', { cascade: true }))">{{ t('web.approvals.reject_stop') }}</button>
       </div>
-      <p v-if="armed" :id="`ask-confirm-${ask.askId}`" class="save-confirm" role="status" :data-testid="`ask-${armed}-confirm`">{{ armed === 'save' ? t('web.approvals.save_confirm', { detail: visibleLine(saves) }) : t('web.approvals.dir_confirm') }}</p>
+      <div v-if="editing && editable" class="scope" data-testid="ask-scope">
+        <label :for="`ask-scope-${ask.askId}`">{{ t('web.approvals.scope_label') }}</label>
+        <input
+          :id="`ask-scope-${ask.askId}`"
+          ref="scopeField"
+          v-model="narrowed"
+          type="text"
+          class="note-field exact"
+          :maxlength="SCOPE_LIMIT"
+          :readonly="busy"
+          autocapitalize="off"
+          autocomplete="off"
+          spellcheck="false"
+          :aria-invalid="scopeRefused !== ''"
+          :aria-describedby="`ask-scope-hint-${ask.askId}`"
+          data-testid="ask-scope-text"
+          @keydown="onScopeKey"
+        />
+        <p v-if="scopeRefused" class="refused" role="alert" data-testid="ask-scope-refused">{{ scopeRefused }}</p>
+        <p :id="`ask-scope-hint-${ask.askId}`" class="note">{{ t('web.approvals.scope_hint') }}</p>
+        <div class="actions">
+          <button type="button" class="primary" :disabled="locked || narrowed.trim() === ''" data-testid="ask-scope-allow" @click="click($event, () => allowNarrowed())">{{ t('web.approvals.scope_allow') }}</button>
+          <button v-if="saves" type="button" :disabled="locked || narrowed.trim() === ''" data-testid="ask-scope-save" :aria-describedby="armed === 'scope' ? `ask-confirm-${ask.askId}` : undefined" @click="clickTwice($event, 'scope')">{{ t('web.approvals.scope_save') }}</button>
+          <button type="button" data-testid="ask-scope-back" @click="leaveScope">{{ t('web.panels.cancel') }}</button>
+        </div>
+      </div>
+      <p v-if="armed" :id="`ask-confirm-${ask.askId}`" class="save-confirm" role="status" :data-testid="`ask-${armed}-confirm`">{{ armed === 'dir' ? t('web.approvals.dir_confirm') : t('web.approvals.save_confirm', { detail: visibleLine(armed === 'scope' ? narrowed.trim() : saves) }) }}</p>
       <p v-if="missed" class="save-confirm" role="status" data-testid="ask-missed">{{ t('web.approvals.unsteady') }}</p>
       <p v-if="relayed" class="note" data-testid="ask-relayed">{{ t('web.approvals.relayed') }}</p>
       <p v-else-if="ask.alwaysAsks" class="note" data-testid="ask-no-always">{{ t('web.approvals.no_always', { reason: visibleText(ask.alwaysAsks, 'prose') }) }}</p>
@@ -485,6 +573,20 @@ details summary {
   margin-top: 0.5rem;
   font: inherit;
   font-size: 0.875rem;
+}
+.note-field.exact {
+  margin-top: 0.25rem;
+  font-family: var(--mono);
+  direction: ltr;
+}
+.scope {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+}
+.refused {
+  margin: 0.25rem 0 0;
+  color: var(--error);
+  font-size: 0.8125rem;
 }
 .actions {
   display: flex;
