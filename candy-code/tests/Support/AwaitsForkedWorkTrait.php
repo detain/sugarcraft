@@ -28,6 +28,9 @@ trait AwaitsForkedWorkTrait
     #[After]
     protected function workInThisProcess(): void
     {
+        // A settled turn starts a snapshot that nobody in the test waits for;
+        // left alone it keeps timers and a pipe on the shared loop.
+        self::awaitForkedWork();
         ForkedWork::inlineForTesting(true);
     }
 

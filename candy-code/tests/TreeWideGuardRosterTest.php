@@ -3278,6 +3278,9 @@ final class TreeWideGuardRosterTest extends TestCase
      */
     private static function namesOneOf(string $source, array $helpers): ?string
     {
+        if (!self::spellsOneOf($source, array_map(strval(...), array_keys($helpers)))) {
+            return null;
+        }
         // THE ALIAS CHANNEL, travelled from F4's import-alias family and
         // pinned by {@see testAWalkingHelperReachedThroughAnAliasOrClassAliasIsStillChannelA()}:
         // `use SugarCraft\Code\Tests\Support\TestFileWalkTrait as TF;` +
@@ -3498,6 +3501,13 @@ final class TreeWideGuardRosterTest extends TestCase
      */
     private static function classifyWalkSites(string $source): array
     {
+        // Every site is spelled with one of these words somewhere in the file,
+        // an import alias or a subclass included. Most files have none, and
+        // resolving their tokens is what made the derivation outlast the
+        // suite's time limit under coverage.
+        if (!self::spellsOneOf($source, [...self::WALKER_CLASSES, ...self::WALKER_FUNCTIONS, 'getchildren'])) {
+            return ['root' => [], 'unresolved' => []];
+        }
         $tokens = self::significant($source);
         $count = \count($tokens);
         $tainted = self::rootAnchoredNames($tokens);
@@ -4567,6 +4577,12 @@ final class TreeWideGuardRosterTest extends TestCase
         }
 
         return \is_array($token) ? $token[1] : $token;
+    }
+
+    /** @param list<string> $words lower-cased */
+    private static function spellsOneOf(string $source, array $words): bool
+    {
+        return $words !== [] && preg_match('~' . implode('|', array_map(preg_quote(...), $words)) . '~i', $source) === 1;
     }
 
     /**
