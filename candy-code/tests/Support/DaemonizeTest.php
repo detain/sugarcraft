@@ -9,6 +9,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\PrivateDir;
+use SugarCraft\Code\Support\ProcessTree;
 
 /**
  * `Support\Daemonize` (roadmap O-4a): ONE daemonize sequence in the two shapes
@@ -121,6 +122,89 @@ final class DaemonizeTest extends TestCase
         $this->reapTrackedForkedChildren();
         self::assertFalse(Daemonize::isSameProcess($pid, null));
         self::assertNull(Daemonize::startTime($pid));
+    }
+
+    /**
+     * A daemon that reports while the process it was forked from still lives is
+     * still in the tree of whoever started it, and a kill of that tree ends it.
+     * Both launchers are slow here: the first one stays until the test is done,
+     * the second until the daemon has reported, or for half a second.
+     */
+    public function testTheLaunchedDaemonReportsOnlyOnceItHasLeftTheTreeOfItsStarter(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_setsid') || !ProcessTree::available()) {
+            self::markTestSkipped('needs pcntl, posix and procfs');
+        }
+
+        PrivateDir::ensure($this->dir, 'test');
+        $release = \var_export($this->dir . '/release', true);
+        $middle = \var_export($this->dir . '/middle', true);
+        $report = \var_export($this->dir . '/report', true);
+        $parts = \explode('if ($pid > 0) { exit(0); }', Daemonize::code());
+        self::assertCount(3, $parts, 'the two parents leave in the shape this test slows down');
+        $code = $parts[0]
+            . 'if ($pid > 0) { for ($n = 0; $n < 3000 && !is_file(' . $release . '); $n++) { usleep(10000); } exit(0); }'
+            . $parts[1]
+            . 'if ($pid > 0) { file_put_contents(' . $middle . ', (string) getmypid()); for ($n = 0; $n < 50 && !is_file(' . $report . '); $n++) { usleep(10000); } exit(0); }'
+            . $parts[2]
+            . '$line = json_encode(["pid" => getmypid(), "ppid" => posix_getppid()]);'
+            . 'file_put_contents(' . $report . ' . ".part", $line); rename(' . $report . ' . ".part", ' . $report . ');'
+            . 'for ($n = 0; $n < 3000 && !is_file(' . $release . '); $n++) { usleep(10000); }';
+
+        $launcher = \proc_open([\PHP_BINARY, '-r', $code], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        self::assertIsResource($launcher);
+        try {
+            $facts = $this->awaitReport($this->dir . '/report');
+            $tree = ProcessTree::descendants((int) \getmypid());
+            self::assertContains((int) \proc_get_status($launcher)['pid'], $tree, 'fixture: the first launcher still runs');
+        } finally {
+            \touch($this->dir . '/release');
+            \proc_close($launcher);
+        }
+
+        self::assertNotSame((int) \file_get_contents($this->dir . '/middle'), $facts['ppid'], 'the daemon reported below the process it was forked from');
+        self::assertNotContains($facts['pid'], $tree, 'the daemon reported while it was in the tree of its starter');
+    }
+
+    /** The same for {@see Daemonize::detach()}, whose daemon is found by its ready file. */
+    public function testTheDetachedDaemonStartsOnlyOnceTheIntermediateIsGone(): void
+    {
+        if (Daemonize::unavailableReason() !== null) {
+            self::markTestSkipped('needs pcntl, posix and ffi: ' . Daemonize::unavailableReason());
+        }
+
+        PrivateDir::ensure($this->dir, 'test');
+        $child = $this->forkTracked();
+        if ($child === 0) {
+            Daemonize::detach($this->dir . '/daemon.log', function (): int {
+                \file_put_contents($this->dir . '/report.part', \json_encode(['pid' => \getmypid(), 'ppid' => \posix_getppid()]));
+                \rename($this->dir . '/report.part', $this->dir . '/report');
+                ForkedChild::exitNow(0);
+            }, function (): void {
+                \file_put_contents($this->dir . '/middle', (string) \getmypid());
+                for ($n = 0; $n < 50 && !\is_file($this->dir . '/report'); $n++) {
+                    \usleep(10_000);
+                }
+            });
+            ForkedChild::exitNow(0);
+        }
+        self::assertGreaterThan(0, $child);
+
+        $facts = $this->awaitReport($this->dir . '/report');
+        self::assertNotSame((int) \file_get_contents($this->dir . '/middle'), $facts['ppid'], 'the daemon ran below the intermediate process');
+    }
+
+    /** @return array{pid: int, ppid: int} */
+    private function awaitReport(string $path): array
+    {
+        $deadline = \microtime(true) + 20.0;
+        while (!\is_file($path) && \microtime(true) < $deadline) {
+            \usleep(5_000);
+            \clearstatcache(true, $path);
+        }
+        self::assertFileExists($path, 'the daemon never reported');
+
+        return \json_decode((string) \file_get_contents($path), true);
     }
 
     public function testDetachLeavesADaemonInItsOwnSessionWithItsStdioMoved(): void

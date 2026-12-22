@@ -18,6 +18,15 @@ namespace SugarCraft\Code\Support;
  * ({@see \SugarCraft\Code\Tests\Sessions\BackgroundSupervisorReapTest} pins
  * the outcome, not the shape).
  *
+ * THE DAEMON WAITS FOR ITS PARENT TO BE GONE before it does anything else. As
+ * long as the process between the two forks lives, the daemon is still below
+ * whoever started it, and whoever learns of it by its handshake or its ready
+ * file may already kill that tree: an Esc right after a run was moved to the
+ * background ended the moved run. The parent only has to exit, so this takes
+ * no time as a rule; after {@see PARENT_POLLS} the daemon goes on regardless.
+ * What it waits for is a CHANGE of its parent, not pid 1: under a subreaper (a
+ * systemd user session, a container's init) the new parent is another process.
+ *
  * TWO SHAPES, ONE SEQUENCE — a move out of
  * {@see \SugarCraft\Code\Background\BackgroundSupervisor}, not a second copy:
  *
@@ -43,6 +52,10 @@ final class Daemonize
     /** Every file the daemon creates is this user's alone, from its first byte. */
     public const UMASK = 0o077;
 
+    /** How often, and how many microseconds apart, the daemon looks whether its parent is gone: about 2 s. */
+    private const PARENT_POLLS = 1000;
+    private const PARENT_POLL_US = 2000;
+
     /** `O_WRONLY | O_CREAT | O_APPEND` on Linux (every ABI this runs on). */
     private const LOG_OPEN_FLAGS = 0o1 | 0o100 | 0o2000;
 
@@ -66,11 +79,15 @@ $pid = pcntl_fork();
 if ($pid < 0) { exit(1); }
 if ($pid > 0) { exit(0); }
 posix_setsid() >= 0 || posix_setpgid(0, 0);
+$parent = posix_getpid();
 $pid = pcntl_fork();
 if ($pid < 0) { exit(1); }
 if ($pid > 0) { exit(0); }
+for ($poll = 0; $poll < %d && posix_getppid() === $parent; $poll++) { usleep(%d); }
 ',
             self::UMASK,
+            self::PARENT_POLLS,
+            self::PARENT_POLL_US,
         );
     }
 
@@ -108,11 +125,14 @@ if ($pid > 0) { exit(0); }
      * write into a SIGHUP risk.
      *
      * @param \Closure(): int $daemon
+     * @param (\Closure(): void)|null $beforeIntermediateLeaves a test seam: runs
+     *        in the intermediate child between its fork and its exit, so that a
+     *        test can make it a slow one
      *
      * @throws \RuntimeException in the original process when the first fork
      *         fails or {@see unavailableReason()} names a missing extension
      */
-    public static function detach(string $logPath, \Closure $daemon): void
+    public static function detach(string $logPath, \Closure $daemon, ?\Closure $beforeIntermediateLeaves = null): void
     {
         $missing = self::unavailableReason();
         if ($missing !== null) {
@@ -125,7 +145,7 @@ if ($pid > 0) { exit(0); }
             throw new \RuntimeException('cannot detach: fork failed');
         }
         if ($first === 0) {
-            self::becomeDaemon($logPath, $daemon);
+            self::becomeDaemon($logPath, $daemon, $beforeIntermediateLeaves);
         }
 
         // The intermediate exits as soon as it has forked the daemon; waiting
@@ -174,13 +194,17 @@ if ($pid > 0) { exit(0); }
      *
      * @param \Closure(): int $daemon
      */
-    private static function becomeDaemon(string $logPath, \Closure $daemon): never
+    private static function becomeDaemon(string $logPath, \Closure $daemon, ?\Closure $beforeLeaving): never
     {
         if (\posix_setsid() < 0 && \function_exists('posix_setpgid')) {
             @\posix_setpgid(0, 0);
         }
+        $parent = \posix_getpid();
         $second = \pcntl_fork();
         if ($second === 0) {
+            for ($poll = 0; $poll < self::PARENT_POLLS && \posix_getppid() === $parent; $poll++) {
+                \usleep(self::PARENT_POLL_US);
+            }
             // Inherited output buffers hold the ORIGINAL's pending output,
             // which the original prints itself; flushed here they would land
             // in the daemon's log a second time.
@@ -191,6 +215,9 @@ if ($pid > 0) { exit(0); }
             self::finish(self::run($daemon, $logPath));
         }
 
+        if ($beforeLeaving !== null) {
+            $beforeLeaving();
+        }
         ForkedChild::exitNow($second === -1 ? 1 : 0);
     }
 
