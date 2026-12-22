@@ -1386,6 +1386,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return ['plan' => $file['text'], 'workflow' => $this->registry->fromYamlString($file['text'], $file['path']), 'saved' => $name, 'edited' => $file['text'] !== $plan];
     }
 
+    /** Whether a user started plan run $runId, with `/workflow run` or the page's Run button, and not a model's `Workflow` call. */
+    public function storedPlanIsByUser(string $runId): bool
+    {
+        return WorkflowRunId::isValid($runId) && (self::readOwnJson($this->planFilePath($runId))['byUser'] ?? null) === true;
+    }
+
     /** @throws WorkflowNotRunningException when $runId is not the ID of a Workflow-tool run */
     private static function refuseOtherIds(string $runId): void
     {
@@ -3048,7 +3054,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<string, mixed> $context
      */
-    private function claimPlanRunId(string $planYaml, array $context, ?string $saved): string
+    private function claimPlanRunId(string $planYaml, array $context, ?string $saved, bool $byUser = false): string
     {
         $digest = substr(hash('sha256', $planYaml), 0, 8);
         $directory = \dirname($this->getPauseFilePath(self::PLAN_RUN_PREFIX . $digest . '-1'));
@@ -3076,7 +3082,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             fclose($handle);
             $this->startedBy[$runId] = $this->session;
-            $this->storePlan($runId, $planYaml, $context, $saved);
+            $this->storePlan($runId, $planYaml, $context, $saved, $byUser);
 
             return $runId;
         }
@@ -3093,9 +3099,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<string, mixed> $context
      */
-    public function claimPlanRun(string $planYaml, array $context = [], ?string $saved = null): string
+    public function claimPlanRun(string $planYaml, array $context = [], ?string $saved = null, bool $byUser = false): string
     {
-        $runId = $this->claimPlanRunId($planYaml, $context, $saved);
+        $runId = $this->claimPlanRunId($planYaml, $context, $saved, $byUser);
         $this->pruneRuns($runId);
 
         return $runId;
@@ -3107,7 +3113,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<string, mixed> $context
      */
-    private function storePlan(string $runId, string $planYaml, array $context, ?string $saved): void
+    private function storePlan(string $runId, string $planYaml, array $context, ?string $saved, bool $byUser = false): void
     {
         $this->savedPlans[$runId] = $saved;
         // The plan once more as a file to edit and hand back. It is written only
@@ -3132,7 +3138,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // Absent or false: the plan was written in a call.
                 'saved' => $saved !== null,
                 'storedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            ] + ($saved === null ? [] : ['savedAs' => $saved]) + (($this->startedBy[$runId] ?? null) === null ? [] : ['session' => $this->startedBy[$runId]]));
+            // Said when the run is claimed, and kept by every resume.
+            ] + ($saved === null ? [] : ['savedAs' => $saved]) + ($byUser || ($stored['byUser'] ?? null) === true ? ['byUser' => true] : []) + (($this->startedBy[$runId] ?? null) === null ? [] : ['session' => $this->startedBy[$runId]]));
     }
 
     /** @throws WorkflowNotRunningException when $runId was a run that has been pruned */

@@ -163,7 +163,7 @@ final class WorkflowDaemonControl
                 return $why;
             }
             $engine->setSession($context->sessionId);
-            $runId = $engine->claimPlanRun($found['text'], $runContext, $name);
+            $runId = $engine->claimPlanRun($found['text'], $runContext, $name, byUser: true);
         } catch (\Throwable) {
             // The run in this process meets the same trouble and words it.
             return null;

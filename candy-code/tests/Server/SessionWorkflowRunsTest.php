@@ -308,9 +308,25 @@ final class SessionWorkflowRunsTest extends TestCase
     /** A `Workflow` call for a saved workflow that was stopped with its turn: its row says so. */
     public function testARunThatWasCutOffWithItsTurnIsNotListedAsACommand(): void
     {
-        $this->savedRun();
+        $this->savedRun(byUser: false);
 
         self::assertSame([], $this->runs());
+    }
+
+    /** Stopped inside a stage, its record still says that it works; the daemon's index has forgotten it. */
+    public function testARunOfTheUserThatWasStoppedInsideAStageStaysInTheList(): void
+    {
+        $this->savedRun();
+        $record = $this->engine->runRecordDirectory() . '/' . $this->run . '.json';
+        $says = fn (string $status): int|false => file_put_contents($record, (string) json_encode(['workflowId' => $this->run, 'pid' => 0, 'status' => $status, 'pausedCleanly' => $status === 'paused']));
+
+        foreach (['running' => 'orphaned', 'paused' => 'paused'] as $recorded => $told) {
+            $says($recorded);
+            self::assertSame(
+                [['command', 'survey', $this->run, $told, false]],
+                array_map(static fn (array $row): array => [$row['source'], $row['name'], $row['workflowId'], $row['status'], $row['running']], $this->runs()),
+            );
+        }
     }
 
     public function testARunThatWasResumedIsListedOnceAsItStands(): void
@@ -401,10 +417,10 @@ final class SessionWorkflowRunsTest extends TestCase
     }
 
     /** What `/workflow run` leaves of a workflow in the directory of runs: the claim, and the journal of the daemon. */
-    private function savedRun(): void
+    private function savedRun(bool $byUser = true): void
     {
         $this->engine->setSession($this->session);
-        $this->run = $this->engine->claimPlanRun(self::SURVEY, saved: 'survey');
+        $this->run = $this->engine->claimPlanRun(self::SURVEY, saved: 'survey', byUser: $byUser);
         WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
     }
 

@@ -129,8 +129,8 @@ final class SessionWorkflows
                 ...($daemon === null ? [] : ['bgId' => $daemon->sessionId]),
                 'at' => $run->activeAt,
             ], $run->id, $reportBytes);
-            if ($daemon === null && $row['status'] === WorkflowStatus::Orphaned->value) {
-                // It never came to an end: a `Workflow` call that was stopped with its turn.
+            if ($daemon === null && $row['status'] === WorkflowStatus::Orphaned->value && !$this->isByUser($run->id)) {
+                // It never came to an end: a `Workflow` call that was stopped with its turn, whose row says so.
                 continue;
             }
             $before = \count($rows);
@@ -167,6 +167,11 @@ final class SessionWorkflows
         return $row['running'] === false && \is_string($runId) && $directory !== null && ResumableRuns::canResume($directory, $runId, WorkflowRunId::isValid($runId) ? '' : $this->name($runId))
             ? [...$row, 'resumable' => true]
             : $row;
+    }
+
+    private function isByUser(string $runId): bool
+    {
+        return $this->engine instanceof WorkflowEngine && $this->engine->storedPlanIsByUser($runId);
     }
 
     /** The daemon session working on run $runId of this session, or null when none does. */

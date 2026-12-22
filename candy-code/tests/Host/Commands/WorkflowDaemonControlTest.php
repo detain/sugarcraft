@@ -230,6 +230,7 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame('conv-1', $stored['session'], 'the summary comes back to this conversation');
         self::assertStringContainsString('name: ship', $stored['plan']);
         self::assertTrue($stored['saved'], 'the user\'s own workflow, so no agent\'s lists hold its stages');
+        self::assertTrue($stored['byUser']);
     }
 
     /** The engine a slash command gets has no session of its own; the run is the conversation's all the same, so its lists show it. */

@@ -424,10 +424,13 @@ final class CallPlanLimitsTest extends TestCase
             unset($record['pausedCleanly'], $record['pidStartedAt']);
             $record = ['status' => 'running', 'pid' => 0, 'currentStage' => 'a', 'stagesCompleted' => 0, 'stageResults' => []] + $record;
             file_put_contents($records . $id[0] . '.json', json_encode($record));
+            $stored = json_decode((string) file_get_contents($records . $id[0] . '.plan'), true);
+            self::assertArrayNotHasKey('byUser', $stored, 'a model started it');
+            file_put_contents($records . $id[0] . '.plan', json_encode(['byUser' => true] + $stored));
 
             self::assertSame(isset($source['workflow']) ? self::TRIED : ['git log -1'], $this->resumed($id[0], $lead));
             $stored = json_decode((string) file_get_contents($records . $id[0] . '.plan'), true);
-            self::assertSame([isset($source['workflow']), 'the-session'], [$stored['saved'], $stored['session']], 'the store keeps both');
+            self::assertSame([isset($source['workflow']), 'the-session', true], [$stored['saved'], $stored['session'], $stored['byUser']], 'the store keeps all of it');
         }
     }
 
