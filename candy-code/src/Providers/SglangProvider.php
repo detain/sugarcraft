@@ -3652,7 +3652,8 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * `{"object":"error","message":"Unexpected reasoning effort X....","type":"BadRequest","code":400}`;
      * second: `{"object":"error","message":"System message must be at the
      * beginning.",...}`), then the OpenAI-style NESTED `error.message` the
-     * spec names, for servers that speak that dialect instead.
+     * spec names, for servers that speak that dialect instead. Last, a plain
+     * string under `error` (Ollama, llama.cpp proxies) or `detail` (FastAPI).
      *
      * CLASSIFICATION SAFETY: callers keep the identical
      * `RuntimeException($prefix. $text, 0, $e)` wrap - only $text's source
@@ -3661,7 +3662,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * stay retried (pinned by TransientFailureTest's sglang-shape cases).
      *
      * Fail-safe by design: no response (connect/TLS failures), unreadable or
-     * empty body, non-JSON body, and absent/blank/non-string message keys all
+     * empty body, non-JSON body, and absent/blank/non-string texts all
      * return null, so the catch sites fall back to the pre-Q8
      * `$e->getMessage()` byte-for-byte.
      *
@@ -3688,7 +3689,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             return null;
         }
 
-        foreach ([$decoded['message'] ?? null, $decoded['error']['message'] ?? null] as $candidate) {
+        foreach ([$decoded['message'] ?? null, $decoded['error']['message'] ?? null, $decoded['error'] ?? null, $decoded['detail'] ?? null] as $candidate) {
             if (!is_string($candidate)) {
                 continue;
             }

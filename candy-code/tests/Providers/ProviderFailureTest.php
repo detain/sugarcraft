@@ -103,6 +103,17 @@ final class ProviderFailureTest extends TestCase
         self::assertSame('HTTP 401: Incorrect API key [REDACTED] (also tried [REDACTED]).', $response->errorMessage);
     }
 
+    public function testAReasonGivenAsAPlainStringIsShown(): void
+    {
+        foreach (['error', 'detail'] as $field) {
+            $body = new NoSeekStream(Utils::streamFor((string) json_encode([$field => 'model "x" not found'])));
+            $response = self::provider('custom', new Response(404, [], $body))
+                ->complete(new CompleteRequest(model: 'x', messages: [new UserMessage('Hello')]));
+
+            self::assertSame('HTTP 404: model "x" not found', $response->errorMessage);
+        }
+    }
+
     public function testAKeyInABodyWithoutAMessageIsNotShownEither(): void
     {
         $response = self::failed('custom', false, 401, null, 'denied for ' . self::CREDENTIAL);
