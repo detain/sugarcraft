@@ -65,7 +65,6 @@ final class NoteSimilarityTest extends TestCase
         self::assertTrue($notes->holds(strtoupper(self::NOTE), 'project'));
         self::assertFalse($notes->holds(self::NOTE, 'user'));
         self::assertFalse($notes->holds(self::REWORDED, 'project'));
-        self::assertNull($notes->without('a')->closest(self::NOTE, 'project'));
     }
 
     public function testAStandingIntentIsNeverTheMatch(): void

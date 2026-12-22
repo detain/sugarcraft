@@ -758,11 +758,13 @@ and one with the very text of a note of its scope as `duplicate`.
 content words and they share half of them all, and never when their numbers, the names
 in them (paths, identifiers) or a word that turns or limits a statement (no, not, never,
 always, only, before, after, on, off, …) differ: a correction uses nearly all the words
-of what it corrects (`Memory\NoteSimilarity`). An added note that resembles an
-`auto-memory` note becomes an update of it; one that resembles only a note of yours is
-saved beside it. The `Memory` tool's `save` is refused instead, and the answer names the
-note and shows its text; in the flush before a compaction, which reads no answer, only
-the very text is refused.
+of what it corrects (`Memory\NoteSimilarity`). Two different facts can still resemble
+each other, so nothing is rewritten for it: an automatic pass saves an added note beside
+the one it resembles, and changes a note only when its answer names the note's id. The
+`Memory` tool's `save` is refused, and the answer names the note and shows its text; the
+model saves another fact with `force: true`. The very text of a note is always refused
+(letter case and spacing aside), and in the flush before a compaction, which reads no
+answer, nothing else is.
 
 **Merges.** Additions run first, then updates, then deletions, and when any addition or
 update of an answer was refused or failed, none of its deletions run (`held_back`). In an

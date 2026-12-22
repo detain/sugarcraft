@@ -18,8 +18,12 @@ namespace SugarCraft\Code\Memory;
  *   statement differ ({@see marksOf()}): "never push", "limited to 32", "after
  *   the suite". The words are English; a note in another language is protected
  *   by its numbers, names and the threshold alone.
- * - The threshold is high on purpose. A false match refuses a fact that is new;
- *   a missed one costs a line. Pairs that say one thing in different words sit
+ * - A MATCH IS A QUESTION, NEVER A REASON TO OVERWRITE. Another subject, a
+ *   number spelled out or the opposite verb pass that test as well. So a match
+ *   only makes the `Memory` tool name the note and ask for a forced save; an
+ *   automatic pass asks for the very text alone ({@see holds()}).
+ * - The threshold is high on purpose. A false match costs the model a second
+ *   call; a missed one costs a line. Pairs that say one thing in different words sit
  *   well below it, and are left to a writer that can read them.
  * - A short note is compared by its whole text only: "lint with composer lint"
  *   and "test with composer test" share most of their few words.
@@ -68,12 +72,6 @@ final readonly class NoteSimilarity
     public function with(MemoryEntry $entry): self
     {
         return new self([$entry->id() => self::prepared($entry)] + $this->notes);
-    }
-
-    /** The same notes but the one with $id. */
-    public function without(string $id): self
-    {
-        return new self(array_diff_key($this->notes, [$id => true]));
     }
 
     /** Whether a note of $scope has the very text of $content, letter case and spacing aside. */

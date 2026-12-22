@@ -240,25 +240,23 @@ final class AutoMemoryConsolidatorTest extends TestCase
         self::assertSame($old . ' Seen again.', $this->home->get($auto)?->content());
     }
 
-    public function testARewordedCopyUpdatesTheNoteOfAPassAndLeavesTheUsersAlone(): void
+    /** Only an answer that names a note's id rewrites it. */
+    public function testAnAddNeverRewritesTheNoteItResembles(): void
     {
-        $note = 'Reviewers end every report with a verdict line that the router parses, PASS or FAIL.';
-        $reworded = 'Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.';
-        $plan = ConsolidationPlan::fromOps([ConsolidationOp::add($reworded)]);
-        $mine = $this->home->add($note, 'project');
+        foreach ([
+            ['The api worker restarts through supervisorctl on the staging hosts, never by a signal.', 'The billing worker restarts through supervisorctl on the staging hosts, never by a signal.'],
+            ['Retry a failed upload to the package mirror three times before the job gives up.', 'Retry a failed upload to the package mirror five times before the job gives up.'],
+            ['The lint job passes on the runner hosts when the cache directory is warm.', 'The lint job fails on the runner hosts when the cache directory is warm.'],
+        ] as [$note, $like]) {
+            $auto = $this->home->add($note, 'project', [AutoMemoryConsolidator::TAG]);
+            self::assertNotNull($this->home->get($auto));
 
-        self::assertCount(1, $this->consolidator()->apply($plan)->saved, 'a note they may not edit stops no add');
-        self::assertSame($note, $this->home->get($mine)?->content());
+            $msg = $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::add($like), ConsolidationOp::add(' ' . strtoupper($note))]));
 
-        foreach ($this->home->list('project') as $entry) {
-            $this->home->delete($entry->id());
+            self::assertSame([1, [], ['duplicate' => 1]], [\count($msg->saved), $msg->updated, $msg->skipped]);
+            self::assertSame($note, $this->home->get($auto)?->content());
+            self::assertSame($like, $this->home->get($msg->saved[0])?->content());
         }
-        $auto = $this->home->add($note, 'project', [AutoMemoryConsolidator::TAG]);
-        $msg = $this->consolidator()->apply($plan);
-
-        self::assertSame([[], [$auto], []], [$msg->saved, $msg->updated, $msg->skipped]);
-        self::assertSame($reworded, $this->home->get($auto)?->content());
-        self::assertSame([$auto], $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::delete($auto)]))->deleted, 'a note a pass rewrote is still its own');
     }
 
     /** One of two rewritten notes resembles the other, and a third note both. */

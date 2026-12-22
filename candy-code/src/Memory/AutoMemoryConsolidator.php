@@ -265,24 +265,15 @@ PROMPT;
         $rank = [ConsolidationOp::ADD => 0, ConsolidationOp::UPDATE => 1, ConsolidationOp::DELETE => 2];
         usort($mutations, static fn (ConsolidationOp $a, ConsolidationOp $b): int => $rank[$a->kind] <=> $rank[$b->kind]);
         $deletes = [];
-        $touched = [];
         foreach ($mutations as $op) {
-            if ($op->id !== '') {
-                $touched[$op->id] = true;
-            }
             if ($op->kind === ConsolidationOp::DELETE) {
                 $deletes[$op->id] = true;
             }
         }
-        $notes = $this->existingNotes();
-        $known = NoteSimilarity::over(array_filter($notes, static fn (MemoryEntry $entry): bool => !isset($deletes[$entry->id()])));
-        // What an add may turn into an update of: a note of a pass that this
-        // answer does not name otherwise. In an answer that also deletes, an add
-        // is part of a merge and stays an add.
-        $own = NoteSimilarity::over($deletes !== [] ? [] : array_filter(
-            $notes,
-            fn (MemoryEntry $entry): bool => !isset($touched[$entry->id()]) && $this->mayChange($entry->id()),
-        ));
+        // An add is refused only for the very text of a note. One that merely
+        // resembles a note may state another fact in nearly the same words, and
+        // only an answer that names a note's id says it means that note.
+        $known = NoteSimilarity::over(array_filter($this->existingNotes(), static fn (MemoryEntry $entry): bool => !isset($deletes[$entry->id()])));
 
         // A project note goes to the repository's `.candy-code/memory/` only
         // when the checkout already has one: `/memory add` may create that
@@ -299,16 +290,11 @@ PROMPT;
         foreach ($mutations as $op) {
             try {
                 if ($op->kind === ConsolidationOp::ADD && $this->refusal($op) === null && !$known->holds($op->content, $op->scope)) {
-                    $like = $own->closest($op->content, $op->scope);
-                    if ($like === null) {
-                        $id = $saver->save($op->content, $op->scope, $op->type, [...$op->tags, self::TAG])->id;
-                        $saved[] = $id;
-                        $now = new \DateTimeImmutable();
-                        $known = $known->with(new MemoryEntry($id, $op->type, $op->tags, $op->scope, $op->content, $now, $now));
-                        continue;
-                    }
-                    $op = ConsolidationOp::update($like->id(), $op->content);
-                    $own = $own->without($like->id());
+                    $id = $saver->save($op->content, $op->scope, $op->type, [...$op->tags, self::TAG])->id;
+                    $saved[] = $id;
+                    $now = new \DateTimeImmutable();
+                    $known = $known->with(new MemoryEntry($id, $op->type, $op->tags, $op->scope, $op->content, $now, $now));
+                    continue;
                 }
 
                 $refusal = match (true) {
@@ -491,7 +477,7 @@ PROMPT;
         return AutoNotes::mayChange(...$located) ? null : 'not_auto';
     }
 
-    /** Whether this pass may change the note $id. */
+    /** Whether a pass may change the note $id. */
     private function mayChange(string $id): bool
     {
         $located = $this->writer->locate($id);
