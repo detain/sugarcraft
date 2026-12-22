@@ -1,28 +1,27 @@
 name: drive-wave
 description: >
   Drive one review-pipeline wave of up to the board's max_wave (waves of 50
-  by owner ruling 2026-12-18), already claimed by
+  by owner ruling 2026-12-18). The first stage claims the rows with
   review-board.php under the run label `run`. Per step: an implementer, then
   one adjudicated review round (a static and an execution reviewer, then an
   adjudicator), or an independent verify when the implementer answers phantom.
   Then one deterministic booking pass and a run-scoped sweep, both done by
   review-board.php. A step rejected in round 1 lands on the board as `fix` with
-  its cure order; fix-round.yaml runs every later round. Launch headless in a
-  background shell (see reviews/prompt_review.md):
-  candy-code workflow run drive-wave --param run=<run> --param steps:=<ready --out JSON>
+  its cure order; fix-round.yaml runs every later round. Launch (see
+  reviews/prompt_review.md) with the label alone, as the Workflow tool's
+  workflow drive-wave and context {"run": "<run>"}, in the background.
 config:
   # Owner ruling 2026-12-18: exactly 15 lanes in flight; the map's `chunk`
   # is a rolling window, so the next row starts the moment a lane frees.
   maxConcurrent: 15
   maxAgents: 600
-  maxTokens: 600000000
   # No stage budget (`timeout`), on purpose. A Workflow-tool background run has
   # no wall-clock bound (WorkflowBackgroundLaunch); the 21,600 s ceiling is
   # only for Bash background shells, which this pipeline never launches from.
   # A stage budget is shared by every item chain, queue time included, and
   # failing it stops the run before `book`, so on a 50-row wave it could only
   # cut off late rows. Every step carries its own timeout instead (impl 3300,
-  # reviewers 2400, adjudicator 600, book 600, sweep 300).
+  # reviewers 2400, adjudicator 600, claim 300, book 600, sweep 300).
   stopOnFirstFailure: false
 schemas:
   impl:
@@ -54,13 +53,22 @@ schemas:
       cure_brief: {type: string}
     required: [approve, cure_brief]
 stages:
+  # The rows this run works on. Rows claimed for {{run}} before the launch are
+  # taken as they are; otherwise the next ones are picked and claimed here. With
+  # nothing to do it exits non-zero and the run ends before an agent is paid for,
+  # and so it does when another workflow run already works under this label.
+  - name: claim
+    type: command
+    command: [php, /home/sites/sugarcraft/prompt_kit/tools/review-board.php, start, --run, "{{run}}", --owner, "{{run.id}}", --n, "50"]
+    timeout: 300
+
   - name: drive
     type: map
     capture: true
     # Any surviving item lets the booking pass run; a dropped item is booked as
     # `review` (or released) instead of failing the whole wave.
     minSuccess: 1
-    from: {context: steps, key: /id, chunk: 15}
+    from: {stage: claim, pointer: /items, key: /id, chunk: 15}
     steps:
       - name: impl
         preset: rp-implementer
@@ -133,27 +141,18 @@ stages:
           If rejected, the cure brief you write is the next fix round's whole
           order.
 
+  # Exits non-zero when it booked no row, so a wave whose verdicts were lost fails.
   - name: book
-    effort: low
-    tools: [Bash]
+    type: command
+    command: [php, /home/sites/sugarcraft/prompt_kit/tools/review-board.php, book, --from-capture, "{{drive.capture}}", --run, "{{run}}"]
     timeout: 600
-    prompt: >
-      You run one command and report its output; you decide nothing. The first
-      line of the drive stage's output below reads
-      `[output captured to <path>]`. Run exactly:
-      php /home/sites/sugarcraft/prompt_kit/tools/review-board.php book --from-capture <path> --run {{run}}
-      and answer with its stdout verbatim. If it exits non-zero, answer with
-      its stderr verbatim and stop: do not retry, do not edit any file, do not
-      run anything else.
 
-      {{drive.output}}
-
+  # Also after a failure; it refuses while rows of the run are still running, so
+  # the worktrees of a run that can be resumed stay.
   - name: sweep
-    effort: low
-    tools: [Bash]
+    type: command
+    always: true
+    command: [php, /home/sites/sugarcraft/prompt_kit/tools/review-board.php, sweep, --run, "{{run}}"]
     timeout: 300
-    prompt: >
-      You run one command and report its output; you decide nothing. Run
-      exactly: php /home/sites/sugarcraft/prompt_kit/tools/review-board.php sweep --run {{run}}
-      and answer with its stdout verbatim (stderr if it exits non-zero). Do not
-      run anything else.
+
+result: {stage: book}

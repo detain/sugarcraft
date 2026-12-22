@@ -93,6 +93,12 @@ final class ReviewBoard
     public int $maxWave = self::MAX_WAVE;
     public int $defaultWave = self::DEFAULT_WAVE;
     public int $maxFixRounds = self::MAX_FIX_ROUNDS;
+    /**
+     * Profile key many_per_target: rows of one target run side by side when their
+     * locks allow it, and one that names no locks keeps its target to itself. A
+     * caller who writes --many-per-target answers for such rows himself.
+     */
+    public bool $manyPerTarget = false;
     /** @var list<string> */
     public array $globalTags = self::GLOBAL_TAGS;
     public string $boardFile = 'plan_review.queue.tsv';
@@ -129,6 +135,7 @@ final class ReviewBoard
         if (is_array($profile['global_tags'] ?? null) && $profile['global_tags'] !== []) {
             $this->globalTags = array_values(array_map('strval', $profile['global_tags']));
         }
+        $this->manyPerTarget = ($profile['many_per_target'] ?? false) === true;
         if ($this->defaultWave > $this->maxWave) {
             $this->defaultWave = $this->maxWave;
         }
@@ -774,7 +781,7 @@ final class ReviewBoard
     // ------------------------------------------------------------------
 
     /**
-     * @return array{items: list<array<string, mixed>>, census: array<string, int>, blocked_on_follow_on: list<string>}
+     * @return array{items: list<array<string, mixed>>, census: array<string, int>, blocked_on_follow_on: list<string>, held: list<array{id: string, reason: string}>}
      */
     public function ready(int $n, bool $onePerTarget, string $order, string $lanePrefix): array
     {
@@ -785,16 +792,22 @@ final class ReviewBoard
         $index = self::index($rows);
         $activeTargets = [];
         $activeLocks = [];
+        // Targets a row works on that names no lock: nothing says what else is safe beside it.
+        $unlocked = [];
         foreach ($rows as $row) {
             if (in_array($row['status'], self::ACTIVE, true)) {
                 $activeTargets[$row['target']] = true;
+                if ($this->holdsItsTarget($row)) {
+                    $unlocked[$row['target']] = true;
+                }
                 foreach (self::listCell($row['locks']) as $lock) {
                     $activeLocks[] = $lock;
                 }
             }
         }
-        $counts = ['pending' => 0, 'eligible' => 0, 'blocked_by_prereq' => 0, 'blocked_on_follow_on' => 0, 'target_busy' => 0, 'lock_conflict' => 0];
+        $counts = ['pending' => 0, 'eligible' => 0, 'blocked_by_prereq' => 0, 'blocked_on_follow_on' => 0, 'target_busy' => 0, 'lock_conflict' => 0, 'held' => 0];
         $followOnBlocked = [];
+        $held = [];
         $cands = [];
         foreach ($rows as $row) {
             if ($row['status'] !== 'pending' || str_starts_with($row['step_id'], 'seat:')) {
@@ -818,6 +831,12 @@ final class ReviewBoard
             if (!$met) {
                 continue;
             }
+            $hold = $this->holdReason($row['step_id']);
+            if ($hold !== '') {
+                $counts['held']++;
+                $held[] = ['id' => $row['step_id'], 'reason' => $hold];
+                continue;
+            }
             if ($onePerTarget && isset($activeTargets[$row['target']])) {
                 $counts['target_busy']++;
                 continue;
@@ -839,23 +858,31 @@ final class ReviewBoard
                 ?: strcmp($a['row']['step_id'], $b['row']['step_id']);
         });
         $picked = [];
-        $usedTargets = [];
+        $usedTargets = $activeTargets;
         $heldLocks = $activeLocks;
         foreach ($cands as $cand) {
             $row = $cand['row'];
             if ($onePerTarget && isset($usedTargets[$row['target']])) {
                 continue;
             }
+            $alone = $this->holdsItsTarget($row);
+            if (isset($unlocked[$row['target']]) || ($alone && isset($usedTargets[$row['target']]))) {
+                $counts['target_busy']++;
+                continue;
+            }
             $locks = self::listCell($row['locks']);
             foreach ($locks as $lock) {
-                foreach ($heldLocks as $held) {
-                    if (self::locksConflict($lock, $held)) {
+                foreach ($heldLocks as $heldLock) {
+                    if (self::locksConflict($lock, $heldLock)) {
                         $counts['lock_conflict']++;
                         continue 3;
                     }
                 }
             }
             $usedTargets[$row['target']] = true;
+            if ($alone) {
+                $unlocked[$row['target']] = true;
+            }
             array_push($heldLocks, ...$locks);
             $picked[] = $row;
             if (count($picked) >= $n) {
@@ -867,7 +894,228 @@ final class ReviewBoard
             $items[] = $this->item($row, $lanePrefix, $i + 1);
         }
 
-        return ['items' => $items, 'census' => $counts, 'blocked_on_follow_on' => $followOnBlocked];
+        return ['items' => $items, 'census' => $counts, 'blocked_on_follow_on' => $followOnBlocked, 'held' => $held];
+    }
+
+    /**
+     * Does a row have its whole target to itself? Where the profile lets rows of one
+     * target run together, one that names no lock does, unless a locks-none ruling
+     * says that it needs none: only the locks tell two rows of a target apart.
+     *
+     * @param array<string, string> $row
+     */
+    private function holdsItsTarget(array $row): bool
+    {
+        return $this->manyPerTarget && self::listCell($row['locks']) === []
+            && !in_array(self::LOCKS_NONE_EVENT, array_column($this->ledgerEvents($row['step_id']), 'event'), true);
+    }
+
+    /**
+     * Why a row is held back ('' when it is not). A hold is the newest hold or unhold
+     * event of the row's ledger, so the board keeps its columns and its statuses.
+     */
+    public function holdReason(string $id): string
+    {
+        $reason = '';
+        foreach ($this->ledgerEvents($id) as $event) {
+            // A seat amendment (seat:<id>) and its step write to one ledger.
+            if (($event['step'] ?? $id) !== $id) {
+                continue;
+            }
+            if (($event['event'] ?? '') === 'hold') {
+                $reason = (string) ($event['text'] ?? 'no reason given');
+            } elseif (($event['event'] ?? '') === 'unhold') {
+                $reason = '';
+            }
+        }
+
+        return $reason;
+    }
+
+    /**
+     * The newest of the row's own events of one of these $kinds that $run wrote.
+     *
+     * @return array<string, mixed>
+     */
+    private function newestOf(string $id, string $run, string ...$kinds): array
+    {
+        $newest = [];
+        foreach ($this->ledgerEvents($id) as $event) {
+            if (($event['step'] ?? $id) === $id && ($event['run'] ?? '') === $run && in_array($event['event'] ?? '', $kinds, true)) {
+                $newest = $event;
+            }
+        }
+
+        return $newest;
+    }
+
+    /** @return array<string, mixed> */
+    public function hold(string $id, string $reason, bool $on): array
+    {
+        if (trim($reason) === '') {
+            throw new RuntimeException('hold: --reason is required; it is what the next reader of the board gets to see');
+        }
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        if (!isset($index[$id])) {
+            throw new RuntimeException("hold: $id is not a board row");
+        }
+        $was = $this->holdReason($id);
+        if (!$on && $was === '') {
+            throw new RuntimeException("unhold: $id is not held");
+        }
+        $this->ledger($id, ['event' => $on ? 'hold' : 'unhold', 'text' => $reason]);
+
+        return ['id' => $id, 'held' => $on, 'reason' => $reason, 'status' => $rows[$index[$id]]['status']];
+    }
+
+    /**
+     * Change what a row waits for, or show it when nothing is to be changed.
+     *
+     * @param array{set: ?string, add: ?string, drop: ?string} $change ';'-separated ids
+     * @return array<string, mixed>
+     */
+    public function prereqs(string $id, array $change, bool $soft, string $reason): array
+    {
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $index = self::index($rows);
+        if (!isset($index[$id])) {
+            throw new RuntimeException("prereqs: $id is not a board row");
+        }
+        $column = $soft ? 'soft_prereqs' : 'prereqs';
+        $from = self::listCell($rows[$index[$id]][$column]);
+        if (array_filter($change, static fn (?string $v): bool => $v !== null) === []) {
+            return ['id' => $id, 'prereqs' => self::listCell($rows[$index[$id]]['prereqs']), 'soft_prereqs' => self::listCell($rows[$index[$id]]['soft_prereqs']), 'held' => $this->holdReason($id)];
+        }
+        if (trim($reason) === '') {
+            throw new RuntimeException('prereqs: --reason is required; the ledger is the only record of why');
+        }
+        $drop = self::listCell($change['drop'] ?? '-');
+        if (array_diff($drop, $from) !== []) {
+            throw new RuntimeException("prereqs: $id does not wait for " . implode(', ', array_diff($drop, $from)) . '; nothing was changed');
+        }
+        $to = $change['set'] !== null ? self::listCell($change['set']) : $from;
+        $to = array_values(array_unique(array_diff(array_merge($to, self::listCell($change['add'] ?? '-')), $drop)));
+        $followOn = $this->followOnIds();
+        foreach (array_diff($to, $from) as $p) {
+            $step = preg_replace('/^follow-on:/', '', $p) ?? $p;
+            if ($step !== $p && isset($followOn[$step]) && !isset($index[$step])) {
+                // `check` refuses such an edge, and nothing is dispatched while it does.
+                throw new RuntimeException("prereqs: $step is a follow-on that is no board row yet; run `promote $step`, then add $step; nothing was changed");
+            }
+            if (!isset($index[$p]) || $p === $id) {
+                throw new RuntimeException("prereqs: $p is " . ($p === $id ? 'the row itself' : 'no board row') . '; nothing was changed');
+            }
+        }
+        $rows[$index[$id]][$column] = self::joinCell($to);
+        $rows[$index[$id]]['updated'] = self::now();
+        if (!$soft) {
+            $graph = [];
+            foreach ($rows as $row) {
+                $graph[$row['step_id']] = array_values(array_filter(self::listCell($row['prereqs']), static fn (string $p): bool => isset($index[$p])));
+            }
+            $cycle = self::findCycle($graph);
+            if ($cycle !== null && in_array($id, $cycle, true)) {
+                throw new RuntimeException('prereqs: that would be a cycle: ' . implode(' -> ', $cycle) . '; nothing was changed');
+            }
+        }
+        $md5 = $this->writeBoard($rows, 'prereqs-' . $id);
+        $this->ledger($id, ['event' => 'prereqs', 'column' => $column, 'from' => self::joinCell($from), 'to' => self::joinCell($to), 'reason' => $reason]);
+
+        return ['id' => $id, 'column' => $column, 'from' => $from, 'to' => $to, 'board_md5' => $md5];
+    }
+
+    /**
+     * What a wave works on: the rows the run already owns, or else the next ready
+     * ones (with $fix the rows that wait for a fix round), claimed for it. A
+     * workflow calls it as its first stage, so a run cannot work on rows it does
+     * not own, and calling it a second time gives the same rows.
+     *
+     * $workflow is the ID of the workflow run. A label belongs to the first one that
+     * starts with it: launched twice, the second would do every row again. Rows
+     * claimed by hand belong to nobody yet and are taken over; a resumed run keeps
+     * its ID and with it its rows.
+     *
+     * @return array{run: string, claimed: list<string>, items: list<array<string, mixed>>}
+     */
+    public function start(string $run, bool $fix, int $n, bool $onePerTarget, string $order, ?string $workflow, int $maxRounds): array
+    {
+        self::assertRunLabel($run);
+        $this->lockExclusive();
+        $rows = $this->readBoard();
+        $owned = array_values(array_filter($rows, static fn (array $r): bool => $r['run_id'] === $run && $r['status'] === 'running'));
+        usort($owned, static fn (array $a, array $b): int => (int) $a['est_min'] <=> (int) $b['est_min'] ?: strcmp($a['step_id'], $b['step_id']));
+        if ($owned !== []) {
+            $items = [];
+            $byHand = [];
+            foreach ($owned as $i => $row) {
+                $id = $row['step_id'];
+                $holder = $this->newestOf($id, $run, 'claim', 'take-over')['workflow'] ?? null;
+                if ($holder !== null && $holder !== $workflow) {
+                    throw new RuntimeException("start: the rows of $run belong to workflow run $holder, which works on them or can be resumed. Launch with a new label, resume $holder, or give it up with `release --run $run`");
+                }
+                if ($holder === null) {
+                    $byHand[] = $id;
+                }
+                $item = $this->item($row, $run, $i + 1);
+                $cure = $this->latestCure($id);
+                if ($fix !== (($this->newestOf($id, $run, 'claim')['from'] ?? '') === 'fix') || ($fix && $cure === '')) {
+                    throw new RuntimeException("start: run $run owns $id, which " . ($fix ? 'waits for no fix round: it is for drive-wave' : 'waits for a fix round: it is for fix-round'));
+                }
+                $items[] = $fix ? $item + $this->cureOf($id, $cure) : $item;
+            }
+            if ($workflow !== null && $byHand !== []) {
+                foreach ($rows as $i => $row) {
+                    if (in_array($row['step_id'], $byHand, true)) {
+                        $rows[$i]['owner'] = $workflow;
+                        $this->ledger($row['step_id'], ['event' => 'take-over', 'run' => $run, 'owner' => $workflow, 'workflow' => $workflow]);
+                    }
+                }
+                $this->writeBoard($rows, 'start-' . $run);
+            }
+
+            return ['run' => $run, 'claimed' => [], 'items' => $items];
+        }
+        if ($fix) {
+            $index = self::index($rows);
+            $items = [];
+            $refused = [];
+            foreach ($this->nextRound($this->maxWave, $maxRounds, $run)['items'] as $item) {
+                $ids = array_merge(array_column($items, 'id'), [$item['id']]);
+                $why = $this->claimRefusals($rows, $index, $ids, $onePerTarget, false);
+                if ($why === []) {
+                    $items[] = $item;
+                } else {
+                    array_push($refused, ...$why);
+                }
+                if (count($items) >= $n) {
+                    break;
+                }
+            }
+            if ($items === []) {
+                throw new RuntimeException('start: no row waits for a fix round' . ($refused === [] ? '' : ' that can run now: ' . implode('; ', $refused)));
+            }
+            $claimed = $this->claim(array_column($items, 'id'), $run, $workflow ?? 'orchestrator', $onePerTarget, false, $workflow);
+        } else {
+            $ready = $this->ready($n, $onePerTarget, $order, $run);
+            $items = $ready['items'];
+            if ($items === []) {
+                throw new RuntimeException('start: no row is ready: ' . json_encode($ready['census']));
+            }
+            $claimed = $this->claim(array_column($items, 'id'), $run, $workflow ?? 'orchestrator', $onePerTarget, true, $workflow);
+        }
+
+        return ['run' => $run, 'claimed' => $claimed, 'items' => $items];
+    }
+
+    /** @return array{cure_brief: string, landing: string} */
+    private function cureOf(string $id, string $cure): array
+    {
+        $sha = $this->latestLanding($id);
+
+        return ['cure_brief' => $cure, 'landing' => $sha === '' ? '(see ledger)' : $sha];
     }
 
     /**
@@ -895,9 +1143,11 @@ final class ReviewBoard
 
     /**
      * @param list<string> $ids
+     * @param bool $idleFixHolds whether a fix row nobody works on holds its locks against the claim
+     * @param ?string $workflow the workflow run that claims, see {@see start()}
      * @return list<string> the claimed ids
      */
-    public function claim(array $ids, string $run, string $owner, bool $onePerTarget = true): array
+    public function claim(array $ids, string $run, string $owner, bool $onePerTarget = true, bool $idleFixHolds = true, ?string $workflow = null): array
     {
         if ($ids === []) {
             throw new RuntimeException('claim needs at least one step id');
@@ -915,6 +1165,35 @@ final class ReviewBoard
                 throw new RuntimeException("claim: $id is {$row['status']} (run {$row['run_id']}); only an unowned pending or fix row can be claimed; nothing was claimed");
             }
         }
+        $reasons = $this->claimRefusals($rows, $index, $ids, $onePerTarget, $idleFixHolds);
+        if ($reasons !== []) {
+            throw new RuntimeException('claim refused: ' . implode('; ', $reasons) . '; nothing was claimed');
+        }
+        $now = self::now();
+        foreach ($ids as $id) {
+            $i = $index[$id];
+            $from = $rows[$i]['status'];
+            $rows[$i]['status'] = 'running';
+            $rows[$i]['run_id'] = $run;
+            $rows[$i]['owner'] = $owner;
+            $rows[$i]['updated'] = $now;
+            $this->ledger($id, ['event' => 'claim', 'run' => $run, 'owner' => $owner, 'from' => $from] + ($workflow === null ? [] : ['workflow' => $workflow]));
+        }
+        $this->writeBoard($rows, 'claim-' . $run);
+
+        return $ids;
+    }
+
+    /**
+     * Why these rows cannot all be claimed now; empty when they can.
+     *
+     * @param list<array<string, string>> $rows
+     * @param array<string, int> $index
+     * @param list<string> $ids
+     * @return list<string>
+     */
+    private function claimRefusals(array $rows, array $index, array $ids, bool $onePerTarget, bool $idleFixHolds): array
+    {
         // A claim is a dispatch decision and must pass the same gates ready() applies:
         // prereqs satisfied (a skipped prereq only under a written ruling naming the pair),
         // no unpromoted follow-on edge, locks disjoint with the ACTIVE board and with the
@@ -922,9 +1201,16 @@ final class ReviewBoard
         // Every refusal happens before a single row is written.
         $activeTargets = [];
         $activeLocks = [];
+        $unlocked = [];
         foreach ($rows as $row) {
+            if (!$idleFixHolds && $row['status'] === 'fix' && $row['run_id'] === '-') {
+                continue;
+            }
             if (in_array($row['status'], self::ACTIVE, true) && !in_array($row['step_id'], $ids, true)) {
                 $activeTargets[$row['target']] = true;
+                if ($this->holdsItsTarget($row)) {
+                    $unlocked[$row['target']] = $row['step_id'];
+                }
                 foreach (self::listCell($row['locks']) as $lock) {
                     $activeLocks[] = $lock;
                 }
@@ -948,8 +1234,18 @@ final class ReviewBoard
                     $reasons[] = "$id waits on prereq $p (status {$rows[$index[$p]]['status']})";
                 }
             }
+            $hold = $this->holdReason($id);
+            if ($hold !== '') {
+                $reasons[] = "$id is held: $hold (`unhold $id --reason …` lets it go)";
+            }
+            $alone = $this->holdsItsTarget($row);
             if ($onePerTarget && (isset($activeTargets[$row['target']]) || isset($batchTargets[$row['target']]))) {
                 $reasons[] = "$id targets {$row['target']}, which an active or same-call row already holds";
+            } elseif (isset($unlocked[$row['target']]) || ($alone && (isset($activeTargets[$row['target']]) || isset($batchTargets[$row['target']])))) {
+                $reasons[] = "$id shares {$row['target']} with " . ($unlocked[$row['target']] ?? 'an active or same-call row') . ', and ' . ($alone ? $id : $unlocked[$row['target']]) . ' names no locks, so nothing says that they can run together';
+            }
+            if ($alone) {
+                $unlocked[$row['target']] = $id;
             }
             // A row's own locks may overlap each other (a dir beside a file inside it);
             // they join the batch only after the whole row is checked, as in ready().
@@ -965,22 +1261,8 @@ final class ReviewBoard
             array_push($batchLocks, ...$rowLocks);
             $batchTargets[$row['target']] = true;
         }
-        if ($reasons !== []) {
-            throw new RuntimeException('claim refused: ' . implode('; ', $reasons) . '; nothing was claimed');
-        }
-        $now = self::now();
-        foreach ($ids as $id) {
-            $i = $index[$id];
-            $from = $rows[$i]['status'];
-            $rows[$i]['status'] = 'running';
-            $rows[$i]['run_id'] = $run;
-            $rows[$i]['owner'] = $owner;
-            $rows[$i]['updated'] = $now;
-            $this->ledger($id, ['event' => 'claim', 'run' => $run, 'owner' => $owner, 'from' => $from]);
-        }
-        $this->writeBoard($rows, 'claim-' . $run);
 
-        return $ids;
+        return $reasons;
     }
 
     /**
@@ -1071,7 +1353,12 @@ final class ReviewBoard
             }
             $i = $index[$id];
             if ($rows[$i]['run_id'] !== $run) {
-                $result['skipped'][] = ['id' => $id, 'reason' => "row is owned by run {$rows[$i]['run_id']}, not $run"];
+                // A booking that is run again, say by a resumed workflow, finds its rows given
+                // back. One the run claimed or lost since then has not been booked.
+                $booked = ($this->newestOf($id, $run, 'claim', 'release', 'release-held', 'book')['event'] ?? '') === 'book';
+                $result['skipped'][] = !$booked
+                    ? ['id' => $id, 'reason' => "row is owned by run {$rows[$i]['run_id']}, not $run"]
+                    : ['id' => $id, 'reason' => "run $run has booked this row before", 'already' => true];
                 continue;
             }
             if (!$fetched && $this->verifyGit) {
@@ -1460,7 +1747,7 @@ final class ReviewBoard
     // next-round / promote / set
     // ------------------------------------------------------------------
 
-    /** @return array{items: list<array<string, mixed>>, exhausted: list<string>} */
+    /** @return array{items: list<array<string, mixed>>, exhausted: list<string>, held: list<array{id: string, reason: string}>} */
     public function nextRound(int $n, int $maxRounds, string $lanePrefix): array
     {
         if ($n < 1 || $n > $this->maxWave) {
@@ -1468,8 +1755,14 @@ final class ReviewBoard
         }
         $items = [];
         $exhausted = [];
+        $held = [];
         foreach ($this->readBoard() as $row) {
             if ($row['status'] !== 'fix' || $row['run_id'] !== '-') {
+                continue;
+            }
+            $hold = $this->holdReason($row['step_id']);
+            if ($hold !== '') {
+                $held[] = ['id' => $row['step_id'], 'reason' => $hold];
                 continue;
             }
             if ((int) $row['round'] >= $maxRounds) {
@@ -1480,18 +1773,14 @@ final class ReviewBoard
                 continue;
             }
             $cure = $this->latestCure($row['step_id']);
-            $sha = $this->latestLanding($row['step_id']);
             if ($cure === '') {
                 $exhausted[] = $row['step_id'] . ' (no cure order in its ledger)';
                 continue;
             }
-            $item = $this->item($row, $lanePrefix, count($items) + 1);
-            $item['cure_brief'] = $cure;
-            $item['landing'] = $sha === '' ? '(see ledger)' : $sha;
-            $items[] = $item;
+            $items[] = $this->item($row, $lanePrefix, count($items) + 1) + $this->cureOf($row['step_id'], $cure);
         }
 
-        return ['items' => $items, 'exhausted' => $exhausted];
+        return ['items' => $items, 'exhausted' => $exhausted, 'held' => $held];
     }
 
     /**
@@ -1664,7 +1953,11 @@ final class ReviewBoard
         }
         $active = [];
         $seatRows = [];
+        $held = [];
         foreach ($rows as $row) {
+            if (in_array($row['status'], ['pending', 'fix'], true) && ($hold = $this->holdReason($row['step_id'])) !== '') {
+                $held[] = ['id' => $row['step_id'], 'reason' => $hold];
+            }
             if (str_starts_with($row['step_id'], 'seat:') && !in_array($row['status'], self::TERMINAL, true)) {
                 $seatRows[] = $row['step_id'];
             }
@@ -1683,6 +1976,7 @@ final class ReviewBoard
             'runs' => $active,
             'fix_rows_waiting_for_a_round' => $fixWaiting,
             'seat_amendments_owed' => $seatRows,
+            'held' => $held,
             'check' => ['ok' => $check['ok'], 'errors' => count($check['errors']), 'warnings' => count($check['warnings'])],
             'board_md5' => md5_file($this->boardPath()),
         ];
@@ -2927,16 +3221,36 @@ review-board.php — the review pipeline's board CLI (JSON on stdout; exit 1 on 
   ready --run R [--n N] [--order shortest|longest] [--many-per-target] [--out ctx.json]
                                      next eligible wave (default 15, max 20, shortest-first, one per target,
                                      prereqs met, locks disjoint from active rows); lanes are <R>-NN-<pkg><step>;
-                                     --out writes the workflow context (the `steps` param)
+                                     --out writes the workflow context (the `steps` param) and makes its directory.
+                                     With --many-per-target, or many_per_target in the profile, rows of one target
+                                     run side by side when their locks do not overlap. Under the profile's choice a
+                                     row without locks (and without a locks-none ruling) keeps its target to itself;
+                                     --many-per-target does not look at that. --one-per-target switches the profile's
+                                     choice off for one call. Held rows are listed, not offered
   claim <id>... --run R [--owner O] [--many-per-target] | claim --from ctx.json --run R
                                      pending/fix -> running, owned by run R (all-or-nothing; re-checks prereqs,
                                      follow-ons and lock-disjointness exactly like ready, unless --many-per-target)
+  start --run R [--fix] [--n N] [--order O] [--owner WORKFLOW-RUN-ID]
+                                     ready and claim in one step, for the first stage of a workflow: prints
+                                     {run, claimed, items}. Rows the run already owns are the answer when there are
+                                     any, so it may be called again. With --owner the rows belong to that workflow
+                                     run: another one that starts with the same label is refused, rows claimed by
+                                     hand are taken over. --fix takes the rows that wait for a fix round, with their
+                                     cure order. Exit 1 when there is nothing to do
+  hold <id> --reason T | unhold <id> --reason T
+                                     keep a row out of ready, next-round, start and claim until it is let go; the
+                                     reason is in its ledger and in ready, next-round and status
+  prereqs <id> [--set IDS | --add IDS | --drop IDS] [--soft] [--reason T]
+                                     show or change what a row waits for (IDS ';'-separated, - = none); refuses an
+                                     unknown id, a follow-on that is no row yet and a cycle, and writes the change
+                                     to the ledger
   release --run R [--reason T]       a dead run's rows: running -> pending (or fix if mid-loop), review resets the
                                      same way (an unowned review row would wedge); clears ownership. A row with a
                                      landing on record goes to fix if a cure exists, else is held in review
   book --from-capture FILE --run R [--context ctx.json] [--wave-log FILE] [--max-rounds 20]
                                      book a drive-wave / fix-round capture: disk-verify landings (ancestry,
-                                     identity, empty body, patch-id), flip status, write ledgers + wave log
+                                     identity, empty body, patch-id), flip status, write ledgers + wave log.
+                                     Exit 1 when it booked no row, unless this run has booked them before
   book <id> --status S [--sha SHA] [--patch-id P] [--run R] [--note T] [--force]
                                      book one row by hand (a done needs --sha and is disk-verified first)
   next-round --run R [--n N] [--max-rounds 20] [--out ctx.json]
@@ -2960,7 +3274,7 @@ review-board.php — the review pipeline's board CLI (JSON on stdout; exit 1 on 
 
 Global: --root DIR (repo root; default: this script's repo) · --reviews DIR · --twin DIR · --no-twin · --no-git
       · --profile FILE (project profile; default: reviews/board.json when present — keys board_file, twin,
-        default_wave, max_wave, max_fix_rounds, global_tags; absent, every default is this repo's board)
+        default_wave, max_wave, max_fix_rounds, global_tags, many_per_target; absent, every default is this repo's board)
 
 Board: reviews/plan_review.queue.tsv, TSV, header line 1, line N = row N-1, one value per cell, '-' = empty:
   step_id  target  severity  est_min  status  prereqs  soft_prereqs  locks  round  run_id  owner  seat_file  updated
@@ -2983,8 +3297,8 @@ TXT;
         $opts = ['root' => dirname(__DIR__, 2), 'reviews' => null, 'twin' => ReviewBoard::FORENSICS_TWIN, 'git' => true];
         // One shared tool, per-project profiles: reviews/board.json (or --profile FILE)
         // tunes the board name, twin, caps and fleet tags; absent, every default is sugarcraft's.
-        $boolFlags = ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--force', '--dry-run'];
-        $valueFlags = ['--root', '--reviews', '--twin', '--profile', '--lane-prefix', '--run', '--owner', '--n', '--order', '--out', '--from', '--from-capture', '--context', '--wave-log', '--max-rounds', '--status', '--sha', '--patch-id', '--note', '--reason', '--round', '--cure', '--event', '--text'];
+        $boolFlags = ['--no-twin', '--no-git', '--offline', '--promote-referenced', '--many-per-target', '--one-per-target', '--fix', '--soft', '--force', '--dry-run'];
+        $valueFlags = ['--root', '--reviews', '--twin', '--profile', '--lane-prefix', '--run', '--owner', '--n', '--order', '--out', '--from', '--from-capture', '--context', '--wave-log', '--max-rounds', '--status', '--sha', '--patch-id', '--note', '--reason', '--round', '--cure', '--event', '--text', '--set', '--add', '--drop'];
         $flags = [];
         $args = [];
         for ($i = 0; $i < count($argv); $i++) {
@@ -3063,6 +3377,18 @@ TXT;
         }
         fwrite(STDOUT, json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
 
+        // A booking that took no row must not look like one that did: the caller, a
+        // workflow stage for one, sees the exit status and nothing else.
+        if ($cmd === 'book' && isset($flags['--from-capture'])) {
+            $taken = array_sum(array_map(static fn (string $k): int => count($result[$k]), ['booked', 'honest_zero', 'fix', 'blocked', 'review', 'released']));
+            if ($taken === 0 && array_column($result['skipped'], 'already') === []) {
+                $reasons = array_unique(array_column($result['skipped'], 'reason'));
+                fwrite(STDERR, 'review-board book: no row was booked' . ($reasons === [] ? ': the capture has no items' : ', ' . count($result['skipped']) . ' skipped: ' . implode('; ', array_slice($reasons, 0, 5))) . "\n");
+
+                return 1;
+            }
+        }
+
         return ($cmd === 'check' && !$result['ok']) ? 1 : 0;
     }
 
@@ -3083,6 +3409,9 @@ TXT;
             return $v;
         };
         $prefix = $str('--lane-prefix', $str('--run', 'rp' . gmdate('md')));
+        $onePerTarget = isset($flags['--one-per-target']) || !(isset($flags['--many-per-target']) || $board->manyPerTarget);
+        $board->manyPerTarget = $board->manyPerTarget && !isset($flags['--many-per-target']);
+        $order = $str('--order', 'shortest') === 'longest' ? 'longest' : 'shortest';
         switch ($cmd) {
             case 'migrate':
                 $board->lockExclusive();
@@ -3093,7 +3422,7 @@ TXT;
             case 'status':
                 return $board->status(isset($flags['--offline']));
             case 'ready':
-                $res = $board->ready((int) $str('--n', (string) $board->defaultWave), !isset($flags['--many-per-target']), $str('--order', 'shortest') === 'longest' ? 'longest' : 'shortest', (string) $prefix);
+                $res = $board->ready((int) $str('--n', (string) $board->defaultWave), $onePerTarget, $order, (string) $prefix);
 
                 return self::maybeOut($res, $str('--out'));
             case 'next-round':
@@ -3107,7 +3436,22 @@ TXT;
                     $ids = array_merge($ids, array_map(static fn (array $it): string => (string) $it['id'], $ctx));
                 }
 
-                return ['claimed' => $board->claim($ids, $need('--run'), (string) $str('--owner', 'orchestrator'), !isset($flags['--many-per-target']))];
+                return ['claimed' => $board->claim($ids, $need('--run'), (string) $str('--owner', 'orchestrator'), $onePerTarget)];
+            case 'start':
+                return $board->start($need('--run'), isset($flags['--fix']), (int) $str('--n', (string) $board->defaultWave), $onePerTarget, $order, $str('--owner'), (int) $str('--max-rounds', (string) $board->maxFixRounds));
+            case 'hold':
+            case 'unhold':
+                if (count($args) !== 1) {
+                    throw new RuntimeException("$cmd needs one step id");
+                }
+
+                return $board->hold($args[0], $need('--reason'), $cmd === 'hold');
+            case 'prereqs':
+                if (count($args) !== 1) {
+                    throw new RuntimeException('prereqs needs one step id');
+                }
+
+                return $board->prereqs($args[0], ['set' => $str('--set'), 'add' => $str('--add'), 'drop' => $str('--drop')], isset($flags['--soft']), (string) $str('--reason', ''));
             case 'release':
                 return $board->release($need('--run'), (string) $str('--reason', 'run is no longer live'));
             case 'book':
@@ -3175,6 +3519,7 @@ TXT;
             return $res;
         }
         $json = json_encode($res['items'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR);
+        ReviewBoard::ensureDir(dirname($out));
         ReviewBoard::atomicWrite($out, $json . "\n");
         $res['out'] = $out;
         $res['ids'] = array_map(static fn (array $it): string => $it['id'], $res['items']);

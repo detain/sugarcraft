@@ -606,8 +606,9 @@ final class ReviewBoardTest extends TestCase
         foreach ($presets as $preset) {
             $this->assertFileExists(__DIR__ . '/../../../.candy-code/agents/' . $preset . '.md');
         }
-        $lint = WorkflowLinter::lint($plan, [], null, null, $presets);
-        $this->assertFalse($lint->hasErrors(), $lint->renderFindings());
+        $lint = WorkflowLinter::lint($plan, ['run' => 'rp1'], null, null, $presets);
+        $this->assertSame('', trim($lint->hasFindings() ? $lint->renderFindings() : ''), "$name lints clean with nothing but its label");
+        $this->assertNull($plan->maxTokens, "$name: a run has no token ceiling its owner did not name");
 
         $doc = Yaml::parse($yaml);
         $map = array_values(array_filter($doc['stages'], static fn (array $s): bool => $s['name'] === $stage))[0];
@@ -881,6 +882,196 @@ final class ReviewBoardTest extends TestCase
         $json = implode("\n", $out);
         $this->assertSame(0, $code, $json);
         $this->assertStringNotContainsString('twin', $json, 'with --no-twin the profile twin must not arm any mirroring leg');
+    }
+
+    /** @return array{0: int, 1: string, 2: string} exit status, stdout, stderr */
+    private function rb(string ...$args): array
+    {
+        $command = ['php', __DIR__ . '/../../../prompt_kit/tools/review-board.php', ...$args, '--root', $this->root, '--reviews', $this->reviews, '--no-twin', '--no-git'];
+        $process = proc_open($command, [0 => ['file', '/dev/null', 'r'], 1 => ['file', $this->root . '/out', 'w'], 2 => ['file', $this->root . '/err', 'w']], $pipes);
+        $this->assertIsResource($process);
+        $exit = proc_close($process);
+
+        return [$exit, (string) file_get_contents($this->root . '/out'), (string) file_get_contents($this->root . '/err')];
+    }
+
+    /** @return list<string> */
+    private static function ids(string $json): array
+    {
+        return array_column(json_decode($json, true)['items'], 'id');
+    }
+
+    /** @return array<string, string> */
+    private function statuses(): array
+    {
+        return array_column($this->board()->readBoard(), 'status', 'step_id');
+    }
+
+    /** @param array<string, array<string, mixed>> $steps by row id */
+    private function capture(array $steps): string
+    {
+        $items = array_map(static fn (string $id, array $s): array => ['key' => $id, 'steps' => array_map(static fn (array $data): array => ['status' => 'completed', 'data' => $data], $s)], array_keys($steps), $steps);
+        file_put_contents($this->root . '/capture.txt', json_encode(['items' => $items]));
+
+        return $this->root . '/capture.txt';
+    }
+
+    public function testStartClaimsTheNextRowsAndAnswersTheSameWhenCalledAgain(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('b-STEP-01', 'pending', ['target' => 'candy-vcr', 'est_min' => '5']), $this->row('c-STEP-01', 'fix', ['target' => 'candy-git'])]);
+        [$exit, $said] = $this->rb('start', '--run', 'rp1', '--owner', 'plan-1');
+        $this->assertSame([0, ['b-STEP-01', 'a-STEP-01']], [$exit, self::ids($said)]);
+        $this->assertSame(['a-STEP-01' => 'running', 'b-STEP-01' => 'running', 'c-STEP-01' => 'fix'], $this->statuses());
+
+        [$exit, $again] = $this->rb('start', '--run', 'rp1', '--owner', 'plan-1');
+        $this->assertSame([0, json_decode($said, true)['items']], [$exit, json_decode($again, true)['items']], 'a resumed run keeps its ID and gets its rows');
+
+        [$exit, $said, $why] = $this->rb('start', '--run', 'rp2', '--owner', 'plan-2');
+        $this->assertSame([1, ''], [$exit, $said], 'nothing to do is no success');
+        $this->assertStringContainsString('no row is ready', $why);
+    }
+
+    public function testALabelBelongsToTheFirstWorkflowRunThatStartsWithIt(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending')]);
+        $this->assertSame(0, $this->rb('start', '--run', 'rp1', '--owner', 'plan-1')[0]);
+        foreach ([['--owner', 'plan-2'], []] as $other) {
+            [$exit, $said, $why] = $this->rb('start', '--run', 'rp1', ...$other);
+            $this->assertSame([1, ''], [$exit, $said]);
+            $this->assertStringContainsString('belong to workflow run plan-1', $why);
+        }
+        $this->assertSame(0, $this->rb('release', '--run', 'rp1')[0]);
+        $this->assertSame(0, $this->rb('start', '--run', 'rp1', '--owner', 'plan-2')[0], 'a run that was given up holds nothing');
+    }
+
+    public function testOfTwoWorkflowRunsThatStartAtOnceOneGetsTheRows(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('b-STEP-01', 'pending', ['target' => 'candy-vcr'])]);
+        $started = [];
+        foreach (['plan-1', 'plan-2', 'plan-3'] as $owner) {
+            $command = ['php', __DIR__ . '/../../../prompt_kit/tools/review-board.php', 'start', '--run', 'rp1', '--owner', $owner, '--root', $this->root, '--reviews', $this->reviews, '--no-twin', '--no-git'];
+            $started[] = proc_open($command, [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        }
+        $exits = array_map(static fn ($process): int => proc_close($process), $started);
+        sort($exits);
+        $this->assertSame([0, 1, 1], $exits);
+        $this->assertCount(1, array_unique(array_column($this->board()->readBoard(), 'owner')));
+    }
+
+    public function testStartTakesOverRowsClaimedByHand(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending', ['round' => '1']), $this->row('b-STEP-01', 'pending', ['target' => 'candy-vcr'])]);
+        $this->assertSame(0, $this->rb('claim', 'a-STEP-01', '--run', 'rp1')[0]);
+        [$exit, $said] = $this->rb('start', '--run', 'rp1', '--owner', 'plan-1');
+        $this->assertSame([0, ['a-STEP-01']], [$exit, self::ids($said)], 'the rows picked by hand and no others, whatever their round');
+        $this->assertSame(1, $this->rb('start', '--run', 'rp1', '--owner', 'plan-2')[0], 'and then they are taken');
+        $this->assertStringContainsString('it is for drive-wave', $this->rb('start', '--run', 'rp1', '--owner', 'plan-1', '--fix')[2]);
+    }
+
+    public function testStartFixTakesTheRowsThatWaitForAFixRoundWithTheirCure(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'fix', ['round' => '1', 'locks' => 'candy-code/src/']), $this->row('b-STEP-01', 'fix', ['round' => '1', 'target' => 'candy-vcr', 'locks' => 'candy-code/src/A.php']), $this->row('c-STEP-01', 'pending', ['target' => 'candy-git'])]);
+        foreach (['a-STEP-01', 'b-STEP-01'] as $id) {
+            $this->board()->ledger($id, ['event' => 'book', 'run' => 'rp0', 'cure' => "mend {$id}"]);
+        }
+        foreach ([1, 2] as $_) {
+            [$exit, $said] = $this->rb('start', '--fix', '--run', 'rp1', '--owner', 'plan-1');
+            $this->assertSame([0, ['a-STEP-01']], [$exit, self::ids($said)], 'the second waits for the lock of the first');
+            $this->assertSame('mend a-STEP-01', json_decode($said, true)['items'][0]['cure_brief']);
+        }
+        $this->assertStringContainsString('it is for fix-round', $this->rb('start', '--run', 'rp1', '--owner', 'plan-1')[2]);
+    }
+
+    public function testABookingThatBookedNothingFails(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'running', ['run_id' => 'rp1', 'owner' => 'lane'])]);
+        $clean = ['approve' => true, 'critical' => 0, 'major' => 0, 'minor' => 0, 'nit' => 0, 'findings' => ''];
+        $capture = $this->capture(['a-STEP-01' => ['impl' => ['landed' => true, 'phantom' => false, 'sha' => 'abc1234', 'notes' => ''], 'r1s' => $clean, 'r1e' => $clean, 'adj1' => ['approve' => true, 'cure_brief' => '']]]);
+
+        [$exit, , $why] = $this->rb('book', '--from-capture', $capture, '--run', 'rp2');
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('no row was booked, 1 skipped: row is owned by run rp1, not rp2', $why);
+
+        $this->assertSame(0, $this->rb('book', '--from-capture', $capture, '--run', 'rp1')[0]);
+        $this->assertSame(['a-STEP-01' => 'done'], $this->statuses());
+        [$exit, $said] = $this->rb('book', '--from-capture', $capture, '--run', 'rp1');
+        $this->assertSame([0, true], [$exit, json_decode($said, true)['skipped'][0]['already']], 'a repeated booking, say by a resume, is no failure');
+
+        [$exit, , $why] = $this->rb('book', '--from-capture', $this->capture([]), '--run', 'rp1');
+        $this->assertSame(1, $exit);
+        $this->assertStringContainsString('the capture has no items', $why);
+    }
+
+    public function testALandingOfARowTheRunLostIsNotCalledBooked(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'running', ['run_id' => 'rp2', 'owner' => 'lane'])]);
+        foreach (['claim', 'book', 'claim', 'release'] as $event) {
+            $this->board()->ledger('a-STEP-01', ['event' => $event, 'run' => 'rp1']);
+        }
+        $capture = $this->capture(['a-STEP-01' => ['impl' => ['landed' => true, 'phantom' => false, 'sha' => 'abc1234', 'notes' => '']]]);
+        [$exit, $said] = $this->rb('book', '--from-capture', $capture, '--run', 'rp1');
+        $this->assertSame(1, $exit);
+        $this->assertArrayNotHasKey('already', json_decode($said, true)['skipped'][0]);
+    }
+
+    public function testAHeldRowIsKeptOutUntilItIsLetGo(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('seat:b-STEP-01', 'pending', ['target' => 'candy-vcr', 'seat_file' => '-']), $this->row('b-STEP-01', 'pending', ['target' => 'candy-vcr'])]);
+        $this->assertSame(0, $this->rb('hold', 'a-STEP-01', '--reason', 'waits for the owner')[0]);
+        $this->assertSame(0, $this->rb('hold', 'seat:b-STEP-01', '--reason', 'the seat only')[0]);
+        $ready = json_decode($this->rb('ready', '--run', 'rp1')[1], true);
+        $this->assertSame(['b-STEP-01'], array_column($ready['items'], 'id'), 'a hold on a seat amendment does not hold its step');
+        $this->assertSame([['id' => 'a-STEP-01', 'reason' => 'waits for the owner']], $ready['held']);
+        $this->assertStringContainsString('a-STEP-01 is held: waits for the owner', $this->rb('claim', 'a-STEP-01', '--run', 'rp1')[2]);
+
+        $this->assertSame(0, $this->rb('unhold', 'a-STEP-01', '--reason', 'he said yes')[0]);
+        $this->assertSame(1, $this->rb('unhold', 'a-STEP-01', '--reason', 'again')[0]);
+        $this->assertContains('a-STEP-01', self::ids($this->rb('ready', '--run', 'rp1')[1]));
+    }
+
+    public function testPrereqsChangesWhatARowWaitsForAndRefusesWhatWouldStopTheBoard(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending'), $this->row('b-STEP-01', 'pending', ['target' => 'candy-vcr'])]);
+        mkdir($this->reviews . '/follow-on');
+        file_put_contents($this->reviews . '/follow-on/z.md', "### z-STEP-09\n");
+        $this->assertSame(0, $this->rb('prereqs', 'b-STEP-01', '--add', 'a-STEP-01', '--reason', 'needs it')[0]);
+        $this->assertSame(['a-STEP-01'], self::ids($this->rb('ready', '--run', 'rp1')[1]));
+        foreach ([['a-STEP-01', 'b-STEP-01', 'cycle'], ['a-STEP-01', 'a-STEP-01', 'the row itself'], ['a-STEP-01', 'z-STEP-09', 'no board row'], ['a-STEP-01', 'follow-on:z-STEP-09', 'run `promote z-STEP-09`']] as [$id, $add, $why]) {
+            [$exit, , $said] = $this->rb('prereqs', $id, '--add', $add, '--reason', 'x');
+            $this->assertSame(1, $exit, $add);
+            $this->assertStringContainsString($why, $said);
+        }
+        $this->assertSame([], $this->board()->check()['errors']);
+        $this->assertSame(1, $this->rb('prereqs', 'b-STEP-01', '--drop', 'a-STEP-01')[0], 'a change needs a reason');
+        $this->assertSame(0, $this->rb('prereqs', 'b-STEP-01', '--drop', 'a-STEP-01', '--reason', 'no longer')[0]);
+        $this->assertCount(2, self::ids($this->rb('ready', '--run', 'rp1')[1]));
+    }
+
+    public function testTheProfileLetsRowsOfOneTargetRunTogetherWhenTheirLocksAllowIt(): void
+    {
+        $this->seed([
+            $this->row('a-STEP-01', 'pending', ['locks' => 'candy-code/src/A.php']),
+            $this->row('a-STEP-02', 'pending', ['locks' => 'candy-code/src/B.php']),
+            $this->row('a-STEP-03', 'pending', ['locks' => 'candy-code/src/A.php']),
+            $this->row('a-STEP-04', 'pending'),
+        ]);
+        $ids = fn (string ...$more): array => self::ids($this->rb('ready', '--run', 'rp1', ...$more)[1]);
+        $this->assertSame(['a-STEP-01'], $ids());
+        $this->assertSame(['a-STEP-01', 'a-STEP-02', 'a-STEP-04'], $ids('--many-per-target'), 'who writes the option answers for the row without locks');
+
+        file_put_contents($this->reviews . '/board.json', '{"many_per_target": true}');
+        $this->assertSame(['a-STEP-01', 'a-STEP-02'], $ids());
+        $this->assertSame(['a-STEP-01', 'a-STEP-02', 'a-STEP-04'], $ids('--many-per-target'));
+        $this->assertSame(['a-STEP-01'], $ids('--one-per-target'));
+        $this->assertStringContainsString('names no locks', $this->rb('claim', 'a-STEP-01', 'a-STEP-04', '--run', 'rp1')[2]);
+        $this->assertSame(0, $this->rb('claim', 'a-STEP-01', 'a-STEP-02', '--run', 'rp1')[0]);
+    }
+
+    public function testTheContextFileMakesItsDirectory(): void
+    {
+        $this->seed([$this->row('a-STEP-01', 'pending')]);
+        $this->assertSame(0, $this->rb('ready', '--run', 'rp1', '--out', $this->root . '/not/there/ctx.json')[0]);
+        $this->assertSame(['a-STEP-01'], array_column(json_decode((string) file_get_contents($this->root . '/not/there/ctx.json'), true), 'id'));
     }
 
     private function sanctionedTrailer(): string
