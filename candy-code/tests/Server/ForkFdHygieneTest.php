@@ -105,7 +105,7 @@ final class ForkFdHygieneTest extends TestCase
      */
     public function testTheTurnChildClosesServerDescriptorsFirst(): void
     {
-        $method = new \ReflectionMethod(\SugarCraft\Code\Backend\EngineBackend::class, 'completeAsync');
+        $method = new \ReflectionMethod(\SugarCraft\Code\Backend\EngineBackend::class, 'runTurnApart');
         $lines = \array_slice(
             (array) \file((string) $method->getFileName()),
             (int) $method->getStartLine() - 1,
@@ -114,7 +114,7 @@ final class ForkFdHygieneTest extends TestCase
         $body = \implode('', $lines);
 
         $branch = \strpos($body, 'if ($pid === 0) {');
-        self::assertNotFalse($branch, 'completeAsync() lost its child branch');
+        self::assertNotFalse($branch, 'the turn lost its child branch');
         $statements = \preg_replace('#^\s*//.*$#m', '', \substr($body, $branch + \strlen('if ($pid === 0) {')));
         self::assertMatchesRegularExpression(
             '/^\s*\\\\?(?:SugarCraft\\\\Code\\\\Support\\\\)?ForkedChild::closeInheritedServerFds\(\);/',

@@ -7213,6 +7213,8 @@ final class Runtime
      * child that died: the session stays without the map rather than gaining
      * it mid-session and moving message 0. Only a cancelled one leaves
      * nothing: no request went out, so the next turn may still be the first.
+     * Nor is it held when the session's layers were forgotten during the walk:
+     * whoever forgot them wants the checkout as it is now, not as it was.
      *
      * @return \React\Promise\PromiseInterface<Context\SymbolMapBlock>|null never rejects
      */
@@ -7223,7 +7225,12 @@ final class Runtime
         if ($memo->has($app->sessionId, $slot)) {
             return null;
         }
-        $hold = static fn (Context\SymbolMapBlock $block): Context\SymbolMapBlock => $memo->remember($app->sessionId, $slot, static fn (): Context\SymbolMapBlock => $block);
+        // Forgotten with the session's other layers.
+        $mark = static fn (): object => $memo->remember($app->sessionId, $slot . ':walk', static fn (): object => new \stdClass());
+        $walk = $mark();
+        $hold = static fn (Context\SymbolMapBlock $block): Context\SymbolMapBlock => $mark() === $walk
+            ? self::holdSymbolMap($memo, $app, $block)
+            : $block;
 
         return Context\SymbolMapBlock::captureAsync(self::projectRoot($app), $cancellation)->then(
             $hold,
@@ -7231,6 +7238,12 @@ final class Runtime
                 ? Context\SymbolMapBlock::empty('cancelled')
                 : $hold(Context\SymbolMapBlock::empty('capture failed: ' . $e->getMessage())),
         );
+    }
+
+    /** Hold $block as $app's session's symbol map in $memo, unless it has one: the held one answers. */
+    public static function holdSymbolMap(Context\SessionPromptMemo $memo, App $app, Context\SymbolMapBlock $block): Context\SymbolMapBlock
+    {
+        return $memo->remember($app->sessionId, self::symbolMapSlot($app), static fn (): Context\SymbolMapBlock => $block);
     }
 
     private static function symbolMapSlot(App $app): string

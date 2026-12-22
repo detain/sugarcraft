@@ -226,6 +226,36 @@ final class TagCacheTest extends TestCase
         self::assertSame(['files' => 2, 'tags' => 0], $cache->stats());
     }
 
+    public function testAWriteAfterALookupIsNotRefusedBecauseAnotherProcessWroteInBetween(): void
+    {
+        $here = TagCache::open($this->dir . '/c/cache.sqlite');
+        $here->put('src/A.php', 1, 1, []);
+        self::assertNotNull($here->get('src/A.php', 1, 1));
+
+        TagCache::open($this->dir . '/c/cache.sqlite')->put('src/B.php', 1, 1, []);
+
+        $here->storeRendered('k', 'map');
+        self::assertSame('map', $here->rendered('k'));
+    }
+
+    public function testATransactionHoldsTheWriteLockFromItsStart(): void
+    {
+        $cache = TagCache::open($this->dir . '/c/cache.sqlite');
+        $other = new \PDO('sqlite:' . $this->dir . '/c/cache.sqlite');
+        $other->exec('PRAGMA busy_timeout=0');
+
+        $code = null;
+        $cache->transaction(static function () use ($other, &$code): void {
+            try {
+                $other->exec("INSERT INTO renders (key, body, stored_at) VALUES ('x', 'y', 1)");
+            } catch (\PDOException $e) {
+                $code = $e->errorInfo[1];
+            }
+        });
+
+        self::assertSame(5, $code, 'else a read in it could be overtaken, and its first write refused');
+    }
+
     public function testACorruptDatabaseIsRebuiltRatherThanFatal(): void
     {
         $path = $this->dir . '/cache.sqlite';

@@ -75,6 +75,9 @@ final class TagCache
     private ?\PDOStatement $putStmt = null;
     private ?\PDOStatement $rowStmt = null;
 
+    /** PDO's own flag does not see a transaction begun by a statement. */
+    private bool $inTransaction = false;
+
     private function __construct(
         private readonly \PDO $pdo,
         private readonly string $path,
@@ -95,7 +98,12 @@ final class TagCache
 
         try {
             return new self(self::connect($dbPath), $dbPath);
-        } catch (\PDOException) {
+        } catch (\PDOException $e) {
+            if (self::isBusy($e)) {
+                // In use, which only a working database is: deleting it would
+                // pull it from under the process that is filling it.
+                throw new \RuntimeException("Cannot open the repo-map cache {$dbPath}: {$e->getMessage()}", 0, $e);
+            }
             // Not a database (truncated, overwritten, half-written): it is
             // only a cache, so start over once.
             foreach (['', '-wal', '-shm'] as $suffix) {
@@ -261,16 +269,11 @@ final class TagCache
             return 0;
         }
 
-        $this->pdo->beginTransaction();
-        try {
+        $this->transaction(function () use ($gone): void {
             foreach ($gone as $path) {
                 $this->deleteRows($path);
             }
-            $this->pdo->commit();
-        } catch (\Throwable $e) {
-            $this->pdo->rollBack();
-            throw $e;
-        }
+        });
 
         return \count($gone);
     }
@@ -279,26 +282,55 @@ final class TagCache
      * Run $work inside one transaction, so a map that stores hundreds of
      * extracted files commits once rather than once per file.
      *
+     * Another process may be mapping the same checkout. The write lock is
+     * taken at the start, so that this one waits for it and then finds its
+     * rows: a transaction that starts by reading and wants the lock later is
+     * refused on the spot when somebody wrote in between.
+     *
      * @template T
      * @param \Closure(): T $work
      * @return T
      */
     public function transaction(\Closure $work): mixed
     {
-        if ($this->pdo->inTransaction()) {
+        if ($this->inTransaction) {
             return $work();
         }
 
-        $this->pdo->beginTransaction();
+        $this->inTransaction = true;
+        try {
+            return self::immediately($this->pdo, $work);
+        } finally {
+            $this->inTransaction = false;
+        }
+    }
+
+    /**
+     * @template T
+     * @param \Closure(): T $work
+     * @return T
+     */
+    private static function immediately(\PDO $pdo, \Closure $work): mixed
+    {
+        $pdo->exec('BEGIN IMMEDIATE');
         try {
             $result = $work();
-            $this->pdo->commit();
+            $pdo->exec('COMMIT');
 
             return $result;
         } catch (\Throwable $e) {
-            $this->pdo->rollBack();
+            try {
+                $pdo->exec('ROLLBACK');
+            } catch (\PDOException) {
+                // SQLite had already rolled back; $e says why.
+            }
             throw $e;
         }
+    }
+
+    private static function isBusy(\PDOException $e): bool
+    {
+        return \in_array($e->errorInfo[1] ?? null, [5, 6], true);
     }
 
     /** The finished map stored under $key, or null. */
@@ -352,6 +384,10 @@ final class TagCache
         $stmt = $this->rowStatement();
         $stmt->execute([$relPath]);
         $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+        // A statement kept for the next call keeps its read transaction as
+        // well until it is reset, and what this connection writes after
+        // another process did is then refused without a wait.
+        $stmt->closeCursor();
         if ($row === false || (int) $row['mtime'] !== $mtime || (int) $row['size'] !== $size
             || (string) $row['producer'] !== ($producer ?? self::PHP_PRODUCER)) {
             return null;
@@ -381,7 +417,15 @@ final class TagCache
         $previousUmask = \umask(0077);
         try {
             $pdo = \SugarCraft\Code\Support\SqliteConnect::open($dbPath);
-            $pdo->exec('PRAGMA journal_mode=WAL');
+            try {
+                $pdo->exec('PRAGMA journal_mode=WAL');
+            } catch (\PDOException $e) {
+                // The switch does not wait. Who is in the way just made the
+                // file and is switching it as well.
+                if (!self::isBusy($e)) {
+                    throw $e;
+                }
+            }
             // A derived cache: a crash may cost the last writes, never a
             // source file, so it does not pay for an fsync per commit.
             $pdo->exec('PRAGMA synchronous=NORMAL');
@@ -389,25 +433,27 @@ final class TagCache
             // default ~2 MiB: tag lookups read whole B-tree pages per query, and
             // this cache is reopened per process — a per-store decision, not the arm's.
             $pdo->exec('PRAGMA cache_size=-64000');
-            $pdo->exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+            self::immediately($pdo, static function () use ($pdo): void {
+                $pdo->exec('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
 
-            $version = $pdo->query("SELECT value FROM meta WHERE key = 'extractor_version'")->fetchColumn();
-            $expected = self::SCHEMA_VERSION . '/' . self::PHP_PRODUCER;
-            if ($version !== $expected) {
-                // Every table this class has ever had, in any layout.
-                foreach (['tags', 'files', 'renders'] as $table) {
-                    $pdo->exec('DROP TABLE IF EXISTS ' . $table);
+                $version = $pdo->query("SELECT value FROM meta WHERE key = 'extractor_version'")->fetchColumn();
+                $expected = self::SCHEMA_VERSION . '/' . self::PHP_PRODUCER;
+                if ($version !== $expected) {
+                    // Every table this class has ever had, in any layout.
+                    foreach (['tags', 'files', 'renders'] as $table) {
+                        $pdo->exec('DROP TABLE IF EXISTS ' . $table);
+                    }
+                    $pdo->exec('DROP INDEX IF EXISTS tags_name');
+                    $pdo->prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('extractor_version', ?)")
+                        ->execute([$expected]);
                 }
-                $pdo->exec('DROP INDEX IF EXISTS tags_name');
-                $pdo->prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('extractor_version', ?)")
-                    ->execute([$expected]);
-            }
 
-            $pdo->exec('CREATE TABLE IF NOT EXISTS files (
-                path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, size INTEGER NOT NULL,
-                producer TEXT NOT NULL, count INTEGER NOT NULL, tags TEXT NOT NULL
-            )');
-            $pdo->exec('CREATE TABLE IF NOT EXISTS renders (key TEXT PRIMARY KEY, body TEXT NOT NULL, stored_at INTEGER NOT NULL)');
+                $pdo->exec('CREATE TABLE IF NOT EXISTS files (
+                    path TEXT PRIMARY KEY, mtime INTEGER NOT NULL, size INTEGER NOT NULL,
+                    producer TEXT NOT NULL, count INTEGER NOT NULL, tags TEXT NOT NULL
+                )');
+                $pdo->exec('CREATE TABLE IF NOT EXISTS renders (key TEXT PRIMARY KEY, body TEXT NOT NULL, stored_at INTEGER NOT NULL)');
+            });
         } finally {
             \umask($previousUmask);
         }

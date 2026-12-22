@@ -204,7 +204,7 @@ candy-code/tests/Tools/OutputTruncationTest.php	4.713	28
 candy-code/tests/Cli/UsageSubcommandTest.php	4.711	9
 candy-code/tests/Backend/EngineBackendTest.php	4.703	37
 candy-code/tests/Server/SharePageTest.php	4.682	15
-candy-code/tests/RepoMap/TagCacheTest.php	4.668	18
+candy-code/tests/RepoMap/TagCacheTest.php	4.668	20
 candy-code/tests/Config/DocumentParagraphsTest.php	4.668	18
 candy-code/tests/RuntimeTest.php	4.652	156
 candy-code/tests/Integration/BinCandyCodeAutoloadGuardTest.php	4.648	38
@@ -653,7 +653,7 @@ candy-code/tests/Config/ConcurrentConfigWriteTest.php	1.045	2
 candy-code/tests/Host/Commands/UndoCommandTest.php	1.040	7
 candy-code/tests/Bundles/MarketplaceRegistryTest.php	1.038	16
 candy-code/tests/Tui/AgentViewPaneGeometryTest.php	1.038	14
-candy-code/tests/Context/SymbolMapBlockTest.php	1.037	13
+candy-code/tests/Context/SymbolMapBlockTest.php	1.037	17
 candy-code/tests/Memory/MemoryHistoryTest.php	1.035	11
 candy-code/tests/Providers/PromptPrefixByteStabilityTest.php	1.026	10
 candy-code/tests/Context/InstructionDiffTurnContextTest.php	1.025	14

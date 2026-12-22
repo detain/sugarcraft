@@ -63,6 +63,8 @@ final class ForkedWork
 
     private static bool $inlineForTesting = false;
 
+    private static int $started = 0;
+
     private function __construct()
     {
     }
@@ -173,6 +175,7 @@ final class ForkedWork
             return self::inline($work);
         }
 
+        ++self::$started;
         self::count($loop, 1);
         $deadline = LoopDeadline::arm($loop, $deadlineSeconds, static function () use ($stop, $deadlineSeconds): void {
             $stop(new TimeoutException('the work exceeded its budget', seconds: $deadlineSeconds));
@@ -218,6 +221,12 @@ final class ForkedWork
     public static function inlineForTesting(bool $inline): void
     {
         self::$inlineForTesting = $inline;
+    }
+
+    /** How many children this process has started so far. */
+    public static function started(): int
+    {
+        return self::$started;
     }
 
     /** How many children the current loop still has to reap. */

@@ -17,8 +17,10 @@ use SugarCraft\Code\Context\SymbolMapRebuilder;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Runtime;
+use SugarCraft\Code\Support\ForkedWork;
 use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
@@ -280,6 +282,58 @@ final class SymbolMapBlockTest extends TestCase
     }
 
     /**
+     * Two calls without a session id share one memo bucket, and each other's
+     * history looks like a rewritten conversation there. Each walks the
+     * checkout once and goes on, whatever the other one did meanwhile.
+     */
+    public function testOverlappingCallsWithoutASessionEachWalkTheCheckoutOnce(): void
+    {
+        $this->checkout();
+        $backend = EngineBackend::new(self::mapReporter(), 'm')->withRoot($this->dir . '/repo');
+        $before = ForkedWork::started();
+
+        $answers = $this->settleAll(
+            $backend->completeAsync([Message::user('consolidate the memory')]),
+            $backend->completeAsync([Message::user('write the handoff')]),
+        );
+
+        self::assertSame(2, ForkedWork::started() - $before);
+        self::assertSame(['Ledger', 'Ledger'], $answers, 'and both sent the map');
+    }
+
+    /** The turn after `/clear`, while the one before it still waits for its map. */
+    public function testAHistoryRewrittenDuringTheWalkGetsAFreshMap(): void
+    {
+        $this->checkout();
+        $backend = EngineBackend::new(self::mapReporter(), 'm')->withRoot($this->dir . '/repo')->withSessionId('s-rewritten');
+        $first = $backend->completeAsync([Message::user('one'), Message::assistant('two'), Message::user('three')]);
+        $this->addExtra();
+        $second = $backend->completeAsync([Message::user('cleared')]);
+
+        $answers = $this->settleAll($first, $second);
+
+        self::assertSame('Ledger Extra', $answers[1]);
+        self::assertSame(['Ledger Extra'], $this->settleAll($backend->completeAsync([Message::user('cleared'), Message::user('next')])), 'and so does every later turn');
+    }
+
+    public function testAMapWalkedBeforeTheLayersWereForgottenIsNotHeld(): void
+    {
+        $this->checkout();
+        $memo = SessionPromptMemo::new();
+        $app = App::new(new ScriptedProvider([]), 'm')->withRoot($this->dir . '/repo')->withSessionId('s1');
+        $runtime = (new Runtime(new ScriptedProvider([]), new HookManager(new HookRegistry())))->withSessionPromptMemo($memo);
+
+        $walk = $runtime->primeSymbolMap($app);
+        $memo->forget('s1');
+        self::assertNotSame('', self::awaitBlock($walk)->render(), 'who waited for it still gets it');
+
+        self::assertNotContains('symbol-map', array_column($runtime->promptSectionSizes($app), 'label'));
+        self::assertNotNull($again = $runtime->primeSymbolMap($app));
+        self::awaitBlock($again);
+        self::assertNull($runtime->primeSymbolMap($app));
+    }
+
+    /**
      * A side call has no session id and a new unrelated history each time,
      * which the prompt memo reads as a rewritten conversation: every one used
      * to drop the layers and walk the checkout again in the calling process.
@@ -318,6 +372,27 @@ final class SymbolMapBlockTest extends TestCase
         return EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'ok')]), 'm')
             ->withRoot($this->dir . '/repo')
             ->withSessionId('s-' . bin2hex(random_bytes(3)));
+    }
+
+    /** Answers with the classes the symbol map it was sent names. */
+    private static function mapReporter(): ScriptedProvider
+    {
+        return new ScriptedProvider([static function (CompleteRequest $request): CompleteResponse {
+            $sent = json_encode($request, JSON_THROW_ON_ERROR | JSON_PARTIAL_OUTPUT_ON_ERROR);
+
+            return new CompleteResponse(content: implode(' ', array_filter(['Ledger', 'Extra'], static fn (string $class): bool => str_contains($sent, 'class ' . $class))));
+        }]);
+    }
+
+    /** @return list<string> what each call answered */
+    private function settleAll(PromiseInterface ...$promises): array
+    {
+        $answers = [];
+        $this->drainUntilSettled(\React\Promise\all($promises)->then(static function (array $replies) use (&$answers): void {
+            $answers = array_map(static fn (Message $reply): string => $reply->content, array_values($replies));
+        }));
+
+        return $answers;
     }
 
     private static function awaitBlock(PromiseInterface $promise): SymbolMapBlock

@@ -79,12 +79,7 @@ final class NewerFormatGuardTest extends TestCase
         $this->makeNewer(...$newer);
         $before = $this->contents();
 
-        try {
-            $write($this->store);
-            self::fail('The write went through.');
-        } catch (\RuntimeException $e) {
-            self::assertSame(Lang::t('session.saved_by_newer'), $e->getMessage());
-        }
+        self::assertSame(Lang::t('session.saved_by_newer'), $this->refusal(fn (): mixed => $write($this->store)));
 
         self::assertFalse($this->store->saveContextLedger('s', ContextLedger::new()));
         self::assertSame(0, $this->store->packSession('s'));
@@ -119,11 +114,10 @@ final class NewerFormatGuardTest extends TestCase
         $other->pdo()->exec("UPDATE session_transcripts SET state_data = replace(state_data, '\"__cpv\":1,', '\"__cpv\":3,')");
         $before = $this->contents();
 
-        try {
-            $this->store->saveTranscript('s', [Message::user('mine', 3), Message::user('typed', 4)]);
-            self::fail('The write went through.');
-        } catch (\RuntimeException) {
-        }
+        self::assertSame(
+            Lang::t('session.saved_by_newer'),
+            $this->refusal(fn (): mixed => $this->store->saveTranscript('s', [Message::user('mine', 3), Message::user('typed', 4)])),
+        );
         self::assertSame($before, $this->contents());
     }
 
@@ -131,6 +125,18 @@ final class NewerFormatGuardTest extends TestCase
     {
         $this->store->saveCheckpoint('s', ['inputBuf' => '"__cpv":9,']);
         self::assertFalse(NewerFormatGuard::new($this->store->pdo())->holds('s'));
+    }
+
+    /** @param \Closure(): mixed $write */
+    private function refusal(\Closure $write): ?string
+    {
+        try {
+            $write();
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 
     private function makeNewer(string ...$tables): void

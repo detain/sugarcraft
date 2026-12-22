@@ -170,7 +170,7 @@ final class MemoryRecallPrimeTest extends TestCase
             return implode("\n", \array_slice($lines, $reflected->getStartLine() - 1, $reflected->getEndLine() - $reflected->getStartLine() + 1));
         };
 
-        self::assertStringNotContainsString('->primeMemoryRecall', $body('completeAsync'), 'ISS-072: the parent must not make the request');
+        self::assertStringNotContainsString('->primeMemoryRecall', $body('completeAsync') . $body('runTurnApart'), 'ISS-072: the parent must not make the request');
         self::assertStringContainsString('primeMemoryRecallForTurn($history);', $body('runCompleteInChild'));
         self::assertStringContainsString('primeMemoryRecallForTurn($history);', $body('completeAsyncBlocking'));
         self::assertStringContainsString('$this->sessionId === null', $body('primeMemoryRecallForTurn'), 'the sessionless guard is load-bearing');

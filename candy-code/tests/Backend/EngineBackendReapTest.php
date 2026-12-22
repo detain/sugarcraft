@@ -82,7 +82,7 @@ final class EngineBackendReapTest extends TestCase
 
     public function testCompleteAsyncNeverCallsWaitpidDirectly(): void
     {
-        $source = self::methodSource(new \ReflectionMethod(EngineBackend::class, 'completeAsync'));
+        $source = self::turnSource();
 
         $this->assertStringNotContainsString(
             'pcntl_waitpid(',
@@ -102,7 +102,7 @@ final class EngineBackendReapTest extends TestCase
      */
     public function testEverySettlePathReapsBeforeItSettles(string $closure, string $settleCall, string $reapCall): void
     {
-        $source = self::methodSource(new \ReflectionMethod(EngineBackend::class, 'completeAsync'));
+        $source = self::turnSource();
 
         $closureStart = strpos($source, $closure . ' = function');
         $this->assertIsInt($closureStart, $closure . ' is no longer built in completeAsync()');
@@ -160,7 +160,7 @@ final class EngineBackendReapTest extends TestCase
 
     public function testTheCancelTeardownStillKillsTheChildUnderAPosixGuard(): void
     {
-        $source = self::methodSource(new \ReflectionMethod(EngineBackend::class, 'completeAsync'));
+        $source = self::turnSource();
 
         // Regression guard for the fix itself: switching to a non-blocking
         // reap is only safe while the kill attempt survives, otherwise a
@@ -399,9 +399,16 @@ final class EngineBackendReapTest extends TestCase
         }
     }
 
+    /** `completeAsync()` and the method it hands the fork to, in the order they run. */
+    private static function turnSource(): string
+    {
+        return self::methodSource(new \ReflectionMethod(EngineBackend::class, 'completeAsync'))
+            . self::methodSource(new \ReflectionMethod(EngineBackend::class, 'runTurnApart'));
+    }
+
     public function testCompleteAsyncSweepsBeforeItForks(): void
     {
-        $source = self::methodSource(new \ReflectionMethod(EngineBackend::class, 'completeAsync'));
+        $source = self::turnSource();
 
         $sweepAt = strpos($source, 'self::sweepUnreapedChildren(');
         $forkAt = strpos($source, 'pcntl_fork()');

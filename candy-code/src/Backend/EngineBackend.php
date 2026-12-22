@@ -4652,9 +4652,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
 
     /**
      * Start the session's symbol-map capture when it has none yet; null when
-     * there is nothing to wait for. Never rejects.
+     * there is nothing to wait for. Never rejects; null where none came of it.
      *
-     * @return PromiseInterface<mixed>|null
+     * @return PromiseInterface<\SugarCraft\Code\Context\SymbolMapBlock|null>|null
      */
     private function primeSymbolMapForTurn(?CancellationSource $cancellation): ?PromiseInterface
     {
@@ -4671,7 +4671,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             return null;
         }
 
-        return $priming?->then(static function (\SugarCraft\Code\Context\SymbolMapBlock $symbolMap) use ($app, $sink): void {
+        return $priming?->then(static function (\SugarCraft\Code\Context\SymbolMapBlock $symbolMap) use ($app, $sink): \SugarCraft\Code\Context\SymbolMapBlock {
             // S-O23 (G-07=B): the previous map stands in while a fresh one
             // builds in the background. Said once per session, here in the
             // parent where the notice sink lives; the standing map is
@@ -4683,6 +4683,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn(Lang::t('chat.symbol_map.rebuilding'));
                 });
             }
+
+            return $symbolMap;
         })->catch(static fn (\Throwable $e): mixed => null);
     }
 
@@ -4763,7 +4765,6 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public function completeAsync(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, bool $interactive = false, ?callable $onStep = null): PromiseInterface
     {
         $interactive = $interactive && $onEvent !== null;
-        $deferred = new Deferred();
 
         // Costs one WNOHANG syscall per tracked straggler and buys back every
         // child an earlier turn's bounded reap had to give up on. See
@@ -4771,9 +4772,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         self::sweepUnreapedChildren();
 
         if ($cancellation?->isCancelled() === true) {
-            $deferred->reject(new \RuntimeException('Request cancelled'));
-
-            return $deferred->promise();
+            return \React\Promise\reject(new \RuntimeException('Request cancelled'));
         }
 
         // Step 1.A-2: in the parent, before the fork — see beginSessionTurn().
@@ -4788,14 +4787,35 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // map (SymbolMapBlock); `CANDY_CODE_DISABLE_SYMBOL_MAP` turns it off.
         $mapping = $this->primeSymbolMapForTurn($cancellation);
         if ($mapping !== null) {
-            // Started over once the memo holds the map, on the sink this turn
-            // belongs to: by then another session of this process may be the
-            // current one.
+            // Goes on from here, never from the top: a call that observed its
+            // history a second time would find the one another call without a
+            // session id had run on meanwhile, take the conversation for
+            // rewritten and drop the map that call had just waited for — and
+            // the other would do the same to it, over and over. On the sink
+            // this turn belongs to: by then another session of this process
+            // may be the current one.
             $noticeSink = \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::current();
-            $again = fn (): PromiseInterface => $this->completeAsync($history, $onToken, $cancellation, $onEvent, $onReasoning, $interactive, $onStep);
+            $go = fn (?\SugarCraft\Code\Context\SymbolMapBlock $map): PromiseInterface => $this->runTurnApart($history, $onToken, $cancellation, $onEvent, $onReasoning, $interactive, $onStep, $map);
 
-            return $mapping->then(static fn (): PromiseInterface => \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::using($noticeSink, $again));
+            return $mapping->then(static fn (?\SugarCraft\Code\Context\SymbolMapBlock $map): PromiseInterface => \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::using($noticeSink, static fn (): PromiseInterface => $go($map)));
         }
+
+        return $this->runTurnApart($history, $onToken, $cancellation, $onEvent, $onReasoning, $interactive, $onStep);
+    }
+
+    /**
+     * The fork of {@see completeAsync()}, once the session's layers are held.
+     *
+     * $symbolMap is the map this very turn waited for. The session's memo
+     * holds it as a rule; when the conversation was rewritten during the wait
+     * it does not, and the turn still sends the one it has.
+     */
+    private function runTurnApart(array $history, ?callable $onToken, ?CancellationSource $cancellation, ?callable $onEvent, ?callable $onReasoning, bool $interactive, ?callable $onStep, ?\SugarCraft\Code\Context\SymbolMapBlock $symbolMap = null): PromiseInterface
+    {
+        if ($cancellation?->isCancelled() === true) {
+            return \React\Promise\reject(new \RuntimeException('Request cancelled'));
+        }
+        $deferred = new Deferred();
 
         // Roadmap 5.3-2 / ISS-072: this turn's memory recall is NOT ranked
         // here any more. The one embedding request it costs now runs after
@@ -4869,6 +4889,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // RuntimeNoticeSink::enterForkedChild()).
             \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::enterForkedChild($noticeSink);
             self::$forkIdleCeilingSeconds = $idleSeconds;
+            if ($symbolMap !== null) {
+                // Into this process's copy of the memo.
+                \SugarCraft\Code\Runtime::holdSymbolMap($this->sessionPromptMemo, $this->sessionApp(), $symbolMap);
+            }
             $this->runCompleteInChild($childSocket, $history, $interactive);
         }
 
