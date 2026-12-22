@@ -347,7 +347,9 @@ int   fcntl(int fd, int cmd, int arg);
 int * {$errnoFn}(void);
 
 /* termios — struct termios is treated as opaque (≥80 bytes) because
-   layout differs across glibc/musl (60 bytes) and Darwin (72 bytes).
+   layout differs across glibc/musl (60 bytes), Darwin (72 bytes) and
+   FreeBSD (44 bytes per its public sys/sys/_termios.h; value-correct,
+   never exercised by CI).
    Only call cfmakeraw/tcgetattr/tcsetattr; do NOT read individual fields. */
 int   tcgetattr(int fd, void *termios_p);
 int   tcsetattr(int fd, int when, void *termios_p);

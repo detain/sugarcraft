@@ -18,7 +18,7 @@ use SugarCraft\Pty\Support\OpenFlags;
  * ternary tails handing Solaris and unknown BSDs the Linux number.
  *
  * Linux values are runner-measured; Darwin values are runner-measured;
- * FreeBSD values are transcribed from the public `sys/ttydefaults.h` /
+ * FreeBSD values are transcribed from the public `sys/sys/ttycom.h` /
  * `sys/filio.h` / `fcntl.h` encodings and remain UNEXERCISED until a BSD
  * CI seat (the refusal-to-guess half is exercised right here, on any
  * host, because the seams take the family as data).
@@ -52,15 +52,21 @@ final class PlatformFamilyMapsTest extends TestCase
         $this->assertSame(Libc::DEFAULT_DARWIN, Libc::libraryPathFor('Darwin'));
     }
 
-    public function testFreebsdHasItsOwnValuesAndNotADarwinCopy(): void
+    public function testFreebsdLegsCarryTheirHeaderTrueValues(): void
     {
-        // The trap this row exists for: 't 105' vs Darwin's 't 103' set
-        // request — a "share the BSD encoding" shortcut would have
-        // copy-pasted 0x80087467 and murdered every FreeBSD resize.
+        // The shape this row exists for: sys/sys/ttycom.h gives FreeBSD
+        // the SAME winsize pair Darwin carries — _IOW('t', 103) and
+        // _IOR('t', 104) — so the BSD leg must equal Darwin's numbers.
+        // The 't' 105 set request (0x80087469) PTY-27 shipped is in no
+        // FreeBSD header, and an undefined request answers ENOTTY, so
+        // the shortcut this row used to pin would have failed every
+        // FreeBSD resize (sugar-pty-040's shipped-constant leg). The
+        // FreeBSD leg stays UNEXERCISED: there is no BSD CI seat.
         $freebsd = SizeIoctl::requestsFor('BSD');
-        $this->assertSame(0x80087469, $freebsd['set'], 'FreeBSD TIOCSWINSZ is _IOW(t,105)');
-        $this->assertSame(0x40087468, $freebsd['get'], 'TIOCGWINSZ (_IOR(t,104)) does match Darwin');
-        $this->assertNotSame(SizeIoctl::DARWIN_TIOCSWINSZ, $freebsd['set']);
+        $this->assertSame(0x80087467, $freebsd['set'], 'FreeBSD TIOCSWINSZ is _IOW(t,103) per sys/sys/ttycom.h');
+        $this->assertSame(0x40087468, $freebsd['get'], 'FreeBSD TIOCGWINSZ is _IOR(t,104) per sys/sys/ttycom.h');
+        $this->assertSame(SizeIoctl::DARWIN_TIOCSWINSZ, $freebsd['set']);
+        $this->assertSame(SizeIoctl::DARWIN_TIOCGWINSZ, $freebsd['get']);
 
         // TIOCSCTTY genuinely shares Darwin's number (_IO('t', 97)).
         $this->assertSame(0x20007461, ControllingTerminal::cttyRequestFor('BSD'));

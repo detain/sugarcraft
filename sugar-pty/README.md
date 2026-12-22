@@ -13,8 +13,10 @@ them is always opt-in: `Expect` matches needles, `PtyInputDecoder` decodes
 key/mouse events off the master. SGR-state inspection retired to the fleet
 canonical: sugar-vterm's `Sgr::applyParams`.
 
-**Status**: Linux + macOS, and Windows ConPTY through `Windows\ConPtySystem`
-(FFI — Windows 10 1809 or newer, PHP 8.4 or newer; see Backend selection).
+**Status**: Linux + macOS + FreeBSD (the BSD leg is header-transcribed and
+never exercised by CI — see below), and Windows ConPTY through
+`Windows\ConPtySystem` (FFI — Windows 10 1809 or newer, PHP 8.4 or newer;
+see Backend selection).
 BSD is accepted by `PtySystemFactory::forPlatform()` and routes to the same
 `PosixPtySystem` path; Solaris is refused there by name (sugar-pty-006) — the
 per-family maps carry no Solaris bindings, so construction says so instead of
@@ -26,7 +28,8 @@ real openpty + spawn + controlling-terminal legs there, while its shell legs
 hardcodes, so the Darwin `stty` size fallback is measured off-CI and
 sugar-pty's own full-suite macOS seat is pending a dated re-admission (see the
 rationale beside `MACOS_LIBS` in `scripts/affected-libs.php`). FreeBSD is
-value-correct from public headers (`ttydefaults.h`/`fcntl.h`) but never
+value-correct from its public headers (`sys/sys/ttycom.h` for the winsize
+pair, which is Darwin's, and `fcntl.h` for `O_NOCTTY`) but never
 exercised by CI — and every unmapped family (Solaris included) throws
 at the constant, soname, or flag lookup rather than issuing Linux
 numbers on alien kernels. Within the BSD family the libc soname seam

@@ -514,7 +514,7 @@ $pair-&gt;master()-&gt;write("\x03");  // Ctrl+C → SIGINT to the child</code><
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static requestsFor(string $family): array</code></td><td>Per-family winsize request pair (PTY-27, sugar-pty-025&#039;s ioctl sibling). Linux and Darwin were the only names behind the old ternary — every other family silently got Linux numbers. The FreeBSD leg is value-correct from the public <code>ttydefaults.h</code> <code>_IOW/_IOR(&#039;t&#039;, 105/104)</code> encodings but UNEXERCISED until a BSD CI seat exists (same disclosure class as the Darwin legs before PTY-09); Solaris and anything else throw instead of guessing.</td></tr>
+<tr><td><code>static requestsFor(string $family): array</code></td><td>Per-family winsize request pair (PTY-27, sugar-pty-025&#039;s ioctl sibling). Linux and Darwin were the only names behind the old ternary — every other family silently got Linux numbers. The FreeBSD leg is value-correct from the public <code>sys/sys/ttycom.h</code> <code>_IOW/_IOR(&#039;t&#039;, 103/104)</code> encodings — the same pair Darwin carries — but UNEXERCISED until a BSD CI seat exists (same disclosure class as the Darwin legs before PTY-09); Solaris and anything else throw instead of guessing.</td></tr>
 <tr><td><code>static setRequest(): int</code></td><td>Return the platform&#039;s <code>TIOCSWINSZ</code> request number.</td></tr>
 <tr><td><code>static getRequest(): int</code></td><td>Return the platform&#039;s <code>TIOCGWINSZ</code> request number.</td></tr>
 <tr><td><code>static pack(int $rows, int $cols, int $xpix = 0, int $ypix = 0): \FFI\CData</code></td><td>Allocate and populate a <code>struct winsize</code> FFI buffer.</td></tr>

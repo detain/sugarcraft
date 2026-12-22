@@ -28,10 +28,9 @@ use SugarCraft\Pty\Concerns\LibcAccess;
  * FreeBSD's pair is byte-identical to Darwin's — `sys/sys/ttycom.h`
  * defines TIOCSWINSZ as `_IOW('t', 103, struct winsize)` and
  * TIOCGWINSZ as `_IOR('t', 104, struct winsize)`, and the header
- * carries no 't' 105 winsize request. The shipped
- * `FREEBSD_TIOCSWINSZ` does not match the table value — see its
- * docblock for the disclosure. The FreeBSD leg is never exercised
- * by CI.
+ * carries no 't' 105 winsize request, so the two platforms share one
+ * pair and the table is what the constants ship. The FreeBSD leg is
+ * value-correct and never exercised by CI.
  *
  * Mirrors charmbracelet/x/xpty.UnixPty.SetSize / Size on Go.
  */
@@ -52,15 +51,15 @@ final class SizeIoctl
     public const DARWIN_TIOCGWINSZ = 0x40087468;
 
     /**
-     * FreeBSD TIOCSWINSZ — 0x80087469 is a 105-based transcription
-     * (PTY-27) that FreeBSD's headers do not carry: sys/sys/ttycom.h
-     * defines TIOCSWINSZ as _IOW('t', 103, struct winsize) =
-     * 0x80087467, identical to Darwin's. A kernel request FreeBSD
-     * does not define returns ENOTTY, so a resize through this
-     * value fails on a real FreeBSD host. NOT value-correct; the
-     * constant and its test pin await a follow-on seat.
+     * FreeBSD TIOCSWINSZ — `_IOW('t', 103, struct winsize)` per
+     * sys/sys/ttycom.h, byte-identical to Darwin's set request. The
+     * 0x80087469 PTY-27 shipped here was a 't' 105 transcription of
+     * a request no FreeBSD header carries, and a kernel request the
+     * platform does not define returns ENOTTY — every resize through
+     * the old value failed on a real FreeBSD host. Value-correct now,
+     * still UNEXERCISED: the FreeBSD leg has no CI seat.
      */
-    public const FREEBSD_TIOCSWINSZ = 0x80087469;
+    public const FREEBSD_TIOCSWINSZ = 0x80087467;
 
     /** FreeBSD TIOCGWINSZ — _IOR('t', 104, struct winsize); shares Darwin's value. */
     public const FREEBSD_TIOCGWINSZ = 0x40087468;
@@ -72,10 +71,11 @@ final class SizeIoctl
      * Per-family winsize request pair (PTY-27, sugar-pty-025's ioctl
      * sibling). Linux and Darwin were the only names behind the old
      * ternary — every other family silently got Linux numbers. The
-     * FreeBSD leg is value-correct from the public `ttydefaults.h`
-     * `_IOW/_IOR('t', 105/104)` encodings but UNEXERCISED until a BSD
-     * CI seat exists (same disclosure class as the Darwin legs before
-     * PTY-09); Solaris and anything else throw instead of guessing.
+     * FreeBSD leg is value-correct from the public `sys/sys/ttycom.h`
+     * `_IOW/_IOR('t', 103/104)` encodings — the same pair Darwin
+     * carries — but UNEXERCISED until a BSD CI seat exists (same
+     * disclosure class as the Darwin legs before PTY-09); Solaris and
+     * anything else throw instead of guessing.
      *
      * @return array{set:int, get:int}
      * @throws PtyException for unmapped families
@@ -207,7 +207,8 @@ final class SizeIoctl
      * ## WHY THE CHILD GETS AN ALIAS AND NEVER THE RAW FD
      *
      * `PosixPtySystem::open()` marks the pty master
-     * `FD_CLOEXEC` unconditionally on BOTH platforms
+     * `FD_CLOEXEC` unconditionally on all three supported POSIX
+     * platforms, Linux, macOS and FreeBSD
      * (the `fcntl(F_SETFD, FD_CLOEXEC)` site — it must not survive
      * `proc_open`), and an `FD_CLOEXEC` fd is gone from the child's
      * descriptor table across `exec()`. A child asked to open
