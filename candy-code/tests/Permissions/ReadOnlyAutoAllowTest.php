@@ -253,6 +253,8 @@ final class ReadOnlyAutoAllowTest extends TestCase
             // Words bash makes out of one.
             'cat ~root/x', 'ls ~+', 'cat {/etc/passwd,/etc/hosts}', 'cat {,x}/etc/passwd', 'cat {.,x}./y', 'cat {a,{b,/etc/x}}',
             'grep -n {-f,x}/etc/passwd', 'cat $OLDPWD/x', 'cat "$OLDPWD"', 'cat $HOME*/.bash_history', 'cat $1', 'ls .*/x', 'cat .?/x',
+            'cat {x},/etc/passwd}', 'cat {x\\},/etc/passwd}', "cat {x'}',/etc/passwd}", 'head {a},../x}', 'ls {x}{a,/etc}',
+            'for f in {a},/etc/hostname}; do cat "$f"; done', 'for f in *; do cat {"$f",x}; done',
             // Scripts that name files, or read the environment.
             "sed -n 'r /etc/passwd' x", "sed 'R ../x' f", "sed 'r \\x2fetc/passwd' f", "sed 'r x;r /etc/passwd' f", "sed -e 'r x' -e 'r ~/y' f",
             'awk \'BEGIN{ARGV[1]="/etc/passwd";ARGC=2}{print}\' x', 'awk \'BEGIN{SYMTAB["AR" "GV"][1]="x"}{print}\' x',

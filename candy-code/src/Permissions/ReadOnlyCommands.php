@@ -565,6 +565,9 @@ final class ReadOnlyCommands
                 return ReadTargets::OUTSIDE;
             }
         }
+        if (self::hasBraceBeside($word, $refs)) {
+            return ReadTargets::OUTSIDE;
+        }
         foreach (self::namesOf($word, $refs, $scope) ?? [ReadTargets::OUTSIDE] as $name) {
             if (!ReadTargets::isInside($name, $projectRoot, $directories)) {
                 return ReadTargets::OUTSIDE;
@@ -894,6 +897,9 @@ final class ReadOnlyCommands
                 }
                 if (!$unknown) {
                     $bound[$w] = self::substitute($words[$w], $refs, $binding);
+                    if (!$cdAnywhere && self::hasBraceBeside($words[$w], $refs) && preg_grep('/,|\.\./', $binding) !== []) {
+                        return false;
+                    }
                     // Every `$` in it is now text; what bash may still rewrite
                     // is a glob or brace character — read conservatively as
                     // unquoted.
@@ -1020,6 +1026,18 @@ final class ReadOnlyCommands
         usort($refs, static fn (array $a, array $b): int => $a['offset'] <=> $b['offset']);
 
         return $refs;
+    }
+
+    /**
+     * Is there a brace in $word that is not the one of a `${name}`? Bash makes
+     * the words of `{$f,x}` first and puts the values in afterwards, so the
+     * commas of a value separate nothing.
+     *
+     * @param list<array{offset: int, length: int, name: string, quoted: bool}> $refs
+     */
+    private static function hasBraceBeside(string $word, array $refs): bool
+    {
+        return str_contains(self::substitute($word, $refs, array_fill_keys(array_column($refs, 'name'), '')), '{');
     }
 
     /**

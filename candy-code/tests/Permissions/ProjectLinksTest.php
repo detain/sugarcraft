@@ -62,6 +62,8 @@ final class ProjectLinksTest extends TestCase
         yield 'a link inside' => ['cat file-in clean/again/a.php', true];
         yield 'a link to nothing' => ['cat dangling', true];
         yield 'where a link leads' => ['readlink file-out', true];
+        yield 'a value in a brace expansion' => ['for f in plain; do cat {$f,clean/a.php}; done', true];
+        yield 'braces that expand nothing' => ['cat {plain} clean/{a}.php', true];
         yield 'a clean glob' => ['cat clean/*.php', true];
         yield 'a loop over a clean glob' => ['for f in clean/*.php; do head -1 "$f"; done', true];
         yield 'a loop over directories' => ['for d in clean src; do cat "$d/a.php"; done', true];
@@ -83,6 +85,9 @@ final class ProjectLinksTest extends TestCase
         yield 'awk' => ["awk '{print}' file-out", false];
         yield 'jq' => ['jq . file-out', false];
         yield 'a brace expansion' => ['cat {plain,file-out}', false];
+        yield 'a brace expansion with a brace in it' => ['cat {plain},file-out}', false];
+        yield 'a brace expansion with a value in it' => ['for f in file-*; do cat {"$f",plain}; done', false];
+        yield 'a value with a comma in a brace expansion' => ['for f in a,b; do cat {$f,plain}; done', false];
         yield 'a glob for a file' => ['cat file-*', false];
         yield 'a glob for a directory' => ['cat dir*/secret', false];
         yield 'a glob in the middle' => ['cat src/*/*.php', false];

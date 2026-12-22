@@ -258,6 +258,9 @@ final class ReadTargets
                 $parts = explode(',', $body);
             } elseif (preg_match('/^(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])(?:\.\.-?\d+)?$/', $body, $ends) === 1) {
                 $parts = [$ends[1], $ends[2]];
+            } elseif (preg_match('/(?:,|\.\.).*\}/s', $after) === 1) {
+                // `{x},y}` is the two words `x}` and `y`.
+                return null;
             } else {
                 // Bash leaves `{x}` alone. The marks stand in for its braces
                 // while the rest of the word is read.
