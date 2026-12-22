@@ -38,6 +38,15 @@ final class GitRepositoriesTest extends TestCase
         self::repository($this->root . '/vendor/shipped');
         mkdir($this->root . '/vendor/shipped/lib');
         self::repository($this->root . '/vendor/clone/.git');
+        self::repository($this->root . '/vendor/unborn');
+        unlink($this->root . '/vendor/unborn/HEAD');
+        symlink('refs/heads/master', $this->root . '/vendor/unborn/HEAD');
+        mkdir($this->root . '/vendor/program');
+        file_put_contents($this->root . '/vendor/program/HEAD', "ref: refs/heads/x\n");
+        foreach (['objects', 'refs'] as $file) {
+            touch($this->root . '/vendor/program/' . $file);
+            chmod($this->root . '/vendor/program/' . $file, 0o755);
+        }
         // One that keeps its objects elsewhere has a file saying where.
         mkdir($this->root . '/vendor/split');
         file_put_contents($this->root . '/vendor/split/HEAD', "ref: refs/heads/x\n");
@@ -80,12 +89,76 @@ final class GitRepositoriesTest extends TestCase
 
         yield 'files that git takes for a repository' => ['cd vendor/shipped && git status', false];
         yield 'one of its directories' => ['cd vendor/shipped/lib && git status', false];
+        yield 'one whose HEAD is a link to a branch without commits' => ['cd vendor/unborn && git status', false];
+        yield 'one whose objects are a program' => ['cd vendor/program && git diff', false];
         yield 'one that keeps its objects elsewhere' => ['cd vendor/split && git status', false];
         yield 'a repository of its own' => ['cd vendor/clone && git diff', false];
         yield 'in a subshell' => ['(cd vendor/shipped && git status)', false];
         yield 'later in the line' => ['git status; cd vendor/shipped; ls; git log -1', false];
         yield 'in a loop' => ['cd vendor/shipped && for f in a b; do git log -1 -- "$f"; done', false];
         yield 'as the listing of a loop' => ['cd vendor/clone && git ls-files | while read -r f; do echo "$f"; done', false];
+    }
+
+    /** Every mix of files, directories and links that a clone can bring: what git itself takes for a repository asks. */
+    public function testWhateverGitTakesForARepositoryIsForeign(): void
+    {
+        $environment = ['GIT_CONFIG_GLOBAL' => '/dev/null', 'GIT_CONFIG_NOSYSTEM' => '1', 'GIT_CEILING_DIRECTORIES' => $this->root . '/vendor'] + array_filter(
+            getenv(),
+            static fn (string $name): bool => !str_starts_with($name, 'GIT_'),
+            ARRAY_FILTER_USE_KEY,
+        );
+        $isRepository = static function (string $directory) use ($environment): bool {
+            $process = proc_open(['git', 'rev-parse', '--git-dir'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, $directory, $environment);
+
+            return \is_resource($process) && proc_close($process) === 0;
+        };
+        if (!$isRepository($this->root . '/vendor/shipped')) {
+            self::markTestSkipped('needs git');
+        }
+
+        $make = static fn (string $path, string $kind): bool => match ($kind) {
+            'none' => true,
+            'directory' => mkdir($path),
+            'program' => touch($path) && chmod($path, 0o755),
+            'file' => touch($path) && chmod($path, 0o644),
+            'link' => symlink('../shipped/' . basename($path), $path),
+            'branch' => file_put_contents($path, "ref: refs/heads/x\n") !== false,
+            'link to a branch' => symlink('refs/heads/x', $path),
+            'dead link' => symlink('nowhere', $path),
+            'shared' => file_put_contents($path, "../shipped\n") !== false,
+        };
+        $repositories = [];
+        foreach (['branch', 'link to a branch', 'dead link', 'link'] as $head) {
+            foreach (['directory', 'program', 'file', 'link', 'none'] as $objects) {
+                foreach (['directory', 'program', 'link', 'none'] as $refs) {
+                    foreach (['none', 'shared'] as $common) {
+                        $name = "{$head}, {$objects}, {$refs}, {$common}";
+                        $directory = $this->root . '/vendor/' . $name;
+                        mkdir($directory . '/below', 0o700, true);
+                        foreach (['HEAD' => $head, 'objects' => $objects, 'refs' => $refs, 'commondir' => $common] as $file => $kind) {
+                            self::assertTrue($make($directory . '/' . $file, $kind));
+                        }
+                        if ($isRepository($directory)) {
+                            $repositories[] = $name;
+                            self::assertTrue(GitRepositories::isForeign($directory, $this->root), $name);
+                            self::assertTrue(GitRepositories::isForeign($directory . '/below', $this->root), $name . ', below');
+                        }
+                    }
+                }
+            }
+        }
+        self::assertContains('link to a branch, directory, directory, none', $repositories);
+        self::assertContains('branch, program, program, none', $repositories);
+    }
+
+    public function testAProjectWithoutAWorkTreeDoesNotVouchForWhatIsInIt(): void
+    {
+        $project = $this->root . '/vendor/shipped';
+        self::repository($project . '/lib/inner');
+
+        rename($this->root . '/.git', $this->base . '/away');
+        self::assertFalse(GitRepositories::isForeign($project . '/lib', $project));
+        self::assertTrue(GitRepositories::isForeign($project . '/lib/inner', $project));
     }
 
     /** @return iterable<string, array{string, PermissionDecision}> */

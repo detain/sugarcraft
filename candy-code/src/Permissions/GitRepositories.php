@@ -14,7 +14,8 @@ use SugarCraft\Core\Util\PathJail;
  * `diff.external`), and even `git status` runs them. The project's own
  * repository is the user's to trust. Another one is not: git takes any
  * directory with a `HEAD`, `objects` and `refs` in it for a repository, and
- * these are ordinary files that a clone can bring along.
+ * these are ordinary files that a clone can bring along. Where this class is
+ * not as exact as git it must take more for a repository, never less.
  */
 final class GitRepositories
 {
@@ -36,10 +37,14 @@ final class GitRepositories
         if ($used === null) {
             return false;
         }
-        // A project that is itself a repository without a work tree.
-        $own = self::used($root, false) ?? self::used($root, true);
+        $own = self::used($root, false);
+        if ($own !== null) {
+            return !PathJail::within($used, $own);
+        }
 
-        return $own === null || !PathJail::within($used, $own);
+        // A project that is itself a repository without a work tree. What lies
+        // in it can be another one.
+        return $used !== self::used($root, true);
     }
 
     /**
@@ -125,8 +130,11 @@ final class GitRepositories
             if (file_exists($prefix . '/.git')) {
                 return self::behind($prefix);
             }
-            if ($bare && file_exists($prefix . '/HEAD')
-                && (is_dir($prefix . '/objects') || file_exists($prefix . '/commondir'))) {
+            // To git a HEAD that links to a missing `refs/heads/x` is a branch
+            // without commits, and objects need not be a directory, or be here
+            // at all when the environment or `commondir` says where they are.
+            if ($bare && (is_link($prefix . '/HEAD') || file_exists($prefix . '/HEAD'))
+                && (file_exists($prefix . '/objects') || file_exists($prefix . '/refs') || file_exists($prefix . '/commondir'))) {
                 return $level;
             }
             $parent = \dirname($level);
