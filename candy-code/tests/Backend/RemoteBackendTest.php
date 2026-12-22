@@ -571,6 +571,24 @@ final class RemoteBackendTest extends TestCase
         self::assertFalse($forced->isSettled(), 'a forced push is asked about');
     }
 
+    /** Two questions wait and a browser answers the one that is up: the next one comes up without a key. */
+    public function testAQuestionSettledElsewhereMakesRoomForTheNextOne(): void
+    {
+        $served = $this->terminalOn($this->attached());
+        $first = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm -r build']);
+        $this->untilAsked($first);
+        $second = $this->fixture->backend->ask('c2', 'Bash', ['command' => 'rm -r dist']);
+        self::assertTrue($this->until(fn (): bool => \count($this->pumped()->inbox) === 1), 'the second question never came');
+        self::assertSame($first->askId, $this->terminal->pendingPermission()?->pendingAsk?->askId, 'one at a time');
+
+        $served->answer($first->askId, PermissionReply::Reject, 'keep it', byUser: true);
+        $this->untilAsked($second);
+        self::assertSame(['Bash: already answered elsewhere — refused (keep it)'], $this->told());
+        $this->press('y');
+        self::assertTrue($this->until(static fn (): bool => $second->isSettled()));
+        self::assertSame(PermissionReply::Once, $second->resolution()?->reply);
+    }
+
     /** The server decides: what it refuses is told here, and its question is put again. */
     public function testAScopeTheServerRefusesLeavesItsQuestionUp(): void
     {

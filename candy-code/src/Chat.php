@@ -4484,13 +4484,13 @@ final class Chat implements Model
 
                 return [$this, $more];
             }
-            // One modal at a time: the question goes back to the head of the
-            // inbox and the tool-event tick, which runs while a turn is in
-            // flight, offers it again once the prompt that is up is answered.
-            if ($this->flow->pendingPermission !== null) {
-                $this->liveToolEvents->exchangeArray([$entry, ...$this->liveToolEvents->getArrayCopy()]);
-
-                return [$this, null];
+            // One modal at a time: the question goes back to the head of the inbox and
+            // the tool-event tick, which runs while a turn is in flight, offers it again
+            // once the prompt that is up is answered, here or by whoever settled it.
+            if (($up = $this->flow->pendingPermission) !== null) {
+                [$queue, $settled] = Chat\LiveEventDrain::requeue($entry, $this->liveToolEvents->getArrayCopy(), $up->pendingAsk?->askId);
+                $this->liveToolEvents->exchangeArray($queue);
+                return [$this, $settled ? $more : null];
             }
 
             // Recorded once, as it goes up: a question re-queued behind an

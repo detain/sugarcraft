@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Chat;
 
+use SugarCraft\Code\Events\PermissionResolved;
+
 /**
  * Runs a one-entry fold step over and over inside ONE `update()`, until the
  * step says stop or a time budget is spent.
@@ -72,5 +74,30 @@ final class LiveEventDrain
         } while ($mayContinue($before, $model, $cmd) && ($this->clock)() - $started < $this->budget);
 
         return [$model, $cmd];
+    }
+
+    /**
+     * The inbox with $question back at its head, because the prompt for
+     * another one ($open) is up. If that one's settlement (another client's
+     * answer, the end of the turn) is already waiting in $queue, it goes
+     * first: behind the question it would be reached only after the prompt it
+     * takes down had been answered by hand.
+     *
+     * @param array{0: int, 1: object} $question
+     * @param array<int, array{0: int, 1: object}> $queue
+     * @return array{0: list<array{0: int, 1: object}>, 1: bool} the inbox, and whether the settlement leads it
+     */
+    public static function requeue(array $question, array $queue, ?string $open): array
+    {
+        foreach ($queue as $at => [, $event]) {
+            if ($open !== null && $event instanceof PermissionResolved && $event->askId === $open) {
+                $settlement = $queue[$at];
+                unset($queue[$at]);
+
+                return [[$settlement, $question, ...\array_values($queue)], true];
+            }
+        }
+
+        return [[$question, ...\array_values($queue)], false];
     }
 }
