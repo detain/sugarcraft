@@ -23,14 +23,18 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tui\DiffReview\DiffReview;
+use SugarCraft\Code\Tui\DirectoryPicker\DirectoryPicker;
 use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizard;
 use SugarCraft\Code\Tui\MediaForm\MediaForm;
 use SugarCraft\Code\Tui\Pane;
+use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\TrustDialog;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
+use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
@@ -194,6 +198,54 @@ final class CoveringViewTest extends TestCase
         [$refused] = $this->ask($app)->update(new KeyMsg(KeyType::Escape));
         self::assertNull($refused->chat?->pendingPermission());
         self::assertSame($skills, $refused->skillPickerOptions, 'the picker is still open');
+    }
+
+    /** @return iterable<string, array{\Closure(App): App}> */
+    public static function pickers(): iterable
+    {
+        yield 'the palette' => [static fn (App $app): App => $app->update(new KeyMsg(KeyType::Char, 'p', ctrl: true))[0]];
+        yield 'the history search' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'history', [Message::user('one'), Message::user('two')]))
+            ->update(new KeyMsg(KeyType::Char, 'g', ctrl: true))[0]];
+        yield 'the folder picker' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'dirPicker', DirectoryPicker::open(\dirname(__DIR__))))];
+        yield 'the session picker' => [static fn (App $app): App => $app->withChat(self::chatWith($app->chat, 'sessionPicker', SessionPicker::new([
+            ['sessionId' => 'one', 'sessionName' => 'one', 'summary' => 'one', 'gitBranch' => 'master', 'lastActivity' => '2026-01-01T00:00:00+00:00'],
+            ['sessionId' => 'two', 'sessionName' => 'two', 'summary' => 'two', 'gitBranch' => 'master', 'lastActivity' => '2026-01-01T00:00:00+00:00'],
+        ])))];
+        yield 'the skill picker' => [static fn (App $app): App => $app->withPane(Pane::Skills)->withSkillPickerOptions([self::skill('one'), self::skill('two')])];
+    }
+
+    /**
+     * The pointer goes to what is in front, as the keys do.
+     *
+     * @param \Closure(App): App $open
+     */
+    #[DataProvider('pickers')]
+    public function testNeitherClickNorWheelReachesAPickerBehindThePrompt(\Closure $open): void
+    {
+        $held = static fn (App $app): array => [
+            $app->skillPickerOptions, $app->skillPickerIndex, $app->chat?->palette(), $app->chat?->historySearch(),
+            $app->chat?->dirPicker(), $app->chat?->sessionPicker(), $app->chat?->inputBuf,
+        ];
+        $picking = $open($this->app(80, 24));
+        self::assertNotEquals($held($this->app(80, 24)), $held($picking), 'fixture: it is open');
+        $picking->view();
+        $asked = $this->ask($picking);
+        self::assertStringContainsString('make install', self::frame($asked));
+
+        for ($row = 2; $row <= 24; ++$row) {
+            foreach ([10, 40] as $col) {
+                [$clicked] = $asked->update(new MouseClickMsg($col, $row, MouseButton::Left, MouseAction::Press));
+                [$clicked] = $clicked->update(new MouseReleaseMsg($col, $row, MouseButton::Left, MouseAction::Release));
+                self::assertEquals($held($asked), $held($clicked), "click at {$col},{$row}");
+                [$wheeled] = $asked->update(new MouseWheelMsg($col, $row, MouseButton::WheelDown, MouseAction::Press));
+                self::assertEquals($held($asked), $held($wheeled), "wheel at {$col},{$row}");
+            }
+        }
+    }
+
+    private static function chatWith(?Chat $chat, string $field, mixed $value): Chat
+    {
+        return (new \ReflectionMethod(Chat::class, 'mutate'))->invoke($chat, [$field => $value]);
     }
 
     private function app(int $cols, int $rows): App

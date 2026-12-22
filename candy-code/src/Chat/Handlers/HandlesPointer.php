@@ -275,6 +275,12 @@ trait HandlesPointer
     private function handlePointer(MouseMsg $msg): array
     {
         if ($msg instanceof MouseWheelMsg) {
+            // A permission modal whose body overflows its box scrolls it;
+            // one that fits leaves the wheel to the transcript behind it, and
+            // never to a picker it covers.
+            if ($this->flow->pendingPermission !== null) {
+                return $this->scrollPermissionModal($msg) ?? $this->scrollTranscript($msg->button);
+            }
             // E744 WS4: while the session picker is up, the wheel belongs to
             // the picker's rows — the list under the pointer is the scroll
             // context, exactly as a live terminal would scroll what the user
@@ -290,12 +296,6 @@ trait HandlesPointer
             // The Ctrl+G history box takes the wheel the same way (D23, plan :203).
             if ($this->historySearch !== null) {
                 return $this->handleHistorySearchKey(new KeyMsg($msg->button === MouseButton::WheelUp ? KeyType::Up : KeyType::Down));
-            }
-            // A permission modal whose body overflows its box scrolls it;
-            // one that fits leaves the wheel to the transcript behind it.
-            $scrolled = $this->flow->pendingPermission === null ? null : $this->scrollPermissionModal($msg);
-            if ($scrolled !== null) {
-                return $scrolled;
             }
 
             return $this->scrollTranscript($msg->button);
