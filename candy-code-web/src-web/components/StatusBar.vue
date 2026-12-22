@@ -3,6 +3,7 @@ import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { ago, cacheShare, money, spendLabel, tokens } from '../lib/format'
 import { provideClientAction } from '../lib/clientActions'
 import { t } from '../lib/i18n'
+import { PERMISSION_MODES } from '../lib/permissionModes'
 import type { MethodResult, PermissionMode, SessionSummary } from '../protocol/generated'
 import { useConnectionStore } from '../stores/connection'
 import { useContextSourcesStore } from '../stores/contextSources'
@@ -10,8 +11,6 @@ import { usePanelsStore } from '../stores/agents/panels'
 import { useAgentsStore } from '../stores/agents/agents'
 import type { SessionState } from '../stores/reducer'
 import ModelPicker from './ModelPicker.vue'
-
-const MODES: PermissionMode[] = ['default', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass-permissions']
 
 const props = defineProps<{
   state: SessionState
@@ -349,7 +348,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     <label v-if="canSetMode" class="item">
       <span class="sr-only">{{ t('web.chrome.status.mode_aria') }}</span>
       <select ref="modeSelect" :value="state.permissionMode ?? 'default'" data-testid="mode-select" :disabled="state.readOnly !== null" @change="pickMode">
-        <option v-for="mode in MODES" :key="mode" :value="mode">{{ t('web.chrome.status.mode', { mode }) }}</option>
+        <option v-for="mode in PERMISSION_MODES" :key="mode" :value="mode">{{ t('web.chrome.status.mode', { mode }) }}</option>
       </select>
     </label>
     <!-- m23: without the write scope the server honestly refuses the change, so the

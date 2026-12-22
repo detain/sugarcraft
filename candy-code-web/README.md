@@ -236,8 +236,11 @@ documents the protocol and the UI).
   says which (`src-web/lib/clientActions.ts` runs it). A command a page cannot
   do, like `/exit`, says what to do instead, and a mistyped one is refused by
   the server with the nearest name.
-- **Command palette** (Ctrl+K / ⌘K): sessions, slash commands, panels, new
-  session, theme.
+- **Command palette** (Ctrl+K / ⌘K): sessions, the commands of the catalogue,
+  panels, a new (or incognito) session, the grid, the approvals, theme and
+  diff style, and for the session on screen its permission modes, plan mode and
+  the two ways to stop a turn. What was used last comes first; what this
+  sign-in may not do is not listed.
 - <a id="voice-input"></a>**Voice input**: the composer's mic dictates
   through one of two engines, and the button's title says which is live.
   - The *server* engine — chosen whenever the server advertises
@@ -323,6 +326,7 @@ Device preferences survive sign-out.
 | `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | sign-out (all tabs); session leaving the index; FIFO eviction |
 | `tabs` / `mode` / `focused` / `lastSession` | open tab ids / list vs grid / focused session / last opened id | tabs: 12 | sign-out sweeps tabs/focused/lastSession; mode kept (view pref); a vanished session prunes its own rows |
 | `theme` / `notify` / `diffStyle` | UI preferences | enum values | kept |
+| `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions) | 8 | kept |
 | `push` | device-notification consent | boolean | its own Settings toggle |
 | `panels.open` / `panels.active` | side-panel drawer state | enum values | kept |
 | `transcriptView.showThinking` / `transcriptView.expandTools` | transcript toolbar toggles | booleans | kept |

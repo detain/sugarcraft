@@ -3,24 +3,30 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
 import { useRouter } from 'vue-router'
+import { commandName, worksHere } from '../../lib/commandRows'
 import { oneLine } from '../../lib/format'
 import { bindingFor, captureActive, matchesBinding } from '../../lib/keymap'
 import { PANEL_LABELS, PANELS, usePanelsStore } from '../../stores/agents/panels'
 import { useLayoutStore } from '../../stores/layout'
-import { describe, useSessionStore } from '../../stores/session'
+import { useConnectionStore } from '../../stores/connection'
+import { describe, restoredPrompt, useSessionStore, type CommandInfo } from '../../stores/session'
 import { useNewSessionStore } from '../../stores/newSession'
 import { useSessionsStore } from '../../stores/sessions'
 import { useSettingsStore } from '../../stores/settings'
 import { clearPromptHistory } from '../../stores/promptHistory'
+import { readJson, writeJson } from '../../stores/storage'
+import { PERMISSION_MODES } from '../../lib/permissionModes'
 
 /**
  * The command palette (rebindable, default Ctrl/⌘K — see `lib/keymap`;
  * roadmap O-6c, Appendix O §7.4, the TUI's
- * `PaletteAction` categories): jump to a session, run a slash command in the
- * session on screen — one that takes no argument runs at once, one that does
- * is put in the composer — open a panel, start a session, change the theme.
- * Typing narrows the list (every word must appear); arrows move, Enter picks,
- * Escape closes.
+ * `PaletteAction` categories): jump to a session, start one, open a panel,
+ * change how the page looks, stop the turn or change the mode of the session on
+ * screen, and run its commands — the server's catalogue, so what the page can do
+ * for a command it offers here too. One that takes no argument runs at once, one
+ * that does is put in the composer. What this principal may not do is not
+ * offered. Typing narrows the list (every word must appear); without a word the
+ * ones used last come first. Arrows move, Enter picks, Escape closes.
  */
 const props = defineProps<{ sessionId: string | null }>()
 
@@ -30,8 +36,27 @@ interface Entry {
   group: string
   label: string
   hint?: string
+  /** Other words it is found by. */
+  also?: string
+  /** It opens a dialog of its own, so the palette gets out of the way first. */
+  closesFirst?: boolean
   run: () => unknown
 }
+
+/** Entry ids used last, newest first. Sessions are left out: they are listed by activity. */
+const RECENT_KEY = 'paletteRecent'
+const RECENT_MAX = 8
+const storedRecent = readJson<unknown>(RECENT_KEY, [])
+const recent = ref<string[]>(Array.isArray(storedRecent) ? storedRecent.filter((id): id is string => typeof id === 'string').slice(0, RECENT_MAX) : [])
+
+function remember(id: string): void {
+  if (id.startsWith('session-')) return
+  recent.value = [id, ...recent.value.filter((known) => known !== id)].slice(0, RECENT_MAX)
+  writeJson(RECENT_KEY, recent.value)
+}
+
+const connection = useConnectionStore()
+const mayWrite = computed(() => !connection.hello || connection.scopes.includes('write'))
 
 const panels = usePanelsStore()
 const sessions = useSessionsStore()
@@ -64,8 +89,14 @@ const dialog = useDialog({
 const entries = computed<Entry[]>(() => {
   const list: Entry[] = []
   const actionsGroup = t('web.panels.palette_group_actions')
-  list.push({ id: 'new-session', group: actionsGroup, label: newSessionFlow.canBrowse ? t('web.panels.palette_new_browse') : t('web.panels.palette_new'), hint: newSessionFlow.canBrowse ? t('web.panels.palette_new_hint') : undefined, run: newSession })
+  if (mayWrite.value) {
+    list.push({ id: 'new-session', group: actionsGroup, label: newSessionFlow.canBrowse ? t('web.panels.palette_new_browse') : t('web.panels.palette_new'), hint: newSessionFlow.canBrowse ? t('web.panels.palette_new_hint') : undefined, closesFirst: true, run: () => newSession(false) })
+    list.push({ id: 'new-incognito', group: actionsGroup, label: t('web.panels.palette_incognito'), hint: t('web.chrome.sidebar.incognito_hint'), closesFirst: true, run: () => newSession(true) })
+  }
   list.push({ id: 'theme', group: actionsGroup, label: t('web.panels.palette_theme', { theme: settings.theme }), run: () => settings.cycleTheme() })
+  list.push({ id: 'diff-style', group: actionsGroup, label: t('web.panels.palette_diff', { style: settings.diffStyle }), run: () => settings.cycleDiffStyle() })
+  list.push({ id: 'grid', group: actionsGroup, label: t('web.panels.palette_grid'), run: () => router.push({ name: 'grid' }) })
+  list.push({ id: 'approvals', group: actionsGroup, label: t('web.panels.palette_approvals'), closesFirst: true, run: () => { layout.approvalsOpen = true } })
   list.push({ id: 'clear-history', group: actionsGroup, label: t('web.panels.palette_clear'), hint: t('web.panels.palette_clear_hint'), run: clearHistory })
   list.push({ id: 'panels', group: actionsGroup, label: panels.open ? t('web.panels.palette_panels_close') : t('web.panels.palette_panels_open'), run: () => panels.toggle() })
   for (const panel of PANELS) {
@@ -73,15 +104,31 @@ const entries = computed<Entry[]>(() => {
   }
   if (props.sessionId !== null) {
     const session = useSessionStore(props.sessionId)
+    const mayChange = mayWrite.value && session.readOnly === null
+    if (mayChange) {
+      if (session.busy) {
+        list.push({ id: 'stop', group: actionsGroup, label: t('web.composer.stop'), run: () => session.cancel('hard') })
+        list.push({ id: 'stop-soft', group: actionsGroup, label: t('web.composer.stop_after_step'), hint: t('web.composer.stop_after_step_title'), run: () => session.cancel('soft') })
+      }
+      const current = session.state.permissionMode ?? 'default'
+      const planning = current === 'plan'
+      list.push({ id: 'plan', group: actionsGroup, label: planning ? t('web.panels.palette_plan_off') : t('web.panels.palette_plan_on'), run: () => session.setMode(planning ? 'default' : 'plan') })
+      for (const mode of PERMISSION_MODES) {
+        if (mode !== current) list.push({ id: `mode-${mode}`, group: actionsGroup, label: t('web.panels.palette_mode', { mode }), run: () => session.setMode(mode) })
+      }
+    }
     for (const command of session.commands) {
-      if (command.runsIn !== 'server' && command.source !== 'file') continue
-      const name = command.name.replace(/^\//, '')
+      if (!worksHere(command) || (command.scope !== 'read' && !mayChange)) continue
+      const name = commandName(command)
+      const typed = command.slash === false ? (command.label ?? name) : `/${name}`
       list.push({
         id: `cmd-${name}`,
         group: t('web.panels.palette_group_commands'),
-        label: `/${name}`,
+        label: typed,
         hint: [command.argumentHint, command.description].filter((part) => part).join(' — '),
-        run: () => runCommand(name, command.argumentHint ?? null),
+        also: [command.label, ...(command.aliases ?? [])].join(' '),
+        closesFirst: command.action !== undefined,
+        run: () => runCommand(command),
       })
     }
   }
@@ -100,14 +147,17 @@ const entries = computed<Entry[]>(() => {
 
 const shown = computed(() => {
   const words = query.value.toLowerCase().split(/\s+/).filter((word) => word !== '')
-  const matches = words.length === 0
-    ? entries.value
-    : entries.value.filter((entry) => {
-        const haystack = `${entry.group} ${entry.label} ${entry.hint ?? ''}`.toLowerCase()
-        return words.every((word) => haystack.includes(word))
-      })
-  return matches.slice(0, 50)
+  if (words.length === 0) {
+    const used = recent.value.flatMap((id) => entries.value.filter((entry) => entry.id === id))
+    return [...used, ...entries.value.filter((entry) => !recent.value.includes(entry.id))]
+  }
+  return entries.value.filter((entry) => {
+    const haystack = `${entry.group} ${entry.label} ${entry.hint ?? ''} ${entry.also ?? ''}`.toLowerCase()
+    return words.every((word) => haystack.includes(word))
+  })
 })
+
+const listEl = ref<HTMLElement | null>(null)
 
 watch(query, () => {
   selected.value = 0
@@ -122,10 +172,8 @@ watch(() => panels.paletteOpen, async (open) => {
   input.value?.focus()
 })
 
-async function newSession(): Promise<void> {
-  // The picker is a dialog of its own: the palette gets out of its way.
-  panels.togglePalette(false)
-  const summary = await newSessionFlow.start()
+async function newSession(incognito: boolean): Promise<void> {
+  const summary = await newSessionFlow.start(incognito)
   if (summary) await router.push({ name: 'session', params: { id: summary.id } })
 }
 
@@ -139,32 +187,53 @@ function clearHistory(): void {
   if (window.confirm(t('web.panels.palette_clear_confirm'))) clearPromptHistory()
 }
 
-async function runCommand(name: string, argumentHint: string | null): Promise<void> {
-  if (props.sessionId === null) return
-  if (argumentHint) {
+async function runCommand(command: CommandInfo): Promise<void> {
+  // The page may show another session by the time the answer comes.
+  const id = props.sessionId
+  if (id === null) return
+  const name = commandName(command)
+  if (command.argumentHint && command.action === undefined) {
     // It needs an argument: hand it to the composer to finish.
-    layout.setDraft(props.sessionId, `/${name} `)
+    layout.setDraft(id, `/${name} `)
     return
   }
-  await useSessionStore(props.sessionId).send(`/${name}`)
+  // `/undo` hands back the prompt it took out, to edit and send again.
+  const prompt = restoredPrompt(await useSessionStore(id).send(`/${name}`))
+  if (prompt !== '') layout.setDraft(id, prompt)
 }
 
 async function pick(entry: Entry | undefined): Promise<void> {
   if (!entry) return
   error.value = null
+  remember(entry.id)
+  if (entry.closesFirst) {
+    panels.togglePalette(false)
+    // Closed for good, focus given back: the dialog takes it from there.
+    await nextTick()
+  }
   try {
     await entry.run()
-    panels.togglePalette(false)
+    if (!entry.closesFirst) panels.togglePalette(false)
   } catch (failure) {
+    panels.togglePalette(true)
+    await nextTick()
     error.value = describe(failure)
   }
 }
 
-function onInputKey(event: KeyboardEvent): void {
+/** The pointer already has its row in view; the arrows bring theirs there. */
+async function step(by: number): Promise<void> {
   const n = shown.value.length
+  if (n === 0) return
+  selected.value = (selected.value + by + n) % n
+  await nextTick()
+  listEl.value?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
+}
+
+function onInputKey(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     event.preventDefault()
-    if (n > 0) selected.value = (selected.value + (event.key === 'ArrowDown' ? 1 : n - 1)) % n
+    void step(event.key === 'ArrowDown' ? 1 : -1)
   } else if (event.key === 'Enter') {
     event.preventDefault()
     void pick(shown.value[selected.value])
@@ -203,7 +272,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey))
         @keydown="onInputKey"
       >
       <p v-if="error || commandsUnavailable" class="error" role="alert">{{ error || commandsUnavailable }}</p>
-      <ul id="palette-list" role="listbox">
+      <ul id="palette-list" ref="listEl" role="listbox">
         <li
           v-for="(entry, i) in shown"
           :id="`palette-${entry.id}`"
