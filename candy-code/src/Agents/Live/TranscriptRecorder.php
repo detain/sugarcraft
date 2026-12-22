@@ -14,11 +14,13 @@ use SugarCraft\Core\Util\Width;
  * would make a log nobody could read. So they are gathered, and written as one
  * item when the step says something else: a tool call, the next step, the end.
  * A step that only thinks can take many minutes, and a view opened in the
- * middle of it used to be empty, so what has gathered is also written every
- * {@see FLUSH_SECONDS} or {@see FLUSH_BYTES}; such an item is unfinished, and
- * the one that goes on with it carries `cont: true`. A reader joins them
- * ({@see AgentTranscriptTail::messages()}); one that does not know `cont`
- * shows two paragraphs. A text too long for one line is split the same way.
+ * middle of it used to be empty, so what has gathered is also written at the
+ * first delta that finds it older than {@see FLUSH_SECONDS} or larger than
+ * {@see FLUSH_BYTES}. There is no timer: a model that stops in mid-sentence
+ * leaves its last words unwritten until it goes on or the step ends. Such an
+ * item is unfinished, and the one that goes on with it carries `cont: true`. A
+ * reader joins them ({@see AgentTranscriptTail::messages()}); one that does
+ * not know `cont` shows two paragraphs. A text too long for one line is split the same way.
  *
  * Mutable, one per run, used by the process that runs it.
  */
