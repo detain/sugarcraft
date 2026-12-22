@@ -253,9 +253,12 @@ final class ProgramExecCaptureTest extends TestCase
         // go) AND the accepted bytes can be verified byte-for-byte after
         // the loop completes.
         $dump = sys_get_temp_dir() . '/sc06-sockdump-' . bin2hex(random_bytes(6)) . '.bin';
+        // No shell in between: proc_terminate() reaches the direct child only,
+        // and an orphaned `cat` never ends by itself. It inherits both ends of
+        // the pair, so it waits for an end of file that it is itself holding off.
         $kid  = proc_open(
-            ['sh', '-c', 'cat > ' . $dump],
-            [0 => $peer, 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
+            ['cat'],
+            [0 => $peer, 1 => ['file', $dump, 'w'], 2 => ['file', '/dev/null', 'w']],
             $kidPipes,
         );
         $this->assertIsResource($kid);
@@ -263,30 +266,50 @@ final class ProgramExecCaptureTest extends TestCase
 
         $payload = bin2hex(random_bytes(2 * 1024 * 1024)); // 4 MiB of unique bytes
         $t0      = microtime(true);
-        $flushed = $this->invokeStatic(Writer::class, 'writeAll', [$writer, $payload, 10.0]);
-        $this->assertIsInt($flushed);
+        try {
+            $flushed = $this->invokeStatic(Writer::class, 'writeAll', [$writer, $payload, 10.0]);
+
+            // Bounded wait for the reader child to consume the rest of the buffer.
+            $deadline = microtime(true) + 10.0;
+            do {
+                usleep(5000);
+                clearstatcache(true, $dump);
+            } while (microtime(true) < $deadline && filesize($dump) < $flushed);
+        } finally {
+            proc_terminate($kid);
+            proc_close($kid);
+            $bytes = (string) @file_get_contents($dump);
+            unlink($dump);
+        }
+
         // A non-blocking send cannot take a 4 MiB burst in one syscall into
         // a socket buffer two-to-fifty orders smaller, so multiple fwrite
         // rounds ran; the mutation probe (rewrite-from-zero) reddens the
         // byte-exact comparison below.
         $this->assertSame(strlen($payload), $flushed);
-
-        // Bounded wait for the reader child to consume the rest of the buffer.
-        $deadline = microtime(true) + 10.0;
-        while ((microtime(true) < $deadline) && proc_get_status($kid)['running']) {
-            usleep(20000);
-        }
-        proc_terminate($kid);
-        proc_close($kid);
-
-        $bytes = (string) @file_get_contents($dump);
-        unlink($dump);
-        $this->assertSame(
-            substr($payload, 0, strlen($bytes)),
-            $bytes,
+        $this->assertSame(strlen($payload), strlen($bytes), 'the reader got everything');
+        $this->assertTrue(
+            $payload === $bytes,
             'kernel-accepted bytes must be the exact continuation — a re-sent prefix means the loop restarted from offset 0',
         );
+        $this->assertNoProcessHoldsThePeerOf($writer);
         $this->assertLessThan(30.0, microtime(true) - $t0);
+    }
+
+    /**
+     * The other end of $socket reports end of file as soon as no process has
+     * it open any more, so a child (or a child's child) that outlived its test
+     * shows up here, with no process list to search and no time to wait.
+     *
+     * @param resource $socket
+     */
+    private function assertNoProcessHoldsThePeerOf($socket): void
+    {
+        $read = [$socket];
+        $write = $except = null;
+        $this->assertSame(1, stream_select($read, $write, $except, 0), 'a process of this test is still running');
+        $this->assertSame('', (string) fread($socket, 1));
+        $this->assertTrue(feof($socket));
     }
 
     public function testWriteTwinsRetrySelectFalseInsteadOfDroppingTheTail(): void
