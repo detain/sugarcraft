@@ -105,6 +105,7 @@ async function send(text: string, mode?: MessageMode): Promise<PendingMessage> {
     </div>
     <RunMessageBox
       v-if="writing && readers.length > 0"
+      :draft-key="`agents:${sessionId}`"
       :name="t('web.agents.group_name', { n: readers.length })"
       live
       :refusal="null"
