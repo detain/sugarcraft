@@ -359,13 +359,14 @@ async function fetchOlderTranscript(): Promise<string | null> {
            as the instruction to send the prompt again by hand. -->
       <p v-if="session.sendNotice" class="save-notice" role="status" data-testid="session-busy-notice">{{ session.sendNotice }}</p>
       <p v-if="notice" class="save-notice" role="status" data-testid="session-save-notice">{{ notice }}</p>
+      <p v-if="session.readOnly" class="save-notice" role="status" data-testid="session-read-only">{{ session.readOnly }}</p>
       <Composer
         v-model="draft"
         :session-id="id"
         :busy="session.busy"
         :stopping="state.stopping"
         :queued="state.queue.length"
-        :disabled="sending || !connection.connected"
+        :disabled="sending || !connection.connected || session.readOnly !== null"
         :commands="session.commands"
         :default-delivery="connection.defaultDelivery"
         :search-files="searchFiles"

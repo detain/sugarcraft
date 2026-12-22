@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Protocol\Schema;
 
 use SugarCraft\Code\Media\MediaKind;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Protocol\StoredTranscript;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 
@@ -180,6 +181,10 @@ final class Definitions
                 // untrimmed snapshot stays byte-identical across servers that
                 // do not count yet.
                 'subagentsDropped' => Schema::integer(1)->describe('Subagent rows the display cap evicted that have not since reported a terminal beat; named only while that count is non-zero. Absent can mean nothing was trimmed, or that every trimmed row has since finished.'),
+                'readOnly' => Schema::object([
+                    'reason' => Schema::enum([StoredTranscript::ROOT_MISSING]),
+                    'root' => Schema::string()->describe('The directory that is gone; absent for a viewer token.'),
+                ], ['reason'])->describe('Present on a session nothing can be sent to because the directory it belongs to no longer exists: the saved rows, with no events to follow. Every method that would run it is refused session_root_missing.'),
             ], ['sessionId', 'status', 'messages', 'lastSeq', 'pendingAsks', 'queue']),
             self::SUBSCRIPTION => Schema::oneOf(
                 Schema::object([

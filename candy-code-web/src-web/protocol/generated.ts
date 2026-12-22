@@ -337,6 +337,12 @@ export interface SessionSnapshot {
   subagents?: Record<string, unknown>[]
   /** Subagent rows the display cap evicted that have not since reported a terminal beat; named only while that count is non-zero. Absent can mean nothing was trimmed, or that every trimmed row has since finished. */
   subagentsDropped?: number
+  /** Present on a session nothing can be sent to because the directory it belongs to no longer exists: the saved rows, with no events to follow. Every method that would run it is refused session_root_missing. */
+  readOnly?: {
+    reason: "root_missing"
+    /** The directory that is gone; absent for a viewer token. */
+    root?: string
+  }
 }
 
 export interface SessionSummary {

@@ -1191,7 +1191,10 @@ lists, the MCP clients started once per launch). So a second root runs in a
   project, and naming the server's `root` for such a session is refused too
   (`-32009` `session_elsewhere`). Renaming, archiving, forking, sharing,
   exporting and deleting need only the stored row, so they start no host and
-  still work when the directory is gone. A session that recorded no directory
+  still work when the directory is gone. So does reading it: `session.get`,
+  `session.subscribe` and `tool.output` answer from the saved rows, and the
+  snapshot carries `readOnly {reason: "root_missing", root}`; no event
+  follows, and anything that would run the session is refused. A session that recorded no directory
   runs in the server's own.
 - **Listing.** `session.list` without a `root` covers every directory;
   `session.list {root}` for a hosted root answers that root's sessions alone.

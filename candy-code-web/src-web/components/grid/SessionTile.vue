@@ -155,11 +155,12 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note = '', 
         v-model="text"
         type="text"
         :placeholder="session.busy ? t('web.grid.tile_steer_ph') : t('web.grid.tile_prompt_ph')"
-        :disabled="sending || !connection.connected"
+        :disabled="sending || !connection.connected || session.readOnly !== null"
         :aria-label="t('web.grid.tile_prompt_aria', {name: title})"
         data-testid="tile-input"
       >
     </form>
+    <p v-if="session.readOnly" class="save-notice" role="status" data-testid="tile-read-only">{{ session.readOnly }}</p>
     <p v-if="error" class="error" role="alert" data-testid="tile-error">{{ error }}</p>
     <!-- ccweb-parity-004: the same deferred-retry sentence the pane shows; a tile
          sends prompts too, and must not look dead while it waits out the server. -->

@@ -6,12 +6,17 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\ErrorCode;
+use SugarCraft\Code\Protocol\Schema\MethodSchemas;
+use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\ToolResult;
 
 /**
  * Two project directories behind one {@see Gateway}, whose processes share one
@@ -92,19 +97,38 @@ final class WorkspaceSharedStoreTest extends TestCase
         self::assertSame([], $this->fixture->backend->sent, 'no turn reached the server\'s own project');
     }
 
-    public function testASessionWhoseDirectoryIsGoneIsRefusedAndRunsNowhere(): void
+    public function testASessionWhoseDirectoryIsGoneCanBeReadAndRunsNowhere(): void
     {
         $gone = $this->fixture->dir . '/gone';
         $this->fixture->store->createSession('orphan', 'p', 'm', name: 'orphan', cwd: $gone);
+        $this->fixture->store->saveTranscript('orphan', [
+            Message::user('list the files')->jsonSerialize(),
+            Message::assistant('Listing.')->withToolCalls([new ToolCall('Bash', ['command' => 'ls'], 'call-1')])->withToolResults([new ToolResult('Bash', "a.txt\nb.txt", null, 'call-1')])->jsonSerialize(),
+            Message::assistant('Two files.')->jsonSerialize(),
+        ]);
         $client = $this->client();
 
-        foreach (['session.get' => [], 'session.subscribe' => [], 'session.send' => ['text' => 'edit the project']] as $method => $params) {
+        $subscribed = $client->call('session.subscribe', ['sessionId' => 'orphan']);
+        self::assertTrue($subscribed['reset']);
+        $snapshot = $subscribed['snapshot'];
+        self::assertSame(['reason' => 'root_missing', 'root' => $gone], $snapshot['readOnly']);
+        self::assertSame('idle', $snapshot['status']);
+        self::assertSame(['list the files', 'Listing.', 'Two files.'], \array_column($snapshot['messages'], 'content'));
+        self::assertSame($snapshot, $client->call('session.get', ['sessionId' => 'orphan']));
+        self::assertSame([], ProtocolSchema::errors($subscribed, MethodSchemas::result('session.subscribe')));
+        $newest = $client->call('session.get', ['sessionId' => 'orphan', 'limit' => 1]);
+        self::assertSame(['Two files.'], \array_column($newest['messages'], 'content'));
+        self::assertTrue($newest['hasMoreOlder']);
+        self::assertSame("a.txt\nb.txt", $client->call('tool.output', ['sessionId' => 'orphan', 'toolCallId' => 'call-1'])['content']);
+        // Naming the server's own directory does not make it that one's either.
+        self::assertArrayHasKey('readOnly', $client->call('session.get', ['sessionId' => 'orphan', 'root' => $this->alpha]));
+
+        foreach (['session.send' => ['text' => 'edit the project'], 'command.exec' => ['name' => 'clear'], 'session.setMode' => ['permissionMode' => 'plan']] as $method => $params) {
             $error = $client->request($method, ['sessionId' => 'orphan', ...$params])['error'];
             self::assertSame(ErrorCode::NotFound->value, $error['code'], $method);
             self::assertSame(['kind' => 'session_root_missing', 'root' => $gone], $error['data'], $method);
         }
-        // Naming the server's own directory does not talk it round either.
-        $forced = $client->request('session.get', ['sessionId' => 'orphan', 'root' => $this->alpha])['error'];
+        $forced = $client->request('session.send', ['sessionId' => 'orphan', 'text' => 'edit', 'root' => $this->alpha])['error'];
         self::assertSame('session_root_missing', $forced['data']['kind']);
         self::assertFalse($this->fixture->hub->isOpen('orphan'));
         self::assertSame([], $this->gateway->hostRoots());
@@ -113,6 +137,17 @@ final class WorkspaceSharedStoreTest extends TestCase
         self::assertSame('kept', $client->call('session.rename', ['sessionId' => 'orphan', 'name' => 'kept'])['name']);
         self::assertSame('markdown', $client->call('session.export', ['sessionId' => 'orphan'])['format']);
         self::assertContains('orphan', $client->call('session.delete', ['sessionId' => 'orphan'])['deleted']);
+    }
+
+    public function testASessionSeenWhileItsDirectoryStoodIsStillReadOnceItIsGone(): void
+    {
+        $client = $this->client();
+        $beta = (string) $this->call($client, 'session.create', ['root' => $this->beta])['id'];
+        self::assertTrue($this->call($client, 'workspace.close', ['root' => $this->beta])['closed']);
+        \rmdir($this->beta);
+
+        self::assertSame(['reason' => 'root_missing', 'root' => $this->beta], $this->call($client, 'session.get', ['sessionId' => $beta])['readOnly']);
+        self::assertSame([], $this->gateway->hostRoots());
     }
 
     public function testAnotherDirectorysSessionIsNeverRunByTheServersOwnProcess(): void
@@ -180,7 +215,8 @@ final class WorkspaceSharedStoreTest extends TestCase
         $viewer->clear();
         self::assertSame([null], \array_values(\array_unique(\array_column($viewer->call('session.list')['items'], 'cwd'))));
         self::assertNull($viewer->call('session.rename', ['sessionId' => 'b1', 'name' => 'seen'])['cwd']);
-        self::assertSame(['kind' => 'session_root_missing'], $viewer->request('session.get', ['sessionId' => 'orphan'])['error']['data']);
+        self::assertSame(['reason' => 'root_missing'], $viewer->call('session.get', ['sessionId' => 'orphan'])['readOnly']);
+        self::assertSame(['kind' => 'session_root_missing'], $viewer->request('session.cancel', ['sessionId' => 'orphan'])['error']['data']);
         self::assertNotSame([], $viewer->events('session.updated'));
 
         // Relayed by a running host, which answers its gateway as the owner.

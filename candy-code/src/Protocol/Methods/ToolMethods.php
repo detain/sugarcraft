@@ -11,6 +11,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\StoredTranscript;
 
 /**
  * `tool.output` (Appendix O §6.1, §6.3): a tool call's full output, in
@@ -33,12 +34,12 @@ final class ToolMethods
     /** @return array<string, mixed> */
     private static function output(CallContext $call, Params $params): array
     {
-        $host = $call->host(SessionMethods::sessionId($params));
+        $sessionId = SessionMethods::sessionId($params);
         $toolCallId = $params->string('toolCallId', 256);
         $offset = $params->int('offset', 0, 0);
         $limit = $params->int('limit', self::MAX_SLICE_BYTES, 1, self::MAX_SLICE_BYTES);
 
-        $history = $host->history();
+        $history = StoredTranscript::whenDirectoryIsGone($call->server, $sessionId)?->history() ?? $call->host($sessionId)->history();
         for ($i = \count($history) - 1; $i >= 0; $i--) {
             $row = $history[$i];
             if (!$row instanceof Message) {

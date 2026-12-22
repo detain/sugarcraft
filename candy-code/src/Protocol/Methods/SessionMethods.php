@@ -23,6 +23,7 @@ use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Protocol\SessionFeed;
+use SugarCraft\Code\Protocol\StoredTranscript;
 use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Session\EnhancedSessionStore;
@@ -240,18 +241,25 @@ final class SessionMethods
     /** @return array<string, mixed> */
     private static function get(CallContext $call, Params $params): array
     {
-        $host = $call->host(self::sessionId($params));
+        $sessionId = self::sessionId($params);
+        $limit = $params->optionalInt('limit', 1, SessionSnapshot::MAX_PAGE_ROWS);
+        $beforeIndex = $params->optionalInt('beforeIndex', 0);
+        $stored = StoredTranscript::whenDirectoryIsGone($call->server, $sessionId);
 
-        return $call->feed($host)->snapshot(
-            $params->optionalInt('limit', 1, SessionSnapshot::MAX_PAGE_ROWS),
-            $params->optionalInt('beforeIndex', 0),
-        );
+        return $stored !== null
+            ? $stored->snapshot($call->client, $limit, $beforeIndex)
+            : $call->feed($call->host($sessionId))->snapshot($limit, $beforeIndex);
     }
 
     /** @return array<string, mixed> */
     private static function subscribe(CallContext $call, Params $params): array
     {
         $sessionId = self::sessionId($params);
+        $snapshotLimit = $params->optionalInt('snapshotLimit', 1, SessionSnapshot::MAX_PAGE_ROWS);
+        $stored = StoredTranscript::whenDirectoryIsGone($call->server, $sessionId);
+        if ($stored !== null) {
+            return $stored->subscription($call->client, $snapshotLimit);
+        }
         $host = $call->host($sessionId);
         // The trust prompt must reach a client before it opens the
         // Context panel — subscribing is the moment a client says it is
@@ -261,7 +269,6 @@ final class SessionMethods
         self::discoverTrustOnSubscribe($call, $sessionId, $host);
         $afterSeq = $params->optionalInt('afterSeq', 0);
         $mode = $params->enum('mode', [SessionFeed::MODE_FULL, SessionFeed::MODE_NARRATION], SessionFeed::MODE_FULL);
-        $snapshotLimit = $params->optionalInt('snapshotLimit', 1, SessionSnapshot::MAX_PAGE_ROWS);
 
         return $call->feed($host)->subscribe($call->client, $afterSeq, $mode, $snapshotLimit);
     }

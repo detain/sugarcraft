@@ -186,6 +186,13 @@ function setup(sessionId: string) {
     stale.value && overflow.value ? overflowNoticeCopy(overflow.value.dropped, overflow.value.hostLost) : null,
   )
 
+  /** Why nothing can be sent to this session, or null when it can run. */
+  const readOnly = computed(() => {
+    if (state.readOnly === null) return null
+    const root = state.readOnly.root
+    return root === undefined ? t('web.views.session.read_only') : t('web.views.session.root_missing', { root })
+  })
+
   function handle(envelope: EventEnvelope): void {
     if (phase.value !== 'live') {
       early.push(envelope)
@@ -254,7 +261,7 @@ function setup(sessionId: string) {
     // subscription, resolved by weld census in favour of the resync).
     if (phase.value === 'subscribing' && !force) return
     unfollow ??= connection.follow(sessionId, {
-      cursor: () => (phase.value === 'live' ? cursor.value : null),
+      cursor: () => (phase.value === 'live' && state.readOnly === null ? cursor.value : null),
       event: handle,
       resumed: (result) => {
         if (result !== undefined && !('error' in result)) {
@@ -284,7 +291,8 @@ function setup(sessionId: string) {
     })
     phase.value = 'subscribing'
     error.value = null
-    const afterSeq = !fresh && cursor.value > 0 ? cursor.value : undefined
+    // One that could not run is asked for whole: its directory may be back.
+    const afterSeq = !fresh && state.readOnly === null && cursor.value > 0 ? cursor.value : undefined
     try {
       // ccweb-parity-001: both frame forms carry the ISS-058 page cap, so a
       // reset snapshot (the no-cursor form, and any replay the log cannot
@@ -292,6 +300,8 @@ function setup(sessionId: string) {
       // server frame and come back too_large.
       const subscription = await connection.request('session.subscribe', { ...(afterSeq === undefined ? { sessionId } : { sessionId, afterSeq }), snapshotLimit: SNAPSHOT_PAGE_LIMIT })
       applySubscription(subscription)
+      // Nothing runs a session whose directory is gone: no command, no tool.
+      if (state.readOnly !== null) return
       void loadCommands()
       // C-TOOL-6.i: every fresh subscription re-announces this tab's
       // client-hosted tools — the registration id the answers must carry only
@@ -671,6 +681,7 @@ function setup(sessionId: string) {
     error,
     stale,
     staleNotice,
+    readOnly,
     commands,
     commandsError,
     busy,

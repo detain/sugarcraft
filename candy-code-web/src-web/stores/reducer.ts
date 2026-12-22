@@ -110,6 +110,8 @@ export interface SessionState {
   step: number
   maxSteps: number
   contextTokens: number | null
+  /** Nothing can be sent: the server read the saved rows of a session it cannot run. */
+  readOnly: NonNullable<SessionSnapshot['readOnly']> | null
   contextWindow: number | null
   /** The provider reports no window and `contextWindow` is a guess. */
   contextWindowAssumed: boolean
@@ -178,6 +180,7 @@ export function createState(sessionId: string): SessionState {
     step: 0,
     maxSteps: 0,
     contextTokens: null,
+    readOnly: null,
     contextWindow: null,
     contextWindowAssumed: false,
     turnUsage: null,
@@ -376,6 +379,7 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // already dropped.
   state.step = snapshot.step ?? 0
   state.maxSteps = snapshot.maxSteps ?? 0
+  state.readOnly = snapshot.readOnly ?? null
   state.contextTokens = snapshot.contextTokens ?? null
   state.contextWindow = snapshot.contextWindow ?? null
   state.contextWindowAssumed = snapshot.contextWindowAssumed === true

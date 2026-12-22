@@ -655,6 +655,7 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.views.session.busy_manual": "The server is busy — nothing was admitted. Send the prompt again once it has room.",
     "web.views.session.busy_resend": "The server is busy — nothing was admitted; sending the prompt once more in about {ms} ms.",
     "web.views.session.busy_retry": "The server is busy — nothing was admitted; sending the prompt once more.",
+    "web.views.session.read_only": "The directory this session belongs to no longer exists, so it can only be read.",
     "web.views.session.rename": "rename",
     "web.views.session.rename_prompt": "Rename the session",
     "web.views.session.reply_complete": "Reply complete: {content}",

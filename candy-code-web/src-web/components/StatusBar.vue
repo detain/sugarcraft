@@ -263,7 +263,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     <span class="item numbers" :title="state.unpriced ? t('web.chrome.status.spend_unpriced') : t('web.chrome.status.spend')" :data-unpriced="state.unpriced ? 'true' : 'false'" data-testid="spend">{{ spendLabel(spent, state.unpriced) }}</span>
     <label v-if="selectableProviders.length > 0" class="item" :title="model">
       <span class="sr-only">{{ t('web.chrome.status.model') }}</span>
-      <select :value="modelOptionValue(currentProvider)" data-testid="model-select" @change="pickModel">
+      <select :value="modelOptionValue(currentProvider)" data-testid="model-select" :disabled="state.readOnly !== null" @change="pickModel">
         <option v-if="currentProvider === ''" value="">{{ t('web.chrome.status.model_default') }}</option>
         <option v-for="provider in selectableProviders" :key="provider" :value="modelOptionValue(provider)">{{ modelOptionLabel(provider) }}</option>
       </select>
@@ -271,7 +271,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     <span v-else class="item model" :title="model">{{ model }}</span>
     <label v-if="selectableAgents.length > 0" class="item" :title="agentLabel">
       <span class="sr-only">{{ t('web.chrome.status.agent') }}</span>
-      <select :value="currentAgent" data-testid="agent-select" @change="pickAgent">
+      <select :value="currentAgent" data-testid="agent-select" :disabled="state.readOnly !== null" @change="pickAgent">
         <option v-if="currentAgent === ''" value="">{{ t('web.chrome.status.agent_default') }}</option>
         <option v-for="name in selectableAgents" :key="name" :value="name">{{ name }}</option>
       </select>
@@ -307,12 +307,12 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
       class="item action"
       data-testid="compact-button"
       :title="t('web.chrome.status.compact_title')"
-      :disabled="state.status === 'busy'"
+      :disabled="state.status === 'busy' || state.readOnly !== null"
       @click="emit('runCommand', '/compact')"
     >{{ t('web.chrome.status.compact') }}</button>
     <label v-if="canSetMode" class="item">
       <span class="sr-only">{{ t('web.chrome.status.mode_aria') }}</span>
-      <select :value="state.permissionMode ?? 'default'" data-testid="mode-select" @change="pickMode">
+      <select :value="state.permissionMode ?? 'default'" data-testid="mode-select" :disabled="state.readOnly !== null" @change="pickMode">
         <option v-for="mode in MODES" :key="mode" :value="mode">{{ t('web.chrome.status.mode', { mode }) }}</option>
       </select>
     </label>

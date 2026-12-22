@@ -33,6 +33,62 @@ async function openSession(plugins: Plugin[] = []): Promise<ReturnType<typeof mo
   return mount(SessionView, { props: { id: 's1' }, global: { plugins } })
 }
 
+describe('a session whose directory is gone', () => {
+  const orphan = {
+    reset: true,
+    throughSeq: 4,
+    pendingAsks: [],
+    snapshot: {
+      sessionId: 's1', status: 'idle', lastSeq: 4, pendingAsks: [], queue: [], readOnly: { reason: 'root_missing', root: '/work/gone' },
+      messages: [{ ref: 1, id: 'u1', role: 'user', content: 'what was here?' }, { ref: 2, id: 'a1', role: 'assistant', content: 'Three files.' }],
+    },
+  }
+
+  it('is read, says why nothing can be sent, and offers no control that would run it', async () => {
+    wire = await Wire.connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    wire.answer('session.subscribe', orphan)
+    await subscribed
+    const wrapper = mount(SessionView, { props: { id: 's1' } })
+    await flushPromises()
+
+    expect(session.state.items).toHaveLength(2)
+    expect(wrapper.find('[data-testid="session-read-only"]').text()).toContain('/work/gone')
+    expect(wrapper.find('.error').exists()).toBe(false)
+    for (const control of ['composer-input', 'composer-send', 'compact-button', 'mode-select']) {
+      expect(wrapper.find(`[data-testid="${control}"]`).attributes('disabled'), control).toBeDefined()
+    }
+    expect(wire.sent('command.list')).toHaveLength(0)
+    expect(wire.sent('tools.client.register')).toHaveLength(0)
+  })
+
+  it('is asked for whole again, and runs once its directory is back', async () => {
+    wire = await Wire.connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    wire.answer('session.subscribe', orphan)
+    await subscribed
+
+    void session.subscribe()
+    await flushPromises()
+    expect(wire.sent('session.subscribe').pop()?.params).not.toHaveProperty('afterSeq')
+    wire.answer('session.subscribe', { ...orphan, snapshot: { ...orphan.snapshot, readOnly: undefined } })
+    await flushPromises()
+    expect(session.readOnly).toBeNull()
+    expect(wire.sent('command.list')).toHaveLength(1)
+  })
+
+  it('names no path to a reader the server told none', async () => {
+    wire = await Wire.connect()
+    const session = useSessionStore('s1')
+    const subscribed = session.subscribe()
+    wire.answer('session.subscribe', { ...orphan, snapshot: { ...orphan.snapshot, readOnly: { reason: 'root_missing' } } })
+    await subscribed
+    expect(session.readOnly).toBe('The directory this session belongs to no longer exists, so it can only be read.')
+  })
+})
+
 describe('live tail (ISS-108)', () => {
   it('streams as the Markdown it will land as, without an aria-live flood', async () => {
     const wrapper = await openSession()

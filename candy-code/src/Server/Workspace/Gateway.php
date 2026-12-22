@@ -522,6 +522,12 @@ final class Gateway implements MessageHandler
             return null;
         }
         $root = $this->touchSession($sessionId);
+        if ($root !== null && !isset($this->hosts[$root]) && !isset($this->starting[$root]) && !\is_dir($root)) {
+            // Learnt while the directory was there. No host can start in it
+            // now; the server's own process reads the rows.
+            unset($this->sessionRoots[$sessionId]);
+            $root = null;
+        }
         $learnt = $root !== null;
         if ($root === null) {
             $directory = SessionDirectory::of($hub->workspace()->sessionStore?->session($sessionId));
