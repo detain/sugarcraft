@@ -207,6 +207,38 @@ final class ChildRunLaunch
     }
 
     /**
+     * Ends a launch whose caller never gets the promise, because a throw left
+     * {@see ChildRun::launch()}. That throw may end the loop as well, so nothing is
+     * left to it: the child is killed and reaped here, which a SIGKILL keeps short.
+     */
+    public function abandon(): void
+    {
+        if ($this->settled) {
+            return;
+        }
+
+        $this->settled = true;
+        foreach ($this->timers as $timer) {
+            $this->loop->cancelTimer($timer);
+        }
+        $this->timers = [];
+        if ($this->ladder !== null) {
+            $this->loop->cancelTimer($this->ladder);
+            $this->ladder = null;
+        }
+        $this->cancelSubscription?->unsubscribe();
+        $this->cancelSubscription = null;
+        $this->closeAllPipes();
+        $this->closeStdin();
+
+        $this->signal(9);
+        proc_close($this->proc);
+        if ($this->stagedStdin !== null) {
+            StagedStdin::removeBlocking($this->stagedStdin);
+        }
+    }
+
+    /**
      * One heartbeat. A throw from the hook must not escape the loop: that would leave
      * the child running and the promise unsettled. As run() does on a beat that
      * throws, the child is killed and reaped, and the throw then reaches the caller,

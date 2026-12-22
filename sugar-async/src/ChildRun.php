@@ -465,6 +465,9 @@ final class ChildRun
      * kill ladder and reaped first, as run() does before it rethrows a beat's throw,
      * and the throw is the rejection reason.
      *
+     * A signal handler that throws while the child is being started is not the child's
+     * failure: the child is killed and reaped, and the throw leaves this method.
+     *
      * @return PromiseInterface<ChildResult>
      */
     public function launch(LoopInterface $loop): PromiseInterface
@@ -473,14 +476,30 @@ final class ChildRun
             return resolve(self::cancelledResult());
         }
 
+        // As in run(): until the loop holds the child, a signal handler that throws would
+        // leave it to nobody.
+        $held = self::holdSignalHandlers();
         try {
             [$proc, $pipes, $staged, $group, $status] = $this->spawn($loop);
         } catch (\Throwable $e) {
+            // Before the rejection: a promise the throw drops would be reported as unhandled.
+            self::releaseSignalHandlers($held);
+
             return reject($e);
         }
 
         $deferred = new Deferred();
-        $this->buildLaunch($loop, $proc, $pipes, $staged, $group, $deferred, $status)->start();
+        $launch = $this->buildLaunch($loop, $proc, $pipes, $staged, $group, $deferred, $status);
+        try {
+            $launch->start();
+            self::releaseSignalHandlers($held);
+        } catch (\Throwable $e) {
+            $launch->abandon();
+            // Still held when it was start() that threw.
+            self::releaseSignalHandlers($held);
+
+            throw $e;
+        }
 
         return $deferred->promise();
     }

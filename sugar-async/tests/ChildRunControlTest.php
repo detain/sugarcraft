@@ -198,6 +198,58 @@ final class ChildRunControlTest extends TestCase
         $this->assertTrue($async, 'handlers run by themselves again');
     }
 
+    /** @param list<string> $command */
+    #[DataProvider('runsStoppedAsTheyStart')]
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
+    public function testASignalRightAfterTheSpawnStopsALaunchedChild(array $command, bool $throws): void
+    {
+        if (!\function_exists('pcntl_async_signals') || !\function_exists('posix_kill')) {
+            $this->markTestSkipped('needs ext-pcntl and ext-posix to stop a launch from a signal handler');
+        }
+        require_once __DIR__ . '/Support/sigterm-right-after-proc-open.php';
+        $loop = new StreamSelectLoop();
+        $source = CancellationSource::new();
+        $heard = 0;
+        \pcntl_async_signals(true);
+        \pcntl_signal(\SIGTERM, static function () use ($source, $throws, &$heard): void {
+            ++$heard;
+            $throws ? throw new \DomainException('stop') : $source->cancel();
+        });
+
+        $result = $thrown = null;
+        try {
+            ChildRun::new($command)->withTimeout(20.0)->withCancellation($source->token())->launch($loop)
+                ->then(static function (ChildResult $r) use (&$result): void {
+                    $result = $r;
+                });
+        } catch (\DomainException $e) {
+            $thrown = $e;
+        }
+        $async = \pcntl_async_signals();
+        \pcntl_signal(\SIGTERM, \SIG_DFL);
+        $pid = $GLOBALS['childOfProcOpen'];
+        if ($thrown === null) {
+            $loop->run();
+        }
+        // After a throw nobody runs the loop, so the child is looked for before it turns.
+        $runsOn = $pid !== null && \posix_kill($pid, 0);
+        if ($runsOn) {
+            \posix_kill($pid, \SIGKILL);
+        }
+
+        $this->assertFalse($runsOn, 'nobody stopped the child');
+        $this->assertSame(1, $heard);
+        $this->assertSame($throws, $thrown !== null);
+        $this->assertSame($throws ? null : ChildResult::CANCELLED, $result?->status);
+        $this->assertTrue($async, 'handlers run by themselves again');
+        if ($throws) {
+            $left = static fn (string $what): mixed => (new \ReflectionProperty(StreamSelectLoop::class, $what))->getValue($loop);
+            $this->assertTrue($left('timers')->isEmpty(), 'a timer of the launch is left on the loop');
+            $this->assertSame([[], []], [$left('readStreams'), $left('writeStreams')]);
+        }
+    }
+
     public function testRunCancelRaisedFromASignalInsideThePostCloseWaitKillsTheChild(): void
     {
         // Both pipes close at once and the child lingers for 6 s. The SIGALRM cancel
