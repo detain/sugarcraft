@@ -572,6 +572,7 @@ final class ChannelBridgeWitnessTest extends TestCase
         self::assertSame([], $this->routingProp($bridge, 'busy'), 'five create/close cycles must not grow the busy set by one row');
         self::assertSame([], $this->routingProp($bridge, 'askSession'));
         self::assertSame([], $this->routingProp($bridge, 'presentedAsks'));
+        self::assertSame([], $this->routingProp($bridge, 'askIsQuestion'));
         self::assertSame([], $serve->followedSessions(), 'a deleted session has nothing left to replay — the follow must not outlive it');
         self::assertCount(5, $channel->retired, 'every cycle retires its own ask');
     }
@@ -652,6 +653,9 @@ final class ChannelBridgeWitnessTest extends TestCase
         $presented = $this->routingProp($bridge, 'presentedAsks');
         $presented[$askId] = true;
         $this->setRoutingProp($bridge, 'presentedAsks', $presented);
+        $isQuestion = $this->routingProp($bridge, 'askIsQuestion');
+        $isQuestion[$askId] = false;
+        $this->setRoutingProp($bridge, 'askIsQuestion', $isQuestion);
     }
 
     /**
