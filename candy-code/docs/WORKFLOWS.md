@@ -1506,6 +1506,14 @@ a step of a map:
   the run or a budget is spent, the stages with `always: true` that have not run
   yet run then, in their order. One that fails does not keep the others from
   running.
+- Two ways of stopping a run are **no end of it**, so its `always: true` stages
+  run only when it is resumed and ends:
+  - stopping a **background run** (`Ctrl+X c` twice on it in the run list). That
+    pauses it, and `/workflow run` goes to the background unless it is told not to;
+  - Esc Esc on a turn that waits for a `Workflow` tool call with
+    `background: false`. That kills the call with the turn.
+
+  A `/workflow run <name> --wait` that is cancelled does end, and runs them.
 - `{{run.status}}` is `completed`, `failed`, `cancelled` or `paused` (a budget is
   spent) in such a stage, and `{{run.error}}` names the stage that failed and why.
   To run it for one of these only, add
@@ -1534,9 +1542,9 @@ a step of a map:
   before, or has only closing stages left. The report names those that did not run.
 - A **resume** runs the missing stages first and then the closing ones again,
   because their report is about the whole run. So write them such that running
-  twice does no harm. A run whose process is killed, by a signal or a closed
-  terminal, runs them when it is resumed and ends, and not before; a
-  `/workflow pause` is no end and runs none.
+  twice does no harm. A run whose process is killed, by a signal, a closed
+  terminal or with its turn, runs them when it is resumed and ends, and not
+  before; a pause, also the one that stopping a background run is, runs none.
 - It is refused on a stage that reads a plan board (`from: {queue}`) and on a map
   step.
 

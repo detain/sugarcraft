@@ -245,7 +245,7 @@ verification `task:`/`verifier:`.
 | `announce` | A template emitted when the stage settles, e.g. `"{{find.rounds}} rounds"`. Truncations, `minSuccess` casualties, budget stops and the agent ceiling always announce on their own |
 | `uses` / `with` | Include another workflow |
 | `optional` | `true`: the run goes on when the stage (or this map step) fails. It stays `failed` in the report, which says `completed, 1 optional stage failed`; what it would have said reads as empty |
-| `always` | `true`: also runs when the run ended before it: a failed stage, a cancel (five minutes for all such stages together) or a spent ceiling. `{{run.status}}` and `{{run.error}}` say how. Put it last; a resume runs it again, so it must be safe to repeat |
+| `always` | `true`: also runs when the run ended before it: a failed stage, a cancel (five minutes for all such stages together) or a spent ceiling. Not when a background run is stopped (that pauses it) or Esc Esc kills the turn of a `background: false` call: then at the resume. `{{run.status}}` and `{{run.error}}` say how. Put it last; a resume runs it again, so it must be safe to repeat |
 
 `from: {stage: X}` reads the typed row stored under `X`'s **stage name**, which exists for a
 single-task schema'd stage, an `accumulate` loop (`/items`) or a map (`/items`). A plain parallel
