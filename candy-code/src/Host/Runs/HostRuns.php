@@ -386,7 +386,8 @@ final class HostRuns
         return match (true) {
             $feed->ended() !== '' => $feed->ended(),
             WorkflowEngine::isDriven(\dirname($feed->path()), $runId, $feed->name()) => WorkflowStep::RUNNING,
-            default => self::INTERRUPTED,
+            // A process that was told to stop may leave its word in the run's record only.
+            default => WorkflowEngine::leftAs(\dirname($feed->path()), $runId, $feed->name())->value ?? self::INTERRUPTED,
         };
     }
 

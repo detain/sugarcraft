@@ -122,6 +122,43 @@ final class SessionWorkflowRunsTest extends TestCase
         self::assertSame(SIGTERM, $this->daemon?->endedBySignal(), 'the daemon was told to stop');
     }
 
+    /** The views of one run agree on it, however its process went. */
+    public function testAPausedRunIsPausedInItsStepsTooAndADeadOneInterrupted(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $directory = $this->engine->runRecordDirectory();
+        WorkflowProgressJournal::forRun($directory, $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
+        $this->daemonWorks();
+        WorkflowRunLease::acquire($directory, $this->run);
+        $this->toolCall($this->launch());
+        $named = ['sessionId' => $this->session];
+        $steps = fn (): string => $this->client->call('workflow.steps', [...$named, 'runId' => $this->run])['run']['status'];
+        $told = function (): array {
+            $this->fixture->context->runs()->poll();
+            $this->fixture->run();
+
+            return array_map(static fn (array $event): string => $event['data']['run']['status'], $this->client->events('workflow.progress'));
+        };
+        self::assertSame('running', $steps());
+
+        $this->client->call('workflow.pause', [...$named, 'workflowId' => $this->run]);
+        // The daemon's last words: the record of a clean pause, the lease, and its own end.
+        $record = ['workflowId' => $this->run, 'pid' => $this->daemon?->pid, 'status' => 'paused'];
+        file_put_contents($directory . '/' . $this->run . '.json', (string) json_encode([...$record, 'pausedCleanly' => true]));
+        WorkflowRunLease::release($directory, $this->run);
+        self::assertSame(SIGTERM, $this->daemon?->endedBySignal());
+        $this->daemonSettled('stopped');
+
+        self::assertSame(['paused'], $told());
+        self::assertSame('paused', $steps());
+        self::assertSame('paused', $this->client->call('workflow.status', [...$named, 'workflowId' => $this->run])['status']);
+
+        // The record of a run whose process died says at most that it worked.
+        file_put_contents($directory . '/' . $this->run . '.json', (string) json_encode([...$record, 'pid' => 0, 'status' => 'running']));
+        self::assertSame(['paused', 'interrupted'], $told());
+        self::assertSame('interrupted', $steps());
+    }
+
     /** Two windows show the same run: the second pause finds it as it was asked for. */
     public function testPauseOfAPausedRunAnswersThatItIsPaused(): void
     {

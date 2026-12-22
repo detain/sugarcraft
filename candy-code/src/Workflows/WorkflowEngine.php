@@ -2440,6 +2440,39 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if (WorkflowRunLease::liveHolder($recordDirectory, $runId, true) !== null) {
             return true;
         }
+        [$record, $data] = self::recordOfRun($recordDirectory, $runId, $workflow);
+
+        return $data !== null
+            && self::recordNeedsLivenessJudgement($data)
+            && !self::crashRecordIsOrphaned($data, $record);
+    }
+
+    /**
+     * How run $runId, which nobody executes ({@see isDriven()}), was left by
+     * its record: paused, or how it ended. Null when there is no record, or
+     * the last it says is that the run works: its process died.
+     *
+     * @param string $workflow as for {@see isDriven()}
+     */
+    public static function leftAs(string $recordDirectory, string $runId, string $workflow = ''): ?WorkflowStatus
+    {
+        [, $data] = self::recordOfRun($recordDirectory, $runId, $workflow);
+        if ($data === null || self::recordNeedsLivenessJudgement($data)) {
+            return null;
+        }
+        $status = \is_string($data['status'] ?? null) ? WorkflowStatus::tryFrom($data['status']) : null;
+
+        return $status === WorkflowStatus::Paused || $status?->isTerminal() === true ? $status : null;
+    }
+
+    /**
+     * The record of run $runId, under its own name or its workflow's, and what
+     * it says; null facts when there is none, or it is of another run.
+     *
+     * @return array{0: string, 1: ?array<string, mixed>}
+     */
+    private static function recordOfRun(string $recordDirectory, string $runId, string $workflow): array
+    {
         $record = rtrim($recordDirectory, '/') . '/' . $runId . '.json';
         $data = WorkflowRecordFacts::of($record);
         if ($data === null && $workflow !== '' && !WorkflowRunId::isValid($runId)) {
@@ -2447,10 +2480,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $data = WorkflowRecordFacts::of($record);
         }
 
-        return $data !== null
-            && ($data['workflowId'] ?? $runId) === $runId
-            && self::recordNeedsLivenessJudgement($data)
-            && !self::crashRecordIsOrphaned($data, $record);
+        return [$record, $data !== null && ($data['workflowId'] ?? $runId) === $runId ? $data : null];
     }
 
     /**
