@@ -21,7 +21,65 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to fifth part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to sixth part (2026-12-22) |
+
+## Fixed — issue sweep round 6, sixth part, 2026-12-22
+
+Three more lanes, in the same form: workflows checked before they run, choosing
+a directory in the browser, and the runs a session started.
+
+- **Security: viewer tokens limited to certain sessions.** Such a token could
+  read more than its sessions. If you gave one out, update the server.
+  - It could read and follow other sessions of the server
+    (`d8d65ad73e`).
+  - It was told the share links of every session, which open the shared pages
+    (`232a60b2f0`). Stop the shares of sessions
+    its holder should not read.
+  - Lists, events, background runs, schedules and the usage summary are cut to
+    its sessions by one rule (`f962441bd9`,
+    `f28222231c`), and `workflow.status` and `workflow.pause` answer
+    a session only about its own runs (`0477836202`).
+- **A workflow is judged before it runs.**
+  - The check covers the data a run is handed, its boards, its commands and what
+    its prompts ask agents to run (`ff36ae6f99`), under
+    the permission mode in force (`efd5beb993`).
+  - Misspelled keys are all named at once, each with what it meant
+    (`2e6dfecc20`), and every correction offered is
+    itself loaded and checked (`c3ece6d818`).
+  - What an earlier stage makes is no reason to refuse a plan
+    (`f1d53b5d42`, `9b5384cd8c`).
+  - `/workflow run` hands a YAML workflow to the daemon, and a context value can
+    come from a file (`6f154ca44a`).
+  - A resume says what it carries and refuses a context that would repeat
+    finished work (`38d507ab70`). A run ends by saying which
+    commands its stages were refused (`60226d7e77`).
+- **Choosing a directory in the browser.**
+  - A server only this machine can reach offers the picker by itself, for direct
+    connections of the owner; `--no-dir-browse` turns it off
+    (`5b12c6d43b`).
+  - It opens where the last session ran, lists the recent directories
+    (`6e58988b8a`) and filters by name
+    (`cb8d3de701`).
+  - A directory whose disk does not answer no longer stops the server
+    (`f1655e6fe9`).
+- **The runs of a session in the browser.**
+  - The sidebar unfolds a session into the sub-agents, background runs and
+    workflows it started (`ec79e2db83`); a workflow opens
+    its steps (`66ac0af3c3`).
+  - Several agents can be stopped, messaged or sent to the background at once
+    (`b35cb20e6d`), and the page says when a message was not
+    delivered (`b3d980ee6d`).
+  - Schedules are listed and changed as rows (`5251d61895`).
+  - A background run started in the browser belongs to its session, whose agent
+    gets the result unless that is switched off (`c072ee475e`).
+  - The status bar names the workflow that is working, with its stage
+    (`ec5749f189`).
+- A command stopped by a signal in the moment it starts no longer leaves its
+  process running (`0a7e5f8993`).
+- **Tests.** Three tests that filled a worker's memory in CI need a tenth of it
+  (`ba436a15b4`), and
+  the one that loads every test class has a process of its own
+  (`9d3a12209e`).
 
 ## Fixed — issue sweep round 6, fifth part, 2026-12-22
 

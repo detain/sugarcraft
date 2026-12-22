@@ -891,6 +891,7 @@
 <tr><td><code>static permissionGate(bool $interactive = false, bool $announceBypassMode = true, string $consoleSurface = self::PERMISSION_SURFACE_BACKGROUND): PermissionGate</code></td><td>The launch&#039;s PermissionGate — Phase 1 item 2&#039;s &quot;constructed from the same config source as sub-agents&quot;.</td></tr>
 <tr><td><code>static projectNarrowingRuleSignatures(): array</code></td><td>Signatures (<code>action pattern</code>) of the rules projectNarrowingRules() loaded this process, for the tier column of <code>/permissions</code>. Keyed-set so a repeated gate build is idempotent.</td></tr>
 <tr><td><code>static resetProjectNarrowingRulesForTesting(): void</code></td><td>Drop the per-process project-rule signatures. Launch code never calls this; the test suite does, because each test owns a different fake project and the roster has to answer only for the current one.</td></tr>
+<tr><td><code>static permissionConfig(): array</code></td><td>readUserConfig(), minus the tolerance — see permissionGate() for why the permission path may not share it.</td></tr>
 <tr><td><code>static permissionSettingsLayer(string $path): array</code></td><td>The permission keys of <code>~/.candy-code/settings.json</code> — Phase 6 item 4&#039;s <code>permission</code>/<code>permissionMode</code> settings block.</td></tr>
 <tr><td><code>static permissionRules(array $config, ?\Closure $report = null, RuleSource $source = RuleSource::User, ?string $file = null): array</code></td><td>EVERY COMPLAINT HERE GOES TO BOTH CHANNELS — see warnPermissionConfigInTranscript(). A dropped rule is a SILENT WIDENING: PermissionRule degrades a malformed pattern to a name no real tool matches, so a <code>Deny</code> typo&#039;d this way denies NOTHING and the session runs wide open for as long as it lasts. That is the one thing on this path a user has to learn while the session is still running, and stderr under the alternate screen is precisely where they cannot.</td></tr>
 <tr><td><code>static launchNotices(): array</code></td><td>The launch warnings chat() seeds the transcript with — see warnPermissionConfigInTranscript().</td></tr>
@@ -1055,6 +1056,8 @@
 <tr><td><code>sessionMeta(string $sessionId): ?SessionMeta</code></td><td>Get enhanced metadata for a session.</td></tr>
 <tr><td><code>getSessionMeta(string $sessionId): ?SessionMeta</code></td><td>BC forwarder for the pre-rename accessor name.</td></tr>
 <tr><td><code>saveSessionMeta(SessionMeta $meta): void</code></td><td>Save enhanced metadata for a session.</td></tr>
+<tr><td><code>runCount(array $ids): array</code></td><td></td></tr>
+<tr><td><code>usedDirectories(): array</code></td><td></td></tr>
 <tr><td><code>listSessionsFiltered(SessionQuery $query): array</code></td><td></td></tr>
 <tr><td><code>childrenOf(string $id): array</code></td><td></td></tr>
 <tr><td><code>childCount(array $ids): array</code></td><td></td></tr>
@@ -1084,10 +1087,10 @@
 <tr><td><code>sessionEventBounds(string $sessionId): array</code></td><td><code>[oldest, latest]</code> seq in $sessionId&#039;s log: oldest is null when the log is empty, latest is 0 then. A replay cursor below oldest - 1 has lost events to retention and must resync from a snapshot (Appendix O §6.8).</td></tr>
 <tr><td><code>appendUsageRecord(string $sessionId, Usage $usage, ?string $model = null, ?string $source = null): bool</code></td><td>Append one accounted provider call to the session&#039;s durable spend ledger (SES-1) and fold it into the row&#039;s cached <code>cost_usd</code> / <code>cost_unpriced</code> in the SAME transaction — the cache and the records may disagree only mid-write, never after one.</td></tr>
 <tr><td><code>usageTotals(string $sessionId): ?array</code></td><td>What $sessionId&#039;s durable ledger holds: call count, token sum, dollar sum, and whether ANY row was unpriced — or null when the session recorded nothing (a fresh launch and a session that only ever saw unreported calls are the same answer here, and neither needs a tracker).</td></tr>
-<tr><td><code>usageDayModelRollups(?string $sessionId = null, ?int $windowDays = null): array</code></td><td>The durable ledger folded by DAY and MODEL — the rollup OBS-3&#039;s <code>/usage</code> answers from. Days come back newest-first, models alphabetically inside a day; <code>$sessionId</code> narrows to one session and null spans every session the table holds. Rows written before the model was threaded carry a null model and group together under it — the renderer says so honestly rather than inventing a name.</td></tr>
-<tr><td><code>usageModelRollups(?string $sessionId = null, ?int $windowDays = null): array</code></td><td>The same ledger folded by MODEL alone, newest activity first — the per-model totals <code>/usage</code> prints under the day grid. <code>$windowDays</code> trims exactly as usageDayModelRollups() does, so the totals row, the model table and the day grid answer for one window.</td></tr>
-<tr><td><code>usageSourceRollups(?string $sessionId = null, ?int $windowDays = null): array</code></td><td>The same ledger folded by SOURCE alone — the per-work attribution <code>/usage sources</code> answers from (C-SES-8.b). <code>$windowDays</code> trims exactly as usageDayModelRollups() does. Rows carry the delegated prompt tokens the model folds never show, and a source of NULL — every row written before attribution existed — groups together under it rather than being invented a name.</td></tr>
-<tr><td><code>usageRollups(?string $sessionId = null, ?int $days = null): array</code></td><td>Both <code>/usage</code> folds answered from ONE read snapshot (OBS-3-P2).</td></tr>
+<tr><td><code>usageDayModelRollups(string|array|null $sessionId = null, ?int $windowDays = null): array</code></td><td>The durable ledger folded by DAY and MODEL — the rollup OBS-3&#039;s <code>/usage</code> answers from. Days come back newest-first, models alphabetically inside a day; <code>$sessionId</code> narrows to one session, or to several, and null spans every session the table holds. Rows written before the model was threaded carry a null model and group together under it — the renderer says so honestly rather than inventing a name.</td></tr>
+<tr><td><code>usageModelRollups(string|array|null $sessionId = null, ?int $windowDays = null): array</code></td><td>The same ledger folded by MODEL alone, newest activity first — the per-model totals <code>/usage</code> prints under the day grid. <code>$windowDays</code> trims exactly as usageDayModelRollups() does, so the totals row, the model table and the day grid answer for one window.</td></tr>
+<tr><td><code>usageSourceRollups(string|array|null $sessionId = null, ?int $windowDays = null): array</code></td><td>The same ledger folded by SOURCE alone — the per-work attribution <code>/usage sources</code> answers from (C-SES-8.b). <code>$windowDays</code> trims exactly as usageDayModelRollups() does. Rows carry the delegated prompt tokens the model folds never show, and a source of NULL — every row written before attribution existed — groups together under it rather than being invented a name.</td></tr>
+<tr><td><code>usageRollups(string|array|null $sessionId = null, ?int $days = null): array</code></td><td>Both <code>/usage</code> folds answered from ONE read snapshot (OBS-3-P2).</td></tr>
 <tr><td><code>resumedTokenTracker(string $sessionId): ?TokenTracker</code></td><td>A TokenTracker reseeded from the session&#039;s durable ledger, or null when the ledger is empty — the SES-1 resume seam. The launch hands the answer to Chat&#039;s <code>tokenTracker:</code> argument, whose <code>?? new TokenTracker()</code> fallback keeps a fresh session starting at zero with byte-identical semantics to every launch before this table existed.</td></tr>
 <tr><td><code>sessionCost(string $sessionId): ?float</code></td><td>The cached dollar figure on the session row (SES-1) — see SessionStore::sessionCost().</td></tr>
 <tr><td><code>latestResumableSession(): ?array</code></td><td>The most recently used session that holds a conversation — a saved transcript or at least one checkpoint — or null when none does.</td></tr>
@@ -1117,7 +1120,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly WorkflowRegistry $registry = new WorkflowRegistry(), private readonly AgentWorkerPool $pool = new AgentWorkerPool(), private ?AgentManager $agentManager = null, private readonly string $model = &#039;claude-sonnet-4-6&#039;, private readonly string $provider = &#039;anthropic&#039;, private readonly ?PermissionGate $permissionGate = null, private readonly ?string $environmentRoot = null, private readonly ?array $toolRegistry = null, private ?HookDispatcher $hookDispatcher = null)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly WorkflowRegistry $registry = new WorkflowRegistry(), private readonly AgentWorkerPool $pool = new AgentWorkerPool(), private ?AgentManager $agentManager = null, private readonly string $model = &#039;claude-sonnet-4-6&#039;, private readonly string $provider = &#039;anthropic&#039;, private ?PermissionGate $permissionGate = null, private readonly ?string $environmentRoot = null, private readonly ?array $toolRegistry = null, private ?HookDispatcher $hookDispatcher = null)</code></td><td></td></tr>
 <tr><td><code>model(): string</code></td><td>The model every stage&#039;s agent is dispatched on.</td></tr>
 <tr><td><code>provider(): string</code></td><td>The provider label every stage&#039;s agent carries.</td></tr>
 <tr><td><code>permissionGate(): ?PermissionGate</code></td><td>The gate this engine&#039;s sub-agents carry, or null when none was given.</td></tr>
@@ -1127,21 +1130,29 @@
 <tr><td><code>presetNames(): ?array</code></td><td>C5: the preset names a <code>preset:</code> may name on this engine — for WorkflowLinter::lint()&#039;s <code>$presetNames</code> — or null when the engine has no roster at all (the lint then leaves the engine&#039;s pre-flight to refuse). Sorted.</td></tr>
 <tr><td><code>static presetsNamedBy(Workflow $workflow): array</code></td><td>C5: every preset name $workflow&#039;s tasks name, at any depth (stage, agents, pipeline steps, verification, map steps) — empty when none does, so a caller asks the roster only when it must.</td></tr>
 <tr><td><code>lintView(Workflow $workflow): Workflow</code></td><td>The plan a lint should judge: every <code>preset:</code> merged under its task the way the run merges it, so the dry-run table and the tool and model checks see what each step will really run as (a preset&#039;s tools and model included), not the bare task. An unknown preset is left as written — the linter&#039;s own preset check reports it.</td></tr>
+<tr><td><code>storedContext(string $runId): ?array</code></td><td>The context the Workflow-tool run $runId was last handed; null when no such run has a stored plan here.</td></tr>
+<tr><td><code>storedPlan(string $runId): string</code></td><td>The plan, as YAML, the Workflow-tool run $runId was last handed.</td></tr>
+<tr><td><code>storedPlanIsSaved(string $runId): bool</code></td><td>Whether the plan the run $runId was last handed is a workflow the user saved.</td></tr>
+<tr><td><code>surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true): PlanSurroundings</code></td><td>What a plan run by this engine will meet, for WorkflowLinter::lint().</td></tr>
+<tr><td><code>askFreeReason(Workflow $workflow, ?string $spawnMode = null): ?string</code></td><td>Why $workflow could put a permission question on this engine, or null when none of its stages can: PlanAskRisk.</td></tr>
 <tr><td><code>static withPresetsFrom(Workflow $workflow, AgentManager|iterable $roster): Workflow</code></td><td>lintView() for a caller with a roster and no engine (the CLI lint): each named preset merged under its task, an unknown one skipped.</td></tr>
 <tr><td><code>static modelProbeFor(EngineBackend $engine, ?ModelAliases $aliases = null): \Closure</code></td><td>What a lint needs to know about a model ask on this engine: null when the name runs as written, else the model it really runs on and — when that is a fallback rather than a <code>modelAliases</code> route — why. The same \SugarCraft\Code\Agents\ModelChoice ladder the run consults, so the dry-run table shows <code>sonnet → &lt;session model&gt;</code> exactly when the run would substitute it.</td></tr>
 <tr><td><code>setCpuCount(?int $cpus): void</code></td><td>Pin the CPU count the default parallel width is computed from (P0-3: an unset <code>maxConcurrent</code> runs <code>min(16, max(1, cpus - 2))</code> agents at once). Null restores host detection. A mutable-service setter for the setAgentManager() reason.</td></tr>
 <tr><td><code>concurrencyFor(Workflow $workflow): ?int</code></td><td>The width a parallel stage of $workflow runs at (P0-3): the explicit <code>maxConcurrent</code> when one is set, null (no cap) for an explicit 0, and Workflow::defaultConcurrency() of the host&#039;s CPUs when unset.</td></tr>
 <tr><td><code>agentManager(): ?AgentManager</code></td><td>The AgentManager parallel stages route through, or null when none is set.</td></tr>
 <tr><td><code>bindEngineBackend(EngineBackend $engine): void</code></td><td>Point this engine&#039;s stages at the session&#039;s CURRENT backend, so every stage agent runs that backend&#039;s real tool loop (EngineExecutor).</td></tr>
+<tr><td><code>judgeBy(PermissionGate $gate): bool</code></td><td>Judge the runs that start from now on by $gate. A live run keeps the gate it started under, so while there is one the answer is whether that gate refuses at least as much as $gate: false means that a run started now would be allowed more than its session.</td></tr>
 <tr><td><code>bindHookDispatcher(?HookDispatcher $hookDispatcher): void</code></td><td>Late and mutable for the same reason as bindEngineBackend(): the session build site owns the hook chain and hands it over only after the launch workspace closes, through \SugarCraft\Code\Hooks\HookManager::armWorkflow(), before the engine&#039;s first run. Null keeps the constructor&#039;s documented unarmed contract — the engine announces nothing. The CLI verb seat never calls this, so a headless run stays byte-identical to the shape it has always had.</td></tr>
 <tr><td><code>run(string $workflowPath, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult</code></td><td>Load a workflow from the registry and execute it with the given context.</td></tr>
 <tr><td><code>runFromPhp(callable|string $workflowClass, array $context = []): WorkflowResult</code></td><td>Execute a workflow directly from a class name or callable that returns a Workflow.</td></tr>
 <tr><td><code>runWorkflow(Workflow $workflow, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult</code></td><td>Execute a Workflow value the CALLER built — the model-authored plan the <code>Workflow</code> tool parses with WorkflowRegistry::fromYamlString() (roadmap 4.10-2) — through the same stage loop, declaration checks and fail-fast rule as run().</td></tr>
 <tr><td><code>runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null, bool $saved = false): WorkflowResult</code></td><td>P1-8: run a Workflow-tool (model-authored) plan AS A RESUMABLE RUN.</td></tr>
 <tr><td><code>resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationSource $cancellation = null, ?int $budgetTokens = null, bool $saved = false): WorkflowResult</code></td><td>P1-8: resume Workflow-tool run $runId with $workflow — the plan as it stands now, possibly edited; null re-reads the stored plan, which is what <code>/workflow resume &lt;runId&gt;</code> does.</td></tr>
+<tr><td><code>resumePreview(string $runId, ?Workflow $workflow = null, ?array $context = null): ?PlanResumePreview</code></td><td>What resumePlan() with the same arguments would carry and where it would go on; null when no plan is stored for $runId. Nothing is written, claimed or refused.</td></tr>
 <tr><td><code>runRecordDirectory(): string</code></td><td>P1-8: the directory this engine keeps run records in (<code>.running/</code> under the registry&#039;s user tier) — capture files live in <code>&lt;runId&gt;.stages/</code> under it (stageCapturePath()).</td></tr>
 <tr><td><code>claimPlanRun(string $planYaml, array $context = [], bool $saved = false): string</code></td><td>Claim a durable run identity for $planYaml without starting it: the stored plan and seed context land exactly as a foreground run writes them, and the returned id is all a background worker needs to resume the run by itself later (resumePlan() rebuilds the plan from the stored bytes when handed the id alone). No run-started narration fires — nothing is running yet, and a background dispatch has no host turn to narrate into.</td></tr>
 <tr><td><code>static isDriven(string $recordDirectory, string $runId, string $workflow = &#039;&#039;): bool</code></td><td>Whether a live process, this one included, is executing run $runId of the record directory $recordDirectory: it holds the run&#039;s lease, or it signed the run&#039;s record, for a run of a version that took no lease or whose lease could not be written.</td></tr>
+<tr><td><code>static leftAs(string $recordDirectory, string $runId, string $workflow = &#039;&#039;): ?WorkflowStatus</code></td><td>How run $runId, which nobody executes (isDriven()), was left by its record: paused, or how it ended. Null when there is no record, or the last it says is that the run works: its process died.</td></tr>
 <tr><td><code>setAnnouncementSink(?\Closure $sink): void</code></td><td>P2-2: stream every announcement as it is made — <code>$sink($line, $meta)</code> with <code>$meta = [&#039;kind&#039; =&gt; announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round, &#039;stage&#039; =&gt; ?string, &#039;workflowId&#039; =&gt; string]</code>. Called synchronously on the run&#039;s own path; a sink that throws is the caller&#039;s bug and is swallowed so it can never break the run. Null (the default) streams nothing — the lines are still collected on WorkflowResult::$announcements.</td></tr>
 <tr><td><code>setRunStartedSink(?\Closure $sink): void</code></td><td>Tell the caller a run&#039;s ID, and the workflow it runs, the moment the ID exists, while the run is still in flight. The ID otherwise reaches the caller only in the final result, so a process killed mid-run (the model path exits 143 with no pause record) would leave the user nothing to resume by. The plan is stored at claim time, so the ID is resumable from this point on. A saved workflow&#039;s run is announced too, a resumed one under the ID it had.</td></tr>
 <tr><td><code>setSession(?string $sessionId): void</code></td><td>The session the runs started from now on belong to. It is written to their record, stored plan and journal, and protects them from the pruning of old runs while the session is open.</td></tr>
@@ -1152,6 +1163,8 @@
 <tr><td><code>runProgress(string $identifier): ?WorkflowProgress</code></td><td>Where the run $identifier names (a run ID or a workflow name) stands, from its progress journal: the stage in flight, its agents and the whole run&#039;s spend, settled stages or not. status() says only whether it runs. Null when the run left no journal (one from before runs had them).</td></tr>
 <tr><td><code>captureStageOutput(string $interruptId, int $stageIndex, StageResult $stageResult, bool|string $captureMode = true): string</code></td><td>S3: write a captured stage&#039;s FULL output to the run-scoped capture file, and return the text downstream stages see in its place: the file&#039;s path, up to CAPTURE_PREVIEW_BYTES bytes of the output, and — when the output was longer — a marked truncation naming the file&#039;s size. The write publishes by rename, the same discipline as the pause file: a reader never sees half a capture.</td></tr>
 <tr><td><code>static stageCapturePath(string $pauseDir, string $interruptId, int $stageIndex, string $stageName): string</code></td><td>Where a captured stage&#039;s output lands: a run-scoped directory beside the pause record — <code>&lt;pause-dir&gt;/&lt;id&gt;.stages/&lt;index&gt;-&lt;stage-slug&gt;.txt</code>. Public so a reader (a test, a follow-up agent told the path) can resolve the layout from the run&#039;s own facts, not from a second copy of the naming rule. Capture files OUTLIVE the run&#039;s clean terminal: withdrawal removes the pause record, not the work products — see WORKFLOWS.md.</td></tr>
+<tr><td><code>static flatLine(string $text): string</code></td><td>A message as one control-free line, whole: an item&#039;s failure reason is read, not skimmed.</td></tr>
+<tr><td><code>static declaredToolName(string $declaration): string</code></td><td>The tool-name half of a <code>tools:</code> declaration — <code>Bash</code> for <code>Bash(git *)</code>, the declaration itself for a bare name — through the one parser the grant matcher uses (PermissionRule).</td></tr>
 <tr><td><code>setSignalPauseHandler(?\Closure $observer): void</code></td><td>Install (or clear with null) the observer the SIGINT/SIGTERM handler consults on a cooperative pause — see self::$signalPauseHandler. Call BEFORE the run that may be signalled; the handler reads the property at signal time.</td></tr>
 <tr><td><code>setProgressSink(?\Closure $sink): void</code></td><td>Report every stage start and settle to $sink — <code>$sink($stage, $status, $round, $error)</code>, status <code>started</code> or the stage&#039;s settled status — the feed a WorkflowProgressJournal keeps for a host that cannot see this engine (a run in the daemon). Null reports nothing.</td></tr>
 <tr><td><code>setAgentObserver(?WorkflowAgentObserver $observer): void</code></td><td>Report this run&#039;s agents to $observer, in the engine and in the executor that runs them (EngineExecutor::attachObserver()); null detaches. Both seats are needed: the executor may run an agent in a forked child, which can write what the agent did but never that it was killed, so the engine writes the end of an agent that could not.</td></tr>
@@ -1163,7 +1176,7 @@
 <li><code>SugarCraft\Code\Acp</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Agents</code>: 71 public types</li>
 <li><code>SugarCraft\Code\Agents\Board</code>: 7 public types</li>
-<li><code>SugarCraft\Code\Agents\Live</code>: 27 public types</li>
+<li><code>SugarCraft\Code\Agents\Live</code>: 28 public types</li>
 <li><code>SugarCraft\Code\App</code>: 76 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\App\Tabs</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
@@ -1195,10 +1208,10 @@
 <li><code>SugarCraft\Code\Goal</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Hooks</code>: 19 public types</li>
 <li><code>SugarCraft\Code\Hooks\BuiltIn</code>: 19 public types</li>
-<li><code>SugarCraft\Code\Host</code>: 33 public types</li>
+<li><code>SugarCraft\Code\Host</code>: 34 public types</li>
 <li><code>SugarCraft\Code\Host\ClientTools</code>: 3 public types</li>
-<li><code>SugarCraft\Code\Host\Commands</code>: 70 public types</li>
-<li><code>SugarCraft\Code\Host\Runs</code>: 7 public types</li>
+<li><code>SugarCraft\Code\Host\Commands</code>: 71 public types</li>
+<li><code>SugarCraft\Code\Host\Runs</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Host\SessionHost</code>: 5 public types</li>
 <li><code>SugarCraft\Code\LSP</code>: 13 public types</li>
 <li><code>SugarCraft\Code\Lint</code>: 4 public types</li>
@@ -1215,8 +1228,8 @@
 <li><code>SugarCraft\Code\Observability</code>: 10 public types</li>
 <li><code>SugarCraft\Code\Palette</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Permissions</code>: 49 public types</li>
-<li><code>SugarCraft\Code\Protocol</code>: 25 public types</li>
-<li><code>SugarCraft\Code\Protocol\Methods</code>: 25 public types</li>
+<li><code>SugarCraft\Code\Protocol</code>: 26 public types</li>
+<li><code>SugarCraft\Code\Protocol\Methods</code>: 27 public types</li>
 <li><code>SugarCraft\Code\Protocol\Schema</code>: 7 public types</li>
 <li><code>SugarCraft\Code\Providers</code>: 55 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Providers\Concerns</code>: 9 public types</li>
@@ -1224,18 +1237,18 @@
 <li><code>SugarCraft\Code\RepoMap</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Server</code>: 11 public types</li>
 <li><code>SugarCraft\Code\Server\Auth</code>: 9 public types</li>
-<li><code>SugarCraft\Code\Server\Http</code>: 13 public types</li>
+<li><code>SugarCraft\Code\Server\Http</code>: 15 public types</li>
 <li><code>SugarCraft\Code\Server\Pairing</code>: 2 public types</li>
 <li><code>SugarCraft\Code\Server\Push</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Server\Workspace</code>: 5 public types</li>
+<li><code>SugarCraft\Code\Server\Workspace</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Server\Ws</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Session</code>: 19 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Session\Gc</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Session\Import</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Share</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Skills</code>: 23 public types</li>
-<li><code>SugarCraft\Code\Support</code>: 64 public types</li>
-<li><code>SugarCraft\Code\Support\Directories</code>: 4 public types</li>
+<li><code>SugarCraft\Code\Support</code>: 65 public types</li>
+<li><code>SugarCraft\Code\Support\Directories</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Todo</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Tools</code>: 37 public types</li>
 <li><code>SugarCraft\Code\Tools\BuiltIn</code>: 45 public types</li>
@@ -1266,7 +1279,7 @@
 <li><code>SugarCraft\Code\Tui\VideoPlayer</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Tui\Window</code>: 9 public types</li>
 <li><code>SugarCraft\Code\Util</code>: 5 public types</li>
-<li><code>SugarCraft\Code\Workflows</code>: 59 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Workflows</code>: 75 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\Workflows\Queue</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Workflows\ReviewFix</code>: 5 public types</li>
 <li><code>SugarCraft\Code\Workspace</code>: 11 public types</li>
