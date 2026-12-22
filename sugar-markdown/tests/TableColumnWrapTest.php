@@ -9,6 +9,8 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
+use SugarCraft\Markdown\Render\SectionStream;
+use SugarCraft\Markdown\Render\WrappedTable;
 use SugarCraft\Markdown\Renderer;
 use SugarCraft\Markdown\Theme;
 use SugarCraft\Style\Style;
@@ -212,28 +214,41 @@ final class TableColumnWrapTest extends TestCase
         }
     }
 
-    /** The work half of the above: each chunk costs the cell and the row it changed, however long the table is. */
+    /**
+     * The work half of the above, through the stream a reply arrives by: each
+     * chunk costs the cell and the row it changed, however long the table is.
+     */
     public function testAGrowingTableRedrawsOnlyTheRowThatChanged(): void
     {
-        $long = str_repeat('Shared **behavior** with `code` and [a link](http://e.x), ', 20);
+        $long = str_repeat('Shared **behavior** with `code`, 日本語 and [a link](http://e.x), ', 20);
         $work = [];
         foreach ([5, 40] as $count) {
             $renderer = self::renderer(52, 'dracula');
+            $stream = new SectionStream($renderer);
+            // What finish() would answer now, as a frame of a growing reply asks it.
+            $frame = static fn (): string => implode('', (clone $stream)->finish());
+
             $table = "| Option | When to use it | Cost |\n|---|---|---:|\n";
             for ($i = 0; $i < $count; $i++) {
                 $table .= "| **row $i** | $i $long | `$i` |\n";
             }
-            $renderer->render($table);
+            $stream->push($table);
+            $frame();
             $tables = (new \ReflectionProperty(Renderer::class, 'wrappedTable'))->getValue($renderer);
+            $this->assertInstanceOf(WrappedTable::class, $tables, 'the renderer of the stream keeps the table parts');
+            $this->assertSame($count + 1, $tables->rowsDrawn(), 'every row once, and the header');
 
-            $before = $tables->computed();
-            $renderer->render($table);
-            $this->assertSame($before, $tables->computed(), 'nothing changed, nothing drawn');
+            $before = [$tables->rowsDrawn(), $tables->computed()];
+            $frame();
+            $this->assertSame($before, [$tables->rowsDrawn(), $tables->computed()], 'nothing changed, nothing drawn');
 
-            foreach (['| **new** | gro', '| **new** | growing', '| **new** | growing `cell` |'] as $row) {
-                $before = $tables->computed();
-                $renderer->render($table . $row);
-                $work[$count][] = $tables->computed() - $before;
+            foreach (['| **new** | gro', 'wing', ' `cell` |'] as $chunk) {
+                [$rows, $computed] = [$tables->rowsDrawn(), $tables->computed()];
+                $table .= $chunk;
+                $stream->push($chunk);
+                $this->assertSame($renderer->render($table), rtrim($frame(), "\n"));
+                $this->assertSame(1, $tables->rowsDrawn() - $rows, "one row of $count after '$chunk'");
+                $work[$count][] = $tables->computed() - $computed;
             }
         }
 

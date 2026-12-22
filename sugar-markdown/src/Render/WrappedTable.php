@@ -31,6 +31,8 @@ final class WrappedTable
 {
     private readonly RenderMemo $memo;
 
+    private int $rowsDrawn = 0;
+
     public function __construct(private readonly Theme $theme, private readonly Border $border)
     {
         $this->memo = new RenderMemo();
@@ -74,6 +76,12 @@ final class WrappedTable
         return $this->memo->computed();
     }
 
+    /** The rows drawn so far, counted where they are drawn, so a row that bypasses the memo counts too. */
+    public function rowsDrawn(): int
+    {
+        return $this->rowsDrawn;
+    }
+
     private function table(): Table
     {
         return Table::new()->border($this->border);
@@ -103,6 +111,8 @@ final class WrappedTable
                     fn (): string => $this->cell($cells[$i] ?? '', $share, $isHeader, $aligns[$i] ?? null),
                 );
             }
+
+            $this->rowsDrawn++;
 
             return $this->table()->borderTop(false)->borderBottom(false)->row(...$wrapped)->render();
         });

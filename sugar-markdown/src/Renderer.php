@@ -755,13 +755,19 @@ final class Renderer
      * A throwaway copy renders each section so every section starts from a
      * fresh Document block context and the instance's own block state
      * (which {@see render()} resets per call) is never touched by the
-     * stream channel.
+     * stream channel. The finished parts of a wrapped table are the one thing
+     * it shares: a reply that is still arriving renders its open section anew
+     * for every chunk, and a copy that started empty would draw every row of
+     * the table each time.
      *
      * @internal the stream family's primitive ({@see SectionStream}).
      */
     public function renderParsedSection(Document $document): string
     {
         $sub = $this->mutate();
+        if ($this->tableColumnWrap && $this->wrapWidth !== null) {
+            $sub->wrappedTable = $this->wrappedTable();
+        }
         $sub->blockStack = new BlockStack();
         $sub->styleSheet = $this->styleSheetOverride ?? StyleSheet::base();
         $sub->blockStack->push(new BlockContext(
@@ -2387,9 +2393,7 @@ final class Renderer
         }
 
         if ($this->tableColumnWrap && $this->wrapWidth !== null && $sections !== []) {
-            $this->wrappedTable ??= new Render\WrappedTable($this->theme, $this->buildTableBorder());
-
-            return $this->wrappedTable->render($sections, $aligns, $this->blockStack->availableWidth($this->wrapWidth)) . "\n\n";
+            return $this->wrappedTable()->render($sections, $aligns, $this->blockStack->availableWidth($this->wrapWidth)) . "\n\n";
         }
 
         $budgets = ($this->tableColumnBudget && $this->wrapWidth !== null && $sections !== [])
@@ -2483,6 +2487,12 @@ final class Renderer
             return $body;
         }
         return implode("\n", array_map($pad, explode("\n", $body)));
+    }
+
+    /** It depends on the theme alone, which is fixed for an instance. */
+    private function wrappedTable(): Render\WrappedTable
+    {
+        return $this->wrappedTable ??= new Render\WrappedTable($this->theme, $this->buildTableBorder());
     }
 
     /**
