@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tui\Components;
 
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Code\Tui\Window\AgentColor;
 use SugarCraft\Code\Tui\Window\WindowEntry;
 use SugarCraft\Code\Tui\Window\WindowList;
@@ -214,8 +215,11 @@ final class SessionsPane
     /** The row's display name: safe label, or the honest unnamed word. */
     private static function name(WindowEntry $entry): string
     {
+        if (!$entry->isAgent()) {
+            return SessionName::shown($entry->ref->label);
+        }
         $safe = PaneLabel::safe($entry->ref->label);
 
-        return $safe === '' ? Lang::t('tui.sessions.unnamed') : $safe;
+        return $safe === '' ? Lang::t('tui.agent.unnamed') : $safe;
     }
 }

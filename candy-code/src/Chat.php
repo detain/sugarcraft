@@ -7924,7 +7924,7 @@ final class Chat implements Model
      */
     public function withCurrentSessionName(?string $currentSessionName): self
     {
-        return $this->mutate(['currentSessionName' => $currentSessionName]);
+        return $this->mutate(['currentSessionName' => $currentSessionName] + ($currentSessionName === null ? ['currentSessionTitleSource' => null] : []));
     }
 
     /**
@@ -15701,7 +15701,7 @@ final class Chat implements Model
                         }
                         $store->clearSessionName($rename['id']);
 
-                        return $keep($this->reloadSessionPicker($picker, $rename['id'])->withNotice(Lang::t('chat.picker.name_cleared')));
+                        return [$this->mutate(['openTabs' => $this->tabState->tabs->renameTab($rename['id'], ''), 'sessionPicker' => $this->reloadSessionPicker($picker, $rename['id'])->withNotice(Lang::t('chat.picker.name_cleared'))]), App\SessionRenamedMsg::tell($this, $rename['id'], null)];
                     }
                     // m54: 'agent:' is bridge channel-policy grammar — a row
                     // renamed into it parses as a channel session with no
@@ -15712,9 +15712,9 @@ final class Chat implements Model
                     $store->renameSession($rename['id'], $title, \SugarCraft\Code\Session\TitleSource::User);
                     $next = $rename['id'] === $this->currentSessionId
                         ? $this->mutate(['currentSessionName' => $title, 'currentSessionTitleSource' => \SugarCraft\Code\Session\TitleSource::User])
-                        : $this;
+                        : $this->mutate(['openTabs' => $this->tabState->tabs->renameTab($rename['id'], $title)]);
 
-                    return [$next->mutate(['sessionPicker' => $this->reloadSessionPicker($picker, $rename['id'])]), null];
+                    return [$next->mutate(['sessionPicker' => $this->reloadSessionPicker($picker, $rename['id'])]), App\SessionRenamedMsg::tell($this, $rename['id'], $title)];
 
                 case $Action::Fork:
                     if ($id === null) {

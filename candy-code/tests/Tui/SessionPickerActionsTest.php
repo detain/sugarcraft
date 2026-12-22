@@ -157,6 +157,24 @@ final class SessionPickerActionsTest extends TestCase
         $this->assertSame(\SugarCraft\Code\Session\TitleSource::User, $saved->currentSessionTitleSource(), 'latched as the user\'s name');
     }
 
+    public function testARenameReachesTheTabOfEveryRenamedSession(): void
+    {
+        $tabs = (new SessionTabs(['s1' => new SessionTab(id: 's1', sessionName: 'First', isActive: true)], ['s1']))
+            ->openTab('s3', 'Third')->setActiveTab('s1');
+        $chat = (new Chat(backend: new EchoBackend(), sessionStore: $this->store, currentSessionId: 's1', currentSessionName: 'First', tabState: new SessionTabState(tabs: $tabs)))
+            ->withSize(100, 30);
+        $names = static fn (Chat $c): array => array_column($c->openTabs()->tabs(), 'sessionName', 'id');
+
+        $other = $this->press($this->open($chat), ['r', '!', 'enter']);
+        $this->assertSame(['s1' => 'First', 's3' => 'Third!'], $names($other), 'another open session, renamed from the list');
+
+        // The session on screen: its tab must keep the new name once another
+        // session is in front, so the tab itself is renamed.
+        $own = $this->press($other, ['down', 'down', 'r', '?', 'enter']);
+        $this->assertSame(['s1' => 'First?', 's3' => 'Third!'], $names($own));
+        $this->assertSame(['s1' => '', 's3' => 'Third!'], $names($own->withCurrentSessionName(null)), 'a cleared name does not linger');
+    }
+
     public function testSwitchingSessionsLoadsWhoNamedTheResumedSession(): void
     {
         $this->store->clearSessionName('s2');

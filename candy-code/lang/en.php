@@ -3450,7 +3450,7 @@ TXT,
     'tabs.close_others_done' => 'Closed {count} other tab(s)',
     'tabs.close_others_kept' => 'Closed {closed} other tab(s); kept {kept} still working',
     'tabs.close_others_none' => 'No other tabs to close',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'New session',
     'tabs.quit_arm' => 'A background tab is still streaming — pressing again quits and drops it',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3584,7 +3584,6 @@ TXT,
     'tui.chat.line_one' => '{count} line',
     'tui.chat.lines' => '{count} lines',
     'tui.chat.notice_label' => 'notice:',
-    'tui.session.untitled' => 'untitled',
     'tui.chat.local_label' => 'local',
     'tui.chat.error_label' => 'error',
     'tui.chat.error_retry_hint' => 'retry: ↑ then Enter',
@@ -4684,7 +4683,6 @@ TXT,
     'tui.app.detach_idle' => 'No turn is running — no sub-agents to send to the background',
     'tui.app.detach_none' => 'No foreground sub-agents to send to the background',
     'tui.app.detach_asked' => 'Asked {count} sub-agent(s) to move to the background',
-    'tui.window.unnamed' => 'window',
     'tui.window.summary' => '{sessions} windows · {attention} need attention',
     'tui.window.summary.none' => 'no windows open',
     // --- end tui.window (P-TABS.a) ---
@@ -4705,7 +4703,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ New session',
     'tui.sessions.title' => 'Sessions',
-    'tui.sessions.unnamed' => 'session',
     'tui.sessions.agents' => '{count} agents',
     // --- end tui.sessions (P-TABS.c) ---
 

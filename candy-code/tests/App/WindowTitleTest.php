@@ -15,16 +15,16 @@ use SugarCraft\Code\App\Tabs\CloseTabMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\App\AssistantMsg;
 use SugarCraft\Code\App\PermissionReplyMsg;
-use SugarCraft\Code\App\PermissionRequestMsg;
 use SugarCraft\Code\App\Tabs\TabScopedMsg;
+use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
-use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tui\Window\WindowAttention;
 
 /**
@@ -163,14 +163,15 @@ final class WindowTitleTest extends TestCase
             static function (): void {
             },
         );
-        $chat = new Chat(backend: new EchoBackend(), inFlight: true, generation: 1);
+        $chat = new Chat(backend: new EchoBackend(), inFlight: true, generation: 1, liveToolEvents: $inbox = new \ArrayObject());
         [$app] = App::new($this->createMock(ProviderInterface::class), 'test-model')
             ->withChat($chat)
             ->withTabFactory(static fn (?string $sessionId): Chat => new Chat(backend: new EchoBackend()))
             ->update(new WindowSizeMsg(100, 30));
         self::assertSame(WindowAttention::Working, $app->windowList()?->focused()?->attention);
 
-        [$asked, $cmd] = $app->update(new PermissionRequestMsg(Message::assistant(''), new ToolCall('Bash', []), 'needs approval', 1, $ask));
+        $inbox[] = [1, new PermissionAsked($ask)];
+        [$asked, $cmd] = $app->update(new ToolEventPumpMsg());
         self::assertSame(WindowAttention::Waiting, $asked->windowList()?->focused()?->attention);
         $waiting = Lang::t('tui.window.title.attention', ['waiting' => 1, 'running' => 0]);
         self::assertStringContainsString($waiting, (string) self::titleSequence($cmd), 'the title moved on the same message');

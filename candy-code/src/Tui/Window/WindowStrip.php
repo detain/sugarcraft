@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tui\Window;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Components\PaneLabel;
+use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
 use SugarCraft\Style\Bar\ZoneEntry;
@@ -236,9 +237,12 @@ final class WindowStrip
 
     private static function name(WindowEntry $entry): string
     {
+        if (!$entry->isAgent()) {
+            return Width::truncate(SessionName::shown($entry->ref->label), self::NAME_COLS);
+        }
         $safe = PaneLabel::safe($entry->ref->label);
 
-        return $safe === '' ? Lang::t('tui.window.unnamed') : Width::truncate($safe, self::NAME_COLS);
+        return $safe === '' ? Lang::t('tui.agent.unnamed') : Width::truncate($safe, self::NAME_COLS);
     }
 
     /**

@@ -89,6 +89,7 @@ use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\PaneDragController;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
+use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Code\Tui\TerminalBackground;
 use SugarCraft\Code\Tui\TerminalNotifier;
 use SugarCraft\Code\Tui\Window\WindowAttention;
@@ -4068,6 +4069,7 @@ final class App implements Model, RevisionCapable
             $msg instanceof \SugarCraft\Code\App\CloseAgentViewMsg => $this->closeAgentView()->delegateToChat($msg),
             // P-D2: the chat's answer to the Agent View composer's send.
             $msg instanceof \SugarCraft\Code\App\AgentMessageSentMsg => [$this->recordAgentMessage($msg), null],
+            $msg instanceof SessionRenamedMsg => [$this->renameOpenSession($msg), null],
             // P-TABS.e: the deck's four routes. A scoped message is either
             // the foreground's own (unwrap, re-enter — every guard above
             // runs) or a parked tab's (route to the parked model, never the
@@ -7335,7 +7337,7 @@ final class App implements Model, RevisionCapable
             'deck' => SessionDeck::forLaunch(
                 'tab-1',
                 $this->chat->currentSessionId() ?? '',
-                $activeTab === null ? Lang::t('tabs.name_new') : $activeTab->sessionName,
+                $activeTab->sessionName ?? '',
             ),
         ]);
     }
@@ -7438,7 +7440,7 @@ final class App implements Model, RevisionCapable
             }
 
             $list = $list->add(WindowEntry::session(
-                WindowRef::session($key, $tab === null ? $key : $tab->sessionName),
+                WindowRef::session($key, SessionName::ofTab($model, $tab)),
                 TabStatus::of($model, $tab === null || $key === $active ? SessionDeck::ATTENTION_IDLE : $tab->attention),
                 $live,
                 $agents,
@@ -7676,6 +7678,10 @@ final class App implements Model, RevisionCapable
             return $this->withDeckEffects($this->mutate(['deck' => $deck->attention($msg->tabKey(), SessionDeck::ATTENTION_WAITING)]), null);
         }
 
+        if ($inner instanceof SessionRenamedMsg) {
+            return [$this->renameOpenSession($inner), null];
+        }
+
         if ($inner instanceof \SugarCraft\Code\App\AgentMessageSentMsg) {
             // The exception this method promises: the Agent View ledger is
             // global, keyed by run. Chat only PRODUCES these rows (its own
@@ -7710,6 +7716,23 @@ final class App implements Model, RevisionCapable
         }
 
         return $this->withDeckEffects($this->mutate(['deck' => $deck]), TabScope::cmd($msg->tabKey(), $cmd));
+    }
+
+    /** This shell with $msg's name on every open tab that runs its session. */
+    private function renameOpenSession(SessionRenamedMsg $msg): self
+    {
+        $app = $this->chat !== null && $this->chat->currentSessionId() === $msg->sessionId
+            ? $this->withChat($this->chat->withCurrentSessionName($msg->name))
+            : $this;
+        $deck = $app->deck;
+        foreach ($deck?->keys() ?? [] as $key) {
+            $model = $deck->model($key);
+            if ($model instanceof Chat && $model->currentSessionId() === $msg->sessionId) {
+                $deck = $deck->park($key, $model->withCurrentSessionName($msg->name));
+            }
+        }
+
+        return $deck === $app->deck ? $app : $app->mutate(['deck' => $deck]);
     }
 
     /** The attention the deck's tab strip shows for $tabKey now, or null for an unknown tab. */
@@ -7753,7 +7776,7 @@ final class App implements Model, RevisionCapable
         }
 
         // P-TABS.f note: `''` is the not-yet-minted sentinel — two id-less fresh tabs briefly share it until their first persist rekeys them.
-        $deck = $deck->open($key, $msg->sessionId ?? '', $msg->sessionName ?? Lang::t('tabs.name_new'));
+        $deck = $deck->open($key, $msg->sessionId ?? '', $msg->sessionName ?? '');
 
         [$sized, $sizeCmd] = $target->withNoticeDrain(true)->update(new WindowSizeMsg($this->cols, $this->rows));
         if ($sized instanceof Chat) {

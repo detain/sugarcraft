@@ -3370,7 +3370,7 @@ TXT,
     'tabs.close_others_done' => 'Fechados {count} outros separadores',
     'tabs.close_others_kept' => 'Fechados {closed} outros separadores; mantidos {kept} ainda a trabalhar',
     'tabs.close_others_none' => 'Não há outros separadores para fechar',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'Nova sessão',
     'tabs.quit_arm' => 'Um separador em segundo plano ainda está a transmitir — premir novamente sai e descarta-o',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3504,7 +3504,6 @@ TXT,
     'tui.chat.line_one' => '{count} linha',
     'tui.chat.lines' => '{count} linhas',
     'tui.chat.notice_label' => 'aviso:',
-    'tui.session.untitled' => 'sem título',
     'tui.chat.local_label' => 'local',
     'tui.chat.error_label' => 'erro',
     'tui.chat.error_retry_hint' => 'repetir: ↑ e depois Enter',
@@ -4606,7 +4605,6 @@ TXT,
     'tui.app.detach_idle' => 'Nenhum turno em curso — nenhum subagente para enviar para segundo plano',
     'tui.app.detach_none' => 'Nenhum subagente em primeiro plano para enviar para segundo plano',
     'tui.app.detach_asked' => 'Pedido a {count} subagente(s) para passar para segundo plano',
-    'tui.window.unnamed' => 'janela',
     'tui.window.summary' => '{sessions} janelas · {attention} precisam de atenção',
     'tui.window.summary.none' => 'sem janelas abertas',
     // --- end tui.window (P-TABS.a) ---
@@ -4627,7 +4625,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Nova sessão',
     'tui.sessions.title' => 'Sessões',
-    'tui.sessions.unnamed' => 'sessão',
     'tui.sessions.agents' => '{count} agentes',
     // --- end tui.sessions (P-TABS.c) ---
 

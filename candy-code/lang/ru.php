@@ -3370,7 +3370,7 @@ TXT,
     'tabs.close_others_done' => 'Закрыто других вкладок: {count}',
     'tabs.close_others_kept' => 'Закрыто других вкладок: {closed}; оставлено работающих: {kept}',
     'tabs.close_others_none' => 'Других вкладок нет',
-    'tabs.name_new' => 'Чат',
+    'tabs.name_new' => 'Новая сессия',
     'tabs.quit_arm' => 'Фоновая вкладка ещё передаёт данные — повторное нажатие завершит работу и закроет её',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3504,7 +3504,6 @@ TXT,
     'tui.chat.line_one' => '{count} строка',
     'tui.chat.lines' => '{count} строк',
     'tui.chat.notice_label' => 'примечание:',
-    'tui.session.untitled' => 'без названия',
     'tui.chat.local_label' => 'локальный',
     'tui.chat.error_label' => 'ошибка',
     'tui.chat.error_retry_hint' => 'повтор: ↑ затем Enter',
@@ -4606,7 +4605,6 @@ TXT,
     'tui.app.detach_idle' => 'Ход не выполняется — некого отправлять в фон',
     'tui.app.detach_none' => 'Нет субагентов переднего плана для отправки в фон',
     'tui.app.detach_asked' => 'Субагентов попрошено перейти в фон: {count}',
-    'tui.window.unnamed' => 'окно',
     'tui.window.summary' => '{sessions} окон · {attention} требуют внимания',
     'tui.window.summary.none' => 'нет открытых окон',
     // --- end tui.window (P-TABS.a) ---
@@ -4627,7 +4625,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Новая сессия',
     'tui.sessions.title' => 'Сессии',
-    'tui.sessions.unnamed' => 'сессия',
     'tui.sessions.agents' => '{count} агентов',
     // --- end tui.sessions (P-TABS.c) ---
 

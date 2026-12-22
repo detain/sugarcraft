@@ -3364,7 +3364,7 @@ TXT,
     'tabs.close_others_done' => '已關閉 {count} 個其他分頁',
     'tabs.close_others_kept' => '已關閉 {closed} 個其他分頁；保留 {kept} 個仍在工作的分頁',
     'tabs.close_others_none' => '沒有其他分頁可關閉',
-    'tabs.name_new' => '對話',
+    'tabs.name_new' => '新工作階段',
     'tabs.quit_arm' => '背景分頁仍在串流 — 再按一次將退出並捨棄',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3498,7 +3498,6 @@ TXT,
     'tui.chat.line_one' => '{count} 行',
     'tui.chat.lines' => '{count} 行',
     'tui.chat.notice_label' => '通知：',
-    'tui.session.untitled' => '未命名',
     'tui.chat.local_label' => '本機',
     'tui.chat.error_label' => '錯誤',
     'tui.chat.error_retry_hint' => '重試：↑ 後按 Enter',
@@ -4600,7 +4599,6 @@ TXT,
     'tui.app.detach_idle' => '沒有進行中的回合 — 沒有可轉入背景的子代理',
     'tui.app.detach_none' => '沒有可轉入背景的前景子代理',
     'tui.app.detach_asked' => '已請求 {count} 個子代理轉入背景',
-    'tui.window.unnamed' => '視窗',
     'tui.window.summary' => '{sessions} 個視窗 · {attention} 個需要關注',
     'tui.window.summary.none' => '無開啟的視窗',
     // --- end tui.window (P-TABS.a) ---
@@ -4621,7 +4619,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ 新工作階段',
     'tui.sessions.title' => '工作階段',
-    'tui.sessions.unnamed' => '工作階段',
     'tui.sessions.agents' => '{count} 個代理',
     // --- end tui.sessions (P-TABS.c) ---
 

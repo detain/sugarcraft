@@ -3371,7 +3371,7 @@ TXT,
     'tabs.close_others_done' => '{count} outra(s) aba(s) fechada(s)',
     'tabs.close_others_kept' => '{closed} outra(s) aba(s) fechada(s); {kept} ainda trabalhando mantida(s)',
     'tabs.close_others_none' => 'Não há outras abas para fechar',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'Nova sessão',
     'tabs.quit_arm' => 'Uma aba em segundo plano ainda está transmitindo — pressionar novamente encerra e a descarta',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3505,7 +3505,6 @@ TXT,
     'tui.chat.line_one' => '{count} linha',
     'tui.chat.lines' => '{count} linhas',
     'tui.chat.notice_label' => 'aviso:',
-    'tui.session.untitled' => 'sem título',
     'tui.chat.local_label' => 'local',
     'tui.chat.error_label' => 'erro',
     'tui.chat.error_retry_hint' => 'tentar novamente: ↑ e depois Enter',
@@ -4607,7 +4606,6 @@ TXT,
     'tui.app.detach_idle' => 'Nenhum turno em andamento — nenhum subagente para enviar ao segundo plano',
     'tui.app.detach_none' => 'Nenhum subagente em primeiro plano para enviar ao segundo plano',
     'tui.app.detach_asked' => 'Pedido a {count} subagente(s) para passar ao segundo plano',
-    'tui.window.unnamed' => 'janela',
     'tui.window.summary' => '{sessions} janelas · {attention} precisam de atenção',
     'tui.window.summary.none' => 'nenhuma janela aberta',
     // --- end tui.window (P-TABS.a) ---
@@ -4628,7 +4626,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Nova sessão',
     'tui.sessions.title' => 'Sessões',
-    'tui.sessions.unnamed' => 'sessão',
     'tui.sessions.agents' => '{count} agentes',
     // --- end tui.sessions (P-TABS.c) ---
 

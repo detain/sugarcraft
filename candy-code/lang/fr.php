@@ -3371,7 +3371,7 @@ TXT,
     'tabs.close_others_done' => '{count} autre(s) onglet(s) fermé(s)',
     'tabs.close_others_kept' => '{closed} autre(s) onglet(s) fermé(s) ; {kept} encore actif(s) conservé(s)',
     'tabs.close_others_none' => 'Aucun autre onglet à fermer',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'Nouvelle session',
     'tabs.quit_arm' => 'Un onglet en arrière-plan diffuse encore — appuyer à nouveau quitte et l\'abandonne',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3505,7 +3505,6 @@ TXT,
     'tui.chat.line_one' => '{count} ligne',
     'tui.chat.lines' => '{count} lignes',
     'tui.chat.notice_label' => 'avis :',
-    'tui.session.untitled' => 'sans titre',
     'tui.chat.local_label' => 'local',
     'tui.chat.error_label' => 'erreur',
     'tui.chat.error_retry_hint' => 'réessayer : ↑ puis Entrée',
@@ -4607,7 +4606,6 @@ TXT,
     'tui.app.detach_idle' => 'Aucun tour en cours — aucun sous-agent à passer en arrière-plan',
     'tui.app.detach_none' => 'Aucun sous-agent au premier plan à passer en arrière-plan',
     'tui.app.detach_asked' => '{count} sous-agent(s) invité(s) à passer en arrière-plan',
-    'tui.window.unnamed' => 'fenêtre',
     'tui.window.summary' => '{sessions} fenêtres · {attention} nécessitent une attention',
     'tui.window.summary.none' => 'aucune fenêtre ouverte',
     // --- end tui.window (P-TABS.a) ---
@@ -4628,7 +4626,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Nouvelle session',
     'tui.sessions.title' => 'Sessions',
-    'tui.sessions.unnamed' => 'session',
     'tui.sessions.agents' => '{count} agents',
     // --- end tui.sessions (P-TABS.c) ---
 

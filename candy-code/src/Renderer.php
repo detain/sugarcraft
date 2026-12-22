@@ -63,6 +63,7 @@ use SugarCraft\Code\Tui\AgentViewPane;
 use SugarCraft\Code\Tui\DiffGutter;
 use SugarCraft\Code\Tui\OverlayVeil;
 use SugarCraft\Code\Tui\Pane;
+use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\SessionTabStrip;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
@@ -4101,7 +4102,7 @@ final class Renderer
                 // A nameless session is called what it is; the bracket of the
                 // current tab still singles it out, and the picker underneath
                 // carries the ids.
-                $name = (string) Lang::t('tui.session.untitled');
+                $name = SessionName::shown(null);
             }
             if ($isCurrent) {
                 // P-A4: while the inline title editor is open the current tab

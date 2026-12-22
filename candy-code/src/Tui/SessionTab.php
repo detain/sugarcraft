@@ -54,6 +54,14 @@ final class SessionTab
     }
 
     /**
+     * Create a new SessionTab under a new session name.
+     */
+    public function withName(string $sessionName): self
+    {
+        return $this->mutate(['sessionName' => $sessionName]);
+    }
+
+    /**
      * Create a new SessionTab with updated agent summary.
      */
     public function withSummary(string $summary): self

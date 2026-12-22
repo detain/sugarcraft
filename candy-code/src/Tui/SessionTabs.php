@@ -260,6 +260,19 @@ final class SessionTabs
     }
 
     /**
+     * Rename a tab's session and return a new instance.
+     */
+    public function renameTab(string $id, string $sessionName): self
+    {
+        $tab = $this->tabsById[$id] ?? null;
+        if ($tab === null || $tab->sessionName === $sessionName) {
+            return $this;
+        }
+
+        return $this->mutate(['tabsById' => [...$this->tabsById, $id => $tab->withName($sessionName)], 'tabIds' => $this->tabIds]);
+    }
+
+    /**
      * Update the agent summary text for a tab and return a new instance.
      */
     public function updateTabSummary(string $id, string $summary): self

@@ -3371,7 +3371,7 @@ TXT,
     'tabs.close_others_done' => 'Se cerraron {count} pestaña(s)',
     'tabs.close_others_kept' => 'Se cerraron {closed} pestaña(s); se conservan {kept} que siguen trabajando',
     'tabs.close_others_none' => 'No hay otras pestañas que cerrar',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'Sesión nueva',
     'tabs.quit_arm' => 'Una pestaña en segundo plano sigue transmitiendo — pulsar de nuevo sale y la descarta',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3505,7 +3505,6 @@ TXT,
     'tui.chat.line_one' => '{count} línea',
     'tui.chat.lines' => '{count} líneas',
     'tui.chat.notice_label' => 'aviso:',
-    'tui.session.untitled' => 'sin título',
     'tui.chat.local_label' => 'local',
     'tui.chat.error_label' => 'error',
     'tui.chat.error_retry_hint' => 'reintentar: ↑ y luego Enter',
@@ -4607,7 +4606,6 @@ TXT,
     'tui.app.detach_idle' => 'No hay ningún turno en curso: no hay subagentes que pasar a segundo plano',
     'tui.app.detach_none' => 'No hay subagentes en primer plano que pasar a segundo plano',
     'tui.app.detach_asked' => 'Se pidió a {count} subagente(s) pasar a segundo plano',
-    'tui.window.unnamed' => 'ventana',
     'tui.window.summary' => '{sessions} ventanas · {attention} necesitan atención',
     'tui.window.summary.none' => 'sin ventanas abiertas',
     // --- end tui.window (P-TABS.a) ---
@@ -4628,7 +4626,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Nueva sesión',
     'tui.sessions.title' => 'Sesiones',
-    'tui.sessions.unnamed' => 'sesión',
     'tui.sessions.agents' => '{count} agentes',
     // --- end tui.sessions (P-TABS.c) ---
 

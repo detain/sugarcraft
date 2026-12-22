@@ -3371,7 +3371,7 @@ TXT,
     'tabs.close_others_done' => 'Chiuse {count} altre schede',
     'tabs.close_others_kept' => 'Chiuse {closed} altre schede; {kept} ancora al lavoro restano aperte',
     'tabs.close_others_none' => 'Nessun\'altra scheda da chiudere',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'Nuova sessione',
     'tabs.quit_arm' => 'Una scheda in background sta ancora trasmettendo — premendo di nuovo si esce e la si elimina',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3505,7 +3505,6 @@ TXT,
     'tui.chat.line_one' => '{count} riga',
     'tui.chat.lines' => '{count} righe',
     'tui.chat.notice_label' => 'nota:',
-    'tui.session.untitled' => 'senza titolo',
     'tui.chat.local_label' => 'locale',
     'tui.chat.error_label' => 'errore',
     'tui.chat.error_retry_hint' => 'ripeti: ↑ poi Invio',
@@ -4607,7 +4606,6 @@ TXT,
     'tui.app.detach_idle' => 'Nessun turno in corso — nessun sotto-agente da mandare in background',
     'tui.app.detach_none' => 'Nessun sotto-agente in primo piano da mandare in background',
     'tui.app.detach_asked' => 'Chiesto a {count} sotto-agente/i di passare in background',
-    'tui.window.unnamed' => 'finestra',
     'tui.window.summary' => '{sessions} finestre · {attention} richiedono attenzione',
     'tui.window.summary.none' => 'nessuna finestra aperta',
     // --- end tui.window (P-TABS.a) ---
@@ -4628,7 +4626,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Nuova sessione',
     'tui.sessions.title' => 'Sessioni',
-    'tui.sessions.unnamed' => 'sessione',
     'tui.sessions.agents' => '{count} agenti',
     // --- end tui.sessions (P-TABS.c) ---
 

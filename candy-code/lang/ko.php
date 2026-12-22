@@ -3367,7 +3367,7 @@ TXT,
     'tabs.close_others_done' => '다른 탭 {count}개를 닫았습니다',
     'tabs.close_others_kept' => '다른 탭 {closed}개를 닫았습니다. 작업 중인 {kept}개는 유지했습니다',
     'tabs.close_others_none' => '닫을 다른 탭이 없습니다',
-    'tabs.name_new' => '채팅',
+    'tabs.name_new' => '새 세션',
     'tabs.quit_arm' => '백그라운드 탭이 아직 스트리밍 중입니다 — 다시 누르면 종료하고 폐기합니다',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3501,7 +3501,6 @@ TXT,
     'tui.chat.line_one' => '{count}줄',
     'tui.chat.lines' => '{count}줄',
     'tui.chat.notice_label' => '알림:',
-    'tui.session.untitled' => '제목 없음',
     'tui.chat.local_label' => '로컬',
     'tui.chat.error_label' => '오류',
     'tui.chat.error_retry_hint' => '재시도: ↑ 후 Enter',
@@ -4603,7 +4602,6 @@ TXT,
     'tui.app.detach_idle' => '진행 중인 턴이 없습니다 — 백그라운드로 보낼 하위 에이전트가 없습니다',
     'tui.app.detach_none' => '백그라운드로 보낼 포그라운드 하위 에이전트가 없습니다',
     'tui.app.detach_asked' => '하위 에이전트 {count}개에 백그라운드로 이동하도록 요청했습니다',
-    'tui.window.unnamed' => '창',
     'tui.window.summary' => '{sessions}개 창 · {attention}개 주의 필요',
     'tui.window.summary.none' => '열린 창 없음',
     // --- end tui.window (P-TABS.a) ---
@@ -4624,7 +4622,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ 새 세션',
     'tui.sessions.title' => '세션',
-    'tui.sessions.unnamed' => '세션',
     'tui.sessions.agents' => '{count}개 에이전트',
     // --- end tui.sessions (P-TABS.c) ---
 

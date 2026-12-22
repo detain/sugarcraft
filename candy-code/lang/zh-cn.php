@@ -3364,7 +3364,7 @@ TXT,
     'tabs.close_others_done' => '已关闭 {count} 个其他标签',
     'tabs.close_others_kept' => '已关闭 {closed} 个其他标签；保留 {kept} 个仍在工作的标签',
     'tabs.close_others_none' => '没有其他标签可关闭',
-    'tabs.name_new' => '聊天',
+    'tabs.name_new' => '新会话',
     'tabs.quit_arm' => '后台标签页仍在流式输出 — 再按一次将退出并丢弃',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3498,7 +3498,6 @@ TXT,
     'tui.chat.line_one' => '{count} 行',
     'tui.chat.lines' => '{count} 行',
     'tui.chat.notice_label' => '通知：',
-    'tui.session.untitled' => '未命名',
     'tui.chat.local_label' => '本地',
     'tui.chat.error_label' => '错误',
     'tui.chat.error_retry_hint' => '重试：↑ 然后 Enter',
@@ -4600,7 +4599,6 @@ TXT,
     'tui.app.detach_idle' => '没有正在进行的回合 — 没有可转入后台的子代理',
     'tui.app.detach_none' => '没有可转入后台的前台子代理',
     'tui.app.detach_asked' => '已请求 {count} 个子代理转入后台',
-    'tui.window.unnamed' => '窗口',
     'tui.window.summary' => '{sessions} 个窗口 · {attention} 个需要关注',
     'tui.window.summary.none' => '无打开的窗口',
     // --- end tui.window (P-TABS.a) ---
@@ -4621,7 +4619,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ 新建会话',
     'tui.sessions.title' => '会话',
-    'tui.sessions.unnamed' => '会话',
     'tui.sessions.agents' => '{count} 个代理',
     // --- end tui.sessions (P-TABS.c) ---
 

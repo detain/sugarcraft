@@ -174,6 +174,18 @@ final class SessionTabState
             }
         }
 
+        // The active tab is the session on screen, so a new name for that
+        // session is a new name for its tab: a rename that left the tab alone
+        // would show the old name again once another session is in front. A
+        // change that also moves to another session names THAT one, whose tab
+        // is active only when the change opened it.
+        $tabs = $mapped['tabs'] ?? $this->tabs;
+        $active = $tabs->activeTab();
+        if ($active !== null && \array_key_exists('currentSessionName', $overrides)
+            && (isset($mapped['tabs']) || !\array_key_exists('currentSessionId', $overrides))) {
+            $mapped['tabs'] = $tabs->renameTab($active->id, $overrides['currentSessionName'] ?? '');
+        }
+
         return new self(...array_merge(get_object_vars($this), $mapped));
     }
 }

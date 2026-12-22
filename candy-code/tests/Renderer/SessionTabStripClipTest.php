@@ -16,6 +16,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\SessionTabState;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Session\SessionStore;
+use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Mouse\Zone;
 use SugarCraft\Code\Tests\Support\OpensSessionTabs;
 
@@ -255,11 +256,11 @@ final class SessionTabStripClipTest extends TestCase
     /**
      * ISS-102: a name that sanitizes to nothing used to fall back to the raw
      * session id — an unreadable 32-char hex string in production chrome. Now
-     * it shows the "untitled" word; the click zone stays keyed by id, so the
+     * it shows the word every surface has for an unnamed session; the click zone stays keyed by id, so the
      * tab is still selectable, and the current tab's brackets / a pinned tab's
      * star still disambiguate it.
      */
-    public function testANameThatSanitizesToNothingShowsTheUntitledLabel(): void
+    public function testANameThatSanitizesToNothingShowsTheNewSessionLabel(): void
     {
         $store = $this->store();
         $store->createSession('session-a', 'openai', 'gpt-4', null, "\e[2J\r\n\t");
@@ -268,7 +269,7 @@ final class SessionTabStripClipTest extends TestCase
 
         $strip = explode("\n", Renderer::render($chat))[0];
 
-        self::assertStringContainsString(' untitled ', $strip, 'the nameless tab carries the untitled word');
+        self::assertStringContainsString(' ' . SessionName::shown(null) . ' ', $strip, 'the nameless tab carries the shared word');
         self::assertStringNotContainsString('session-a', $strip, 'and never the raw id');
     }
 

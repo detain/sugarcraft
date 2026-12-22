@@ -3367,7 +3367,7 @@ TXT,
     'tabs.close_others_done' => '他のタブを {count} 個閉じました',
     'tabs.close_others_kept' => '他のタブを {closed} 個閉じました。処理中の {kept} 個は残しました',
     'tabs.close_others_none' => '閉じる他のタブはありません',
-    'tabs.name_new' => 'チャット',
+    'tabs.name_new' => '新規セッション',
     'tabs.quit_arm' => 'バックグラウンドタブがまだストリーミング中です — もう一度押すと終了して破棄されます',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3501,7 +3501,6 @@ TXT,
     'tui.chat.line_one' => '{count} 行',
     'tui.chat.lines' => '{count} 行',
     'tui.chat.notice_label' => '通知:',
-    'tui.session.untitled' => '無題',
     'tui.chat.local_label' => 'ローカル',
     'tui.chat.error_label' => 'エラー',
     'tui.chat.error_retry_hint' => '再試行: ↑ → Enter',
@@ -4603,7 +4602,6 @@ TXT,
     'tui.app.detach_idle' => '実行中のターンはありません — バックグラウンドへ移すサブエージェントはありません',
     'tui.app.detach_none' => 'バックグラウンドへ移すフォアグラウンドのサブエージェントはありません',
     'tui.app.detach_asked' => '{count} 件のサブエージェントにバックグラウンドへの移動を依頼しました',
-    'tui.window.unnamed' => 'ウィンドウ',
     'tui.window.summary' => '{sessions} ウィンドウ · {attention} 要確認',
     'tui.window.summary.none' => '開いているウィンドウなし',
     // --- end tui.window (P-TABS.a) ---
@@ -4624,7 +4622,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ 新規セッション',
     'tui.sessions.title' => 'セッション',
-    'tui.sessions.unnamed' => 'セッション',
     'tui.sessions.agents' => '{count} エージェント',
     // --- end tui.sessions (P-TABS.c) ---
 

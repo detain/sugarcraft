@@ -3370,7 +3370,7 @@ TXT,
     'tabs.close_others_done' => '{count} andere Tab(s) geschlossen',
     'tabs.close_others_kept' => '{closed} andere Tab(s) geschlossen; {kept} arbeiten noch und bleiben offen',
     'tabs.close_others_none' => 'Keine anderen Tabs zu schließen',
-    'tabs.name_new' => 'Chat',
+    'tabs.name_new' => 'Neue Sitzung',
     'tabs.quit_arm' => 'Ein Hintergrund-Tab streamt noch — erneut drücken beendet und verwirft ihn',
     // --- end tabs ---
     // --- tui/palette (W11-d) ---
@@ -3504,7 +3504,6 @@ TXT,
     'tui.chat.line_one' => '{count} Zeile',
     'tui.chat.lines' => '{count} Zeilen',
     'tui.chat.notice_label' => 'Hinweis:',
-    'tui.session.untitled' => 'Unbenannt',
     'tui.chat.local_label' => 'lokal',
     'tui.chat.error_label' => 'Fehler',
     'tui.chat.error_retry_hint' => 'Wiederholen: ↑ dann Enter',
@@ -4606,7 +4605,6 @@ TXT,
     'tui.app.detach_idle' => 'Keine Runde läuft — keine Subagenten für den Hintergrund',
     'tui.app.detach_none' => 'Keine Vordergrund-Subagenten für den Hintergrund',
     'tui.app.detach_asked' => '{count} Subagent(en) gebeten, in den Hintergrund zu wechseln',
-    'tui.window.unnamed' => 'Fenster',
     'tui.window.summary' => '{sessions} Fenster · {attention} brauchen Aufmerksamkeit',
     'tui.window.summary.none' => 'keine Fenster offen',
     // --- end tui.window (P-TABS.a) ---
@@ -4627,7 +4625,6 @@ TXT,
     // live here.
     'tui.sessions.new' => '＋ Neue Sitzung',
     'tui.sessions.title' => 'Sitzungen',
-    'tui.sessions.unnamed' => 'Sitzung',
     'tui.sessions.agents' => '{count} Agenten',
     // --- end tui.sessions (P-TABS.c) ---
 
