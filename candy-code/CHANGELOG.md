@@ -21,7 +21,49 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second and third part (2026-12-22) |
+
+## Fixed — issue sweep round 6, third part, 2026-12-22
+
+Four more lanes, in the same form.
+
+- **Prompts.**
+  - Every answer of a permission prompt can be reached, and all it asks about
+    can be read, from 40x10 up (`0c7e69cc4b`). An open prompt is in front of
+    every view (`f72e31786d`), and characters a terminal draws nothing for are
+    spelled out (`1325e53425`).
+  - A prompt that comes up while the user types somewhere else waits for Enter
+    (`2ef2497d7e`, `36d4770db3`).
+  - An answered question stays in the transcript (`b61c5ed766`), and approving
+    one in a Discord or Teams channel no longer answers it (`9dd5c5b22e`).
+  - Below 100 columns a docked side pane shows only once it has content
+    (`7ac1f1e9bd`).
+- **Workflow runs.**
+  - A resumed map or parallel stage runs only what has no result yet
+    (`e931c7e27d`), a queue map takes up the rows its killed run held
+    (`83bcbddbb6`), and a review-fix loop resumes at its round (`f3006cfd42`).
+    What was spent before counts toward the ceilings (`70f6e2c53e`).
+  - One process at a time resumes a run (`dae8d78f2b`), and each run of a saved
+    workflow keeps its own record and captures (`c5436e8117`, `e435ac156f`).
+  - A command stage takes `timeout:`, `cwd:` and `retries:` (`e28071140d`) and
+    runs under the Bash tool's gate, hooks and containment (`9ccef56dc1`).
+- **Commands and pickers.**
+  - The palette finds a command by name, alias and description (`72402fc842`);
+    `/help <name>` explains one (`53d7b14849`), and `/` filters the key
+    reference (`3c6044ce88`).
+  - Bare `/theme`, `/model` and `/permissions` open a list (`99aed772e7`).
+    Choosing bypass-permissions there asks once more (`1dc38a99b1`).
+  - A mistyped command is refused with the nearest name, in the terminal, a
+    headless run and a served session (`cb3fa4383c`, `c25775c86c`); a path or
+    `//text` is a message, also while a turn runs (`47a9880ec5`).
+- **Background runs.**
+  - A background run takes messages, interrupts, pause and resume from the user
+    (`2ca0d0d33b`); a message it never read is reported (`e6e35470b6`).
+  - `/bg` and `/fork` sessions keep a transcript and have an Agent View
+    (`9f769d85ec`). The server lists a session's runs and takes messages and
+    controls for them (`a5548252ab`).
+  - A refusal relayed to a background run says that the user refused and what
+    they said (`bbf5d9f972`).
 
 ## Fixed — issue sweep round 6, second part, 2026-12-22
 
