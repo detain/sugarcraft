@@ -1147,6 +1147,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return $plan;
     }
 
+    /** Whether the plan the run $runId was last handed is a workflow the user saved. */
+    public function storedPlanIsSaved(string $runId): bool
+    {
+        return WorkflowRunId::isValid($runId) && (self::readOwnJson($this->planFilePath($runId))['saved'] ?? null) === true;
+    }
+
     /** @throws WorkflowNotRunningException when $runId is not the ID of a Workflow-tool run */
     private static function refuseOtherIds(string $runId): void
     {
@@ -1161,10 +1167,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param ?array<array-key, mixed> $context what the run is handed, null when that is not known
      * @param bool $contextIsFinal false for a look at the plan before its context is complete
      * @param int $carried how many leading stages a resume takes over ({@see resumePreview()})
+     * @param bool $saved whether the plan is a workflow the user saved, not one written in a call
      */
-    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0): PlanSurroundings
+    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0, bool $saved = true): PlanSurroundings
     {
-        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried);
+        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried, $this->callPlanLimits(!$saved));
     }
 
     /**
@@ -1340,9 +1347,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /** The lists a plan written in the call is held to; null for a saved workflow, or when nothing limits the caller. */
-    private function callPlanLimits(): ?CallPlanLimits
+    private function callPlanLimits(?bool $writtenInCall = null): ?CallPlanLimits
     {
-        if (!$this->writtenInCall) {
+        if (!($writtenInCall ?? $this->writtenInCall)) {
             return null;
         }
         $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
@@ -9427,7 +9434,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /** Judges a plan's commands by the guards {@see executeCommandStage()} would run them under. */
     private function commandLint(): PlanCommandLint
     {
-        return new PlanCommandLint($this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot);
+        return new PlanCommandLint($this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot, $this->callPlanLimits());
     }
 
     /**

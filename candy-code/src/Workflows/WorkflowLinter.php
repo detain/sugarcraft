@@ -169,7 +169,7 @@ final class WorkflowLinter
         $findings = [
             ...$findings,
             ...PlanDataLint::findings($workflow, $around),
-            ...(new PlanCommandLint($around->gate, $around->hooks, $around->root))->findings($workflow),
+            ...(new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits))->findings($workflow),
             ...PlanLedgerLint::findings($workflow), ...PlanPromptLint::findings($workflow, $around->root),
         ];
         $live = self::stageNames(array_slice($workflow->stages, $around->carried));

@@ -123,7 +123,7 @@ final class WorkflowDaemonControl
     public static function run(CommandContext $context, string $inputText, string $name, array $runContext, WorkflowRegistry $registry, string $warnings = ''): ?CommandResult
     {
         $supervisor = $context->backgroundSupervisor;
-        $backend = $context->backend;
+        $backend = $context->runBackend;
         if ($supervisor === null || !$backend instanceof EngineBackend || !self::wantsBackground()) {
             return null;
         }
@@ -138,7 +138,7 @@ final class WorkflowDaemonControl
                 return null;
             }
             $engine->setSession($context->sessionId);
-            $runId = $engine->claimPlanRun($found['text'], $runContext);
+            $runId = $engine->claimPlanRun($found['text'], $runContext, saved: true);
         } catch (\Throwable) {
             // The run in this process meets the same trouble and words it.
             return null;

@@ -153,6 +153,9 @@ final class CallPlanLimitsTest extends TestCase
 
         self::assertStringContainsString('outside the tool grant agent "lead" declares', $run('[touch, made]')->content());
         self::assertFalse($run('[printf, ok]')->isError());
+        $late = $this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['dryRun' => true, 'plan' => "stages:\n  - {name: look, prompt: read}\n  - {name: a, type: command, command: [touch, made]}\n"])->content();
+        self::assertStringContainsString('command "touch made" is outside the tool grant agent "lead" declares', $late, 'before the stages in front of it are paid for');
+        self::assertStringContainsString('have the user save the plan as a workflow and run that', $late);
         self::assertFalse($run("[printf, 'ok; touch made']")->isError(), 'one argument, whatever is in it');
 
         file_put_contents($this->root . '/.candy-code/workflows/saved.yaml', $command('[basename, a/b]'));
@@ -212,7 +215,7 @@ final class CallPlanLimitsTest extends TestCase
             // The daemon reads the stored plan, under the lists sent along with it.
             self::assertSame($expected, $this->resumed($id[0], $lead), 'the stored plan');
 
-            $token = WorkflowResumeRequest::write($records, $id[0], self::ONE_STAGE . "    retries: 1\n", null);
+            $token = WorkflowResumeRequest::write($records, $id[0], str_replace('prompt: go', "prompt: 'go {{new}}'", self::ONE_STAGE), null);
             self::assertSame(['git log -1'], $this->resumed($id[0], $lead, $token), 'an edited plan is written in the call');
             self::assertSame(['git log -1'], $this->resumed($id[0], $lead, WorkflowResumeRequest::write($records, $id[0], null, ['new' => 1])), 'and stays so in the store');
         }

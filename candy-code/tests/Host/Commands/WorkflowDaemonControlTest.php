@@ -158,6 +158,7 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame(['rows' => ['a', 'b'], 'who' => 'me'], $stored['context']);
         self::assertSame('conv-1', $stored['session'], 'the summary comes back to this conversation');
         self::assertStringContainsString('name: ship', $stored['plan']);
+        self::assertTrue($stored['saved'], 'the user\'s own workflow, so no agent\'s lists hold its stages');
     }
 
     /** @return iterable<string, array{string, bool, bool}> the command, whether the plan could ask, whether the setting is off */

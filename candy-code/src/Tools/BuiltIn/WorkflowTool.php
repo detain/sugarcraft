@@ -558,7 +558,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             self::includeResolver($registry),
             $presetNames,
             WorkflowEngine::modelProbeFor($engine),
-            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null, carried: $preview->carried ?? 0),
+            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null, carried: $preview->carried ?? 0, saved: $idOnlyResume ? $workflows->storedPlanIsSaved((string) $resumeFrom) : $isSaved),
         );
 
         if ($dryRun) {

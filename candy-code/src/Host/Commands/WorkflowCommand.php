@@ -243,7 +243,7 @@ final class WorkflowCommand implements HostCommand
      */
     public static function start(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $commandContext = null): CommandResult
     {
-        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root, $commandContext?->backend instanceof EngineBackend ? $commandContext->backend->permissionGate() : null);
+        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root, $commandContext?->runBackend instanceof EngineBackend ? $commandContext->runBackend->permissionGate() : null);
 
         if ($problems !== []) {
             // Loud refusal, not silent drop: the old whitespace split quietly
@@ -1029,8 +1029,8 @@ final class WorkflowCommand implements HostCommand
     {
         // The engine a run goes to the daemon from, under the mode in force
         // now; the session's own engine keeps the launch's until it is bound.
-        if ($context->backend instanceof EngineBackend) {
-            return WorkflowTool::backgroundEngine($context->backend, $context->root ?? '', self::registryFor($context))->surroundings($runContext);
+        if ($context->runBackend instanceof EngineBackend) {
+            return WorkflowTool::backgroundEngine($context->runBackend, $context->root ?? '', self::registryFor($context))->surroundings($runContext);
         }
 
         return $context->workflowEngine instanceof WorkflowEngine ? $context->workflowEngine->surroundings($runContext) : null;
@@ -1039,7 +1039,7 @@ final class WorkflowCommand implements HostCommand
     /** Hand the session's gate to the engine a run in this process uses; what to say when the engine cannot take it. */
     private static function heldToSession(WorkflowEngineInterface $engine, ?CommandContext $context): ?string
     {
-        $gate = $context?->backend instanceof EngineBackend ? $context->backend->permissionGate() : null;
+        $gate = $context?->runBackend instanceof EngineBackend ? $context->runBackend->permissionGate() : null;
 
         return $gate === null || !$engine instanceof WorkflowEngine || $engine->judgeBy($gate)
             ? null

@@ -20,6 +20,7 @@ final readonly class PlanSurroundings
      * @param ?string $root the session's project root
      * @param ?PermissionGate $gate what decides on the plan's commands
      * @param int $carried how many leading stages a resume takes over from its run: they do not run again
+     * @param ?CallPlanLimits $limits the lists of the agent that wrote the plan, null when nothing limits it
      */
     public function __construct(
         public ?array $context = null,
@@ -28,5 +29,6 @@ final readonly class PlanSurroundings
         public ?PermissionGate $gate = null,
         public ?HookDispatcher $hooks = null,
         public int $carried = 0,
+        public ?CallPlanLimits $limits = null,
     ) {}
 }

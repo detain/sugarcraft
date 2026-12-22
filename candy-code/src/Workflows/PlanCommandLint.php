@@ -32,6 +32,7 @@ final class PlanCommandLint
         private readonly ?PermissionGate $gate,
         private readonly ?HookDispatcher $hooks = null,
         private readonly ?string $root = null,
+        private readonly ?CallPlanLimits $limits = null,
     ) {}
 
     /**
@@ -108,6 +109,14 @@ final class PlanCommandLint
                 'command' => array_map($plain, is_array($command['command'] ?? null) ? $command['command'] : []),
                 'cwd' => $plain($command['cwd'] ?? null),
             ]);
+        }
+        // First, as when it runs: what the author may not run, no rule allows.
+        $held = (string) $line === '' ? null : $this->limits?->refusalOfCommand($line, $this->root);
+        if ($held !== null) {
+            return [
+                $reached && !$filled ? 'error' : 'warning',
+                "command \"{$line}\" {$held}. A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.",
+            ];
         }
         $verdict = $line === null ? null : $this->verdict($line);
         if ($verdict === null || $line === '') {
