@@ -251,10 +251,10 @@ final class BinCandyCodeWiringTest extends TestCase
             // renaming a tool the model already knows is not this test's business.
             // A SUBSET pin: a new tool adds a name without editing this list,
             // while a learned name that disappears or is respelled still reds.
-            ['Bash', 'Edit', 'Glob', 'Grep', 'Lsp', 'Read', 'Skill', 'Task', 'WebFetch', 'WebSearch', 'Write', 'doctor'],
+            ['Bash', 'Edit', 'Glob', 'Grep', 'Lsp', 'Read', 'Skill', 'Task', 'WebFetch', 'Write', 'doctor'],
             array_values(array_intersect(
                 $names,
-                ['Bash', 'Edit', 'Glob', 'Grep', 'Lsp', 'Read', 'Skill', 'Task', 'WebFetch', 'WebSearch', 'Write', 'doctor'],
+                ['Bash', 'Edit', 'Glob', 'Grep', 'Lsp', 'Read', 'Skill', 'Task', 'WebFetch', 'Write', 'doctor'],
             )),
             'a wire name the model has learned is gone or respelled',
         );

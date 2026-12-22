@@ -531,11 +531,12 @@ final class SessionStartHookWireTest extends TestCase
         // untouched. The 2026-12-16 shared-working-tree line under the git
         // caption then added 126 to the agent golden only, which carries the
         // whole git section: 1,060 -> 1,186 / caa681a5..., system golden untouched.
-        // 2026-12-21: the memory index names its order, +97: 11,793 / 0846e2ce....)
-        $this->assertSame(11793, // @rename-keep rename lane f1: two brand spellings lost 1 B each.
+        // 2026-12-21: the memory index names its order, +97: 11,793 / 0846e2ce....
+        // "# Security" says "a web search" for `WebSearch`, +3: 11,796.)
+        $this->assertSame(11796, // @rename-keep rename lane f1: two brand spellings lost 1 B each.
             filesize($fixtures . 'golden-system-prompt.txt'));
         $this->assertSame(1186, filesize($fixtures . 'golden-agent-prompt.txt'));
-        $this->assertSame('0846e2ce755963179164f7a7af1f8338', md5_file($fixtures . 'golden-system-prompt.txt'));
+        $this->assertSame('06a8d593f7fdb8e218a1d94e8fe76757', md5_file($fixtures . 'golden-system-prompt.txt'));
         $this->assertSame('caa681a59423d7575903d0c43830043f', md5_file($fixtures . 'golden-agent-prompt.txt'));
 
         // And a hooked turn changes neither.
@@ -544,7 +545,7 @@ final class SessionStartHookWireTest extends TestCase
             $this->noteHook('ss', HookEvent::SessionStart, self::SESSION_NOTE),
         ]), 'a turn with a session note attached');
 
-        $this->assertSame('0846e2ce755963179164f7a7af1f8338', md5_file($fixtures . 'golden-system-prompt.txt'));
+        $this->assertSame('06a8d593f7fdb8e218a1d94e8fe76757', md5_file($fixtures . 'golden-system-prompt.txt'));
         $this->assertSame('caa681a59423d7575903d0c43830043f', md5_file($fixtures . 'golden-agent-prompt.txt'));
     }
 

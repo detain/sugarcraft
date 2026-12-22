@@ -99,6 +99,8 @@ final class ToolCatalog
      * actually deferred a server. C-PRV-3.d's `Advisor` joins it the same way:
      * it builds only when the launch resolved an `advisorModel`, so the plain
      * set no-MCP, no-advisor launch ships is still what the pins below read.
+     * `WebSearch` waits for a search backend it can reach, and `GenerateImage`
+     * and `GenerateVideo` for a media host.
      * Pins that equate "a plain launch's built-in set" to the catalog read
      * {@see builtUnconditionally()}, not built(),
      * or the pair's mere DECLARATION would silently demand its presence in
@@ -106,7 +108,7 @@ final class ToolCatalog
      *
      * @var list<string>
      */
-    public const CONDITIONAL_BUILDS = ['mcp_list', 'mcp_call', 'Advisor'];
+    public const CONDITIONAL_BUILDS = ['mcp_list', 'mcp_call', 'Advisor', 'WebSearch', 'GenerateImage', 'GenerateVideo'];
 
     /**
      * The entries every launch carries, whatever its context: built() minus

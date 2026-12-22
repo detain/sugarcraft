@@ -7870,7 +7870,7 @@ final class DocFigureProseDriftTest extends TestCase
         $extra = $entries - $uncond;
 
         $words = [
-            'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7,
+            'three' => 3, 'four' => 4, 'five' => 5, 'six' => 6, 'seven' => 7, 'eight' => 8, 'nine' => 9,
             'thirty-six' => 36, 'thirty-seven' => 37, 'thirty-eight' => 38, 'thirty-nine' => 39,
             'forty' => 40, 'forty-one' => 41, 'forty-two' => 42, 'forty-three' => 43, 'forty-four' => 44, 'forty-five' => 45,
         ];

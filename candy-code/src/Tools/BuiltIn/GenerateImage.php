@@ -149,9 +149,10 @@ final readonly class GenerateImage implements Tool, BuildsFromCatalog, Delegates
         return new self();
     }
 
-    public static function fromCatalog(ToolBuildContext $context): self
+    /** Null while no media host is configured: every call could only refuse. */
+    public static function fromCatalog(ToolBuildContext $context): ?self
     {
-        return new self();
+        return Client::resolveBaseUrl() === null ? null : new self();
     }
 
     public function withEngine(EngineBackend $engine, ?\Closure $heartbeat = null, ?\Closure $subAgentEmitter = null): self

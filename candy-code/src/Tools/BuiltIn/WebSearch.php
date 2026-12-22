@@ -64,10 +64,9 @@ class WebSearch implements Tool, ParallelSafe, BuildsFromCatalog
      * setting (roadmap N-P4e: user tier only, since it decides where every
      * model-composed query is sent); an empty value counts as unset, and a
      * setting that is not an http(s) URL is ignored rather than dialled.
-     * Until one is set the tool still constructs — Bootstrap, Chat and
-     * `/websearch` build it unconditionally, and the model is better told why
-     * a search failed than shown no tool — but every call is an error naming
-     * the variable. The shipped default used to be
+     * Until one is set the tool still constructs — `/websearch` builds it
+     * unconditionally — but every call is an error naming the variable, and
+     * the model is not offered it ({@see fromCatalog()}). The shipped default used to be
      * `http://skynet2.interserver.net:8080/search`: a private host, over
      * CLEARTEXT http, so every model-composed query (which routinely quotes
      * code, file names and error text from the user's repository) crossed the
@@ -151,9 +150,19 @@ class WebSearch implements Tool, ParallelSafe, BuildsFromCatalog
         return static::class === self::class;
     }
 
-    public static function fromCatalog(ToolBuildContext $context): self
+    /**
+     * Null while nothing says where a search would go: a tool that can only
+     * refuse costs its schema on every request and tells the model it can
+     * search the web when it cannot. The `anthropic` backend counts as
+     * configured although no client search exists for it, because the
+     * provider's own search tool takes THIS declaration's place in the
+     * request, so without it there would be no search at all.
+     */
+    public static function fromCatalog(ToolBuildContext $context): ?self
     {
-        return new self();
+        $tool = new self();
+
+        return $tool->backend->isConfigured() || $tool->backend->name() === SearchBackends::BACKEND_ANTHROPIC ? $tool : null;
     }
 
     public function name(): string

@@ -521,7 +521,7 @@ one":
   built-in tools and one of them — `Task` —
   is exactly the delegation seam:
   it hands a bounded task to a sub-agent named from the session's agent
-  roster and returns that worker's final text. Thirty-nine of the forty-five
+  roster and returns that worker's final text. Thirty-six of the forty-five
   ship on every launch; the remainder arrive only behind a setting or a team
   wiring. With no session
   `AgentManager` bound it refuses rather than fabricating, and a call can

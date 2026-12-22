@@ -847,10 +847,11 @@ behind it. See [`PERMISSIONS.md`](PERMISSIONS.md) and [`HOOKS.md`](HOOKS.md).
 ## Tools
 
 `src/Tools/BuiltIn/` holds **forty-five** concrete `Tool` classes: <!-- tools:class-list:begin -->`AdvisorTool`, `ApplyPatch`, `AskUserTool`, `Bash`, `BoardPostTool`, `BoardReadTool`, `CanvasTool`, `Compress`, `Doctor`, `Edit`, `GenerateImage`, `GenerateVideo`, `Glob`, `Grep`, `InterruptAgentTool`, `Ls`, `LspTool`, `McpCallTool`, `McpListTool`, `MemoryTool`, `NotebookEdit`, `PlanExitTool`, `PlanQueueTool`, `Prune`, `PtyRun`, `Read`, `Recall`, `RepoMapTool`, `ScheduleTool`, `ScriptTool`, `SendMessageTool`, `ShellOutput`, `ShellSend`, `ShellStop`, `SkillTool`, `SkillWorkshop`, `SkillsSearch`, `SubagentsTool`, `TaskTool`, `TeamTool`, `Todo`, `WebFetch`, `WebSearch`, `WorkflowTool`, `Write`<!-- tools:class-list:end -->. `Bootstrap::tools()` can carry forty-three of them — the `ToolCatalog::onLaunch()`
-set. Thirty-nine ship on every launch; the other four join conditionally:
-`McpListTool`, `McpCallTool` and `AdvisorTool` (the three
-`ToolCatalog::CONDITIONAL_BUILDS`, reached only on the deferred-MCP shape and a
-resolved `advisorModel`) and `Task`, last, gated on the launch holding an
+set. Thirty-six ship on every launch; the other seven join conditionally:
+`McpListTool`, `McpCallTool`, `AdvisorTool`, `WebSearch`, `GenerateImage` and
+`GenerateVideo` (the six `ToolCatalog::CONDITIONAL_BUILDS`, reached only on the
+deferred-MCP shape, a resolved `advisorModel`, a configured search backend and a
+configured media host) and `Task`, last, gated on the launch holding an
 `AgentManager` — plus one `McpToolBridge` per advertised MCP tool. The other
 two, `BoardReadTool` and `BoardPostTool`, are on no launch: `TaskTool` hands
 them, bound to the batch's shared board, to the runs of a parallel `Task`
@@ -866,10 +867,11 @@ Domain matters here: **forty-five is the count of *wired* tools, not of *usable*
 ones.** `LspTool` is reachable on every launch but answers every call with a "no
 language server configured" error until the user lists a server under the `lsp`
 setting. A figure saying "forty-five working tools" would be the wrong claim.
-`GenerateImage` follows the same door for a different service: it is reachable
-on every launch and useful only once `sd.baseUrl` (or its
-`CANDY_CODE_SD_BASE_URL` env binding) names a server — with none configured it
-refuses **before dialing**, no connection attempted.
+`GenerateImage` needs a service too, and is offered to the model only once
+`sd.baseUrl` (or its `CANDY_CODE_SD_BASE_URL` env binding, or `mediaBaseUrl`)
+names a server. The `/generate` command and the media panel run the same tool
+without that gate; with no server configured they get its refusal **before
+dialing**, no connection attempted.
 
 **`GenerateImage` is the tip of a subsystem, not a lone tool.** Its server side
 lives in `src/Media/`: the wire DTOs the tool speaks (`MediaRequest`,

@@ -10,6 +10,7 @@ use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Config\Settings\ApplyMode;
 use SugarCraft\Code\Config\Settings\RiskClass;
 use SugarCraft\Code\Config\Settings\SettingsSchema;
+use SugarCraft\Code\Media\Sd\Client;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tools\BuiltIn\WebSearch;
 use SugarCraft\Code\Tools\ToolLimits;
@@ -65,6 +66,58 @@ final class WebSearchEndpointSettingTest extends TestCase
         self::assertSame(self::ENV, $definition->envVar);
         self::assertSame(ApplyMode::Restart, $definition->applyMode);
         self::assertContains(ToolLimits::WEB_SEARCH_ENDPOINT_KEY, LayeredSettings::userTierOnlyKeys());
+    }
+
+    /** A search tool that can only refuse is not offered; anything that makes it work brings it back. */
+    public function testTheModelIsOfferedTheToolOnlyOnceASearchBackendIsConfigured(): void
+    {
+        $offered = fn (): bool => \in_array('WebSearch', $this->offeredTools(), true);
+
+        self::assertFalse($offered());
+
+        putenv(self::ENV . '=https://search.example.test/search');
+        self::assertTrue($offered(), 'the variable');
+        putenv(self::ENV);
+
+        foreach ([
+            ['webSearchEndpoint' => 'https://search.example.test/search'],
+            // The provider's own search takes this declaration's place.
+            ['webSearchBackend' => 'anthropic'],
+        ] as $settings) {
+            $this->configure($settings);
+            self::assertTrue($offered(), (string) json_encode($settings));
+        }
+    }
+
+    public function testTheModelIsOfferedTheMediaToolsOnlyOnceAMediaHostIsConfigured(): void
+    {
+        $savedHost = getenv(Client::BASE_URL_ENV);
+        putenv(Client::BASE_URL_ENV);
+        $media = ['GenerateImage', 'GenerateVideo'];
+
+        try {
+            self::assertSame([], array_values(array_intersect($media, $this->offeredTools())));
+
+            $this->configure(['sd.baseUrl' => 'https://sd.example.test']);
+            self::assertSame($media, array_values(array_intersect($media, $this->offeredTools())));
+        } finally {
+            putenv($savedHost === false ? Client::BASE_URL_ENV : Client::BASE_URL_ENV . '=' . $savedHost);
+        }
+    }
+
+    /** @param array<string, mixed> $settings */
+    private function configure(array $settings): void
+    {
+        $path = Bootstrap::userConfigPath();
+        is_dir(\dirname($path)) || mkdir(\dirname($path), 0o700, true);
+        file_put_contents($path, json_encode($settings, JSON_THROW_ON_ERROR));
+        chmod($path, 0o600);
+    }
+
+    /** @return list<string> */
+    private function offeredTools(): array
+    {
+        return array_map(static fn (\SugarCraft\Code\Tools\Tool $tool): string => $tool->name(), Bootstrap::tools($this->dir));
     }
 
     public function testNothingConfiguredStillRefusesAndNamesBothRoutes(): void

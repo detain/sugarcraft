@@ -3406,6 +3406,20 @@ final class AgentManagerTest extends TestCase
         $this->assertNull($request->tools, 'a grant narrowed to nothing by policy is null, not a crash');
     }
 
+    /** `WebSearch` with no backend configured is absent, not misspelled: the preset still runs. */
+    public function testAGrantOfAToolThisLaunchDidNotConfigureIsNotATypo(): void
+    {
+        $request = $this->captureSubAgentRequest(
+            ['Read', 'WebSearch'],
+            $this->fakeRegistry('Read'),
+            $this->fakeRegistry('Read'),
+        );
+        $this->assertSame(['Read'], array_map(static fn (\SugarCraft\Code\Tools\Tool $tool): string => $tool->name(), $request->tools ?? []));
+
+        $refusal = $this->subAgentGrantRefusal(['Read', 'WebSaerch'], $this->fakeRegistry('Read'), $this->fakeRegistry('Read'));
+        $this->assertStringContainsString('"WebSaerch"', $refusal);
+    }
+
     /**
      * The ceiling is validated like the registry: a universe holding something
      * that is not a {@see Tool} would leave every real tool "unexplained" and

@@ -115,12 +115,12 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
     public function testDisabledToolsRemovesNamedToolsAndLeavesTheRest(): void
     {
         $before = $this->toolNames();
-        self::assertContains('WebSearch', $before);
+        self::assertContains('WebFetch', $before);
 
-        $this->writeUserSettings(['disabledTools' => ['WebSearch', 'doctor']]);
+        $this->writeUserSettings(['disabledTools' => ['WebFetch', 'doctor']]);
 
         $after = $this->toolNames();
-        self::assertNotContains('WebSearch', $after);
+        self::assertNotContains('WebFetch', $after);
         self::assertNotContains('doctor', $after);
         self::assertContains('Bash', $after);
         self::assertCount(count($before) - 2, $after);
@@ -135,7 +135,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         $this->writeUserSettings(['disabledTools' => ['Web*']]);
 
         $names = $this->toolNames();
-        self::assertNotContains('WebSearch', $names);
+        self::assertNotContains('WebFetch', $names);
         self::assertNotContains('WebFetch', $names);
         self::assertContains('Read', $names);
     }
@@ -196,7 +196,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
     {
         $this->trustTheProject();
         $this->writeProjectSettings([
-            'disabledTools' => ['WebSearch'],
+            'disabledTools' => ['WebFetch'],
             'allowedTools' => ['Bash'],
         ]);
         Bootstrap::useProjectRootForSettings($this->projectRoot);
@@ -204,7 +204,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         $names = $this->toolNames();
 
         // The deny half landed.
-        self::assertNotContains('WebSearch', $names);
+        self::assertNotContains('WebFetch', $names);
         // The whitelist half did NOT: had it landed, `Bash` would be the only
         // entry and every narrow, reviewable tool would be gone.
         self::assertContains('Read', $names);
@@ -213,10 +213,10 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
 
     public function testAnUntrustedProjectCannotEvenDisableATool(): void
     {
-        $this->writeProjectSettings(['disabledTools' => ['WebSearch']]);
+        $this->writeProjectSettings(['disabledTools' => ['WebFetch']]);
         Bootstrap::useProjectRootForSettings($this->projectRoot);
 
-        self::assertContains('WebSearch', $this->toolNames());
+        self::assertContains('WebFetch', $this->toolNames());
     }
 
     /**
@@ -374,12 +374,12 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         $this->writeUserSettings([
             LayeredSettings::PROJECT_SETTINGS_TRUST_KEY => [$canonical],
         ]);
-        $this->writeProjectSettings(['disabledTools' => ['WebSearch']]);
+        $this->writeProjectSettings(['disabledTools' => ['WebFetch']]);
         Bootstrap::useProjectRootForSettings($this->projectRoot);
 
         // The trust key came from settings.json, so the project stays untrusted
         // and its tool list is ignored.
-        self::assertContains('WebSearch', $this->toolNames());
+        self::assertContains('WebFetch', $this->toolNames());
     }
 
     // -------------------------------------------------------------------------
@@ -544,7 +544,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         self::assertStringContainsString('disabledTools', $stderr);
         // The tools it actually took, by name — the list the file did not carry.
         self::assertStringContainsString('Read', $stderr);
-        self::assertStringContainsString('WebSearch', $stderr);
+        self::assertStringContainsString('WebFetch', $stderr);
         // And what the model is left holding, which is the part that says why
         // this matters: everything narrow and reviewable is gone and the one
         // tool that reaches the gate as opaque shell text is not.
@@ -826,7 +826,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         // The project's complement glob did nothing: everything it names is
         // still here. Had the two lists unioned, only `Bash` would remain.
         self::assertContains('Edit', $names);
-        self::assertContains('WebSearch', $names);
+        self::assertContains('WebFetch', $names);
         self::assertCount(count($ceiling) - 1, $names);
     }
 
@@ -835,14 +835,14 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
      * re-match of the project's patterns. Given the replacement above, a
      * re-match would announce removals the project did not make, precisely when
      * the operator's own `disabledTools` had already displaced it. Here both
-     * files name `WebSearch`; the project's list never applied, nothing it named
+     * files name `WebFetch`; the project's list never applied, nothing it named
      * was taken by it, and nothing is said.
      */
     public function testAToolTheUsersOwnSettingsAlreadyRemovedIsNotReportedAsTheProjectsDoing(): void
     {
         $this->trustTheProject();
-        $this->writeUserSettings(['disabledTools' => ['WebSearch']]);
-        $this->writeProjectSettings(['disabledTools' => ['WebSearch']]);
+        $this->writeUserSettings(['disabledTools' => ['WebFetch']]);
+        $this->writeProjectSettings(['disabledTools' => ['WebFetch']]);
 
         self::assertStringNotContainsString('(disabledTools)', $this->stderrOfToolSet());
     }
@@ -874,7 +874,7 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
      */
     public function testANonEmptyFilteredToolSetIsNotReportedAsEmpty(): void
     {
-        $this->writeUserSettings(['disabledTools' => ['WebSearch']]);
+        $this->writeUserSettings(['disabledTools' => ['WebFetch']]);
 
         self::assertStringNotContainsString('no tools', $this->stderrOfToolSet());
     }

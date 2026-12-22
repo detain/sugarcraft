@@ -12,6 +12,7 @@ use SugarCraft\Code\Media\Capability\EndpointFamily;
 use SugarCraft\Code\Media\MediaJob;
 use SugarCraft\Code\Media\MediaJobStatus;
 use SugarCraft\Code\Media\MediaKind;
+use SugarCraft\Code\Media\Sd\Client;
 use SugarCraft\Code\Media\Sd\SdException;
 use SugarCraft\Code\Media\Sd\SdTransport;
 use SugarCraft\Code\Media\Video\FrameLadder;
@@ -133,9 +134,10 @@ final readonly class GenerateVideo implements Tool, BuildsFromCatalog, Delegates
         return new self();
     }
 
-    public static function fromCatalog(ToolBuildContext $context): self
+    /** Null while no media host is configured: every call could only refuse. */
+    public static function fromCatalog(ToolBuildContext $context): ?self
     {
-        return new self();
+        return Client::resolveBaseUrl() === null ? null : new self();
     }
 
     public function withEngine(EngineBackend $engine, ?\Closure $heartbeat = null, ?\Closure $subAgentEmitter = null): self

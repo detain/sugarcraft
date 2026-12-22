@@ -30,6 +30,7 @@ use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\McpCallTool;
 use SugarCraft\Code\Tools\BuiltIn\McpListTool;
 use SugarCraft\Code\Tools\McpToolBridge;
+use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Tool;
 
 final class AgentManager
@@ -1561,7 +1562,10 @@ final class AgentManager
      */
     private function minusSessionNarrowing(array $unresolvedDeclarations): array
     {
-        $ceilingNames = $this->universeToolNames();
+        // Beside the ceiling, the tools a launch builds only when they are
+        // configured: a preset naming `WebSearch` on a launch with no search
+        // backend names a real tool that is absent here, not a typo.
+        $ceilingNames = [...$this->universeToolNames(), ...ToolCatalog::CONDITIONAL_BUILDS];
 
         foreach ($unresolvedDeclarations as $i => $declaration) {
             // Validated already: every entry here came out of namePatterns()

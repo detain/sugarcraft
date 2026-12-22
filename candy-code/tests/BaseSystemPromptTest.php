@@ -383,7 +383,7 @@ final class BaseSystemPromptTest extends TestCase
         $real = array_map(static fn (Tool $tool): string => $tool->name(), Bootstrap::tools(sys_get_temp_dir()));
         $base = $this->basePrompt();
 
-        foreach (['Grep', 'Glob', 'Read', 'Edit', 'Write', 'WebFetch', 'WebSearch'] as $name) {
+        foreach (['Grep', 'Glob', 'Read', 'Edit', 'Write', 'WebFetch'] as $name) {
             $this->assertStringContainsString($name, $base, "the guidance never mentions {$name}");
             $this->assertContains($name, $real, "{$name} is named in the prompt but not registered");
         }
@@ -968,8 +968,11 @@ final class BaseSystemPromptTest extends TestCase
         // MEASURED 2026-12-21: 11,696 -> 11,793, two insertions in the memory
         // layer: the index header says in what order notes are listed, and the
         // instructions say which id `view` takes.
+        // Then 11,793 -> 11,796. The "# Security" sentence says "a web
+        // search" instead of `WebSearch`, a tool a launch without a search
+        // backend does not carry.
         self::assertSame(
-            11793,
+            11796,
             strlen($golden),
             'the system-prompt golden is not its committed length - it has been truncated or padded '
             . 'somewhere the absence assertions below would scan straight past',

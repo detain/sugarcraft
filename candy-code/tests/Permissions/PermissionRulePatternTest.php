@@ -208,6 +208,8 @@ final class PermissionRulePatternTest extends TestCase
             self::assertInstanceOf(Tool::class, $tool);
             $byName[$tool->name()] = $tool->inputSchema();
         }
+        // Built only once a search backend is configured; its schema is the same.
+        $byName['WebSearch'] = (new \SugarCraft\Code\Tools\BuiltIn\WebSearch())->inputSchema();
 
         foreach (PermissionRule::SUBJECT_ARGUMENTS as $toolName => $argument) {
             self::assertArrayHasKey(

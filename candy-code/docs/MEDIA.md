@@ -57,7 +57,7 @@ registry rows:
 
 | Key | What it does |
 |---|---|
-| `sd.baseUrl` | The one origin the feature may ever contact. Unset means the whole feature refuses. |
+| `sd.baseUrl` | The one origin the feature may ever contact. Unset means the whole feature refuses, and the model is not offered `GenerateImage` and `GenerateVideo` (read at launch). |
 | `sd.apiKey` | Sent as `Authorization` on every media request. Supports `${VAR}` and `${VAR:-default}` expansion at request time, so the secret can live in the environment instead of the settings file. A value containing a colon goes out as HTTP Basic (`user:pass`), otherwise as a Bearer token. |
 | `sd.timeoutSeconds` | The per-request ceiling for image calls, and the poll budget's companion for video. |
 | `sd.defaultModel` | Fills the form's model slot when the server reports none you picked; unset means "whatever the server has loaded". |
