@@ -181,20 +181,46 @@ final class PlanPromptLint
                 return null;
             }
         }
-        $first = strtok($line, ' ');
         if ($shell === []) {
             // Without a shell in the list, `run` may be meant for another tool.
-            return preg_match('/^[\w.\/-]+$/', (string) $first) === 1 && str_contains($line, ' ')
-                ? "the prompt says to run `{$command}`, but tools: grants no Bash. Add \"Bash({$first} *)\" to tools:, or say which tool to use."
+            return preg_match('/^[\w.\/-]+ /', $line) === 1
+                ? "the prompt says to run `{$command}`, but tools: grants no Bash. " . self::grant($line) . ', or say which tool to use.'
                 : null;
         }
         // A grant that lets the agent read any file covers commands that only read.
         if (in_array('Read', $tools, true) && ReadOnlyCommands::autoAllows($line, $root)) {
             return null;
         }
-        $words = preg_split('/\s+/', $line) ?: [];
-        $rule = implode(' ', array_slice($words, 0, in_array($words[0] ?? '', ['git', 'composer', 'npm', 'docker', 'gh'], true) ? 2 : 1)) . ' *';
 
-        return "the prompt says to run `{$command}`, which none of the Bash patterns in tools: allows (" . implode(', ', $shell) . "). Add \"Bash({$rule})\" to tools:. A line joined with | or && needs a pattern for each command in it.";
+        return "the prompt says to run `{$command}`, which none of the Bash patterns in tools: allows (" . implode(', ', $shell) . '). ' . self::grant($line) . '.';
+    }
+
+    /** What to add to `tools:` so that $line may run, each pattern tried against it first. */
+    private static function grant(string $line): string
+    {
+        $patterns = [];
+        $parts = preg_match('/[\'"\\\\$`()]/', $line) === 1 ? [$line] : (preg_split('/\s*(?:\|\|?|&&|;)\s*/', $line, -1, PREG_SPLIT_NO_EMPTY) ?: [$line]);
+        foreach ($parts as $part) {
+            $words = preg_split('/\s+/', trim($part)) ?: [];
+            $pattern = null;
+            // `git *` would grant push with status; `php *` any code at all.
+            $from = in_array($words[0] ?? '', ['git', 'composer', 'npm', 'docker', 'gh'], true) ? 2 : 1;
+            for ($length = $from; $pattern === null && $length < count($words); $length++) {
+                $pattern = CommandRule::template([...array_slice($words, 0, $length), '{{more}}']);
+                $pattern = $pattern !== null && self::allows($pattern, $part) ? $pattern : null;
+            }
+            $pattern ??= CommandRule::line($part);
+            if ($pattern === null) {
+                return 'No Bash pattern can allow that line, so add "Bash" to tools:';
+            }
+            $patterns[$pattern] = '"' . $pattern . '"';
+        }
+
+        return 'Add ' . implode(' and ', $patterns) . ' to tools:';
+    }
+
+    private static function allows(string $pattern, string $line): bool
+    {
+        return (new PermissionRule($pattern, PermissionAction::Allow))->matches(new ToolCall(Bash::NAME, ['command' => $line]));
     }
 }

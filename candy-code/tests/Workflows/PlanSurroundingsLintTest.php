@@ -370,6 +370,20 @@ final class PlanSurroundingsLintTest extends TestCase
         $found = $this->findings($plan('FIRST run: git fetch -q origin master. Then run `make check`.', "Read, 'Bash(git fetch *)'"));
         self::assertCount(1, $found);
         self::assertStringContainsString('the prompt says to run `make check`, which none of the Bash patterns in tools: allows (Bash(git fetch *)). Add "Bash(make *)" to tools:.', $found[0]['message']);
+        foreach ([
+            'php tools/x.php --all' => '"Bash(php tools/x.php *)"',
+            'git push origin' => '"Bash(git push *)"',
+            'make check | tee log' => '"Bash(make *)" and "Bash(tee *)"',
+            'bash -c x' => '"Bash(bash -c x)"',
+            "make 'a b'" => '"Bash(make *)"',
+        ] as $command => $right) {
+            $grants = "Read, 'Bash(true *)'";
+            $said = $this->findings($plan("Run `{$command}`.", $grants))[0]['message'];
+            self::assertStringContainsString("Add {$right} to tools:.", $said);
+            if (!str_contains($right, ' and ')) {
+                self::assertSame([], $this->findings($plan("Run `{$command}`.", $grants . ", '" . trim($right, '"') . "'")), 'what it says to add is enough');
+            }
+        }
         self::assertStringContainsString('grants no Bash. Add "Bash(make *)"', $this->findings($plan('Run `make check`.', 'Read'))[0]['message']);
 
         foreach (['1. Read it. 2. Run `make check`.', 'If it builds, run `make check`.', 'Build it, then run `make check`.', 'You must run: make check', 'Read it.\n- Run `make check`'] as $order) {
