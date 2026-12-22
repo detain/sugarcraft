@@ -25,8 +25,8 @@ use SugarCraft\Code\Tools\ToolCall;
  * template's own sequence counts: an end token, nothing but white space, a
  * start token and a role on a line of its own, outside code. And only while
  * nothing says that the tokens are the subject: once the request's user text
- * or a tool result holds one, or the reply has used one in any other way,
- * everything passes through.
+ * or a tool result holds one, or the reply has used one in any other way
+ * than as its last word, everything passes through.
  *
  * One instance reads one reply. Text is held back only while its last bytes
  * could still turn out to be that sequence.
@@ -283,13 +283,16 @@ final class TemplateLeak
         }
         // The end token by itself, last: the server let its own stop token
         // through. Taken off only where it cannot be the last word of a
-        // sentence about it. Right behind a fence it hides that the fence
-        // closes the block.
+        // sentence about it, which is a matter of looks: kept, it does not make
+        // the tokens the subject, or an invented turn in the answer after such
+        // reasoning would pass and its call would run. Right behind a fence it
+        // hides that the fence closes the block.
         if ($ended && $after === '' && $token[1][0] === 'end'
             && !self::inCode(preg_match('/^[ \t>]*(?:`{3,}|~{3,})\z/m', $before) === 1 ? $before . "\n" : $before)
-            && (trim($before) === '' ? $this->calls : $this->isOver($before))
         ) {
-            return $this->pass($channel, substr($text, 0, $at), $at);
+            $over = trim($before) === '' ? $this->calls : $this->isOver($before);
+
+            return $over ? $this->pass($channel, substr($text, 0, $at), $at) : $this->pass($channel, $text, \strlen($text));
         }
         $this->subject = true;
 
