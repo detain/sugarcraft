@@ -429,6 +429,8 @@ final class BgPermissionAskRelayTest extends TestCase
      */
     private function serveWithAskedQuestion(string $id, string $askLine): array
     {
+        // tearDown() closes one server, and a test may start two.
+        $this->fixture?->tearDown();
         $supervisor = new BackgroundSupervisor(tempRoot: $this->tempRoot);
         $fixture = $this->fixture = ProtocolFixture::new(supervisor: $supervisor);
         $files = $this->plantRecord($id, (int) getmypid(), $this->deadOwner(), $fixture->root);

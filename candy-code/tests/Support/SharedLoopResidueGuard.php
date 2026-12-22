@@ -72,8 +72,11 @@ final class SharedLoopResidueGuard
         }
         self::$installed = true;
 
-        \register_shutdown_function(static function (): void {
-            if (self::$offenders !== [] && \getenv('CANDY_CODE_ALLOW_LOOP_RESIDUE') !== '1') {
+        // A forked child of a test inherits this callback and the offenders
+        // so far; its exit code belongs to what it was forked for.
+        $owner = \getmypid();
+        \register_shutdown_function(static function () use ($owner): void {
+            if (\getmypid() === $owner && self::$offenders !== [] && \getenv('CANDY_CODE_ALLOW_LOOP_RESIDUE') !== '1') {
                 exit(1);
             }
         });

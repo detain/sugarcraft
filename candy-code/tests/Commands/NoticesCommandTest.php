@@ -68,6 +68,9 @@ final class NoticesCommandTest extends TestCase
     /** @var array<string, bool> */
     private array $droppedBefore = [];
 
+    /** @var array<string, true> */
+    private array $notesBefore = [];
+
     protected function setUp(): void
     {
         $this->sandbox = sys_get_temp_dir() . '/crush-notices-' . bin2hex(random_bytes(6));
@@ -77,12 +80,14 @@ final class NoticesCommandTest extends TestCase
         $dropped = new \ReflectionProperty(LaunchNotices::class, 'launchNoticesDropped');
         $this->seatedBefore = $seated->getValue();
         $this->droppedBefore = $dropped->getValue();
+        $this->notesBefore = (new \ReflectionProperty(LaunchNotices::class, 'notes'))->getValue();
     }
 
     protected function tearDown(): void
     {
         (new \ReflectionProperty(LaunchNotices::class, 'launchNotices'))->setValue(null, $this->seatedBefore);
         (new \ReflectionProperty(LaunchNotices::class, 'launchNoticesDropped'))->setValue(null, $this->droppedBefore);
+        (new \ReflectionProperty(LaunchNotices::class, 'notes'))->setValue(null, $this->notesBefore);
 
         $this->restoreHomeSandbox();
         if (is_dir($this->sandbox)) {
@@ -247,6 +252,7 @@ final class NoticesCommandTest extends TestCase
         $this->seedStatics(
             ['seated one', 'seated two'],
             ['dropped past the cap' => true],
+            ['said once' => true],
         );
         $manager = $this->managerNarrowingFiveGrants();
 
@@ -255,6 +261,7 @@ final class NoticesCommandTest extends TestCase
                 Bootstrap::launchNotices(),
                 Bootstrap::launchNoticesDropped(),
                 $manager->narrowedGrantWarnings(),
+                ['said once'],
             ),
             (new NoticesCommand($manager))->report(),
         );
@@ -401,8 +408,9 @@ final class NoticesCommandTest extends TestCase
      * @param list<string>            $seated
      * @param array<string, bool>     $dropped
      */
-    private function seedStatics(array $seated, array $dropped): void
+    private function seedStatics(array $seated, array $dropped, array $notes = []): void
     {
+        (new \ReflectionProperty(LaunchNotices::class, 'notes'))->setValue(null, $notes);
         (new \ReflectionProperty(LaunchNotices::class, 'launchNotices'))->setValue(null, $seated);
         (new \ReflectionProperty(LaunchNotices::class, 'launchNoticesDropped'))->setValue(null, $dropped);
     }
