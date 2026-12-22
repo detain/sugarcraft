@@ -7229,9 +7229,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $settleRow = $queue === null ? null : function (int $i, array $outcome) use ($queue, $from, $context, $items, &$queueRefusals): void {
             $row = $outcome['row'];
             // Stopped, not failed: the run ran out of its allowance or was
-            // cancelled under the item. The row goes back to pending, for this
+            // cancelled under the item, or the stage halted between two of its
+            // steps over another item. The row goes back to pending, for this
             // run's resume or any other runner, instead of reading blocked.
-            $stopped = $row['status'] !== 'completed'
+            $stopped = $row['status'] === 'cancelled' || $row['status'] !== 'completed'
                 && ($outcome['ceiling'] !== null || $this->budgetStop !== null || $this->runCancellation?->isCancelled() === true);
             $refusal = $stopped
                 ? self::releaseQueueRows($queue, [(string) $items[$i]['id']])

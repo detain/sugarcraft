@@ -554,6 +554,58 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
     }
 
+    /** @return iterable<string, array{string, int, string}> the plan's head, how often B's agent fails, B's row afterwards */
+    public static function haltsOverAnotherItem(): iterable
+    {
+        yield 'the agent ceiling' => ['config: {maxAgents: 1}', 0, 'pending'];
+        yield 'fail fast' => ['config: {stopOnFirstFailure: true}', 1, 'blocked provider error'];
+    }
+
+    /**
+     * An item stopped between two steps because of another one has not failed:
+     * its row and the rows waiting on it stay to be done.
+     *
+     * @dataProvider haltsOverAnotherItem
+     */
+    public function testARowStoppedOverAnotherItemIsNotBlocked(string $head, int $failures, string $culprit): void
+    {
+        $this->boardLines(["A\t-\t-\tpending", "B\t-\t-\tpending", "C\t-\t-\tpending", "D\tC\t-\tpending"]);
+        $plan = <<<YAML
+            name: halt
+            {$head}
+            stages:
+              - name: rows
+                type: map
+                from: {queue: board.tsv, chunk: 3, cascade: skip, settle: {blocked: {note: "provider error"}}}
+                steps:
+                  - {name: gate, type: command, command: ["sh", "-c", "[ ! -p hold-{{item.id}} ] || cat hold-{{item.id}}"]}
+                  - {name: work, prompt: "work {{item.id}}"}
+            YAML;
+        $this->failures = ['work B' => $failures];
+        // All three start together; B's first step ends when A has settled,
+        // and C's when B has.
+        $next = ['B', 'C'];
+        foreach ($next as $id) {
+            posix_mkfifo($this->root . "/hold-{$id}", 0600);
+        }
+        $this->interfere = function (string $reached) use (&$next): void {
+            if ($reached === 'item-settled' && $next !== []) {
+                file_put_contents($this->root . '/hold-' . array_shift($next), 'go');
+            }
+        };
+
+        $halted = $this->engine(true)->runPlan($this->plans()->fromYamlString($plan), $plan);
+
+        self::assertSame(WorkflowStatus::Failed, $halted->status);
+        self::assertSame(['A' => 'done', 'B' => $culprit, 'C' => 'pending', 'D' => 'pending'], $this->rows());
+        self::assertSame('cancelled', self::itemStatuses($halted)['C']);
+        $this->interfere = null;
+
+        $resumed = $this->engine()->resumePlan($halted->workflowId, budgetTokens: 50);
+
+        self::assertContains('C', array_keys(self::itemStatuses($resumed)), 'the resume takes it up');
+    }
+
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {
