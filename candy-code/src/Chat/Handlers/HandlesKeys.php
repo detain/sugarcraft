@@ -387,7 +387,8 @@ trait HandlesKeys
         // arm the two-beat stop binding at all (plan: Esc closes BEFORE the
         // stop-binding arms). mentionPopupOpen()'s own modal guards make the
         // palette/picker exclusions moot here.
-        if ($msg->type === KeyType::Escape && $this->mentionPopupOpen()) {
+        // The "/" popup closes the same way, on the predicate its Tab arm reads.
+        if ($msg->type === KeyType::Escape && ($this->mentionPopupOpen() || $this->slashMenuOwnsTab())) {
             return [$this->mutate(['mentionMenuDismissed' => true]), null];
         }
 

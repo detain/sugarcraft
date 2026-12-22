@@ -244,7 +244,14 @@ final class ChatScrollTest extends TestCase
 
         $scrolled = explode("\n", Renderer::render($chat->withScrollOffset(3)));
         $max = Renderer::maxScrollOffset();
-        self::assertStringContainsString("↑ 3/{$max} scrolled", end($scrolled));
+        self::assertStringContainsString("↑ 3/{$max} · End ↓", end($scrolled));
+
+        [$latest] = $chat->withScrollOffset(3)->update(new KeyMsg(KeyType::End));
+        self::assertSame(0, $latest->scrollOffset(), 'the key the readout names returns to the newest output');
+
+        $wide = $chat->withSize(160, self::ROWS)->withScrollOffset(3);
+        $bar = explode("\n", Renderer::render($wide));
+        self::assertMatchesRegularExpression('~↑ 3/\d+ scrolled · End ↓~u', end($bar));
     }
 
     public function testAScrolledFrameNeverOverflowsTheTerminalWidth(): void

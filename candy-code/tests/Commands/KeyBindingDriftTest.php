@@ -915,6 +915,10 @@ final class KeyBindingDriftTest extends TestCase
                 [$down] = $up->update($k[1]);
                 $this->assertLessThan($up->scrollOffset(), $down->scrollOffset());
             },
+            'chat.newest' => function (array $k): void {
+                [$bottom] = $this->chat([], 'draft')->withScrollOffset(7)->update($k[0]);
+                $this->assertSame(0, $bottom->scrollOffset());
+            },
             'chat.palette' => function (array $k): void {
                 [$next] = $this->chat()->update($k[0]);
                 $this->assertNotNull($next->palette());
@@ -1101,6 +1105,20 @@ final class KeyBindingDriftTest extends TestCase
                 // show on its own.
                 [$deckApp] = $this->deckSeededApp(3)->update($k[0]);
                 $this->assertSame('tab-2', $deckApp->deck?->activeKey());
+            },
+            'chat.session-slot' => function (): void {
+                $press = static fn (string $digit): KeyMsg => new KeyMsg(KeyType::Char, $digit, alt: true);
+                [$deckApp] = $this->deckSeededApp(3)->update($press('2'));
+                $this->assertSame('tab-2', $deckApp->deck?->activeKey());
+                $this->assertInstanceOf(Chat::class, $deckApp->deck?->model('tab-3'), 'the tab it leaves stays parked');
+
+                [$empty] = $deckApp->update($press('9'));
+                $this->assertSame('tab-2', $empty->deck?->activeKey(), 'a number with no tab changes nothing');
+                $this->assertSame('', $empty->chat?->inputBuf, 'and types nothing');
+
+                // The dashboard numbers its own rows with the same chord.
+                [$dashboard] = $this->deckSeededApp(3)->withPane(Pane::Agents)->update($press('2'));
+                $this->assertSame('tab-3', $dashboard->deck?->activeKey());
             },
             'chat.keys' => function (array $k): void {
                 [$next] = $this->chat()->update($k[0]);
@@ -3793,6 +3811,8 @@ final class KeyBindingDriftTest extends TestCase
         // wrongly, not because it is the middle of the range (that would be
         // Alt+5, and nothing here needs it to be).
         'agents.slot',
+        // The same range, for the session tabs.
+        'chat.session-slot',
         // "1…6" — AskUser's choices, a range like the slot row above. The
         // observation presses 2, the lowest a "take option 1" mis-wiring
         // would answer wrongly.

@@ -4023,7 +4023,7 @@ final class ChatTest extends TestCase
         [$rejected, $cmd] = $suspended->update(new PermissionReplyMsg(PermissionReply::Reject));
         $this->assertNull($cmd, 'a rejection ends the turn without dispatching anything');
 
-        $this->assertSame('_Permission denied: bash was not run._', $rejected->history[1]->content);
+        $this->assertSame('_Permission denied: the user rejected this call: bash was not run._', $rejected->history[1]->content);
         $needle = 'PARKED_CHAIN_NOTE';
         foreach ($rejected->history as $message) {
             $this->assertSame(0, substr_count($message->content, $needle));
@@ -5135,7 +5135,7 @@ final class ChatTest extends TestCase
         $this->assertFalse($rejected->inFlight);
         $this->assertFileDoesNotExist($sentinel, 'a refused tool call ran anyway');
         $this->assertSame('running', $rejected->history[0]->content);
-        $this->assertSame('_Permission denied: bash was not run._', $rejected->history[1]->content);
+        $this->assertSame('_Permission denied: the user rejected this call: bash was not run._', $rejected->history[1]->content);
 
         // §1 E7: the refusal must also exist as a RESULT under
         // the refused call's own id. history[0] carries the tool_use block, so

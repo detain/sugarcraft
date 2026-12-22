@@ -46,10 +46,13 @@ final readonly class ApprovalVerdict
      *                                   permitting verdict only a user's note
      *                                   ({@see fromReply()}), which only a
      *                                   question tool reads.
+     * @param bool             $byUser   a person refused, as opposed to a
+     *                                   headless run or a dead channel
      */
     private function __construct(
         public ?PermissionReply $reply,
         public string $feedback = '',
+        private bool $byUser = false,
     ) {
     }
 
@@ -91,7 +94,7 @@ final readonly class ApprovalVerdict
      */
     public static function rejectedByUser(string $note): self
     {
-        return new self(PermissionReply::Reject, self::userNote($note));
+        return new self(PermissionReply::Reject, self::userNote($note), byUser: true);
     }
 
     /** Nobody answered — the question outlived whoever could have. */
@@ -185,11 +188,17 @@ final readonly class ApprovalVerdict
     }
 
     /**
-     * The refusal text the model reads: the hook's question, then this
-     * verdict's feedback when there is any.
+     * The refusal text the model reads and the transcript shows: who said no
+     * when a person did, the hook's question, then this verdict's feedback
+     * when there is any. Without the first part a refused row ended in the
+     * bare question, as if it were still waiting for an answer.
      */
     public function denialMessage(string $question): string
     {
+        if ($this->byUser) {
+            $question = 'the user rejected this call' . ($question === '' ? '' : ': ' . $question);
+        }
+
         if ($this->feedback === '') {
             return $question;
         }

@@ -112,6 +112,10 @@ final class SettingsEditor
     /** Inner width from which the detail column sits beside the list. */
     private const DETAIL_BESIDE_COLS = 90;
 
+    /** Cells of a list's labels, and of the value, that outrank the other columns. */
+    private const LABEL_COLS = 26;
+    private const VALUE_COLS = 10;
+
     /**
      * Below this many columns, or {@see SINGLE_COLUMN_ROWS} rows, the view is
      * a single column and `i` toggles the details in the list's place
@@ -976,6 +980,11 @@ final class SettingsEditor
             return array_pad(\array_slice($wrapped, 0, $rows), $rows, '');
         }
 
+        $widest = 0;
+        foreach ($all as $row) {
+            $widest = $row instanceof SettingDefinition ? max($widest, Width::string($row->label)) : $widest;
+        }
+
         $lines = [];
         for ($r = 0; $r < $rows; $r++) {
             $index = $offset + $r;
@@ -987,21 +996,29 @@ final class SettingsEditor
 
             $lines[] = $row instanceof SettingsFile
                 ? $this->fileRow($theme, $row, $width, $index === $this->cursor)
-                : $this->settingRow($theme, $row, $width, $index === $this->cursor);
+                : $this->settingRow($theme, $row, $width, $index === $this->cursor, $widest);
         }
 
         return $lines;
     }
 
-    private function settingRow(Theme $theme, SettingDefinition $definition, int $width, bool $selected): string
+    /**
+     * One setting's row. The label comes first when room is short: it says
+     * WHICH setting this is, while the source and the apply mode are in the
+     * details too, so those columns show only once the list's labels (`$widest`
+     * cells at most, {@see LABEL_COLS} of them counted) and a value fit.
+     */
+    private function settingRow(Theme $theme, SettingDefinition $definition, int $width, bool $selected, int $widest): string
     {
         $resolved = $this->resolvedFor($definition);
-        $labelW = min(26, max(12, intdiv($width, 3)));
-        $showSource = $width >= 50;
-        $showApply = $width >= 70;
         $sourceW = 21;
         $applyW = 13;
-        $valueW = max(4, $width - 2 - $labelW - 1 - ($showSource ? $sourceW + 1 : 0) - ($showApply ? $applyW + 1 : 0));
+        $needed = 2 + min(self::LABEL_COLS, $widest) + 1 + self::VALUE_COLS;
+        $showSource = $width >= $needed + $sourceW + 1;
+        $showApply = $width >= $needed + $sourceW + 1 + $applyW + 1;
+        $room = $width - 2 - 1 - ($showSource ? $sourceW + 1 : 0) - ($showApply ? $applyW + 1 : 0);
+        $labelW = max(min(12, $room), min($widest, $room - self::VALUE_COLS));
+        $valueW = max(4, $room - $labelW);
 
         $source = SettingsDetailPanel::sourceGlyph($resolved->source) . ' '
             . SettingsDetailPanel::sourceShort($resolved->source)
@@ -1080,12 +1097,12 @@ final class SettingsEditor
         $lines = [];
         foreach ($pairs as $i => [$label, $value]) {
             $lines[] = match (true) {
-                $i === 0 => $head->render(Width::truncate($value, $width)),
-                $label === '' => $text->render(Width::truncate($value, $width)),
+                $i === 0 => $head->render(Width::clipCells($value, $width)),
+                $label === '' => $text->render(Width::clipCells($value, $width)),
                 $label === SettingsDetailPanel::CONTINUED => str_repeat(' ', SettingsDetailPanel::LABEL_WIDTH + 1)
                     . $text->render(Width::truncateMiddle($value, $valueWidth)),
                 default => $muted->render(self::pad($label, SettingsDetailPanel::LABEL_WIDTH)) . ' '
-                    . $text->render(Width::truncate($value, $valueWidth)),
+                    . $text->render(Width::clipCells($value, $valueWidth)),
             };
         }
 
@@ -1372,10 +1389,10 @@ final class SettingsEditor
         ]));
     }
 
-    /** Plain text cut or padded to exactly `$width` cells. */
+    /** Plain text cut (ending in `…`) or padded to exactly `$width` cells. */
     private static function pad(string $text, int $width): string
     {
-        return Width::padRight(Width::truncate($text, $width), $width);
+        return Width::padRight(Width::clipCells($text, $width), $width);
     }
 
     /** A styled line cut or padded to exactly `$width` cells. */

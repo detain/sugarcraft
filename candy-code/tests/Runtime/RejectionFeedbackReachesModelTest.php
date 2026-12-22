@@ -44,6 +44,15 @@ final class RejectionFeedbackReachesModelTest extends TestCase
         self::assertSame(DenialKind::Refused, $finished?->result->denial());
     }
 
+    public function testAPersonsBareNoIsSaidToBeTheirsInsteadOfRepeatingTheQuestion(): void
+    {
+        [$byUser] = $this->turn(static fn (): ApprovalVerdict => ApprovalVerdict::rejectedByUser(''));
+        [$headless] = $this->turn(static fn (): bool => false);
+
+        self::assertStringStartsWith(DenialKind::Refused->value . ' the user rejected this call: Allow Edit to run?', $byUser);
+        self::assertStringNotContainsString('the user rejected', $headless, 'a refusal no person made does not claim one');
+    }
+
     public function testAQuestionNobodyAnsweredIsUnansweredNotRefused(): void
     {
         [$result, $finished] = $this->turn(static fn (): ApprovalVerdict => ApprovalVerdict::unanswered('the turn ended before the question was answered'));

@@ -94,19 +94,19 @@ hooks and tool as a model's call (`src/Providers/EchoProvider.php:23-30`):
 ```
 
 In `default` mode a `Write` waits for your reply. The keys are bound in
-`src/Commands/KeyBindingRegistry.php:1316-1337`:
+`src/Commands/KeyBindingRegistry.php:1328-1349`:
 
 | Key | Reply | What it does |
 |---|---|---|
 | `y` | `Once` | Runs this one call. |
 | `a` | `Always` | Allows calls like this one for the rest of the session. |
-| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1330-1332`). |
-| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3540`). |
-| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3513`, `src/Commands/KeyBindingRegistry.php:1342`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:756`, `src/Commands/KeyBindingRegistry.php:1343`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
+| `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1336-1338`). |
+| `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3541`). |
+| `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3514`, `src/Commands/KeyBindingRegistry.php:1348`). |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:756`, `src/Commands/KeyBindingRegistry.php:1349`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
-turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1133`).
+turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1139`).
 
 The TUI starts in `default` mode (`src/Permissions/PermissionMode.php:13`). There
 are six modes in all. [PERMISSIONS.md](PERMISSIONS.md#the-six-modes) describes

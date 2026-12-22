@@ -20,6 +20,7 @@ use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\View;
@@ -347,6 +348,14 @@ final class App implements Model, RevisionCapable
      * stay whole — only the TEXT expires, the permission behind it never does.
      */
     private const ARM_NOTICE_TTL_EVENTS = 8;
+
+    /**
+     * How many keys, clicks or pastes a plain notice outlives before the row
+     * drops it. Counted in the user's own input, not in messages: a streaming
+     * turn dispatches dozens a second, and a notice must not be gone before a
+     * user who looked away has come back to it.
+     */
+    private const STATUS_TTL_INPUTS = 8;
 
     private function __construct(
         public readonly ProviderInterface $provider,
@@ -845,7 +854,7 @@ final class App implements Model, RevisionCapable
          * {@see ARM_CHIP_OWNER}, {@see ARM_QUIT_OWNER}) means the text is
          * exactly that arm's notice.
          * Every ordinary {@see withStatus()} write disowns the row, every
-         * arm-clear path drops the row it owns, and {@see withArmNoticeAged()}
+         * arm-clear path drops the row it owns, and {@see withStatusAged()}
          * fades it after {@see ARM_NOTICE_TTL_EVENTS} messages either way —
          * the notice never outlives its arm, and never needs a clock.
          * Rides every mutate.
@@ -853,8 +862,8 @@ final class App implements Model, RevisionCapable
         public readonly ?string $statusOwner = null,
         /**
          * R4-TABARM: how many dispatched messages the owned notice has
-         * survived; reset by every arm write, read by
-         * {@see withArmNoticeAged()}. Zero whenever nothing is owned.
+         * survived — or, for a plain one, how many of the user's inputs.
+         * Reset by every write of the row, read by {@see withStatusAged()}.
          * Rides every mutate.
          */
         public readonly int $statusAge = 0,
@@ -973,7 +982,7 @@ final class App implements Model, RevisionCapable
      * R4-TABARM: write the row as the notice of the named arm. The invariant
      * a non-null owner implies is that the text IS that arm's notice; arm
      * sites alone may set it, and {@see clearArmedNotice()} /
-     * {@see withArmNoticeAged()} are the only ways it fades.
+     * {@see withStatusAged()} are the only ways it fades.
      */
     private function withArmedStatus(string $text, string $owner): self
     {
@@ -1000,14 +1009,21 @@ final class App implements Model, RevisionCapable
      * text's disappearance can change that: a later press still closes).
      * Purely hovered motion keeps its inert contract: the age only rides
      * messages that already cost the frame budget.
+     *
+     * A plain notice fades too, on {@see STATUS_TTL_INPUTS}: what it reports
+     * is over, and nothing else would ever take it off the row.
      */
-    private function withArmNoticeAged(): self
+    private function withStatusAged(CoreMsg $msg): self
     {
-        if ($this->statusOwner === null || HoverState::wasInert()) {
+        if ($this->status === null || HoverState::wasInert()) {
+            return $this;
+        }
+        if ($this->statusOwner === null
+            && !$msg instanceof KeyMsg && !$msg instanceof MouseClickMsg && !$msg instanceof PasteMsg) {
             return $this;
         }
 
-        return $this->statusAge >= self::ARM_NOTICE_TTL_EVENTS
+        return $this->statusAge >= ($this->statusOwner === null ? self::STATUS_TTL_INPUTS : self::ARM_NOTICE_TTL_EVENTS)
             ? $this->mutate(['status' => null, 'statusOwner' => null, 'statusAge' => 0])
             : $this->mutate(['statusAge' => $this->statusAge + 1]);
     }
@@ -4153,7 +4169,7 @@ final class App implements Model, RevisionCapable
             default => $this->delegateToChat($msg),
         };
 
-        return [$result[0]->withIdleTabCloseDisarmed()->withSettledChipCancelDisarmed()->withArmNoticeAged(), $result[1]];
+        return [$result[0]->withIdleTabCloseDisarmed()->withSettledChipCancelDisarmed()->withStatusAged($msg), $result[1]];
     }
 
     /**
@@ -5712,7 +5728,7 @@ final class App implements Model, RevisionCapable
             return $this->driveMessagePicker($msg);
         }
 
-        // P-TABS.e: the deck answers its two chords before anyone else —
+        // P-TABS.e: the deck answers its own chords before anyone else —
         // placed AFTER every modal gate above (a modal owns the keyboard,
         // deck included) and BEFORE dispatchKey, because the shell routes
         // Tab-with-modifiers down to Chat, where a streaming turn REFUSES
@@ -5726,6 +5742,17 @@ final class App implements Model, RevisionCapable
         if ($this->deck !== null) {
             if ($msg->type === KeyType::Tab && $msg->ctrl && $this->deck->count() > 1) {
                 return $this->handleCycleTab(new CycleTabMsg($msg->shift ? -1 : 1));
+            }
+
+            // Alt+1…9 names a tab by its place in the strip. tmux and many
+            // terminals deliver Ctrl+Tab as a bare Tab, so without a chord they
+            // do pass there is no key that switches sessions. The agents
+            // dashboard numbers its own rows with the same chord and keeps it.
+            $slot = $this->deck->count() > 1 && $this->pane !== Pane::Agents ? KeyboardHandler::jumpSlot($msg->string()) : null;
+            if ($slot !== null) {
+                $target = $this->deck->keys()[$slot - 1] ?? null;
+
+                return $target === null || $target === $this->deck->activeKey() ? [$this, null] : $this->switchTab($target);
             }
 
             if ($msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'n') {
@@ -7915,6 +7942,7 @@ final class App implements Model, RevisionCapable
         $status = match (true) {
             $closed === 0 && $kept === 0 => Lang::t('tabs.close_others_none'),
             $kept === 0 => Lang::t('tabs.close_others_done', ['count' => $closed]),
+            $closed === 0 => Lang::t('tabs.close_others_busy', ['kept' => $kept]),
             default => Lang::t('tabs.close_others_kept', ['closed' => $closed, 'kept' => $kept]),
         };
 

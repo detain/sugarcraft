@@ -154,6 +154,29 @@ final class SlashMenuTabCompletionTest extends TestCase
     }
 
     /**
+     * Escape closes the popup and keeps the draft; the keys the popup had
+     * claimed go back to their owners, and typing on opens it again.
+     */
+    public function testEscapeClosesThePopupAndKeepsTheDraft(): void
+    {
+        $open = $this->press($this->shell(), $this->type('/c'));
+        $this->assertGreaterThan(1, count($open->chat->slashMenuMatches()));
+
+        $closed = $this->press($open, [new KeyMsg(KeyType::Escape)]);
+        $this->assertSame([], $closed->chat->slashMenuMatches());
+        $this->assertSame([], $closed->chat->slashMenuMatchResults());
+        $this->assertSame('/c', $closed->chat->inputBuf);
+        $this->assertFalse($closed->chat->slashMenuOwnsTab(), 'Tab is the shell\'s again');
+        $this->assertNull(
+            (new \ReflectionProperty(Chat::class, 'lastEscapeAt'))->getValue($closed->chat),
+            'the press closed the popup; it did not arm the double Escape as well',
+        );
+
+        $again = $this->press($closed, $this->type('o'));
+        $this->assertNotSame([], $again->chat->slashMenuMatches(), 'typing reopens it');
+    }
+
+    /**
      * The trailing space is the documented choice, and it is load-bearing:
      * it is what closes the popup, so the NEXT Tab is a pane cycle again.
      */

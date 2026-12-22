@@ -38,7 +38,9 @@ final class SettingsDetailPanel
     }
 
     /**
-     * The panel's lines for a key, each at most `$width` cells.
+     * The panel's lines for a key, each at most `$width` cells. Which class
+     * reads the key is not among them: that is for the generated key table in
+     * `docs/SETTINGS.md`, and says nothing to a person changing a setting.
      *
      * @return list<array{0: string, 1: string}> [label, text]; an empty label is
      *         full-width prose, {@see CONTINUED} continues the value above
@@ -87,10 +89,6 @@ final class SettingsDetailPanel
         }
 
         $out[] = [Lang::t('tui.settings.detail.risk'), $definition->riskClass->value];
-        $reader = $definition->readerShort() ?? $definition->readBy;
-        if ($reader !== null) {
-            $out[] = [Lang::t('tui.settings.detail.read_by'), PaneLabel::of($reader)];
-        }
 
         return $out;
     }

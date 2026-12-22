@@ -59,6 +59,32 @@ final class SettingsEditorNarrowTest extends TestCase
         }
     }
 
+    public function testAtFiftyColumnsTheLabelsAreWholeOrMarkedAsCut(): void
+    {
+        $editor = SettingsEditor::open(self::sources());
+        $labels = array_map(static fn (object $row): string => $row->label, $editor->rows());
+        self::assertContains('Reasoning effort', $labels);
+
+        foreach ([[50, 24, 33], [40, 24, 23]] as [$cols, $rows, $room]) {
+            $plain = self::plain($editor, $cols, $rows);
+            foreach (\array_slice($labels, 0, 5) as $label) {
+                self::assertStringContainsString(Width::clipCells($label, $room), $plain, "{$cols} columns");
+            }
+        }
+        self::assertStringContainsString('Reasoning effort ', self::plain($editor, 50, 24));
+    }
+
+    /** The class that reads a key is for the generated docs, not for a user. */
+    public function testTheDetailsNameNoClassOrMethod(): void
+    {
+        $editor = SettingsEditor::open(self::sources());
+        foreach ($editor->rows() as $row) {
+            $details = Ansi::strip($editor->update(new KeyMsg(KeyType::Char, 'i'))?->view(Theme::dark(), 60, 60) ?? '');
+            self::assertStringNotContainsString('::', $details, $row->key);
+            $editor = $editor->update(new KeyMsg(KeyType::Down)) ?? $editor;
+        }
+    }
+
     public function testIShowsTheDetailsInTheListsPlaceAndBack(): void
     {
         $editor = SettingsEditor::open(self::sources());

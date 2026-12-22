@@ -419,7 +419,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Ctrl+,` | Focus the Settings pane, and open the **settings view** from there or via `/settings` — see the fine print below. |
 | `Esc` | On a turn that reports its steps, stop it — the running tool first, then the turn after the current step — see the fine print below. |
 | `Esc` `Esc` | Cancel an in-flight turn — press **twice** within 0.6 s (`doubleEscSeconds`); the same two presses while **idle** with an empty draft open the **message picker** instead — see the fine print below. |
-| `Esc` | Close the palette or the session picker (a filter typed into the picker is cleared first) |
+| `Esc` | Close the `/` or `@` popup under the input box (the draft stays), the palette or the session picker (a filter typed into the picker is cleared first) |
 | `Ctrl+B` (mid-turn) | Send every foreground sub-agent of the running turn to the background: each `Task` call returns at once with `{"backgrounded": "<id>"}` and the turn goes on, while the run continues as a background session and reports when it settles. The status line says how many runs were **asked** — each confirms with its own `backgrounded` frame. Idle, it only says there is nothing to send; in the session picker `Ctrl+B` keeps its branch filter. Also on the palette as **Detach foreground agents** |
 | `/new` | New session, through a **folder picker** that opens on this project — see the fine print below. |
 | `Ctrl+C` | Interrupt — cancels an in-flight turn, else clears a non-empty draft (journaled to the prompt history, so `↑` recalls it, and announced at the next launch if you quit before sending it), else arms the quit. Press `Ctrl+C` **twice** within 2 s to quit. With a draft selection the first press copies it (OSC 52, clipped to 65,536 characters with a notice) and the presses after that interrupt and quit as above. Exit codes are unchanged: a cooperative quit exits `0`, a stopping signal `128+N` |
@@ -443,10 +443,11 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Up` (empty input) | Recall the last prompt you sent — press again to walk further back, into earlier sessions too (a fresh launch's first `Up` is the previous session's last prompt). History lives in `~/.candy-code/prompt_history.jsonl`; editing a recalled prompt ends the walk |
 | `Down` (while recalling) | Step forward through recalled prompts; past the newest one, the draft you were typing comes back |
 | `Right` (empty input) | Take the greyed suggestion — after each turn the empty box shows a guess at your next message (`CANDY_CODE_DISABLE_PROMPT_SUGGESTIONS=1` turns it off) |
-| `Page Up` / `Page Down` | Scroll the transcript a screenful |
+| `Page Up` / `Page Down` | Scroll the transcript a screenful; `End` returns to the newest output |
 | `Tab` | Cycle focus over the **docked** panes — or complete a command, path or skill mention while chat holds focus — see the fine print below. |
 | `Shift+Tab` | Cycle pane focus backwards (same docked list) |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle sessions — since the many-Chats deck a switch parks the streaming one and brings the other up, so a turn keeps running in the background |
+| `Alt+1…9` | Switch to the session tab with that number, also in terminals and tmux setups that send `Ctrl+Tab` as `Tab` |
 | `Ctrl+N` | Start a fresh session, keeping this one open (the deck gives it a new slot) |
 | `Alt+S` | Show or hide the **Sessions** pane — the deck's window list as a docked pane (registry row `sessions.toggle`). |
 | `Ctrl+L` | Repaint the whole frame — clears and redraws chat, transcript and every pane from current state (registry row `chat.repaint`) |

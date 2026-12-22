@@ -841,8 +841,9 @@ final class Chat implements Model
          */
         private readonly int $mentionMenuIndex = 0,
     /**
-         * TUI-1: Escape closes the mention popup; it stays closed until the
-         * draft text changes again (reset with the index in the two funnels).
+         * TUI-1: Escape closes the popup under the draft, `@` or "/" (never
+         * both); it stays closed until the draft text changes again (reset
+         * with the index in the two funnels).
          */
         private readonly bool $mentionMenuDismissed = false,
     /** Active {@see Theme} name (see {@see theme()}); resolved lazily, not stored as an object. */
@@ -17192,7 +17193,7 @@ final class Chat implements Model
      */
     private function slashMenuPrefix(): ?string
     {
-        if (!str_starts_with($this->inputBuf, '/') || str_contains($this->inputBuf, ' ')) {
+        if ($this->mentionMenuDismissed || !str_starts_with($this->inputBuf, '/') || str_contains($this->inputBuf, ' ')) {
             return null;
         }
 

@@ -1617,7 +1617,7 @@ final class Renderer
                 $leftStyle = $selected
                     ? Style::new()->foreground($theme->shellPrimary)->bold()
                     : Style::new()->foreground($theme->shellMuted);
-                $leftCell = $leftStyle->render(Width::truncate($left, max(1, $listWidth)));
+                $leftCell = $leftStyle->render(Width::clipCells($left, max(1, $listWidth)));
                 $leftCell = Width::padRight($leftCell, $listWidth) . ' ';
             } else {
                 $leftCell = '';
@@ -1631,7 +1631,7 @@ final class Renderer
                 $index = $scroll + $i;
                 $rightCell = isset($window[$i])
                     ? self::reviewDiffRow(
-                        $window[$i],
+                        Width::clipCells($window[$i], $bodyWidth),
                         $headers[$index] ?? false,
                         $kinds[$index] ?? null,
                         $languages[$index] ?? null,

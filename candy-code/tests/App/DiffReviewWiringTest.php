@@ -121,6 +121,30 @@ final class DiffReviewWiringTest extends TestCase
         $this->assertNull($closed->diffReview, 'Esc hands the band back');
     }
 
+    public function testAReviewRowCutToTheBandSaysSo(): void
+    {
+        \SugarCraft\Code\Tui\Renderer::setSize(80, 24);
+        try {
+            $review = DiffReview::open([[
+                'status' => 'M',
+                'path' => 'a.php',
+                'added' => 1,
+                'removed' => 0,
+                'patch' => "@@ -1 +1,2 @@\n \$short;\n+\$long = compute(" . str_repeat('$argument, ', 12) . "\$last);\n",
+            ]], 1, 1, false, 0);
+            $app = $this->reviewApp()->update(new OpenDiffReviewMsg($review))[0];
+            $rows = explode("\n", \SugarCraft\Core\Util\Ansi::strip($app->view()->body));
+
+            $long = array_values(array_filter($rows, static fn (string $row): bool => str_contains($row, '$long')));
+            $this->assertCount(1, $long);
+            $this->assertStringEndsWith('…', rtrim($long[0]));
+            $short = array_values(array_filter($rows, static fn (string $row): bool => str_contains($row, '$short')));
+            $this->assertStringNotContainsString('…', $short[0]);
+        } finally {
+            \SugarCraft\Code\Tui\Renderer::setSize(200, 60);
+        }
+    }
+
     public function testKeysAndWheelNeverLeakToTheComposerWhileOpen(): void
     {
         $app = $this->reviewApp()->update(new OpenDiffReviewMsg($this->loadedReview(1)))[0];

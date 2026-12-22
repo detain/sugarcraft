@@ -1055,6 +1055,10 @@ final class KeyBindingRegistry
             KeyBinding::new('chat.word-delete-forward', 'Ctrl+Delete', Lang::t('keys.chat.word-delete-forward'), $c),
             KeyBinding::new('chat.space', 'Ctrl+Space', Lang::t('keys.chat.space'), $c),
             KeyBinding::new('chat.page', 'PgUp / PgDn', Lang::t('keys.chat.page'), $c),
+            // End is a draft key (`chat.line-ends`), and any draft key pulls a
+            // scrolled-back transcript down again. Its own row, because it is
+            // the key the status bar's scroll readout names.
+            KeyBinding::new('chat.newest', 'End', Lang::t('keys.chat.newest'), $c),
             KeyBinding::new('chat.palette', 'Ctrl+P', Lang::t('keys.chat.palette'), $c),
             KeyBinding::new('chat.tool-output', 'Ctrl+O', Lang::t('keys.chat.tool-output'), $c),
             // C-TUI-3.e: the one-key verbose dial. Same `expandToolOutput`
@@ -1117,6 +1121,8 @@ final class KeyBindingRegistry
             KeyBinding::new('chat.agent-cycle', 'Alt+A', Lang::t('keys.chat.agent-cycle'), $c),
             KeyBinding::new('chat.session-cycle', 'Ctrl+Tab', Lang::t('keys.chat.session-cycle'), $c),
             KeyBinding::new('chat.session-cycle-prev', 'Ctrl+Shift+Tab', Lang::t('keys.chat.session-cycle-prev'), $c),
+            // The way through a terminal or tmux that sends Ctrl+Tab as Tab.
+            KeyBinding::new('chat.session-slot', 'Alt+1…9', Lang::t('keys.chat.session-slot'), $c),
             // The reference's OWN keys (Esc/Enter/q to close, ↑↓/PgUp/PgDn to
             // scroll, and the second "?" that closes it while typing a literal
             // "?" so a message beginning with one is still composable) are not

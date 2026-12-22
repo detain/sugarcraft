@@ -102,6 +102,7 @@ for another row's chord.
 | `chat.word-delete-forward` | `Ctrl+Delete` | Delete the word after the cursor |
 | `chat.space` | `Ctrl+Space` | Insert a blank character (modifier ignored) |
 | `chat.page` | `PgUp / PgDn` | Scroll the transcript by a screenful |
+| `chat.newest` | `End` | Jump back to the newest output |
 | `chat.palette` | `Ctrl+P` | Open the command palette |
 | `chat.tool-output` | `Ctrl+O` | Expand or collapse focused tool output/thought |
 | `chat.verbose-toggle` | `Alt+O` | Toggle verbose tool output for this session only |
@@ -114,6 +115,7 @@ for another row's chord.
 | `chat.agent-cycle` | `Alt+A` | Cycle the primary agent this session runs as (between turns) |
 | `chat.session-cycle` | `Ctrl+Tab` | Switch to the next session — even while one is streaming |
 | `chat.session-cycle-prev` | `Ctrl+Shift+Tab` | Switch to the previous session — even while one is streaming |
+| `chat.session-slot` | `Alt+1…9` | Switch to the session with that number |
 | `chat.keys` | `?` | Show this reference (empty input box) |
 | `chat.stop` | `Esc` | Stop the running tool, then the turn |
 | `chat.cancel` | `Esc Esc` | Cancel the turn in flight — twice, quickly |

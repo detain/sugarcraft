@@ -1190,8 +1190,9 @@ final class KeyHelpTest extends TestCase
         // `permission.scroll`, one row under a heading it already had: 212
         // lines, 186 -> 187 at 100x30, fitting at 100x217. The policy answer
         // declared `permission.always_dir`: 213 lines, 187 -> 188 at 100x30,
-        // fitting at 100x218.
-        foreach ([[100, 30, 188], [100, 218, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // fitting at 100x218. `chat.newest` and `chat.session-slot`: 215 lines,
+        // 188 -> 190 at 100x30, fitting at 100x220.
+        foreach ([[100, 30, 190], [100, 220, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1255,8 +1256,9 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 218 rows, not 80: the list is 213 content lines now (178 live
-            // rows, 18 headers, 17 separators; 212 before `permission.always_dir`,
+            // 220 rows, not 80: the list is 215 content lines now (180 live
+            // rows, 18 headers, 17 separators; 213 before `chat.newest` and
+            // `chat.session-slot`, 212 before `permission.always_dir`,
             // 211 before `permission.scroll`,
             // 210 before `chat.detach-agents`,
             // 181 before the run's later
@@ -1271,7 +1273,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 218))),
+                Width::of($this->footer($this->chat('', $cols, 220))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }

@@ -555,6 +555,32 @@ final class AgentWindowViewportTest extends TestCase
     }
 
     /**
+     * A plain notice leaves the row after a few of the user's own inputs. The
+     * messages a streaming turn dispatches do not count: they would take it
+     * away before a user who looked elsewhere has read it.
+     */
+    public function testAPlainNoticeExpiresOnTheUsersInputAndNotOnBackgroundMessages(): void
+    {
+        [$app] = App::new($this->provider, 'm')->withChat(new Chat())->update(new WindowSizeMsg(self::COLS, self::ROWS));
+        [$app] = $app->update(new \SugarCraft\Code\App\StatusMsg('Pane moved'));
+        for ($i = 0; $i < 30; $i++) {
+            [$app] = $app->update(new WindowSizeMsg(self::COLS, self::ROWS));
+        }
+        $this->assertSame('Pane moved', $app->status, 'nobody pressed anything yet');
+
+        for ($i = 0; $i < 8; $i++) {
+            $this->assertSame('Pane moved', $app->status, "still up at input {$i}");
+            [$app] = $app->update(new KeyMsg(KeyType::Char, 'x'));
+        }
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertNull($app->status);
+
+        [$app] = $app->update(new \SugarCraft\Code\App\StatusMsg('Second notice'));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertSame('Second notice', $app->status, 'a new notice starts its own count');
+    }
+
+    /**
      * "Close other tabs" closes every idle tab but the foreground one and
      * keeps a tab whose turn is running — closing it would cancel the turn.
      */
@@ -571,7 +597,7 @@ final class AgentWindowViewportTest extends TestCase
         // status says how many were kept.
         $this->assertSame(3, $after->deck?->count(), 'busy tabs are kept');
         $this->assertSame($active, $after->deck?->activeKey());
-        $this->assertStringContainsString('2', (string) $after->status);
+        $this->assertSame('No tab closed: 2 still working', $after->status);
 
         $idle = $this->registryApp(AgentLiveRegistry::new());
         $active = $idle->deck?->activeKey();

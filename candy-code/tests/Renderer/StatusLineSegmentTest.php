@@ -175,7 +175,7 @@ final class StatusLineSegmentTest extends TestCase
 
         $barWithoutStatus = $this->bar($chat);
         self::assertStringStartsWith(
-            '↑ 40/120 scrolled · ',
+            '↑ 40/120 · End ↓ · ',
             $barWithoutStatus,
             'the fixture must be scrolled AND wide enough for the long form, or it discriminates nothing',
         );
@@ -184,7 +184,7 @@ final class StatusLineSegmentTest extends TestCase
         $barWithStatus = $this->bar($chat);
 
         self::assertStringStartsWith(
-            '↑ 40/120 scrolled · ',
+            '↑ 40/120 · End ↓ · ',
             $barWithStatus,
             'the status line took room the scroll readout had already claimed',
         );

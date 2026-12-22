@@ -412,12 +412,15 @@ final class KeyBindingRegistryTest extends TestCase
      * than its box. The protect-files policy answer carries it on: 177 -> 178
      * live (178 all), 18 groups, with `permission.always_dir` — the second
      * press of the `d` that answers a policy question for its whole protected
-     * directory.
+     * directory. The way back and the way across carry it on: 178 -> 180 live
+     * (180 all), 18 groups, with `chat.newest` — the `End` the scroll readout
+     * names — and `chat.session-slot`, the `Alt+1…9` that switches sessions
+     * where `Ctrl+Tab` arrives as a bare Tab.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(178, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(178, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(180, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(180, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

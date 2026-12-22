@@ -2995,11 +2995,11 @@ final class Renderer
         // the context figure or squeezes out the spend beside it.
         // The tag is standing context and the scroll readout is the most urgent
         // thing on the bar while it shows, so the tag leaves room for the
-        // readout's widest form (plus its separator) before it claims any.
+        // readout's reserved form (plus its separator) before it claims any.
         if ($chat->contextWindowAssumed()) {
             $segment = ' · ' . Lang::t('tui.status.context_assumed');
-            $scrollWidest = self::scrollIndicators($chat, $frame)[0] ?? '';
-            $scrollRoom = $scrollWidest === '' ? 0 : Width::of($scrollWidest) + 3;
+            $scrollReserved = self::scrollIndicators($chat, $frame)[1] ?? '';
+            $scrollRoom = $scrollReserved === '' ? 0 : Width::of($scrollReserved) + 3;
             $floor = Width::of(self::stripZoneMarkers($processing)) + Width::of($segment) + 3 + 2 + $scrollRoom;
             if ($floor <= $cols) {
                 $processing .= $segment;
@@ -3013,8 +3013,9 @@ final class Renderer
         // Four variable-length pieces compete for the row, and the order they
         // are FITTED in is their priority order, lowest priority last:
         //
-        //   1. the scroll readout — its WIDEST form is reserved up front even
-        //      though it is prepended afterwards. Scroll position is transient
+        //   1. the scroll readout — its MIDDLE form (position and way back) is
+        //      reserved up front even though it is prepended afterwards; the
+        //      widest only spells the position out and takes leftover room. Scroll position is transient
         //      and shown only while the newest output is off-screen, which makes
         //      it the most urgent thing on the bar when it appears at all.
         //   2. the context readout — always emits something, down to a bare
@@ -3044,7 +3045,7 @@ final class Renderer
         // is pinned by StatusBarModelAndReadOnlyTest.
         $separator = ' · ';
         $indicators = self::scrollIndicators($chat, $frame);
-        $scrollReserve = $indicators === [] ? 0 : Width::of($indicators[0]);
+        $scrollReserve = $indicators === [] ? 0 : Width::of($indicators[1]);
         $room = $cols
             - Width::of(self::stripZoneMarkers($processing))
             - Width::of($separator)
@@ -3972,7 +3973,9 @@ final class Renderer
      *
      * Returns the candidate forms widest-first so {@see renderStatusBar()} can
      * take the most informative one the row still has room for; an empty list
-     * means "not scrolled, draw nothing".
+     * means "not scrolled, draw nothing". The first two name End, the key that
+     * returns to the newest output; the second is the one the bar keeps room
+     * for, so the way back is on screen wherever the position is.
      *
      * @return list<string>
      */
@@ -3988,7 +3991,11 @@ final class Renderer
         // far back the window is — when the full "of how many" readout would
         // not fit. Losing the readout entirely on a narrow terminal would
         // leave no clue at all that the newest output is off-screen.
-        return ['↑ ' . Lang::t('tui.status.scrolled', ['offset' => $offset, 'max' => $max]) . ' · ', "↑{$offset} "];
+        return [
+            '↑ ' . Lang::t('tui.status.scrolled', ['offset' => $offset, 'max' => $max]) . ' · End ↓ · ',
+            "↑ {$offset}/{$max} · End ↓ · ",
+            "↑{$offset} ",
+        ];
     }
 
     /**
@@ -4209,7 +4216,7 @@ final class Renderer
      * (W2-D) moved the transcript's compressed-section row, the live image
      * preview caption, the permission mode-hint row, and the landed-image
      * text alternative ({@see imageAltLine()}) onto it, so any row that was cut
-     * says so; rows whose docblock states a reason to stay a bare chop
+     * says so (diff rows and the input's grayed suggestion included); rows whose docblock states a reason to stay a bare chop
      * (the zone-sentinel status bar, the compaction boundary, the collapsed
      * image notice, the attachment chip) keep their markerless clip.
      */
@@ -7693,7 +7700,7 @@ final class Renderer
      * Every line is {@see Sanitize::untrusted()}-stripped before display -
      * diff bodies are verbatim file contents, so an edited file containing a
      * raw ESC would otherwise forge SGR straight onto the terminal wire - then
-     * hard-truncated to $width so the frame keeps its one-logical-line-per-row
+     * cut to $width, a cut row ending in `…`, so the frame keeps its one-logical-line-per-row
      * invariant (sugar-core's Renderer repaints by absolute row; a wrapped
      * line silently shifts every row below it). Sanitising happens BEFORE the
      * gutter is computed, so the marker column the numbering reads is the same
@@ -7808,7 +7815,7 @@ final class Renderer
 
             $painted = [];
             foreach ($rows as $i => $row) {
-                $text = Width::truncate($row, $body);
+                $text = self::clipWithEllipsis($row, $body);
                 $prefix = $gutter->prefixes[$i];
                 $painted[] = ($prefix === '' ? '' : $gutterStyle->render($prefix))
                     . ($headers[$i]
@@ -7860,7 +7867,7 @@ final class Renderer
         $count = count($rows);
         $i = 0;
         while ($i < $count) {
-            $row = Width::truncate($rows[$i], $inner);
+            $row = self::clipWithEllipsis($rows[$i], $inner);
             if ($headers[$i]) {
                 $painted[] = self::styleDiffLine($row, $theme, true)->render($row);
                 $i++;
@@ -7898,7 +7905,7 @@ final class Renderer
             // every one of them: nothing is ever dropped, which is what the
             // trust guard exists to protect.
             for ($j = $start; $j < $i; $j++) {
-                $painted[] = self::renderDiffBody(Width::truncate($rows[$j], $inner), $theme, $languages[$j], $highlighter);
+                $painted[] = self::renderDiffBody(self::clipWithEllipsis($rows[$j], $inner), $theme, $languages[$j], $highlighter);
             }
         }
 
@@ -7980,7 +7987,7 @@ final class Renderer
             default => ' ',
         };
 
-        $text = Width::truncate($marker . $line->text, $half);
+        $text = self::clipWithEllipsis($marker . $line->text, $half);
 
         // The pad rides outside the tint: it is filler, not diff content, and
         // it is measured on the plain text by display width because a short
@@ -10499,7 +10506,8 @@ final class Renderer
         // cursor (→ accepts it, {@see Chat::promptSuggestion()}). Held to ONE
         // row: it is a hint, and a hint that grew the box would shove the
         // transcript up on every turn. The accept hint is the first thing
-        // dropped when room runs out, then the suggestion is cut.
+        // dropped when room runs out, then the suggestion is cut, with a mark:
+        // `greet(` offered for `greet()` reads as the whole message.
         $suggestion = $chat->inputBuf === '' ? $chat->promptSuggestion() : null;
         // Roadmap P-D2: with an Agent View open the box is THAT agent's
         // composer (Enter sends to it, not to the main model), and an empty
@@ -10533,7 +10541,7 @@ final class Renderer
                 || $room - Width::of($accept) >= self::SUGGESTION_MIN_COLS
                 ? $accept
                 : '';
-            $ghost = Width::truncate($ghost, max(0, $room - Width::of($hint)));
+            $ghost = self::clipWithEllipsis($ghost, max(0, $room - Width::of($hint)));
             if (trim($ghost) !== '') {
                 $draft = $cursor . Style::new()->foreground($theme->systemLabel)->faint()->render($ghost . $hint);
             }

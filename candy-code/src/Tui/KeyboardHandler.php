@@ -1091,7 +1091,7 @@ final class KeyboardHandler
      *
      * `alt+0` is deliberately not a slot: slots are labelled 1..9 on screen.
      */
-    private static function jumpSlot(string $key): ?int
+    public static function jumpSlot(string $key): ?int
     {
         if (preg_match('/\Aalt\+([1-9])\z/', $key, $m) !== 1) {
             return null;

@@ -95,6 +95,27 @@ final class DiffSplitRenderTest extends TestCase
         }
     }
 
+    public function testARowCutToTheWidthSaysSoInBothLayouts(): void
+    {
+        $long = '$value = compute(' . str_repeat('$argument, ', 12) . '$last);';
+        $diff = "--- a/x.php\n+++ b/x.php\n@@ -1,2 +1,2 @@\n \$short;\n-{$long}\n+{$long}\n";
+
+        foreach (['unified' => 80, 'split' => 100] as $style => $width) {
+            self::writeStyle($style);
+            $rows = self::frameRows(Ansi::strip(self::paint($diff, $width)));
+            $cut = array_values(array_filter($rows, static fn (string $row): bool => str_contains($row, '$value')));
+
+            self::assertCount($style === 'split' ? 1 : 2, $cut, $style);
+            foreach ($cut as $row) {
+                self::assertSame($style === 'split' ? 2 : 1, substr_count($row, '…'), "{$style}: {$row}");
+                self::assertLessThanOrEqual($width, Width::string($row));
+            }
+            foreach (array_diff($rows, $cut) as $row) {
+                self::assertStringNotContainsString('…', $row, 'a row that fits is left alone');
+            }
+        }
+    }
+
     public function testTabsAreExpandedBeforeSplitHalvesAreMeasured(): void
     {
         self::writeStyle('split');

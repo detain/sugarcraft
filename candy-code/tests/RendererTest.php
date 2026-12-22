@@ -438,6 +438,7 @@ final class RendererTest extends TestCase
 
         $this->assertCount(1, $rows, 'the suggestion wrapped onto a second row');
         $this->assertLessThanOrEqual(40, Width::of($rows[0]));
+        $this->assertMatchesRegularExpression('/wor?d?…/u', $rows[0], 'a cut suggestion says it was cut');
     }
 
     public function testOmitsReasoningLineWhenProviderDidNotSplitAny(): void
