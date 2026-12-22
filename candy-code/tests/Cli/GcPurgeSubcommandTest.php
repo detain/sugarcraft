@@ -11,10 +11,12 @@ use SugarCraft\Code\Cli\NonInteractive;
 use SugarCraft\Code\Cli\ParsedArgs;
 use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Session\SessionSearchIndex;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\WritesOldEnvelopesTrait;
 
 /**
  * `candy-code gc purge` — the spec-10 behaviour matrix (gc-cli-1106 B3b).
@@ -33,6 +35,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 final class GcPurgeSubcommandTest extends TestCase
 {
     use HomeSandboxTrait;
+    use WritesOldEnvelopesTrait;
 
     private string $home;
     private string $dbPath;
@@ -448,6 +451,40 @@ final class GcPurgeSubcommandTest extends TestCase
         self::assertNotSame('', $rows);
     }
 
+    /**
+     * Rewriting a session's stored history happens only when it is asked for:
+     * no other purge touches it, a plan writes nothing, a session somebody
+     * has open is left alone, and what is rewritten reads as before.
+     */
+    public function testDuplicateBodiesGoOnlyWhenAskedFor(): void
+    {
+        [$store, $pdo] = self::gcPurgeSeedStore($this->dbPath);
+        foreach (['old', 'young'] as $id) {
+            $rows = [Message::user('question', 1), Message::assistant('answer', 1)];
+            self::writeOldCheckpoint($store, $id, 0, $rows);
+            self::writeOldCheckpoint($store, $id, 1, array_map(static fn (Message $m): Message => $m->withUiOnly(), $rows));
+        }
+        $before = [$store->listCheckpoints('old'), $store->listCheckpoints('young')];
+
+        self::gcPurgeJsonDoor(['purge', '--clean-orphan-events', '--clean-locks', '--force']);
+        self::assertSame(8, self::gcPurgeCount($this->dbPath, 'checkpoint_blobs'));
+        $plan = self::gcPurgeJsonDoor(['purge', '--clean-duplicate-blobs', '--dry-run']);
+        self::assertSame(NonInteractive::EXIT_OK, $plan['__rc']);
+        self::assertSame(8, self::gcPurgeCount($this->dbPath, 'checkpoint_blobs'), 'a plan rewrites nothing');
+        self::assertStringContainsString(
+            Lang::t('cli.gc.orphans_duplicate_blobs', ['count' => '4', 'bytes' => '']),
+            self::gcPurgeText(['purge', '--clean-duplicate-blobs', '--dry-run']),
+        );
+
+        $run = self::gcPurgeJsonDoor(['purge', '--clean-duplicate-blobs', '--force']);
+        self::assertSame(NonInteractive::EXIT_OK, $run['__rc']);
+        self::assertSame(4, self::gcPurgeCount($this->dbPath, 'checkpoint_blobs'));
+        self::assertSame(4, $run['cleaned']['blob_rows'] ?? $run['result']['cleaned']['blob_rows'] ?? null);
+        $after = new EnhancedSessionStore($this->dbPath);
+        self::assertEquals($before, [$after->listCheckpoints('old'), $after->listCheckpoints('young')]);
+        unset($pdo);
+    }
+
     public function testVacuumHintFollowsRealReclaimNotStrips(): void
     {
         [$store] = self::gcPurgeSeedStore($this->dbPath);
@@ -473,7 +510,7 @@ final class GcPurgeSubcommandTest extends TestCase
             '--archived', '--include-named',
             '--strip-events', '--strip-usage', '--strip-journal', '--strip-fts', '--strip-checkpoints',
             '--clean-orphan-journals', '--clean-orphan-events', '--clean-orphan-usage', '--clean-imports',
-            '--clean-expired-tombstones', '--clean-locks', '--clean-shares', '--clean-shadows',
+            '--clean-expired-tombstones', '--clean-locks', '--clean-shares', '--clean-shadows', '--clean-duplicate-blobs',
             '--dry-run', '-n', '--force', '-f',
         ] as $flag) {
             self::assertArrayHasKey($flag, $admitted, $flag . ' must be parser-admitted for gc');

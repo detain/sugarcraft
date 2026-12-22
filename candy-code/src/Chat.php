@@ -2355,7 +2355,10 @@ final class Chat implements Model
             return $this;
         }
 
-        $this->sessionLock?->release();
+        if ($this->sessionLock !== null) {
+            $this->transcripts()->close($this->sessionLock->sessionId());
+            $this->sessionLock->release();
+        }
 
         // Roadmap O-8a: a session this launch is ATTACHED to is the server's
         // (`candy-code attach`). The server holds its lock and writes its

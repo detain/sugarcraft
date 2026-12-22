@@ -638,11 +638,13 @@ final class IncrementalTranscriptSaveTest extends TestCase
         $store->createSession('s1', 'p', 'm');
         $messages = $this->history(5);
         $this->interruptNextWrite();
+        $thrown = null;
         try {
             $store->saveTranscript('s1', $messages);
-            self::fail('the interrupted save must throw');
-        } catch (\RuntimeException) {
+        } catch (\RuntimeException $e) {
+            $thrown = $e;
         }
+        self::assertNotNull($thrown, 'the interrupted save must throw');
         EnhancedSessionStore::observeTranscriptSavesForTesting(null);
         $index = $store->saveCheckpoint('s1', ['messages' => $messages]);
 
@@ -673,6 +675,53 @@ final class IncrementalTranscriptSaveTest extends TestCase
         self::assertCount(502, $chat->history);
         self::assertSame($opened[0], $chat->history[0], 'the stored row is left alone');
         self::assertSame($opened[0]->content, $chat->history[501]->content, 'the count is this launch\'s own');
+    }
+
+    /**
+     * Closing a session drops the bodies its own saves replaced and nothing
+     * names: a call's running row, a rewritten history. A body a checkpoint
+     * still names stays, and so does one an earlier version left behind.
+     */
+    public function testClosingASessionDropsTheBodiesItReplacedAndNoOthers(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $store->pdo()->exec("INSERT INTO checkpoint_blobs (session_id, hash, payload) VALUES ('s1', 'left-behind', '{}')");
+        $history = $this->history(4);
+        $store->saveTranscript('s1', $history);
+        $kept = $store->saveCheckpoint('s1', ['messages' => $history]);
+        $running = Message::toolRunning(new \SugarCraft\Code\ToolCall('Bash', ['command' => 'ls'], 'c1'), 1);
+        $store->saveTranscript('s1', [...$history, $running]);
+        $done = [...\array_slice($history, 0, 3), Message::assistant('rewritten', 1), $running->withToolResults([new \SugarCraft\Code\ToolResult('Bash', 'out', null, 'c1')])];
+        $store->saveTranscript('s1', $done);
+        $count = static fn (): int => (int) $store->pdo()->query('SELECT COUNT(*) FROM checkpoint_blobs')->fetchColumn();
+        self::assertSame(8, $count());
+
+        TranscriptStore::new($store)->close('s1');
+
+        self::assertSame(7, $count(), 'the running row is gone; the rewritten one is in the checkpoint');
+        self::assertCount(4, $store->checkpoint('s1', $kept)['messages'] ?? []);
+        self::assertCount(5, (new EnhancedSessionStore($this->dbPath))->loadTranscript('s1') ?? []);
+        // The session can be saved on, from what is still interned.
+        $store->saveTranscript('s1', [...$done, $running, Message::user('more', 1)]);
+        self::assertCount(7, (new EnhancedSessionStore($this->dbPath))->loadTranscript('s1') ?? []);
+    }
+
+    /** A writer that goes away with its session open does the same, after its last save. */
+    public function testAWriterThatEndsDropsTheReplacedBodies(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $history = $this->history(3);
+        $writer = new \SugarCraft\Code\Session\DebouncedTranscriptWriter(3600.0);
+        $writer->schedule($store, 's1', [...$history, Message::assistant('half a rep', 1)]);
+        $writer->flush();
+        $writer->schedule($store, 's1', [...$history, Message::assistant('half a reply', 1)]);
+
+        unset($writer);
+
+        self::assertSame(4, (int) $store->pdo()->query('SELECT COUNT(*) FROM checkpoint_blobs')->fetchColumn());
+        self::assertSame('half a reply', ($store->loadTranscript('s1') ?? [])[3]['content'] ?? null);
     }
 
     private function interruptNextWrite(): void

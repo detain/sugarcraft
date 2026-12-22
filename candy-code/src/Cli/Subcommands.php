@@ -20,6 +20,7 @@ use SugarCraft\Code\MCP\Serve\McpServeRoster;
 use SugarCraft\Code\Providers\ProviderCredentialKind;
 use SugarCraft\Code\Providers\ProviderCredentials;
 use SugarCraft\Code\Providers\ProviderFactory;
+use SugarCraft\Code\Session\CheckpointPacker;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\Gc\GcInventory;
 use SugarCraft\Code\Session\Gc\GcOrphanCensus;
@@ -1889,6 +1890,7 @@ final class Subcommands
             'cli.gc.orphans_stale_shares' => $orphans['stale_shares'],
             'cli.gc.orphans_abandoned_shadows' => $orphans['abandoned_shadows'],
             'cli.gc.orphans_expired_tombstones' => $orphans['expired_tombstones'],
+            'cli.gc.orphans_duplicate_blobs' => $orphans['duplicate_blobs'],
         ];
         foreach ($orphanRows as $key => $cell) {
             echo Lang::t($key, ['count' => (string) $cell['count'], 'bytes' => self::gcFormatBytes((int) $cell['bytes'])]), \PHP_EOL;
@@ -2055,7 +2057,7 @@ final class Subcommands
      * _journal/_fts) hollow matched rows out but KEEP the session row;
      * CLEANS (--clean-orphan-journals/_events/_usage, --clean-locks,
      * --clean-shares, --clean-imports, --clean-shadows,
-     * --clean-expired-tombstones) are store-wide and independent of any
+     * --clean-expired-tombstones, --clean-duplicate-blobs) are store-wide and independent of any
      * filter — they always target exactly what GcOrphanCensus accuses,
      * never a re-derived rule (the census is the single source of truth
      * for orphanhood; purge only ever deletes rows/paths the SAME listers
@@ -2161,7 +2163,7 @@ final class Subcommands
             }
         }
         $cleans = [];
-        foreach (['--clean-orphan-journals', '--clean-orphan-events', '--clean-orphan-usage', '--clean-locks', '--clean-shares', '--clean-imports', '--clean-shadows', '--clean-expired-tombstones'] as $flag) {
+        foreach (['--clean-orphan-journals', '--clean-orphan-events', '--clean-orphan-usage', '--clean-locks', '--clean-shares', '--clean-imports', '--clean-shadows', '--clean-expired-tombstones', '--clean-duplicate-blobs'] as $flag) {
             if (isset($args->subcommandFlags[$flag])) {
                 $cleans[] = $flag;
             }
@@ -2322,7 +2324,7 @@ final class Subcommands
         $before = GcStoreFiles::sizes($storePath);
         $deleted = ['sessions' => 0, 'journal_files' => 0];
         $stripped = ['events_rows' => 0, 'usage_rows' => 0, 'checkpoint_rows' => 0, 'journal_files' => 0, 'search_rows' => 0];
-        $cleaned = ['journal_files' => 0, 'events_rows' => 0, 'usage_rows' => 0, 'lock_files' => 0, 'share_rows' => 0, 'import_rows' => 0, 'shadow_dirs' => 0, 'tombstone_rows' => 0];
+        $cleaned = ['journal_files' => 0, 'events_rows' => 0, 'usage_rows' => 0, 'lock_files' => 0, 'share_rows' => 0, 'import_rows' => 0, 'shadow_dirs' => 0, 'tombstone_rows' => 0, 'blob_rows' => 0];
         $releasedFileBytes = 0;
 
         // Cleans run FIRST, in the fixed order, against fresh accusations
@@ -2401,6 +2403,23 @@ final class Subcommands
                 $cleaned['shadow_dirs'] += $sweep[0] > 0 ? 1 : 0;
                 $releasedFileBytes += $sweep[1];
             }
+        }
+
+        if (in_array('--clean-duplicate-blobs', $cleans, true)) {
+            // Not a row nobody owns but a session's own data rewritten, so a
+            // session somebody has open is left alone, as a strip leaves it.
+            foreach (CheckpointPacker::new($rw)->sessions() as $id) {
+                if (!$force && $store->liveLockHolder($id) !== null) {
+                    $lockedExecute[] = $id;
+                    continue;
+                }
+                try {
+                    $cleaned['blob_rows'] += $store->packSession($id);
+                } catch (\PDOException $error) {
+                    return self::gcStoreUnavailable($args, $asJson, 'purge', $error->getMessage());
+                }
+            }
+            $lockedExecute = \array_values(\array_unique($lockedExecute));
         }
 
         // Strips next: targeted deletes on the matched set, one logical
@@ -2632,7 +2651,7 @@ final class Subcommands
         }
 
         $plannedIds = \array_values(\array_unique(\array_merge($deleteIds, $stripIds)));
-        $census = (new GcOrphanCensus($connection, $configDir))->census($now);
+        $census = (new GcOrphanCensus($connection, $configDir))->census($now, \in_array('--clean-duplicate-blobs', $selectors['cleans'], true));
 
         return [
             'rows' => $matched,
@@ -3287,6 +3306,7 @@ final class Subcommands
             '--clean-imports',
             '--clean-shadows',
             '--clean-expired-tombstones',
+            '--clean-duplicate-blobs',
             '--format',
             '--force',
             '-f',
@@ -3309,6 +3329,7 @@ final class Subcommands
         '--clean-imports' => ['session_imports', 'cli.gc.orphans_session_imports'],
         '--clean-shadows' => ['abandoned_shadows', 'cli.gc.orphans_abandoned_shadows'],
         '--clean-expired-tombstones' => ['expired_tombstones', 'cli.gc.orphans_expired_tombstones'],
+        '--clean-duplicate-blobs' => ['duplicate_blobs', 'cli.gc.orphans_duplicate_blobs'],
     ];
 
     /**

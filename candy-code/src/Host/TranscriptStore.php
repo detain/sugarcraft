@@ -165,6 +165,22 @@ final class TranscriptStore
         $this->writer->flush();
     }
 
+    /**
+     * This process is done writing $sessionId: write what is pending and let
+     * the store drop the bodies the session's saves replaced
+     * ({@see EnhancedSessionStore::collectReplacedBodies()}). Best effort, as
+     * every save is; call it while the session's lock is still held.
+     */
+    public function close(string $sessionId): void
+    {
+        $this->writer->flush();
+        try {
+            $this->store?->collectReplacedBodies($sessionId);
+        } catch (\Throwable) {
+            // They stay for `gc purge --clean-duplicate-blobs`.
+        }
+    }
+
     /** True while a snapshot is waiting to be written. */
     public function hasPending(): bool
     {

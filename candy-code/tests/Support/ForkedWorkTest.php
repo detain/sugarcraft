@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Support;
 
 use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Async\ChildRun;
@@ -104,9 +105,11 @@ final class ForkedWorkTest extends TestCase
         $promise = ForkedWork::run(static function () use ($dir): void {
             pcntl_async_signals(false);
             file_put_contents($dir . '/child', (string) getmypid());
+            $quiet = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
             touch($dir . '/lock');
             for (;;) {
-                usleep(20_000);
+                // Nobody writes to the other end: it blocks until it is killed.
+                fread($quiet[0], 1);
             }
         }, $turn);
         $this->cancelOnceLocked($turn);
@@ -254,9 +257,17 @@ final class ForkedWorkTest extends TestCase
 
     private function waitForFile(string $name): void
     {
-        for ($i = 0; $i < 2000 && !is_file($this->dir . '/' . $name); $i++) {
-            usleep(5_000);
+        $path = $this->dir . '/' . $name;
+        $loop = Loop::get();
+        $limit = $loop->addTimer(10.0, $loop->stop(...));
+        $poll = $loop->addPeriodicTimer(0.005, static function () use ($path, $loop): void {
             clearstatcache();
-        }
+            if (is_file($path)) {
+                $loop->stop();
+            }
+        });
+        $loop->run();
+        $loop->cancelTimer($limit);
+        $loop->cancelTimer($poll);
     }
 }

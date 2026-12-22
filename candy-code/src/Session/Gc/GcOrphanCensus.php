@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Session\Gc;
 
 use PDO;
+use SugarCraft\Code\Session\CheckpointPacker;
 use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\Workspace\ShadowGarbageCollector;
 
@@ -52,9 +53,12 @@ final class GcOrphanCensus
     }
 
     /**
+     * @param bool $duplicates whether to count the duplicate message bodies
+     *                         too, which means reading every body there is
+     *
      * @return array<string,array{count:int,bytes:int}>
      */
-    public function census(int $now): array
+    public function census(int $now, bool $duplicates = true): array
     {
         return [
             'journals' => $this->orphanJournals($now),
@@ -65,6 +69,7 @@ final class GcOrphanCensus
             'stale_shares' => $this->staleShares($now),
             'abandoned_shadows' => $this->abandonedShadows($now),
             'expired_tombstones' => $this->expiredTombstones($now),
+            'duplicate_blobs' => $duplicates ? CheckpointPacker::new($this->connection)->census() : ['count' => 0, 'bytes' => 0],
         ];
     }
 

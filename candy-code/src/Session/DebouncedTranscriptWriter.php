@@ -179,8 +179,27 @@ final class DebouncedTranscriptWriter
     public function __destruct()
     {
         if (getmypid() === $this->ownerPid) {
-            $this->flush();
+            $this->finish();
         }
+    }
+
+    /**
+     * The process is ending: write what is pending, then drop the bodies the
+     * last session's saves replaced
+     * ({@see EnhancedSessionStore::collectReplacedBodies()}).
+     */
+    private function finish(): void
+    {
+        $this->flush();
+        if ($this->store === null || $this->sessionId === null) {
+            return;
+        }
+        try {
+            $this->store->collectReplacedBodies($this->sessionId);
+        } catch (\Throwable) {
+            // Best effort, as the save is.
+        }
+        $this->store = null;
     }
 
     private function registerShutdown(): void
@@ -198,7 +217,7 @@ final class DebouncedTranscriptWriter
             if (getmypid() !== $owner) {
                 return;
             }
-            $self->get()?->flush();
+            $self->get()?->finish();
         });
     }
 }

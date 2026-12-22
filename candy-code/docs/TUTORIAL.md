@@ -131,9 +131,9 @@ step 4 and approve it), then:
   `/rewind` or `/undo` took back.
 
 In a git repository, checkpoints are built with git plumbing: `git stash create`,
-then `write-tree` and `commit-tree` (`src/Workspace/WorkspaceCheckpointer.php:18-27`).
+then `write-tree` and `commit-tree` (`src/Workspace/WorkspaceCheckpointer.php:25-34`).
 A project that is not a git repository is snapshotted into a shadow repository
-beside `session.db` instead (`src/Workspace/WorkspaceCheckpointer.php:30-33`), so
+beside `session.db` instead (`src/Workspace/WorkspaceCheckpointer.php:37-40`), so
 `/rewind --files` still has a point to restore. Two limits apply. Untracked
 files that are too large, too many, or match the excluded patterns are never
 snapshotted, so a restore does not touch them either

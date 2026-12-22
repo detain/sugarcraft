@@ -1224,7 +1224,7 @@ final class SessionHost
         if ($registry instanceof ScheduleRegistry) {
             $registry->removeEphemeralFor($this->sessionId);
         }
-        $this->transcripts->flush();
+        $this->transcripts->close($this->sessionId);
         // C-SES-4.d: flush the session's OTLP sink beside the transcript —
         // the turn tail that never reached a batch boundary leaves here.
         // Flush consults the property, never otelSink(): a session that

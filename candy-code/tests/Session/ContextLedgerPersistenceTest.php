@@ -22,6 +22,7 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  *
  * @see EnhancedSessionStore::saveContextLedger()
  * @see EnhancedSessionStore::loadContextLedger()
+ * @see \SugarCraft\Code\Session\CheckpointLedgers
  */
 final class ContextLedgerPersistenceTest extends TestCase
 {
@@ -136,6 +137,59 @@ final class ContextLedgerPersistenceTest extends TestCase
 
         $this->assertTrue(TranscriptStore::new($this->store)->saveLedger('s', self::ledger('a')));
         $this->assertEquals(self::ledger('a'), TranscriptStore::new($this->store)->loadLedger('s'));
+    }
+
+    /**
+     * Each checkpoint keeps the ledger it was taken with, and a ledger only
+     * grows: stored whole, fifty of them took fifty times the last one. The
+     * second half of a session may add about what the first half did.
+     */
+    public function testLedgersStoredWithCheckpointsGrowWithTheSessionNotItsSquare(): void
+    {
+        $ledger = ContextLedger::new();
+        $sizes = [];
+        $at = [];
+        for ($turn = 0; $turn < 50; $turn++) {
+            for ($n = 0; $n < 8; $n++) {
+                $id = "call-{$turn}-{$n}-" . str_repeat('x', 20);
+                $ledger = $ledger->withPrune(new PruneEntry($id, PruneKind::Output, PruneReason::Aged, PruneAuthor::Strategy, 321))
+                    ->withDroppedContextRow(ContextLedger::contextRowKey($id), 12)
+                    ->withRefsAssigned([new \SugarCraft\Code\Messages\ToolResultMessage($id, 'x')]);
+            }
+            $this->store->saveContextLedger('s', $ledger);
+            $index = $this->store->saveCheckpoint('s', ['messages' => ['m' . $turn]]);
+            $at[$index] = $ledger;
+            $sizes[$turn] = $this->ledgerBytes();
+        }
+
+        $whole = \strlen((string) json_encode($ledger->toArray()));
+        self::assertGreaterThan(40_000, $whole);
+        self::assertLessThan(8 * $whole, $sizes[49], 'fifty ledgers cost a few times the last one');
+        self::assertLessThan(2.0 * $sizes[24], $sizes[49] - $sizes[24], 'and the cost per turn does not climb with the turns');
+
+        // Every one of them comes back as it was, on a branch too.
+        $branch = $this->store->forkSession('s');
+        foreach ([$branch, 's'] as $session) {
+            foreach ([49, 30, 2] as $index) {
+                $this->store->restoreCheckpoint($session, $index);
+                $this->assertEquals($at[$index], $this->store->loadContextLedger($session), "{$session} at {$index}");
+            }
+        }
+
+        // The next turn drops the undone checkpoints, and with them the
+        // pieces only they named.
+        $this->store->saveCheckpoint('s', ['messages' => ['again']]);
+        self::assertLessThan($sizes[4], $this->ledgerBytes());
+        $this->store->deleteSession($branch);
+        $this->store->deleteSession('s');
+        self::assertSame(0, (int) $this->store->pdo()->query('SELECT COUNT(*) FROM checkpoint_ledger_pieces')->fetchColumn());
+    }
+
+    /** Bytes the checkpoints of session `s` hold ledgers in. */
+    private function ledgerBytes(): int
+    {
+        return (int) $this->store->pdo()->query("SELECT COALESCE(SUM(LENGTH(context_ledger)), 0) FROM checkpoints WHERE session_id = 's'")->fetchColumn()
+            + (int) $this->store->pdo()->query("SELECT COALESCE(SUM(LENGTH(payload)), 0) FROM checkpoint_ledger_pieces WHERE session_id = 's'")->fetchColumn();
     }
 
     private static function ledger(string $pruned): ContextLedger

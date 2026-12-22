@@ -338,6 +338,7 @@ return [
     'cli.gc.flag_does_not_apply' => '{flag} 標誌不適用於 gc {action}',
     'cli.gc.no_action' => 'gc：未提供操作',
     'cli.gc.orphans_abandoned_shadows' => '被遺棄的 shadow 倉庫：{count} 個目錄，{bytes}',
+    'cli.gc.orphans_duplicate_blobs' => '重複或無法存取的訊息本文：{count} 行，{bytes}',
     'cli.gc.orphans_events' => '孤兒 session_events 行：{count} 行，{bytes}',
     'cli.gc.orphans_expired_tombstones' => '過期的 tombstone 行：{count} 行，{bytes}',
     'cli.gc.orphans_journals' => '孤兒轉錄日誌：{count} 個檔案，{bytes}',

@@ -338,6 +338,7 @@ return [
     'cli.gc.flag_does_not_apply' => 'das Flag {flag} gilt nicht für gc {action}',
     'cli.gc.no_action' => 'gc: keine Aktion angegeben',
     'cli.gc.orphans_abandoned_shadows' => 'aufgegebene Shadow-Repos: {count} Verzeichnisse, {bytes}',
+    'cli.gc.orphans_duplicate_blobs' => 'doppelte oder unerreichbare Nachrichtentexte: {count} Zeilen, {bytes}',
     'cli.gc.orphans_events' => 'verwaiste session_events-Zeilen: {count} Zeilen, {bytes}',
     'cli.gc.orphans_expired_tombstones' => 'abgelaufene Tombstone-Zeilen: {count} Zeilen, {bytes}',
     'cli.gc.orphans_journals' => 'verwaiste Transkript-Journale: {count} Dateien, {bytes}',

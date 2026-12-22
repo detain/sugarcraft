@@ -68,7 +68,7 @@ story.
 | Term | Meaning |
 |---|---|
 | **branch** | A new session of kind `branch`, made by `/branch` from the current session ([COMMANDS.md](COMMANDS.md), `src/Session/SessionKind.php`). |
-| **checkpoint** | A snapshot of the workspace, taken for a turn, so `/rewind --files` and `/diff` can compare or restore it. In a git repository it is a pinned git commit; elsewhere it is a shadow repository beside `session.db` (`src/Workspace/WorkspaceCheckpointer.php:18-33`, [TUTORIAL.md](TUTORIAL.md#5-look-at-the-change-then-take-it-back)). |
+| **checkpoint** | A snapshot of the workspace, taken for a turn, so `/rewind --files` and `/diff` can compare or restore it. In a git repository it is a pinned git commit; elsewhere it is a shadow repository beside `session.db` (`src/Workspace/WorkspaceCheckpointer.php:25-40`, [TUTORIAL.md](TUTORIAL.md#5-look-at-the-change-then-take-it-back)). |
 | **session** | A stored conversation with its transcript, kept in `~/.candy-code/session.db` (`src/Session/SessionStore.php`). |
 | **session kind** | What a stored session is: `main`, `branch`, `subagent` or `background` (`src/Session/SessionKind.php:23-26`). |
 | **settings layer** | One of five sources a setting can come from. Your own files outrank the project's, and the machine's file outranks yours ([SETTINGS.md](SETTINGS.md), `src/Config/LayeredSettings.php:20-24`). |

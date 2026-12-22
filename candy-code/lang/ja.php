@@ -338,6 +338,7 @@ return [
     'cli.gc.flag_does_not_apply' => 'フラグ {flag} は gc {action} には適用できません',
     'cli.gc.no_action' => 'gc: アクションが指定されていません',
     'cli.gc.orphans_abandoned_shadows' => '放棄された shadow リポジトリ: {count} ディレクトリ、{bytes}',
+    'cli.gc.orphans_duplicate_blobs' => '重複または参照されないメッセージ本文: {count} 行、{bytes}',
     'cli.gc.orphans_events' => '孤立 session_events 行: {count} 行、{bytes}',
     'cli.gc.orphans_expired_tombstones' => '期限切れ tombstone 行: {count} 行、{bytes}',
     'cli.gc.orphans_journals' => '孤立トランスクリプトジャーナル: {count} ファイル、{bytes}',

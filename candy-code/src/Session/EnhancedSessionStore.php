@@ -65,6 +65,7 @@ final class EnhancedSessionStore
             // Share the same PDO connection for enhanced tables.
             // Both stores use the same SQLite database file.
             $this->pdo = $this->sessionStore->pdo();
+            $this->ledgers = CheckpointLedgers::new($this->pdo);
 
             $this->applyWalDiscipline();
 
@@ -444,6 +445,7 @@ final class EnhancedSessionStore
         $insert = $this->pdo->prepare('
             INSERT INTO checkpoints (session_id, "index", state_data, created_at, undone, context_ledger, prompt_id) VALUES (?, ?, ?, ?, ?, ?, ?)
         ');
+        $remapLedger = $this->ledgers->copy($fromId, $toId);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $stateData = $this->remapEnvelope((string) $row['state_data'], $idMap);
             // A workspace snapshot is pinned per session (item 3.A-1): the
@@ -463,7 +465,7 @@ final class EnhancedSessionStore
                 $stateData,
                 $row['created_at'],
                 (int) $row['undone'],
-                $row['context_ledger'],
+                $remapLedger($row['context_ledger'] === null ? null : (string) $row['context_ledger']),
                 $row['prompt_id'],
             ]);
         }
@@ -542,6 +544,10 @@ final class EnhancedSessionStore
             return $this->sessionStore->immediateTransaction($work);
         } catch (\Throwable $e) {
             $this->forgetAllInternedBlobs();
+            // The rows are gone with the write, and their ids will be given
+            // out again: never let one be collected as this process's own.
+            $this->insertedBlobIds = [];
+            $this->replacedBlobIds = [];
             // The save's index sync may have run before the rollback; its
             // memo must not outlive the rows it describes.
             $this->searchIndex->forgetSyncState();
@@ -610,9 +616,10 @@ final class EnhancedSessionStore
     {
         $stmt = $this->pdo->prepare('SELECT context_ledger FROM checkpoints WHERE ' . $where . ' LIMIT 1');
         $stmt->execute($params);
-        $json = $stmt->fetchColumn();
+        $stored = $stmt->fetchColumn();
         $stmt->closeCursor();
-        if (!\is_string($json)) {
+        $json = \is_string($stored) ? $this->ledgers->load($stored) : null;
+        if ($json === null) {
             return;
         }
 
@@ -810,6 +817,8 @@ final class EnhancedSessionStore
                 FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
             )
         ');
+
+        $this->ledgers->createTable();
 
         // The blob epoch: a counter every deletion from checkpoint_blobs
         // moves, whatever deleted it — a checkpoint GC, a session delete's
@@ -1407,10 +1416,10 @@ final class EnhancedSessionStore
     private const CHECKPOINT_ENVELOPE_VERSION = '__cpv';
 
     /** Envelope key holding the ordered list of `checkpoint_blobs.id`. */
-    private const CHECKPOINT_ENVELOPE_MESSAGES = '__cpm';
+    public const CHECKPOINT_ENVELOPE_MESSAGES = '__cpm';
 
     /** Envelope key holding the rest of the chat state, `messages` nulled. */
-    private const CHECKPOINT_ENVELOPE_STATE = '__cps';
+    public const CHECKPOINT_ENVELOPE_STATE = '__cps';
 
     /** Version 2's envelope key: what {@see RowFlags} keeps beside the bodies. */
     private const CHECKPOINT_ENVELOPE_FLAGS = '__cpf';
@@ -1448,6 +1457,21 @@ final class EnhancedSessionStore
      * @var array<string, \WeakMap<Message, int>>
      */
     private array $rowBlobIds = [];
+
+    /**
+     * The blob ids this process inserted, and those of them whose row its
+     * transcript saves have since replaced, per session: what
+     * {@see collectReplacedBodies()} may delete. A replaced id can be named
+     * again, by an undo or a checkpoint, so it is checked before it goes.
+     *
+     * @var array<string, array<int, true>>
+     */
+    private array $insertedBlobIds = [];
+
+    /** @var array<string, array<int, true>> */
+    private array $replacedBlobIds = [];
+
+    private readonly CheckpointLedgers $ledgers;
 
     /**
      * What {@see checkpointFlags()} last worked out. It follows from the rows
@@ -1885,9 +1909,13 @@ final class EnhancedSessionStore
         // Insert the new checkpoint, with the session's context ledger as it
         // stands (roadmap 2.2-2) — copied inside the same write, so the
         // snapshot is the ledger the checkpointed conversation was sent with.
+        $ledgerStmt = $this->pdo->prepare('SELECT ledger_json FROM context_ledgers WHERE session_id = ?');
+        $ledgerStmt->execute([$sessionId]);
+        $ledger = $ledgerStmt->fetchColumn();
+        $ledgerStmt->closeCursor();
         $insertStmt = $this->pdo->prepare('
             INSERT INTO checkpoints (session_id, "index", state_data, created_at, undone, prompt_id, context_ledger)
-            VALUES (?, ?, ?, ?, ?, ?, (SELECT ledger_json FROM context_ledgers WHERE session_id = ?))
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         ');
         $insertStmt->execute([
             $sessionId,
@@ -1898,7 +1926,7 @@ final class EnhancedSessionStore
             gmdate('Y-m-d H:i:s'),
             $undone,
             self::promptIdOf($chatState),
-            $sessionId,
+            \is_string($ledger) ? $this->ledgers->store($sessionId, $ledger) : null,
         ]);
 
         return $nextIndex;
@@ -1970,13 +1998,14 @@ final class EnhancedSessionStore
 
     /**
      * The `state_data` payload naming $blobIds as the message list of $state.
+     * Public for {@see CheckpointPacker}, so that one place spells it.
      *
      * @param list<int> $blobIds
-     * @param array<string, mixed> $state with `messages` nulled
+     * @param array<string, mixed>|\stdClass|null $state with `messages` nulled
      *
      * @throws \JsonException
      */
-    private static function encodeEnvelope(array $blobIds, RowFlags $flags, array $state): string
+    public static function encodeEnvelope(array $blobIds, RowFlags $flags, array|\stdClass|null $state): string
     {
         $encoded = $flags->encoded();
 
@@ -2063,7 +2092,7 @@ final class EnhancedSessionStore
      *
      * @throws \JsonException
      */
-    private static function encodeJson(mixed $value): string
+    public static function encodeJson(mixed $value): string
     {
         $json = json_encode($value, \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_THROW_ON_ERROR);
 
@@ -2133,7 +2162,7 @@ final class EnhancedSessionStore
      *
      * @param array<array-key, mixed> $envelope
      */
-    private static function flagsOf(array $envelope, int $count): ?RowFlags
+    public static function flagsOf(array $envelope, int $count): ?RowFlags
     {
         $flags = $envelope[self::CHECKPOINT_ENVELOPE_FLAGS] ?? null;
 
@@ -2221,6 +2250,7 @@ final class EnhancedSessionStore
             // stale on a row that lost a race with another connection.
             foreach ($this->lookupBlobIds($sessionId, array_keys($missing)) as $hash => $id) {
                 $known[$hash] = $id;
+                $this->insertedBlobIds[$sessionId][$id] = true;
             }
         }
 
@@ -2671,10 +2701,13 @@ final class EnhancedSessionStore
         $searchPositions = [];
         /** @var array<array-key, true> $removed search ids the old tail held */
         $removed = [];
+        /** @var list<int> $dropped the blob ids of the rows this save replaces */
+        $dropped = [];
         // A list that shares no leading row with the last save (a rewind, a
         // compaction, a resume swapping arrays for Messages) has nothing to
         // reuse, and unwinding the old one would only add work to a full save.
         if ($start === 0) {
+            $dropped = $base['ids'] ?? [];
             $base = null;
         }
         if ($base !== null) {
@@ -2708,6 +2741,7 @@ final class EnhancedSessionStore
             }
             unset($old);
             if ($start < \count($blobIds)) {
+                $dropped = \array_slice($blobIds, $start);
                 $blobIds = \array_slice($blobIds, 0, $start);
                 $flags->truncate($start);
             }
@@ -2771,6 +2805,11 @@ final class EnhancedSessionStore
         // {@see $messageHashes} for why encoding them here cost a full pass.
         foreach ($this->internMessages($sessionId, $tail) as $blobId) {
             $blobIds[] = $blobId;
+        }
+        foreach ($dropped as $blobId) {
+            if (isset($this->insertedBlobIds[$sessionId][$blobId])) {
+                $this->replacedBlobIds[$sessionId][$blobId] = true;
+            }
         }
 
         // Byte-for-byte the envelope {@see encodeCheckpoint()} writes for the
@@ -4736,6 +4775,76 @@ final class EnhancedSessionStore
      */
     private function collectCheckpointBlobs(string $sessionId): void
     {
+        $this->deleteBlobsOutside($sessionId, $this->liveBlobIds($sessionId));
+        $this->ledgers->collect($sessionId);
+    }
+
+    /**
+     * Delete the bodies this process stored for $sessionId and has since
+     * replaced in its transcript — a tool call's running row once its result
+     * is in, a history a compaction rewrote — that no checkpoint names
+     * either. For the end of a session here: nothing else collects them until
+     * the session passes its checkpoint cap, which most never do.
+     *
+     * Only bodies this process wrote. What an earlier version left in the
+     * database stays until `gc purge --clean-duplicate-blobs` is asked for.
+     */
+    public function collectReplacedBodies(string $sessionId): void
+    {
+        $replaced = $this->replacedBlobIds[$sessionId] ?? [];
+        unset($this->replacedBlobIds[$sessionId], $this->insertedBlobIds[$sessionId]);
+        if ($replaced === []) {
+            return;
+        }
+
+        $this->writeTransaction(function () use ($sessionId, $replaced): void {
+            $live = $this->liveBlobIds($sessionId);
+            $dead = array_diff_key($replaced, $live);
+            if ($dead === []) {
+                return;
+            }
+            // Ids are ints this process read back from its own inserts.
+            $this->pdo
+                ->prepare('DELETE FROM checkpoint_blobs WHERE session_id = ? AND id IN (' . implode(',', array_keys($dead)) . ')')
+                ->execute([$sessionId]);
+            $this->keepInternedBlobs($sessionId, static fn (int $id): bool => !isset($dead[$id]));
+        });
+    }
+
+    /**
+     * `gc purge --clean-duplicate-blobs` for one session: store each message
+     * body once and drop the ones nothing names ({@see CheckpointPacker}).
+     * In one transaction, so an interrupted run leaves the session as it was.
+     *
+     * @return int how many bodies are gone
+     */
+    public function packSession(string $sessionId): int
+    {
+        return $this->writeTransaction(function () use ($sessionId): int {
+            $count = $this->pdo->prepare('SELECT COUNT(*) FROM checkpoint_blobs WHERE session_id = ?');
+            $count->execute([$sessionId]);
+            $before = (int) $count->fetchColumn();
+            $count->closeCursor();
+
+            CheckpointPacker::new($this->pdo)->rewrite($sessionId);
+            $this->forgetInternedBlobs($sessionId);
+            $this->collectCheckpointBlobs($sessionId);
+
+            $count->execute([$sessionId]);
+            $after = (int) $count->fetchColumn();
+            $count->closeCursor();
+
+            return $before - $after;
+        });
+    }
+
+    /**
+     * The body ids a checkpoint or the transcript of $sessionId names.
+     *
+     * @return array<int, true>
+     */
+    private function liveBlobIds(string $sessionId): array
+    {
         // The transcript row interns into the same blob table, so its ids are
         // live too — without it a /rewind would collect the messages the
         // resumable transcript still names, and the next resume would read
@@ -4759,6 +4868,12 @@ final class EnhancedSessionStore
             }
         }
 
+        return $live;
+    }
+
+    /** @param array<int, true> $live */
+    private function deleteBlobsOutside(string $sessionId, array $live): void
+    {
         if ($live === []) {
             $this->pdo->prepare('DELETE FROM checkpoint_blobs WHERE session_id = ?')->execute([$sessionId]);
         } else {
@@ -4776,20 +4891,28 @@ final class EnhancedSessionStore
         // on every turn past the retention limit, that cold lookup would
         // become the steady state. Other instances see the delete through
         // forgetInternedBlobsIfStale().
+        $this->keepInternedBlobs($sessionId, static fn (int $id): bool => isset($live[$id]));
+    }
+
+    /**
+     * After this connection deleted some of $sessionId's bodies: forget the
+     * interned ids $kept answers false for, and only those.
+     *
+     * @param \Closure(int): bool $kept
+     */
+    private function keepInternedBlobs(string $sessionId, \Closure $kept): void
+    {
         if (isset($this->blobIds[$sessionId])) {
-            $this->blobIds[$sessionId] = array_filter(
-                $this->blobIds[$sessionId],
-                static fn (int $id): bool => isset($live[$id]),
-            );
+            $this->blobIds[$sessionId] = array_filter($this->blobIds[$sessionId], $kept);
         }
         if (isset($this->rowBlobIds[$sessionId])) {
-            $kept = new \WeakMap();
+            $rows = new \WeakMap();
             foreach ($this->rowBlobIds[$sessionId] as $message => $id) {
-                if (isset($live[$id])) {
-                    $kept[$message] = $id;
+                if ($kept($id)) {
+                    $rows[$message] = $id;
                 }
             }
-            $this->rowBlobIds[$sessionId] = $kept;
+            $this->rowBlobIds[$sessionId] = $rows;
         }
         $this->adoptOwnBlobEpoch();
     }

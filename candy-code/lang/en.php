@@ -376,6 +376,7 @@ return [
     'cli.gc.flag_does_not_apply' => 'the {flag} flag does not apply to gc {action}',
     'cli.gc.no_action' => 'gc: no action given',
     'cli.gc.orphans_abandoned_shadows' => 'abandoned shadow repos: {count} dirs, {bytes}',
+    'cli.gc.orphans_duplicate_blobs' => 'duplicate or unreachable message bodies: {count} rows, {bytes}',
     'cli.gc.orphans_events' => 'orphan session_events rows: {count} rows, {bytes}',
     'cli.gc.orphans_expired_tombstones' => 'expired tombstone rows: {count} rows, {bytes}',
     'cli.gc.orphans_journals' => 'orphan transcript journals: {count} files, {bytes}',

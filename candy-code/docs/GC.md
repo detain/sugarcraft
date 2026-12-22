@@ -57,8 +57,9 @@ is a usage error (exit 2), not a silent no-op.
 - **Cleans** remove store-wide orphans, independent of any filter:
   `--clean-orphan-journals`, `--clean-orphan-events`, `--clean-orphan-usage`,
   `--clean-locks`, `--clean-shares`, `--clean-imports`, `--clean-shadows`,
-  `--clean-expired-tombstones`. These target exactly what the orphan census
-  reports, so `gc analyze` shows you the set before you clean it.
+  `--clean-expired-tombstones`, `--clean-duplicate-blobs`. These target exactly
+  what the orphan census reports, so `gc analyze` shows you the set before you
+  clean it.
 
 A filter with no strip deletes the matched sessions. A filter with a strip keeps
 the session rows and strips their contents instead.
@@ -110,6 +111,33 @@ Deletes route through the session store's own delete path, so the tombstone,
 share revocation and full-text-index cleanup run as they do for `session delete`.
 Journal files are unlinked after their database rows commit. Those file removals
 are best-effort, and missing files are ignored.
+
+### Duplicate message bodies
+
+Checkpoints and transcripts share one stored copy of each message. Older versions
+of candy-code kept a row's marks (hidden from the model, its step, its id) inside
+that copy, so a message was stored again in full whenever a mark changed. They
+also left behind copies that nothing referred to any more. On long sessions that
+was more than half of the file. Sessions written since store the marks separately.
+
+`--clean-duplicate-blobs` rewrites the older sessions into the same form: one copy
+per message, unreferenced copies removed, and the context ledgers of a session's
+checkpoints stored in shared pieces. No message, checkpoint or `/rewind` step is
+lost, and every session reads the same as before. Nothing does this on its own,
+because it rewrites stored history; sessions you never clean keep working as they
+are.
+
+```sh
+candy-code gc purge --clean-duplicate-blobs --dry-run
+candy-code gc purge --clean-duplicate-blobs
+candy-code gc vacuum --force      # hand the freed space back to the disk
+```
+
+Unlike the other cleans it works inside live sessions, so a session that another
+candy-code process has open is skipped and named, unless you pass `--force`. A
+candy-code version from before this option cannot open a rewritten session, or one
+saved by a current version: it shows it empty. Update every copy that shares the
+store first.
 
 ## Vacuum: reclaim free pages
 

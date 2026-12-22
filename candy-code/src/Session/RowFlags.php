@@ -389,13 +389,25 @@ final class RowFlags
         }
     }
 
+    /** Whether the stored body of row $i is the whole row. */
+    public function isRaw(int $i): bool
+    {
+        foreach ($this->raw as [$first, $length]) {
+            if ($i >= $first && $i < $first + $length) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Whether every flag $row carries has the one form {@see append()}
      * records and {@see apply()} writes back.
      *
      * @param array<array-key, mixed> $row
      */
-    private static function splits(array $row): bool
+    public static function splits(array $row): bool
     {
         return (!\array_key_exists('uiOnly', $row) || $row['uiOnly'] === true)
             && (!\array_key_exists('userVisible', $row) || $row['userVisible'] === false)

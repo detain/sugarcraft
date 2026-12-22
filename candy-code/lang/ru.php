@@ -338,6 +338,7 @@ return [
     'cli.gc.flag_does_not_apply' => 'флаг {flag} неприменим к gc {action}',
     'cli.gc.no_action' => 'gc: действие не указано',
     'cli.gc.orphans_abandoned_shadows' => 'покинутые shadow-репозитории: каталогов {count}, {bytes}',
+    'cli.gc.orphans_duplicate_blobs' => 'повторные или недостижимые тексты сообщений: {count} строк, {bytes}',
     'cli.gc.orphans_events' => 'осиротевшие строки session_events: {count} строк, {bytes}',
     'cli.gc.orphans_expired_tombstones' => 'просроченные строки tombstone: {count} строк, {bytes}',
     'cli.gc.orphans_journals' => 'осиротевшие журналы транскриптов: файлов {count}, {bytes}',

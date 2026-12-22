@@ -43,7 +43,8 @@ use SugarCraft\Core\Msg\KeyMsg;
  * fresh file's arrival by its untracked-ness.
  *
  * The close itself lists nothing: the next `@` asks for the list, in a child
- * process, and draws the one it has until that answers.
+ * process, and draws the one it has until that answers
+ * ({@see \SugarCraft\Code\Chat\MentionRefresh}).
  */
 final class TurnRunnerMentionFreshnessTest extends TestCase
 {

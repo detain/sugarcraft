@@ -338,6 +338,7 @@ return [
     'cli.gc.flag_does_not_apply' => '{flag} 标志不适用于 gc {action}',
     'cli.gc.no_action' => 'gc：未提供操作',
     'cli.gc.orphans_abandoned_shadows' => '被遗弃的 shadow 仓库：{count} 个目录，{bytes}',
+    'cli.gc.orphans_duplicate_blobs' => '重复或无法访问的消息正文：{count} 行，{bytes}',
     'cli.gc.orphans_events' => '孤儿 session_events 行：{count} 行，{bytes}',
     'cli.gc.orphans_expired_tombstones' => '过期的 tombstone 行：{count} 行，{bytes}',
     'cli.gc.orphans_journals' => '孤儿转录日志：{count} 个文件，{bytes}',

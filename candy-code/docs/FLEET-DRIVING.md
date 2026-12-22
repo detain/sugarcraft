@@ -117,15 +117,15 @@ Both options ship on every build. Their contract for drivers:
   follow-up turn finished in ~1.7 s against the same `session_id`.
 - Post-hoc lineage: `session show <id> --output-format json` returns the full
   record — including `parent_id` and `parent_call_id`, so delegated sub-agent
-  sessions are reconstructible after the fact. Verb roster at src/Cli/ParsedArgs.php:80; `list` flags at src/Cli/Subcommands.php:3333
+  sessions are reconstructible after the fact. Verb roster at src/Cli/ParsedArgs.php:80; `list` flags at src/Cli/Subcommands.php:3354
   (`--all`, `--archived`, `--children`, `--limit`).
 - Cost rollups across a fleet: `session import` exists for migrating stores
-  (src/Cli/Subcommands.php:1115), and the usage surface answers
+  (src/Cli/Subcommands.php:1116), and the usage surface answers
   `--output-format json` with a machine rollup shaped `scopeAll` / `windowDays`
-  / `days` — the shape is built at src/Cli/Subcommands.php:3902.
+  / `days` — the shape is built at src/Cli/Subcommands.php:3923.
   The facts come from `UsageHostCommand::rollupFacts()`, declared at
   src/Host/Commands/UsageHostCommand.php:153, and the verb serves them through
-  `renderUsage()` at src/Cli/Subcommands.php:3922.
+  `renderUsage()` at src/Cli/Subcommands.php:3943.
 
 ## Structured answers: `--json-schema`
 

@@ -149,9 +149,9 @@ dotfile sync. The full list of stored secrets is in
 `/undo` takes back the last turn, or reverts the last auto-commit. `/rewind`
 restores an earlier checkpoint, and `/redo` steps forward again
 ([COMMANDS.md](COMMANDS.md)). In a git repository, checkpoints are built with git
-(`src/Workspace/WorkspaceCheckpointer.php:18-27`). A project outside one is
+(`src/Workspace/WorkspaceCheckpointer.php:25-34`). A project outside one is
 snapshotted into a shadow repository beside `session.db`
-(`src/Workspace/WorkspaceCheckpointer.php:30-33`), so `/rewind --files` still has
+(`src/Workspace/WorkspaceCheckpointer.php:37-40`), so `/rewind --files` still has
 a point to restore. Two cases have none. Your home directory and its Desktop,
 Documents and Downloads folders are refused (`src/Workspace/WorkspaceCheckpointer.php:43-47`,
 `:197-230`), and a session store kept only in memory keeps no shadow repository

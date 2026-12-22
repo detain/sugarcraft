@@ -338,6 +338,7 @@ return [
     'cli.gc.flag_does_not_apply' => '{flag} 플래그는 gc {action}에 적용할 수 없습니다',
     'cli.gc.no_action' => 'gc: 작업이 지정되지 않음',
     'cli.gc.orphans_abandoned_shadows' => '버려진 shadow 저장소: 디렉터리 {count}개, {bytes}',
+    'cli.gc.orphans_duplicate_blobs' => '중복되었거나 참조되지 않는 메시지 본문: {count}행, {bytes}',
     'cli.gc.orphans_events' => '고아 session_events 행: {count}행, {bytes}',
     'cli.gc.orphans_expired_tombstones' => '만료된 tombstone 행: {count}행, {bytes}',
     'cli.gc.orphans_journals' => '고아 트랜스크립트 저널: 파일 {count}개, {bytes}',

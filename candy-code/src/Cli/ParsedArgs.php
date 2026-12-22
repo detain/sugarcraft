@@ -130,6 +130,7 @@ final readonly class ParsedArgs
             '--archived' => false,
             '--check' => false,
             '--children' => false,
+            '--clean-duplicate-blobs' => false,
             '--clean-expired-tombstones' => false,
             '--clean-imports' => false,
             '--clean-locks' => false,

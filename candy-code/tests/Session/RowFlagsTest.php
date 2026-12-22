@@ -10,6 +10,7 @@ use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\RowFlags;
+use SugarCraft\Code\Tests\Support\WritesOldEnvelopesTrait;
 
 /**
  * A row's flags and identity are stored beside its body, so a row that is
@@ -19,6 +20,8 @@ use SugarCraft\Code\Session\RowFlags;
  */
 final class RowFlagsTest extends TestCase
 {
+    use WritesOldEnvelopesTrait;
+
     private string $dbPath;
 
     protected function setUp(): void
@@ -185,24 +188,8 @@ final class RowFlagsTest extends TestCase
         foreach (['old', 'new'] as $id) {
             $store->createSession($id, 'p', 'm');
         }
-        $ids = [];
-        $insert = $store->pdo()->prepare('INSERT INTO checkpoint_blobs (session_id, hash, payload) VALUES (?, ?, ?)');
-        foreach ($messages as $message) {
-            $payload = (string) json_encode($message);
-            $insert->execute(['old', hash('sha256', $payload), $payload]);
-            $ids[] = (int) $store->pdo()->lastInsertId();
-        }
-        $identities = [];
-        foreach ($messages as $i => $message) {
-            if ($message->id === null) {
-                $identities[$i] = ['m_s_' . (20 + $i), 20 + $i];
-            }
-        }
-        $v1 = static fn (array $state): string => (string) json_encode(['__cpv' => 1, '__cpm' => $ids, '__cps' => $state]);
-        $store->pdo()->prepare('INSERT INTO checkpoints (session_id, "index", state_data, created_at) VALUES (?, 0, ?, ?)')
-            ->execute(['old', $v1(['messages' => null, 'inputBuffer' => 'x']), '2026-01-01 00:00:00']);
-        $store->pdo()->prepare('INSERT INTO session_transcripts (session_id, state_data) VALUES (?, ?)')
-            ->execute(['old', $v1(['v' => 2, 'nextRef' => 60, 'identities' => $identities, 'messages' => null])]);
+        self::writeOldCheckpoint($store, 'old', 0, $messages, ['inputBuffer' => 'x']);
+        self::writeOldTranscript($store, 'old', $messages);
 
         $store->saveCheckpoint('new', ['messages' => $messages, 'inputBuffer' => 'x']);
         self::assertSame(2, $this->envelope($store, 'checkpoints', 'new')['__cpv']);
@@ -218,7 +205,7 @@ final class RowFlagsTest extends TestCase
         // changed since still reuses them and reads back with the new marks.
         $reader = new EnhancedSessionStore($this->dbPath);
         $opened = $reader->loadTranscriptMessages('old', TranscriptStore::reviveRow(...));
-        self::assertSame([$opened[1]->uiOnly, $opened[4]->stepId, $opened[4]->userVisible, $opened[0]->id], [true, 's_a_1', false, 'm_s_20']);
+        self::assertSame([$opened[1]->uiOnly, $opened[4]->stepId, $opened[4]->userVisible, $opened[0]->id], [true, 's_a_1', false, 'm_old_1000']);
         $saved = [...$opened, Message::user('new', 1)];
         $reader->saveTranscript('old', $saved);
         $reader->saveCheckpoint('old', ['messages' => $saved]);
