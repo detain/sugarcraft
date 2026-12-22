@@ -161,6 +161,57 @@ final class OutputToggleTest extends TestCase
         }
     }
 
+    /**
+     * The same thought twice, and results without an id, share one key and
+     * open together. The one in view is the one that has to stay in place,
+     * though the one above the view grows as well.
+     *
+     * @dataProvider repeatedRows
+     */
+    public function testOfRowsWithOneKeyTheOneInViewStaysInPlace(Message $row, string $head): void
+    {
+        $chat = $this->scrolledTo($this->chat([
+            ...$this->prose('intro', 15),
+            $row,
+            ...$this->prose('between', 40),
+            $row,
+            ...$this->prose('later', 40),
+        ]), $head);
+        $before = $this->screen($chat);
+        $line = $this->lineOf($before, $head);
+        self::assertNotNull($line);
+
+        $open = $this->ctrlO($chat);
+        $after = $this->screen($open);
+        self::assertSame($line, $this->lineOf($after, $head));
+        self::assertSame(\array_slice($before, 0, $line), \array_slice($after, 0, $line), 'nothing above it moved');
+        self::assertNotSame($before, $after, 'and its body opened below it');
+
+        $again = $this->ctrlO($open);
+        self::assertSame($chat->scrollOffset(), $again->scrollOffset());
+        self::assertSame($before, $this->screen($again));
+    }
+
+    /** @return iterable<string, array{Message, string}> */
+    public static function repeatedRows(): iterable
+    {
+        $body = implode("\n", array_map(static fn (int $i): string => "same {$i}", range(1, 30)));
+        yield 'an identical thought' => [Message::assistant('')->withReasoning($body), '💭 '];
+        yield 'a result without an id' => [Message::assistant('')->withToolResults([ToolResult::error('Bash', $body)]), 'Bash'];
+    }
+
+    public function testRowsWithOneKeyAroundTheViewLeaveItAlone(): void
+    {
+        $row = Message::assistant('')->withToolResults([ToolResult::error('Bash', $this->lines('same'))]);
+        $chat = $this->scrolledTo($this->chat([...$this->prose('intro', 15), $row, ...$this->prose('between', 60), $row, ...$this->prose('later', 5)]), 'between 30');
+        $before = $this->screen($chat);
+
+        $open = OutputToggle::hold($chat, $chat->toggleToolOutput('Bash'), 'Bash');
+
+        self::assertTrue($open->isToolOutputExpanded('Bash'));
+        self::assertSame($before, $this->screen($open));
+    }
+
     public function testInTheShellRepeatedPressesToggleTheRowInViewInsteadOfWalking(): void
     {
         $app = App::new($this->createMock(ProviderInterface::class), 'gpt-4')->withChat($this->transcript());

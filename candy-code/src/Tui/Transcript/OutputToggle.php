@@ -19,7 +19,7 @@ use SugarCraft\Code\Renderer;
  * Which rows are in view is read off the last painted frame, as a click is:
  * the key press arrives between frames, and it answers what the reader saw.
  *
- * @phpstan-type ToolRow array{key: string, row: int, end: int}
+ * @phpstan-type ToolRow array{key: string, head: int, row: int, end: int}
  * @phpstan-type Painted array{layout: TranscriptLayout, top: int, rows: int, cols: int, height: int}
  */
 final class OutputToggle
@@ -70,6 +70,10 @@ final class OutputToggle
      * middle brings the row itself to the top of the view, and a row above
      * the view changes nothing in it. At the bottom the view stays there.
      *
+     * One key can name several rows: the same thought twice, results whose
+     * provider gave no id. They open together, so the ones above the view
+     * push it as well, and what is held is the one the reader sees.
+     *
      * The scroll offset counts from the newest line, so all of that takes the
      * height the change makes, which is measured by laying $after out at the
      * size of the painted frame: under the shell $after itself is as large as
@@ -79,16 +83,19 @@ final class OutputToggle
     {
         $offset = $before->scrollOffset();
         $painted = $offset > 0 && $after !== $before ? Renderer::paintedTranscript() : null;
-        $row = $painted === null ? null : self::rowOf($before, $painted, $key);
-        if ($painted === null || $row === null || $row['end'] <= $painted['top']) {
+        $row = $painted === null ? null : self::anchorRow($before, $painted, $key);
+        if ($painted === null || $row === null) {
             return $after;
         }
 
         $top = $painted['top'];
         // Read before the layout is painted over.
         $rows = $painted['layout']->bodyRows;
+        $nth = \count(array_keys(\array_slice($painted['layout']->headKeys, 0, $row['head']), $key, true));
         $grown = Renderer::transcriptRowsOf($after, $painted['cols'], $painted['height']) - $rows;
-        $newTop = $grown < 0 ? min($top, $row['row']) : $top;
+        $moved = self::nthRow($after, $painted, $key, $nth);
+        $pushed = $moved === null ? 0 : $moved['row'] - $row['row'];
+        $newTop = ($grown < 0 ? min($top, $row['row']) : $top) + $pushed;
         $wanted = $offset + $grown + $top - $newTop;
         $frame = Renderer::publishedFrame();
         // What stands around the transcript keeps its height, so the furthest
@@ -177,30 +184,77 @@ final class OutputToggle
     }
 
     /**
+     * The row named $key the reader's place hangs on: the last one in view,
+     * which is also the one the key opens, else the first below it. Null when
+     * all of them are above the view, or none was painted.
+     *
      * @param Painted $painted
      *
-     * @return ToolRow|null where the row $key was painted, or null when it was not
+     * @return ToolRow|null
      */
-    private static function rowOf(Chat $chat, array $painted, string $key): ?array
+    private static function anchorRow(Chat $chat, array $painted, string $key): ?array
     {
-        $layout = $painted['layout'];
-        $head = array_search($key, $layout->headKeys, true);
-        if ($head === false) {
-            return null;
-        }
-        for ($block = $layout->count() - 1; $block >= 0; $block--) {
-            if ($layout->headMarks[$block] <= $head) {
-                break;
-            }
-        }
-        $start = (int) array_sum(\array_slice($layout->pieceLines, 0, 2 * max(0, $block)));
-        foreach (self::blockRows($chat, $painted, max(0, $block), $start) as $row) {
+        foreach (self::rowsInView($chat, $painted) as $row) {
             if ($row['key'] === $key) {
                 return $row;
             }
         }
 
+        $bottom = $painted['top'] + $painted['rows'];
+        foreach (self::rowsNamed($chat, $painted, $key, $bottom) as $row) {
+            if ($row['row'] >= $bottom) {
+                return $row;
+            }
+        }
+
         return null;
+    }
+
+    /**
+     * @param Painted $painted
+     *
+     * @return ToolRow|null the row that is the $nth one named $key, from 0
+     */
+    private static function nthRow(Chat $chat, array $painted, string $key, int $nth): ?array
+    {
+        $head = array_keys($painted['layout']->headKeys, $key, true)[$nth] ?? null;
+        if ($head !== null) {
+            foreach (self::rowsNamed($chat, $painted, $key, 0, $head) as $row) {
+                if ($row['head'] === $head) {
+                    return $row;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The rows named $key in the blocks that reach past body row $from and
+     * hold head $head or a later one, top to bottom.
+     *
+     * @param Painted $painted
+     *
+     * @return \Generator<int, ToolRow>
+     */
+    private static function rowsNamed(Chat $chat, array $painted, string $key, int $from, int $head = 0): \Generator
+    {
+        $layout = $painted['layout'];
+        $start = 0;
+        for ($block = 0; $block < $layout->count(); $block++) {
+            $end = $start + $layout->pieceLines[2 * $block];
+            [$first, $next] = [$layout->headMarks[$block], $layout->headMarks[$block + 1]];
+            if ($end > $from && $next > $head
+                && \in_array($key, \array_slice($layout->headKeys, $first, $next - $first), true)) {
+                foreach (self::blockRows($chat, $painted, $block, $start) as $row) {
+                    if ($row['key'] === $key) {
+                        yield $row;
+                    }
+                }
+            }
+            // The blank row between two blocks is a piece of its own.
+            $start = $end + ($layout->pieceLines[2 * $block + 1] ?? 0);
+        }
     }
 
     /**
@@ -234,7 +288,7 @@ final class OutputToggle
             if ($rows !== []) {
                 $rows[\count($rows) - 1]['end'] = $start + $line;
             }
-            $rows[] = ['key' => $layout->headKeys[$first + $i], 'row' => $start + $line, 'end' => $start + \count($lines)];
+            $rows[] = ['key' => $layout->headKeys[$first + $i], 'head' => $first + $i, 'row' => $start + $line, 'end' => $start + \count($lines)];
             $line++;
         }
 
