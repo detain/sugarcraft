@@ -576,7 +576,7 @@ in the same namespace are its value parts.
 
 | Type | Description | Key Methods/Factories | GIF |
 |------|-------------|----------------------|-----|
-| `Alert` | Inline non-modal alert (info, warning, error, success) — distinct from `Components\Modal\Alert` below, which is the bordered overlay variant the `alert` demo/GIF renders | `new(string)`, `info()`, `warning()`, `error()`, `success()`, `withMessage()`, `withTitle()`, `withBorderColor()` | |
+| `Alert` | Inline non-modal alert (info, warning, error, success) — distinct from `Components\Modal\Alert` below, which is the bordered overlay variant the `alert` demo/GIF renders. Severity is the shared `Toast\Level` VO: the string consts map through it and the level door takes either | `new(string)`, `info()`, `warning()`, `error()`, `success()`, `level()`, `withMessage()`, `withTitle()`, `withLevel(Level|string)`, `withBorderColor()` | |
 | `LoadingText` | Animated loading text | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/loading-text.gif) |
 | `Skeleton` | Loading skeleton | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/skeleton.gif) |
 | `Spinner` | Loading spinner | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/spinner.gif) |
@@ -588,7 +588,7 @@ in the same namespace are its value parts.
 |------|-------------|----------------------|-----|
 | `Toast` | Toast message | `new()`, `info()`, `success()`, `warning()`, `error()`, `fromNotification()`, `fromQueue()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/toast.gif) |
 | `NotificationQueue` | Dual-ring queue: active `items` + `history`, sized per instance by the constructor (`maxItems = 20`, `maxHistory = 50` defaults, each clamped to at least 1) | `new()`, `push()`, `dismiss()`, `current()`, `recent()`, `all()`, `history()`, `count()`, `historyCount()` | |
-| `Level` | Toast level enum: `Info`, `Warning`, `Error`, `Success` | `icon()`, `isError()`, `isHighlighted()` | |
+| `Level` | Library-wide severity VO: `Info`, `Warning`, `Error`, `Success` — the shared enum every toast/feedback/modal severity door coerces through, owning the palette table | `fromString()`, `coerce()`, `toToastType()`, `fromToastType()`, `palette()`, `icon()`, `isError()`, `isHighlighted()` | |
 | `Notification` | Toast notification DTO: `message`, `level`, `title` | `info()`, `warning()`, `error()`, `success()` | |
 | `Tooltip` | Tooltip popup | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/tooltip.gif) |
 | `Hint` | Hint/caption text line — muted/italic/severity presets, optional icon prefix, wraps long text within the allocated width | `new(string)`, `muted()`, `italic()`, `info()`, `success()`, `warning()`, `danger()`, `withText()`, `withColor()`, `withStyle()`, `withIcon()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/hint.gif) |
@@ -599,7 +599,7 @@ in the same namespace are its value parts.
 | Type | Description | Key Methods/Factories | GIF |
 |------|-------------|----------------------|-----|
 | `Modal` | Modal dialog overlay | | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/modal.gif) |
-| `Alert` | Modal alert / message box — severity presets, optional title, left border accent and icon prefix (bubbletea/lipgloss lineage). **This** is the variant the `alert` demo renders; the inline non-modal sibling is `Components\Feedback\Alert` above | `new(string)`, `info()`, `warning()`, `error()`, `success()`, `withMessage()`, `withTitle()`, `withBorderColor()`, `withBackgroundColor()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/alert.gif) |
+| `Alert` | Modal alert / message box — severity presets ride the shared `Toast\Level` VO (factories carry their level; the triple and icon come off its palette), optional title, left border accent and icon prefix (bubbletea/lipgloss lineage). **This** is the variant the `alert` demo renders; the inline non-modal sibling is `Components\Feedback\Alert` above | `new(string)`, `info()`, `warning()`, `error()`, `success()`, `level()`, `withMessage()`, `withTitle()`, `withLevel(Level|string)`, `withBorderColor()`, `withBackgroundColor()` | ![](https://raw.githubusercontent.com/detain/sugarcraft/master/sugar-dashboard/.vhs/alert.gif) |
 | `ConfirmModal` | Confirmation dialog — ok/cancel phrasing by default, `yesNo()` for Y/N, `danger()` for the destructive styling | `new(string)`, `ok()`, `yesNo()`, `danger()` | |
 | `ListModal` | Modal list of strings with optional per-item edit/delete callbacks — empty lists paint the `Feedback\EmptyState`, a clipped window announces hidden rows (`▲ +N` / `▼ +N` + `n/m` count) and width-clipped rows end in an ellipsis; hint labels are host-supplied (no key binding is advertised that the component cannot enforce) | `new(array $items, ?string $title)`, `withSelectedIndex()`, `withOnEdit()`, `withOnDelete()`, `withEditHint()`, `withDeleteHint()` | |
 | `MultiselectModal` | Modal multi-select over an options list | `new(array $options, ?string $title)`, `withSelectedIndices()` | |

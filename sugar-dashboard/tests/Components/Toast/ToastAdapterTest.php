@@ -192,14 +192,16 @@ final class ToastAdapterTest extends TestCase
     }
 
     /**
-     * The palette table is the ONE source of the built-in triples: each row
-     * must be exactly what the matching preset and the DTO bridge render, so
-     * the duplication finding 136 named (the same four triples spelled twice)
-     * cannot come back unnoticed.
+     * The palette table on the severity VO is the ONE source of the built-in
+     * triples: each row must be exactly what the matching preset and the DTO
+     * bridge render, so the duplication finding 136 named (the same four
+     * triples spelled twice) cannot come back unnoticed — and finding
+     * sugar-dashboard-041's unification (the table living on Level, not per
+     * component) stays true.
      */
     public function testBuiltInPaletteTableIsWhatEveryPresetAndBridgeRenders(): void
     {
-        $palette = (new \ReflectionClass(Toast::class))->getConstant('PALETTE');
+        $palette = (new \ReflectionClass(Level::class))->getConstant('PALETTE');
         $this->assertIsArray($palette);
         $this->assertSame(
             ['info', 'warning', 'error', 'success'],
@@ -233,6 +235,59 @@ final class ToastAdapterTest extends TestCase
                 $this->assertStringContainsString($sgr, $fromBridge, "bridge {$level->value} must render its palette row");
             }
         }
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // The widened severity door (finding sugar-dashboard-041)
+    // ═══════════════════════════════════════════════════════════════
+
+    /**
+     * The ctor's type slot takes the library-wide Level VO and its string
+     * spelling, not only the engine's ToastType, and every spelling lands on
+     * the same rendered bytes.
+     *
+     * @return iterable<string, array{0: Level, 1: ToastType|string}>
+     */
+    public static function provideSeverityDoorSpellings(): iterable
+    {
+        foreach (Level::cases() as $level) {
+            yield $level->value . ' as Level' => [$level, $level];
+            yield $level->value . ' as string' => [$level, $level->value];
+            yield $level->value . ' as ToastType' => [$level, $level->toToastType()];
+        }
+    }
+
+    /**
+     * @dataProvider provideSeverityDoorSpellings
+     */
+    public function testCtorSeverityDoorCoercesEverySpelling(Level $level, ToastType|Level|string $spelling): void
+    {
+        // All three spellings must land on the same bytes as the enum leg —
+        // the door coerces, it does not re-style (colors stay the caller's
+        // slots; only the engine severity is read off the type).
+        $this->assertSame(
+            (new Toast(message: 'payload', type: $level))->render(),
+            (new Toast(message: 'payload', type: $spelling))->render(),
+            'the widened door must coerce ' . $level->value . ' to the same engine severity',
+        );
+        // And the severity must actually reach the paint: the engine draws
+        // its own icon from the coerced ToastType leg (its success glyph is
+        // the engine's ✔, not the VO's ✓ — that is the engine's vocabulary,
+        // not the door's).
+        $this->assertStringContainsString(
+            $level->toToastType()->unicodeIcon(),
+            (new Toast(message: 'payload', type: $spelling))->render(),
+            'coerced ' . $level->value . ' must paint its severity icon',
+        );
+    }
+
+    public function testCtorDefaultSeverityIsInfo(): void
+    {
+        $this->assertSame(
+            (new Toast(message: 'payload', type: Level::Info))->render(),
+            (new Toast(message: 'payload'))->render(),
+            'the unseverityed default stays the Info leg it always mapped to',
+        );
     }
 
     /**

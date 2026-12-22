@@ -11,6 +11,7 @@ use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Dashboard\Components\Modal\Alert;
+use SugarCraft\Dashboard\Components\Toast\Level;
 
 /**
  * First suite for the Modal alert surface (finding sugar-dashboard-032:
@@ -208,5 +209,72 @@ final class ModalAlertTest extends TestCase
 
         $this->assertSame(1, $alert->innerSize()[1]);
         $this->assertCount(1, self::rows($alert->render()));
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // The severity VO (finding sugar-dashboard-041): factories carry their
+    // Level, withLevel re-styles through it, and the palette it paints is
+    // the same table the toast family reads.
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testFactoriesCarryTheirLevel(): void
+    {
+        $this->assertSame(Level::Info, Alert::new('m')->level(), 'the default preset is the info leg');
+        $this->assertSame(Level::Info, Alert::info('m')->level());
+        $this->assertSame(Level::Warning, Alert::warning('m')->level());
+        $this->assertSame(Level::Error, Alert::error('m')->level());
+        $this->assertSame(Level::Success, Alert::success('m')->level());
+    }
+
+    public function testBareCtorAlertCarriesNoLevel(): void
+    {
+        $this->assertNull((new Alert('bare'))->level(), 'an unstyled ctor alert answers no severity');
+    }
+
+    public function testWithLevelRestylesThroughTheVo(): void
+    {
+        $alert = Alert::info('msg')->withLevel(Level::Error);
+
+        $this->assertSame(Level::Error, $alert->level());
+        $this->assertSame(Alert::error('msg')->render(), $alert->render(), 'the VO leg paints exactly the preset');
+    }
+
+    public function testWithLevelCoercesTheStringSpelling(): void
+    {
+        $alert = Alert::error('msg')->withLevel('warning');
+
+        $this->assertSame(Level::Warning, $alert->level());
+        $this->assertSame(Alert::warning('msg')->render(), $alert->render(), 'the string leg lands on the same bytes');
+    }
+
+    public function testWithLevelCarriesTitleAndBorderChar(): void
+    {
+        $alert = Alert::info('msg')->withTitle('Heads up')->withBorderChar('!')->withLevel(Level::Warning);
+
+        $this->assertStringContainsString('Heads up', $alert->render());
+        $this->assertStringContainsString('!', $alert->render());
+        $this->assertStringNotContainsString('│', $alert->render());
+        $this->assertStringContainsString('⚠', $alert->render(), 'the severity icon swapped with the level');
+    }
+
+    public function testWithLevelRejectsUnknownSpelling(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        Alert::info('msg')->withLevel('banana');
+    }
+
+    public function testFactoryPaletteIsTheSharedVoTable(): void
+    {
+        // The presets and the VO palette are one table, not two vocabularies
+        // that can drift: each factory paints its level's [bg, fg, border].
+        foreach (Level::cases() as $level) {
+            [$bg, $fg, $border] = $level->palette();
+            $rendered = Alert::{$level->value}('msg')->render();
+
+            $this->assertStringContainsString(self::fg($border), $rendered, "{$level->value} border from the shared table");
+            $this->assertStringContainsString(self::bg($bg), $rendered, "{$level->value} background from the shared table");
+            $this->assertStringContainsString(self::fg($fg), $rendered, "{$level->value} foreground from the shared table");
+        }
     }
 }

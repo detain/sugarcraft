@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Dashboard\Components\Toast\Level;
 
 /**
  * A non-modal alert feedback component.
@@ -16,6 +17,12 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * message content, and optional title. Unlike Modal/Alert, this is
  * a non-modal feedback alert intended for inline display.
  *
+ * The severity lives on the library-wide {@see Level} VO (finding
+ * sugar-dashboard-041): the ::Info/::Success/::Warning/::Error consts below
+ * are that enum's own spellings, the level door accepts the enum or the
+ * string, and the icon comes from the enum — so a host can move between
+ * this alert, a Notification and a Toast without re-mapping severities.
+ *
  * Mirrors alert UI patterns adapted to PHP with wither-style immutable setters.
  */
 final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
@@ -23,20 +30,24 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     private ?int $width = null;
     private ?int $height = null;
 
-    public const Info = 'info';
-    public const Success = 'success';
-    public const Warning = 'warning';
-    public const Error = 'error';
+    public const Info = Level::Info->value;
+    public const Success = Level::Success->value;
+    public const Warning = Level::Warning->value;
+    public const Error = Level::Error->value;
+
+    private readonly Level $level;
 
     public function __construct(
         private readonly string $message = '',
-        private readonly string $level = self::Info,
+        string|Level $level = self::Info,
         private readonly ?string $title = null,
         private readonly ?Color $color = null,
         private readonly ?string $borderChar = null,
         private readonly ?Color $borderColor = null,
         private readonly ?Color $backgroundColor = null,
-    ) {}
+    ) {
+        $this->level = Level::coerce($level);
+    }
 
     /**
      * Create a new alert with the given message.
@@ -53,9 +64,9 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return new self(
             message: $message,
-            level: self::Info,
+            level: Level::Info,
             title: 'Info',
-            color: Color::hex('#3B82F6'),
+            color: Color::hex(Level::Info->palette()[2]),
         );
     }
 
@@ -66,9 +77,9 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return new self(
             message: $message,
-            level: self::Success,
+            level: Level::Success,
             title: 'Success',
-            color: Color::hex('#22C55E'),
+            color: Color::hex(Level::Success->palette()[2]),
         );
     }
 
@@ -79,9 +90,9 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return new self(
             message: $message,
-            level: self::Warning,
+            level: Level::Warning,
             title: 'Warning',
-            color: Color::hex('#F59E0B'),
+            color: Color::hex(Level::Warning->palette()[2]),
         );
     }
 
@@ -92,9 +103,9 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     {
         return new self(
             message: $message,
-            level: self::Error,
+            level: Level::Error,
             title: 'Error',
-            color: Color::hex('#EF4444'),
+            color: Color::hex(Level::Error->palette()[2]),
         );
     }
 
@@ -251,17 +262,21 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Get the icon for the current alert level.
+     * Get the icon for the current alert level — the shared {@see Level}
+     * spelling, so this alert, a Toast and a Notification all lead with the
+     * same glyph for the same severity.
      */
     private function getIcon(): string
     {
-        return match ($this->level) {
-            self::Info => 'ℹ',
-            self::Success => '✓',
-            self::Warning => '⚠',
-            self::Error => '✖',
-            default => 'ℹ',
-        };
+        return $this->level->icon();
+    }
+
+    /**
+     * The alert's severity as the library-wide {@see Level} VO.
+     */
+    public function level(): Level
+    {
+        return $this->level;
     }
 
     /**
@@ -304,9 +319,11 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * Set the alert level.
+     * Set the alert level — accepts the {@see Level} VO or any of the
+     * ::Info/::Success/::Warning/::Error string spellings; an unknown
+     * string throws rather than silently downgrading to Info.
      */
-    public function withLevel(string $level): self
+    public function withLevel(string|Level $level): self
     {
         return new self(
             message: $this->message,

@@ -43,30 +43,8 @@ use SugarCraft\Toast\ToastType;
 final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 {
     /**
-     * Built-in severity palette: [background, foreground, border] hex per
-     * {@see Level}.
-     *
-     * Finding 136: the same four triples used to be spelled twice — once in
-     * the {@see self::fromNotification()} match arms and once in each string
-     * preset — so a themed host had to override eight literals rather than one
-     * table. This is that one table; {@see self::colorsFor()} reads it.
-     *
-     * Keyed by the {@see Level} string value (PHP array offsets take int and
-     * string, never an enum case), so a severity added to the enum without a
-     * row here surfaces as a missing-key warning rather than a silent default.
-     *
-     * @var array<string, array{0: string, 1: string, 2: string}>
-     */
-    private const PALETTE = [
-        'info'    => ['#1E3A5F', '#E5E7EB', '#3B82F6'],
-        'warning' => ['#451A03', '#FEF3C7', '#F59E0B'],
-        'error'   => ['#450A0A', '#FEE2E2', '#EF4444'],
-        'success' => ['#052E16', '#DCFCE7', '#22C55E'],
-    ];
-
-    /**
      * Palette of the unseverityed {@see self::new()} preset, same shape as
-     * {@see self::PALETTE}: dark box, light text, muted border.
+     * {@see Level::palette()}: dark box, light text, muted border.
      *
      * @var array{0: string, 1: string, 2: string}
      */
@@ -74,6 +52,8 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
     private ?int $width = null;
     private ?int $height = null;
+
+    private readonly ToastType $type;
 
     /** @var list<string>|null D-152 per-width line memo (see renderLines) */
     private ?array $lineMemo = null;
@@ -96,9 +76,13 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly string $icon = '',
         private readonly int $maxWidth = 60,
         // Severity fed to the sugar-toast engine; drives the drawn icon and
-        // icon colour. The neutral default maps to Info.
-        private readonly ToastType $type = ToastType::Info,
-    ) {}
+        // icon colour. The neutral default maps to Info. Widened door
+        // (finding sugar-dashboard-041): the library-wide {@see Level} VO —
+        // or its string spelling — is accepted here too and coerced once.
+        ToastType|Level|string $type = Level::Info,
+    ) {
+        $this->type = $type instanceof ToastType ? $type : Level::coerce($type)->toToastType();
+    }
 
     /**
      * Bridge a Notification DTO into a styled Toast.
@@ -143,7 +127,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function typeForLevel(Level $level): ToastType
     {
-        return ToastType::from($level->value);
+        return $level->toToastType();
     }
 
     /**
@@ -215,8 +199,9 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     }
 
     /**
-     * The one place a preset becomes a toast, so the palette table above is
-     * read once per construction rather than re-listed per factory.
+     * The one place a preset becomes a toast, so the palette table on
+     * {@see Level} is read once per construction rather than re-listed per
+     * factory.
      *
      * @param array{0: Color, 1: Color, 2: Color} $colors [background, foreground, border]
      */
@@ -269,7 +254,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
 
         [$backgroundColor, $foregroundColor, $borderColor] = $level === null
             ? self::NEUTRAL_PALETTE
-            : self::PALETTE[$level->value];
+            : $level->palette();
 
         return [
             Color::hex($backgroundColor),
@@ -525,7 +510,7 @@ final class Toast implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     public function withTheme(Theme $theme): self
     {
         [$backgroundColor, $foregroundColor, $borderColor] = self::colorsFor(
-            Level::from($this->type->value),
+            Level::fromToastType($this->type),
             $theme,
         );
 

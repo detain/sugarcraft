@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
+use SugarCraft\Dashboard\Components\Toast\Level;
 
 /**
  * An alert / message box component.
@@ -17,6 +18,12 @@ use SugarCraft\Charts\Plot\Foundation\ColorMode;
  * - Different severity styles (info, warning, error, success)
  * - Border accent columns on both sides
  * - Icon prefix
+ *
+ * The severity presets now ride the library-wide {@see Level} VO (finding
+ * sugar-dashboard-041): every factory carries its level, and the triple
+ * and icon they paint are that enum's shared palette — so an alert built
+ * here, a Toast and a Feedback\Alert agree on what "error" looks like and
+ * a host can hand any of them the same Level.
  *
  * Mirrors the alert concept from bubble-tea/lipgloss but adapted
  * to PHP with wither-style immutable setters.
@@ -34,6 +41,9 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         private readonly ?Color $foregroundColor = null,
         private readonly string $borderChar = '│',
         private readonly string $icon = '',
+        // Severity this alert was styled for (finding sugar-dashboard-041);
+        // null for a bare ctor alert with no preset applied.
+        private readonly ?Level $level = null,
     ) {}
 
     /**
@@ -43,15 +53,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function new(string $message): self
     {
-        return new self(
-            message: $message,
-            title: null,
-            borderColor: Color::hex('#3B82F6'),
-            backgroundColor: Color::hex('#1E3A5F'),
-            foregroundColor: Color::hex('#E5E7EB'),
-            borderChar: '│',
-            icon: 'ℹ',
-        );
+        return self::styledFor(Level::Info, $message);
     }
 
     /**
@@ -59,15 +61,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function info(string $message): self
     {
-        return new self(
-            message: $message,
-            title: null,
-            borderColor: Color::hex('#3B82F6'),
-            backgroundColor: Color::hex('#1E3A5F'),
-            foregroundColor: Color::hex('#E5E7EB'),
-            borderChar: '│',
-            icon: 'ℹ',
-        );
+        return self::styledFor(Level::Info, $message);
     }
 
     /**
@@ -75,15 +69,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function warning(string $message): self
     {
-        return new self(
-            message: $message,
-            title: null,
-            borderColor: Color::hex('#F59E0B'),
-            backgroundColor: Color::hex('#451A03'),
-            foregroundColor: Color::hex('#FEF3C7'),
-            borderChar: '│',
-            icon: '⚠',
-        );
+        return self::styledFor(Level::Warning, $message);
     }
 
     /**
@@ -91,15 +77,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function error(string $message): self
     {
-        return new self(
-            message: $message,
-            title: null,
-            borderColor: Color::hex('#EF4444'),
-            backgroundColor: Color::hex('#450A0A'),
-            foregroundColor: Color::hex('#FEE2E2'),
-            borderChar: '│',
-            icon: '✖',
-        );
+        return self::styledFor(Level::Error, $message);
     }
 
     /**
@@ -107,14 +85,27 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public static function success(string $message): self
     {
+        return self::styledFor(Level::Success, $message);
+    }
+
+    /**
+     * The one place a severity becomes a styled alert: the border/background/
+     * foreground triple and the icon all come off the shared {@see Level}
+     * palette, so these presets and the toast family cannot drift apart.
+     */
+    private static function styledFor(Level $level, string $message): self
+    {
+        [$background, $foreground, $border] = $level->palette();
+
         return new self(
             message: $message,
             title: null,
-            borderColor: Color::hex('#22C55E'),
-            backgroundColor: Color::hex('#052E16'),
-            foregroundColor: Color::hex('#DCFCE7'),
+            borderColor: Color::hex($border),
+            backgroundColor: Color::hex($background),
+            foregroundColor: Color::hex($foreground),
             borderChar: '│',
-            icon: '✓',
+            icon: $level->icon(),
+            level: $level,
         );
     }
 
@@ -256,6 +247,38 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
     // ─── Withers ──────────────────────────────────────────────────
 
     /**
+     * The severity this alert was styled for, or null for a bare
+     * constructor-built alert that never went through a preset.
+     */
+    public function level(): ?Level
+    {
+        return $this->level;
+    }
+
+    /**
+     * Re-style the alert for a severity — accepts the {@see Level} VO or
+     * its string spelling (an unknown string throws). The severity's shared
+     * palette and icon replace the current ones; message and border
+     * character carry.
+     */
+    public function withLevel(string|Level $level): self
+    {
+        $level = Level::coerce($level);
+        [$background, $foreground, $border] = $level->palette();
+
+        return new self(
+            message: $this->message,
+            title: $this->title,
+            borderColor: Color::hex($border),
+            backgroundColor: Color::hex($background),
+            foregroundColor: Color::hex($foreground),
+            borderChar: $this->borderChar,
+            icon: $level->icon(),
+            level: $level,
+        );
+    }
+
+    /**
      * Set the alert message.
      */
     public function withMessage(string $message): self
@@ -268,6 +291,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             borderChar: $this->borderChar,
             icon: $this->icon,
+            level: $this->level,
         );
     }
 
@@ -284,6 +308,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             borderChar: $this->borderChar,
             icon: $this->icon,
+            level: $this->level,
         );
     }
 
@@ -300,6 +325,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             borderChar: $this->borderChar,
             icon: $this->icon,
+            level: $this->level,
         );
     }
 
@@ -316,6 +342,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             borderChar: $this->borderChar,
             icon: $this->icon,
+            level: $this->level,
         );
     }
 
@@ -332,6 +359,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $color,
             borderChar: $this->borderChar,
             icon: $this->icon,
+            level: $this->level,
         );
     }
 
@@ -364,6 +392,7 @@ final class Alert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             borderChar: $this->borderChar,
             icon: $icon,
+            level: $this->level,
         );
     }
 }

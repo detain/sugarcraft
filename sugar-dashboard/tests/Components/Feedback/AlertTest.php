@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Dashboard\Tests\Components\Feedback;
 
 use SugarCraft\Dashboard\Components\Feedback\Alert as FeedbackAlert;
+use SugarCraft\Dashboard\Components\Toast\Level;
 use SugarCraft\Charts\Plot\Foundation\ColorMode;
 use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\ColorProfile;
@@ -455,5 +456,70 @@ final class AlertTest extends TestCase
         $rendered = $alert->render();
 
         $this->assertStringContainsString('Test <tag> & "quotes"', $rendered);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    // Severity door — the library-wide Level VO (finding
+    // sugar-dashboard-041): the string consts map through it, the door
+    // coerces it, an unknown spelling throws instead of defaulting.
+    // ═══════════════════════════════════════════════════════════════
+
+    public function testCtorDoorAcceptsTheVo(): void
+    {
+        $alert = new FeedbackAlert('Done', Level::Success);
+
+        $this->assertStringContainsString('✓', $alert->render());
+        $this->assertSame(Level::Success, $alert->level());
+    }
+
+    public function testCtorDoorStillAcceptsTheStringConsts(): void
+    {
+        $alert = new FeedbackAlert('Boom', FeedbackAlert::Error);
+
+        $this->assertStringContainsString('✖', $alert->render());
+        $this->assertSame(Level::Error, $alert->level());
+    }
+
+    public function testWithLevelAcceptsTheVo(): void
+    {
+        $alert = FeedbackAlert::info('msg')->withLevel(Level::Warning);
+
+        $this->assertStringContainsString('⚠', $alert->render());
+        $this->assertStringNotContainsString('ℹ', $alert->render());
+        $this->assertSame(Level::Warning, $alert->level());
+    }
+
+    public function testWithLevelStillCoercesStrings(): void
+    {
+        $alert = FeedbackAlert::info('msg')->withLevel(FeedbackAlert::Error);
+
+        $this->assertSame(Level::Error, $alert->level());
+    }
+
+    public function testLevelAccessorAnswersTheVoFromEveryFactory(): void
+    {
+        $expected = [
+            'info' => [static fn (string $m): FeedbackAlert => FeedbackAlert::info($m), Level::Info],
+            'success' => [static fn (string $m): FeedbackAlert => FeedbackAlert::success($m), Level::Success],
+            'warning' => [static fn (string $m): FeedbackAlert => FeedbackAlert::warning($m), Level::Warning],
+            'error' => [static fn (string $m): FeedbackAlert => FeedbackAlert::error($m), Level::Error],
+        ];
+        foreach ($expected as $name => [$make, $level]) {
+            $this->assertSame($level, $make('m')->level(), "factory {$name} carries its VO");
+        }
+    }
+
+    public function testUnknownLevelThrowsAtTheDoor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        FeedbackAlert::new('msg')->withLevel('banana');
+    }
+
+    public function testUnknownLevelThrowsAtTheConstructor(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+
+        new FeedbackAlert('msg', 'banana');
     }
 }

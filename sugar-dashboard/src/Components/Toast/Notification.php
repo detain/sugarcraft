@@ -8,14 +8,26 @@ namespace SugarCraft\Dashboard\Components\Toast;
  * A single notification DTO held by NotificationQueue.
  *
  * Mirrors the notification DTO pattern from Homedash.
+ *
+ * The level door takes the library-wide {@see Level} VO or its string
+ * spelling (finding sugar-dashboard-041), so a host queueing severities it
+ * carried as plain strings lands on the same cases as one holding the enum.
  */
 final class Notification
 {
+    public readonly string $message;
+    public readonly Level $level;
+    public readonly ?string $title;
+
     public function __construct(
-        public readonly string $message,
-        public readonly Level $level = Level::Info,
-        public readonly ?string $title = null,
-    ) {}
+        string $message,
+        string|Level $level = Level::Info,
+        ?string $title = null,
+    ) {
+        $this->message = $message;
+        $this->level = Level::coerce($level);
+        $this->title = $title;
+    }
 
     public static function info(string $message, ?string $title = null): self
     {
