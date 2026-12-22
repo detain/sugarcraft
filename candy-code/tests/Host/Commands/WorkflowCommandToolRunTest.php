@@ -69,6 +69,13 @@ final class WorkflowCommandToolRunTest extends TestCase
             $say = static fn (string $command): string => (new WorkflowCommand())->run(CommandContext::new(workflowEngine: $run->engine()), $command)->rows[1]->content;
 
             self::assertSame("Workflow `{$run->runId}` status: **not finished**\n\n- `first look · coder`: completed", $say('/workflow view ' . $run->runId));
+            $run->start('s2', 'lint');
+            $run->settle('s2', 'lint', 'failed');
+            $run->journal->stage('lint', 'failed', 1, 'it broke', optional: true);
+            self::assertStringEndsWith("completed\n- `lint · coder`: failed (optional)", $say('/workflow view ' . $run->runId));
+            $run->journal->runEnded('completed', 0, 0.0, 1);
+            self::assertStringContainsString('**completed, 1 optional stage failed**', $say('/workflow view ' . $run->runId));
+            $run->goOn();
             $run->journal->runEnded('completed', 0, 0.0);
             self::assertStringContainsString('**completed**', $say('/workflow view ' . $run->runId));
             self::assertStringContainsString("no run 'plan-00000000-9' is on record", $say('/workflow view plan-00000000-9'));

@@ -2571,7 +2571,7 @@ final class Renderer
             // A run this launch has no row of has no live state to say how it does.
             $openView['name'] . match (true) {
                 $workflow === null || $openView['state'] !== null => '',
-                $workflow->over => ' · ' . \SugarCraft\Code\Host\Commands\WorkflowCommand::endOf($workflow->feed()),
+                $workflow->over => ' · ' . \SugarCraft\Code\Host\Commands\WorkflowCommand::endOf($workflow->feed(), counted: false),
                 default => ' · ' . implode(' · ', [Lang::t('tui.agent.running'), ...$workflow->progress]),
             },
             $openView['state'],

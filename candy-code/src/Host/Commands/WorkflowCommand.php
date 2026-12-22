@@ -903,7 +903,7 @@ final class WorkflowCommand implements HostCommand
         $feed = WorkflowStepFeed::at($journal)->drain();
         $lines = [Lang::t('host.workflow.status', ['id' => $runId, 'status' => self::endOf($feed)]), ''];
         foreach ($feed->steps() as $step) {
-            $lines[] = '- ' . self::code(implode(' · ', array_unique(array_filter([HostRuns::label($step->label), $step->name])))) . ': ' . $step->status;
+            $lines[] = '- ' . self::code(implode(' · ', array_unique(array_filter([HostRuns::label($step->label), $step->name])))) . ': ' . $step->status . ($step->optional ? ' (' . Lang::t('tui.workflow.optional') . ')' : '');
         }
 
         return self::respond($inputText, implode("\n", $lines));
@@ -936,12 +936,16 @@ final class WorkflowCommand implements HostCommand
         };
     }
 
-    /** How the run of $feed ended, in the words its report has for it. */
-    public static function endOf(WorkflowStepFeed $feed): string
+    /**
+     * How the run of $feed ended, in the words its report has for it.
+     *
+     * @param bool $counted say how many optional stages failed; false where {@see WorkflowProgress::parts()} stand beside it
+     */
+    public static function endOf(WorkflowStepFeed $feed, bool $counted = true): string
     {
         return match ($feed->ended()) {
             '' => Lang::t('host.workflow.outcome.none'),
-            'completed' => Lang::t('host.workflow.outcome.completed'),
+            'completed' => self::completed($counted ? $feed->progress()->optionalFailed : 0),
             'failed' => Lang::t('host.workflow.outcome.failed'),
             'paused' => Lang::t('host.workflow.outcome.paused'),
             'cancelled' => Lang::t('host.workflow.outcome.cancelled'),

@@ -267,6 +267,26 @@ final class HostRunsMethodsTest extends TestCase
         self::assertStringNotContainsString($this->root, json_encode($answer, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
+    /** What a client shows of a failure depends on whether the run went on without it. */
+    public function testAnOptionalFailureIsMarkedInTheRowsOfTheRun(): void
+    {
+        $this->startRun();
+        $this->agent('step-a', 'docs');
+        $before = $this->steps();
+        self::assertArrayNotHasKey('optional', $before['run']['stages'][0]);
+        self::assertArrayNotHasKey('optional', $before['items'][0]);
+
+        $this->journal->agentSettled('step-a', 'port', 'failed', 1, 0.0, 'it broke', $this->log('step-a')->path(), self::label('docs'));
+        $this->journal->stage('port', 'failed', 1, 'it broke', optional: true);
+        $this->journal->runEnded('completed', 7, 0.0, 1);
+        $after = $this->steps();
+
+        self::assertSame(['failed', true], [$after['run']['stages'][0]['status'], $after['run']['stages'][0]['optional']]);
+        self::assertSame(['completed', 1], [$after['run']['status'], $after['run']['optionalFailed']]);
+        self::assertTrue($after['items'][0]['optional']);
+        self::assertArrayNotHasKey('optional', $after['run']['stages'][1]);
+    }
+
     public function testAFinishedWorkflowHasNoTranscriptThatCouldHaveExpired(): void
     {
         $this->startRun();

@@ -40,11 +40,12 @@ final class WorkflowChip
         return $progress->summary(self::word(...));
     }
 
-    /** How many of $part (running, ok, failed, tokens) there are, in the person's language. */
+    /** How many of $part (optional failed, running, ok, failed, tokens) there are, in the person's language. */
     public static function word(string $part, string $count): string
     {
         return match ($part) {
             'running' => Lang::t('tui.workflow.progress.running', ['count' => $count]),
+            'optional failed' => Lang::t('tui.workflow.progress.optional', ['count' => $count]),
             'ok' => Lang::t('tui.workflow.progress.ok', ['count' => $count]),
             'failed' => Lang::t('tui.workflow.progress.failed', ['count' => $count]),
             default => Lang::t('tui.workflow.progress.tokens', ['count' => $count]),

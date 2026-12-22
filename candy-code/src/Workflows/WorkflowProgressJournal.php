@@ -28,7 +28,9 @@ use SugarCraft\Code\Support\LineAppends;
  *             another one. `carried: true` marks the copy a rotation puts at
  *             the top of the fresh file, which is not a new leg.
  *  - `stage`  a stage started or settled: `stage`, `status` (`started` or its
- *             end), `round` (its `loop:` round), `error`.
+ *             end), `round` (its `loop:` round), `error`; `optional: true` on a
+ *             failure the run went on without, and for a stage of an included
+ *             workflow `within`, the `uses:` stages around it ({@see StepLabel}).
  *  - `agent`  a stage agent, or a command, started an attempt or ended one:
  *             `agent` (its id), `name` (the task's name, else its step's),
  *             `status` (`running`, or `completed`, `failed`, `timed_out`,
@@ -45,7 +47,8 @@ use SugarCraft\Code\Support\LineAppends;
  *  - `refused` an agent's Bash call was refused by its own `tools:`: `agent`,
  *             `stage` and `patterns`, those that would have allowed it
  *             ({@see RefusedCommands}).
- *  - `end`    the leg ended: `status`, `tokens`, `cost`.
+ *  - `end`    the leg ended: `status`, `tokens`, `cost`, and `optionalFailed`,
+ *             how many optional stages failed, when any did.
  *
  * {@see WorkflowStepFeed} reads them back as steps and {@see
  * WorkflowProgressTail} as counts; neither needs a caller to know the lines.
@@ -136,14 +139,15 @@ final class WorkflowProgressJournal
         return $this->append(self::E_RUN, ['run' => $runId, 'name' => $name, 'stages' => array_values($stages)] + ($session === null ? [] : ['session' => $session]));
     }
 
-    public function stage(string $stage, string $status, int $round = 0, ?string $error = null): bool
+    /** @param list<array{stage: string, round: int}> $within the `uses:` stages around it */
+    public function stage(string $stage, string $status, int $round = 0, ?string $error = null, bool $optional = false, array $within = []): bool
     {
         return $this->append(self::E_STAGE, [
             'stage' => $stage,
             'status' => $status,
             'round' => $round,
             'error' => $error === null ? null : self::clip($error),
-        ]);
+        ] + ($optional ? ['optional' => true] : []) + ($within === [] ? [] : ['within' => $within]));
     }
 
     public function announced(string $line, string $kind, ?string $stage = null): bool
@@ -203,20 +207,20 @@ final class WorkflowProgressJournal
             + ($kind === WorkflowStep::KIND_AGENT ? [] : ['kind' => $kind]);
     }
 
-    public function runEnded(string $status, int $tokens, float $cost): bool
+    public function runEnded(string $status, int $tokens, float $cost, int $optionalFailed = 0): bool
     {
-        return $this->append(self::E_END, ['status' => $status, 'tokens' => $tokens, 'cost' => $cost]);
+        return $this->append(self::E_END, ['status' => $status, 'tokens' => $tokens, 'cost' => $cost] + ($optionalFailed > 0 ? ['optionalFailed' => $optionalFailed] : []));
     }
 
     /**
      * The engine's stage-lifecycle sink, for {@see WorkflowEngine::setProgressSink()}.
      *
-     * @return \Closure(string, string, int, ?string): void
+     * @return \Closure(string, string, int, ?string, bool, list<array{stage: string, round: int}>): void
      */
     public function sink(): \Closure
     {
-        return function (string $stage, string $status, int $round, ?string $error): void {
-            $this->stage($stage, $status, $round, $error);
+        return function (string $stage, string $status, int $round, ?string $error, bool $optional = false, array $within = []): void {
+            $this->stage($stage, $status, $round, $error, $optional, $within);
         };
     }
 

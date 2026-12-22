@@ -501,7 +501,11 @@ export interface WorkflowRun {
     status: string
     round: number
     error: string | null
+    /** True when the stage failed and the run went on without it; absent otherwise. */
+    optional?: boolean
   })[]
+  /** How many optional stages failed so far, those of included workflows too; absent when none did. */
+  optionalFailed?: number
 }
 
 /** One agent of a workflow run across all its attempts, or one command. */
@@ -540,6 +544,8 @@ export interface WorkflowStep {
   /** workflow.message reaches it now. */
   acceptsMessages: boolean
   refusal: MessageRefusal | null
+  /** True when it did not complete and the run went on without its stage; absent otherwise. */
+  optional?: boolean
 }
 
 /** Every method: its params and its result. */

@@ -1920,6 +1920,10 @@
                                     "string",
                                     "null"
                                 ]
+                            },
+                            "optional": {
+                                "type": "boolean",
+                                "description": "True when the stage failed and the run went on without it; absent otherwise."
                             }
                         },
                         "required": [
@@ -1930,6 +1934,11 @@
                         ]
                     },
                     "description": "The declared stages, in order."
+                },
+                "optionalFailed": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "How many optional stages failed so far, those of included workflows too; absent when none did."
                 }
             },
             "required": [
@@ -2052,6 +2061,10 @@
                             "type": "null"
                         }
                     ]
+                },
+                "optional": {
+                    "type": "boolean",
+                    "description": "True when it did not complete and the run went on without its stage; absent otherwise."
                 }
             },
             "required": [

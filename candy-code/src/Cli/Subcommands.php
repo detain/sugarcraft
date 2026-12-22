@@ -7766,7 +7766,7 @@ final class Subcommands
      * Where the run stands, for `workflow status --format json`; null when it
      * left no progress journal.
      *
-     * @return array{stage: string, stage_index: int, stage_count: int, running: int, completed: int, failed: int, tokens: int, cost: float}|null
+     * @return array{stage: string, stage_index: int, stage_count: int, running: int, completed: int, failed: int, optional_failed: int, tokens: int, cost: float}|null
      */
     private static function workflowProgressDoc(\SugarCraft\Code\Workflows\WorkflowEngine $engine, string $name): ?array
     {
@@ -7779,6 +7779,7 @@ final class Subcommands
             'running' => $progress->running,
             'completed' => $progress->ok,
             'failed' => $progress->failed,
+            'optional_failed' => $progress->optionalFailed,
             'tokens' => $progress->tokens,
             'cost' => $progress->costUsd,
         ];

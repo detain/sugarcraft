@@ -30,6 +30,7 @@ final readonly class WorkflowProgress
         public float $costUsd = 0.0,
         public string $lastError = '',
         public string $ended = '',
+        public int $optionalFailed = 0,
     ) {
     }
 
@@ -51,7 +52,7 @@ final readonly class WorkflowProgress
      * by default — what the model reads; a screen passes $label to word the
      * counts in the person's language ({@see \SugarCraft\Code\Tui\WorkflowChip::progressText()}).
      *
-     * @param (\Closure(string, string): string)|null $label part name (running, ok, failed, tokens) and its count
+     * @param (\Closure(string, string): string)|null $label part name (optional failed, running, ok, failed, tokens) and its count
      */
     public function summary(?\Closure $label = null): string
     {
@@ -77,6 +78,9 @@ final readonly class WorkflowProgress
             $parts[] = $this->stageCount > 0 && $this->stageIndex > 0
                 ? sprintf('%s %d/%d', $this->stage, $this->stageIndex, $this->stageCount)
                 : $this->stage;
+        }
+        if ($this->optionalFailed > 0) {
+            $parts[] = $label('optional failed', (string) $this->optionalFailed);
         }
         if ($this->running > 0) {
             $parts[] = $label('running', (string) $this->running);

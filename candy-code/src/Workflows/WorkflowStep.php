@@ -31,6 +31,8 @@ namespace SugarCraft\Code\Workflows;
  *                 for a step of an included workflow is the one that includes
  *                 it, and the round that stage was in: a label's round is that
  *                 of the innermost loop.
+ *  - `optional`   it did not complete and the run went on without it, since a
+ *                 stage it is part of is `optional: true`.
  */
 final readonly class WorkflowStep
 {
@@ -59,6 +61,7 @@ final readonly class WorkflowStep
         public int $leg = 0,
         public string $topStage = '',
         public int $topRound = 1,
+        public bool $optional = false,
     ) {
     }
 

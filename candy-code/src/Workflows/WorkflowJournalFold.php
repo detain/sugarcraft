@@ -50,13 +50,22 @@ final class WorkflowJournalFold
     /** Counts the times the run was started or resumed. */
     private int $leg = 0;
 
-    /** @var array<string, array{status: string, round: int, error: ?string}> */
+    /** @var array<string, array{status: string, round: int, error: ?string, optional: bool}> */
     private array $stageStates = [];
+
+    /** @var array<string, int> the wave each stage last started, by its path through the `uses:` stages around it */
+    private array $stageWaves = [];
+
+    /** @var array<string, true> the optional stages that failed, by the same path */
+    private array $wentOnWithout = [];
+
+    /** What the run's end says of them, which also counts those whose line is no longer kept; null until then. */
+    private ?int $optionalFailed = null;
 
     /**
      * @var array<string, array{label: StepLabel, name: string, kind: string, status: string, attempt: int, model: string,
      *     spend: array<int, array{0: int, 1: float}>, total: ?array{0: int, 1: float}, error: ?string, transcript: ?string,
-     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int, top: array{0: string, 1: int}}>
+     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int, top: array{0: string, 1: int}, optional: bool}>
      */
     private array $agents = [];
 
@@ -107,7 +116,7 @@ final class WorkflowJournalFold
         return $this->stages;
     }
 
-    /** @return array<string, array{status: string, round: int, error: ?string}> */
+    /** @return array<string, array{status: string, round: int, error: ?string, optional: bool}> */
     public function stageStates(): array
     {
         return $this->stageStates;
@@ -157,6 +166,7 @@ final class WorkflowJournalFold
             costUsd: $cost,
             lastError: $this->lastError,
             ended: $this->ended,
+            optionalFailed: $this->optionalFailed ?? \count($this->wentOnWithout),
         );
     }
 
@@ -226,6 +236,7 @@ final class WorkflowJournalFold
                 leg: $agent['leg'],
                 topStage: $agent['top'][0],
                 topRound: $agent['top'][1],
+                optional: $agent['optional'],
             );
         }
 
@@ -245,6 +256,7 @@ final class WorkflowJournalFold
             return true;
         }
         $this->ended = '';
+        $this->optionalFailed = null;
         $this->leg++;
         $this->interruptRunning(self::time($event));
 
@@ -260,7 +272,13 @@ final class WorkflowJournalFold
         }
         $status = (string) ($event['status'] ?? '');
         $error = self::text($event, 'error');
-        $this->stageStates[$stage] = ['status' => $status, 'round' => is_int($event['round'] ?? null) ? $event['round'] : 0, 'error' => $error];
+        $within = StepLabel::fromArray($event)->within;
+        $optional = ($event['optional'] ?? null) === true;
+        $path = [...array_column($within, 'stage'), $stage];
+        $key = implode("\n", $path);
+        unset($this->wentOnWithout[$key]);
+        // Of the run's own stages: an included workflow may use one of their names.
+        $this->stageStates[$stage] = ['status' => $status, 'round' => is_int($event['round'] ?? null) ? $event['round'] : 0, 'error' => $error, 'optional' => $optional && $within === []];
         if ($status === 'started') {
             if ($stage !== $this->stage) {
                 $this->stagesSeen++;
@@ -268,12 +286,33 @@ final class WorkflowJournalFold
             $this->stage = $stage;
             $position = array_search($stage, $this->stages, true);
             $this->stageIndex = $position === false ? $this->stagesSeen : $position + 1;
-            $this->wave++;
+            $this->stageWaves[$key] = ++$this->wave;
         } elseif ($error !== null) {
             $this->lastError = $stage . ': ' . $error;
         }
+        if ($optional) {
+            $this->wentOnWithout[$key] = true;
+            $this->markFailures($path, $this->stageWaves[$key] ?? 0);
+        }
 
         return true;
+    }
+
+    /**
+     * The run went on without the stage at $path: so it did without each of
+     * its steps that did not complete since wave $since, in which it started.
+     *
+     * @param list<string> $path
+     */
+    private function markFailures(array $path, int $since): void
+    {
+        foreach ($this->agents as $id => $agent) {
+            $label = $agent['label'];
+            if ($agent['wave'] >= $since && $agent['status'] !== WorkflowStep::COMPLETED
+                && \array_slice([...array_column($label->within, 'stage'), $label->stage], 0, \count($path)) === $path) {
+                $this->keep((string) $id, ['optional' => true] + $agent);
+            }
+        }
     }
 
     /** @param array<string, mixed> $event */
@@ -296,7 +335,7 @@ final class WorkflowJournalFold
             'label' => new StepLabel(), 'name' => '', 'kind' => WorkflowStep::KIND_AGENT, 'status' => WorkflowStep::RUNNING, 'attempt' => $attempt,
             'model' => '', 'spend' => [], 'total' => null, 'error' => null, 'transcript' => null,
             'startedAt' => $running ? self::time($event) : null, 'settledAt' => null, 'wave' => $this->wave, 'leg' => $this->leg,
-            'top' => $this->place($label),
+            'top' => $this->place($label), 'optional' => false,
         ];
         $agent['label'] = $label->isEmpty() ? $agent['label'] : $label;
         $agent['name'] = self::text($event, 'name') ?? $agent['name'];
@@ -314,6 +353,7 @@ final class WorkflowJournalFold
                 $agent['attempt'] = $attempt;
                 $agent['status'] = WorkflowStep::RUNNING;
                 $agent['settledAt'] = null;
+                $agent['optional'] = false;
             }
             $this->keep($id, $agent);
 
@@ -378,6 +418,7 @@ final class WorkflowJournalFold
     private function end(array $event): bool
     {
         $this->ended = (string) ($event['status'] ?? '');
+        $this->optionalFailed = is_int($event['optionalFailed'] ?? null) ? max(0, $event['optionalFailed']) : 0;
         $this->interruptRunning(self::time($event));
 
         return true;
@@ -393,7 +434,7 @@ final class WorkflowJournalFold
     /**
      * @param array{label: StepLabel, name: string, kind: string, status: string, attempt: int, model: string,
      *     spend: array<int, array{0: int, 1: float}>, total: ?array{0: int, 1: float}, error: ?string, transcript: ?string,
-     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int, top: array{0: string, 1: int}} $agent
+     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int, top: array{0: string, 1: int}, optional: bool} $agent
      */
     private function keep(string $id, array $agent): void
     {

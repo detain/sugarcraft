@@ -276,7 +276,9 @@ final class Definitions
                     'status' => Schema::string()->describe('pending, `started` while it works, then how it ended; interrupted when its process ended first.'),
                     'round' => Schema::integer(1),
                     'error' => Schema::string()->nullable(),
+                    'optional' => Schema::boolean()->describe('True when the stage failed and the run went on without it; absent otherwise.'),
                 ], ['name', 'status', 'round', 'error']))->describe('The declared stages, in order.'),
+                'optionalFailed' => Schema::integer(1)->describe('How many optional stages failed so far, those of included workflows too; absent when none did.'),
             ], ['runId', 'name', 'status', 'stages'])->describe('One run of a workflow, saved or written by the model.'),
             self::WORKFLOW_STEP => Schema::object([
                 'stepId' => Schema::string(),
@@ -301,6 +303,7 @@ final class Definitions
                 'hasTranscript' => Schema::boolean()->describe('workflow.transcript reads it.'),
                 'acceptsMessages' => Schema::boolean()->describe('workflow.message reaches it now.'),
                 'refusal' => Schema::ref(self::MESSAGE_REFUSAL)->nullable(),
+                'optional' => Schema::boolean()->describe('True when it did not complete and the run went on without its stage; absent otherwise.'),
             ], ['stepId', 'kind', 'stage', 'topStage', 'topRound', 'item', 'step', 'role', 'label', 'round', 'attempt', 'agent', 'model', 'status', 'tokens', 'cost', 'startedAt', 'endedAt', 'error', 'hasTranscript', 'acceptsMessages', 'refusal'])->describe('One agent of a workflow run across all its attempts, or one command.'),
             self::BACKGROUND_SESSION => Schema::object([
                 'bgId' => Schema::string(),

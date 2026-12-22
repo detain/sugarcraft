@@ -372,7 +372,7 @@ final class HostRuns
     /**
      * Run $runId as a client sees it.
      *
-     * @return array{runId: string, name: string, status: string, stages: list<array{name: string, status: string, round: int, error: ?string}>}
+     * @return array{runId: string, name: string, status: string, stages: list<array{name: string, status: string, round: int, error: ?string, optional?: true}>, optionalFailed?: int}
      */
     public function runRow(string $runId, WorkflowStepFeed $feed): array
     {
@@ -393,8 +393,8 @@ final class HostRuns
                 },
                 'round' => max(1, $states[$stage]['round'] ?? 1),
                 'error' => self::error($states[$stage]['error'] ?? null),
-            ], $feed->stages()),
-        ];
+            ] + (($states[$stage]['optional'] ?? false) ? ['optional' => true] : []), $feed->stages()),
+        ] + ($feed->progress()->optionalFailed > 0 ? ['optionalFailed' => $feed->progress()->optionalFailed] : []);
     }
 
     /** How run $runId ended, or whether anybody still drives it. */
@@ -449,7 +449,7 @@ final class HostRuns
                 'hasTranscript' => self::transcriptOf($step) !== null,
                 'acceptsMessages' => $refusal === null,
                 'refusal' => $refusal,
-            ];
+            ] + ($step->optional ? ['optional' => true] : []);
         }
 
         return $rows;

@@ -134,7 +134,7 @@ final class WorkflowStepFeed
         return $this->fold->stages();
     }
 
-    /** @return array<string, array{status: string, round: int, error: ?string}> each stage's last word, by name */
+    /** @return array<string, array{status: string, round: int, error: ?string, optional: bool}> each stage's last word, by name */
     public function stageStates(): array
     {
         return $this->fold->stageStates();

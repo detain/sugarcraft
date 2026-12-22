@@ -4657,6 +4657,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         $stageResult->status->value,
                         $round - 1,
                         $stageResult->error ?? '',
+                        $stageResult->tolerated,
                     );
                 } else {
                     $this->announceStageComplete(
@@ -11396,16 +11397,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->signalPauseHandler = $observer;
     }
 
-    /** @var (\Closure(string, string, int, ?string): void)|null */
+    /** @var (\Closure(string, string, int, ?string, bool, list<array{stage: string, round: int}>): void)|null */
     private ?\Closure $progressSink = null;
 
     /**
      * Report every stage start and settle to $sink — `$sink($stage, $status,
-     * $round, $error)`, status `started` or the stage's settled status — the
+     * $round, $error, $optional, $within)`, status `started` or the stage's settled
+     * status, `$optional` for a failure the run goes on without, `$within` the
+     * `uses:` stages around it — the
      * feed a {@see WorkflowProgressJournal} keeps for a host that cannot see
      * this engine (a run in the daemon). Null reports nothing.
      *
-     * @param (\Closure(string, string, int, ?string): void)|null $sink
+     * @param (\Closure(string, string, int, ?string, bool, list<array{stage: string, round: int}>): void)|null $sink
      */
     public function setProgressSink(?\Closure $sink): void
     {
@@ -11510,7 +11513,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function announceStageStarted(string $workflowId, string $stageName, int $round): void
     {
-        $this->progressSink?->__invoke($stageName, 'started', $round, null);
+        $this->progressSink?->__invoke($stageName, 'started', $round, null, false, $this->stepScope->within());
         if ($this->hookDispatcher === null) {
             return;
         }
@@ -11527,7 +11530,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($lost as $line) {
             $this->announce($line, 'messages', $stageName);
         }
-        $this->progressSink?->__invoke($stageName, $status, $round, null);
+        $this->progressSink?->__invoke($stageName, $status, $round, null, false, $this->stepScope->within());
         if ($this->hookDispatcher === null) {
             return;
         }
@@ -11541,9 +11544,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         );
     }
 
-    private function announceStageFail(string $workflowId, string $stageName, string $status, int $round, string $error): void
+    private function announceStageFail(string $workflowId, string $stageName, string $status, int $round, string $error, bool $optional): void
     {
-        $this->progressSink?->__invoke($stageName, $status, $round, $error);
+        $this->progressSink?->__invoke($stageName, $status, $round, $error, $optional, $this->stepScope->within());
         if ($this->hookDispatcher === null) {
             return;
         }

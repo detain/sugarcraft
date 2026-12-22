@@ -2344,14 +2344,14 @@ stops it, when
 `candy-code workflow run` always waits.
 
 `/workflow status <id>` says, under the status word, where the run stands: the
-stage in flight, its agents running, done and failed, and the whole run's
-tokens so far, an unfinished stage's included. `candy-code workflow status`
+stage in flight, how many optional stages failed so far, its agents running, done
+and failed, and the whole run's tokens so far, an unfinished stage's included. `candy-code workflow status`
 prints the same line, and its JSON document has them under `result.progress`
 (`stage`, `stage_index`, `stage_count`, `running`, `completed`, `failed`,
-`tokens`, `cost`; `null` for a run that left no progress journal).
+`optional_failed`, `tokens`, `cost`; `null` for a run that left no progress journal).
 
 `/workflow view <id>` opens a run in the workflow view: its steps, each with its
-transcript, read only. It opens a run that is over or that was cut off by a
+transcript, read only; a failure the run went on without reads `optional`. It opens a run that is over or that was cut off by a
 restart just as well as one that goes on, and the box under it says why nothing
 can be sent there. A run that is resumed while its view is open, here or
 elsewhere, goes on in it. `/workflow list` names the last ten runs of the session with
@@ -3069,8 +3069,8 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   message, and the full report (the same document a foreground call returns) is written to
   `.running/<runId>.report.md` (0600) beside the record.
 - **Its progress is visible while it runs.** The run appends a progress
-  journal, `.running/<runId>.progress.jsonl` (stage starts and ends, each
-  stage agent's and command's start and settle with its spend, every
+  journal, `.running/<runId>.progress.jsonl` (stage starts and ends,
+  `optional: true` on a failure the run went on without; each stage agent's and command's start and settle with its spend, every
   announcement; rotated at 2 MiB), and every stage agent keeps a transcript under
   `~/.candy-code/subagents/<runId>/` (what it says and thinks, written as it
   works, its tool calls and its answer) — in the foreground too, and for

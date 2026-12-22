@@ -66,6 +66,7 @@ final class WorkflowFeedAttachment
                 $result === null ? WorkflowStatus::Failed->value : $result->status->value,
                 $result->totalTokens ?? 0,
                 $result->totalCost ?? 0.0,
+                $result?->optionalFailed() ?? 0,
             );
             // After the end line, so a reader that finds it free has the whole journal.
             if ($feed->leased !== null) {

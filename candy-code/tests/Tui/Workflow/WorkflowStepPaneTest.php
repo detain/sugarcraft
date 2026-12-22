@@ -44,6 +44,15 @@ final class WorkflowStepPaneTest extends TestCase
         self::assertSame([100, 100], [Width::of($lines[0]), Width::of($lines[3])]);
     }
 
+    /** A failure the run went on without is said to be one, in words, on the row and on the single line. */
+    public function testAStepTheRunWentOnWithoutSaysSo(): void
+    {
+        $this->run->journal->stage('build', 'failed', 1, 'the tests fail', optional: true);
+
+        self::assertMatchesRegularExpression('/^  ✗ build · login · optional   the tests fail /u', $this->painted(100, 40)[1]);
+        self::assertStringNotContainsString('optional', $this->painted(100, 40)[0]);
+    }
+
     public function testAMiddlingPaneHasAFewLinesAndAShortOneASingleLine(): void
     {
         for ($i = 4; $i <= 40; $i++) {

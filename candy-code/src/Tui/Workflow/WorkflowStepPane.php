@@ -111,6 +111,9 @@ final class WorkflowStepPane
         if ($step->attempt > 1) {
             $parts[] = Lang::t('tui.workflow.attempt', ['attempt' => $step->attempt]);
         }
+        if ($step->optional) {
+            $parts[] = Lang::t('tui.workflow.optional');
+        }
 
         return PaneLabel::safe(implode(' · ', $parts));
     }
@@ -162,7 +165,7 @@ final class WorkflowStepPane
             WorkflowStep::COMPLETED => ['✓', $theme->shellSuccess],
             WorkflowStep::INTERRUPTED => ['⏸', $theme->shellWarning],
             'stopped' => ['⏹', $theme->shellWarning],
-            default => ['✗', $theme->shellError],
+            default => ['✗', $step->optional ? $theme->shellWarning : $theme->shellError],
         };
     }
 

@@ -829,6 +829,7 @@ candy-code/tests/Session/RowFlagsTest.php	0.600	8
 candy-code/tests/Session/CheckpointPackerTest.php	0.600	4
 candy-code/tests/Host/SessionRunsTest.php	0.600	9
 candy-code/tests/Workflows/ClosingReserveTest.php	0.600	13
+candy-code/tests/Workflows/OptionalFailureIsSeenLiveTest.php	0.600	5
 candy-code/tests/Chat/FastCommandTest.php	0.598	18
 candy-code/tests/Background/ScheduleFactoryTest.php	0.593	14
 candy-code/tests/Chat/RenameInlineTest.php	0.587	23
