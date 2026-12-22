@@ -1294,7 +1294,12 @@ final class RenderMemoTest extends TestCase
         $pending = Message::toolRunning(new ToolCall('Bash', ['command' => 'make'], 'rc'));
         $settled = Message::assistant('')->withToolResults([ToolResult::ok('Bash', 'built', 'rc')]);
         $task = Message::assistant('')->withToolResults([ToolResult::ok('Task', 'report', 'task9')]);
-        $chat = static fn(array $history): Chat => new Chat(history: $history, rows: 30, cols: 80, expanded: ['img1' => true, 'img2' => true], mosaic: Mosaic::sixel());
+        // Every Chat below is a new one, and a new one's spinner starts at the
+        // time of day. The pending call shows it, so all of them share a clock
+        // that stands still.
+        $inbox = new \ArrayObject();
+        AgentLiveRegistry::of($inbox, static fn(): float => 1000.0);
+        $chat = static fn(array $history): Chat => new Chat(history: $history, rows: 30, cols: 80, expanded: ['img1' => true, 'img2' => true], liveToolEvents: $inbox, mosaic: Mosaic::sixel());
         $ledger = ContextLedger::new()->withPrune(new PruneEntry('t2', PruneKind::Output, PruneReason::Done, PruneAuthor::Model, 10));
         $agents = AgentLiveRegistry::new(static fn(): float => 1000.0);
 
