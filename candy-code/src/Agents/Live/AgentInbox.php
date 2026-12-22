@@ -34,6 +34,10 @@ use SugarCraft\Code\Agents\TeamMessage;
  * before any turn forks ({@see \SugarCraft\Code\Host\WorkspaceContext::new()}
  * pins it), so the forked turn child and its grandchildren inherit it in memory.
  * It never goes into the environment or a file, so a subprocess cannot read it.
+ * A background daemon outlives that memory, so it is started with a key of its
+ * own ({@see daemonKey()}), derived from the launch's and handed over on a pipe
+ * ({@see adoptLaunchKey()}): the launch can work it out again to sign for that
+ * daemon, a later launch cannot, and one daemon cannot sign for another.
  * A line that fails the check is DROPPED and reported, never delivered as a
  * lesser message. Parent and agent messages are unsigned. They carry no user
  * authority, and the framing says so.
@@ -63,6 +67,8 @@ final class AgentInbox
      * {@see CONTROL_VERBS} because the harness, not the run, acts on it.
      */
     public const BACKGROUND_VERB = 'background';
+
+    private const KEY_BYTES = 32;
 
     private static ?string $launchKey = null;
 
@@ -123,7 +129,41 @@ final class AgentInbox
      */
     public static function launchKey(): string
     {
-        return self::$launchKey ??= random_bytes(32);
+        return self::$launchKey ??= random_bytes(self::KEY_BYTES);
+    }
+
+    /**
+     * The key the daemon of $subject (a background session's id, or the id of
+     * the workflow run it executes) has as its launch key. Only the launch
+     * that started the daemon can derive it.
+     */
+    public static function daemonKey(string $subject): string
+    {
+        return hash_hmac('sha256', 'candy-code.daemon-inbox.v1:' . $subject, self::launchKey(), true);
+    }
+
+    /** A name for $key that gives nothing of it away, so a process can be asked whether it holds the same one. */
+    public static function keyId(#[\SensitiveParameter] string $key): string
+    {
+        return substr(hash_hmac('sha256', 'candy-code.inbox-key-id.v1', $key), 0, 16);
+    }
+
+    /**
+     * Take $key as this process's launch key: what a daemon does with the one
+     * its starter handed it, before anything asks for {@see launchKey()}.
+     *
+     * @throws \InvalidArgumentException when $key is not one
+     * @throws \LogicException when this process has another key already, which messages may have been signed with
+     */
+    public static function adoptLaunchKey(#[\SensitiveParameter] string $key): void
+    {
+        if (\strlen($key) !== self::KEY_BYTES) {
+            throw new \InvalidArgumentException('not a message key');
+        }
+        if (self::$launchKey !== null && !hash_equals(self::$launchKey, $key)) {
+            throw new \LogicException('this process already has a message key');
+        }
+        self::$launchKey = $key;
     }
 
     /**

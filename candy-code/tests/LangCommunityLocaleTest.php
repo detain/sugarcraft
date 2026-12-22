@@ -33,7 +33,7 @@ final class LangCommunityLocaleTest extends TestCase
     private const SAMPLE_KEYS = [
         'settings.category.permissions',
         'settings.category.skills',
-        'chat.agents.no_mailboxes',
+        'host.runs.refused.no_mailbox',
     ];
 
     private const WEB_SAMPLE_KEY = 'web.agents.none_yet';

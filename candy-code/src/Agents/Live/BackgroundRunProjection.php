@@ -161,6 +161,15 @@ final class BackgroundRunProjection
         return $folded;
     }
 
+    /**
+     * The id the daemon of background session $id gave its run, which its
+     * mailbox and log are named by; '' while it has not shown up.
+     */
+    public function runIdOf(string $id): string
+    {
+        return $this->runs[$id]['runId'] ?? '';
+    }
+
     /** Whether $runId is a background run this projection is following. */
     public function follows(string $runId): bool
     {

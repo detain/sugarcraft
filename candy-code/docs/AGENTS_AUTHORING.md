@@ -387,6 +387,12 @@ How much authority a message has depends on who sent it:
   the launch's key (`AgentInbox::launchKey()`). That key is minted in the
   launching process and inherited by the forked turn and its sub-agents. It
   never goes into the environment or a file, so a Bash command cannot read it.
+  A background daemon outlives the launch, so it gets a key of its own, derived
+  from the launch's for that session or workflow run and handed over on a pipe
+  as it starts. Its index record holds only a fingerprint of the key. A later
+  launch cannot derive the key, so its user's messages go to that daemon as
+  `from: parent` (`Host\Runs\RunMessenger` decides, for the terminal and the
+  server alike).
   An unsigned or mis-signed user message is dropped and recorded in the run's
   transcript log, never delivered.
 - **From the delegating agent or a sibling** (`from: parent` or

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Background;
 
 use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\OpcacheFlags;
@@ -245,8 +247,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      *
      * `tokenPath`/`startTime` are optional only for entries a test injects in
      * the pre-M5 three-key shape; {@see spawnSession()} always writes all five.
+     * `inboxKeyId` names the message key the daemon was started with
+     * ({@see inboxKey()}), '' when nobody noted one.
      *
-     * @var array<string, array{socketPath: string, bufferPath: string, pid: int, tokenPath?: string, startTime?: int|null}>
+     * @var array<string, array{socketPath: string, bufferPath: string, pid: int, tokenPath?: string, startTime?: int|null, answerPath?: ?string, inboxKeyId?: string, dir?: string}>
      */
     private array $sessionIpc = [];
 
@@ -604,6 +608,41 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         }
 
         return $count;
+    }
+
+    /**
+     * The key that signs a message from the user to an agent of session
+     * $sessionId's daemon, or null when there is none to sign with: the daemon
+     * was started by another launch, or is not known here. A message can then
+     * only be sent as the parent agent's.
+     */
+    public function inboxKey(string $sessionId): ?string
+    {
+        $has = $this->sessionIpc[$sessionId]['inboxKeyId'] ?? '';
+        if ($has === '') {
+            return null;
+        }
+        $key = AgentInbox::daemonKey(self::inboxSubject($sessionId, $this->sessions[$sessionId]->tags ?? []));
+
+        return hash_equals($has, AgentInbox::keyId($key)) ? $key : null;
+    }
+
+    /**
+     * What a session's message key is derived for: its id, but for a workflow
+     * run the run's, so the daemon that resumes a run can verify what the user
+     * sent to the steps of the one before it.
+     *
+     * @param list<mixed> $tags
+     */
+    private static function inboxSubject(string $sessionId, array $tags): string
+    {
+        foreach ($tags as $tag) {
+            if (is_string($tag) && str_starts_with($tag, WorkflowRunProjection::RUN_TAG_PREFIX)) {
+                return $tag;
+            }
+        }
+
+        return $sessionId;
     }
 
     /**
@@ -1117,14 +1156,31 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
                 $permissionMode,
                 $permissionAskTimeout,
                 permissionAnswerPath: $answerPath,
+                readsInboxKey: true,
             ),
         ];
 
+        // The daemon's message key goes over a pipe of its own: argv, the
+        // environment and a file can all be read by a command an agent runs.
+        // Not over stdin, which stays /dev/null: a tool that searches a piped
+        // stdin instead of the directory would then search nothing.
+        $inboxKey = AgentInbox::daemonKey(self::inboxSubject($sessionId, $tags ?? []));
         $proc = proc_open(
             $cmd,
-            [['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
+            [
+                0 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'],
+                1 => ['file', $logPath, 'a'],
+                2 => ['file', $logPath, 'a'],
+                3 => ['pipe', 'r'],
+            ],
             $pipes
         );
+        if (is_resource($proc) && isset($pipes[3])) {
+            // A launcher that died already breaks the pipe; its handshake then
+            // never comes, which is what reports it.
+            @fwrite($pipes[3], bin2hex($inboxKey) . "\n");
+            fclose($pipes[3]);
+        }
 
         if (!is_resource($proc)) {
             $this->discardIpcFiles($socketPath, $bufferPath, $tokenPath, $logPath, ...($answerPath === null ? [] : [$answerPath]));
@@ -1175,6 +1231,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             'tokenPath' => $tokenPath,
             'logPath' => $logPath,
             'answerPath' => $answerPath,
+            'inboxKeyId' => AgentInbox::keyId($inboxKey),
             'clients' => [],
             'deadline' => microtime(true) + self::SPAWN_AUTH_TIMEOUT_SECS,
             'unknownMajor' => null,
@@ -1477,6 +1534,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             // process use it, and so writeIndexRecord can hand it to the
             // next server to adopt the same daemon.
             'answerPath' => $answerPath,
+            'inboxKeyId' => $pending['inboxKeyId'],
         ];
 
         // Recorded so a LATER process can re-adopt this daemon (roadmap
@@ -1537,6 +1595,9 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      * but a background `Task` ({@see spawnSession()}).
      *
      * @param array<string, string>|null $delegation
+     * @param bool $readsInboxKey whether the spawn hands the daemon its message
+     *        key on descriptor 3; code run without that pipe
+     *        must not wait on whatever the descriptor is
      */
     public function buildSessionDaemonCode(
         string $socketPath,
@@ -1553,6 +1614,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         ?string $permissionMode = null,
         ?float $permissionAskTimeout = null,
         ?string $permissionAnswerPath = null,
+        bool $readsInboxKey = false,
     ): string {
         $config = [
             'sessionId' => $sessionId,
@@ -1607,7 +1669,13 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
 
         // The umask/fork/setsid/fork sequence is {@see Daemonize::code()}:
         // one sequence shared with `candy-code serve --detach` (O-4a).
-        return Daemonize::code() . sprintf(
+        // The key is read out of its pipe before that, by the one process that
+        // reads it: nothing the daemon starts later finds it there.
+        return ($readsInboxKey ? '
+$inboxKeyPipe = @fopen("php://fd/3", "rb");
+$inboxKey = $inboxKeyPipe === false ? "" : trim((string) fgets($inboxKeyPipe, 128));
+if ($inboxKeyPipe !== false) { fclose($inboxKeyPipe); }
+' : '') . Daemonize::code() . sprintf(
             '
 $autoload = %s;
 if ($autoload === null || !is_file($autoload)) {
@@ -1616,11 +1684,12 @@ if ($autoload === null || !is_file($autoload)) {
 }
 require $autoload;
 
-exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, true)));
+exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, true), %s));
 ',
             var_export(self::autoloadPath(), true),
             var_export($bufferPath, true),
-            var_export((string) json_encode($config), true)
+            var_export((string) json_encode($config), true),
+            $readsInboxKey ? '$inboxKey' : 'null',
         );
     }
 
@@ -3025,6 +3094,10 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             // later server re-adopts the minted path from here and vets it
             // through recordIpc() before ever reading or answering off it.
             'answerPath' => $ipc['answerPath'] ?? '',
+            // Which message key the daemon has, never the key: it tells the
+            // host that adopts a session its turn child spawned that it can
+            // sign for it, and a later launch that it cannot.
+            'inboxKeyId' => $ipc['inboxKeyId'] ?? '',
             'pid' => $ipc['pid'],
             'startTime' => $ipc['startTime'] ?? null,
             // The HOST owns it, not whichever process ran the spawn: see
@@ -3448,7 +3521,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * in the same temp root, and is still a private directory of this uid.
      *
      * @param array<mixed> $record
-     * @return array{socketPath: string, bufferPath: string, tokenPath: string, pid: int, startTime: int|null, dir: string}|null
+     * @return array{socketPath: string, bufferPath: string, tokenPath: string, answerPath?: string, inboxKeyId: string, pid: int, startTime: int|null, dir: string}|null
      */
     private function recordIpc(array $record, string $id, int $uid): ?array
     {
@@ -3500,7 +3573,9 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             return null;
         }
 
-        return $ipc + ['pid' => $record['pid'], 'startTime' => $startTime, 'dir' => $dir];
+        $inboxKeyId = $record['inboxKeyId'] ?? '';
+
+        return $ipc + ['inboxKeyId' => is_string($inboxKeyId) ? $inboxKeyId : '', 'pid' => $record['pid'], 'startTime' => $startTime, 'dir' => $dir];
     }
 
     /** This process as a record owner: its pid and `/proc` start time. */

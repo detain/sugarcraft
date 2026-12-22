@@ -1660,18 +1660,18 @@ final class App implements Model, RevisionCapable
             }), null];
         }
 
-        // Background Task runs are not the chat's to control: their daemon
-        // reads no mailbox this launch can sign for, so they are split off
-        // and answered here, and only the rest go on to the chat.
+        // A background run is stopped through its session, and what it does
+        // not take is answered here; the chat writes to its mailbox like to
+        // any other run's.
         $background = [];
         foreach ($control->agentIds as $id) {
             if ($this->chat?->agentLive()->get($id)?->isBackground() === true) {
                 $background[] = $id;
             }
         }
-        if ($background !== []) {
-            [$app, $cmd] = $this->controlBackgroundRuns($control->verb, $background);
-            $rest = array_values(array_diff($control->agentIds, $background));
+        [$app, $cmd, $answered] = $background === [] ? [$this, null, []] : $this->controlBackgroundRuns($control->verb, $background);
+        if ($answered !== []) {
+            $rest = array_values(array_diff($control->agentIds, $answered));
             if ($rest === []) {
                 return [$app, $cmd];
             }
@@ -1681,6 +1681,10 @@ final class App implements Model, RevisionCapable
         }
 
         $app = $this->mutate(['agentCancelArmed' => null]);
+        $asParent = $this->readAsParents($control, $background);
+        if ($asParent !== []) {
+            $app = $app->withStatus(Lang::t('tui.app.bg_agent.as_parent', ['names' => $this->agentNames($asParent)]));
+        }
         $names = $this->agentNames($control->agentIds);
         $now = microtime(true);
         switch ($control->verb) {
@@ -1711,22 +1715,31 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * A control verb aimed at background `Task` runs. Their one control is
-     * the background session's own stop — the one `/bg stop <id>` runs — so
-     * a cancel or stop of a running one sends that, and says so. Every other
-     * verb (a message, an interrupt, a pause, a resume, opening its session,
-     * moving it to the background) is refused with the hint, rather than
-     * written to a mailbox nobody reads.
+     * What the shell itself answers of a control verb aimed at background
+     * runs. A cancel or stop is the background session's own stop — the one
+     * `/bg stop <id>` runs. A verb a run does not take (a move to the
+     * background, a pause of a `/bg` session, a message to a workflow) is
+     * refused with the reason, which keeps the draft. The rest is the chat's.
      *
      * @param list<string> $ids
      *
-     * @return array{0: self, 1: ?\Closure}
+     * @return array{0: self, 1: ?\Closure, 2: list<string>} last, the ids answered here
      */
     private function controlBackgroundRuns(string $verb, array $ids): array
     {
         $names = $this->agentNames($ids);
         if ($verb !== \SugarCraft\Code\App\AgentControlMsg::CANCEL && $verb !== \SugarCraft\Code\App\AgentControlMsg::STOP) {
-            return [$this->withStatus(Lang::t('tui.app.bg_agent.stop_only', ['names' => $names])), null];
+            $refused = array_filter(array_map(fn (string $id): ?string => $this->backgroundRefusal($verb, $id), array_combine($ids, $ids)));
+            if ($refused === []) {
+                return [$this, null, []];
+            }
+            $answered = array_map('strval', array_keys($refused));
+
+            return [
+                $this->withStatus(Lang::t('tui.app.bg_agent.refused', ['names' => $this->agentNames($answered), 'reason' => reset($refused)])),
+                null,
+                $answered,
+            ];
         }
 
         $supervisor = $this->chat?->backgroundSupervisor();
@@ -1740,7 +1753,7 @@ final class App implements Model, RevisionCapable
             $cmds[] = CoreCmd::promise(\SugarCraft\Code\Host\Commands\BackgroundCommand::stopThunk($supervisor, $id));
         }
         if ($stopping === []) {
-            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $names])), null];
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $names])), null, $ids];
         }
         // The stop is advanced by the background poll; this tick keeps it
         // moving while nothing else wakes the loop, as `/bg stop` does.
@@ -1749,7 +1762,59 @@ final class App implements Model, RevisionCapable
         return [
             $this->mutate(['agentCancelArmed' => null])->withStatus(Lang::t('tui.app.bg_agent.stopping', ['names' => $this->agentNames($stopping)])),
             CoreCmd::batch(...$cmds),
+            $ids,
         ];
+    }
+
+    /** Why background run $id does not take $verb (any but a cancel or stop), or null when it does. */
+    private function backgroundRefusal(string $verb, string $id): ?string
+    {
+        $address = $this->runAddress($id);
+        if ($address === null || $verb === \SugarCraft\Code\App\AgentControlMsg::BACKGROUND) {
+            return Lang::t('host.runs.in_background');
+        }
+        if ($verb === \SugarCraft\Code\App\AgentControlMsg::OPEN_SESSION) {
+            return Lang::t('host.runs.no_session');
+        }
+        if ($address->resumeId !== null && $verb === \SugarCraft\Code\App\AgentControlMsg::PAUSE) {
+            return Lang::t('host.runs.over');
+        }
+        $controls = $verb === \SugarCraft\Code\App\AgentControlMsg::PAUSE || $verb === \SugarCraft\Code\App\AgentControlMsg::RESUME;
+
+        return $address->reason() ?? ($controls && $address->resumeId === null && !$address->takesControls ? Lang::t('host.runs.no_controls') : null);
+    }
+
+    /** Where a message to run $id goes; null when the chat holds no such run. */
+    public function runAddress(string $id): ?\SugarCraft\Code\Host\Runs\RunAddress
+    {
+        $chat = $this->chat;
+        $state = $chat?->agentLive()->get($id);
+
+        return $chat === null || $state === null
+            ? null
+            : \SugarCraft\Code\Host\Runs\RunMessenger::new($chat->backgroundSupervisor(), $chat->workspace())
+                ->addressOf($chat->agentLive(), $state, $chat->currentSessionId());
+    }
+
+    /**
+     * Those of the background runs $ids that read the message $control sends
+     * as the main agent's, having been started by another launch.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<string>
+     */
+    private function readAsParents(\SugarCraft\Code\App\AgentControlMsg $control, array $ids): array
+    {
+        if (!\in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::MESSAGE, \SugarCraft\Code\App\AgentControlMsg::INTERRUPT], true)) {
+            return [];
+        }
+
+        return array_values(array_filter($ids, function (string $id): bool {
+            $address = $this->runAddress($id);
+
+            return $address?->inbox !== null && !$address->asUser;
+        }));
     }
 
     /**

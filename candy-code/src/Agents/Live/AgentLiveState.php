@@ -320,8 +320,9 @@ final readonly class AgentLiveState
     /**
      * Whether this is a background `Task` run, folded in from its transcript
      * log by {@see BackgroundRunProjection} under its background session's
-     * id. Such a run has no mailbox this launch can sign for and no Task row,
-     * so its only control is the background session's own stop.
+     * id. Such a run has no Task row, its stop is the background session's own,
+     * and its mailbox is that session's
+     * ({@see \SugarCraft\Code\Host\Runs\RunMessenger}).
      */
     public function isBackground(): bool
     {

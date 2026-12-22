@@ -191,10 +191,13 @@ While it works, a background run is on screen like a foreground one, read from
 its transcript log every background poll (about every 2 seconds): a chip in the
 agents strip and the window strip, a row under its tab in the session pane, a
 tile in the live-agent column, and an Agent View that tails its log. It ends
-when its session reports its result. Its one control is a stop — `Ctrl+X` `c`
-in its view, `c` or `x` on its chip, `c` in the Agents pane — which is
-`/bg stop <id>`; it takes no messages, pause or resume, and the status line
-says so if you try.
+when its session reports its result. It takes messages, interrupts, pause and
+resume from its Agent View like a foreground run. A stop — `Ctrl+X` `c` in its
+view, `c` or `x` on its chip, `c` in the Agents pane — is `/bg stop <id>`. What
+it does not take (`Ctrl+X` `b` and `o`) the status line refuses with the
+reason. After a restart of candy-code a message to a run started before it
+arrives as the main agent's: it directs the work, but does not count as your
+approval, and both the status line and the sent row say so.
 
 `/bg <task>` and `/fork <prompt>` start background sessions by hand, with the
 roster's `default` agent (else its first native entry, else the built-in
@@ -360,8 +363,8 @@ streams into the view (`↻ follow-up running`, then `↩ replied`), with one
 `you → explore · … (follow-up)` row left in the main transcript for you; the
 main model is not told. A `/command` or `!command` typed there still runs as a
 command. Messages are delivered through a per-run mailbox signed with a key
-only this launch holds, so nothing else on the machine can speak to an agent
-as you ([`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#messages-to-a-running-delegation)).
+only this launch and the run hold, so nothing else on the machine can speak to
+an agent as you ([`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#messages-to-a-running-delegation)).
 
 **Every window keeps its own view.** The main transcript, each agent view and
 each session tab remember their own draft, caret and scroll position: opening

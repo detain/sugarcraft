@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Background;
 
+use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
@@ -394,12 +395,18 @@ final class BackgroundSessionRunner
      * Daemon entry point — the one call the `php -r` bootstrap makes.
      *
      * @param array<string, mixed>|null $config decoded spawn config
+     * @param ?string $inboxKey the message key the supervisor handed over, in hex
+     *        ({@see BackgroundSupervisor::inboxKey()}). Without one this process
+     *        makes its own, and no message can prove to be from the user
      * @return int process exit code
      */
-    public static function main(?array $config): int
+    public static function main(?array $config, #[\SensitiveParameter] ?string $inboxKey = null): int
     {
         OpcacheFlags::hold();
         \SugarCraft\Code\Agents\ScratchSessions::inherit($config['sessions'] ?? null);
+        if ($inboxKey !== null && \preg_match('/^[0-9a-f]{64}$/D', $inboxKey) === 1) {
+            AgentInbox::adoptLaunchKey((string) \hex2bin($inboxKey));
+        }
         if ($config === null || !isset($config['bufferPath'], $config['socketPath'])) {
             return 1;
         }

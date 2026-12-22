@@ -6,9 +6,12 @@ namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\App\AgentControlMsg;
+use SugarCraft\Code\App\AgentMessageSentMsg;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\BackgroundSessionStoppedMsg;
 use SugarCraft\Code\App\BackgroundTickMsg;
@@ -66,6 +69,13 @@ final class BackgroundAgentRunsTest extends TestCase
     {
         @unlink($this->log->path());
         @rmdir(\dirname($this->log->path()));
+        $inbox = AgentInbox::directoryFor($this->id, (string) AgentInbox::defaultRoot());
+        foreach (glob($inbox . '/*/*') ?: [] as $file) {
+            @unlink($file);
+        }
+        foreach ([...(glob($inbox . '/*') ?: []), $inbox] as $dir) {
+            @rmdir($dir);
+        }
         @rmdir($this->root);
         Renderer::resetSizeCache();
         parent::tearDown();
@@ -187,16 +197,75 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertSame([AgentControlMsg::CANCEL, [$this->id]], [$msg->verb, $msg->agentIds]);
     }
 
-    public function testAMessageOrPauseIsRefusedWithTheHintNotSilentlyDropped(): void
+    public function testAMessageReachesTheDaemonsRunAsTheUsers(): void
+    {
+        $this->startedHere();
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+
+        [, $cmd] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::MESSAGE, [$this->id], 'skip the changelog'));
+
+        $sent = $cmd === null ? null : $cmd();
+        self::assertInstanceOf(AgentMessageSentMsg::class, $sent);
+        self::assertSame([AgentMessageSentMsg::QUEUED, null], [$sent->status, $sent->detail]);
+        $read = $this->daemonInbox()->drain($this->runId());
+        self::assertSame([['user', 'skip the changelog']], array_map(static fn (AgentMessage $m): array => [$m->from, $m->text], $read));
+    }
+
+    /** Nobody here has the key of a daemon an earlier launch started, so the message claims nothing it cannot prove. */
+    public function testAMessageToARunOfAnEarlierLaunchGoesAsTheMainAgentsAndSaysSo(): void
     {
         [$app] = $this->app()->update(new BackgroundTickMsg());
-        $hint = Lang::t('tui.app.bg_agent.stop_only', ['names' => 'coder']);
 
-        foreach ([AgentControlMsg::MESSAGE, AgentControlMsg::INTERRUPT, AgentControlMsg::PAUSE, AgentControlMsg::BACKGROUND] as $verb) {
-            [$refused, $cmd] = $app->deliverAgentControl(new AgentControlMsg($verb, [$this->id], 'hello'));
-            self::assertSame($hint, $refused->status, $verb);
+        [$after, $cmd] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::MESSAGE, [$this->id], 'skip the changelog'));
+
+        self::assertSame(Lang::t('tui.app.bg_agent.as_parent', ['names' => 'coder']), $after->status);
+        $sent = $cmd === null ? null : $cmd();
+        self::assertInstanceOf(AgentMessageSentMsg::class, $sent);
+        self::assertSame(Lang::t('tui.agent_view.sent.as_parent'), $sent->detail);
+        $rejected = 0;
+        $read = $this->daemonInbox()->drain($this->runId(), static function () use (&$rejected): void {
+            $rejected++;
+        });
+        self::assertSame([['parent', 'skip the changelog']], array_map(static fn (AgentMessage $m): array => [$m->from, $m->text], $read));
+        self::assertSame(0, $rejected);
+    }
+
+    public function testAnInterruptPauseAndResumeReachItToo(): void
+    {
+        $this->startedHere();
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+
+        [$app] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::INTERRUPT, [$this->id], 'stop testing'));
+        self::assertTrue($this->daemonInbox()->pending($this->runId()), 'the step skips the calls it has not started');
+        [$app] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::PAUSE, [$this->id]));
+        self::assertTrue($app->isAgentPaused($this->id));
+        [$app] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::RESUME, [$this->id]));
+        self::assertFalse($app->isAgentPaused($this->id));
+
+        $verbs = array_map(static fn (AgentMessage $m): string => $m->text, $this->daemonInbox()->takeControls($this->runId()));
+        self::assertSame(['pause', 'resume'], $verbs);
+    }
+
+    public function testWhatABackgroundRunDoesNotTakeIsRefusedWithTheReason(): void
+    {
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+
+        foreach ([AgentControlMsg::BACKGROUND => 'host.runs.in_background', AgentControlMsg::OPEN_SESSION => 'host.runs.no_session'] as $verb => $why) {
+            [$refused, $cmd] = $app->deliverAgentControl(new AgentControlMsg($verb, [$this->id]));
+            self::assertSame(Lang::t('tui.app.bg_agent.refused', ['names' => 'coder', 'reason' => Lang::t($why)]), $refused->status, $verb);
             self::assertNull($cmd, $verb);
         }
+    }
+
+    public function testARunThatHasNotStartedItsLogYetSaysSo(): void
+    {
+        unlink($this->log->path());
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+
+        [$refused, $cmd] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::MESSAGE, [$this->id], 'hello'));
+
+        self::assertSame(Lang::t('tui.app.bg_agent.refused', ['names' => 'coder', 'reason' => Lang::t('host.runs.refused.starting')]), $refused->status);
+        self::assertNull($cmd, 'the draft stays in the composer');
     }
 
     public function testAFinishedRunsStopSaysItIsFinished(): void
@@ -345,6 +414,30 @@ final class BackgroundAgentRunsTest extends TestCase
             tags: ['task', 'agent:coder'],
             status: $status,
         );
+    }
+
+    /** Give the session the key note a daemon started by this launch has. */
+    private function startedHere(): void
+    {
+        $ipc = new \ReflectionProperty(BackgroundSupervisor::class, 'sessionIpc');
+        $ipc->setValue($this->supervisor, [$this->id => [
+            'socketPath' => $this->root . '/s.sock', 'bufferPath' => $this->root . '/s.buffer', 'pid' => (int) getmypid(),
+            'inboxKeyId' => AgentInbox::keyId(AgentInbox::daemonKey($this->id)),
+        ]]);
+    }
+
+    private function runId(): string
+    {
+        return basename($this->log->path(), '.jsonl');
+    }
+
+    /** The mailbox as the daemon reads it, with the key it was handed. */
+    private function daemonInbox(): AgentInbox
+    {
+        $inbox = AgentInbox::forSession($this->id, AgentInbox::daemonKey($this->id));
+        self::assertNotNull($inbox);
+
+        return $inbox;
     }
 
     /** Run $cmd's batch and settle the promise its stop starts. */

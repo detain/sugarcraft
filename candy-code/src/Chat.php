@@ -9045,9 +9045,9 @@ final class Chat implements Model
      * mid-turn, and that never steers or queues the parent's turn.
      *
      * - A run that is still going gets the draft as a `from:'user'` line in
-     *   its mailbox, signed with this launch's key
-     *   ({@see \SugarCraft\Code\Host\WorkspaceContext::agentInbox()}), which
-     *   it reads at its next step boundary.
+     *   its mailbox, which it reads at its next step boundary
+     *   ({@see \SugarCraft\Code\Host\Runs\RunMessenger} says which mailbox,
+     *   and whether the run can tell that the user wrote it).
      * - A run that has finished is CONTINUED instead
      *   ({@see followUpAgent()}): there is nobody left to read a mailbox.
      *
@@ -9075,10 +9075,7 @@ final class Chat implements Model
         }
 
         $registry = $this->agentLive();
-        $sessionId = $this->currentSessionId;
-        $inbox = $sessionId === null
-            ? null
-            : ($this->workspace?->agentInbox($sessionId) ?? \SugarCraft\Code\Agents\Live\AgentInbox::forSession($sessionId));
+        $messenger = \SugarCraft\Code\Host\Runs\RunMessenger::new($this->backgroundSupervisor, $this->workspace);
 
         $chat = $this;
         $cmds = [];
@@ -9101,24 +9098,27 @@ final class Chat implements Model
 
                 continue;
             }
-            if ($inbox === null) {
-                $cmds[] = $answer(AgentMessageSentMsg::FAILED, null, Lang::t('chat.agents.no_mailboxes'));
+            $address = $messenger->addressOf($registry, $state, $this->currentSessionId);
+            if (!$address->accepts()) {
+                $cmds[] = $answer(AgentMessageSentMsg::FAILED, null, $address->reason());
 
                 continue;
             }
 
             try {
-                $message = $inbox->send($id, \SugarCraft\Code\Agents\Live\AgentMessage::fromUser(
-                    $text,
-                    $interrupt ? \SugarCraft\Code\Agents\Live\MessageMode::Interrupt : \SugarCraft\Code\Agents\Live\MessageMode::Steer,
-                ));
+                $message = $address->send($text, $interrupt ? \SugarCraft\Code\Agents\Live\MessageMode::Interrupt : \SugarCraft\Code\Agents\Live\MessageMode::Steer);
                 $cmds[] = $answer(
                     AgentMessageSentMsg::QUEUED,
                     $message->msgId,
                     // The sent row reads `⚡ interrupt` instead of the plain
                     // `⧗ queued` badge, through the detail slot the row
                     // already prefers for a failed send (App::agentViewSentRows).
-                    $interrupt ? Lang::t('tui.agent_view.sent.interrupt') : null,
+                    // A message the run cannot tell is the user's says so there.
+                    match (true) {
+                        !$address->asUser => Lang::t($interrupt ? 'tui.agent_view.sent.interrupt_as_parent' : 'tui.agent_view.sent.as_parent'),
+                        $interrupt => Lang::t('tui.agent_view.sent.interrupt'),
+                        default => null,
+                    },
                 );
                 $sent = true;
             } catch (\Throwable $e) {
@@ -9168,10 +9168,7 @@ final class Chat implements Model
     private function controlAgents(AgentControlMsg $msg): array
     {
         $registry = $this->agentLive();
-        $sessionId = $this->currentSessionId;
-        $inbox = $sessionId === null
-            ? null
-            : ($this->workspace?->agentInbox($sessionId) ?? \SugarCraft\Code\Agents\Live\AgentInbox::forSession($sessionId));
+        $messenger = \SugarCraft\Code\Host\Runs\RunMessenger::new($this->backgroundSupervisor, $this->workspace);
 
         $chat = $this;
         $cmds = [];
@@ -9236,13 +9233,14 @@ final class Chat implements Model
                     }
                 }
             }
-            if ($inbox === null) {
-                $problems[] = Lang::t('chat.agents.problem.unreachable', ['agent' => $state->name]);
+            $address = $messenger->addressOf($registry, $state, $this->currentSessionId);
+            if (!$address->accepts()) {
+                $problems[] = sprintf('%s: %s', $state->name, $address->reason());
 
                 continue;
             }
             try {
-                $inbox->control($id, match ($msg->verb) {
+                $address->control(match ($msg->verb) {
                     AgentControlMsg::PAUSE => 'pause',
                     AgentControlMsg::RESUME => 'resume',
                     AgentControlMsg::BACKGROUND => \SugarCraft\Code\Agents\Live\AgentInbox::BACKGROUND_VERB,

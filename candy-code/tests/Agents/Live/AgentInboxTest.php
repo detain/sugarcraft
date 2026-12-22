@@ -56,6 +56,39 @@ final class AgentInboxTest extends TestCase
         $this->assertSame([], $inbox->drain(self::AGENT), 'each message is handed out once');
     }
 
+    /** A daemon believes what its launch signed for it, not what was signed for another daemon or by the bare launch key. */
+    public function testEachDaemonHasAKeyOfItsOwn(): void
+    {
+        $daemon = AgentInbox::forSession('sess_a', AgentInbox::daemonKey('sess_a'), $this->root);
+        self::assertNotNull($daemon);
+        foreach (['sess_a' => AgentInbox::daemonKey('sess_a'), 'sess_b' => AgentInbox::daemonKey('sess_b'), 'launch' => AgentInbox::launchKey()] as $who => $key) {
+            AgentInbox::forSession('sess_a', $key, $this->root)?->send(self::AGENT, AgentMessage::fromUser('signed by ' . $who));
+        }
+
+        $rejected = 0;
+        $read = $daemon->drain(self::AGENT, static function () use (&$rejected): void {
+            $rejected++;
+        });
+
+        self::assertSame(['signed by sess_a'], array_map(static fn (AgentMessage $m): string => $m->text, $read));
+        self::assertSame(2, $rejected);
+        self::assertNotSame(AgentInbox::keyId(AgentInbox::daemonKey('sess_a')), AgentInbox::keyId(AgentInbox::daemonKey('sess_b')));
+    }
+
+    public function testAProcessKeepsTheKeyItHas(): void
+    {
+        $mine = AgentInbox::launchKey();
+        AgentInbox::adoptLaunchKey($mine);
+        try {
+            AgentInbox::adoptLaunchKey(str_repeat('x', 32));
+            self::fail('messages may have been signed with the first key');
+        } catch (\LogicException) {
+            self::assertSame($mine, AgentInbox::launchKey());
+        }
+        $this->expectException(\InvalidArgumentException::class);
+        AgentInbox::adoptLaunchKey('short');
+    }
+
     public function testAUserMessageWithoutTheLaunchKeysSignatureIsDroppedAndReported(): void
     {
         $mailbox = new Mailbox($this->root);

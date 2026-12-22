@@ -8,6 +8,8 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -212,6 +214,15 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         $this->assertSame(getmypid(), $record['owner']['pid']);
         $this->assertStringNotContainsString((string) file_get_contents($ipc['tokenPath']), (string) file_get_contents($recordPath), 'the token PATH, never the token');
 
+
+        // The spawner can sign for the daemon; the key itself is nowhere another process can read it.
+        $key = $first->inboxKey($session->id);
+        $this->assertNotNull($key);
+        $this->assertSame(AgentInbox::keyId($key), $record['inboxKeyId']);
+        foreach (['the record' => $recordPath, 'its arguments' => "/proc/{$ipc['pid']}/cmdline", 'its environment' => "/proc/{$ipc['pid']}/environ", 'its log' => $ipc['bufferPath'] . '.log'] as $where => $file) {
+            $this->assertStringNotContainsString(bin2hex($key), (string) @file_get_contents($file), $where);
+        }
+
         // The spawning TUI exits: its process is gone, its memory with it.
         $record['owner'] = $this->deadOwner();
         file_put_contents($recordPath, (string) json_encode($record));
@@ -220,6 +231,7 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         $second = new BackgroundSupervisor(tempRoot: $this->root);
         $adopted = $second->reconnect($this->fixtureHome);
         $this->assertArrayHasKey($session->id, $adopted, 'the restarted process adopts the daemon');
+        $this->assertSame($key, $second->inboxKey($session->id), 'the launch that started it can still sign for it');
 
         $deadline = microtime(true) + 20.0;
         while (microtime(true) < $deadline && $second->getSession($session->id)?->isActive()) {
@@ -234,6 +246,40 @@ final class BackgroundReconnectAfterRestartTest extends TestCase
         $second->markAnnounced($session->id);
         $this->assertFileDoesNotExist($recordPath);
         $this->assertFileDoesNotExist($ipc['bufferPath']);
+    }
+
+    /** The next launch has another key, and one that signs for a daemon it did not start is none. */
+    public function testALaterLaunchHasNoKeyForTheDaemon(): void
+    {
+        $this->plantRecord('sess_20261004120000_abababcd', (int) getmypid(), $this->deadOwner(), $this->project, '',
+            ['inboxKeyId' => AgentInbox::keyId(str_repeat('k', 32))]);
+        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+        $this->assertArrayHasKey('sess_20261004120000_abababcd', $supervisor->reconnect($this->project));
+
+        $this->assertNull($supervisor->inboxKey('sess_20261004120000_abababcd'));
+    }
+
+    public function testADaemonReadsItsKeyFromItsPipe(): void
+    {
+        if (\DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('descriptor 3 is a POSIX pipe');
+        }
+        $code = (new BackgroundSupervisor(tempRoot: $this->root))
+            ->buildSessionDaemonCode($this->root . '/none/s', $this->root . '/b', $this->root . '/t', 'id', 'task', $this->root, 'p', 'm', 5, readsInboxKey: true);
+        // Without the forks, and telling at the end which key it has.
+        $code = 'register_shutdown_function(static function (): void { echo "\n", ' . AgentInbox::class . '::keyId(' . AgentInbox::class . '::launchKey()); });'
+            . str_replace(Daemonize::code(), '', $code);
+        $key = random_bytes(32);
+
+        $proc = proc_open([PHP_BINARY, '-r', $code], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w'], ['pipe', 'r']], $pipes);
+        $this->assertIsResource($proc);
+        fwrite($pipes[3], bin2hex($key) . "\n");
+        fclose($pipes[3]);
+        $said = explode("\n", (string) stream_get_contents($pipes[1]));
+        fclose($pipes[1]);
+        proc_close($proc);
+
+        $this->assertSame(AgentInbox::keyId($key), end($said));
     }
 
     public function testASessionSpawnedFromTheLoopIsReadoptedByTheNextProcess(): void
