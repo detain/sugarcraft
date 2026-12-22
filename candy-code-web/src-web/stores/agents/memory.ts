@@ -31,6 +31,8 @@ export const useMemoryStore = defineStore('memory', () => {
   const connection = useConnectionStore()
   const scope = ref<MemoryScope>('project')
   const entries = ref<MemoryEntry[]>([])
+  /** The scope `entries` holds every note of; null while it does not: a search, or no answer yet. */
+  const complete = ref<MemoryScope | null>(null)
   const query = ref('')
   const loading = ref(false)
   const historyLoading = ref(false)
@@ -55,6 +57,7 @@ export const useMemoryStore = defineStore('memory', () => {
     if (id !== sessionId.value) {
       sessionId.value = id
       entries.value = []
+      complete.value = null
       revisions.value = []
       error.value = null
       logging++
@@ -66,16 +69,18 @@ export const useMemoryStore = defineStore('memory', () => {
   async function load(next: MemoryScope = scope.value): Promise<void> {
     scope.value = next
     query.value = ''
-    await list(async () => (await connection.request('memory.list', { ...named(), scope: next })).items)
+    await list(async () => (await connection.request('memory.list', { ...named(), scope: next })).items, next)
   }
 
-  async function list(ask: () => Promise<MemoryEntry[]>): Promise<void> {
+  async function list(ask: () => Promise<MemoryEntry[]>, all: MemoryScope | null = null): Promise<void> {
     const mine = ++listing
+    if (complete.value !== all) complete.value = null
     loading.value = true
     try {
       const items = await ask()
       if (mine !== listing) return
       entries.value = items
+      complete.value = all
       error.value = null
     } catch (failure) {
       if (mine === listing) error.value = describe(failure)
@@ -142,5 +147,5 @@ export const useMemoryStore = defineStore('memory', () => {
     return result
   }
 
-  return { sessionId, show, scope, entries, query, loading, error, revisions, historyLoading, load, search, add, edit, remove, log, undo }
+  return { sessionId, show, scope, entries, complete, query, loading, error, revisions, historyLoading, load, search, add, edit, remove, log, undo }
 })

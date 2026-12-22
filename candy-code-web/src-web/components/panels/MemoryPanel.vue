@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
+import type { MemoryEntry } from '../../protocol/generated'
+import { ProtocolError } from '../../protocol/jsonrpc'
 import { MEMORY_SCOPES, useMemoryStore, type MemoryRevision, type MemoryScope } from '../../stores/agents/memory'
 import { useConnectionStore } from '../../stores/connection'
 import { useDraft, useDraftsStore } from '../../stores/drafts'
@@ -35,7 +37,21 @@ const canWrite = computed(() => connection.scopes.includes('write'))
 const drafts = useDraftsStore()
 const draftKey = computed(() => `memory:${props.sessionId ?? ''}`)
 const draft = useDraft(() => draftKey.value)
-const editKey = (id: string): string => `memory-edit:${props.sessionId ?? ''}:${id}`
+const editsOf = (scope: string): string => `memory-edit:${props.sessionId ?? ''}:${scope}:`
+const editKey = (entry: MemoryEntry): string => editsOf(entry.scope) + entry.id
+
+/** Unsaved edits of notes this scope no longer has: deleted in another window, by the agent, or by an undo. */
+const homeless = computed(() => {
+  if (memory.complete === null) return []
+  const there = new Set(memory.entries.map(editKey))
+  return Object.keys(drafts.texts).filter((key) => key.startsWith(editsOf(memory.complete ?? '')) && !there.has(key) && drafts.changed(key))
+})
+
+/** The text goes on as a new note, after what is being written there already. */
+function keepAsNew(key: string): void {
+  draft.value = [draft.value, drafts.texts[key] ?? ''].filter((text) => text.trim() !== '').join('\n\n')
+  drafts.drop(key)
+}
 
 watch(() => props.sessionId, (id) => {
   error.value = null
@@ -90,12 +106,18 @@ async function add(): Promise<void> {
 }
 
 
-async function saveEdit(id: string): Promise<void> {
-  const key = editKey(id)
+async function saveEdit(entry: MemoryEntry): Promise<void> {
+  const key = editKey(entry)
   const typed = drafts.texts[key]
   if (typed === undefined) return
   await act(async () => {
-    await memory.edit(id, typed)
+    try {
+      await memory.edit(entry.id, typed)
+    } catch (failure) {
+      // Without the note its text needs another place, which a fresh list gives it.
+      if (failure instanceof ProtocolError && failure.kind === 'note_not_found') void memory.load(memory.scope)
+      throw failure
+    }
     drafts.sent(key, typed)
   })
 }
@@ -139,14 +161,24 @@ async function remove(id: string): Promise<void> {
       <textarea v-model="draft" rows="2" :placeholder="t('web.panels.mem_new_note', { scope: memory.scope })" :aria-label="t('web.panels.mem_new_note_aria')" data-testid="memory-draft" />
       <button type="submit" class="primary" :disabled="draft.trim() === ''" data-testid="memory-add">{{ t('web.panels.mem_add') }}</button>
     </form>
+    <ul v-if="homeless.length > 0" class="notes">
+      <li v-for="key in homeless" :key="key" data-testid="memory-homeless">
+        <p class="meta">{{ t('web.panels.mem_gone') }}</p>
+        <p class="content">{{ drafts.texts[key] }}</p>
+        <div class="actions">
+          <button v-if="canWrite" type="button" class="primary" data-testid="memory-homeless-keep" @click="keepAsNew(key)">{{ t('web.panels.mem_gone_keep') }}</button>
+          <button type="button" data-testid="memory-homeless-discard" @click="drafts.drop(key)">{{ t('web.panels.mem_gone_discard') }}</button>
+        </div>
+      </li>
+    </ul>
     <p v-if="memory.entries.length === 0 && !memory.loading" class="empty">{{ memory.query ? 'No note matches.' : `No ${memory.scope} notes.` }}</p>
     <ul class="notes">
       <li v-for="entry in memory.entries" :key="entry.id" data-testid="memory-entry" :data-id="entry.id">
-        <template v-if="drafts.texts[editKey(entry.id)] !== undefined">
-          <textarea v-model="drafts.texts[editKey(entry.id)]" rows="3" :aria-label="t('web.panels.mem_edit_aria')" data-testid="memory-edit-text" />
+        <template v-if="drafts.texts[editKey(entry)] !== undefined">
+          <textarea v-model="drafts.texts[editKey(entry)]" rows="3" :aria-label="t('web.panels.mem_edit_aria')" data-testid="memory-edit-text" />
           <div class="actions">
-            <button type="button" class="primary" :disabled="(drafts.texts[editKey(entry.id)] ?? '').trim() === ''" data-testid="memory-edit-save" @click="saveEdit(entry.id)">{{ t('web.panels.save') }}</button>
-            <button type="button" data-testid="memory-edit-cancel" @click="drafts.drop(editKey(entry.id))">{{ t('web.panels.cancel') }}</button>
+            <button type="button" class="primary" :disabled="(drafts.texts[editKey(entry)] ?? '').trim() === ''" data-testid="memory-edit-save" @click="saveEdit(entry)">{{ t('web.panels.save') }}</button>
+            <button type="button" data-testid="memory-edit-cancel" @click="drafts.drop(editKey(entry))">{{ t('web.panels.cancel') }}</button>
           </div>
         </template>
         <template v-else>
@@ -156,7 +188,7 @@ async function remove(id: string): Promise<void> {
             <span v-if="memory.query">{{ entry.scope }} · </span>{{ entry.modifiedAt || entry.createdAt || '' }}<span v-if="entry.tags && entry.tags.length > 0"> · {{ entry.tags.join(', ') }}</span>
           </p>
           <div v-if="canWrite" class="actions">
-            <button type="button" class="link" data-testid="memory-edit" @click="drafts.begin(editKey(entry.id), entry.content)">{{ t('web.panels.mem_edit') }}</button>
+            <button type="button" class="link" data-testid="memory-edit" @click="drafts.begin(editKey(entry), entry.content)">{{ t('web.panels.mem_edit') }}</button>
             <button type="button" class="link" data-testid="memory-delete" @click="remove(entry.id)">{{ t('web.panels.mem_delete') }}</button>
           </div>
         </template>

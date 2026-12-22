@@ -131,6 +131,59 @@ describe('notes being edited', () => {
   })
 })
 
+describe('an edit of a note that is gone', () => {
+  const NOTES = [{ id: 'n1', scope: 'project', content: 'one' }, { id: 'n2', scope: 'project', content: 'two' }]
+  const homeless = (panel: Shown) => panel.findAll('[data-testid="memory-homeless"]')
+
+  async function edited(): Promise<Shown> {
+    await wire.connect()
+    const panel = mount(MemoryPanel, { props: { sessionId: 's1' } })
+    await wire.answer('memory.list', { items: NOTES })
+    for (const button of panel.findAll('[data-testid="memory-edit"]')) await button.trigger('click')
+    await panel.findAll('[data-testid="memory-edit-text"]')[0]?.setValue('one, changed')
+    return panel
+  }
+
+  it('is shown once its save says so, and can go on as a new note', async () => {
+    const panel = await edited()
+    await panel.find('[data-testid="memory-draft"]').setValue('begun before')
+    await panel.findAll('[data-testid="memory-edit-save"]')[0]?.trigger('click')
+    await wire.fail('memory.edit', -32004, 'note_not_found', 'no note n1')
+    await wire.answer('memory.list', { items: [] })
+    // The other note was opened and not changed: nothing of it would be lost.
+    expect(homeless(panel)).toHaveLength(1)
+    expect(homeless(panel)[0]?.text()).toContain('one, changed')
+    expect(panel.find('[role="alert"]').text()).toContain('no note n1')
+
+    await panel.find('[data-testid="memory-homeless-keep"]').trigger('click')
+    expect(homeless(panel)).toHaveLength(0)
+    expect(panel.find<HTMLTextAreaElement>('[data-testid="memory-draft"]').element.value).toBe('begun before\n\none, changed')
+  })
+
+  it('is shown when the panel opens again, and nothing asks about it once it is discarded', async () => {
+    (await edited()).unmount()
+    const panel = mount(MemoryPanel, { props: { sessionId: 's1' } })
+    await flushPromises()
+    expect(homeless(panel), 'not before the list says it is gone').toHaveLength(0)
+    await wire.answer('memory.list', { items: [NOTES[1]] })
+    expect(homeless(panel)).toHaveLength(1)
+    await panel.find('[data-testid="memory-homeless-discard"]').trigger('click')
+    expect(homeless(panel)).toHaveLength(0)
+    expect(useDraftsStore().unsaved).toBe(false)
+  })
+
+  it('is not taken for gone by a search or another scope, which list other notes', async () => {
+    const panel = await edited()
+    await panel.find('[data-testid="memory-search"]').setValue('two')
+    await panel.find('[role="search"]').trigger('submit')
+    await wire.answer('memory.search', { items: [NOTES[1]] })
+    expect(homeless(panel)).toHaveLength(0)
+    await panel.find('[data-testid="memory-scope-user"]').trigger('click')
+    await wire.answer('memory.list', { items: [] })
+    expect(homeless(panel)).toHaveLength(0)
+  })
+})
+
 describe('drafts that are done with', () => {
   it('a question that was answered takes its note along', async () => {
     await wire.connect()

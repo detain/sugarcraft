@@ -22,7 +22,14 @@ export const useDraftsStore = defineStore('drafts', () => {
   /** Editors that keep their text themselves and say when it is unsaved. */
   const held = reactive(new Set<string>())
 
-  const unsaved = computed(() => held.size > 0 || Object.entries(texts).some(([key, text]) => (origins[key] === undefined ? text.trim() !== '' : text !== origins[key])))
+  /** $key holds text that would be lost. */
+  function changed(key: string): boolean {
+    const text = texts[key]
+    if (text === undefined) return false
+    return origins[key] === undefined ? text.trim() !== '' : text !== origins[key]
+  }
+
+  const unsaved = computed(() => held.size > 0 || Object.keys(texts).some(changed))
 
   /** Always a string: a number field hands its value over as a number. */
   function put(key: string, text: string | number): void {
@@ -79,7 +86,7 @@ export const useDraftsStore = defineStore('drafts', () => {
     else window.removeEventListener('beforeunload', ask)
   }, { flush: 'sync' })
 
-  return { texts, unsaved, put, begin, drop, dropAll, sent, kept, hold, clear }
+  return { texts, unsaved, changed, put, begin, drop, dropAll, sent, kept, hold, clear }
 })
 
 /** The draft kept under the name $key gives now, for a `v-model`; $initial is what is shown before anything is typed. */
