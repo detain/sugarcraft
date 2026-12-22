@@ -11,10 +11,13 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Commands\CommandHelp;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -396,8 +399,8 @@ final class SlashDispatchTest extends TestCase
      * lands on top of the row below it. This repo has shipped and fixed that
      * exact frame-corruption bug once already.
      *
-     * All of `Chat::HELP_CHROME_COLS`, `Chat::HELP_NAME_COLS` and every
-     * `self::clip()` call in `handleHelpCommand()` were unpinned until this
+     * All of `CommandHelp::CHROME_COLS`, `CommandHelp::NAME_COLS` and every
+     * `self::clip()` call in `CommandHelp::listing()` were unpinned until this
      * test: replacing the budget with `$budget = 100000` left the FULL suite
      * green while the rendered frame went 77 columns wide at both 40 and 60
      * columns, measured with `Width::string()`.
@@ -408,14 +411,14 @@ final class SlashDispatchTest extends TestCase
      * - the listing's natural width is measured at a 400-column terminal, where
      *   nothing clips it (73 columns today - the `/fork <prompt>` row - but the
      *   test never says so);
-     * - the budget restates `handleHelpCommand()`'s own `max(1, cols - chrome)`
-     *   with `chrome` read off the constant by reflection. Restating it is the
+     * - the budget restates `CommandHelp::listing()`'s own `max(1, cols - chrome)`
+     *   with `chrome` read off the constant. Restating it is the
      *   point: a change to the chrome arithmetic should have to be made twice,
      *   once in the layout and once in what the layout promises.
      */
     public function testTheHelpListingIsClippedToTheWidthItWasLaidOutFor(): void
     {
-        $chrome = (int) (new \ReflectionClassConstant(Chat::class, 'HELP_CHROME_COLS'))->getValue();
+        $chrome = CommandHelp::CHROME_COLS;
 
         $natural = $this->widestHelpLine(400);
         $this->assertGreaterThan(
@@ -489,8 +492,8 @@ final class SlashDispatchTest extends TestCase
     }
 
     /**
-     * The other half of `handleHelpCommand()`'s width machinery, which the
-     * budget test above cannot see: `Chat::HELP_NAME_COLS`, the column the
+     * The other half of `CommandHelp::listing()`'s width machinery, which the
+     * budget test above cannot see: `CommandHelp::NAME_COLS`, the column the
      * descriptions start at, and the spill branch for a head too wide for it.
      *
      * Both are asserted as PROPERTIES rather than against the constant's
@@ -506,8 +509,8 @@ final class SlashDispatchTest extends TestCase
      */
     public function testTheHelpListingAlignsItsDescriptionsAndLeavesRoomForThem(): void
     {
-        $nameCols = (int) (new \ReflectionClassConstant(Chat::class, 'HELP_NAME_COLS'))->getValue();
-        $chrome = (int) (new \ReflectionClassConstant(Chat::class, 'HELP_CHROME_COLS'))->getValue();
+        $nameCols = CommandHelp::NAME_COLS;
+        $chrome = CommandHelp::CHROME_COLS;
 
         // The widest column the registry would ask for, if the column were
         // sized to the rows instead of being a constant.
@@ -569,6 +572,51 @@ final class SlashDispatchTest extends TestCase
     private static function helpHead(CommandSpec $spec): string
     {
         return '  /' . $spec->name . ($spec->argumentHint !== null ? ' ' . $spec->argumentHint : '');
+    }
+
+    public function testHelpWithANameExplainsThatCommand(): void
+    {
+        $next = $this->submit('/help model');
+        $answer = $this->added($next)[0]->content;
+
+        $this->assertFalse($next->inFlight, 'nothing goes to the model');
+        $this->assertSame('', $next->inputBuf);
+        $this->assertStringStartsWith('/model [', $answer, 'how it is typed');
+        $this->assertStringContainsString(Lang::t('cmd.model.description'), $answer);
+
+        $keys = $this->added($this->submit('/help /exit'))[0]->content;
+        $this->assertStringContainsString('/quit', $keys, 'its aliases');
+        $this->assertStringContainsString('Ctrl+C', $keys, 'its key');
+
+        $alias = $this->added($this->submit('/help config'))[0]->content;
+        $this->assertStringStartsWith('/settings', $alias, 'an alias explains its command');
+    }
+
+    public function testHelpWithAnUnknownNameSaysSoAndNamesTheNearest(): void
+    {
+        $next = $this->submit('/help nosuch');
+        $this->assertFalse($next->inFlight);
+        $this->assertStringContainsString('No command is named /nosuch.', $this->added($next)[0]->content);
+        $this->assertStringNotContainsString('Did you mean', $this->added($next)[0]->content);
+
+        $this->assertStringContainsString('Did you mean /model?', $this->added($this->submit('/help modle'))[0]->content);
+    }
+
+    public function testHelpOpensAtItsHeading(): void
+    {
+        foreach ([[80, 24], [100, 30], [160, 50], [100, 400]] as [$cols, $rows]) {
+            $chat = $this->chat('/help')->withSize($cols, $rows);
+            Renderer::render($chat);
+            $next = $this->submit('/help', $chat);
+            $lines = explode("\n", (string) preg_replace('/\x1b\[[0-9;]*m/', '', Renderer::render($next)));
+
+            $heading = Lang::t('chat.help.heading', ['count' => count(CommandRegistry::slashCommands())]);
+            $at = array_key_first(preg_grep('/' . preg_quote($heading, '/') . '/', $lines));
+            $this->assertNotNull($at, "the heading is on screen at {$cols}x{$rows}");
+            if ($rows < 100) {
+                $this->assertSame(0, $at, "and it is the first line at {$cols}x{$rows}");
+            }
+        }
     }
 
     /** The widest line of the `/help` listing as laid out at $cols columns. */

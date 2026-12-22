@@ -63,7 +63,7 @@ final class AgentsCommand
      * `Description` rather than the box being shredded. An earlier revision
      * said the pane width was unknowable here; it is not —
      * {@see \SugarCraft\Code\Chat::cols()} has always exposed it, and
-     * {@see \SugarCraft\Code\Chat::handleHelpCommand()} has always used it.
+     * {@see \SugarCraft\Code\Commands\CommandHelp::listing()} has always used it.
      */
     private const COLUMNS = [
         'Agent' => 16,

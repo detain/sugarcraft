@@ -63,7 +63,7 @@ use SugarCraft\Style\Table\Table;
  * {@see \SugarCraft\Code\Chat::cols()} reads it with a
  * {@see \SugarCraft\Code\Tui\Renderer::terminalSize()} fallback.
  * Both commands already hold the `Chat` — it is `execute()`'s first parameter.
- * {@see \SugarCraft\Code\Chat::handleHelpCommand()} has derived a layout budget
+ * {@see \SugarCraft\Code\Commands\CommandHelp::listing()} has derived a layout budget
  * from exactly that field for as long as it has existed. So the budgets below
  * are a STARTING POINT that {@see fit()} scales to the live pane, and the
  * transcript-wrap defect is bounded rather than merely made smaller.
@@ -90,7 +90,7 @@ final class TranscriptTable
      * `Renderer::render()` hands `renderHistory()`, which is
      * `max(1, $chat->cols() - SHELL_CHROME_COLS)`. Kept here rather than
      * reached for across the class boundary for the reason
-     * `Chat::HELP_CHROME_COLS` gives: this side needs the number, not the
+     * `CommandHelp::CHROME_COLS` gives: this side needs the number, not the
      * layout. {@see \SugarCraft\Code\Tests\Commands\TranscriptTableTest}
      * pins it against `Renderer`'s so the two cannot drift apart silently.
      */
@@ -150,7 +150,7 @@ final class TranscriptTable
      * returned unchanged. That is an over-wide box, deliberately: the
      * alternative is clipping the headers into nonsense. The pane's fitter
      * wraps the over-wide rows, so nothing reaches the terminal wider than
-     * it. {@see \SugarCraft\Code\Chat::handleHelpCommand()} makes the same
+     * it. {@see \SugarCraft\Code\Commands\CommandHelp::listing()} makes the same
      * call with its own `max(20, …)` floor.
      *
      * @param  array<string, int> $columns    header text => cell budget

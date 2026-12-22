@@ -89,9 +89,35 @@ final class UnknownSlashCommandTest extends TestCase
         $this->assertCount(1, $added, 'the refusal is the only row the submit appends');
         $this->assertSame(Role::System, $added[0]->role, 'the refusal is a notice, not a prompt');
         $this->assertStringContainsString('Nothing is named `/hepl`', $added[0]->content);
-        // `hepl` is not a subsequence of `help` in either direction the
-        // anchored matcher admits, so an honest refusal says nothing further.
-        $this->assertStringNotContainsString('Did you mean', $added[0]->content);
+        $this->assertStringContainsString('Did you mean /help?', $added[0]->content);
+    }
+
+    /** @return iterable<string, array{0: string, 1: ?string}> */
+    public static function typos(): iterable
+    {
+        yield 'two letters swapped' => ['/modle', 'model'];
+        yield 'two letters swapped at the end' => ['/exti', 'exit'];
+        yield 'a wrong letter' => ['/thene', 'theme'];
+        yield 'a letter too many' => ['/undoo', 'undo'];
+        yield 'near an alias, which is what was meant' => ['/quti', 'quit'];
+        yield 'near nothing' => ['/zzzzzz', null];
+        yield 'too short to tell' => ['/zq', null];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('typos')]
+    public function testATypoNamesTheNearestCommandAndRunsNothing(string $draft, ?string $nearest): void
+    {
+        $next = $this->pressEnter($draft);
+        $added = $this->added($next);
+
+        $this->assertFalse($next->inFlight, 'not sent to the model');
+        $this->assertSame($draft, $next->inputBuf, 'and not run: the draft is still there');
+        $this->assertCount(1, $added);
+        if ($nearest === null) {
+            $this->assertStringNotContainsString('Did you mean', $added[0]->content);
+        } else {
+            $this->assertStringContainsString("Did you mean /{$nearest}?", $added[0]->content);
+        }
     }
 
     /**

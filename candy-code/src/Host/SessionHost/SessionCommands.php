@@ -33,7 +33,9 @@ use SugarCraft\Code\App\BangShellResultMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Commands\BangShell;
+use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Commands\CommandSuggestion;
 use SugarCraft\Code\Commands\McpPromptCommands;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
@@ -162,6 +164,15 @@ trait SessionCommands
         }
 
         return $result;
+    }
+
+    /** The refusal of a name nothing has, with the nearest one that exists. */
+    private static function unknownCommand(string $name): string
+    {
+        $nearest = CommandSuggestion::for($name, CommandRegistry::slashCommands());
+
+        return Lang::t('host.command.unknown', ['name' => $name])
+            . ($nearest === null ? '' : ' ' . Lang::t('cmd.unknown.did_you_mean', ['name' => $nearest]));
     }
 
     /**

@@ -106,6 +106,15 @@ final class HelpHostCommandTest extends TestCase
         $this->assertTrue($rows[1]->uiOnly, 'a command listing is UI text, never model context');
     }
 
+    public function testANameIsAnsweredWithThatCommandOnly(): void
+    {
+        $rows = (new HelpHostCommand())->run(CommandContext::new(), '/help model')->rows;
+        $this->assertStringStartsWith('/model [', $rows[1]->content);
+
+        $rows = (new HelpHostCommand())->run(CommandContext::new(), '/help modle')->rows;
+        $this->assertStringContainsString('Did you mean /model?', $rows[1]->content);
+    }
+
     public function testOneHeadingPerCategoryEvenThoughTheRegistryInterleavesItsRows(): void
     {
         $categories = [];

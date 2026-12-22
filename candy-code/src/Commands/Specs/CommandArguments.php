@@ -18,6 +18,12 @@ enum CommandArguments: string
     case None = 'none';
 
     /**
+     * Nothing or one word, handed over as `Parsed` hands its list; more words
+     * make the draft a prompt.
+     */
+    case Word = 'word';
+
+    /**
      * The WHOLE trimmed draft. The handlers that take it do their own argument
      * parsing, and re-splitting here would be a second parse to keep in step.
      */

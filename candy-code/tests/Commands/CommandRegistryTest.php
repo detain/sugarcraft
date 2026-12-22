@@ -145,7 +145,7 @@ final class CommandRegistryTest extends TestCase
      * The row count is derived from the registry below rather than written into
      * this sentence: a command count in a docblock or a test literal is exactly
      * the number that goes stale the next time a row is added, which is the rule
-     * `handleHelpCommand()` states and the literal that used to stand here
+     * `CommandHelp::listing()` states and the literal that used to stand here
      * ("19") broke.
      */
     public function testAnEmptyPrefixYieldsIndexLessMatchResults(): void

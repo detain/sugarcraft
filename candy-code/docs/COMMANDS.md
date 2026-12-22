@@ -377,7 +377,7 @@ edit it by hand.
 | `/detach-agents` | | | — | Send every foreground sub-agent of the running turn to the background |
 | `/mcp` | ✓ | | `<list\|add\|remove\|login\|reconnect\|enable\|disable> [server]` | Manage MCP server auth (list/add/remove; login prints the CLI command) and session enable/disable |
 | `/keys` | ✓ | | `[reload]` | Show the keyboard shortcut reference (or press ?) |
-| `/help` | ✓ | ✓ | — | List every slash command |
+| `/help` | ✓ | ✓ | `[command]` | List every slash command, or explain one |
 | `/permissions` | ✓ | ✓ | `[mode <name> \| revoke <n\|all> \| saved \| forget <n\|pattern>]` | Show this session's permission mode, its rules and its grants; switch the mode or revoke a grant |
 | `/notices` | ✓ | | — | Show every warning this launch raised, un-capped and un-aggregated |
 | `/status` | ✓ | | — | Show where this session stands: version, model, context, spend, config, MCP, hooks, serve |
@@ -541,9 +541,11 @@ settles, and the index directory goes with its last record.
 
 Two guards apply to every arm, and neither guesses. A draft must begin with the
 canonical spelling verbatim, so `/KEYS` is prose. And the argument-less
-commands — `exit`, `quit`, `help`, `clear` — fire only when the
-draft is exactly `/name`, because `/help me name this variable` is a request and
-not a command list. `keys` obeys that law for every word but one: `/keys
+commands — `exit`, `quit`, `clear` — fire only when the
+draft is exactly `/name`. `help` also takes one word, the command to explain
+(`/help model`): how it is typed, what it does, its aliases and its key. With
+more words, `/help me name this variable`, it is a request and goes to the
+model. `keys` obeys that law for every word but one: `/keys
 reload` re-applies the `keybindings` setting mid-session, and it is the only command with a listed sub-argument — `/keys foo`
 is still prose. `permissions` sits below that block deliberately despite
 looking like its neighbour, and `rules` too: mis-routing those two is worse than
@@ -555,8 +557,8 @@ A prose fall-through still has a floor): a first token shaped like a
 command — `/[A-Za-z][\w:-]*` — that no built-in spelling and no session command
 file claims is REFUSED with a notice, not dispatched as a prompt, because the
 application owns the command list and knows the word was not addressed to the
-model. The popup's anchored matcher writes the "did you mean" sentence when it
-has a vote. The escape and the survivors are deliberate: `//text` sends the
+model. The notice names the nearest command, by the popup's matcher or, failing
+that, by spelling (`/modle`, `/exti`), and never runs it. The escape and the survivors are deliberate: `//text` sends the
 line literally, and `/etc/hosts`, `/2fa` and `/exit now` reach the model because
 their names are not command-shaped or are claimed and declined. A word that
 names a user-invocable SKILL dispatches it: the draft is rewritten

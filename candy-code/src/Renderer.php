@@ -494,16 +494,11 @@ final class Renderer
         return '✨ ' . Lang::t('tui.skills.row_label') . ' ';
     }
 
-    /** Below this many columns an argument hint is dropped, not truncated. */
-    private const SLASH_MENU_MIN_HINT_COLS = 4;
-
     /**
-     * Below this many columns the description stops giving columns up and the
-     * hint is cut instead - the README's fitting order (ISS-098) keeps some
-     * prose on every row: "the name (the row's identity)" is protected last,
-     * and a row that says only `/cmd <arg>` does not say what `/cmd` is for.
+     * Below this many columns, its leading space included, the argument syntax
+     * is dropped, not cut: a stub like `[--…` says nothing.
      */
-    private const SLASH_MENU_DESC_MIN_COLS = 12;
+    private const SLASH_MENU_MIN_HINT_COLS = 8;
 
     /**
      * How many times {@see wrapToPane()} may re-ask {@see Width::wrapAnsi()} for
@@ -1555,6 +1550,15 @@ final class Renderer
     }
 
     /**
+     * Rows the last painted screen had for the transcript; 0 before the first
+     * one. A command popup is not counted: it is gone once its command ran.
+     */
+    public static function transcriptRows(): int
+    {
+        return self::publishedFrame()->transcriptRows();
+    }
+
+    /**
      * Content width the keybinding reference aims for, before its own border
      * and padding — see {@see renderKeyHelp()}. Chosen to hold the widest
      * declared row ({@see KeyBindingRegistry}'s key column plus its longest
@@ -2477,6 +2481,7 @@ final class Renderer
             $drawing->noteTranscriptView($sliceStart - $aboveRows, $available, $chat->cols(), $chat->rows());
         }
         $drawing->noteMaxScrollOffset($overflow);
+        $drawing->noteTranscriptRows(max(0, $available - $popup));
         if ($overflow > 0) {
             $contentLines = array_slice($contentLines, $sliceStart - $skipped, $available);
         } else {
@@ -8880,8 +8885,8 @@ final class Renderer
      *   {@see Chat::slashMenuMatchResults()} is the seam that keeps them.
      *
      * WIDTH: the row is fitted to $budget as a WHOLE, in priority order -
-     * description first, then hint, then (only for a name too wide for the
-     * budget entirely) the name. A row wider than the frame is not a cosmetic
+     * argument hint first, then description, then (only for a name too wide
+     * for the budget entirely) the name. A row wider than the frame is not a cosmetic
      * problem here: {@see render()} paints one logical line per physical row,
      * so an over-wide row collides with the one below it.
      *
@@ -8894,11 +8899,6 @@ final class Renderer
      * - its popup head `/name <hint>` is 69,
      * - its `  /name <hint>` column in the `/help` listing is 71
      *   (that one is {@see \SugarCraft\Code\Chat}'s domain, not this one).
-     *
-     * The hint is the first thing truncated after the description because the
-     * name is the row's identity and the description is what the row is FOR; a
-     * hint reduced to "<queâ¦" still says the command takes an argument, which
-     * is the whole job of showing it.
      *
      * The description clip is newer than the hint fitting and it is a FIX, not
      * a refinement: until it landed nothing clipped the row, so the `/websearch`
@@ -9187,46 +9187,25 @@ final class Renderer
      * The two fitted right-hand pieces of one "/" popup row, as
      * [hint, description-tail] with their leading spaces included.
      *
-     * The fitting order is the one README.md states (and that the popup
-     * promised in its own docblock before this existed): the DESCRIPTION
-     * gives up columns first - down to {@see SLASH_MENU_DESC_MIN_COLS}, so a
-     * row never loses its last clue about what the command is FOR - then the
-     * HINT gives up columns, and below {@see SLASH_MENU_MIN_HINT_COLS} it is
-     * dropped outright and the description reclaims its columns (a
-     * one-character hint stub is noise, and a row with no hint is exactly
-     * what every row looked like before Phase 4). The NAME never gives
-     * anything up here; {@see renderSlashMenu()} clips it only when the name
-     * alone exceeds the budget.
+     * The fitting order is the one README.md states. The description says what
+     * the command is for, which is what somebody reading the list wants to
+     * know, so it keeps its columns and the argument syntax gets what is left;
+     * `/help <name>` shows it whole. The name never gives anything up here:
+     * {@see renderSlashMenu()} clips it only when it alone exceeds the budget.
      *
      * @return array{0: string, 1: string}
      */
     private static function fitSlashMenuRow(string $plainName, string $badge, string $description, ?string $hint, int $budget): array
     {
         $tail = ' — ' . $description;
-
-        if ($hint === null || $hint === '') {
-            return ['', self::clipToWidth($tail, max(0, $budget - Width::string('/' . $plainName . $badge)))];
+        $full = $hint === null || $hint === '' ? '' : ' ' . $hint;
+        $room = max(0, $budget - Width::string('/' . $plainName . $badge));
+        $hintRoom = $room - Width::string($tail);
+        if ($hintRoom < min(Width::string($full), self::SLASH_MENU_MIN_HINT_COLS)) {
+            $hintRoom = 0;
         }
 
-        $full = ' ' . $hint;
-
-        if (Width::string($full . $tail) <= $budget - Width::string('/' . $plainName . $badge)) {
-            return [$full, $tail];
-        }
-
-        // The description yields the first columns: the hint keeps all of it.
-        $descRoom = $budget - Width::string('/' . $plainName . $badge . $full);
-        if ($descRoom >= self::SLASH_MENU_DESC_MIN_COLS) {
-            return [$full, self::clipToWidth($tail, $descRoom)];
-        }
-
-        // Below the description's floor the hint starts giving columns back.
-        $hintRoom = $budget - Width::string('/' . $plainName . $badge) - self::SLASH_MENU_DESC_MIN_COLS;
-        if ($hintRoom >= self::SLASH_MENU_MIN_HINT_COLS) {
-            return [self::clipToWidth($full, $hintRoom), self::clipToWidth($tail, self::SLASH_MENU_DESC_MIN_COLS)];
-        }
-
-        return ['', self::clipToWidth($tail, max(0, $budget - Width::string('/' . $plainName . $badge)))];
+        return [self::clipToWidth($full, $hintRoom), self::clipToWidth($tail, $room)];
     }
 
     /**

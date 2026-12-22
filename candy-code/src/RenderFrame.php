@@ -236,6 +236,9 @@ final class RenderFrame
      */
     private int $maxScrollOffset = 0;
 
+    /** See {@see noteTranscriptRows()}. */
+    private int $transcriptRows = 0;
+
     /**
      * How far this frame's keybinding reference overflowed its box, in lines;
      * 0 when it fits or was not painted. {@see Chat::withKeyHelp()} clamps
@@ -659,6 +662,17 @@ final class RenderFrame
     public function noteMaxScrollOffset(int $overflow): void
     {
         $this->maxScrollOffset = $overflow;
+    }
+
+    /** The rows the screen has for the transcript, everything around it counted. */
+    public function noteTranscriptRows(int $rows): void
+    {
+        $this->transcriptRows = $rows;
+    }
+
+    public function transcriptRows(): int
+    {
+        return $this->transcriptRows;
     }
 
     public function maxScrollOffset(): int

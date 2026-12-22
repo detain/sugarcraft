@@ -77,10 +77,12 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Tools\ToolCall as EngineToolCall;
+use SugarCraft\Code\Commands\CommandHelp;
 use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Commands\CommandSuggestion;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\Commands\McpPromptCommands;
 use SugarCraft\Code\Commands\ShareCommand;
@@ -440,27 +442,6 @@ final class Chat implements Model
      * consumes nor escapes the guard.
      */
     private readonly bool $resumeCostGuardArmed;
-
-    /**
-     * Columns the `/help` listing gives up so it does not sit flush against
-     * the pane edge: 4 of pure slack. It used to be 10 = that slack plus the
-     * 6 the {@see Renderer} shell's border + padding(1, 2) consumed; CL-3
-     * removed that frame, so the chrome half went to 0 (matching
-     * {@see Renderer::SHELL_CHROME_COLS}) and the slack is what remains. Kept
-     * here rather than reached for across the class boundary because this side
-     * only needs the number, not the layout.
-     */
-    private const HELP_CHROME_COLS = 4;
-
-    /**
-     * Where the `/help` listing's description column starts. A constant rather
-     * than the widest name-plus-hint in the registry: that is `/websearch`'s, and
-     * measured with `Width::string()` over `CommandRegistry::all()` its hint
-     * alone is 58 columns and its whole `  /name <hint>` column is 71 - which on
-     * an 80-column terminal would leave the descriptions nowhere to go. Rows
-     * wider than this spill their description onto the next line instead.
-     */
-    private const HELP_NAME_COLS = 24;
 
     /**
      * Wall-clock budget for {@see forkToolCalls()}'s forked children.
@@ -11118,6 +11099,7 @@ final class Chat implements Model
         return match ($command->arguments) {
             \SugarCraft\Code\Commands\Specs\CommandArguments::None => $this->{$handler}(),
             \SugarCraft\Code\Commands\Specs\CommandArguments::Text => $this->{$handler}($text),
+            \SugarCraft\Code\Commands\Specs\CommandArguments::Word,
             \SugarCraft\Code\Commands\Specs\CommandArguments::Parsed => $this->{$handler}($parsed->args),
         };
     }
@@ -11217,17 +11199,9 @@ final class Chat implements Model
             'bare' => $name,
         ]);
 
-        $candidates = \SugarCraft\Code\Commands\CommandRegistry::filter(
-            strtolower($name),
-            $this->slashCommandRows(),
-        );
-        foreach ($candidates as $candidate) {
-            // A palette-only row is not a spelling the popup advertised, so
-            // "did you mean" may not recommend typing it.
-            if ($candidate->slashVisible) {
-                $notice .= ' ' . Lang::t('cmd.unknown.did_you_mean', ['name' => $candidate->name]);
-                break;
-            }
+        $nearest = CommandSuggestion::for($name, $this->slashCommandRows());
+        if ($nearest !== null) {
+            $notice .= ' ' . Lang::t('cmd.unknown.did_you_mean', ['name' => $nearest]);
         }
 
         // A word that NAMES a skill is the other thing the user may have
@@ -11890,7 +11864,7 @@ final class Chat implements Model
      * Enter to send · Ctrl+P menu · /exit or ^C to quit", measured -- and the
      * two places it IS named are this row's own popup description, "(or press
      * ?)", which is precisely the work the row does, and the trailer
-     * {@see handleHelpCommand()} prints under its listing ("Press ? or type
+     * {@see CommandHelp::listing()} prints under its rows ("Press ? or type
      * /keys for the keyboard shortcut reference."). The second one is NEW and
      * this diff is what created it: the sentence that stood here said "the ONE
      * place", and the `/help` split falsified it in the same commit that
@@ -12509,119 +12483,30 @@ final class Chat implements Model
     }
 
     /**
-     * `/help` (Phase 4 item 2) - the command list, which is what
-     * `/help` means in every other CLI. It used to be a second spelling of
-     * `/keys`, i.e. two names for the keyboard reference and no name at all for
-     * the thing a first-time user is actually asking for.
+     * `/help`: the command list, opened at its heading, or with a name what
+     * that one command does ({@see CommandHelp}).
      *
-     * Rendered from {@see CommandRegistry::slashCommands()} rather than from a
-     * hand-written list, argument hints included - the hints were parsed,
-     * stored and shown by nothing until Phase 4.
+     * slashCommandRows() rather than CommandRegistry::slashCommands(): a list
+     * that answers "what can I type" must name the file-based commands too.
      *
-     * Laid out against the CURRENT terminal width and then frozen into
-     * history, like every other message this class writes: the transcript
-     * renderer does not re-wrap an assistant turn, and a line wider than the
-     * frame collides with the row below it (see {@see Renderer::render()}'s
-     * tail clip). A later resize to something narrower can therefore leave
-     * this listing over-wide - that is the pre-existing behaviour of every
-     * long message here, not something this command adds, and the alternative
-     * (re-rendering history on resize) is a change to how Message works.
-     *
+     * @param list<string> $args
      * @return array{0: self, 1: ?\Closure}
      */
-    private function handleHelpCommand(): array
+    private function handleHelpCommand(array $args): array
     {
-        // slashCommandRows() rather than CommandRegistry::slashCommands(): the
-        // listing that answers "what can I type" must name the file-based
-        // commands too, or a project ships a command whose only discovery route
-        // is reading the repository.
         $commands = $this->slashCommandRows();
-
-        // Counted here, at render time, from the list being rendered - a
-        // command count written into a docblock or a test literal is exactly
-        // the number that goes stale the next time a row is added.
-        // The heading is clipped like every row below (audit R4): under the old
-        // 20-column floor its 20 columns always fit, which hid that it was the
-        // one line this method never clipped.
-        $budget = max(1, ($this->cols ?? 80) - self::HELP_CHROME_COLS);
-        $lines = [self::clip(Lang::t('chat.help.heading', ['count' => count($commands)]), $budget)];
-
-        // GROUPED, not walked in declared order: the registry INTERLEAVES its
-        // categories - the 'Session' rows arrive in several separate runs, and
-        // the 'App' rows in two - so a "heading whenever the category changes"
-        // walk prints some headings more than once. Deliberately no counts here:
-        // the sentence this replaces claimed "three separate runs" printing a
-        // heading "five times", which are two different wrong numbers and
-        // mutually impossible, and any literal in this spot goes stale the next
-        // time a row moves - `clear`, added by this Phase, is what turned the
-        // `[compact]` run into `[compact, clear]`. The property itself is
-        // derived from the registry and asserted by
-        // `Commands\SlashDispatchTest::testTheHelpListingPrintsOneHeadingPerCategoryNotOnePerRun()`.
-        // Category order is first-appearance order, the same rule
-        // {@see \SugarCraft\Code\Tui\Components\MenuBar} groups its menus
-        // by.
-    /** @var array<string, list<\SugarCraft\Code\Commands\CommandSpec>> $byCategory */
-        $byCategory = [];
-        foreach ($commands as $spec) {
-            $byCategory[$spec->category][] = $spec;
-        }
-
-        // max(1, …), the floor {@see Renderer} and
-        // {@see Commands\TranscriptTable} now size their boxes by (audit R4).
-        // The old max(20, …) floor made the listing over-wide on any terminal
-        // under 30 columns: 20 columns of rows painted inside 10 of chrome is
-        // wider than the terminal, and an over-wide transcript line collides
-        // with the row below. With a floor of 1 every row is clipped to what
-        // actually fits, down to a lone "…". ($budget is computed above, for
-        // the heading.)
-        foreach ($byCategory as $category => $rows) {
-            $lines[] = '';
-            $lines[] = self::clip($category, $budget);
-            foreach ($rows as $spec) {
-                // One row per spec, measured on the bytes that will print: a
-                // command's text may come from a cloned repository's command
-                // file or any CommandSpec::new() caller, and an LF/CR or escape
-                // in it would break this column layout or reach the terminal
-                // (audit 15b-16, the "/" popup's sibling surface).
-                $specName = PaneLabel::of($spec->name);
-                $specHint = $spec->argumentHint !== null ? PaneLabel::of($spec->argumentHint) : '';
-                $specDescription = PaneLabel::of($spec->description);
-                $left = '  /' . $specName . ($specHint !== '' ? ' ' . $specHint : '');
-                $leftWidth = Width::string($left);
-                $chord = KeyBindingRegistry::commandShortcut($spec->name);
-                if ($leftWidth <= self::HELP_NAME_COLS - 2) {
-                    $lines[] = self::withShortcut($left . str_repeat(' ', self::HELP_NAME_COLS - $leftWidth) . $specDescription, $chord, $budget);
-                    continue;
-                }
-
-                // A hint too wide for the name column spills onto its own row
-                // rather than shoving the description off the edge - the usual
-                // `--help` layout, and the reason the description column is a
-                // constant instead of the widest row in the registry. Three
-                // widths are in play and all three are `/websearch`'s, so each
-                // is named with the domain it is true of: the number that
-                // belongs HERE is its whole `  /name <hint>` column at 71
-                // columns, while its popup head `/name <hint>` is 69 and its
-                // hint alone is 58 (all measured with `Width::string()` over
-                // `CommandRegistry::all()`). 71 is wider than this method's own
-                // budget on an 80-column terminal, which is 70, so a
-                // description column sized to it would leave the descriptions
-                // nowhere to go.
-                $lines[] = self::clip($left, $budget);
-                $lines[] = self::withShortcut(str_repeat(' ', self::HELP_NAME_COLS) . $specDescription, $chord, $budget);
-            }
-        }
-
-        $lines[] = '';
-        // Clipped like every other row: at 40 columns this sentence is the
-        // longest line in the listing, and an unclipped trailer would be the
-        // one over-wide row the rest of this method exists to avoid.
-        $lines[] = self::clip(Lang::t('chat.help.keys_hint'), $budget);
-
-        return [$this->withInputBuf('')->mutate(['history' => [
+        $text = $args === []
+            ? CommandHelp::listing($commands, $this->cols ?? 80)
+            : CommandHelp::topic($args[0], $commands);
+        $next = $this->withInputBuf('')->mutate(['history' => [
             ...$this->history,
-            Message::assistant(implode("\n", $lines))->withUiOnly(),
-        ]]), null];
+            Message::assistant($text)->withUiOnly(),
+        ]]);
+
+        // A list taller than the screen would otherwise show its last page.
+        $room = Renderer::transcriptRows();
+
+        return [$room === 0 ? $next : $next->withScrollOffset(substr_count($text, "\n") + 1 - $room), null];
     }
 
     /**
@@ -12714,45 +12599,6 @@ final class Chat implements Model
         } catch (\Throwable) {
             return [];
         }
-    }
-
-    /**
-     * $line with $chord right-aligned to $budget, the `/help` shortcut column.
-     * The description gives up its tail first; without room for the chord and
-     * a gap of at least two, the row is just clipped as it always was.
-     */
-    private static function withShortcut(string $line, ?string $chord, int $budget): string
-    {
-        if ($chord === null || $chord === '') {
-            return self::clip($line, $budget);
-        }
-        $chordWidth = Width::string($chord);
-        $room = $budget - $chordWidth - 2;
-        if ($room < 1) {
-            return self::clip($line, $budget);
-        }
-        $body = self::clip($line, $room);
-
-        return $body . str_repeat(' ', $budget - $chordWidth - Width::string($body)) . $chord;
-    }
-
-    /**
-     * Hard-clip one already-laid-out line to $cols columns, ellipsis included.
-     * Used by the `/help` listing, whose rows are built from registry data
-     * that can be arbitrarily long.
-     */
-    private static function clip(string $line, int $cols): string
-    {
-        if (Width::string($line) <= $cols) {
-            return $line;
-        }
-
-        $out = mb_substr($line, 0, max(1, $cols - 1));
-        while ($out !== '' && Width::string($out) > $cols - 1) {
-            $out = mb_substr($out, 0, mb_strlen($out) - 1);
-        }
-
-        return $out . '…';
     }
 
     /**

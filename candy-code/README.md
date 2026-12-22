@@ -867,12 +867,13 @@ local and calls no model.
 Typing `/` opens a live popup of the matches, which fuzzy-ranks as you type
 (`/rwd` finds `/rewind`), **highlights the characters you typed** and shows each
 command's **argument hint** (`/rename [<name>|--auto]`) — fitting the whole row to the
-terminal rather than letting it run off the edge: the description gives up
-columns first, then the hint, and the name (the row's identity) last. The popup
+terminal rather than letting it run off the edge: the argument hint gives up
+columns first, then the description, and the name (the row's identity) last. The popup
 is capped to the rows free below the input and windowed around the selection:
 hidden matches collapse into faint `↑ N more` / `↓ N more` rows instead of
 pushing the box off the screen.
 
+`/help <name>` explains one command: its arguments, description, aliases and key.
 `/help` lists every command the registry advertises, with its argument hint —
 that is the list above without the five aliases: `/agents`, `/bg`, `/context`,
 `/exit` and `/settings` appear, `/agent`, `/background`, `/tokens`, `/quit` and

@@ -163,7 +163,8 @@ final class BuiltInCommand
 
     /**
      * Whether the trimmed draft `$text`, already parsed to `$name`, reaches the
-     * handler: an argument-less command only when the name is the whole draft.
+     * handler: an argument-less command only when the name is the whole draft,
+     * a one-word command only when at most one word follows it.
      */
     public function accepts(string $text, string $name): bool
     {
@@ -180,7 +181,11 @@ final class BuiltInCommand
                 || \in_array(\trim(\substr($text, 1 + \strlen($name))), $this->subcommands, true);
         }
 
-        return $this->arguments !== CommandArguments::None || $text === '/' . $name;
+        return match ($this->arguments) {
+            CommandArguments::None => $text === '/' . $name,
+            CommandArguments::Word => preg_match('/\s/', trim(substr($text, 1 + \strlen($name)))) === 0,
+            default => true,
+        };
     }
 
     /**

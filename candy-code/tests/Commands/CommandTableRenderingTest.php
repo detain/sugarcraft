@@ -452,7 +452,7 @@ final class CommandTableRenderingTest extends TestCase
     /**
      * Below the floors the box is deliberately WIDER than the pane rather than
      * clipping its own headers into nonsense — the same call
-     * {@see \SugarCraft\Code\Chat::handleHelpCommand()} makes with its `max(20, …)`
+     * {@see \SugarCraft\Code\Commands\CommandHelp::listing()} makes with its `max(20, …)`
      * floor, and at that width every other box in the shell is over-wide too.
      * Asserted so the behaviour is a decision on record rather than a surprise.
      */

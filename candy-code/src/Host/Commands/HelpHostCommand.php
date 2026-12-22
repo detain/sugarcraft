@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Code\Commands\CommandHelp;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
@@ -12,9 +13,10 @@ use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Core\Util\Width;
 
 /**
- * `/help` — the command listing over the wire (C-WEB-2.e).
+ * `/help` — the command listing over the wire (C-WEB-2.e); `/help <name>` is
+ * the terminal's own answer about one command ({@see CommandHelp::topic()}).
  *
- * The same rows the TUI's `Chat::handleHelpCommand()` prints — the registry's
+ * The same rows the TUI's `/help` ({@see CommandHelp::listing()}) prints — the registry's
  * slash rows plus the project's file commands, grouped under one heading per
  * category — minus everything that only makes sense on a screen: there is no
  * column budget to clip to (a client renders the text in its own width), and
@@ -41,12 +43,16 @@ use SugarCraft\Core\Util\Width;
  */
 final class HelpHostCommand implements HostCommand
 {
-    /** The name-column width of the TUI's listing (`Chat::HELP_NAME_COLS`), shared so both surfaces pad alike. */
-    public const NAME_COLUMN = 24;
+    /** The name-column width of the TUI's listing, so both surfaces pad alike. */
+    public const NAME_COLUMN = CommandHelp::NAME_COLS;
 
     public function run(CommandContext $context, string $text): CommandResult
     {
         $commands = $this->listing($context);
+        $topic = CommandText::words($text)[0] ?? '';
+        if ($topic !== '') {
+            return CommandResult::reply($text, CommandHelp::topic($topic, $commands));
+        }
 
         $lines = [Lang::t('host.help.heading', ['count' => count($commands)])];
 

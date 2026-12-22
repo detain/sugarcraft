@@ -181,6 +181,7 @@ final class CmdMediaLangCatalogueTest extends TestCase
         'cmd.handoff.hint',
         'cmd.handoff.label',
         'cmd.help.description',
+        'cmd.help.hint',
         'cmd.help.label',
         'cmd.hooks.description',
         'cmd.hooks.hint',

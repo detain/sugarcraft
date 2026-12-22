@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Commands;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Chat;
+use SugarCraft\Code\Commands\CommandHelp;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 
 /**
@@ -50,7 +50,7 @@ final class KeyBindingCommandShortcutTest extends TestCase
 
     public function testTheChordIsRightAlignedToTheColumnBudget(): void
     {
-        $row = (new \ReflectionMethod(Chat::class, 'withShortcut'))
+        $row = (new \ReflectionMethod(CommandHelp::class, 'withShortcut'))
             ->invoke(null, '  /agents' . str_repeat(' ', 4) . 'List the active agents', 'Ctrl+A', 40);
 
         self::assertSame(40, \SugarCraft\Core\Util\Width::string($row));
@@ -59,7 +59,7 @@ final class KeyBindingCommandShortcutTest extends TestCase
 
     public function testNoChordLeavesTheRowAsItWas(): void
     {
-        $row = (new \ReflectionMethod(Chat::class, 'withShortcut'))
+        $row = (new \ReflectionMethod(CommandHelp::class, 'withShortcut'))
             ->invoke(null, '  /keys  Show the keyboard shortcut reference', null, 80);
 
         self::assertSame('  /keys  Show the keyboard shortcut reference', $row);

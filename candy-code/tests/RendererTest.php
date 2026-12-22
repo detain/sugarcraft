@@ -932,18 +932,15 @@ final class RendererTest extends TestCase
     {
         // The popup box, and the box only: the input box below it also contains
         // the '/websearch' draft, so the "▸" marker is what identifies the row.
-        // Rows re-measured for ISS-098: the fitting order is now the README's
-        // (the description gives up columns first, down to its 12-column
-        // floor, then the hint, then the name), so the hint survives - clipped
-        // - wherever it used to be dropped, and the description sits at its
-        // floor from 40 to 80.
+        // The fitting order is the README's: the argument hint gives way
+        // first, because the description is what a reader looks for.
         $expected = [
             20 => '▸ /websearch — …',
             30 => '▸ /websearch — Search the…',
-            40 => '▸ /websearch <query> [-… — Search t…',
-            60 => '▸ /websearch <query> [--safesearch 0|1|2] [… — Search t…',
-            80 => '▸ /websearch <query> [--safesearch 0|1|2] [--time-range day|mon… — Search t…',
-            100 => '▸ /websearch <query> [--safesearch 0|1|2] [--time-range day|month|year] — Search the web via Se…',
+            40 => '▸ /websearch — Search the web via S…',
+            60 => '▸ /websearch <query> [--sa… — Search the web via SearXNG',
+            80 => '▸ /websearch <query> [--safesearch 0|1|2] [--t… — Search the web via SearXNG',
+            100 => '▸ /websearch <query> [--safesearch 0|1|2] [--time-range day|month|… — Search the web via SearXNG',
             120 => '▸ /websearch <query> [--safesearch 0|1|2] [--time-range day|month|year] — Search the web via SearXNG',
         ];
 
@@ -985,26 +982,21 @@ final class RendererTest extends TestCase
             'at 120 columns the whole hint fits',
         );
         $this->assertStringContainsString('…', $expected[60], 'at 60 the hint is truncated, not dropped');
-        $this->assertStringNotContainsString('month', $expected[60]);
-        $this->assertStringContainsString(
+        $this->assertStringNotContainsString('time-range', $expected[60]);
+        $this->assertStringNotContainsString(
             '<query>',
             $expected[40],
-            'ISS-098: at 40 the hint still earns its columns - it is the description that gives them up',
-        );
-        $this->assertStringContainsString(
-            '— Search t…',
-            $expected[40],
-            'and the description keeps its 12-column floor while a hint survives',
+            'at 40 the hint is gone before the description loses more than its tail',
         );
     }
 
     /**
-     * ISS-098 as a property: across every width from 20 to 130 the row fits
-     * its terminal, the description never silently vanishes below its floor
-     * while a hint survives, and the hint - once it has appeared - never
-     * disappears again as the terminal widens.
+     * The fitting order as a property: across every width from 20 to 130 the
+     * row fits its terminal, argument syntax shows only beside a whole
+     * description, and once it has appeared it never disappears again as the
+     * terminal widens.
      */
-    public function testSlashMenuDescriptionYieldsColumnsBeforeTheHint(): void
+    public function testSlashMenuArgumentSyntaxYieldsColumnsBeforeTheDescription(): void
     {
         $seenHintAt = null;
 
@@ -1020,20 +1012,38 @@ final class RendererTest extends TestCase
                 }
 
                 $this->assertLessThanOrEqual($cols, Width::string($plain), "the popup box overruns a {$cols}-column terminal");
-                $hasHint = str_contains($plain, '<query>');
-                $hasProse = str_contains($plain, '— Search');
+                $hasHint = str_contains($plain, '<que');
 
-                $this->assertTrue(!$hasHint || $hasProse, "at {$cols} columns a hint survived while the description gave up entirely");
+                $this->assertTrue(
+                    !$hasHint || str_contains($plain, '— Search the web via SearXNG'),
+                    "at {$cols} columns argument syntax stands beside a cut description",
+                );
 
                 if ($hasHint) {
                     $seenHintAt ??= $cols;
                 } else {
-                    $this->assertTrue($seenHintAt === null, "the hint vanished again at {$cols} columns");
+                    $this->assertNull($seenHintAt, "the hint vanished again at {$cols} columns");
                 }
             }
         }
 
-        $this->assertSame(37, $seenHintAt, 'from the first width where a clipped hint and a floored description both fit (measured)');
+        $this->assertNotNull($seenHintAt);
+        $this->assertLessThan(60, $seenHintAt);
+    }
+
+    public function testANarrowSlashMenuStillSaysWhatEachCommandIsFor(): void
+    {
+        foreach ([50, 80] as $cols) {
+            $plain = $this->stripAnsi(Renderer::render(
+                (new Chat(history: [Message::user('hi')], inputBuf: '/permissions'))->withSize($cols, 30)
+            ));
+
+            $this->assertStringContainsString(
+                mb_substr(\SugarCraft\Code\Lang::t('cmd.permissions.description'), 0, 24),
+                $plain,
+                "at {$cols} columns",
+            );
+        }
     }
 
     public function testSlashMenuNotRenderedOnceArgumentsStart(): void

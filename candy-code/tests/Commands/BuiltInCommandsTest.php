@@ -74,7 +74,7 @@ final class BuiltInCommandsTest extends TestCase
             $expected = match ($command->arguments) {
                 CommandArguments::None => [],
                 CommandArguments::Text => ['string'],
-                CommandArguments::Parsed => ['array'],
+                CommandArguments::Word, CommandArguments::Parsed => ['array'],
             };
             self::assertSame(
                 $expected,
