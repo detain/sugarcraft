@@ -456,9 +456,30 @@ final class WorkflowCommandStageTest extends TestCase
         $inside = $this->runOneCommand(['/bin/sh', '-c', 'echo "jailed=$WF_JAILED"'], tools: [$jail(null)]);
         self::assertSame('jailed=yes', $inside->stageResults[0]->output);
 
-        $refused = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, tools: [$jail('no user namespaces')]);
+        $retried = 0;
+        $refused = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, tools: [$jail('no user namespaces')], options: ['retries' => 3], sink: static function () use (&$retried): void {
+            $retried++;
+        });
+        self::assertSame(0, $retried, 'it could not start the next time either');
         self::assertStringContainsString('no user namespaces', (string) $refused->stageResults[0]->error);
         self::assertFileDoesNotExist($this->tempDir . '/made', 'a jail that cannot start runs nothing outside it');
+    }
+
+    /** A run record and a map row are JSON, which has no such byte. */
+    public function testAByteThatIsNotUtf8IsReplacedAndTheRestIsKept(): void
+    {
+        $run = $this->runOneCommand(['/bin/sh', '-c', 'printf "caf\\351 ok"; printf "no \\377 way" >&2; exit 4']);
+        self::assertSame('caf? ok', $run->stageResults[0]->agents[0]->output);
+        self::assertSame('command exited with code 4: no ? way', $run->stageResults[0]->error);
+
+        $map = new WorkflowEngine($this->registryWith('bytes', [[
+            'name' => 'each',
+            'type' => 'map',
+            'from' => ['context' => 'rows'],
+            'steps' => [['name' => 'say', 'type' => 'command', 'command' => ['/bin/sh', '-c', 'printf "caf\\351"']]],
+        ]]), new AgentWorkerPool(1));
+        $stage = $map->run('bytes', ['rows' => ['one']])->stageResults[0];
+        self::assertStringContainsString('"output":"caf?"', (string) $stage->output);
     }
 
     public function testOutputPastTheCeilingIsCutAndSaysSo(): void
