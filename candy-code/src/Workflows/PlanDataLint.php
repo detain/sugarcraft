@@ -62,6 +62,11 @@ final class PlanDataLint
         $texts = self::texts($stage);
         if ($items !== null && $items !== []) {
             $this->itemPointers($name, $texts, $items);
+        } elseif ($from !== []) {
+            preg_match_all('/\{\{item\.([A-Za-z0-9_~-]+(?:\.[A-Za-z0-9_~-]+)+)\}\}/', implode("\n", $texts), $dotted);
+            foreach (array_unique($dotted[1]) as $pointer) {
+                $this->add(false, $name, "{{item.{$pointer}}} reads one member whose name is \"{$pointer}\", dots and all. For a member inside a member write {{item." . str_replace('.', '/', $pointer) . '}}.');
+            }
         }
 
         // What an item's steps write is read inside the item only.
@@ -185,7 +190,9 @@ final class PlanDataLint
                     }
                 }
                 $names = array_map('strval', array_keys($names));
-                $meant = NearestName::of($pointer, $names);
+                $deeper = str_replace('.', '/', $pointer);
+                $nested = $deeper !== $pointer && array_filter($items, static fn (mixed $item): bool => JsonPointer::resolve($item, $deeper)['found']) !== [];
+                $meant = $nested ? $deeper : NearestName::of($pointer, $names);
                 $this->add(false, $stage, "{{item.{$pointer}}} is in none of the " . count($items) . ' item(s), so every agent would read those braces as they are. ' . match (true) {
                     $meant !== null => "Did you mean {{item.{$meant}}}?",
                     $names === [] => 'The items are plain values: write {{item}}.',
@@ -206,6 +213,12 @@ final class PlanDataLint
                     continue;
                 }
                 $seen[$token] = true;
+                if (array_unique($this->schemas[$name] ?? [null], SORT_REGULAR) === [[]]) {
+                    $right = PlanTokenLint::corrected("{$name}.{$pointer}", [$name], []);
+                    $this->add(false, $stage, "{$token} reads a member of a JSON answer, but \"{$name}\" declares no outputSchema and answers in plain text, so the braces are passed on as they are. "
+                        . ($right === "{{{$name}.output}}" ? "Write {$right}." : "Write {{{$name}.output}}, or give \"{$name}\" an outputSchema with that member."));
+                    continue;
+                }
                 $this->schemaPointer($stage, $name, $pointer, $token);
             }
         }

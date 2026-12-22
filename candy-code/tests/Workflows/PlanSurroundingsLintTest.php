@@ -20,7 +20,7 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
  * handed, the boards under its root and the gate on its commands
  * ({@see \SugarCraft\Code\Workflows\PlanDataLint}, {@see \SugarCraft\Code\Workflows\PlanCommandLint},
  * {@see \SugarCraft\Code\Workflows\CommandRule}, {@see \SugarCraft\Code\Workflows\PlanPromptLint},
- * {@see \SugarCraft\Code\Workflows\FanOutSource}).
+ * {@see \SugarCraft\Code\Workflows\PlanTokenLint}, {@see \SugarCraft\Code\Workflows\FanOutSource}).
  */
 final class PlanSurroundingsLintTest extends TestCase
 {
@@ -151,6 +151,66 @@ final class PlanSurroundingsLintTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{string, ?string, 2?: string}> a token in a later prompt, what the lint says to write (null: it is right), its severity */
+    public static function tokens(): iterable
+    {
+        yield 'right' => ['{{find.output}} {{find.results}} {{typed.sha}} {{target}}', null];
+        yield 'spaces' => ['{{ find.output }}', '{{find.output}}'];
+        yield 'a stage and no form' => ['{{find}}', '{{find.output}}'];
+        yield 'a member of plain text' => ['{{find.result}}', '{{find.output}}'];
+        yield 'a plural' => ['{{find.outputs}}', '{{find.output}}'];
+        yield 'another member of plain text' => ['{{find.sha}}', '{{find.output}}, or give "find" an outputSchema'];
+        yield 'a head of another language' => ['{{stages.find.output}}', '{{find.output}}'];
+        yield 'that head alone' => ['{{steps.find}}', '{{find.output}}'];
+        yield 'the head of a context' => ['{{context.target}}', '{{target}}'];
+        yield 'a shell variable' => ['${find.output}', '{{find.output}}'];
+        yield 'one pair of braces' => ['{find.output}', '{{find.output}}'];
+        yield 'a filter' => ['{{find.output | trim}}', '{{find.output}}'];
+        yield 'an index in brackets' => ['{{typed.files[0].path}}', '{{typed.files/0/path}}'];
+        yield 'a misspelled stage' => ['{{fidn.output}}', '{{find.output}}', 'error'];
+        yield 'a misspelled stage and a member' => ['{{typd.sha}}', '{{typed.sha}}'];
+        yield 'a misspelled value' => ['{{targte}}', '{{target}}'];
+        yield 'no token at all' => ['{{#if x}}', 'A token is {{name.output}}'];
+        yield 'code and JSON' => ['{"a": {"b": 1}} {{"a": 1}} ${HOME} {x.y} {{typed.files/0/path}}', null];
+    }
+
+    /** @dataProvider tokens */
+    public function testBracesNothingFillsInAreNamedWithTheTokenThatWorks(string $text, ?string $right, string $severity = 'warning'): void
+    {
+        $plan = static fn (string $prompt): string => "name: t\nstages:\n  - {name: find, prompt: look}\n"
+            . "  - {name: typed, prompt: land it, outputSchema: {type: object, properties: {sha: {type: string}, files: {type: array, items: {type: object, properties: {path: {type: string}}}}}}}\n"
+            . '  - {name: use, prompt: ' . json_encode($prompt) . "}\n";
+        $found = $this->findings($plan('Use ' . $text));
+
+        if ($right === null) {
+            self::assertSame([], $found);
+
+            return;
+        }
+        self::assertSame([$severity], array_column($found, 'severity'), print_r($found, true));
+        self::assertStringContainsString($right, $found[0]['message']);
+        if (preg_match('/^\{\{[^{}]+\}\}$/', $right) === 1) {
+            self::assertSame([], $this->findings($plan('Use ' . $right)), 'what it says to write is right');
+        }
+    }
+
+    public function testTheTokensOfACommandAreLookedAtAsAPromptsAre(): void
+    {
+        $plan = "name: t\nstages:\n  - {name: find, prompt: look}\n  - {name: go, type: command, command: [echo, '{{fidn.output}}', '{{ target }}'], cwd: '{{targt}}'}\n"
+            . "  - {name: each, type: map, from: {context: rows}, steps: [{name: s, type: command, command: [echo, '{{item.a.b}}', '{{find}}']}]}\n";
+        $found = $this->findings($plan, new PlanSurroundings(['rows' => [['a' => ['b' => 1]]], 'target' => 1]));
+
+        self::assertSame([], array_diff(array_column($found, 'severity'), ['warning']));
+        $said = implode("\n", array_column($found, 'message'));
+        foreach (['Did you mean {{find.output}}?', 'Write {{target}}.', 'Did you mean {{target}}?', 'Did you mean {{item.a/b}}?', 'Write {{find.output}}.'] as $right) {
+            self::assertStringContainsString($right, $said);
+        }
+        self::assertCount(5, $found, $said);
+
+        $unknown = array_column($this->findings($plan), 'message');
+        self::assertStringContainsString('For a member inside a member write {{item.a/b}}.', implode("\n", $unknown), 'the items are not known');
+    }
+
     public function testACommandTheGateRefusesIsNamedWithTheRuleThatLetsItRun(): void
     {
         $plan = static fn (string $stage): string => "name: c\nstages:\n  - name: test\n    type: command\n{$stage}";
@@ -265,7 +325,7 @@ final class PlanSurroundingsLintTest extends TestCase
 
         return array_values(array_filter(
             WorkflowLinter::lint($workflow, $seed, around: $around)->findings,
-            static fn (array $finding): bool => !str_contains($finding['message'], $before),
+            static fn (array $finding): bool => !str_contains($finding['message'], $before) || str_contains($finding['message'], 'Did you mean'),
         ));
     }
 }

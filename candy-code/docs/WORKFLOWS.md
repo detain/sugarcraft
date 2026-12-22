@@ -2123,6 +2123,7 @@ the run is handed. Each finding says what to write instead:
 | `from: {queue: file}` where the file is missing or is not a plan queue | error; warning when an earlier stage could write it |
 | `{{item.x}}` that is in none of the items (or none of the board's rows) | warning |
 | `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
+| Braces that no rule fills in: `{{ find.output }}`, `{{find}}`, `{{stages.find.output}}`, `${find.output}`, `{{item.a.b}}` for `{{item.a/b}}`, `{{find.summary}}` where `find` has no `outputSchema`; in prompts, commands, `cwd:` and `with:` | warning |
 | A command stage the permission gate would refuse or ask about, with the narrowest rule that would allow it (none is offered when the program or its code is filled in at run time) | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
 | An agent with no tool but Bash whose prompt says to run exactly one command: it should be a `type: command` stage | warning |
 | A prompt that says to run a command which the task's own `tools:` does not allow | warning |

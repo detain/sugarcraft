@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Support\NearestName;
 use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
 use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
 
@@ -141,6 +142,7 @@ final class WorkflowLinter
             self::checkIsolationSanity($type, $stageName, $stage, $findings);
             self::checkFanOutShape($type, $stageName, $stage, $findings);
             $stageTokens = self::stageEngineTokens($stage);
+            self::checkCommandTokens($stageName, $stage, $ordinal, $producers, $outputs, $seedContext + $stageTokens, $findings);
             self::checkLoop($type, $stageName, $stage, $findings);
             self::checkDataFanOut($stageName, $stage, $ordinal, $outputs, $findings);
             if ($type === 'review-fix') {
@@ -1018,6 +1020,7 @@ final class WorkflowLinter
             }
 
             $stepTokens = ['prevResult' => true];
+            self::checkCommandTokens("{$stageName}/{$stepName}", $raw, $ordinal, $producers, $outputs, $seedContext + $stepTokens, $findings);
             foreach ($pairs as [$slot, $task]) {
                 $tokens = $stepTokens;
                 if ($task->input !== null) {
@@ -1607,6 +1610,32 @@ final class WorkflowLinter
     }
 
     /**
+     * The tokens of a command and of what a `uses:` stage hands on, which are
+     * filled in as a prompt's are. Only ever a warning: braces are a legal
+     * argument.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<string, int> $producers
+     * @param array<string, int> $outputs
+     * @param array<string, mixed> $seedContext
+     */
+    private static function checkCommandTokens(string $where, array $stage, int $ordinal, array $producers, array $outputs, array $seedContext, array &$findings): void
+    {
+        $texts = [];
+        $own = [$stage['command'] ?? null, $stage['cwd'] ?? null, $stage['with'] ?? null];
+        array_walk_recursive($own, static function (mixed $text) use (&$texts): void {
+            if (is_string($text)) {
+                $texts[] = $text;
+            }
+        });
+        $found = [];
+        self::checkInterpolation(implode("\n", $texts), $where, $ordinal, $producers, $outputs, $seedContext, $found);
+        foreach ($found as $finding) {
+            self::add($findings, 'warning', $finding['stage'], $finding['message']);
+        }
+    }
+
+    /**
      * Mirrors interpolateContext()'s three passes, one token at a time:
      * dotted refs are definite (only the results fold and the `.output`
      * writers can satisfy them), bare refs may still arrive as run context
@@ -1622,6 +1651,16 @@ final class WorkflowLinter
         if (preg_match_all('/\{\{([a-zA-Z_][a-zA-Z0-9_]*)(\.results|\.output)?\}\}/', $prompt, $tokens, PREG_SET_ORDER) === false) {
             return;
         }
+        $names = array_map('strval', array_keys($producers + $outputs));
+        $keys = array_map('strval', array_keys($seedContext));
+        foreach (PlanTokenLint::findings($prompt, $names, $keys) as $message) {
+            self::add($findings, 'warning', $where, $message);
+        }
+        $meant = static function (string $token) use ($names, $keys): string {
+            $right = PlanTokenLint::corrected($token, $names, $keys);
+
+            return $right === null || $right === "{{{$token}}}" ? '' : " Did you mean {$right}?";
+        };
         foreach ($tokens as $token) {
             $name = $token[1];
             $suffix = $token[2] ?? '';
@@ -1638,7 +1677,7 @@ final class WorkflowLinter
 
                     continue;
                 }
-                self::add($findings, 'error', $where, "{{{$name}.results}} names no producer in this plan: the token survives interpolation and the agent sees the raw braces.");
+                self::add($findings, 'error', $where, "{{{$name}.results}} names no producer in this plan: the token survives interpolation and the agent sees the raw braces." . $meant("{$name}.results"));
 
                 continue;
             }
@@ -1650,11 +1689,16 @@ final class WorkflowLinter
 
                     continue;
                 }
-                self::add($findings, 'error', $where, "{{{$name}.output}} names no stage or pipeline step in this plan, so the token survives interpolation.");
+                self::add($findings, 'error', $where, "{{{$name}.output}} names no stage or pipeline step in this plan, so the token survives interpolation." . $meant("{$name}.output"));
 
                 continue;
             }
-            if (array_key_exists($name, $seedContext) || isset($producers[$name])) {
+            if (array_key_exists($name, $seedContext)) {
+                continue;
+            }
+            if (isset($producers[$name]) || isset($outputs[$name])) {
+                self::add($findings, 'warning', $where, "{{{$name}}} is a stage and no key of the context, so the token stays as it is. Write {{{$name}.output}}.");
+
                 continue;
             }
             if (in_array($name, ['findings', 'reviews', 'history', 'lastFix'], true)) {
@@ -1662,7 +1706,19 @@ final class WorkflowLinter
 
                 continue;
             }
-            self::add($findings, 'warning', $where, "{{{$name}}} matches no run-context seed and no producer name; it interpolates only if the run is handed {$name}=... — otherwise the token stays verbatim, silently.");
+            self::add($findings, 'warning', $where, "{{{$name}}} matches no run-context seed and no producer name; it interpolates only if the run is handed {$name}=... — otherwise the token stays verbatim, silently."
+                . (($key = NearestName::of($name, $keys)) === null ? '' : " Did you mean {{{$key}}}?"));
+        }
+
+        // `{{fidn.summary}}`: a member of the answer of nobody.
+        preg_match_all('/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.([A-Za-z0-9_~\/.\-]+)\}\}/', $prompt, $pointers, PREG_SET_ORDER);
+        foreach ($pointers as [$token, $name, $pointer]) {
+            if (in_array($pointer, ['results', 'output', 'failed', 'votes'], true) || in_array($name, ['item', 'budget'], true)
+                || array_key_exists($name, $seedContext) || in_array($name, $names, true)
+                || array_filter($names, static fn (string $stage): bool => str_starts_with($name, $stage . '_')) !== []) {
+                continue;
+            }
+            self::add($findings, 'warning', $where, "{$token} names no stage or step whose answer could be read here, so it is passed on with its braces." . $meant("{$name}.{$pointer}"));
         }
     }
 
