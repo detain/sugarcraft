@@ -607,6 +607,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                     ), true);
                 }
                 Log::raw(sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId));
+                // The daemon does not lint, so this is where they are seen.
+                $warnings = $lint === null ? '' : rtrim(self::lintWarningHeader($lint));
 
                 return new ToolResult(
                     $toolCallId,
@@ -618,7 +620,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         $runId,
                         $session->id,
                         $runId,
-                    ),
+                    ) . ($warnings === '' ? '' : "\n\n" . $warnings),
                 );
             }
             $foregroundNote = 'Foreground note: ' . $why . '. The run executes here instead. ';

@@ -18,12 +18,16 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Workflows\BackgroundWorkflowRun;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
+use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowStepFeed;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Tests\Support\SleeperChild;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
@@ -90,6 +94,32 @@ final class BackgroundWorkflowRunnerTest extends TestCase
         $transcripts = glob($this->dir . '/subagents/' . $runId . '/*') ?: [];
         self::assertCount(1, $transcripts, 'the stage agent kept a transcript under the run: ' . implode(', ', array_map('basename', $transcripts)));
         self::assertStringContainsString('look around', (string) file_get_contents($transcripts[0]));
+    }
+
+    /** Nobody watches a daemon's engine, so what it announces goes to the journal at once and into the summary. */
+    public function testWhatTheRunAnnouncesIsInTheJournalAndTheSummary(): void
+    {
+        $runId = $this->claim("name: loud\nstages:\n  - {name: a, prompt: go, announce: 'a said {{a.output}}'}\n  - {name: b, prompt: go}\n");
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'yes', tokensUsed: 100), new CompleteResponse(content: 'no', tokensUsed: 100)]);
+
+        $this->runner(['kind' => 'workflow', 'workflowRun' => $runId, 'workflowsPath' => $this->workflows, 'budget' => '50'])
+            ->executeTask($this->backend($provider));
+
+        $announced = WorkflowStepFeed::forRun($this->recordDir(), $runId)->drain()->announcements();
+        self::assertSame(['announce', 'budget'], array_column($announced, 'kind'));
+        self::assertSame(['line' => 'a said yes', 'kind' => 'announce', 'stage' => 'a'], $announced[0]);
+        self::assertStringContainsString("Announcements:\n  - a said yes\n  - Stage 'b': budget exhausted", $this->buffer());
+    }
+
+    public function testTheSummaryListsTheNewestAnnouncementsAndCountsTheRest(): void
+    {
+        $workflow = (new WorkflowRegistry())->fromYamlString("name: w\nstages:\n  - {name: a, prompt: go}\n");
+        $result = new WorkflowResult('plan-00000001-1', WorkflowStatus::Completed, announcements: array_map(static fn (int $n): string => "line {$n}", range(1, 13)));
+
+        $summary = BackgroundWorkflowRun::summary($workflow, $result, null, '/records');
+
+        self::assertStringContainsString("Announcements:\n  - (3 earlier ones are in the full report)\n  - line 4\n", $summary);
+        self::assertStringContainsString("  - line 13\n", $summary);
     }
 
     public function testAResumeRunsTheEditedPlanTheCallerStagedNotTheStoredOne(): void

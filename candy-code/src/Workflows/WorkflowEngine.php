@@ -6199,6 +6199,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function announce(string $line, string $kind, ?string $stage): void
     {
         $this->announcements[] = $line;
+        $this->agentObserver?->announced($line, $kind, $stage);
         if ($this->announcementSink === null) {
             return;
         }

@@ -140,6 +140,17 @@ final class WorkflowStepFeed
         return $this->fold->stageStates();
     }
 
+    /**
+     * What the run announced, oldest first: the plan's `announce:` lines and
+     * the engine's own notices. The newest {@see WorkflowJournalFold::ANNOUNCEMENTS_KEPT}.
+     *
+     * @return list<array{line: string, kind: string, stage: ?string}>
+     */
+    public function announcements(): array
+    {
+        return $this->fold->announcements();
+    }
+
     /** The run's final status, or '' while it has none. */
     public function ended(): string
     {

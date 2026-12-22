@@ -235,6 +235,18 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertSame([], $provider->requests, 'nothing ran in the turn');
     }
 
+    /** The daemon does not lint, so a warning not in this message is never seen. */
+    public function testTheLaunchMessageCarriesTheLintWarnings(): void
+    {
+        $spawned = [];
+        $result = $this->daemonTool(new ScriptedProvider([]), $this->root(), $spawned)
+            ->execute(['plan' => "name: bg\nstages:\n  - {name: a, prompt: 'go {{missing}}'}\n"]);
+
+        self::assertFalse($result->isError(), $result->content());
+        self::assertCount(1, $spawned);
+        self::assertStringContainsString("Carry on with other work meanwhile.\n\n1 lint warning:\n- warning [a] {{missing}} matches no run-context seed", $result->content());
+    }
+
     public function testAResumeWithAnEditedPlanStagesTheEditForTheDaemon(): void
     {
         $workflows = $this->root();

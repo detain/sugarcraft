@@ -26,6 +26,9 @@ namespace SugarCraft\Code\Workflows;
  */
 final class WorkflowJournalFold
 {
+    /** A loop that announces every round must not make a reader grow with it. */
+    public const ANNOUNCEMENTS_KEPT = 200;
+
     private string $runId = '';
 
     private string $session = '';
@@ -63,6 +66,9 @@ final class WorkflowJournalFold
     /** @var array<string, true> ids of the agents a line changed since {@see takeTouched()} */
     private array $touched = [];
 
+    /** @var list<array{line: string, kind: string, stage: ?string}> the newest, at most {@see ANNOUNCEMENTS_KEPT} */
+    private array $announcements = [];
+
     private string $lastError = '';
 
     private string $ended = '';
@@ -74,6 +80,7 @@ final class WorkflowJournalFold
             WorkflowProgressJournal::E_RUN => $this->run($event),
             WorkflowProgressJournal::E_STAGE => $this->stageLine($event),
             WorkflowProgressJournal::E_AGENT => $this->agentLine($event),
+            WorkflowProgressJournal::E_ANNOUNCE => $this->announceLine($event),
             WorkflowProgressJournal::E_END => $this->end($event),
             default => false,
         };
@@ -104,6 +111,12 @@ final class WorkflowJournalFold
     public function stageStates(): array
     {
         return $this->stageStates;
+    }
+
+    /** @return list<array{line: string, kind: string, stage: ?string}> */
+    public function announcements(): array
+    {
+        return $this->announcements;
     }
 
     public function ended(): string
@@ -325,6 +338,21 @@ final class WorkflowJournalFold
             }
         }
         $this->keep($id, $agent);
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $event */
+    private function announceLine(array $event): bool
+    {
+        $line = self::text($event, 'line');
+        if ($line === null) {
+            return false;
+        }
+        $this->announcements[] = ['line' => $line, 'kind' => self::text($event, 'kind') ?? 'announce', 'stage' => self::text($event, 'stage')];
+        if (\count($this->announcements) > self::ANNOUNCEMENTS_KEPT) {
+            array_shift($this->announcements);
+        }
 
         return true;
     }

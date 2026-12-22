@@ -90,6 +90,12 @@ final class WorkflowAgentObserver
         return $this->journal;
     }
 
+    /** The run announced $line ({@see WorkflowEngine::setAnnouncementSink()} says what the kinds are). */
+    public function announced(string $line, string $kind, ?string $stage): void
+    {
+        $this->journal?->announced($line, $kind, $stage);
+    }
+
     /** @param string $sessionModel the model an agent that asks for none runs on */
     public function started(SubAgent $agent, string $sessionModel = ''): void
     {

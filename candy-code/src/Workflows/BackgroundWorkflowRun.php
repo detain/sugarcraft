@@ -39,6 +39,9 @@ final class BackgroundWorkflowRun
     /** The longest summary the session buffer is handed, in characters. */
     public const SUMMARY_MAX_CHARS = 15_900;
 
+    /** The most announcements the summary lists; the newest say why a run stopped. */
+    public const SUMMARY_ANNOUNCEMENTS = 10;
+
     /**
      * @param ?string $workflowsPath the user workflows directory the record lives under; null is the launch's
      * @param ?string $transcriptRoot where per-agent transcripts go; null is the default sub-agents root
@@ -135,8 +138,8 @@ final class BackgroundWorkflowRun
     }
 
     /**
-     * The compact summary: headline, a line per stage, the failures, the
-     * report path and how to resume.
+     * The compact summary: headline, a line per stage, the failures, what the
+     * run announced, the report path and how to resume.
      */
     public static function summary(Workflow $workflow, WorkflowResult $result, ?string $reportPath, string $recordDirectory): string
     {
@@ -173,6 +176,16 @@ final class BackgroundWorkflowRun
         $notRun = $stageCount - \count($result->stageResults);
         if ($notRun > 0 && !$result->isSuccess()) {
             $lines[] = sprintf('  %d later stage%s did not run.', $notRun, $notRun === 1 ? '' : 's');
+        }
+        $announced = \count($result->announcements);
+        if ($announced > 0) {
+            $lines[] = 'Announcements:';
+            if ($announced > self::SUMMARY_ANNOUNCEMENTS) {
+                $lines[] = sprintf('  - (%d earlier ones are in the full report)', $announced - self::SUMMARY_ANNOUNCEMENTS);
+            }
+            foreach (\array_slice($result->announcements, -self::SUMMARY_ANNOUNCEMENTS) as $line) {
+                $lines[] = '  - ' . mb_strimwidth(self::oneLine($line), 0, 300, '…', 'UTF-8');
+            }
         }
         $lines[] = $reportPath === null
             ? 'Full report: not written; the stage captures are under ' . $recordDirectory

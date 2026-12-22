@@ -1745,6 +1745,9 @@ observe-only stage transitions. Where each surface shows them:
 - **`Workflow` tool** — live, as the call's activity line under the
   `Workflow` row while the run works, and as `announcements` in the result's
   JSON.
+- **A background run** — each as an `announce` line of the run's progress
+  journal as it is made, and the newest ten under `Announcements:` in the
+  summary that settles it; the full report lists all of them.
 - **`/workflow run` / `resume`** (TUI and `serve`) — after the run, as an
   `Announcements:` block under the report (`- <line>` each); the run's fiber
   has no channel to the transcript while it works. A run that announced
@@ -2679,17 +2682,19 @@ and an optional `resumeFrom` run ID:
   stored here and executed there, under the calling session's permission
   mode (a `plan`-mode session's run cannot write, whatever the daemon's own
   gate). Each stage agent is held to its stage's timeout; the run as a whole
-  has no wall-clock bound. A `resumeFrom` that carries an edited plan or a new
+  has no wall-clock bound. The launch message lists the lint warnings of the
+  plan. A `resumeFrom` that carries an edited plan or a new
   `context` runs that edit in the daemon; a `resumeFrom` of a run the daemon
   (or another process) is still driving is refused, so a run never has two
   drivers. When it settles, a compact summary — one line per stage with its
-  agent counts and spend — arrives as a new message, and the full report
-  (the same document a foreground call returns) is written to
+  agent counts and spend, then the newest ten
+  [announcements](#announce-and-the-runs-announcements) — arrives as a new
+  message, and the full report (the same document a foreground call returns) is written to
   `.running/<runId>.report.md` (0600) beside the record.
 - **Its progress is visible while it runs.** The run appends a progress
   journal, `.running/<runId>.progress.jsonl` (stage starts and ends, each
-  stage agent's and command's start and settle with its spend; rotated at
-  2 MiB), and every stage agent keeps a transcript under
+  stage agent's and command's start and settle with its spend, every
+  announcement; rotated at 2 MiB), and every stage agent keeps a transcript under
   `~/.candy-code/subagents/<runId>/` (what it says and thinks, written as it
   works, its tool calls and its answer) — in the foreground too, and for
   `/workflow run` and `candy-code workflow run` as well. Every agent line says

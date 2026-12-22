@@ -39,6 +39,9 @@ use SugarCraft\Code\Support\LineAppends;
  *             `tokens`, `cost` and `error`. `by: engine` marks an end the engine wrote
  *             for an agent whose process may have been killed before it could;
  *             its `tokens` and `cost` cover every attempt.
+ *  - `announce` a line the run announced: `line`, `kind` (`announce` for the
+ *             plan's own, else what the engine reports: `truncation`,
+ *             `casualties`, `budget`, …) and, when it is about one, `stage`.
  *  - `end`    the leg ended: `status`, `tokens`, `cost`.
  *
  * {@see WorkflowStepFeed} reads them back as steps and {@see
@@ -74,12 +77,16 @@ final class WorkflowProgressJournal
     /** An error head is clipped to this many characters. */
     public const ERROR_MAX = 240;
 
+    /** An announcement is clipped to this many characters; the run's report has it whole. */
+    public const ANNOUNCE_MAX = 1_000;
+
     /** The `by` of an agent's end the engine wrote, not the process that ran the agent. */
     public const BY_ENGINE = 'engine';
 
     public const E_RUN = 'run';
     public const E_STAGE = 'stage';
     public const E_AGENT = 'agent';
+    public const E_ANNOUNCE = 'announce';
     public const E_END = 'end';
 
     private function __construct(
@@ -133,6 +140,11 @@ final class WorkflowProgressJournal
             'round' => $round,
             'error' => $error === null ? null : self::clip($error),
         ]);
+    }
+
+    public function announced(string $line, string $kind, ?string $stage = null): bool
+    {
+        return $this->append(self::E_ANNOUNCE, ['line' => self::clip($line, self::ANNOUNCE_MAX), 'kind' => $kind] + ($stage === null ? [] : ['stage' => $stage]));
     }
 
     /** The agent $agentId began attempt $attempt. */
@@ -306,10 +318,10 @@ final class WorkflowProgressJournal
         return $handle;
     }
 
-    private static function clip(string $text): string
+    private static function clip(string $text, int $max = self::ERROR_MAX): string
     {
         $text = trim(preg_replace('/\s+/u', ' ', $text) ?? $text);
 
-        return mb_strimwidth($text, 0, self::ERROR_MAX, '…', 'UTF-8');
+        return mb_strimwidth($text, 0, $max, '…', 'UTF-8');
     }
 }
