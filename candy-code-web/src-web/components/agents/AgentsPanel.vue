@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onUnmounted, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useAgentsStore } from '../../stores/agents/agents'
 import { usePanelsStore } from '../../stores/agents/panels'
-import { activeCount, buildTree, foldRuns } from '../../stores/agents/tree'
+import { activeCount, buildTree, foldRuns, runOfRecord, type AgentRun } from '../../stores/agents/tree'
 import { STALL_TICK_MS } from '../../stores/agents/stall'
+import { useConnectionStore } from '../../stores/connection'
 import { useSessionStore } from '../../stores/session'
+import { useSessionTreeStore } from '../../stores/sessionTree'
 import AgentView from './AgentView.vue'
 import SubAgentTree from './SubAgentTree.vue'
 
@@ -18,14 +20,20 @@ import SubAgentTree from './SubAgentTree.vue'
  */
 const props = defineProps<{ sessionId: string }>()
 
+/** How often the stored record of a run that is going is read again. */
+const STORED_POLL_MS = 5000
+
 const agents = useAgentsStore()
 const panels = usePanelsStore()
+const connection = useConnectionStore()
+const sessionTree = useSessionTreeStore()
 const session = computed(() => useSessionStore(props.sessionId))
 
 const runs = computed(() => foldRuns(agents.seed(props.sessionId), Object.values(session.value.state.subagents)))
 const tree = computed(() => buildTree(Object.values(runs.value)))
 const running = computed(() => activeCount(tree.value))
-const picked = computed(() => (panels.agentId === null ? null : runs.value[panels.agentId] ?? null))
+const stored = ref<AgentRun | null>(null)
+const picked = computed(() => (panels.agentId === null ? null : runs.value[panels.agentId] ?? (stored.value?.id === panels.agentId ? stored.value : null)))
 
 watch(() => props.sessionId, (id) => void agents.refresh(id), { immediate: true })
 
@@ -38,6 +46,25 @@ watch(() => props.sessionId, (id) => void agents.refresh(id), { immediate: true 
 watch(runs, (current) => agents.observeStalls(props.sessionId, current, Date.now()), { immediate: true })
 const stallClock = setInterval(() => agents.observeStalls(props.sessionId, runs.value, Date.now()), STALL_TICK_MS)
 onUnmounted(() => clearInterval(stallClock))
+
+/**
+ * A run the session's events never told of — one from the sidebar's tree, a
+ * link opened later — is shown by its stored record, read again while it goes.
+ */
+async function readStored(): Promise<void> {
+  const [sessionId, runId] = [props.sessionId, panels.agentId]
+  if (runId === null || runs.value[runId] !== undefined) return
+  const record = await sessionTree.lookup(sessionId, runId)
+  if (sessionId !== props.sessionId || runId !== panels.agentId || record === null) return
+  stored.value = runOfRecord(record)
+}
+watch(() => [props.sessionId, panels.agentId, connection.connected], () => {
+  if (connection.connected) void readStored()
+}, { immediate: true })
+const storedClock = setInterval(() => {
+  if (stored.value?.status === 'running' && stored.value.id === panels.agentId) void readStored()
+}, STORED_POLL_MS)
+onUnmounted(() => clearInterval(storedClock))
 const stalled = computed(() =>
   Object.entries(agents.stalledRuns[props.sessionId] ?? {}).map(([agentId, seconds]) => ({
     agentId,

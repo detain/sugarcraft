@@ -41,7 +41,8 @@ export const usePanelsStore = defineStore('panels', () => {
   watch(sessionId, (next, previous) => {
     // A run belongs to its session: another session closes its view.
     if (previous !== null && next !== previous) agentId.value = null
-  })
+    // At once: openAgent() may name the session and its run in one go.
+  }, { flush: 'sync' })
 
   function toggle(value?: boolean): void {
     open.value = value ?? !open.value
@@ -52,8 +53,9 @@ export const usePanelsStore = defineStore('panels', () => {
     open.value = true
   }
 
-  /** Open run $id's agent view, in the session on screen. */
-  function openAgent(id: string): void {
+  /** Open run $id's agent view, in the session on screen or in the one coming on screen. */
+  function openAgent(id: string, session?: string): void {
+    if (session !== undefined) sessionId.value = session
     agentId.value = id
     show('agents')
   }

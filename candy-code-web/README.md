@@ -86,6 +86,11 @@ documents the protocol and the UI).
   share snapshot and shows the full link with its expiry and a copy button —
   and a revoke item per live link the server lists, so any browser can revoke
   a share it never made; the token is kept in memory only, never in storage.
+- **Sub-agents in the sidebar**: tick *Show sub-agents* and a session unfolds
+  into the sub-agents, background runs and workflows it started, and those into
+  theirs. Arrow keys, Home, End and Enter work it; a run opens in the Agents
+  panel of its session, at an address of its own (`#/s/<session>/a/<run>`). A
+  session a terminal has open unfolds too.
 - **New session in any directory** (by default on a server only this machine can
   reach; any other needs `serve --allow-dir-browse`): New session opens a folder picker over the server's
   browse root — breadcrumb, Up, child directories with a project badge, show
@@ -334,6 +339,7 @@ Device preferences survive sign-out.
 | `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions, no permission modes) | 8 | kept |
 | `push` | device-notification consent | boolean | its own Settings toggle |
 | `panels.open` / `panels.active` | side-panel drawer state | enum values | kept |
+| `sessions.showNested` | the sidebar's "Show sub-agents" switch | boolean | kept |
 | `transcriptView.showThinking` / `transcriptView.expandTools` | transcript toolbar toggles | booleans | kept |
 | `keymap` / `tab-chord` | rebinding overrides per browser (`tab-chord` is the legacy chord slot, migrated forward on read) | per-chord map | kept |
 

@@ -12,7 +12,10 @@ import { useApprovalsStore } from '../stores/approvals'
 import { useConnectionStore } from '../stores/connection'
 import { useLayoutStore } from '../stores/layout'
 import { useNewSessionStore } from '../stores/newSession'
+import { usePanelsStore } from '../stores/agents/panels'
 import { directoryOf, useSessionsStore, type SessionShareRow } from '../stores/sessions'
+import { treeKey, useSessionTreeStore, type TreeRow } from '../stores/sessionTree'
+import SessionTree from './SessionTree.vue'
 
 const props = defineProps<{ activeId: string | null }>()
 
@@ -21,6 +24,8 @@ const approvals = useApprovalsStore()
 const connection = useConnectionStore()
 const layout = useLayoutStore()
 const newSession = useNewSessionStore()
+const panels = usePanelsStore()
+const tree = useSessionTreeStore()
 const router = useRouter()
 const filter = ref('')
 const creating = ref(false)
@@ -134,7 +139,161 @@ const EXPORT_EXTENSIONS: Record<'markdown' | 'json' | 'text', string> = { markdo
  * the way the old client-side str filter dropped them.
  */
 const shown = computed(() => (filter.value.trim() === '' ? sessions.items : sessions.searchResults ?? []))
-watch(filter, (term) => sessions.search(term))
+watch([filter, () => tree.showNested], ([term, nested]) => sessions.search(term, nested))
+
+/**
+ * "Show sub-agents": the list becomes a tree (WAI-ARIA tree pattern) with one
+ * tab stop. Its lines, sessions and runs alike, are siblings that say their
+ * level, so what the keys walk is this one flat list.
+ */
+interface TreeLine {
+  key: string
+  parent: string | null
+  expanded?: boolean
+  row?: TreeRow
+}
+/** How often what is unfolded is read again while the page is on screen. */
+const TREE_REFRESH_MS = 5000
+const listElement = ref<HTMLElement | null>(null)
+/** The line the keys are on. */
+const focusKey = ref<string | null>(null)
+const now = ref(Date.now())
+const lines = computed<TreeLine[]>(() =>
+  !tree.showNested ? [] : shown.value.flatMap((summary) => [
+    { key: summary.id, parent: null, expanded: tree.tally(summary).total > 0 ? tree.isExpanded(summary.id) : undefined },
+    ...tree.rowsOf(summary.id).map((row) => ({ key: row.key, parent: treeKey(row.sessionId, row.parentRunId), expanded: row.expanded, row })),
+  ]),
+)
+const activeKey = computed(() => (props.activeId === null ? null : panels.agentId !== null && panels.sessionId === props.activeId ? treeKey(props.activeId, panels.agentId) : props.activeId))
+const tabStop = computed(() => {
+  const has = (key: string | null): boolean => key !== null && lines.value.some((line) => line.key === key)
+  return has(focusKey.value) ? focusKey.value : has(activeKey.value) ? activeKey.value : has(props.activeId) ? props.activeId : lines.value[0]?.key ?? null
+})
+
+function lineElement(key: string): HTMLElement | undefined {
+  return [...(listElement.value?.querySelectorAll<HTMLElement>('[data-tree-key]') ?? [])].find((line) => line.dataset.treeKey === key)
+}
+
+function focusLine(line: TreeLine | undefined): void {
+  if (line === undefined) return
+  focusKey.value = line.key
+  void nextTick(() => lineElement(line.key)?.focus())
+}
+
+/** The line that had the focus went (folded away, or "show more" gave way to runs): its place keeps it. */
+watch(lines, (next, before) => {
+  const at = before.findIndex((line) => line.key === focusKey.value)
+  if (at < 0 || next.some((line) => line.key === focusKey.value)) return
+  if (listElement.value?.contains(document.activeElement)) focusLine(next[Math.min(at, next.length - 1)])
+})
+
+function toggleLine(line: TreeLine): void {
+  if (line.expanded === undefined) return
+  if (line.row === undefined) tree.toggle(line.key)
+  else if (line.row.run !== null) tree.toggle(line.row.sessionId, line.row.run.runId)
+}
+
+function toggleFrom(key: string): void {
+  const line = lines.value.find((other) => other.key === key)
+  if (line === undefined) return
+  focusLine(line)
+  toggleLine(line)
+}
+
+function busyLine(row: TreeRow): boolean {
+  if (row.run === null) return tree.branch(row.sessionId, row.parentRunId)?.loading === true
+  return tree.branch(row.sessionId, row.run.runId)?.loading === true
+}
+
+/** A run opens in its session's Agents panel; one whose log is gone but whose saved session is not, as that. */
+async function openRow(row: TreeRow): Promise<void> {
+  const run = row.run
+  if (run === null) {
+    void tree.more(row.sessionId, row.parentRunId)
+    return
+  }
+  if (run.transcript === 'expired' && run.childSessionId !== null) {
+    open(run.childSessionId)
+    return
+  }
+  layout.toggleSidebar(false)
+  if (run.kind === 'workflow') {
+    await router.push({ name: 'session', params: { id: row.sessionId } })
+    panels.show('workflows')
+    return
+  }
+  await router.push({ name: 'run', params: { id: row.sessionId, runId: run.runId } })
+  // Again for a run whose address was already there: its view may have been closed.
+  panels.openAgent(run.runId, row.sessionId)
+}
+
+function onTreeKey(event: KeyboardEvent): void {
+  if (!tree.showNested || menuFor.value !== null || event.altKey || event.ctrlKey || event.metaKey) return
+  const target = event.target
+  if (!(target instanceof HTMLElement)) return
+  const key = target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey
+  const at = lines.value.findIndex((line) => line.key === key)
+  const line = lines.value[at]
+  if (line === undefined) return
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+    if (line.row !== undefined) return
+    event.preventDefault()
+    menuFor.value = line.key
+    return
+  }
+  if (event.shiftKey) return
+  switch (event.key) {
+    case 'ArrowDown':
+      focusLine(lines.value[at + 1])
+      break
+    case 'ArrowUp':
+      focusLine(lines.value[at - 1])
+      break
+    case 'Home':
+      focusLine(lines.value[0])
+      break
+    case 'End':
+      focusLine(lines.value[lines.value.length - 1])
+      break
+    case 'ArrowRight':
+      if (line.expanded === false) toggleLine(line)
+      else if (line.expanded === true && lines.value[at + 1]?.parent === line.key) focusLine(lines.value[at + 1])
+      break
+    case 'ArrowLeft':
+      if (line.expanded === true) toggleLine(line)
+      else focusLine(lines.value.find((other) => other.key === line.parent))
+      break
+    case 'Enter':
+      // A button the mouse left the focus on answers for itself.
+      if (target.closest('button') !== null) return
+      if (line.row !== undefined) void openRow(line.row)
+      else open(line.key)
+      break
+    default:
+      return
+  }
+  event.preventDefault()
+}
+
+function onTreeFocus(event: FocusEvent): void {
+  const key = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-tree-key]')?.dataset.treeKey : undefined
+  if (key !== undefined) focusKey.value = key
+}
+
+function runsLabel(summary: SessionSummary): string {
+  const { total, running } = tree.tally(summary)
+  return (total === 1 ? t('web.agents.runs_one', { n: total }) : t('web.agents.runs_other', { n: total })) + (running > 0 ? t('web.agents.runs_going', { n: running }) : '')
+}
+
+let treeClock: ReturnType<typeof setInterval> | null = null
+watch(() => tree.showNested, (on) => {
+  if (treeClock !== null) clearInterval(treeClock)
+  treeClock = !on ? null : setInterval(() => {
+    if (document.visibilityState === 'hidden') return
+    now.value = Date.now()
+    tree.refreshVisible(shown.value.map((summary) => summary.id))
+  }, TREE_REFRESH_MS)
+}, { immediate: true })
 
 /** The row's spend, in the TUI's lower-bound form; empty when none is recorded. */
 function spendFor(summary: SessionSummary): string {
@@ -396,6 +555,7 @@ provideClientAction('share-session', async ({ sessionId }) => {
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onDocPointer)
+  if (treeClock !== null) clearInterval(treeClock)
   if (downloadUrl !== null) URL.revokeObjectURL(downloadUrl)
 })
 
@@ -411,6 +571,7 @@ function onKey(event: KeyboardEvent): void {
     return
   }
   if (event.key === 'Escape' && menuFor.value !== null) {
+    if (tree.showNested) focusLine(lines.value.find((line) => line.key === menuFor.value))
     menuFor.value = null
     return
   }
@@ -460,6 +621,7 @@ function onKey(event: KeyboardEvent): void {
     <input ref="filterInput" v-model="filter" type="search" :placeholder="t('web.chrome.sidebar.filter_placeholder')" :aria-label="t('web.chrome.sidebar.filter_aria')">
     <!-- C-SES-7.e: the tray toggle drives the store's re-read of the server. -->
     <label class="tray"><input v-model="trayShown" type="checkbox" data-testid="show-archived"> {{ t('web.chrome.sidebar.show_archived') }}</label>
+    <label class="tray"><input v-model="tree.showNested" type="checkbox" data-testid="show-nested"> {{ t('web.chrome.sidebar.show_nested') }}</label>
     <!-- One error line, both sources: an action refusal (local `error`) or the
          store's listing failure (sessions.error) — a refused cold load must
          never leave the list area silent. Raw server message, house precedent. -->
@@ -476,14 +638,40 @@ function onKey(event: KeyboardEvent): void {
          machine rules both surfaces); the searching branch marks stale rows
          non-final while a server query is in flight. An error refuses busy —
          the alert line at :432 names the failure instead. -->
-    <ul :aria-busy="sessions.searching || (!sessions.loaded && sessions.error === null)" data-testid="session-list">
-      <li v-for="summary in shown" :key="summary.id" class="row" :class="{ open: menuFor === summary.id }">
+    <ul
+      ref="listElement"
+      :role="tree.showNested ? 'tree' : undefined"
+      :aria-label="tree.showNested ? t('web.chrome.sidebar.heading') : undefined"
+      :aria-busy="sessions.searching || (!sessions.loaded && sessions.error === null)"
+      data-testid="session-list"
+      @keydown="onTreeKey"
+      @focusin="onTreeFocus"
+    >
+      <template v-for="summary in shown" :key="summary.id">
+      <li
+        class="row"
+        :class="{ open: menuFor === summary.id, branching: tree.showNested }"
+        :role="tree.showNested ? 'treeitem' : undefined"
+        :aria-level="tree.showNested ? 1 : undefined"
+        :aria-expanded="tree.showNested && tree.tally(summary).total > 0 ? tree.isExpanded(summary.id) : undefined"
+        :aria-busy="tree.showNested && tree.branch(summary.id)?.loading ? true : undefined"
+        :tabindex="tree.showNested ? (summary.id === tabStop ? 0 : -1) : undefined"
+        :data-tree-key="tree.showNested ? summary.id : undefined"
+      >
+        <template v-if="tree.showNested">
+          <button v-if="tree.tally(summary).total > 0" type="button" class="expander" :class="{ going: tree.tally(summary).running > 0 }" tabindex="-1" :aria-label="runsLabel(summary)" :title="runsLabel(summary)" :data-testid="`expand-${summary.id}`" @click="toggleFrom(summary.id)">
+            <span aria-hidden="true">{{ tree.isExpanded(summary.id) ? '▾' : '▸' }}</span>
+            <span class="count" aria-hidden="true">{{ tree.tally(summary).total }}<span v-if="tree.tally(summary).running > 0" data-testid="runs-going">●</span></span>
+          </button>
+          <span v-else class="expander" aria-hidden="true" />
+        </template>
         <a
           :href="`#/s/${summary.id}`"
           class="session"
           :class="{ active: summary.id === activeId }"
           :aria-current="summary.id === activeId ? 'page' : undefined"
           data-testid="session-link"
+          :tabindex="tree.showNested ? -1 : undefined"
           :data-session-id="summary.id"
           @click.prevent="open(summary.id)"
         >
@@ -491,11 +679,12 @@ function onKey(event: KeyboardEvent): void {
           <span class="name">{{ title(summary) }}</span>
           <span v-if="approvals.countFor(summary.id) > 0" class="badge" :title="t('web.chrome.sidebar.badge_title', { n: approvals.countFor(summary.id) })" data-testid="ask-badge">{{ approvals.countFor(summary.id) }}</span>
           <span v-if="summary.snippet" class="snippet" data-testid="session-snippet">{{ oneLine(summary.snippet, 90) }}</span>
-          <span class="meta">{{ summary.status === 'closed' ? '' : summary.status.replace('_', ' ') }}<template v-if="summary.updatedAt"> · {{ ago(summary.updatedAt) }}</template><template v-if="spendFor(summary)"> · <span data-testid="session-spend">{{ spendFor(summary) }}</span></template><template v-if="summary.branch"> · <span :title="t('web.chrome.sidebar.branch_title', { branch: summary.branch })" data-testid="session-branch">⎇ {{ summary.branch }}</span></template><template v-if="summary.pr"> · <span :title="t('web.chrome.sidebar.pr_title', { number: summary.pr.number, state: summary.pr.state, checks: summary.pr.checks })" data-testid="session-pr">#{{ summary.pr.number }}<span class="pr-dot" :class="'is-' + summary.pr.checks" aria-hidden="true" /></span></template><template v-if="elsewhere(summary)"> · <span :title="summary.root ?? summary.cwd ?? undefined" data-testid="session-root">{{ elsewhere(summary) }}/</span></template><template v-if="summary.ephemeral === true"> · <span data-testid="session-incognito">{{ t('web.chrome.sidebar.incognito_label') }}</span></template><template v-if="summary.archived === true"> · <span data-testid="session-archived">{{ t('web.chrome.sidebar.archived_label') }}</span></template><template v-if="summary.pinned === true"> · <span :title="t('web.chrome.sidebar.pinned_title')" data-testid="session-pinned">★</span></template></span>
+          <span class="meta">{{ summary.status === 'closed' ? '' : summary.status.replace('_', ' ') }}<template v-if="summary.updatedAt"> · {{ ago(summary.updatedAt) }}</template><template v-if="spendFor(summary)"> · <span data-testid="session-spend">{{ spendFor(summary) }}</span></template><template v-if="summary.branch"> · <span :title="t('web.chrome.sidebar.branch_title', { branch: summary.branch })" data-testid="session-branch">⎇ {{ summary.branch }}</span></template><template v-if="summary.pr"> · <span :title="t('web.chrome.sidebar.pr_title', { number: summary.pr.number, state: summary.pr.state, checks: summary.pr.checks })" data-testid="session-pr">#{{ summary.pr.number }}<span class="pr-dot" :class="'is-' + summary.pr.checks" aria-hidden="true" /></span></template><template v-if="summary.parentName"> · <span data-testid="session-parent">↳ {{ summary.parentName }}</span></template><template v-if="elsewhere(summary)"> · <span :title="summary.root ?? summary.cwd ?? undefined" data-testid="session-root">{{ elsewhere(summary) }}/</span></template><template v-if="summary.ephemeral === true"> · <span data-testid="session-incognito">{{ t('web.chrome.sidebar.incognito_label') }}</span></template><template v-if="summary.archived === true"> · <span data-testid="session-archived">{{ t('web.chrome.sidebar.archived_label') }}</span></template><template v-if="summary.pinned === true"> · <span :title="t('web.chrome.sidebar.pinned_title')" data-testid="session-pinned">★</span></template></span>
         </a>
         <button
           type="button"
           class="more"
+          :tabindex="tree.showNested ? -1 : undefined"
           :aria-label="t('web.chrome.sidebar.actions_aria', { name: title(summary) })"
           aria-haspopup="menu"
           :aria-expanded="menuFor === summary.id"
@@ -518,6 +707,8 @@ function onKey(event: KeyboardEvent): void {
           <li v-if="hosted(summary)"><button type="button" role="menuitem" :data-testid="`row-close-host-${summary.id}`" @click="closeHost(summary)">{{ t('web.chrome.sidebar.close_host', { dir: elsewhere(summary) ?? '' }) }}</button></li>
         </ul>
       </li>
+      <SessionTree v-if="tree.showNested" :rows="tree.rowsOf(summary.id)" :tab-stop="tabStop" :active-key="activeKey" :busy="busyLine" :now="now" @open="openRow" @load="openRow" @toggle="(row: TreeRow) => toggleFrom(row.key)" />
+      </template>
     </ul>
     <!-- M-20: the listing walk caps at sessions.listCap rows; say so loudly
          instead of letting the next-oldest sessions be invisibly nonexistent. -->
@@ -614,6 +805,41 @@ ul {
 }
 .row {
   position: relative;
+}
+.branching {
+  display: flex;
+}
+.branching .session {
+  flex: 1;
+  padding-left: 0.25rem;
+}
+.expander {
+  flex: 0 0 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  line-height: 1.1;
+}
+button.expander {
+  cursor: pointer;
+}
+.expander.going {
+  color: var(--accent);
+}
+.count {
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .expander {
+    flex-basis: 2.75rem;
+    min-height: 2.75rem;
+  }
 }
 .more {
   position: absolute;

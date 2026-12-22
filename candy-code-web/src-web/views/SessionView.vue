@@ -9,6 +9,7 @@ import { useAgentsStore } from '../stores/agents/agents'
 import { provideClientAction } from '../lib/clientActions'
 import { replyToCopy } from '../lib/copyReply'
 import { findPlayable, playing } from '../lib/playMedia'
+import { usePanelsStore } from '../stores/agents/panels'
 import { t } from '../lib/i18n'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import LiveReply from '../components/LiveReply.vue'
@@ -25,7 +26,7 @@ import type { ToolItem, UserItem } from '../stores/reducer'
 import { describe, restoredPrompt, rewound, useSessionStore, type Delivery, type SessionStore } from '../stores/session'
 import { useSessionsStore } from '../stores/sessions'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{ id: string; runId?: string }>()
 
 const connection = useConnectionStore()
 const sessions = useSessionsStore()
@@ -78,8 +79,19 @@ watch(() => props.id, (id, previous) => {
   useSessionStore(id).retain()
 }, { immediate: true })
 
-/** `/branch` and `/handoff` go on in the session they created. */
 const router = useRouter()
+
+/** `/s/:id/a/:runId` opens that run's view; the address follows the view from there. */
+const panels = usePanelsStore()
+watch(() => [props.id, props.runId] as const, ([id, runId]) => {
+  if (runId !== undefined) panels.openAgent(runId, id)
+}, { immediate: true })
+watch(() => panels.agentId, (agentId) => {
+  if (props.runId === undefined || agentId === props.runId || panels.sessionId !== props.id) return
+  void router.replace(agentId === null ? { name: 'session', params: { id: props.id } } : { name: 'run', params: { id: props.id, runId: agentId } })
+})
+
+/** `/branch` and `/handoff` go on in the session they created. */
 watch(() => session.value.createdSession, (created) => {
   if (created === null) return
   session.value.createdSession = null

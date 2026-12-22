@@ -5,6 +5,7 @@ import { describe } from '../stores/session'
 import { useNewSessionStore, type DirListing, type RecentDirectory } from '../stores/newSession'
 import { useSessionsStore } from '../stores/sessions'
 import { t } from '../lib/i18n'
+import { sessionIdOf } from '../lib/route'
 import { useDialog } from '../lib/useDialog'
 import PickerRecents from './PickerRecents.vue'
 
@@ -101,8 +102,7 @@ async function go(path: string | null): Promise<void> {
 
 /** The directory of the session on screen, where there is one. */
 function currentDirectory(): string | null {
-  const { name, params } = router.currentRoute.value
-  const summary = name === 'session' ? sessions.byId[String(params.id)] : undefined
+  const summary = sessions.byId[sessionIdOf(router.currentRoute.value) ?? '']
   return summary?.root ?? summary?.cwd ?? null
 }
 

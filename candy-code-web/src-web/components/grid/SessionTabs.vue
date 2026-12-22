@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { provideClientAction } from '../../lib/clientActions'
 import { t } from '../../lib/i18n'
+import { sessionIdOf } from '../../lib/route'
 import { useRoute, useRouter } from 'vue-router'
 import { sessionLabel } from '../../lib/format'
 import { describe } from '../../stores/session'
@@ -33,7 +34,7 @@ const newSession = useNewSessionStore()
 const route = useRoute()
 const router = useRouter()
 
-const routeId = computed(() => (route.name === 'session' ? String(route.params.id) : null))
+const routeId = computed(() => sessionIdOf(route))
 const inGrid = computed(() => route.name === 'grid')
 const active = computed(() => (inGrid.value ? layout.focused : routeId.value))
 const visible = computed(() => layout.tabs.length > 0 || inGrid.value)

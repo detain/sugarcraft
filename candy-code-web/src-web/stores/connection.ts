@@ -8,6 +8,7 @@ import { useApprovalsStore } from './approvals'
 import { useContextSourcesStore } from './contextSources'
 import { useLayoutStore } from './layout'
 import { useSessionsStore } from './sessions'
+import { useSessionTreeStore } from './sessionTree'
 
 export type { ClientStatus as ConnectionStatus }
 
@@ -318,6 +319,11 @@ export const useConnectionStore = defineStore('connection', () => {
       useSessionsStore().clearIndex()
     } catch {
       // no pinia in scope: this tab never held a session index
+    }
+    try {
+      useSessionTreeStore().clear()
+    } catch {
+      // ditto: no tree was unfolded
     }
     try {
       const approvals = useApprovalsStore()

@@ -14,6 +14,8 @@
  *   backwards (finished → running).
  */
 
+import type { MethodResult } from '../../protocol/generated'
+
 export type RunStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | 'empty'
 
 export interface RunCall {
@@ -230,6 +232,37 @@ export function activeCount(nodes: AgentNode[]): number {
 }
 
 /** The status glyph the tree, the cards and the agent view share. */
+/** How the status of a stored run (`session.children`) shows. */
+export function runStatus(status: string): RunStatus {
+  switch (status) {
+    case 'running':
+    case 'cancelled':
+    case 'empty':
+      return status
+    case 'complete':
+    case 'completed':
+      return 'done'
+    case 'unknown':
+      return 'empty'
+    default:
+      return 'failed'
+  }
+}
+
+/** A stored run as a row of the Agents panel, for one no event told of. */
+export function runOfRecord(record: MethodResult<'session.children'>['items'][number]): AgentRun {
+  const finished = record.status !== 'running'
+  const run = normalizeRun({
+    id: record.runId,
+    name: record.agent,
+    description: record.description,
+    op: finished ? 'finished' : 'progress',
+    childSessionId: record.childSessionId,
+    stats: { startedAt: (record.startedAt ?? 0) / 1000 },
+  }) as AgentRun
+  return { ...run, status: runStatus(record.status), outcome: finished ? record.status : '' }
+}
+
 export function statusIcon(status: RunStatus): string {
   switch (status) {
     case 'queued':

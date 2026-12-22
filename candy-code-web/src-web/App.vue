@@ -25,6 +25,7 @@ import { useQuestionAnnouncements } from './lib/questions'
 import { provideClientAction } from './lib/clientActions'
 import { DOCS_URL } from './lib/docs'
 import { t } from './lib/i18n'
+import { sessionIdOf } from './lib/route'
 import { bindingFor, captureActive, matchesBinding } from './lib/keymap'
 import { onPasteNotice } from './lib/paste'
 import SessionTools from './components/panels/SessionTools.vue'
@@ -46,7 +47,7 @@ const route = useRoute()
 const router = useRouter()
 const code = inject(SIGN_IN_CODE, null)
 
-const activeId = computed(() => (route.name === 'session' ? String(route.params.id) : null))
+const activeId = computed(() => sessionIdOf(route))
 const onLogin = computed(() => route.name === 'login')
 // G5-G: the token panel is owner chrome — admin scope, and a viewer-kind
 // principal never sees it even if a mis-scoped hello ever granted admin.

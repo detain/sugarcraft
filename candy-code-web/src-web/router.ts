@@ -9,6 +9,8 @@ import TokenPanel from './components/tokens/TokenPanel.vue'
 export const routes: RouteRecordRaw[] = [
   { path: '/', name: 'dashboard', component: DashboardView },
   { path: '/s/:id', name: 'session', component: SessionView, props: true },
+  // The same page with one delegated run's view open in the Agents panel.
+  { path: '/s/:id/a/:runId', name: 'run', component: SessionView, props: true },
   { path: '/grid', name: 'grid', component: PaneGrid },
   { path: '/login', name: 'login', component: LoginView },
   { path: '/settings', name: 'settings', component: SettingsView },

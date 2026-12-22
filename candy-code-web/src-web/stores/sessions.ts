@@ -407,7 +407,8 @@ export const useSessionsStore = defineStore('sessions', () => {
   let searchTimer: ReturnType<typeof setTimeout> | null = null
   let searchSeq = 0
 
-  function search(query: string): void {
+  /** $nested also finds sub-agent sessions, which name the session they ran for. */
+  function search(query: string, nested = false): void {
     if (searchTimer !== null) {
       clearTimeout(searchTimer)
       searchTimer = null
@@ -430,7 +431,7 @@ export const useSessionsStore = defineStore('sessions', () => {
         try {
           const result: { items: SessionSummary[]; nextCursor: string | null } = await connection.request(
             'session.list',
-            { limit: PAGE, query: term },
+            { limit: PAGE, query: term, ...(nested ? { nested } : {}) },
           )
           if (seq !== searchSeq) return
           searchResults.value = result.items
