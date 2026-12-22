@@ -508,6 +508,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'its own `.running/<runId>.plan` (run id shape-checked); the YAML is parsed as data '
                 . 'to decide whether the run may resume in the daemon',
         ],
+        'Host/Runs/SessionWorkflows.php|file_get_contents' => [
+            'SELF_LOCATED — report(): the start of the report the engine left beside run record '
+                . '`.running/<runId>` (run id shape-checked), bounded and scrubbed before a client gets it',
+        ],
         'Host/Runs/TranscriptPage.php|fopen' => [
             'CALLER_SUPPLIED — `agents.transcript` and `workflow.transcript`: a transcript log, opened only after '
                 . 'SubAgentTranscriptLog::isLogPath() held the path its run or journal named under the transcript '
