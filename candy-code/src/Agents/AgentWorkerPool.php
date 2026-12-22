@@ -308,6 +308,9 @@ final class AgentWorkerPool
     /** @var bool Whether {@see warnForkFailed()} has already fired on this pool. */
     private bool $forkFailureWarned = false;
 
+    /** The width this pool shares with others of its stage ({@see withSeats()}). */
+    private ?AgentSeats $seats = null;
+
     /**
      * @var bool Force {@see forkProcess()} to report failure, for tests.
      *
@@ -682,6 +685,7 @@ final class AgentWorkerPool
             : hrtime(true) + (int) round($this->timeBudgetSeconds * 1_000_000_000);
 
         $executor = $this->executor ?? $this->createDefaultExecutor();
+        $this->seats?->join($this);
 
         while ($this->queue !== [] || $this->active !== []) {
             // Fill up to maxConcurrent slots; a null cap fills all of them. An
@@ -691,6 +695,7 @@ final class AgentWorkerPool
             while ($this->queue !== []
                 && !$this->hasInlineResult()
                 && ($this->maxConcurrent === null || count($this->active) < $this->maxConcurrent)
+                && $this->hasSeat()
             ) {
                 $agent = $this->maxConcurrent === null ? array_shift($this->queue) : $this->dequeueNext();
                 if ($agent === null) {
@@ -772,6 +777,11 @@ final class AgentWorkerPool
             }
 
             if ($this->active === []) {
+                if ($this->queue !== [] && !$this->hasSeat()) {
+                    // The other pools of the stage hold every seat.
+                    $this->idle();
+                    continue;
+                }
                 break;
             }
 
@@ -813,6 +823,18 @@ final class AgentWorkerPool
                 yield $this->abandonRetry((string) $agentId, 'the run was stopped before the retry could start');
             }
         }
+    }
+
+    /**
+     * Whether the stage this pool shares a width with has room for one more
+     * agent. With its time spent a queued agent is settled, not started, and
+     * needs none.
+     */
+    private function hasSeat(): bool
+    {
+        return $this->seats === null
+            || $this->seats->free()
+            || ($this->runDeadlineNs !== null && hrtime(true) >= $this->runDeadlineNs);
     }
 
     /** Whether an agent that ran in this process has a result nobody has taken yet. */
@@ -1414,6 +1436,18 @@ final class AgentWorkerPool
     {
         $clone = clone $this;
         $clone->timeBudgetSeconds = $seconds;
+        return $clone;
+    }
+
+    /**
+     * A pool that starts an agent only while $seats has room, next to its own
+     * width: several pools handed the same seats share one width. A clone,
+     * like {@see withTimeBudget()}.
+     */
+    public function withSeats(?AgentSeats $seats): self
+    {
+        $clone = clone $this;
+        $clone->seats = $seats;
         return $clone;
     }
 

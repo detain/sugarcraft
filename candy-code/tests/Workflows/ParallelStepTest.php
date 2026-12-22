@@ -105,6 +105,40 @@ final class ParallelStepTest extends TestCase
         self::assertTrue(self::review($result)['data']['r1']['approve'], 'the second had started while the first ran');
     }
 
+    /** The width of the stage counts its agents, whichever items they belong to. */
+    public function testTheItemsShareOneWidth(): void
+    {
+        if (!\function_exists('pcntl_fork')) {
+            self::markTestSkipped('needs ext-pcntl');
+        }
+        [$ear, $mouth] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0) ?: self::fail('no socket pair');
+        [$wait, $free] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0) ?: self::fail('no socket pair');
+        // The first two hold both seats while the first listens for a third.
+        $this->answers['one a'] = static function () use ($ear, $free): string {
+            [$heard, $none] = [[$ear], null];
+            $third = stream_select($heard, $none, $none, 1) === 1;
+            fwrite($free, 'x');
+
+            return json_encode(['approve' => !$third]) ?: '';
+        };
+        $this->answers['two a'] = static function () use ($wait): string {
+            [$heard, $none] = [[$wait], null];
+
+            return stream_select($heard, $none, $none, 10) === 1 ? 'x' : 'nothing heard';
+        };
+        $this->answers['one b'] = $this->answers['two b'] = static function () use ($mouth): string {
+            fwrite($mouth, 'x');
+
+            return '{"approve":true}';
+        };
+
+        $result = $this->runPlan($this->plan("  - {name: each, type: map, from: {context: rows}, steps: [{name: review, type: parallel, agents: [{name: r1, prompt: 'one {{item}}', " . self::VERDICT . "}, {name: r2, prompt: 'two {{item}}'}]}]}\nconfig: {maxConcurrent: 2}\n"), ['rows' => ['a', 'b']], $this->engine(true));
+
+        self::assertSame('completed', $result->status->value, (string) json_encode(self::statuses($result)));
+        self::assertTrue(self::review($result)['data']['r1']['approve'], 'no third agent ran while two did');
+        self::assertCount(4, $this->prompts());
+    }
+
     public function testOneThatFailsFailsTheItem(): void
     {
         $this->answers['two b'] = AgentStatus::Failed;

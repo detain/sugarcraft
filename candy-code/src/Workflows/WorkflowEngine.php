@@ -24,6 +24,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentStatus;
+use SugarCraft\Code\Agents\AgentSeats;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\ForksAskFreeAgents;
@@ -678,6 +679,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * takes the pool's batch door (see there).
      */
     private bool $batchDispatch = false;
+
+    /** The width all items of the running map stage share, whatever each of them starts. */
+    private ?AgentSeats $stageSeats = null;
 
     /** P1-2: the pool's poll interval, used when every map item chain is waiting outside a Fiber. */
     private const MAP_IDLE_USEC = 5_000;
@@ -1871,6 +1875,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function dispatching(AgentWorkerPool $pool): AgentWorkerPool
     {
+        if ($this->stageSeats !== null) {
+            $pool = $pool->withSeats($this->stageSeats);
+        }
         // P1-7: a retry is a dispatch too — with a ceiling set, the pool asks
         // before it re-runs a failed agent, and a refusal stops the run the
         // way a refused first dispatch does.
@@ -8238,7 +8245,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * SCHEDULING. Up to the stage width ({@see concurrencyFor()}, narrowed
      * by `from.chunk`) item chains are in flight at once, each in its own
-     * `\Fiber`. A chain dispatches its steps one at a time through the
+     * `\Fiber`, and their agents share that width ({@see AgentSeats}). A chain dispatches its steps one at a time through the
      * ordinary executors (a task step through {@see executeStage()}, a
      * verification step — vote panel included — through
      * {@see executeVerificationStage()}). Whenever a chain's agent is
@@ -8542,6 +8549,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->agentObserver?->fanningOut($this->stepScope->within(), $stageName, array_map(StepLabel::itemName(...), $items, $keys));
         $previousBatch = $this->batchDispatch;
         $this->batchDispatch = true;
+        $previousSeats = $this->stageSeats;
+        $this->stageSeats = $width === null ? null : new AgentSeats($width);
         try {
             while ($next < $count || $running !== []) {
                 while (!$halt && $next < $count && ($concurrency === null || count($running) < $concurrency)) {
@@ -8675,6 +8684,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         } finally {
             $this->batchDispatch = $previousBatch;
+            $this->stageSeats = $previousSeats;
         }
 
         // Defensive: every admitted item settles through $settleTracked, but

@@ -244,7 +244,8 @@ Three rails keep one plan from forking a machine's worth of agents.
   number `>= 1` is that width. **`0` is the explicit "no cap"**: every agent
   of a parallel stage is dispatched at once, which is why the linter warns
   on it. A negative value is refused. A fan-out's `from.chunk` can only
-  narrow the width, never widen it.
+  narrow the width, never widen it. In a `type: map` it counts the agents of
+  all items together, also those of a parallel step or of a vote panel.
 - **The fan-out ceiling — 4096 items per `from:` stage**
   (`Workflow::FAN_OUT_CEILING`). A `from:` expansion past it fails the stage
   and dispatches nothing; the list is never silently truncated. The error
@@ -1843,10 +1844,10 @@ Four rules to design around:
 - **No per-step hooks.** The map announces `StageStarted` per round and one
   `StageComplete`/`StageFail` like any stage — no per-item or per-step
   events, by design.
-- **Width counts item chains, not agents.** Up to the stage width
-  (`maxConcurrent`, narrowed by `from.chunk`; `0` = every item) of chains are
-  in flight; a vote panel inside a step runs its votes together, so agents in
-  flight can reach width × votes.
+- **One width for items and agents.** Up to the stage width (`maxConcurrent`,
+  narrowed by `from.chunk`; `0` = every item) of chains are in flight, and never
+  more agents than `maxConcurrent`, counted over all items: a vote panel or a
+  parallel step inside an item waits for a free seat like everything else.
 - **Inline executors serialise.** Chains interleave by suspending while their
   agent runs on a forked worker. A dispatch that runs inline — an injected
   executor that does not fork the agent (the `Workflow` tool's path for an
@@ -1883,8 +1884,8 @@ Four rules to design around:
   `"NN%"` of the step's agents) the item goes on when enough succeeded:
   `{{review.failed}}` lists the names of the others, what they would have answered reads
   as empty, and the run announces it once per stage.
-- `maxConcurrent` and `chunk` count items here. Each item's step has its agents in
-  flight at once, at most `maxConcurrent` of them, so four items with two reviewers are up to eight agents.
+- `maxConcurrent` counts the agents of the stage, all items together: with 4 and two
+  reviewers per item, two items are reviewed at a time. `chunk` counts items.
 - A resume, also after a kill, runs only the agents of the step that had not answered.
 - A fan-out inside an item (`from:` on a step) is refused.
 - PHP: `WorkflowBuilder::mapParallel($name, [$task, …], minSuccess: 1)`.
