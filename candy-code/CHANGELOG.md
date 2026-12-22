@@ -23,6 +23,59 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
 | `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16), the launch-warning fold (2026-12-17), the round-4 sweep (2026-12-18) and round 6 (2026-12-22) |
 
+## Fixed — issue sweep round 6, second part, 2026-12-22
+
+Five more lanes, in the same form.
+
+- **Files a session puts back.**
+  - `/undo`, `/redo` and `/rewind` save what is in the way before they touch
+    it, and refuse with the names when it cannot be saved (`ea2017c1af`). A
+    file ignored since the checkpoint is kept (`783aacd608`), `/redo` takes
+    back the latest step first (`3ee064703f`), and a restore stays inside its
+    project (`fdfa2cb87d`).
+- **Web client.**
+  - A session runs in the directory it was started in, and the list shows only
+    the user's own conversations (`75b143cdb0`); a session whose directory is
+    gone can still be read (`79901ad45c`).
+  - One turn's changes can be seen and rewound (`f79248c937`); a turn can be
+    stopped after the current step or together with its queue (`b9bf7de920`),
+    and the reply is drawn as Markdown while it streams (`d0d80b91d3`).
+  - A viewer learns no directory of another project (`49f1a4161a`).
+- **Workflow runs.**
+  - A run id is given out once, and runs stay seven days (`6505c6b43f`). The
+    journal names the stage, item, step and round of every agent
+    (`3abb7cb268`), and the record shows the stage in flight and the spend so
+    far (`687d85f4db`).
+  - Stage agents read messages sent to them (`524085849e`); one that nobody
+    could read is reported (`a6a5f3f615`).
+- **Agents, processes and directories.**
+  - A finished agent's worktree is released (`1c8d12187a`), never with the only
+    copy of its work (`5a182111f8`) nor in the middle of a git operation
+    (`335a8579e5`). Its background shells end with it (`b17d041521`).
+  - `additionalDirectories` names directories outside the workspace for the
+    file tools (`2ddbe4cb36`). `jailAllow` of an untrusted project stays inside
+    the project (`c3b9610726`, `7587cdcd6b`).
+  - WebSearch and the media tools are offered only when they can work
+    (`8cc9d8c70c`).
+- **Setup and provider errors.**
+  - The setup wizard asks each provider for what it needs and can be opened
+    again (`716ca824b1`); a stored key stays with the server it was given to
+    (`12a065e905`).
+  - A provider error shows the server's own message and the next step
+    (`777bb47ef0`), without the configured key (`96057d01c9`, `714953e345`).
+  - Ctrl+J inserts a newline (`76d7efd54c`), the welcome summary stays above
+    the launch notices (`3b41ee6feb`), and the app's own saves are not
+    announced as changes on disk (`d6bbb8437d`).
+- **Transcript.**
+  - A failed command keeps the end of its output (`626ed631af`), and paths are
+    shown relative to the project (`73ac7543d3`). Ctrl+O opens the row in view
+    (`1aaf079666`).
+  - Replies keep to the terminal's color profile (`7c902d80ec`), and a table
+    too wide for the pane lists its rows (`a04dd8ed1a`).
+  - One Ctrl+C stops the turn whatever is open over it (`2223b2841e`) and keeps
+    the draft (`5f186c7de2`). A refusal says that the user refused only when a
+    person did (`b775251853`).
+
 ## Fixed — issue sweep round 6, first part, 2026-12-22
 
 Five of the round's lanes. Grouped by subject; every bullet cites a

@@ -146,6 +146,7 @@
 <tr><td><code>hasPendingEscape(): bool</code></td><td>True when the parser is holding a lone ESC, or a lone <code>ESC P</code>, awaiting disambiguation. \SugarCraft\Core\Program polls this so it can promote the held key after a short timeout via flushPending().</td></tr>
 <tr><td><code>isPasting(): bool</code></td><td>True while inside a bracketed-paste envelope whose end marker has not arrived yet. \SugarCraft\Core\Program polls this after each read to arm the PASTE_IDLE_TIMEOUT stale-paste recovery.</td></tr>
 <tr><td><code>flushStalePaste(): array</code></td><td>Close a paste envelope whose <code>CSI 201~</code> never came, exactly as the marker would have: a PasteEndMsg followed by a PasteMsg with whatever was collected — including a held-back tail that looked like the start of the marker, since with the marker gone it was pasted text. Afterwards the reader is back in key mode, so the next byte is a keystroke again. Returns an empty list when no paste is open.</td></tr>
+<tr><td><code>static typedAhead(string $bytes): string</code></td><td>Bytes typed before the terminal was in raw mode, as the user typed them: until then the terminal driver turns the carriage return of the Enter key into a line feed (ICRNL), which here would read as a typed Ctrl+J.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-keytype"><code>KeyType</code> <small>enum</small></h4>
@@ -424,7 +425,7 @@
 <tr><td><code>linkId(): string</code></td><td><code>id=</code> param of the currently open OSC 8 hyperlink (&#039;&#039; when unnamed).</td></tr>
 <tr><td><code>hasOpenLink(): bool</code></td><td>True while an OSC 8 hyperlink is open — a row boundary must close it.</td></tr>
 <tr><td><code>toPrefix(): string</code></td><td>Emit the SGR sequence that re-establishes this state from a blank slate. Always starts with <code>CSI 0m</code> so a partial repaint never inherits stale attributes from whatever was last on screen. Returns <code>&#039;&#039;</code> when the state is already the default (nothing to emit).</td></tr>
-<tr><td><code>isDefault(): bool</code></td><td>True when the state emits nothing: exactly the conjunction toPrefix() guards its early return, evaluated per-field. The previous implementation rebuilt the whole prefix string just to strlen it — rowClose() calls this once per row, so the allocation sat on the frame hot path for a boolean answer. Underline colour and open links are deliberately absent, matching the byte contract (they ride rowOpen()/rowClose()).</td></tr>
+<tr><td><code>isDefault(): bool</code></td><td>True when the state emits nothing: exactly the conjunction toPrefix() guards its early return with, evaluated per-field. The previous implementation rebuilt the whole prefix string just to strlen it — rowClose() calls this once per row, so the allocation sat on the frame hot path for a boolean answer. Underline colour and open links are deliberately absent, matching the byte contract (they ride rowOpen()/rowClose()).</td></tr>
 <tr><td><code>rowOpen(): string</code></td><td>Bytes that must PRECEDE a row that a diff may repaint alone, so the row re-establishes the styling carried in from earlier rows: the SGR prefix plus an OSC 8 re-open while a hyperlink is still open.</td></tr>
 <tr><td><code>rowClose(): string</code></td><td>Bytes that must FOLLOW a row so it leaves nothing bleeding: an SGR reset unless the state is already default, plus an OSC 8 close while a hyperlink is open (CSI 0 m does not end a link on a real terminal — only the empty-URI OSC does).</td></tr>
 <tr><td><code>static balanceRows(array $rows): array</code></td><td>The rows of one wrapped text, each made self-contained: styling and a hyperlink still open at the end of a row are closed there and opened again at the start of the next. <code>Width::wrapAnsi()</code> keeps escapes in place but does not balance them, so a caller that puts something beside a row (a table border, a neighbor cell) needs this first.</td></tr>
@@ -821,6 +822,19 @@
 <tbody>
 <tr><td><code>__construct(public readonly int $flags)</code></td><td></td></tr>
 <tr><td><code>has(int $mask): bool</code></td><td>True if every flag in <code>$mask</code> is set.</td></tr>
+</tbody>
+</table>
+<h4 id="api-sugarcraft-core-msg-linefeedmsg"><code>LineFeedMsg</code> <small>final class</small></h4>
+<p>A line feed byte (0x0a) read from the terminal.</p>
+<table class="api-table">
+<thead><tr><th>Method</th><th>Summary</th></tr></thead>
+<tbody>
+<tr><td><code>__construct(bool $alt = false)</code></td><td></td></tr>
+<tr><td><code>string(): string</code></td><td>Human-readable label, e.g. &quot;ctrl+c&quot;, &quot;shift+up&quot;, &quot;alt+a&quot;, &quot;a&quot;. An ASCII control byte carried in the rune is caret-rendered instead of echoed — <code>^X</code> (the byte plus 0x40), so the chord typed Ctrl+\ reads <code>^\</code>, Ctrl+_ reads <code>^_</code> and DEL reads <code>^?</code>.</td></tr>
+<tr><td><code>text(): string</code></td><td>v2-style alias for $rune: the literal text the user typed, returned verbatim — so a printable char answers its character, a space answers <code>&#039; &#039;</code>, and a named key answers <code>&#039;&#039;</code>.</td></tr>
+<tr><td><code>code(): KeyType</code></td><td>v2-style alias for $type: the logical key code.</td></tr>
+<tr><td><code>modifiers(): Modifiers</code></td><td>Bundle the modifier flags into a single Modifiers value.</td></tr>
+<tr><td><code>has(int $modifier): bool</code></td><td>True when the given modifier bit (Modifiers::SHIFT, Modifiers::ALT or Modifiers::CTRL) is set on this event. Unknown bits throw rather than reading as &quot;not held&quot;.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-core-msg-modereportmsg"><code>ModeReportMsg</code> <small>final class</small></h4>
