@@ -37,7 +37,7 @@ use SugarCraft\Code\Support\HomeDirectory;
  * build output, media, archives, binaries, databases, logs and `.env*`
  * files — on top of the project's own `.gitignore`. Tracked files are always
  * recorded. Because these are never snapshotted, a restore never deletes
- * them either; where one now stands in the place of a file the checkpoint
+ * them either, not even one that some other snapshot does hold; where one now stands in the place of a file the checkpoint
  * does hold, {@see UnrecordedFiles} has it saved first or the restore refused.
  *
  * WHERE IT REFUSES: the home directory, a directory above it, and the
@@ -302,9 +302,11 @@ final class WorkspaceCheckpointer
      * Refused when HEAD has moved since the checkpoint (a restore would
      * silently undo those commits — Cline's rule), and when something in the
      * way cannot be saved ({@see UnrecordedFiles}). {@see STATUS_CHANGED} when
-     * a file it would touch is no longer as $saved has it. A file neither of
-     * the two holds is left alone: created since $saved, or let out of an
-     * ignore rule by the restore itself, no snapshot could bring it back.
+     * a file it would touch is no longer as $saved has it, unless one of
+     * $older holds what is there now: a restore to a snapshot that ignores a
+     * file leaves it as an older one had it. A file neither of the two holds is
+     * left alone: created since $saved, or let out of an ignore rule by the
+     * restore itself, no snapshot could bring it back.
      * Otherwise files created since the checkpoint are deleted, changed and
      * deleted ones are rewritten, and the index goes back to the checkpoint's.
      *
@@ -313,9 +315,10 @@ final class WorkspaceCheckpointer
      *
      * @param array<string, mixed> $workspace a captured shape from {@see capture()}
      * @param array<string, mixed> $saved another, taken for this restore or of the same files
+     * @param array<array-key, array<string, mixed>|null> $older further snapshots that stay
      * @return array{status: string, written: int, deleted: int, reason: string}
      */
-    public function restore(array $workspace, array $saved): array
+    public function restore(array $workspace, array $saved, array $older = []): array
     {
         $prepared = $this->prepare($workspace);
         if (\is_string($prepared)) {
@@ -326,7 +329,9 @@ final class WorkspaceCheckpointer
             return self::nothingRestored(self::STATUS_REFUSED, $compared);
         }
         [$git, $target, , $scope] = $prepared;
-        [$changes, $since] = $compared;
+        [$changes, $since, $current] = $compared;
+        $unknown = array_filter($changes, static fn (array $change): bool => $change[0] !== 'A' && ($since[$change[1]] ?? '') === 'A');
+        $since = array_diff_key($since, $this->heldBy($git, $older, $workspace, $current, array_column($unknown, 1)));
 
         $workTree = (string) $workspace['workTree'];
         $write = [];
@@ -491,7 +496,8 @@ final class WorkspaceCheckpointer
      * @param array{0: GitRunner, 1: string, 2: string, 3: string} $prepared from {@see prepare()}
      * @param array<string, mixed> $workspace
      * @param array<string, mixed>|null $saved
-     * @return array{0: list<array{0: string, 1: string}>, 1: array<string, string>}|string
+     * @return array{0: list<array{0: string, 1: string}>, 1: array<string, string>, 2: string}|string
+     *         the third is the tree of the files
      */
     private function compared(array $prepared, array $workspace, ?array $saved = null): array|string
     {
@@ -523,7 +529,141 @@ final class WorkspaceCheckpointer
         $changes = self::diffTrees($git, $target, $current, $scope, false);
         $since = $savedTree === null ? [] : self::diffTrees($git, $savedTree, $current, $scope, false);
 
-        return $changes === null || $since === null ? 'git diff-tree failed' : [$changes, array_column($since, 0, 1)];
+        if ($changes === null || $since === null) {
+            return 'git diff-tree failed';
+        }
+        $changes = self::withoutOverlooked($git, $target, $changes);
+
+        return $changes === null
+            ? 'could not read which files the checkpoint ignores'
+            : [$changes, array_column($since, 0, 1), $current];
+    }
+
+    /**
+     * $changes without the files $target lacks only because it never looked at
+     * them: its own ignore rules, or the patterns no snapshot takes, match. They
+     * may have been there all along, so a restore must not delete them, except
+     * where it has to write in their place. Null when git could not tell.
+     *
+     * @param list<array{0: string, 1: string}> $changes
+     * @return list<array{0: string, 1: string}>|null
+     */
+    private static function withoutOverlooked(GitRunner $git, string $target, array $changes): ?array
+    {
+        $created = [];
+        $written = [];
+        foreach ($changes as [$status, $path]) {
+            if ($status === 'A') {
+                $created[] = $path;
+            } else {
+                $written[] = $path;
+            }
+        }
+        $ignored = self::ignoredIn($git, $target, $created);
+        if ($ignored === null) {
+            return null;
+        }
+        $overlooked = array_fill_keys(array_diff($ignored, self::standingInTheWay($ignored, $written)), true);
+
+        return array_values(array_filter($changes, static fn (array $change): bool => !isset($overlooked[$change[1]])));
+    }
+
+    /**
+     * Those of $paths that the ignore files in $tree, the repository's and the
+     * user's own exclude lists, or {@see EXCLUDED_PATTERNS} match; null when git
+     * could not tell.
+     *
+     * @param list<string> $paths
+     * @return list<string>|null
+     */
+    private static function ignoredIn(GitRunner $git, string $tree, array $paths): ?array
+    {
+        if ($paths === []) {
+            return [];
+        }
+        $listed = $git->run('ls-tree', '-r', '-z', '--name-only', '--full-tree', $tree);
+        $scratch = self::scratchIndex();
+        $excludes = self::excludesFile();
+        // The rules are the tree's, not the work tree's, so git reads them in a
+        // directory that holds nothing else.
+        $directory = @tempnam(sys_get_temp_dir(), 'sc-ign-');
+        $rules = array_values(array_filter(
+            explode("\0", $listed['stdout']),
+            static fn (string $path): bool => basename($path) === '.gitignore' && self::safeRelativePath($path),
+        ));
+        try {
+            if (!$listed['ok'] || $scratch === null || $excludes === null || $directory === false
+                || !@unlink($directory) || !@mkdir($directory, 0o700)) {
+                return null;
+            }
+            $there = GitRunner::new($directory)->withGitDir((string) $git->gitDir(), $directory)->withDeadline($git->deadline());
+            if ($rules !== []) {
+                $staged = $there->withIndexFile($scratch);
+                if (!$staged->run('read-tree', $tree)['ok']
+                    || !$staged->runWithInput(implode("\0", $rules) . "\0", 'checkout-index', '-z', '--stdin')['ok']) {
+                    return null;
+                }
+            }
+
+            $ignored = [];
+            foreach ([[], ['-c', 'core.excludesFile=' . $excludes]] as $lists) {
+                // `./`, or a name starting with `:` would be read as a pattern.
+                $matched = $there->runWithInput('./' . implode("\0./", $paths) . "\0", ...[...$lists, 'check-ignore', '--no-index', '-z', '--stdin']);
+                // 1 is "none of them".
+                if (!$matched['ok'] && $matched['exitCode'] !== 1) {
+                    return null;
+                }
+                foreach (explode("\0", $matched['stdout']) as $path) {
+                    $ignored[substr($path, 2)] = true;
+                }
+            }
+
+            return array_values(array_filter($paths, static fn (string $path): bool => isset($ignored[$path])));
+        } finally {
+            foreach ([$scratch, $excludes] as $file) {
+                if ($file !== null) {
+                    @unlink($file);
+                }
+            }
+            if ($directory !== false) {
+                foreach ($rules as $path) {
+                    self::removeFile($directory, $path);
+                }
+                @rmdir($directory);
+            }
+        }
+    }
+
+    /**
+     * Those of $paths, as keys, that one of $snapshots holds just as they are in
+     * $current, the tree of the files now.
+     *
+     * @param array<array-key, array<string, mixed>|null> $snapshots
+     * @param array<string, mixed> $workspace the snapshot being restored: only one of its repository can be asked
+     * @param list<string> $paths
+     * @return array<string, true>
+     */
+    private function heldBy(GitRunner $git, array $snapshots, array $workspace, string $current, array $paths): array
+    {
+        $held = [];
+        $left = array_fill_keys($paths, true);
+        foreach ($snapshots as $snapshot) {
+            if ($left === []) {
+                break;
+            }
+            if ($snapshot === null || $this->refusalOf($snapshot) !== null || $snapshot['gitDir'] !== $workspace['gitDir']) {
+                continue;
+            }
+            $tree = $this->targetTree($git, $snapshot);
+            $differing = $tree === null ? null : self::diffTrees($git, $tree, $current);
+            if ($differing !== null) {
+                $here = array_diff_key($left, array_column($differing, 0, 1));
+                $held += $here;
+                $left = array_diff_key($left, $here);
+            }
+        }
+
+        return $held;
     }
 
     /**

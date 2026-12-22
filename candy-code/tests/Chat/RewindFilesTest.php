@@ -351,6 +351,128 @@ final class RewindFilesTest extends TestCase
         self::assertSame("since\n", $this->file('unrelated.txt'), 'a file neither snapshot holds stays');
     }
 
+    /**
+     * @return iterable<string, array{string, string, bool}>
+     */
+    public static function newlyIgnored(): iterable
+    {
+        yield 'ignored, conversation only' => ['/rewind --chat', '.gitignore', false];
+        yield 'ignored, undo' => ['/undo', '.gitignore', false];
+        yield 'excluded, conversation only' => ['/rewind --chat', '.git/info/exclude', false];
+        yield 'excluded, undo' => ['/undo', '.git/info/exclude', false];
+        yield 'committed, conversation only' => ['/rewind --chat', '.gitignore', true];
+    }
+
+    /**
+     * @dataProvider newlyIgnored
+     */
+    public function testRedoKeepsAFileThatBecameIgnoredSinceTheCheckpoint(string $command, string $rules, bool $committed): void
+    {
+        file_put_contents($this->repo . '/local.cfg', "mine\n");
+        $chat = $this->oneTurn("base\n");
+        file_put_contents($this->repo . '/' . $rules, "local.cfg\n");
+        if ($committed) {
+            $this->gitAt('add', '.gitignore');
+            $this->gitAt('commit', '-q', '-m', 'ignore it');
+        }
+
+        $rewound = $this->send($command, $chat);
+        self::assertSame([], self::conversation($rewound));
+        self::assertSame("mine\n", $this->file('local.cfg'));
+
+        $redone = $this->send('/redo', $rewound);
+        self::assertSame("mine\n", $this->file('local.cfg'));
+        self::assertSame("local.cfg\n", $this->file($rules));
+        self::assertSame(['first', 'one'], self::conversation($redone));
+        self::assertDoesNotMatchRegularExpression('/[1-9]\d* deleted/', self::reply($redone));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function overlookedByTheMiddleCheckpoint(): iterable
+    {
+        yield 'its ignore file' => ['.gitignore', 'local.cfg'];
+        yield 'an ignore file further down' => ['conf/.gitignore', 'conf/local.cfg'];
+        yield 'the exclude list' => ['.git/info/exclude', 'local.cfg'];
+        yield 'a name git could read as a pattern' => ['.gitignore', ':(x)*.cfg'];
+        yield 'the patterns no snapshot takes' => ['', 'debug.log'];
+    }
+
+    /**
+     * @dataProvider overlookedByTheMiddleCheckpoint
+     */
+    public function testAFileACheckpointIgnoresIsNotCreatedSinceIt(string $rules, string $file): void
+    {
+        mkdir($this->repo . '/conf');
+        file_put_contents($this->repo . '/' . $file, "old\n");
+        if ($rules === '') {
+            // Tracked, so the first checkpoint holds it all the same.
+            $this->gitAt('add', '-f', $file);
+        }
+        $this->turnCheckpoint([], 'first');
+        if ($rules === '') {
+            $this->gitAt('rm', '-q', '--cached', $file);
+        } else {
+            file_put_contents($this->repo . '/' . $rules, basename($file) . "\n");
+        }
+        file_put_contents($this->repo . '/' . $file, "new\n");
+        file_put_contents($this->repo . '/file.txt', "one\n");
+        $this->turnCheckpoint([['role' => 'user', 'content' => 'first'], ['role' => 'assistant', 'content' => 'one']], 'second');
+        file_put_contents($this->repo . '/file.txt', "two\n");
+        file_put_contents($this->repo . '/made.txt', "by the turn\n");
+        $chat = $this->chatAt('', [Message::user('first'), Message::assistant('one'), Message::user('second'), Message::assistant('two')]);
+
+        $first = $this->send('/rewind 2 --both', $chat);
+        self::assertSame("old\n", $this->file($file));
+        self::assertNull($this->file('made.txt'));
+
+        $second = $this->send('/redo', $first);
+        self::assertSame("one\n", $this->file('file.txt'));
+        self::assertSame("old\n", $this->file($file), 'the checkpoint never looked at it, so it cannot say it was not there');
+
+        $tip = $this->send('/redo', $second);
+        self::assertSame("two\n", $this->file('file.txt'));
+        self::assertSame("by the turn\n", $this->file('made.txt'));
+        self::assertSame("new\n", $this->file($file), 'the first checkpoint still holds what this wrote over');
+        self::assertSame(['first', 'one', 'second', 'two'], self::conversation($tip));
+    }
+
+    public function testAnEditOfAFileTheMiddleCheckpointIgnoresIsNotOverwrittenByRedo(): void
+    {
+        file_put_contents($this->repo . '/local.cfg', "old\n");
+        $this->turnCheckpoint([], 'first');
+        file_put_contents($this->repo . '/.gitignore', "local.cfg\n");
+        file_put_contents($this->repo . '/local.cfg', "new\n");
+        $this->turnCheckpoint([['role' => 'user', 'content' => 'first'], ['role' => 'assistant', 'content' => 'one']], 'second');
+        $chat = $this->chatAt('', [Message::user('first'), Message::assistant('one'), Message::user('second'), Message::assistant('two')]);
+        $second = $this->send('/redo', $this->send('/rewind 2 --both', $chat));
+        file_put_contents($this->repo . '/local.cfg', "by hand\n");
+
+        $tip = $this->send('/redo', $second);
+
+        self::assertSame("by hand\n", $this->file('local.cfg'));
+        self::assertStringContainsString('The files were left as they are', self::reply($tip));
+    }
+
+    public function testAnIgnoredFileWhereACheckpointNeedsADirectoryIsSavedAndComesBack(): void
+    {
+        mkdir($this->repo . '/cache');
+        file_put_contents($this->repo . '/cache/kept.txt', "kept\n");
+        file_put_contents($this->repo . '/.gitignore', "/cache\n");
+        $this->gitAt('add', '-f', 'cache/kept.txt', '.gitignore');
+        $chat = $this->oneTurn("edited\n");
+        unlink($this->repo . '/cache/kept.txt');
+        rmdir($this->repo . '/cache');
+        file_put_contents($this->repo . '/cache', "a file by now\n");
+
+        $restored = $this->send('/rewind --files', $chat);
+        self::assertSame("kept\n", $this->file('cache/kept.txt'), self::reply($restored));
+
+        $this->send('/redo', $restored);
+        self::assertSame("a file by now\n", $this->file('cache'));
+    }
+
     public function testAMovedSubmoduleIsNeitherCountedNorInTheWayOfRedo(): void
     {
         $sub = $this->repo . '/sub';

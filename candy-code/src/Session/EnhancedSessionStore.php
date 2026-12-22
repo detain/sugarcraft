@@ -4221,7 +4221,9 @@ final class EnhancedSessionStore
      * @param string $sessionId The session ID
      * @param int $index The checkpoint index to restore
      * @param array<string, mixed>|null $redoTip the state /redo returns to last
-     * @param string|null $root the project whose files the tip snapshots
+     * @param string|null $root the project whose files the tip snapshots, with
+     *        those checkpoint $index holds that a new snapshot would leave out:
+     *        to /redo they would look created since, and be deleted
      * @param int|null $kept the index of the kept files' row
      * @return array|null The restored state data, or null if not found
      */
@@ -4258,8 +4260,9 @@ final class EnhancedSessionStore
         // The tip's files, after the commit and before the caller restores
         // the target's: this is the snapshot /redo puts back at the end.
         if ($tipIndex !== null && $root !== null && $root !== '') {
+            $target = $state[self::CHECKPOINT_WORKSPACE_KEY] ?? $state['state_data'][self::CHECKPOINT_WORKSPACE_KEY] ?? null;
             try {
-                $this->captureWorkspace($sessionId, $tipIndex, $root);
+                $this->captureWorkspace($sessionId, $tipIndex, $root, \is_array($target) && WorkspaceCheckpointer::isCaptured($target) ? $target : null);
             } catch (\Throwable) {
                 // The tip simply has no files to return to; /redo says so.
             }
