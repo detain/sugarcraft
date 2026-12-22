@@ -31,9 +31,9 @@ use SugarCraft\Code\Workflows\WorkflowRunSidecars;
  */
 final class SessionWorkflowRunsTest extends TestCase
 {
-    private const DAEMON = 'sess_20261222120000_aaaaaaa1';
+    private const DAEMON_SESSION = 'sess_20261222120000_aaaaaaa1';
 
-    private const PLAN = "name: survey\nstages:\n  - name: look\n    prompt: look";
+    private const SURVEY = "name: survey\nstages:\n  - name: look\n    prompt: look";
 
     private string $root;
 
@@ -81,7 +81,7 @@ final class SessionWorkflowRunsTest extends TestCase
             'status' => 'running',
             'running' => true,
             'workflowId' => $this->run,
-            'bgId' => self::DAEMON,
+            'bgId' => self::DAEMON_SESSION,
             'pausable' => true,
         ]], $this->runs());
         self::assertSame('running', $this->client->call('workflow.status', ['sessionId' => $this->session, 'workflowId' => $this->run])['status']);
@@ -175,7 +175,7 @@ final class SessionWorkflowRunsTest extends TestCase
         WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
         $this->daemonWorks();
 
-        self::assertSame([['tool', 'survey', self::DAEMON, true]], array_map(
+        self::assertSame([['tool', 'survey', self::DAEMON_SESSION, true]], array_map(
             static fn (array $row): array => [$row['source'], $row['name'], $row['bgId'], $row['running']],
             $this->runs(),
         ));
@@ -196,7 +196,7 @@ final class SessionWorkflowRunsTest extends TestCase
     public function testARunInsideATurnIsNamedAsSoonAsItSaysItsId(): void
     {
         $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'go']);
-        $this->fixture->backend->emit(new ToolStarted('w1', 'Workflow', ['plan' => self::PLAN]));
+        $this->fixture->backend->emit(new ToolStarted('w1', 'Workflow', ['plan' => self::SURVEY]));
         $this->fixture->backend->emit(new SubAgentActivity(op: SubAgentActivity::OP_STARTED, id: 'workflow-1-w1', name: 'workflow', task: 'survey', seq: 1, tail: '', parentCallId: 'w1', workflowRunId: $this->run));
         $this->fixture->run(0.08);
 
@@ -254,14 +254,14 @@ final class SessionWorkflowRunsTest extends TestCase
 
     private function launch(): string
     {
-        return sprintf('Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary arrives.', $this->run, self::DAEMON);
+        return sprintf('Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary arrives.', $this->run, self::DAEMON_SESSION);
     }
 
     /** A turn whose Workflow call answered $answer. */
     private function toolCall(string $answer, string $id = 'w1'): void
     {
         $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'go']);
-        $this->fixture->backend->emit(new ToolStarted($id, 'Workflow', ['plan' => self::PLAN]));
+        $this->fixture->backend->emit(new ToolStarted($id, 'Workflow', ['plan' => self::SURVEY]));
         $this->fixture->backend->emit(new ToolFinished($id, 'Workflow', new ToolResult($id, $answer)));
         $this->fixture->run(0.08);
         $this->fixture->backend->settle(Message::assistant('started'));
@@ -295,8 +295,8 @@ final class SessionWorkflowRunsTest extends TestCase
         if (!is_dir($directory)) {
             mkdir($directory, 0o700);
         }
-        file_put_contents($directory . '/' . self::DAEMON . '.json', (string) json_encode([
-            'id' => self::DAEMON,
+        file_put_contents($directory . '/' . self::DAEMON_SESSION . '.json', (string) json_encode([
+            'id' => self::DAEMON_SESSION,
             'name' => 'workflow: survey',
             'tags' => [WorkflowRunProjection::WORKFLOW_TAG, WorkflowRunProjection::RUN_TAG_PREFIX . $this->run, BackgroundSession::PARENT_TAG_PREFIX . $this->session],
             'createdAt' => 1_766_000_000,

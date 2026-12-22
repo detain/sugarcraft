@@ -78,7 +78,7 @@ final class ProjectPanelsAcrossRootsTest extends TestCase
             ['name' => 'alphas', 'every' => 60, 'prompt' => 'p', 'root' => $this->fixture->root, 'nextDue' => 4_000_000_000],
             ['name' => 'betas', 'every' => 60, 'prompt' => 'p', 'root' => $beta, 'nextDue' => 4_000_000_000],
         ]]));
-        $client = $this->client('owner');
+        $client = $this->greeted('owner');
         $session = (string) $this->call($client, 'session.create', ['root' => $beta])['result']['id'];
 
         $answer = $this->call($client, 'schedules.list', ['sessionId' => $session])['result'];
@@ -142,7 +142,7 @@ final class ProjectPanelsAcrossRootsTest extends TestCase
         return $this->gateway;
     }
 
-    private function client(string $id): WireClient
+    private function greeted(string $id): WireClient
     {
         $client = WireClient::open($this->gateway(), $id);
         $client->hello();

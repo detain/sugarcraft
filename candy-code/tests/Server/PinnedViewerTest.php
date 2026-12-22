@@ -32,7 +32,7 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 final class PinnedViewerTest extends TestCase
 {
     private const OWN = 'sess_20261222000000_aaaaaaa1';
-    private const FOREIGN = 'sess_20261222000000_aaaaaaa2';
+    private const OF_ANOTHER = 'sess_20261222000000_aaaaaaa2';
     private const NOBODYS = 'sess_20261222000000_aaaaaaa3';
 
     private string $directory;
@@ -69,7 +69,7 @@ final class PinnedViewerTest extends TestCase
         $this->session = $this->fixture->session($this->owner);
         $this->other = $this->fixture->session($this->owner);
         $this->background(self::OWN, $this->session);
-        $this->background(self::FOREIGN, $this->other);
+        $this->background(self::OF_ANOTHER, $this->other);
         $this->background(self::NOBODYS, null);
         $this->schedules->add(new Schedule('loop-1', 900, 'write tests', persisted: false, sessionId: $this->session));
         $this->schedules->add(new Schedule('loop-2', 900, 'their tests', persisted: false, sessionId: $this->other));
@@ -89,8 +89,8 @@ final class PinnedViewerTest extends TestCase
         foreach ([[], ['sessionId' => $this->session]] as $named) {
             self::assertSame([self::OWN], array_column($pinned->call('bg.list', $named)['items'], 'bgId'));
             self::assertSame(self::OWN, $pinned->call('bg.output', [...$named, 'bgId' => self::OWN])['bgId']);
-            foreach ([self::FOREIGN, self::NOBODYS] as $bgId) {
-                self::assertSame('bg_not_found', self::refusal($pinned, 'bg.output', [...$named, 'bgId' => $bgId]));
+            foreach ([self::OF_ANOTHER, self::NOBODYS] as $bgId) {
+                self::assertSame('bg_not_found', self::refusedAs($pinned, 'bg.output', [...$named, 'bgId' => $bgId]));
             }
         }
         self::assertCount(3, $this->client('viewer', 'viewer', [Scope::Read])->call('bg.list')['items'], 'a viewer of everything sees them all');
@@ -103,7 +103,7 @@ final class PinnedViewerTest extends TestCase
         $events = $this->dispatcher->context()->background();
         self::assertNotNull($events);
         $events->poll();
-        foreach ([[self::OWN, $this->session], [self::FOREIGN, $this->other], [self::NOBODYS, null]] as [$id, $parent]) {
+        foreach ([[self::OWN, $this->session], [self::OF_ANOTHER, $this->other], [self::NOBODYS, null]] as [$id, $parent]) {
             $this->background($id, $parent, BackgroundSessionStatus::Stopped);
         }
         $events->poll();
@@ -121,16 +121,16 @@ final class PinnedViewerTest extends TestCase
     {
         $pinned = $this->pinned([Scope::Read, Scope::Write]);
 
-        self::assertSame('bg_not_found', self::refusal($pinned, 'bg.stop', ['bgId' => self::FOREIGN]));
-        self::assertSame('bg_not_found', self::refusal($pinned, 'bg.inject', ['bgId' => self::NOBODYS, 'sessionId' => $this->session]));
-        self::assertSame('viewer_session_denied', self::refusal($pinned, 'bg.inject', ['bgId' => self::OWN, 'sessionId' => $this->other]));
-        self::assertSame('viewer_session_denied', self::refusal($pinned, 'bg.spawn', ['task' => 'look around']));
-        self::assertSame('viewer_session_denied', self::refusal($pinned, 'bg.spawn', ['task' => 'look around', 'sessionId' => $this->other]));
+        self::assertSame('bg_not_found', self::refusedAs($pinned, 'bg.stop', ['bgId' => self::OF_ANOTHER]));
+        self::assertSame('bg_not_found', self::refusedAs($pinned, 'bg.inject', ['bgId' => self::NOBODYS, 'sessionId' => $this->session]));
+        self::assertSame('viewer_session_denied', self::refusedAs($pinned, 'bg.inject', ['bgId' => self::OWN, 'sessionId' => $this->other]));
+        self::assertSame('viewer_session_denied', self::refusedAs($pinned, 'bg.spawn', ['task' => 'look around']));
+        self::assertSame('viewer_session_denied', self::refusedAs($pinned, 'bg.spawn', ['task' => 'look around', 'sessionId' => $this->other]));
         foreach (['workflow.status', 'workflow.pause'] as $method) {
-            self::assertSame('viewer_session_denied', self::refusal($pinned, $method, ['workflowId' => 'plan-0000000a-1']), $method);
-            self::assertNotSame('viewer_session_denied', self::refusal($pinned, $method, ['workflowId' => 'plan-0000000a-1', 'sessionId' => $this->session]), $method);
+            self::assertSame('viewer_session_denied', self::refusedAs($pinned, $method, ['workflowId' => 'plan-0000000a-1']), $method);
+            self::assertNotSame('viewer_session_denied', self::refusedAs($pinned, $method, ['workflowId' => 'plan-0000000a-1', 'sessionId' => $this->session]), $method);
         }
-        self::assertFalse($this->supervisor->session(self::FOREIGN)?->isSettled());
+        self::assertFalse($this->supervisor->session(self::OF_ANOTHER)?->isSettled());
     }
 
     public function testSchedulesAreChangedByAWriterAndAddedByNobodyPinned(): void
@@ -146,10 +146,10 @@ final class PinnedViewerTest extends TestCase
         self::assertSame(['loop-1'], array_column($pinned->call('schedules.list', ['sessionId' => $this->session])['items'], 'name'));
 
         $writer = $this->pinned([Scope::Read, Scope::Write], 'pinned-writer');
-        self::assertSame('viewer_session_denied', self::refusal($writer, 'schedules.set', $add), 'a new row is the whole project\'s');
+        self::assertSame('viewer_session_denied', self::refusedAs($writer, 'schedules.set', $add), 'a new row is the whole project\'s');
         foreach (['nightly', 'loop-2'] as $name) {
             foreach (['disable', 'delete'] as $action) {
-                self::assertSame('schedule_not_found', self::refusal($writer, 'schedules.set', ['action' => $action, 'name' => $name, 'sessionId' => $this->session]));
+                self::assertSame('schedule_not_found', self::refusedAs($writer, 'schedules.set', ['action' => $action, 'name' => $name, 'sessionId' => $this->session]));
             }
         }
         self::assertSame($before, $names());
@@ -187,7 +187,7 @@ final class PinnedViewerTest extends TestCase
     }
 
     /** @param array<string, mixed> $params */
-    private static function refusal(WireClient $client, string $method, array $params): ?string
+    private static function refusedAs(WireClient $client, string $method, array $params): ?string
     {
         return $client->request($method, $params)['error']['data']['kind'] ?? null;
     }
