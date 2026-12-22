@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Protocol\Schema;
 
 use SugarCraft\Code\Host\BackgroundEvents;
+use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionEvent as E;
 use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Protocol\EventType;
@@ -180,6 +181,11 @@ final class EventSchemas
             E::SUBAGENT_STARTED => $subagent,
             E::SUBAGENT_PROGRESS => $subagent,
             E::SUBAGENT_FINISHED => $subagent,
+            E::WORKFLOW_PROGRESS => Schema::object([
+                'runId' => Schema::string(),
+                'run' => Schema::ref(D::WORKFLOW_RUN),
+                'steps' => Schema::arrayOf(Schema::ref(D::WORKFLOW_STEP), HostRuns::STEPS_PER_PAGE),
+            ], ['runId', 'run', 'steps']),
             E::USAGE_UPDATED => Schema::object([
                 'step' => Schema::integer(0),
                 'usage' => Schema::ref(D::USAGE)->nullable(),

@@ -986,6 +986,18 @@
                 "source"
             ]
         },
+        "MessageRefusal": {
+            "enum": [
+                "workflow",
+                "command",
+                "starting",
+                "finished",
+                "session_over",
+                "fork_over",
+                "no_mailbox"
+            ],
+            "description": "Why a message to a run would reach nobody. workflow: it has steps, and they are messaged one by one; command: a command reads none; starting: a background run that has not begun; finished: over, with nothing kept that continues it; session_over: a /bg session that reported its result; fork_over: a fork, which goes on as a session of its own; no_mailbox: this run or this server keeps no mailbox."
+        },
         "PendingAsk": {
             "type": "object",
             "properties": {
@@ -1707,11 +1719,193 @@
                     ]
                 }
             }
+        },
+        "WorkflowRun": {
+            "type": "object",
+            "properties": {
+                "runId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "description": "running, how it ended (completed, failed, paused, stopped, …), or interrupted: its process went away without a word."
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string"
+                            },
+                            "status": {
+                                "type": "string",
+                                "description": "pending until the stage starts."
+                            },
+                            "round": {
+                                "type": "integer",
+                                "minimum": 1
+                            },
+                            "error": {
+                                "type": [
+                                    "string",
+                                    "null"
+                                ]
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "status",
+                            "round",
+                            "error"
+                        ]
+                    },
+                    "description": "The declared stages, in order."
+                }
+            },
+            "required": [
+                "runId",
+                "name",
+                "status",
+                "stages"
+            ],
+            "description": "One run of a workflow, saved or written by the model."
+        },
+        "WorkflowStep": {
+            "type": "object",
+            "properties": {
+                "stepId": {
+                    "type": "string"
+                },
+                "kind": {
+                    "enum": [
+                        "agent",
+                        "command"
+                    ]
+                },
+                "stage": {
+                    "type": "string"
+                },
+                "item": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "The fan-out item it works on."
+                },
+                "step": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "The nested step, when the stage has some."
+                },
+                "role": {
+                    "type": "string",
+                    "description": "The part it plays in its step, as the plan language names it (`vote 2`, `reviewer 1`, `fix`); empty for the only agent of a step."
+                },
+                "label": {
+                    "type": "string",
+                    "description": "stage, item, step and role on one line."
+                },
+                "round": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "attempt": {
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "agent": {
+                    "type": "string",
+                    "description": "What its task is called."
+                },
+                "model": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "description": "running, completed, failed, timed_out, stopped, or interrupted: it was running when its process ended."
+                },
+                "tokens": {
+                    "type": "integer",
+                    "minimum": 0
+                },
+                "cost": {
+                    "type": "number",
+                    "minimum": 0
+                },
+                "startedAt": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0,
+                    "description": "Unix milliseconds, as endedAt."
+                },
+                "endedAt": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0
+                },
+                "error": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                },
+                "hasTranscript": {
+                    "type": "boolean",
+                    "description": "workflow.transcript reads it."
+                },
+                "acceptsMessages": {
+                    "type": "boolean",
+                    "description": "workflow.message reaches it now."
+                },
+                "refusal": {
+                    "oneOf": [
+                        {
+                            "$ref": "#/$defs/MessageRefusal"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                }
+            },
+            "required": [
+                "stepId",
+                "kind",
+                "stage",
+                "item",
+                "step",
+                "role",
+                "label",
+                "round",
+                "attempt",
+                "agent",
+                "model",
+                "status",
+                "tokens",
+                "cost",
+                "startedAt",
+                "endedAt",
+                "error",
+                "hasTranscript",
+                "acceptsMessages",
+                "refusal"
+            ],
+            "description": "One agent of a workflow run across all its attempts, or one command."
         }
     },
     "methods": {
         "agents.control": {
-            "description": "Cancel, pause, resume or background a delegated run.",
+            "description": "Cancel, pause, resume or background a run.",
             "scope": "write",
             "idempotent": true,
             "params": {
@@ -1756,15 +1950,23 @@
                     "agentId": {
                         "type": "string"
                     },
+                    "msgId": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "enum": [
+                            "user",
+                            "parent"
+                        ],
+                        "description": "Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent's would and approves nothing; show it as that."
+                    },
                     "status": {
                         "enum": [
                             "queued",
-                            "resuming"
+                            "resuming",
+                            "stopping"
                         ],
-                        "description": "queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued."
-                    },
-                    "msgId": {
-                        "type": "string"
+                        "description": "queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued; stopping: a background run is being stopped."
                     }
                 },
                 "required": [
@@ -1832,7 +2034,7 @@
             }
         },
         "agents.message": {
-            "description": "Message a delegated run: into its mailbox while it runs, as a follow-up once it finished.",
+            "description": "Message a run, delegated or in the background: into its mailbox while it runs, as a follow-up once it finished.",
             "scope": "write",
             "idempotent": true,
             "params": {
@@ -1875,15 +2077,22 @@
                     "agentId": {
                         "type": "string"
                     },
+                    "msgId": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "enum": [
+                            "user",
+                            "parent"
+                        ],
+                        "description": "Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent's would and approves nothing; show it as that."
+                    },
                     "status": {
                         "enum": [
                             "queued",
                             "resuming"
                         ],
                         "description": "queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued."
-                    },
-                    "msgId": {
-                        "type": "string"
                     }
                 },
                 "required": [
@@ -1893,7 +2102,7 @@
             }
         },
         "agents.subtree": {
-            "description": "The sub-agents a session's turns have delegated to, with their latest activity.",
+            "description": "A session's runs with their latest activity: the sub-agents its turns delegated to, its background agents and sessions, and its workflow runs.",
             "scope": "read",
             "idempotent": false,
             "params": {
@@ -1915,7 +2124,7 @@
                         "items": {
                             "type": "object",
                             "additionalProperties": {},
-                            "description": "A delegated run's latest `subagent.*` event data, from the session's log and the live feed."
+                            "description": "A run of the session: a delegated one's latest `subagent.*` event data, from the session's log and the live feed, or a background agent, /bg or /fork session or workflow run in the same shape. Each also has `kind` (`agent`, `workflow` or `session`), `acceptsMessages`, `refusal` (null, or a `MessageRefusal`) and `workflowRunId` (null, or what workflow.steps takes)."
                         }
                     }
                 },
@@ -1925,7 +2134,7 @@
             }
         },
         "agents.transcript": {
-            "description": "A delegated run's own transcript, read from a byte offset.",
+            "description": "A run's own transcript, read from a byte offset.",
             "scope": "read",
             "idempotent": false,
             "params": {
@@ -1958,7 +2167,8 @@
                 "type": "object",
                 "properties": {
                     "agentId": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The run, or for workflow.transcript the step, as asked for."
                     },
                     "offset": {
                         "type": "integer",
@@ -6890,6 +7100,80 @@
                 ]
             }
         },
+        "workflow.message": {
+            "description": "Message the running agent of one step of a workflow run.",
+            "scope": "write",
+            "idempotent": true,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "runId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "description": "A workflow run's id: a row's `workflowRunId` in agents.subtree, or the id its report names."
+                    },
+                    "stepId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "description": "A step's id, from workflow.steps."
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 65536
+                    },
+                    "mode": {
+                        "enum": [
+                            "steer",
+                            "interrupt"
+                        ],
+                        "description": "steer (the default): delivered at the run's next step boundary, the current step's tool calls all running first; interrupt: delivered there too, but the step's sequential calls that have not started are skipped, so the run reads the message before doing more work on a plan it may change. Omitted on a FINISHED run — its follow-up conversation carries no step to steer."
+                    },
+                    "idempotencyKey": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "A retry with the same key gets the original answer (5 min)."
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "runId",
+                    "stepId",
+                    "text"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "agentId": {
+                        "type": "string"
+                    },
+                    "msgId": {
+                        "type": "string"
+                    },
+                    "from": {
+                        "enum": [
+                            "user",
+                            "parent"
+                        ],
+                        "description": "Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent's would and approves nothing; show it as that."
+                    },
+                    "status": {
+                        "enum": [
+                            "queued",
+                            "resuming"
+                        ],
+                        "description": "queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued."
+                    }
+                },
+                "required": [
+                    "agentId",
+                    "status"
+                ]
+            }
+        },
         "workflow.pause": {
             "description": "Pause a workflow run before its next stage.",
             "scope": "write",
@@ -7173,6 +7457,196 @@
                 "required": [
                     "workflowId",
                     "status"
+                ]
+            }
+        },
+        "workflow.steps": {
+            "description": "The steps of a workflow run this session started, in the order they began; workflow.progress then says which changed.",
+            "scope": "read",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "runId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "description": "A workflow run's id: a row's `workflowRunId` in agents.subtree, or the id its report names."
+                    },
+                    "cursor": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "How many steps to skip: the last answer's cursor."
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "runId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "run": {
+                        "$ref": "#/$defs/WorkflowRun"
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/$defs/WorkflowStep"
+                        },
+                        "maxItems": 200,
+                        "description": "In the order they started."
+                    },
+                    "cursor": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "more": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "run",
+                    "items",
+                    "cursor",
+                    "more"
+                ]
+            }
+        },
+        "workflow.transcript": {
+            "description": "The transcript of one step of a workflow run, read from a byte offset.",
+            "scope": "read",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "runId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "description": "A workflow run's id: a row's `workflowRunId` in agents.subtree, or the id its report names."
+                    },
+                    "stepId": {
+                        "type": "string",
+                        "maxLength": 256,
+                        "description": "A step's id, from workflow.steps."
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1024,
+                        "maximum": 65536
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "runId",
+                    "stepId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "agentId": {
+                        "type": "string",
+                        "description": "The run, or for workflow.transcript the step, as asked for."
+                    },
+                    "offset": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Where the next page starts: just past the last whole line read."
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "t": {
+                                    "enum": [
+                                        "user",
+                                        "assistant",
+                                        "tool_call",
+                                        "tool_result",
+                                        "thinking",
+                                        "inbox",
+                                        "status"
+                                    ]
+                                },
+                                "ts": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "text": {
+                                    "type": "string"
+                                },
+                                "callId": {
+                                    "type": "string"
+                                },
+                                "tool": {
+                                    "type": "string"
+                                },
+                                "args": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                },
+                                "ok": {
+                                    "type": "boolean"
+                                },
+                                "content": {
+                                    "type": "string"
+                                },
+                                "truncated": {
+                                    "type": "boolean"
+                                },
+                                "status": {
+                                    "type": "string"
+                                },
+                                "outcome": {
+                                    "type": "string"
+                                },
+                                "error": {
+                                    "type": "string"
+                                },
+                                "from": {
+                                    "type": "string"
+                                },
+                                "mode": {
+                                    "type": "string"
+                                },
+                                "msgId": {
+                                    "type": "string"
+                                },
+                                "step": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                }
+                            },
+                            "required": [
+                                "t"
+                            ]
+                        }
+                    },
+                    "more": {
+                        "type": "boolean"
+                    },
+                    "finished": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "agentId",
+                    "offset",
+                    "items",
+                    "more",
+                    "finished"
                 ]
             }
         },
@@ -8932,6 +9406,34 @@
                 },
                 "required": [
                     "step"
+                ]
+            }
+        },
+        "workflow.progress": {
+            "description": "Steps of a workflow run moved: each changed step as workflow.steps lists it, and the run. Sent for the runs this server was last asked the steps of; live-only, so a client that missed one reads workflow.steps again.",
+            "durable": false,
+            "scope": "session",
+            "data": {
+                "type": "object",
+                "properties": {
+                    "runId": {
+                        "type": "string"
+                    },
+                    "run": {
+                        "$ref": "#/$defs/WorkflowRun"
+                    },
+                    "steps": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/$defs/WorkflowStep"
+                        },
+                        "maxItems": 200
+                    }
+                },
+                "required": [
+                    "runId",
+                    "run",
+                    "steps"
                 ]
             }
         }

@@ -8,6 +8,7 @@ use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use SugarCraft\Code\Backend\PendingClientCall;
 use SugarCraft\Code\Host\BackgroundEvents;
+use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
@@ -63,6 +64,8 @@ final class ServerContext
     private ?BackgroundEvents $background = null;
 
     private bool $backgroundResolved = false;
+
+    private ?HostRuns $runs = null;
 
     /**
      * C-AGT-5.f: the launch's `webhooksOut` dispatcher, resolved once from
@@ -265,6 +268,17 @@ final class ServerContext
         }
 
         return $this->background;
+    }
+
+    /** What this server's sessions run outside their turns: background agents, `/bg` sessions, workflows and their steps. */
+    public function runs(): HostRuns
+    {
+        return $this->runs ??= HostRuns::new($this->hub->workspace(), function (string $sessionId, array $progress): bool {
+            $host = $this->hub->get($sessionId);
+            $host?->announce(SessionEvent::new(SessionEvent::WORKFLOW_PROGRESS, $progress, $sessionId));
+
+            return $host !== null;
+        });
     }
 
     /**

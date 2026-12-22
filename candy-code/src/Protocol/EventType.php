@@ -67,6 +67,7 @@ final class EventType
         SessionEvent::SUBAGENT_STARTED => [true, self::SCOPE_SESSION, 'A delegated sub-agent started.'],
         SessionEvent::SUBAGENT_PROGRESS => [false, self::SCOPE_SESSION, 'A delegated sub-agent made progress.'],
         SessionEvent::SUBAGENT_FINISHED => [true, self::SCOPE_SESSION, 'A delegated sub-agent finished.'],
+        SessionEvent::WORKFLOW_PROGRESS => [false, self::SCOPE_SESSION, 'Steps of a workflow run moved: each changed step as workflow.steps lists it, and the run. Sent for the runs this server was last asked the steps of; live-only, so a client that missed one reads workflow.steps again.'],
         SessionEvent::USAGE_UPDATED => [true, self::SCOPE_SESSION, 'Token and cost usage changed.'],
         SessionEvent::TODO_UPDATED => [true, self::SCOPE_SESSION, 'A Todo call rewrote the session\'s todo list; carries the whole list.'],
         SessionEvent::SPEND_CAP_BREACHED => [true, self::SCOPE_SESSION, 'The session spend cap stopped the turn.'],

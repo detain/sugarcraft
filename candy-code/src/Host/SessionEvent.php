@@ -55,6 +55,7 @@ final class SessionEvent
     public const SUBAGENT_STARTED = 'subagent.started';
     public const SUBAGENT_PROGRESS = 'subagent.progress';
     public const SUBAGENT_FINISHED = 'subagent.finished';
+    public const WORKFLOW_PROGRESS = 'workflow.progress';
     public const USAGE_UPDATED = 'usage.updated';
     public const SPEND_CAP_BREACHED = 'spend_cap.breached';
     public const SESSION_STATUS = 'session.status';

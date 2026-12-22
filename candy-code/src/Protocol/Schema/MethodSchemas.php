@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Schema;
 
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
+use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionSnapshot;
 use SugarCraft\Code\Memory\MemoryHistory;
 use SugarCraft\Code\Protocol\Methods\FsMethods;
@@ -64,11 +66,41 @@ final class MethodSchemas
         ], ['root', 'primary', 'running']);
 
         $agentId = Schema::string(128)->describe('A delegated run\'s id, as its `subagent.*` events name it.');
-        $agentSent = Schema::object([
+        $sent = [
             'agentId' => Schema::string(),
-            'status' => Schema::enum(['queued', 'resuming'])->describe('queued: in the running run\'s mailbox, read at its next step; resuming: a finished run is being continued.'),
             'msgId' => Schema::string(),
-        ], ['agentId', 'status']);
+            'from' => Schema::enum([AgentMessage::FROM_USER, AgentMessage::FROM_PARENT])->describe('Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent\'s would and approves nothing; show it as that.'),
+        ];
+        $queued = 'queued: in the running run\'s mailbox, read at its next step; resuming: a finished run is being continued';
+        $agentSent = Schema::object([...$sent, 'status' => Schema::enum(['queued', 'resuming'])->describe($queued . '.')], ['agentId', 'status']);
+        $agentControlled = Schema::object([...$sent, 'status' => Schema::enum(['queued', 'resuming', 'stopping'])->describe($queued . '; stopping: a background run is being stopped.')], ['agentId', 'status']);
+        $runId = Schema::string(256)->describe('A workflow run\'s id: a row\'s `workflowRunId` in agents.subtree, or the id its report names.');
+        $stepId = Schema::string(256)->describe('A step\'s id, from workflow.steps.');
+        $messageMode = Schema::enum(\SugarCraft\Code\Protocol\Methods\AgentsMethods::MESSAGE_MODES)->describe('steer (the default): delivered at the run\'s next step boundary, the current step\'s tool calls all running first; interrupt: delivered there too, but the step\'s sequential calls that have not started are skipped, so the run reads the message before doing more work on a plan it may change. Omitted on a FINISHED run — its follow-up conversation carries no step to steer.');
+        $transcript = Schema::object([
+            'agentId' => Schema::string()->describe('The run, or for workflow.transcript the step, as asked for.'),
+            'offset' => Schema::integer(0)->describe('Where the next page starts: just past the last whole line read.'),
+            'items' => Schema::arrayOf(Schema::object([
+                't' => Schema::enum(\SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::TYPES),
+                'ts' => Schema::integer(0),
+                'text' => Schema::string(),
+                'callId' => Schema::string(),
+                'tool' => Schema::string(),
+                'args' => Schema::map(Schema::any()),
+                'ok' => Schema::boolean(),
+                'content' => Schema::string(),
+                'truncated' => Schema::boolean(),
+                'status' => Schema::string(),
+                'outcome' => Schema::string(),
+                'error' => Schema::string(),
+                'from' => Schema::string(),
+                'mode' => Schema::string(),
+                'msgId' => Schema::string(),
+                'step' => Schema::integer(0),
+            ], ['t'])),
+            'more' => Schema::boolean(),
+            'finished' => Schema::boolean(),
+        ], ['agentId', 'offset', 'items', 'more', 'finished']);
         $commandRun = Schema::object([
             'rows' => Schema::arrayOf(Schema::object([
                 'role' => Schema::string(),
@@ -636,36 +668,13 @@ final class MethodSchemas
                 'mode' => Schema::enum(['primary', 'subagent', 'all'])->describe('The preset\'s declaring frontmatter `mode:`; absent or unreadable answers `all`.'),
                 'color' => Schema::string(7)->describe('The preset\'s `color:` vocabulary resolved through the same AgentColor law the TUI strip follows, as a `#rrggbb` hex against the server\'s default theme; omitted when the preset names no color or names one that does not resolve legibly.'),
             ], ['name']))],
-            'agents.subtree' => [$sessionOnly, $items(Schema::map(Schema::any())->describe('A delegated run\'s latest `subagent.*` event data, from the session\'s log and the live feed.'))],
+            'agents.subtree' => [$sessionOnly, $items(Schema::map(Schema::any())->describe('A run of the session: a delegated one\'s latest `subagent.*` event data, from the session\'s log and the live feed, or a background agent, /bg or /fork session or workflow run in the same shape. Each also has `kind` (`agent`, `workflow` or `session`), `acceptsMessages`, `refusal` (null, or a `MessageRefusal`) and `workflowRunId` (null, or what workflow.steps takes).'))],
             'agents.transcript' => [
                 Schema::object([...$sid, 'agentId' => $agentId, 'offset' => Schema::integer(0), 'limit' => Schema::integer(1024, 65_536)], ['sessionId', 'agentId']),
-                Schema::object([
-                    'agentId' => Schema::string(),
-                    'offset' => Schema::integer(0)->describe('Where the next page starts: just past the last whole line read.'),
-                    'items' => Schema::arrayOf(Schema::object([
-                        't' => Schema::enum(\SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::TYPES),
-                        'ts' => Schema::integer(0),
-                        'text' => Schema::string(),
-                        'callId' => Schema::string(),
-                        'tool' => Schema::string(),
-                        'args' => Schema::map(Schema::any()),
-                        'ok' => Schema::boolean(),
-                        'content' => Schema::string(),
-                        'truncated' => Schema::boolean(),
-                        'status' => Schema::string(),
-                        'outcome' => Schema::string(),
-                        'error' => Schema::string(),
-                        'from' => Schema::string(),
-                        'mode' => Schema::string(),
-                        'msgId' => Schema::string(),
-                        'step' => Schema::integer(0),
-                    ], ['t'])),
-                    'more' => Schema::boolean(),
-                    'finished' => Schema::boolean(),
-                ], ['agentId', 'offset', 'items', 'more', 'finished']),
+                $transcript,
             ],
             'agents.message' => [
-                Schema::object([...$sid, 'agentId' => $agentId, 'text' => Schema::string(65_536), 'mode' => Schema::enum(\SugarCraft\Code\Protocol\Methods\AgentsMethods::MESSAGE_MODES)->describe('steer (the default): delivered at the run\'s next step boundary, the current step\'s tool calls all running first; interrupt: delivered there too, but the step\'s sequential calls that have not started are skipped, so the run reads the message before doing more work on a plan it may change. Omitted on a FINISHED run — its follow-up conversation carries no step to steer.')], ['sessionId', 'agentId', 'text']),
+                Schema::object([...$sid, 'agentId' => $agentId, 'text' => Schema::string(65_536), 'mode' => $messageMode], ['sessionId', 'agentId', 'text']),
                 $agentSent,
             ],
             'agents.control' => [
@@ -675,7 +684,7 @@ final class MethodSchemas
                     'verb' => Schema::enum(\SugarCraft\Code\Protocol\Methods\AgentsMethods::CONTROL_VERBS),
                     'text' => Schema::string(65_536)->describe('What a resumed FINISHED run is told; the default asks it to continue.'),
                 ], ['sessionId', 'agentId', 'verb']),
-                $agentSent,
+                $agentControlled,
             ],
 
             'bg.list' => [$empty, $items(Schema::ref(D::BACKGROUND_SESSION))],
@@ -765,6 +774,23 @@ final class MethodSchemas
             'workflow.pause' => [Schema::object(['workflowId' => Schema::string(256)], ['workflowId']), $workflowStatus],
             'workflow.resume' => [Schema::object([...$sid, 'workflowId' => Schema::string(256)], ['sessionId', 'workflowId']), $commandRun],
             'workflow.status' => [Schema::object(['workflowId' => Schema::string(256)], ['workflowId']), $workflowStatus],
+            'workflow.steps' => [
+                Schema::object([...$sid, 'runId' => $runId, 'cursor' => Schema::integer(0)->describe('How many steps to skip: the last answer\'s cursor.')], ['sessionId', 'runId']),
+                Schema::object([
+                    'run' => Schema::ref(D::WORKFLOW_RUN),
+                    'items' => Schema::arrayOf(Schema::ref(D::WORKFLOW_STEP), HostRuns::STEPS_PER_PAGE)->describe('In the order they started.'),
+                    'cursor' => Schema::integer(0),
+                    'more' => Schema::boolean(),
+                ], ['run', 'items', 'cursor', 'more']),
+            ],
+            'workflow.transcript' => [
+                Schema::object([...$sid, 'runId' => $runId, 'stepId' => $stepId, 'offset' => Schema::integer(0), 'limit' => Schema::integer(1024, 65_536)], ['sessionId', 'runId', 'stepId']),
+                $transcript,
+            ],
+            'workflow.message' => [
+                Schema::object([...$sid, 'runId' => $runId, 'stepId' => $stepId, 'text' => Schema::string(65_536), 'mode' => $messageMode], ['sessionId', 'runId', 'stepId', 'text']),
+                $agentSent,
+            ],
             'workflow.runs' => [$sessionOnly, $items(Schema::object([
                 'source' => Schema::enum(['command', 'tool']),
                 'name' => Schema::string(),

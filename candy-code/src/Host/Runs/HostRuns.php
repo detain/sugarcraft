@@ -1,0 +1,386 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Host\Runs;
+
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Host\WorkspaceContext;
+use SugarCraft\Code\Workflows\StepLabel;
+use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowRunCatalog;
+use SugarCraft\Code\Workflows\WorkflowRunId;
+use SugarCraft\Code\Workflows\WorkflowStep;
+use SugarCraft\Code\Workflows\WorkflowStepFeed;
+
+/**
+ * The runs of a server's sessions that its turns do not report: background
+ * agents, `/bg` and `/fork` sessions, workflow runs, and the steps of a
+ * workflow. The terminal shows the same ones from the same projections, and
+ * {@see RunMessenger} decides for both what takes a message.
+ *
+ * OWN SESSION ONLY. Everything here is asked for by session, and a run is
+ * answered only to the session that started it. A run that does not say which
+ * session that was belongs to none.
+ *
+ * STEPS ARE FOLLOWED ONCE ASKED FOR. {@see steps()} opens a run's journal and
+ * keeps it open: each {@see poll()} then reports the steps that changed since,
+ * through the closure the host gave. The {@see MAX_FOLLOWED} runs asked for
+ * last are followed, at one `stat` each per poll, for as long as their session
+ * is open.
+ *
+ * DELIBERATELY MUTABLE, like the registry it feeds: the live record of one host.
+ */
+final class HostRuns
+{
+    /** What a row is: its `kind`. */
+    public const KIND_AGENT = 'agent';
+    public const KIND_WORKFLOW = 'workflow';
+    public const KIND_SESSION = 'session';
+    public const KINDS = [self::KIND_AGENT, self::KIND_WORKFLOW, self::KIND_SESSION];
+
+    /** Runs whose steps are followed at the same time. */
+    public const MAX_FOLLOWED = 8;
+
+    /** Steps in one page, and in one progress event. */
+    public const STEPS_PER_PAGE = 200;
+
+    /** Characters of a step's or a stage's error a client gets. */
+    private const MAX_ERROR = 2_000;
+
+    /** A run nobody drives any more that never said how it ended. */
+    private const INTERRUPTED = 'interrupted';
+
+    /** @var array<string, array{feed: WorkflowStepFeed, session: string, run: array<string, mixed>, steps: array<string, array<string, mixed>>}> by run id, the one asked for last at the end */
+    private array $followed = [];
+
+    /** @param \Closure(string, array<string, mixed>): bool $emit */
+    private function __construct(
+        private readonly WorkspaceContext $workspace,
+        private readonly AgentLiveRegistry $registry,
+        private readonly \Closure $emit,
+    ) {
+    }
+
+    /**
+     * @param \Closure(string, array<string, mixed>): bool $emit given a session and what changed of one of its
+     *        workflow runs; answers false when that session is not open any more
+     */
+    public static function new(WorkspaceContext $workspace, \Closure $emit): self
+    {
+        $registry = $workspace->service(AgentLiveRegistry::class);
+
+        return new self($workspace, $registry instanceof AgentLiveRegistry ? $registry : AgentLiveRegistry::new(), $emit);
+    }
+
+    /** One background poll: fold what the runs wrote, and report the steps that changed. */
+    public function poll(): void
+    {
+        $this->sync();
+        foreach ($this->followed as $runId => $followed) {
+            $runId = (string) $runId;
+            $followed['feed']->poll();
+            $run = $this->runRow($runId, $followed['feed']);
+            $steps = $this->stepRows($runId, $followed['feed']);
+            $changed = array_values(array_filter(
+                $steps,
+                static fn (array $step): bool => ($followed['steps'][$step['stepId']] ?? null) !== $step,
+            ));
+            if ($changed === [] && $run === $followed['run']) {
+                continue;
+            }
+            $this->followed[$runId]['run'] = $run;
+            $this->followed[$runId]['steps'] = $steps;
+            foreach ($changed === [] ? [[]] : array_chunk($changed, self::STEPS_PER_PAGE) as $chunk) {
+                if (!($this->emit)($followed['session'], ['runId' => $runId, 'run' => $run, 'steps' => $chunk])) {
+                    unset($this->followed[$runId]);
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
+     * Session $sessionId's background agents, `/bg` and `/fork` sessions and
+     * workflow runs, by id, each shaped like the beat of a delegated run with
+     * {@see describe()}'s fields added.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function rows(string $sessionId): array
+    {
+        if ($sessionId === '') {
+            return [];
+        }
+        $this->sync();
+        $rows = [];
+        foreach ($this->registry->forSession($sessionId) as $state) {
+            $rows[$state->id] = $this->describe($sessionId, $this->row($state));
+        }
+
+        return $rows;
+    }
+
+    /**
+     * $row, a run of session $sessionId, with what a client asks before it
+     * offers anything: what kind of run it is, whether a message to it would be
+     * read, and if not, why ({@see RunAddress}'s reasons).
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    public function describe(string $sessionId, array $row): array
+    {
+        $address = $this->address($sessionId, $row);
+
+        return [
+            ...$row,
+            'kind' => match (true) {
+                ($row['workflowRunId'] ?? null) !== null => self::KIND_WORKFLOW,
+                BackgroundRunProjection::of($this->registry)->isOwnAgent((string) ($row['id'] ?? '')) => self::KIND_SESSION,
+                default => self::KIND_AGENT,
+            },
+            'acceptsMessages' => $address->accepts(),
+            'refusal' => $address->refusal,
+        ];
+    }
+
+    /**
+     * Where a message to $row goes, a run of session $sessionId.
+     *
+     * @param array<string, mixed> $row
+     */
+    public function address(string $sessionId, array $row): RunAddress
+    {
+        $id = (string) ($row['id'] ?? '');
+        $state = $this->registry->get($id);
+        if ($state === null || $state->parentSessionId !== $sessionId) {
+            // A run its own turn reported.
+            $beat = SubAgentActivity::fromArray(['name' => $id, 'task' => '', 'seq' => 1, 'tail' => '', ...array_filter($row, static fn (mixed $value): bool => $value !== null)]);
+            if ($beat === null) {
+                return RunAddress::refused(RunAddress::FINISHED);
+            }
+            $state = AgentLiveState::fromActivity($beat, 0.0);
+        }
+
+        return $this->messenger()->addressOf($this->registry, $state, $sessionId);
+    }
+
+    /** Whether run $id of session $sessionId is a background session, which is stopped as one. */
+    public function isBackground(string $sessionId, string $id): bool
+    {
+        $state = $this->registry->get($id);
+
+        return $state !== null && $state->parentSessionId === $sessionId && $state->isBackground();
+    }
+
+    /**
+     * The steps of workflow run $runId, up to date and followed from now on;
+     * null when session $sessionId started no such run.
+     */
+    public function steps(string $sessionId, string $runId): ?WorkflowStepFeed
+    {
+        $directory = $this->recordDirectory();
+        if ($directory === null || $sessionId === '' || !WorkflowRunId::isRun($runId) || !$this->ownsRun($sessionId, $directory, $runId)) {
+            return null;
+        }
+        $followed = $this->followed[$runId] ?? null;
+        unset($this->followed[$runId]);
+        $feed = $followed !== null && $followed['session'] === $sessionId ? $followed['feed'] : WorkflowStepFeed::forRun($directory, $runId);
+        $feed->drain();
+        // What is reported from here on is what changes after this answer.
+        $this->followed[$runId] = [
+            'feed' => $feed,
+            'session' => $sessionId,
+            'run' => $this->runRow($runId, $feed),
+            'steps' => $this->stepRows($runId, $feed),
+        ];
+        if (\count($this->followed) > self::MAX_FOLLOWED) {
+            unset($this->followed[array_key_first($this->followed)]);
+        }
+
+        return $feed;
+    }
+
+    /** Where a message to $step of run $runId goes. */
+    public function stepAddress(string $runId, WorkflowStep $step): RunAddress
+    {
+        $directory = $this->recordDirectory();
+
+        return $directory === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : $this->messenger()->addressOfStep($directory, $runId, $step);
+    }
+
+    /** The transcript of $step when it keeps one, checked to be one before anyone opens it. */
+    public static function transcriptOf(WorkflowStep $step): ?string
+    {
+        return $step->transcript !== null && SubAgentTranscriptLog::isLogPath($step->transcript) ? $step->transcript : null;
+    }
+
+    /**
+     * Run $runId as a client sees it.
+     *
+     * @return array{runId: string, name: string, status: string, stages: list<array{name: string, status: string, round: int, error: ?string}>}
+     */
+    public function runRow(string $runId, WorkflowStepFeed $feed): array
+    {
+        $states = $feed->stageStates();
+        $status = $feed->ended();
+        if ($status === '') {
+            $status = WorkflowEngine::isDriven(\dirname($feed->path()), $runId, $feed->name()) ? WorkflowStep::RUNNING : self::INTERRUPTED;
+        }
+
+        return [
+            'runId' => $runId,
+            'name' => TranscriptPage::scrub($feed->name()),
+            'status' => $status,
+            'stages' => array_map(static fn (string $stage): array => [
+                'name' => TranscriptPage::scrub($stage),
+                'status' => $states[$stage]['status'] ?? 'pending',
+                'round' => $states[$stage]['round'] ?? 1,
+                'error' => self::error($states[$stage]['error'] ?? null),
+            ], $feed->stages()),
+        ];
+    }
+
+    /**
+     * Every step of run $runId as a client sees it, in the order they started.
+     *
+     * @return array<string, array<string, mixed>> by step id
+     */
+    public function stepRows(string $runId, WorkflowStepFeed $feed): array
+    {
+        $rows = [];
+        foreach ($feed->steps() as $step) {
+            $refusal = RunMessenger::stepRefusal($step);
+            $rows[$step->id] = [
+                'stepId' => $step->id,
+                'kind' => $step->kind,
+                'stage' => TranscriptPage::scrub($step->label->stage),
+                'item' => TranscriptPage::scrub($step->label->item),
+                'step' => TranscriptPage::scrub($step->label->step),
+                'role' => TranscriptPage::scrub($step->label->role),
+                'label' => TranscriptPage::scrub(self::label($step->label)),
+                'round' => $step->label->round,
+                'attempt' => $step->attempt,
+                'agent' => TranscriptPage::scrub($step->name),
+                'model' => TranscriptPage::scrub($step->model),
+                'status' => $step->status,
+                'tokens' => $step->tokens,
+                'cost' => $step->costUsd,
+                'startedAt' => self::millis($step->startedAt),
+                'endedAt' => self::millis($step->settledAt),
+                'error' => self::error($step->error),
+                'hasTranscript' => self::transcriptOf($step) !== null,
+                'acceptsMessages' => $refusal === null,
+                'refusal' => $refusal,
+            ];
+        }
+
+        return $rows;
+    }
+
+    private function sync(): void
+    {
+        $supervisor = $this->workspace->backgroundSupervisor;
+        // A run names the session that started it, so no session is guessed for one that does not.
+        BackgroundRunProjection::of($this->registry)->sync($this->registry, $supervisor, [], null);
+        WorkflowRunProjection::of($this->registry)->sync($this->registry, $supervisor);
+    }
+
+    /** Whether $sessionId started run $runId, by the run's own files or by the row of the process running it. */
+    private function ownsRun(string $sessionId, string $directory, string $runId): bool
+    {
+        if (WorkflowRunCatalog::in($directory)->run($runId)->session === $sessionId) {
+            return true;
+        }
+        foreach ($this->registry->forSession($sessionId) as $state) {
+            if ($state->workflowRunId === $runId) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function messenger(): RunMessenger
+    {
+        return RunMessenger::new($this->workspace->backgroundSupervisor, $this->workspace);
+    }
+
+    private function recordDirectory(): ?string
+    {
+        $engine = $this->workspace->workflowEngine;
+
+        return $engine instanceof WorkflowEngine ? $engine->runRecordDirectory() : null;
+    }
+
+    /** @return array<string, mixed> in the shape of {@see SubAgentActivity::toArray()} */
+    private function row(AgentLiveState $state): array
+    {
+        $running = array_map(static fn (\SugarCraft\Code\Agents\Live\ActivityItem $item): array => [
+            'id' => $item->callId,
+            'label' => trim($item->tool . ' ' . $item->summary),
+            'state' => SubAgentActivity::CALL_RUNNING,
+        ], array_values($state->running));
+        $lines = BackgroundRunProjection::of($this->registry)->recentLines($state->id);
+
+        return [
+            'v' => SubAgentActivity::VERSION,
+            'op' => match ($state->status) {
+                AgentLiveState::STATUS_QUEUED => SubAgentActivity::OP_QUEUED,
+                AgentLiveState::STATUS_FINISHED => SubAgentActivity::OP_FINISHED,
+                default => SubAgentActivity::OP_PROGRESS,
+            },
+            'id' => $state->id,
+            'name' => $state->name,
+            'task' => $state->description,
+            'description' => $state->description,
+            'seq' => $state->seq,
+            'tail' => TranscriptPage::scrub($lines === [] ? '' : $lines[array_key_last($lines)]),
+            'lines' => \count($lines),
+            'tokens' => $state->tokensUsed,
+            'cost' => $state->costUsd,
+            'calls' => TranscriptPage::scrub($running),
+            'parentCallId' => $state->parentCallId,
+            'parentAgentId' => $state->parentAgentId,
+            'stats' => array_filter([
+                'step' => $state->step,
+                'maxSteps' => $state->maxSteps,
+                'tools' => $state->toolCount,
+                'startedAt' => $state->startedAt,
+            ], static fn (int|float|null $value): bool => $value !== null),
+            'outcome' => $state->outcome,
+            'error' => self::error($state->error),
+            'resumeId' => $state->resumeId,
+            'transcriptLog' => $state->transcriptLog === '' ? null : $state->transcriptLog,
+            'parentSessionId' => $state->parentSessionId,
+            'childSessionId' => $state->childSessionId,
+            'workflowRunId' => $state->workflowRunId,
+        ];
+    }
+
+    /** Where a step stands in its plan, on one line: the including stages, the stage, the item, the nested step, the part it plays. */
+    private static function label(StepLabel $label): string
+    {
+        return implode(' · ', array_filter(
+            [...array_column($label->within, 'stage'), $label->stage, $label->item, $label->step, $label->role],
+            static fn (?string $part): bool => $part !== null && $part !== '',
+        ));
+    }
+
+    private static function millis(?float $seconds): ?int
+    {
+        return $seconds === null ? null : (int) round($seconds * 1000);
+    }
+
+    private static function error(?string $error): ?string
+    {
+        return $error === null || $error === '' ? null : mb_strimwidth(TranscriptPage::scrub($error), 0, self::MAX_ERROR, '…', 'UTF-8');
+    }
+}

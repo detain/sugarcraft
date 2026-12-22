@@ -220,6 +220,8 @@ final class ReadPathCensusTest extends TestCase
                 . 'the session directory this class names; every field is shape-checked as untrusted',
             'SELF_LOCATED — moveListedMark() reads the `.subagents-listed` mark in the same session directory, '
                 . 'a link refused; only an all-digit body is believed, as a timestamp',
+            'SELF_LOCATED — card() reads one run\'s card.json at the path this class builds from a session and a run '
+                . 'id, shape-checked as the listed ones are',
         ],
         'Agents/Live/AgentRunCards.php|glob' => [
             'NAMES_ONLY — lists one session\'s run directories under ~/.candy-code/mailboxes for their card.json',
@@ -502,6 +504,11 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — resume(): the stored plan of a Workflow-tool run the engine wrote under '
                 . 'its own `.running/<runId>.plan` (run id shape-checked); the YAML is parsed as data '
                 . 'to decide whether the run may resume in the daemon',
+        ],
+        'Host/Runs/TranscriptPage.php|fopen' => [
+            'CALLER_SUPPLIED — `agents.transcript` and `workflow.transcript`: a transcript log, opened only after '
+                . 'SubAgentTranscriptLog::isLogPath() held the path its run or journal named under the transcript '
+                . 'root, or the path forRun() builds there; read in bounded pages',
         ],
         'Host/TurnController.php|file_get_contents' => [
             'SELF_LOCATED — a forked child\'s result file (roadmap O-2g takePayload()), named by '
@@ -1022,11 +1029,6 @@ final class ReadPathCensusTest extends TestCase
                  . 'the preset body for its `mode:` frontmatter, mirroring Chat\'s presentsAsPrimary: '
                 . 'the path is an Agent->sourcePath the launch registry set after its two compares, '
                  . 'never a wire-supplied one (agents.list params are $empty)',
-        ],
-        'Protocol/Methods/AgentsMethods.php|fopen' => [
-            'CALLER_SUPPLIED — `agents.transcript` (roadmap O-6c): a sub-agent transcript log, opened only '
-                . 'after SubAgentTranscriptLog::isLogPath() held the announced path under the transcript root, '
-                . 'or the path forRun() builds there; read in bounded pages',
         ],
         'Protocol/Methods/FilesMethods.php|file_get_contents' => [
             'PATH_JAIL — `files.read` (roadmap O-3b): a path a server client named, resolved through '

@@ -966,7 +966,9 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     // is owned by another store (approvals/contextSources for the ask and
     // context lanes, the agents stores for bg.*/todo.updated, the sessions
     // store for session.created/deleted, connection for server.*, clientTools
-    // for tool.client.call, the session store for transcript.rewritten). Listed explicitly so the default arm can witness
+    // for tool.client.call, the session store for transcript.rewritten;
+    // workflow.progress reports steps no screen shows yet). Listed explicitly
+    // so the default arm can witness
     // exhaustiveness instead of swallowing a new name silently.
     case 'bg.completed':
     case 'bg.started':
@@ -981,6 +983,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     case 'transcript.rewritten':
     case 'todo.updated':
     case 'tool.client.call':
+    case 'workflow.progress':
       break
 
     default: {

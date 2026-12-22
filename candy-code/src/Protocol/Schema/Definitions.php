@@ -8,7 +8,9 @@ use SugarCraft\Code\Media\MediaKind;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\StoredTranscript;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
+use SugarCraft\Code\Host\Runs\RunAddress;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
+use SugarCraft\Code\Workflows\WorkflowStep;
 
 /**
  * The shapes several methods and events share, published once under the
@@ -33,6 +35,9 @@ final class Definitions
     public const MEDIA_REF = 'MediaRef';
     public const CONTEXT_SOURCES = 'ContextSources';
     public const TRUST_PROMPT = 'TrustPrompt';
+    public const WORKFLOW_RUN = 'WorkflowRun';
+    public const WORKFLOW_STEP = 'WorkflowStep';
+    public const MESSAGE_REFUSAL = 'MessageRefusal';
 
     private function __construct()
     {
@@ -248,6 +253,40 @@ final class Definitions
                     'retryAfterMs' => Schema::integer(0),
                 ], ['kind']),
             ], ['code', 'message', 'data']),
+            self::MESSAGE_REFUSAL => Schema::enum(RunAddress::REFUSALS)->describe('Why a message to a run would reach nobody. workflow: it has steps, and they are messaged one by one; command: a command reads none; starting: a background run that has not begun; finished: over, with nothing kept that continues it; session_over: a /bg session that reported its result; fork_over: a fork, which goes on as a session of its own; no_mailbox: this run or this server keeps no mailbox.'),
+            self::WORKFLOW_RUN => Schema::object([
+                'runId' => Schema::string(),
+                'name' => Schema::string(),
+                'status' => Schema::string()->describe('running, how it ended (completed, failed, paused, stopped, …), or interrupted: its process went away without a word.'),
+                'stages' => Schema::arrayOf(Schema::object([
+                    'name' => Schema::string(),
+                    'status' => Schema::string()->describe('pending until the stage starts.'),
+                    'round' => Schema::integer(1),
+                    'error' => Schema::string()->nullable(),
+                ], ['name', 'status', 'round', 'error']))->describe('The declared stages, in order.'),
+            ], ['runId', 'name', 'status', 'stages'])->describe('One run of a workflow, saved or written by the model.'),
+            self::WORKFLOW_STEP => Schema::object([
+                'stepId' => Schema::string(),
+                'kind' => Schema::enum([WorkflowStep::KIND_AGENT, WorkflowStep::KIND_COMMAND]),
+                'stage' => Schema::string(),
+                'item' => Schema::string()->nullable()->describe('The fan-out item it works on.'),
+                'step' => Schema::string()->nullable()->describe('The nested step, when the stage has some.'),
+                'role' => Schema::string()->describe('The part it plays in its step, as the plan language names it (`vote 2`, `reviewer 1`, `fix`); empty for the only agent of a step.'),
+                'label' => Schema::string()->describe('stage, item, step and role on one line.'),
+                'round' => Schema::integer(1),
+                'attempt' => Schema::integer(1),
+                'agent' => Schema::string()->describe('What its task is called.'),
+                'model' => Schema::string(),
+                'status' => Schema::string()->describe('running, completed, failed, timed_out, stopped, or interrupted: it was running when its process ended.'),
+                'tokens' => Schema::integer(0),
+                'cost' => Schema::number(0),
+                'startedAt' => Schema::integer(0)->nullable()->describe('Unix milliseconds, as endedAt.'),
+                'endedAt' => Schema::integer(0)->nullable(),
+                'error' => Schema::string()->nullable(),
+                'hasTranscript' => Schema::boolean()->describe('workflow.transcript reads it.'),
+                'acceptsMessages' => Schema::boolean()->describe('workflow.message reaches it now.'),
+                'refusal' => Schema::ref(self::MESSAGE_REFUSAL)->nullable(),
+            ], ['stepId', 'kind', 'stage', 'item', 'step', 'role', 'label', 'round', 'attempt', 'agent', 'model', 'status', 'tokens', 'cost', 'startedAt', 'endedAt', 'error', 'hasTranscript', 'acceptsMessages', 'refusal'])->describe('One agent of a workflow run across all its attempts, or one command.'),
             self::BACKGROUND_SESSION => Schema::object([
                 'bgId' => Schema::string(),
                 'name' => Schema::string(),

@@ -217,9 +217,14 @@ final class Dispatcher implements MessageHandler
         $loop = $this->context->loop();
         $this->pumpTimer ??= $loop->addPeriodicTimer(self::PUMP_INTERVAL_SECONDS, fn () => $this->guarded('pump tick', fn () => $this->context->pump()));
         $background = $this->context->background();
-        if ($background !== null && $this->backgroundTimer === null) {
-            $background->boot();
-            $this->backgroundTimer = $loop->addPeriodicTimer(BackgroundEvents::POLL_SECONDS, fn () => $this->guarded('background poll', static fn () => $background->poll()));
+        if ($this->backgroundTimer === null) {
+            $background?->boot();
+            $runs = $this->context->runs();
+            $this->backgroundTimer = $loop->addPeriodicTimer(BackgroundEvents::POLL_SECONDS, function () use ($background, $runs): void {
+                $this->guarded('background poll', static fn () => $background?->poll());
+                // After it: what settled a session just now also ends its run.
+                $this->guarded('run poll', static fn () => $runs->poll());
+            });
         }
         $this->tickTimer ??= $loop->addPeriodicTimer(self::TICK_INTERVAL_SECONDS, fn () => $this->guarded('server tick', function (): void {
             $this->context->broadcast(EventEnvelope::server(EventType::SERVER_TICK, [

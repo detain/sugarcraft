@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Methods;
 
+use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\CallContext;
@@ -17,7 +18,10 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowStep;
+use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
 /**
  * `workflow.*` (Appendix O §6.3, roadmap O-6c): the `/workflow` surface over
@@ -36,6 +40,12 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  * run — the `/workflow` reports and the model's own `Workflow` tool calls
  * (roadmap 4.10-2), the latter live while they run — so a panel can show
  * them without parsing the transcript itself.
+ *
+ * `workflow.steps`, `workflow.transcript` and `workflow.message` look inside a
+ * run of either kind, in the turn or in the background: which agents and
+ * commands it ran for what, what each wrote, and a message to one that is
+ * working ({@see HostRuns}). They answer only for a run the named session
+ * started.
  */
 final class WorkflowMethods
 {
@@ -57,6 +67,9 @@ final class WorkflowMethods
         $registry->add(MethodSpec::new('workflow.pause', Scope::Write, 'Pause a workflow run before its next stage.', self::pause(...), true));
         $registry->add(MethodSpec::new('workflow.resume', Scope::Write, 'Resume a paused workflow run in a session.', self::resume(...), true));
         $registry->add(MethodSpec::new('workflow.status', Scope::Read, 'A workflow run\'s status.', self::status(...)));
+        $registry->add(MethodSpec::new('workflow.steps', Scope::Read, 'The steps of a workflow run this session started, in the order they began; workflow.progress then says which changed.', self::steps(...)));
+        $registry->add(MethodSpec::new('workflow.transcript', Scope::Read, 'The transcript of one step of a workflow run, read from a byte offset.', self::transcript(...)));
+        $registry->add(MethodSpec::new('workflow.message', Scope::Write, 'Message the running agent of one step of a workflow run.', self::message(...), true));
         $registry->add(MethodSpec::new('workflow.runs', Scope::Read, 'The workflow runs a session\'s transcript holds: /workflow reports and Workflow tool calls.', self::runs(...)));
     }
 
@@ -153,7 +166,75 @@ final class WorkflowMethods
         return ['items' => self::transcriptRuns($host->history())];
     }
 
+    /** @return array<string, mixed> */
+    private static function steps(CallContext $call, Params $params): array
+    {
+        [$runId, $feed] = self::feed($call, $params);
+        $runs = $call->server->runs();
+        $cursor = $params->int('cursor', 0, 0);
+        $steps = \array_values($runs->stepRows($runId, $feed));
+        $page = \array_slice($steps, $cursor, HostRuns::STEPS_PER_PAGE);
+        $next = $cursor + \count($page);
+
+        return ['run' => $runs->runRow($runId, $feed), 'items' => $page, 'cursor' => $next, 'more' => $next < \count($steps)];
+    }
+
+    /** @return array<string, mixed> */
+    private static function transcript(CallContext $call, Params $params): array
+    {
+        [, $feed] = self::feed($call, $params);
+        $step = self::step($feed, $params);
+        $path = HostRuns::transcriptOf($step);
+        if ($path === null || !\is_file($path)) {
+            throw RpcError::notFound(\sprintf('no transcript for %s', $step->id), 'transcript_not_found');
+        }
+
+        return AgentsMethods::page(
+            $step->id,
+            $path,
+            $params->int('offset', 0, 0),
+            $params->int('limit', AgentsMethods::TRANSCRIPT_PAGE_BYTES, 1024, AgentsMethods::TRANSCRIPT_PAGE_BYTES),
+            !$step->isRunning(),
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private static function message(CallContext $call, Params $params): array
+    {
+        $text = AgentsMethods::text($params);
+        [$runId, $feed] = self::feed($call, $params);
+        $step = self::step($feed, $params);
+
+        return AgentsMethods::send($call->server->runs()->stepAddress($runId, $step), $step->id, $step->name, $text, AgentsMethods::mode($params));
+    }
+
     // ── helpers ────────────────────────────────────────────────────────
+
+    /**
+     * The run a client named and its steps as they stand.
+     *
+     * @return array{0: string, 1: WorkflowStepFeed}
+     */
+    private static function feed(CallContext $call, Params $params): array
+    {
+        $sessionId = SessionMethods::sessionId($params);
+        $call->host($sessionId);
+        self::engine($call);
+        $runId = $params->string('runId', 256);
+
+        return [
+            $runId,
+            $call->server->runs()->steps($sessionId, $runId)
+                ?? throw RpcError::notFound(\sprintf('this session has no workflow run %s', WorkflowRunId::printable($runId)), 'workflow_not_found'),
+        ];
+    }
+
+    private static function step(WorkflowStepFeed $feed, Params $params): WorkflowStep
+    {
+        $stepId = $params->string('stepId', 256);
+
+        return $feed->step($stepId) ?? throw RpcError::notFound(\sprintf('no step %s in this run', WorkflowRunId::printable($stepId)), 'step_not_found');
+    }
 
     /**
      * The workflow runs in $history, oldest first: every `/workflow`

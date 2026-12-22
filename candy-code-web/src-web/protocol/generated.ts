@@ -252,6 +252,9 @@ export interface MemoryEntry {
   source: "home" | "repo"
 }
 
+/** Why a message to a run would reach nobody. workflow: it has steps, and they are messaged one by one; command: a command reads none; starting: a background run that has not begun; finished: over, with nothing kept that continues it; session_over: a /bg session that reported its result; fork_over: a fork, which goes on as a session of its own; no_mailbox: this run or this server keeps no mailbox. */
+export type MessageRefusal = "workflow" | "command" | "starting" | "finished" | "session_over" | "fork_over" | "no_mailbox"
+
 export interface PendingAsk {
   askId: string
   toolCallId: string
@@ -437,9 +440,58 @@ export interface Usage {
   unpricedModel?: string | null
 }
 
+/** One run of a workflow, saved or written by the model. */
+export interface WorkflowRun {
+  runId: string
+  name: string
+  /** running, how it ended (completed, failed, paused, stopped, …), or interrupted: its process went away without a word. */
+  status: string
+  /** The declared stages, in order. */
+  stages: ({
+    name: string
+    /** pending until the stage starts. */
+    status: string
+    round: number
+    error: string | null
+  })[]
+}
+
+/** One agent of a workflow run across all its attempts, or one command. */
+export interface WorkflowStep {
+  stepId: string
+  kind: "agent" | "command"
+  stage: string
+  /** The fan-out item it works on. */
+  item: string | null
+  /** The nested step, when the stage has some. */
+  step: string | null
+  /** The part it plays in its step, as the plan language names it (`vote 2`, `reviewer 1`, `fix`); empty for the only agent of a step. */
+  role: string
+  /** stage, item, step and role on one line. */
+  label: string
+  round: number
+  attempt: number
+  /** What its task is called. */
+  agent: string
+  model: string
+  /** running, completed, failed, timed_out, stopped, or interrupted: it was running when its process ended. */
+  status: string
+  tokens: number
+  cost: number
+  /** Unix milliseconds, as endedAt. */
+  startedAt: number | null
+  endedAt: number | null
+  error: string | null
+  /** workflow.transcript reads it. */
+  hasTranscript: boolean
+  /** workflow.message reaches it now. */
+  acceptsMessages: boolean
+  refusal: MessageRefusal | null
+}
+
 /** Every method: its params and its result. */
 export interface Methods {
-  /** Cancel, pause, resume or background a delegated run. */
+  /** Cancel, pause, resume or background a run. */
   "agents.control": {
     params: {
       sessionId: SessionId
@@ -453,9 +505,11 @@ export interface Methods {
     }
     result: {
       agentId: string
-      /** queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued. */
-      status: "queued" | "resuming"
       msgId?: string
+      /** Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent's would and approves nothing; show it as that. */
+      from?: "user" | "parent"
+      /** queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued; stopping: a background run is being stopped. */
+      status: "queued" | "resuming" | "stopping"
     }
   }
   /** The agents a turn can delegate to. */
@@ -476,7 +530,7 @@ export interface Methods {
       })[]
     }
   }
-  /** Message a delegated run: into its mailbox while it runs, as a follow-up once it finished. */
+  /** Message a run, delegated or in the background: into its mailbox while it runs, as a follow-up once it finished. */
   "agents.message": {
     params: {
       sessionId: SessionId
@@ -490,12 +544,14 @@ export interface Methods {
     }
     result: {
       agentId: string
+      msgId?: string
+      /** Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent's would and approves nothing; show it as that. */
+      from?: "user" | "parent"
       /** queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued. */
       status: "queued" | "resuming"
-      msgId?: string
     }
   }
-  /** The sub-agents a session's turns have delegated to, with their latest activity. */
+  /** A session's runs with their latest activity: the sub-agents its turns delegated to, its background agents and sessions, and its workflow runs. */
   "agents.subtree": {
     params: {
       sessionId: SessionId
@@ -504,7 +560,7 @@ export interface Methods {
       items: Record<string, unknown>[]
     }
   }
-  /** A delegated run's own transcript, read from a byte offset. */
+  /** A run's own transcript, read from a byte offset. */
   "agents.transcript": {
     params: {
       sessionId: SessionId
@@ -514,6 +570,7 @@ export interface Methods {
       limit?: number
     }
     result: {
+      /** The run, or for workflow.transcript the step, as asked for. */
       agentId: string
       /** Where the next page starts: just past the last whole line read. */
       offset: number
@@ -1946,6 +2003,29 @@ export interface Methods {
       }[]
     }
   }
+  /** Message the running agent of one step of a workflow run. */
+  "workflow.message": {
+    params: {
+      sessionId: SessionId
+      /** A workflow run's id: a row's `workflowRunId` in agents.subtree, or the id its report names. */
+      runId: string
+      /** A step's id, from workflow.steps. */
+      stepId: string
+      text: string
+      /** steer (the default): delivered at the run's next step boundary, the current step's tool calls all running first; interrupt: delivered there too, but the step's sequential calls that have not started are skipped, so the run reads the message before doing more work on a plan it may change. Omitted on a FINISHED run — its follow-up conversation carries no step to steer. */
+      mode?: "steer" | "interrupt"
+      /** A retry with the same key gets the original answer (5 min). */
+      idempotencyKey?: string
+    }
+    result: {
+      agentId: string
+      msgId?: string
+      /** Whose word the run takes it for, on a queued one: user, or parent when the run cannot verify the user (another launch started it). Then it directs the work as the main agent's would and approves nothing; show it as that. */
+      from?: "user" | "parent"
+      /** queued: in the running run's mailbox, read at its next step; resuming: a finished run is being continued. */
+      status: "queued" | "resuming"
+    }
+  }
   /** Pause a workflow run before its next stage. */
   "workflow.pause": {
     params: {
@@ -2019,6 +2099,61 @@ export interface Methods {
     result: {
       workflowId: string
       status: "draft" | "pending" | "running" | "paused" | "orphaned" | "resuming" | "completed" | "failed" | "cancelled" | "skipped"
+    }
+  }
+  /** The steps of a workflow run this session started, in the order they began; workflow.progress then says which changed. */
+  "workflow.steps": {
+    params: {
+      sessionId: SessionId
+      /** A workflow run's id: a row's `workflowRunId` in agents.subtree, or the id its report names. */
+      runId: string
+      /** How many steps to skip: the last answer's cursor. */
+      cursor?: number
+    }
+    result: {
+      run: WorkflowRun
+      /** In the order they started. */
+      items: WorkflowStep[]
+      cursor: number
+      more: boolean
+    }
+  }
+  /** The transcript of one step of a workflow run, read from a byte offset. */
+  "workflow.transcript": {
+    params: {
+      sessionId: SessionId
+      /** A workflow run's id: a row's `workflowRunId` in agents.subtree, or the id its report names. */
+      runId: string
+      /** A step's id, from workflow.steps. */
+      stepId: string
+      offset?: number
+      limit?: number
+    }
+    result: {
+      /** The run, or for workflow.transcript the step, as asked for. */
+      agentId: string
+      /** Where the next page starts: just past the last whole line read. */
+      offset: number
+      items: ({
+        t: "user" | "assistant" | "tool_call" | "tool_result" | "thinking" | "inbox" | "status"
+        ts?: number
+        text?: string
+        callId?: string
+        tool?: string
+        args?: Record<string, unknown>
+        ok?: boolean
+        content?: string
+        truncated?: boolean
+        status?: string
+        outcome?: string
+        error?: string
+        from?: string
+        mode?: string
+        msgId?: string
+        step?: number
+      })[]
+      more: boolean
+      finished: boolean
     }
   }
   /** Stop a workspace host; refused while one of its turns runs, unless force. */
@@ -2158,11 +2293,14 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "tools.client.result": "write",
   "usage.rollup": "read",
   "workflow.list": "read",
+  "workflow.message": "write",
   "workflow.pause": "write",
   "workflow.resume": "write",
   "workflow.run": "write",
   "workflow.runs": "read",
   "workflow.status": "read",
+  "workflow.steps": "read",
+  "workflow.transcript": "read",
   "workspace.close": "write",
   "workspace.list": "read",
   "workspace.open": "write",
@@ -2209,6 +2347,7 @@ export const IDEMPOTENT_METHODS: readonly MethodName[] = [
   "token.revoke",
   "tools.client.register",
   "tools.client.result",
+  "workflow.message",
   "workflow.pause",
   "workflow.resume",
   "workflow.run",
@@ -2614,6 +2753,12 @@ export interface Events {
     usage?: Usage | null
     turnUsage?: Usage | null
   }
+  /** Steps of a workflow run moved: each changed step as workflow.steps lists it, and the run. Sent for the runs this server was last asked the steps of; live-only, so a client that missed one reads workflow.steps again. */
+  "workflow.progress": {
+    runId: string
+    run: WorkflowRun
+    steps: WorkflowStep[]
+  }
 }
 
 export type EventName = keyof Events
@@ -2671,4 +2816,5 @@ export const EVENT_KINDS: { readonly [E in EventName]: { readonly durable: boole
   "turn.step": { durable: false, scope: "session" },
   "turn.stopping": { durable: true, scope: "session" },
   "usage.updated": { durable: true, scope: "session" },
+  "workflow.progress": { durable: false, scope: "session" },
 }

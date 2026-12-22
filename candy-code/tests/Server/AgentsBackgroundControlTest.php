@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Host\Runs\TranscriptPage;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Protocol\ErrorCode;
@@ -88,14 +89,7 @@ final class AgentsBackgroundControlTest extends TestCase
      */
     public function testTheWireItemScrubSweepsAnEmbeddedDcsPayloadFromTheString(): void
     {
-        $wireItem = new \ReflectionMethod(AgentsMethods::class, 'wireItem');
-
-        $wire = $wireItem->invoke(null, [
-            't' => 'message',
-            'content' => "before\x1bP5;1qDEADBEEF\x1b\\after",
-        ]);
-
-        self::assertSame('beforeafter', $wire['content']);
+        self::assertSame(['content' => 'beforeafter'], TranscriptPage::scrub(['content' => "before\x1bP5;1qDEADBEEF\x1b\\after"]));
     }
 
     /** @return array{0: \SugarCraft\Code\Tests\Server\Support\WireClient, 1: string} */
