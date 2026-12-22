@@ -121,6 +121,26 @@ final class AgentViewTest extends TestCase
         $this->assertStringContainsString('audit everything', self::plain($closed), 'the main transcript is back');
     }
 
+    /** The chat's own line for an empty transcript asks for a question; the run already has its work. */
+    #[\PHPUnit\Framework\Attributes\TestWith([true, 'Waiting for the agent\'s first step'])]
+    #[\PHPUnit\Framework\Attributes\TestWith([false, 'No transcript was recorded for this run'])]
+    public function testAViewWithNoRowsSaysWhatItIsWaitingForOrThatThereIsNothing(bool $running, string $said): void
+    {
+        $app = $this->app();
+        $live = $app->chat?->agentLive();
+        $this->assertNotNull($live);
+        $live->apply(self::started('run-3', 'planner', 'call_1'));
+        if (!$running) {
+            $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'run-3', 'planner', 'a task', 2, '', parentCallId: 'call_1'));
+        }
+
+        $frame = self::plain($app->openAgentView('run-3'));
+
+        $this->assertStringContainsString($said, $frame);
+        $this->assertStringNotContainsString('empty conversation', $frame);
+        $this->assertSame($running, !str_contains($frame, 'No transcript was recorded'));
+    }
+
     public function testEscLeavesTheViewWithoutArmingTheTurnCancel(): void
     {
         $app = $this->app();

@@ -2370,7 +2370,9 @@ final class Renderer
             $layout->invalidate();
         }
         if ($openView !== null) {
-            if (self::noBlocks($blocks) && $openView['attach'] === null) {
+            // No rows yet: renderHistory() answers with the line for an empty
+            // chat, which asks for a question the run is already working on.
+            if ($openView['rows'] === [] && $openView['attach'] === null) {
                 $blocks = [self::dim($theme)->render(
                     $openView['transcript'] || $openView['state']?->isFinished() === false
                         ? Lang::t(\SugarCraft\Code\Tui\AgentViewHeader::WAITING)
