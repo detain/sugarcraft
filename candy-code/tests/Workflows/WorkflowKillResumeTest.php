@@ -1663,7 +1663,8 @@ final class WorkflowKillResumeTest extends TestCase
     /** @return list<string> every prompt dispatched, by the killed run and by the resume */
     private function prompts(): array
     {
-        return file($this->root . '/prompts', \FILE_IGNORE_NEW_LINES) ?: [];
+        // A run that dispatched nothing left no file.
+        return is_file($this->root . '/prompts') ? (file($this->root . '/prompts', \FILE_IGNORE_NEW_LINES) ?: []) : [];
     }
 
     /** @internal the executor's body */
