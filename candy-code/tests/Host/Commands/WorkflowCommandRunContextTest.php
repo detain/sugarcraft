@@ -130,7 +130,7 @@ final class WorkflowCommandRunContextTest extends TestCase
 
     public function testEmptyArgumentsNameNothingAndComplainNothing(): void
     {
-        self::assertSame(['', [], []], WorkflowCommand::parseRunArguments(''));
+        self::assertSame(['', [], [], false], WorkflowCommand::parseRunArguments(''));
     }
 
     public function testTheRunCommandRefusesBeforeTouchingTheEngine(): void

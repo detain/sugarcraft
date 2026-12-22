@@ -53,6 +53,9 @@ final class WorkflowCommand implements HostCommand
      */
     public const STEP_INTERVAL_SECONDS = 0.05;
 
+    /** `/workflow run --wait <name>`: the run in this turn, not in the daemon. */
+    private const WAIT_FLAG = '--wait';
+
     public function run(CommandContext $context, string $inputText): CommandResult
     {
         $engine = $context->workflowEngine;
@@ -229,13 +232,18 @@ final class WorkflowCommand implements HostCommand
      * dispatching to workers still holds the fiber for its duration; it just
      * no longer holds it for the whole workflow.
      *
+     * All of that is the run IN THIS TURN: a `--wait`, a PHP workflow, a plan
+     * that could ask a permission question, `workflow.background` off, or a
+     * host without a daemon. Any other run goes to the daemon first
+     * ({@see WorkflowDaemonControl::run()}) and holds no turn at all.
+     *
      * The run itself is {@see CommandEffect::occupyTurn()}: `Chat` drives the
      * fiber from its Cmd channel and a headless host from its loop, both
      * through {@see drive()}.
      */
     public static function start(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $commandContext = null): CommandResult
     {
-        [$workflowName, $context, $problems] = self::parseRunArguments($args);
+        [$workflowName, $context, $problems, $wait] = self::parseRunArguments($args, $commandContext?->root);
 
         if ($problems !== []) {
             // Loud refusal, not silent drop: the old whitespace split quietly
@@ -273,6 +281,14 @@ final class WorkflowCommand implements HostCommand
                 );
             }
             $lintWarnings = WorkflowTool::lintWarningHeader($lint);
+        }
+
+        // Out of the turn when it can be, as a run the model starts: the
+        // session stays usable and the run outlives this process.
+        $background = $wait || $commandContext === null ? null
+            : WorkflowDaemonControl::run($commandContext, $inputText, $workflowName, $context, self::registryFor($commandContext), $lintWarnings);
+        if ($background !== null) {
+            return $background;
         }
 
         // The run's Esc Esc: held as this turn's inFlightCancellation, so the
@@ -375,7 +391,7 @@ final class WorkflowCommand implements HostCommand
     }
 
     /**
-     * Split a `/workflow run` argument line into [name, context, problems].
+     * Split a `/workflow run` argument line into [name, context, problems, wait].
      *
      * Quote-aware: a value may carry spaces by wrapping it in single or double
      * quotes (`msg="two words"`), which the old whitespace split made
@@ -387,11 +403,14 @@ final class WorkflowCommand implements HostCommand
      *
      * C6: `key:=<json>` (httpie's spelling) decodes its value as JSON, so a
      * list-reading stage (`from: {context: files}`) can run from here;
-     * malformed JSON is reported naming the key. `key=value` stays a string.
+     * malformed JSON is reported naming the key. `key=value` stays a string,
+     * and `key:=@file.json` reads the JSON from a file inside $root.
      *
-     * @return array{0: string, 1: array<string, mixed>, 2: list<string>}
+     * `--wait`, before or after the name, asks for the run in this turn.
+     *
+     * @return array{0: string, 1: array<string, mixed>, 2: list<string>, 3: bool}
      */
-    public static function parseRunArguments(string $args): array
+    public static function parseRunArguments(string $args, ?string $root = null): array
     {
         $tokens = [];
         $current = '';
@@ -428,12 +447,14 @@ final class WorkflowCommand implements HostCommand
         }
 
         if ($quote !== null) {
-            return ['', [], ['unterminated quote in `' . $current . '`']];
+            return ['', [], ['unterminated quote in `' . $current . '`'], false];
         }
         if ($has) {
             $tokens[] = $current;
         }
 
+        $wait = in_array(self::WAIT_FLAG, $tokens, true);
+        $tokens = array_values(array_diff($tokens, [self::WAIT_FLAG]));
         $name = $tokens[0] ?? '';
         $context = [];
         $problems = [];
@@ -461,13 +482,13 @@ final class WorkflowCommand implements HostCommand
             // `from: {context: key}`, a number, an object. Quote it so the
             // JSON's own quotes survive: files:='["a.php","b.php"]'.
             try {
-                $context[$key] = RunContextValue::decode($key, $raw);
+                $context[$key] = RunContextValue::decode($key, $raw, $root);
             } catch (\InvalidArgumentException $e) {
                 $problems[] = $e->getMessage();
             }
         }
 
-        return [$name, $context, $problems];
+        return [$name, $context, $problems, $wait];
     }
 
     /**

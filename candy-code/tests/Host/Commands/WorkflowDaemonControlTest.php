@@ -137,6 +137,69 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame(CommandEffectKind::OccupyTurn, $result->effects[0]->kind ?? null, 'it resumes here, where a question can be asked');
     }
 
+    /** The turn is free at once: the run is claimed with its context and handed to the daemon. */
+    public function testARunOfAYamlWorkflowGoesToTheDaemon(): void
+    {
+        $this->saved('ship.yaml', "name: ship\nstages:\n  - {name: each, type: map, from: {context: rows}, steps: [{name: s, prompt: 'do {{item}} {{missing}}'}]}\n");
+        file_put_contents($this->dir . '/rows.json', '["a", "b"]');
+
+        $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir)), '/workflow run ship rows:=@rows.json who=me');
+
+        self::assertSame([CommandEffectKind::Async], array_map(static fn ($effect): CommandEffectKind => $effect->kind, $result->effects));
+        self::assertTrue($result->effects[0]->armsBackgroundPoll());
+        $plans = glob($this->savedWorkflows() . '/.running/*.plan') ?: [];
+        self::assertCount(1, $plans);
+        $runId = basename($plans[0], '.plan');
+        self::assertStringStartsWith(Lang::t('host.workflow.run_background', ['name' => 'ship', 'id' => $runId]) . "\n\n1 lint warning:\n", self::lastRow($result));
+        $stored = json_decode((string) file_get_contents($plans[0]), true);
+        self::assertSame(['rows' => ['a', 'b'], 'who' => 'me'], $stored['context']);
+        self::assertSame('conv-1', $stored['session'], 'the summary comes back to this conversation');
+        self::assertStringContainsString('name: ship', $stored['plan']);
+    }
+
+    /** @return iterable<string, array{string, bool, bool}> the command, whether the plan could ask, whether the setting is off */
+    public static function runsInTheTurn(): iterable
+    {
+        yield 'asked to wait' => ['/workflow run --wait ship', false, false];
+        yield 'asked to wait, after the name' => ['/workflow run ship --wait', false, false];
+        yield 'a plan that could ask' => ['/workflow run ship', true, false];
+        yield 'the setting off' => ['/workflow run ship', false, true];
+        yield 'a PHP workflow' => ['/workflow run code', false, false];
+        yield 'a PHP workflow with a YAML one beside it' => ['/workflow run both', false, false];
+    }
+
+    /** @dataProvider runsInTheTurn */
+    public function testARunThatCannotLeaveTheTurnStaysInIt(string $command, bool $couldAsk, bool $off): void
+    {
+        $yaml = "name: ship\nstages:\n  - {name: a, prompt: go}\n";
+        $php = "<?php\nreturn SugarCraft\\Code\\Workflows\\WorkflowBuilder::new('code')->stage('a', new SugarCraft\\Code\\Workflows\\WorkflowTask('coder', 'go'));\n";
+        $this->saved('ship.yaml', $yaml);
+        $this->saved('both.yaml', $yaml);
+        $this->saved('both.php', $php);
+        $this->saved('code.php', $php);
+        if ($off) {
+            file_put_contents(\dirname($this->savedWorkflows()) . '/config.json', '{"workflow": {"background": false}, "workflow.background": false}');
+        }
+
+        $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir), $couldAsk ? [self::probe('Bash')] : []), $command);
+
+        self::assertSame([CommandEffectKind::OccupyTurn], array_map(static fn ($effect): CommandEffectKind => $effect->kind, $result->effects), self::lastRow($result));
+        self::assertSame([], glob($this->savedWorkflows() . '/.running/*.plan') ?: [], 'no plan run was claimed');
+    }
+
+    private function savedWorkflows(): string
+    {
+        return $this->dir . '/home/.candy-code/workflows';
+    }
+
+    private function saved(string $file, string $text): void
+    {
+        if (!is_dir($this->savedWorkflows())) {
+            mkdir($this->savedWorkflows(), 0o700, true);
+        }
+        file_put_contents($this->savedWorkflows() . '/' . $file, $text);
+    }
+
     /**
      * The control answers null — the command keeps its in-process path — for
      * what is not a daemon's business: no run id to pause, or a resume id

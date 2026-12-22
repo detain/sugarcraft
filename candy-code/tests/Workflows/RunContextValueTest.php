@@ -67,4 +67,40 @@ final class RunContextValueTest extends TestCase
             self::assertInstanceOf(\JsonException::class, $e->getPrevious());
         }
     }
+
+    public function testAnAtSignReadsTheJsonFromAFileOfTheProject(): void
+    {
+        $root = sys_get_temp_dir() . '/cc_ctx_value_' . bin2hex(random_bytes(4));
+        mkdir($root . '/project/docs', 0o700, true);
+        try {
+            file_put_contents($root . '/project/docs/rows.json', '[{"id": "a"}, {"id": "b"}]');
+            file_put_contents($root . '/project/docs/text.json', 'rows: a');
+            file_put_contents($root . '/outside.json', '[1]');
+
+            self::assertSame([['id' => 'a'], ['id' => 'b']], RunContextValue::decode('rows', '@docs/rows.json', $root . '/project'));
+
+            foreach ([
+                '@docs/none.json' => 'names a file that does not exist: ',
+                '@docs' => 'names a file that does not exist: ',
+                '@../outside.json' => 'names a file outside the project (',
+                '@' . $root . '/outside.json' => 'names a file outside the project (',
+                '@docs/text.json' => 'names a file that does not hold JSON (Syntax error): ',
+                '@' => 'needs a file name after the @ (e.g. rows:=@docs/rows.json)',
+            ] as $value => $why) {
+                try {
+                    RunContextValue::decode('rows', $value, $root . '/project');
+                    self::fail("{$value} was accepted");
+                } catch (\InvalidArgumentException $e) {
+                    self::assertStringStartsWith("`rows:={$value}` {$why}", $e->getMessage());
+                }
+            }
+        } finally {
+            unlink($root . '/project/docs/rows.json');
+            unlink($root . '/project/docs/text.json');
+            unlink($root . '/outside.json');
+            rmdir($root . '/project/docs');
+            rmdir($root . '/project');
+            rmdir($root);
+        }
+    }
 }

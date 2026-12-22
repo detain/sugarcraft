@@ -338,7 +338,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `subagentMaxDepth` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withDelegationLimits()` | **no** |
 | `subagentMaxActive` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withDelegationLimits()` | **no** |
 | `task.backgroundDefault` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `TaskTool::withBackgroundDefault()` | **no** |
-| `workflow.background` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `WorkflowTool::withBackgroundDefault()` | **no** |
+| `workflow.background` | `EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `WorkflowTool::withBackgroundDefault()`, and `WorkflowDaemonControl::run()` | **no** |
 | `workflow.keepRuns` | `WorkflowEngine::pruneRuns()` → `WorkflowRunRetention::configured()`, when a run starts | **no** |
 | `includeGitInstructions` | `Bootstrap::tools()` → `Bash::withGitGuidance()` | yes |
 | `attribution` | `Bootstrap::tools()` → `Bash::withGitGuidance()` | **no** |

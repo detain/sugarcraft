@@ -642,7 +642,8 @@ says otherwise): every other command — `/clear`, `/rewind`, `/undo`, `/redo`,
 `/new` and the like rewrite or switch the history the turn is about to append
 to — answers with a notice and keeps the draft. Bare `/exit` and `/quit` still
 quit. One more pair gets through, and only while
-the turn is a `/workflow run` or `/workflow resume`: `/workflow pause <id>` and
+the turn is a workflow run (`/workflow run --wait`, or one the daemon did not
+take, and `/workflow resume` of such a run): `/workflow pause <id>` and
 `/workflow status <id>`, because pausing a live run is the reason to type at it
 and neither touches the history (pause writes the pause file, status reads
 state). The run keeps its turn; its report says **paused** when it stops.

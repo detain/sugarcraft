@@ -7584,7 +7584,7 @@ final class Subcommands
         }
 
         $pairsRaw = $args->subcommandFlags['--param'] ?? null;
-        [$context, $problems] = self::parseParamPairs(\is_string($pairsRaw) ? $pairsRaw : null);
+        [$context, $problems] = self::parseParamPairs(\is_string($pairsRaw) ? $pairsRaw : null, $root);
         if ($problems !== []) {
             return NonInteractive::failUsage(
                 'candy-code: ' . Lang::t('cli.workflow.bad_param', ['problem' => $problems[0]]),
@@ -8029,11 +8029,12 @@ final class Subcommands
      * reserved-context law. Returns [pairs, problems]; problems are
      * human-readable, and the first one fails usage. C6: `key:=<json>`
      * decodes its value as JSON (a list for `from: {context: key}`, a
-     * number, an object); a comma nested in its brackets is data.
+     * number, an object); a comma nested in its brackets is data. `key:=@file`
+     * reads that JSON from a file inside $root.
      *
      * @return array{0: array<string, mixed>, 1: list<string>}
      */
-    private static function parseParamPairs(?string $raw): array
+    private static function parseParamPairs(?string $raw, ?string $root = null): array
     {
         if ($raw === null || $raw === '') {
             return [[], []];
@@ -8119,7 +8120,7 @@ final class Subcommands
                     $value = \substr($value, 1, -1);
                 }
                 try {
-                    $pairs[$key] = \SugarCraft\Code\Workflows\RunContextValue::decode($key, $value);
+                    $pairs[$key] = \SugarCraft\Code\Workflows\RunContextValue::decode($key, $value, $root);
                 } catch (\InvalidArgumentException $e) {
                     $problems[] = $e->getMessage();
                 }

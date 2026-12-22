@@ -1202,6 +1202,16 @@ final class WorkflowRegistry
         );
     }
 
+    /** Whether {@see load()} answers $name with a PHP file, which a project's YAML comes before and the user's own does not. */
+    public function loadsPhp(string $name): bool
+    {
+        $php = $this->resolvePhpPath($name);
+        $projectYaml = $this->projectYamlPath($name);
+
+        return $php !== null && is_file($php)
+            && !($projectYaml !== null && is_file($projectYaml) && $this->containedIn($projectYaml, dirname($projectYaml)));
+    }
+
     /**
      * The bytes and path of the `.yaml` that defines $name, or null when no
      * YAML tier file defines it.

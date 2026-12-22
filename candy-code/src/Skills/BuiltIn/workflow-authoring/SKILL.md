@@ -96,7 +96,10 @@ Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
   object, number, boolean or null). A plan that fans out over a list (`from: {context: files}`)
   needs `files:='["src/A.php","src/B.php"]'` (single-quote the JSON so its own quotes survive);
   a plain `files=…` is a string and the stage fails with "… which is a string, not an array".
-  Malformed JSON is refused naming the key, before anything runs.
+  Malformed JSON is refused naming the key, before anything runs. `files:=@docs/files.json`
+  reads the JSON from a file inside the project.
+- `/workflow run` of a YAML workflow goes to the background daemon and answers with its run ID;
+  `--wait` keeps it in the turn.
 
 ## 3. Plan skeleton
 

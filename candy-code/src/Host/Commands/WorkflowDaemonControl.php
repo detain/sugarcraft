@@ -10,16 +10,23 @@ use SugarCraft\Code\App\BackgroundSessionStoppedMsg;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundStopOutcome;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
+use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
+use SugarCraft\Code\Tools\ToolLimits;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 
 /**
- * `/workflow pause|resume <runId>` for runs the session daemon executes.
+ * `/workflow run|pause|resume` for runs the session daemon executes.
+ *
+ * `run` claims a plan run of the saved YAML workflow, exactly as the `Workflow`
+ * tool does for a plan of the model's, and hands it to the daemon: the turn is
+ * free at once and the run outlives this process.
  *
  * A background run has no fiber in this process, so the engine's own pause
  * cannot reach it: `pause` stops its daemon session instead (the daemon turns
@@ -99,7 +106,65 @@ final class WorkflowDaemonControl
 
         // The daemon resumes the record this engine keeps, so it is handed the
         // directory that record lives under.
-        $arguments = $launch->arguments($runId, $workflow->name, $backend, \dirname($recordDirectory), $recordDirectory);
+        return CommandResult::reply($inputText, Lang::t('host.workflow.resume_background', ['id' => $runId]))
+            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, $backend, \dirname($recordDirectory), $recordDirectory)));
+    }
+
+    /**
+     * Saved workflow $name claimed as a plan run and handed to the daemon, or
+     * null when it has to run in this process: no daemon here, the
+     * `workflow.background` setting off, a PHP workflow (there is no text to
+     * store, and resuming would have nothing to read), or a plan that could
+     * ask a permission question.
+     *
+     * @param array<string, mixed> $runContext
+     * @param string $warnings the lint warnings to show under the answer, '' for none
+     */
+    public static function run(CommandContext $context, string $inputText, string $name, array $runContext, WorkflowRegistry $registry, string $warnings = ''): ?CommandResult
+    {
+        $supervisor = $context->backgroundSupervisor;
+        $backend = $context->backend;
+        if ($supervisor === null || !$backend instanceof EngineBackend || !self::wantsBackground()) {
+            return null;
+        }
+        try {
+            $found = $registry->loadsPhp($name) ? null : $registry->yamlDefinition($name);
+            if ($found === null) {
+                return null;
+            }
+            $workflow = $registry->fromYamlString($found['text'], $found['path']);
+            $engine = WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry);
+            if ($engine->askFreeReason($workflow) !== null) {
+                return null;
+            }
+            $engine->setSession($context->sessionId);
+            $runId = $engine->claimPlanRun($found['text'], $runContext);
+        } catch (\Throwable) {
+            // The run in this process meets the same trouble and words it.
+            return null;
+        }
+        $recordDirectory = $engine->runRecordDirectory();
+        $arguments = (new WorkflowBackgroundLaunch($supervisor, $context->root ?? ''))
+            ->arguments($runId, $workflow->name, $backend, $registry->workflowsPath(), $recordDirectory);
+        $answer = Lang::t('host.workflow.run_background', ['name' => $name, 'id' => $runId]);
+
+        return CommandResult::reply($inputText, $warnings === '' ? $answer : $answer . "\n\n" . rtrim($warnings))
+            ->withEffect(self::spawn($supervisor, $inputText, $arguments));
+    }
+
+    /** The `workflow.background` setting; on when it is unset, as for the `Workflow` tool. */
+    private static function wantsBackground(): bool
+    {
+        try {
+            return ToolLimits::fromConfig(Bootstrap::readUserConfig())->bool(ToolLimits::WORKFLOW_BACKGROUND_DEFAULT_KEY) ?? true;
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
+    /** @param array<string, mixed> $arguments {@see WorkflowBackgroundLaunch::arguments()} */
+    private static function spawn(BackgroundSupervisor $supervisor, string $inputText, array $arguments): CommandEffect
+    {
         $name = (string) $arguments['name'];
         $thunk = static function () use ($supervisor, $arguments, $name, $inputText): PromiseInterface {
             $command = trim($inputText);
@@ -115,7 +180,6 @@ final class WorkflowDaemonControl
             );
         };
 
-        return CommandResult::reply($inputText, Lang::t('host.workflow.resume_background', ['id' => $runId]))
-            ->withEffect(CommandEffect::async($thunk, BackgroundCommand::spawnRow(...), armsBackgroundPoll: true));
+        return CommandEffect::async($thunk, BackgroundCommand::spawnRow(...), armsBackgroundPoll: true);
     }
 }

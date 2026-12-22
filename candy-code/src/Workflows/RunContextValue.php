@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Tools\PathJail;
+
 /**
  * C6 (wf-impl): the `key:=<json>` spelling of a run-context pair, shared by
  * `/workflow run` and the headless `workflow run --param` (httpie's `:=`).
@@ -13,6 +15,10 @@ namespace SugarCraft\Code\Workflows;
  * PHP. `files:='["src/A.php","src/B.php"]'` now carries the decoded JSON
  * value (list, object, number, boolean or null) instead. Malformed JSON is
  * refused naming the key, never passed through as the raw string.
+ *
+ * `rows:=@docs/rows.json` reads the JSON from a file of the project, since a
+ * list of fifty rows does not belong on a command line. No JSON value starts
+ * with `@`, so the two cannot be confused.
  */
 final class RunContextValue
 {
@@ -39,13 +45,20 @@ final class RunContextValue
         return [substr($pair, 0, $at), substr($pair, $at + 1), false];
     }
 
+    /** What marks the value of a JSON pair as the name of a file that holds it. */
+    public const FILE_MARK = '@';
+
     /**
-     * The decoded value of a `key:=json` pair.
+     * The decoded value of a `key:=json` or `key:=@file.json` pair.
      *
-     * @throws \InvalidArgumentException naming the key, when $json does not parse.
+     * @param ?string $root the project root a file has to be inside of; null is the working directory
+     * @throws \InvalidArgumentException naming the key, when $json does not parse or its file cannot be used.
      */
-    public static function decode(string $key, string $json): mixed
+    public static function decode(string $key, string $json, ?string $root = null): mixed
     {
+        if (str_starts_with($json, self::FILE_MARK)) {
+            return self::decodeFile($key, substr($json, \strlen(self::FILE_MARK)), $root ?? (getcwd() ?: '.'));
+        }
         try {
             return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
@@ -56,6 +69,31 @@ final class RunContextValue
                 $json,
                 $e->getMessage(),
             ), 0, $e);
+        }
+    }
+
+    /** @throws \InvalidArgumentException */
+    private static function decodeFile(string $key, string $path, string $root): mixed
+    {
+        $refuse = static fn (string $why, ?\Throwable $previous = null): \InvalidArgumentException => new \InvalidArgumentException("`{$key}:=@{$path}` " . $why, 0, $previous);
+        if ($path === '') {
+            throw $refuse("needs a file name after the @ (e.g. {$key}:=@docs/{$key}.json)");
+        }
+        $file = PathJail::resolve($root, $path);
+        if ($file === null) {
+            throw $refuse("names a file outside the project ({$root}); copy it inside");
+        }
+        if (!is_file($file)) {
+            throw $refuse("names a file that does not exist: {$file}");
+        }
+        $json = @file_get_contents($file);
+        if ($json === false) {
+            throw $refuse("names a file that cannot be read: {$file}");
+        }
+        try {
+            return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            throw $refuse("names a file that does not hold JSON ({$e->getMessage()}): {$file}", $e);
         }
     }
 }

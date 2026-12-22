@@ -130,7 +130,7 @@ final class SubagentSettings implements SettingDefinitionSet
                 ->withLabel(Lang::t('settings.workflow.background.label'))
                 ->withHelp(Lang::t('settings.workflow.background.help'))
                 ->withReaderSymbol(ToolLimits::class . '::applyTo')
-                ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `WorkflowTool::withBackgroundDefault()`'),
+                ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `WorkflowTool::withBackgroundDefault()`, and `WorkflowDaemonControl::run()`'),
             SettingDefinition::new(WorkflowRunRetention::KEEP_RUNS_KEY, SettingType::Int, WorkflowRunRetention::KEEP_RUNS)
                 ->withCategory(SettingCategory::Subagents)
                 ->withRiskClass(RiskClass::Tuning)

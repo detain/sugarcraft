@@ -2043,12 +2043,27 @@ four `as:` shapes:
 
 ```
 /workflow list
-/workflow run <name> [key=val | key:=json ...]
+/workflow run [--wait] <name> [key=val | key:=json | key:=@file.json ...]
 /workflow pause <id>
 /workflow resume <id>
 /workflow status <id>
 /workflow lint <name|file>
 ```
+
+`/workflow run` of a YAML workflow does not hold the turn. It is claimed as a
+plan run, like a plan the model writes, and the session daemon runs it: the
+answer names the run ID at once, the session stays usable, closing the TUI does
+not end the run, and its summary arrives as a message when it settles. The lint
+warnings are listed under the answer. The run stays in the turn, and Esc Esc
+stops it, when
+
+- the command says `--wait`;
+- the [`workflow.background`](SETTINGS.md) setting is off;
+- it is a PHP workflow, which has no text to store for a resume;
+- the plan could raise a permission question, which needs somebody at the turn;
+- the host has no daemon.
+
+`candy-code workflow run` always waits.
 
 `/workflow status <id>` says, under the status word, where the run stands: the
 stage in flight, its agents running, done and failed, and the whole run's
@@ -2165,6 +2180,11 @@ line:
 ```
 /workflow run fix-wave files:='["src/A.php","src/B.php"]' spec=docs/brief.md
 ```
+
+A long list belongs in a file: `key:=@<path>` reads the JSON from a file inside
+the project root (`/workflow run fix-wave steps:=@docs/steps.json`), here and as
+`--param` of the headless verb. A path outside the root, a missing file and one
+that does not hold JSON are refused like malformed JSON, each saying which.
 
 The tokenizer strips quotes, so **single-quote the JSON** to keep its own
 double quotes: an unquoted `files:=["a","b"]` reaches the decoder as `[a,b]`
@@ -2379,7 +2399,7 @@ The `workflow` subcommand executes a saved workflow through the engine
 directly — no model in the loop, no TUI, no turn machinery:
 
 ```
-candy-code workflow run <name-or-path> [--param k=v | --param k:=json]... [--format json]
+candy-code workflow run <name-or-path> [--param k=v | --param k:=json | --param k:=@file.json]... [--format json]
 candy-code workflow status <id-or-name> [--format json]
 candy-code workflow resume <id-or-name> [--format json]
 ```

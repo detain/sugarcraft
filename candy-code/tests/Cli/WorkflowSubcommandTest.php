@@ -568,6 +568,18 @@ final class WorkflowSubcommandTest extends TestCase
         self::assertCount($problemCount, $got[1], 'problem count drifted for ' . \var_export($raw, true));
     }
 
+    public function testAParamReadsItsJsonFromAFileOfTheProject(): void
+    {
+        $method = new \ReflectionMethod(Subcommands::class, 'parseParamPairs');
+
+        self::assertSame(
+            [['a' => '1', 'pkg' => \json_decode((string) \file_get_contents(\dirname(__DIR__, 2) . '/composer.json'), true), 'b' => '2'], []],
+            $method->invoke(null, 'a=1,pkg:=@composer.json,b=2', \dirname(__DIR__, 2)),
+        );
+        [, $problems] = $method->invoke(null, 'pkg:=@../README.md', \dirname(__DIR__, 2));
+        self::assertStringContainsString('`pkg:=@../README.md` names a file outside the project', $problems[0]);
+    }
+
     // ------------------------------------------------------------------
     //  The escalation predicate (direct)
     // ------------------------------------------------------------------

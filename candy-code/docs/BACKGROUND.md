@@ -144,7 +144,8 @@ separate line when the process is up.
   the ids that are active.
 - Workflow runs dispatched by the `Workflow` tool share this daemon. The
   `workflow.background` setting decides whether a call that names no `background`
-  runs here; the call's own argument outranks the setting. A dispatched run keeps
+  runs here; the call's own argument outranks the setting. `/workflow run` of a
+  YAML workflow follows it too, and its `--wait` outranks it. A dispatched run keeps
   its resume id, and the `Subagents` tool lists it (with its stage progress),
   waits on it and cancels it back to a resumable stop — from any turn, because
   it reads the daemon's session index rather than one process's memory.
