@@ -50,6 +50,7 @@ final class EventType
         SessionEvent::TURN_STARTED => [true, self::SCOPE_SESSION, 'A turn began.'],
         SessionEvent::TURN_STEP => [false, self::SCOPE_SESSION, 'The running turn reached a step boundary.'],
         SessionEvent::TURN_STEERED => [true, self::SCOPE_SESSION, 'A steering message was handed to the running turn.'],
+        SessionEvent::TURN_STOPPING => [true, self::SCOPE_SESSION, 'The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has.'],
         SessionEvent::TURN_QUEUED => [true, self::SCOPE_SESSION, 'A prompt was queued behind the running turn.'],
         SessionEvent::TURN_DEQUEUED => [true, self::SCOPE_SESSION, 'A queued prompt left the queue (sent or removed).'],
         SessionEvent::TURN_COMPLETED => [true, self::SCOPE_SESSION, 'A turn ended, with its stopReason.'],

@@ -43,6 +43,8 @@ final class TurnInFlight
 
     private ?int $startedAt = null;
 
+    private bool $stopping = false;
+
     /** @var array<string, int> the snapshot fields the last step event set */
     private array $step = [];
 
@@ -65,7 +67,12 @@ final class TurnInFlight
                 $this->turnId = $event->turnId;
                 $this->startedAt = $event->ts;
                 $this->steps = [];
+                $this->stopping = false;
                 $this->forgetText();
+                break;
+
+            case SessionEvent::TURN_STOPPING:
+                $this->stopping = true;
                 break;
 
             case SessionEvent::TURN_STEP:
@@ -167,6 +174,9 @@ final class TurnInFlight
             return [];
         }
         $facts = ['turnStartedAt' => $this->startedAt] + $this->step;
+        if ($this->stopping) {
+            $facts['stopping'] = true;
+        }
         foreach ([SessionEvent::ASSISTANT_DELTA => 'live', SessionEvent::REASONING_DELTA => 'reasoning'] as $type => $field) {
             if (($this->offsets[$type] ?? 0) === 0) {
                 continue;

@@ -683,6 +683,7 @@ TUI alone drains.
 | `turn.started` | session | durable | A turn began. |
 | `turn.steered` | session | durable | A steering message was handed to the running turn. |
 | `turn.step` | session | live | The running turn reached a step boundary. |
+| `turn.stopping` | session | durable | The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has. |
 | `usage.updated` | session | durable | Token and cost usage changed. |
 <!-- protocol:events:end -->
 
@@ -752,7 +753,9 @@ so it stays billable for the session; a repository file is better mentioned as
 
 `session.cancel` stops the running turn: `mode: "hard"` (the default) at once,
 the way Esc Esc does; `mode: "soft"` at the next step boundary, letting the
-tool in flight finish. `clearQueue: true` also drops the queue.
+tool in flight finish. Every client then hears `turn.stopping`, and until the
+turn ends its snapshot has `stopping: true`. `clearQueue: true` also drops the
+queue.
 `session.status` follows the session: `idle`, `busy`, `waiting_permission`.
 
 A built-in slash command whose body lives on the host (`Host\Commands` —

@@ -356,9 +356,7 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // C-CTX-2.d: the suggestion is live-only — a snapshot never carries one.
   state.suggestedPrompt = null
   state.lastSteerId = null
-  // The snapshot does not say, so a turn asked to stop reads as running after
-  // a reload; the ask itself still stands on the server.
-  state.stopping = false
+  state.stopping = snapshot.stopping === true
   // CW-QUAL-A MINOR1 (m28): the turn-cost carrier is live-turn state on the
   // same law — the snapshot already bills its spend into spentUsd. A carrier
   // that survived the RESET boundary let a replayed turn.completed fold the
@@ -656,6 +654,11 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       // C-CTX-2.d: a new turn means the ghost suggestion is about a conversation
       // state that no longer holds — drop it whether or not the user accepted.
       state.suggestedPrompt = null
+      break
+    }
+
+    case 'turn.stopping': {
+      state.stopping = true
       break
     }
 

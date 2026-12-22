@@ -873,7 +873,14 @@ final class SessionHost
         if ($this->turn === null || $this->turn->isCancelled()) {
             return false;
         }
-        $this->turn->cancelSoft();
+        if (!$this->turn->isSoftCancelled()) {
+            $this->turn->cancelSoft();
+            // A `!command` holds the session without being a turn clients know.
+            $turnId = $this->turnId();
+            if ($turnId !== null) {
+                $this->announce(SessionEvent::new(SessionEvent::TURN_STOPPING, ['turnId' => $turnId], $this->sessionId, $turnId));
+            }
+        }
 
         return true;
     }

@@ -61,6 +61,8 @@ final class SessionEvent
     public const TURN_QUEUED = 'turn.queued';
     public const TURN_DEQUEUED = 'turn.dequeued';
     public const TURN_STEERED = 'turn.steered';
+    /** The running turn was asked to stop at its next step boundary; it still runs. */
+    public const TURN_STOPPING = 'turn.stopping';
     public const COMPACTION_COMPLETED = 'compaction.completed';
     public const TODO_UPDATED = 'todo.updated';
     /**
@@ -105,6 +107,7 @@ final class SessionEvent
         self::TURN_QUEUED,
         self::TURN_DEQUEUED,
         self::TURN_STEERED,
+        self::TURN_STOPPING,
         self::COMPACTION_COMPLETED,
         self::TODO_UPDATED,
         self::TRANSCRIPT_REWRITTEN,

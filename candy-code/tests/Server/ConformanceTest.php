@@ -513,6 +513,28 @@ final class ConformanceTest extends TestCase
         self::assertTrue($this->fixture->hub->get($sessionId)?->isBusy(), 'a soft cancel lets the turn settle on its own');
     }
 
+    public function testATurnAskedToStopSaysSoToEveryClientUntilItHas(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $other = $this->fixture->client('other');
+        $other->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $turnId = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'long job'])['turnId'];
+        self::assertArrayNotHasKey('stopping', $client->call('session.get', ['sessionId' => $sessionId]));
+
+        $client->call('session.cancel', ['sessionId' => $sessionId, 'mode' => 'soft']);
+        $client->call('session.cancel', ['sessionId' => $sessionId, 'mode' => 'soft']);
+        $this->fixture->run();
+        self::assertSame([['turnId' => $turnId]], \array_column($other->events('turn.stopping'), 'data'), 'said once');
+        self::assertTrue($client->call('session.get', ['sessionId' => $sessionId])['stopping'], 'a client that loads the session now is told too');
+
+        $this->fixture->backend->settle(Message::assistant('stopped'));
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'next']);
+        self::assertArrayNotHasKey('stopping', $client->call('session.get', ['sessionId' => $sessionId]), 'the next turn was not asked');
+    }
+
     public function testTheConcurrentTurnCapRefusesOneMoreTurnRetryably(): void
     {
         $capped = ProtocolFixture::new(ServerConfig::new('/nonexistent')->withMaxConcurrentTurns(1));

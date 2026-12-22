@@ -1246,6 +1246,10 @@
                     "minimum": 0,
                     "description": "Mid-turn only: when the running turn started, in epoch milliseconds."
                 },
+                "stopping": {
+                    "type": "boolean",
+                    "description": "Mid-turn only: true once the running turn was asked to stop at its next step boundary. Absent means false."
+                },
                 "live": {
                     "type": "object",
                     "properties": {
@@ -8859,6 +8863,22 @@
                 "required": [
                     "step",
                     "maxSteps"
+                ]
+            }
+        },
+        "turn.stopping": {
+            "description": "The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has.",
+            "durable": true,
+            "scope": "session",
+            "data": {
+                "type": "object",
+                "properties": {
+                    "turnId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "turnId"
                 ]
             }
         },

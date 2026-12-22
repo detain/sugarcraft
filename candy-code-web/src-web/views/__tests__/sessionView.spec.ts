@@ -94,13 +94,14 @@ describe('live tail (ISS-108)', () => {
   it('streams as the Markdown it will land as, without an aria-live flood', async () => {
     const wrapper = await openSession()
     wire.event('s1', 'session.status', { status: 'busy' })
-    wire.event('s1', 'assistant.delta', { partId: 'p1', offset: 0, text: 'Intro\n\n# Heading\ntail text' })
+    wire.event('s1', 'assistant.delta', { partId: 'p1', offset: 0, text: 'Intro\n\n- a **strong** word\n\ntail text' })
     await flushPromises()
 
     const live = wrapper.find('[data-testid="live-reply"]')
     expect(live.exists()).toBe(true)
     expect(live.attributes('aria-live')).toBeUndefined()
-    expect(live.find('h1').text()).toBe('Heading')
+    // Not the block's own element: happy-dom drops the first one of a sanitised piece.
+    expect(live.find('strong').text()).toBe('strong')
     expect(wrapper.find('[data-testid="reply-announcement"]').text()).toBe('')
   })
 
@@ -224,6 +225,24 @@ describe('stopping the running turn', () => {
     wire.event('s1', 'turn.started', { turnId: 't2' })
     await flushPromises()
     expect(wrapper.find('[data-testid="status-bar"] .state').text()).toContain('working')
+  })
+
+  it('says so when another client asked, and after a reload', async () => {
+    const wrapper = await running()
+    const state = (): string => wrapper.find('[data-testid="status-bar"] .state').text()
+    expect(state()).not.toContain('stopping')
+    wire.event('s1', 'turn.stopping', { turnId: 't1' })
+    await flushPromises()
+    expect(state()).toContain('stopping after step 3')
+
+    const reloaded = useSessionStore('s1').subscribe(true)
+    wire.answer('session.subscribe', {
+      reset: true, throughSeq: 9, pendingAsks: [],
+      snapshot: { sessionId: 's1', status: 'busy', turnId: 't1', step: 4, maxSteps: 40, stopping: true, lastSeq: 9, pendingAsks: [], queue: [], messages: [] },
+    })
+    await reloaded
+    await flushPromises()
+    expect(state()).toContain('stopping after step 4')
   })
 
   it('offers to drop the queue too, only while something waits in it', async () => {

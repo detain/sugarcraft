@@ -327,6 +327,8 @@ export interface SessionSnapshot {
   maxSteps?: number
   /** Mid-turn only: when the running turn started, in epoch milliseconds. */
   turnStartedAt?: number
+  /** Mid-turn only: true once the running turn was asked to stop at its next step boundary. Absent means false. */
+  stopping?: boolean
   /** Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry. */
   live?: {
     partId: string
@@ -2594,6 +2596,10 @@ export interface Events {
     maxSteps: number
     context?: Record<string, unknown> | null
   }
+  /** The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has. */
+  "turn.stopping": {
+    turnId: string
+  }
   /** Token and cost usage changed. */
   "usage.updated": {
     step: number
@@ -2655,5 +2661,6 @@ export const EVENT_KINDS: { readonly [E in EventName]: { readonly durable: boole
   "turn.started": { durable: true, scope: "session" },
   "turn.steered": { durable: true, scope: "session" },
   "turn.step": { durable: false, scope: "session" },
+  "turn.stopping": { durable: true, scope: "session" },
   "usage.updated": { durable: true, scope: "session" },
 }
