@@ -860,7 +860,7 @@ candy-code/tests/Tools/WebFetchMarkdownTest.php	0.436	17
 candy-code/tests/App/KeybindingChordDispatchTest.php	0.432	6
 candy-code/tests/Protocol/Methods/WorkspaceMethodsTest.php	0.431	2
 candy-code/tests/Context/ProjectMemoryWriterTest.php	0.430	10
-candy-code/tests/App/EmptyPanesTest.php	0.430	4
+candy-code/tests/App/EmptyPanesTest.php	0.430	5
 candy-code/tests/Support/KeychainTest.php	0.429	22
 candy-code/tests/Tools/Sandbox/EgressAllowlistModeTest.php	0.429	12
 candy-code/tests/Background/ShellProcessLedgerTest.php	0.427	7
@@ -1536,6 +1536,7 @@ candy-code/tests/UsageTest.php	0.020	39
 candy-code/tests/Support/ProjectDirMigrationTest.php	0.020	5
 candy-code/tests/App/Tabs/TabStatusTest.php	0.020	2
 candy-code/tests/Agents/WorktreeContentsTest.php	0.020	2
+candy-code/tests/Tui/Components/TranscriptScanTest.php	0.020	2
 candy-code/tests/Memory/NoteSimilarityTest.php	0.019	5
 candy-code/tests/Tui/AgentStatusBarTest.php	0.019	41
 candy-code/tests/Commands/CommandLoaderTest.php	0.019	20

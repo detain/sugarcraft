@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 use SugarCraft\Code\App\App;
@@ -82,8 +83,8 @@ final class ToolsPane
     /** @var \WeakMap<ToolResult, array{0: int, 1: list<string>}>|null */
     private static ?\WeakMap $detailMemo = null;
 
-    /** Set while {@see hasCalls()} asks: its one-cell labels are kept by no memo. */
-    private static bool $asking = false;
+    /** What {@see hasCalls()} looks for in a transcript. */
+    private static ?TranscriptScan $called = null;
 
     /** Test seam — fired once per real output scan, never on a memo hit. */
     private static ?\Closure $scanObserver = null;
@@ -452,14 +453,25 @@ final class ToolsPane
      */
     public static function hasCalls(App $a): bool
     {
-        // The labels of a one-cell row are no row the pane paints: kept,
-        // they would push the painted width out of the memo.
-        self::$asking = true;
-        try {
-            return self::recentCalls($a, 1, Theme::dark(), 1) !== [];
-        } finally {
-            self::$asking = false;
+        foreach ($a->chat?->agentManager()?->runs() ?? [] as $run) {
+            if ($run->recentCalls !== []) {
+                return true;
+            }
         }
+        self::$called ??= TranscriptScan::new(static function (Message $message): bool {
+            if ($message->pendingToolCallId !== null) {
+                return $message->pendingToolName !== TaskTool::NAME;
+            }
+            foreach ($message->toolResults as $result) {
+                if ($result instanceof ToolResult && $result->name !== TaskTool::NAME) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+
+        return self::$called->holds($a->chat?->history ?? []);
     }
 
     /**
@@ -585,9 +597,7 @@ final class ToolsPane
         $label = $result->isError()
             ? '✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells)
             : '✔ ' . $name;
-        if (!self::$asking) {
-            self::$labelMemo[$result] = [$cells, $label];
-        }
+        self::$labelMemo[$result] = [$cells, $label];
 
         return $label;
     }

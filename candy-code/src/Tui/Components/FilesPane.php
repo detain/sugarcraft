@@ -8,6 +8,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 use SugarCraft\Code\App\App;
@@ -30,6 +31,9 @@ final class FilesPane
 {
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
+
+    /** What {@see hasFiles()} looks for in a transcript. */
+    private static ?TranscriptScan $touched = null;
 
     public static function render(App $a, int $width, int $rows): string
     {
@@ -162,7 +166,22 @@ final class FilesPane
      */
     public static function hasFiles(App $a): bool
     {
-        return self::recentFiles($a, 1) !== [];
+        foreach ($a->contextFiles as $file) {
+            if ((string) $file !== '') {
+                return true;
+            }
+        }
+        self::$touched ??= TranscriptScan::new(static function (Message $message): bool {
+            foreach ($message->toolCalls as $call) {
+                if ($call instanceof ToolCall && self::pathArgument($call->arguments) !== null) {
+                    return true;
+                }
+            }
+
+            return false;
+        });
+
+        return self::$touched->holds($a->chat?->history ?? []);
     }
 
     /**

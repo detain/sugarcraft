@@ -12,6 +12,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tui\Components\TranscriptScan;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
@@ -59,6 +60,30 @@ final class EmptyPanesTest extends TestCase
         foreach (explode("\n", $frame) as $row) {
             self::assertLessThanOrEqual(90, mb_strwidth($row));
         }
+    }
+
+    /** Whether a pane is empty is asked several times a frame; a long session without a call is walked for it once. */
+    public function testALongTranscriptIsWalkedOncePerPaneNotOncePerFrame(): void
+    {
+        $history = [];
+        for ($i = 0; $i < 500; ++$i) {
+            $history[] = Message::user("question {$i}");
+        }
+        [$app] = $this->app(80, $history)->update(new DockPaneMsg('right', 'tools'));
+        $app = $app->withPane(Pane::Chat)->withChat(new Chat(history: [...$history, Message::user('one more')], backend: new EchoBackend()));
+        $walks = 0;
+        TranscriptScan::observeWalksForTesting(static function () use (&$walks): void {
+            ++$walks;
+        });
+        try {
+            for ($i = 0; $i < 3; ++$i) {
+                self::assertStringNotContainsString('files', self::frame($app));
+                self::assertSame([Pane::Chat], $app->paneCycleOrder());
+            }
+        } finally {
+            TranscriptScan::observeWalksForTesting(null);
+        }
+        self::assertSame(2, $walks, 'one for files, one for tool calls');
     }
 
     /** @param ?list<Message> $history */
