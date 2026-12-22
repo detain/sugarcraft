@@ -192,6 +192,25 @@ final class ContextInstructionReadTest extends TestCase
         self::assertFileDoesNotExist($file);
     }
 
+    public function testAFileCanBeEmptiedByAClientThatHasReadIt(): void
+    {
+        $file = $this->fixture->root . '/AGENTS.md';
+        \file_put_contents($file, "listed\n");
+        [$client, $sessionId] = $this->session();
+        $ask = ['sessionId' => $sessionId, 'entry' => $this->row($client, $sessionId, '/AGENTS.md')['entry']];
+        self::assertSame('invalid_params', $client->request('context.instructionWrite', [...$ask, 'content' => ''])['error']['data']['kind']);
+        self::assertSame("listed\n", \file_get_contents($file));
+
+        $revision = $client->call('context.instructionRead', $ask)['revision'];
+        self::assertSame(0, $client->call('context.instructionWrite', [...$ask, 'content' => '', 'expectRevision' => $revision])['bytes']);
+        self::assertSame('', \file_get_contents($file));
+
+        $empty = $client->call('context.instructionRead', $ask);
+        self::assertSame('', $empty['content'], 'it stays in the list, so it can be filled again');
+        $client->call('context.instructionWrite', [...$ask, 'content' => "again\n", 'expectRevision' => $empty['revision']]);
+        self::assertSame("again\n", \file_get_contents($file));
+    }
+
     public function testAFileThatCannotBeShownWholeIsRefused(): void
     {
         $file = $this->fixture->root . '/AGENTS.md';

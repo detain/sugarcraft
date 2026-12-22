@@ -183,7 +183,11 @@ final class ContextMethods
         if ($hasContent === $hasAppend) {
             throw RpcError::invalidParams('spell exactly one of content or append', 'instruction_mode');
         }
-        $payload = $params->string($hasContent ? 'content' : 'append', InstructionFileLoader::MAX_DOCUMENT_BYTES);
+        // Emptying a file is an edit like any other, for a client that shows it
+        // knows what it empties.
+        $payload = $hasContent && $params->raw('content') === '' && $params->has('expectRevision')
+            ? ''
+            : $params->string($hasContent ? 'content' : 'append', InstructionFileLoader::MAX_DOCUMENT_BYTES);
 
         $root = $host->workspace()->root;
         $home = HomeDirectory::owned();

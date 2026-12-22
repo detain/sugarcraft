@@ -210,6 +210,15 @@ describe('ContextPanel instruction editing', () => {
     expect(wire.sent('context.instructionWrite')).toHaveLength(0)
   })
 
+  it('saves a text that was cleared', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('')
+    await wrapper.find(SAVE).trigger('click')
+    await flushPromises()
+    expect(lastSave()).toMatchObject({ content: '', expectRevision: 'r1' })
+  })
+
   it('says that a file is write-protected when the save is refused, and keeps the text', async () => {
     const wrapper = await openPanel()
     await openEditor(wrapper)
