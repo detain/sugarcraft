@@ -63,6 +63,7 @@ final class ClipCurrencyCensusTest extends TestCase
             'src/Tools/Edit/PatchParser.php',
             'src/Tools/ToolCall.php',
             'src/Tools/Web/Search/SearchBackends.php',
+            'src/Tui/DisplayPath.php',
             'src/Workflows/WorkflowNarration.php',
             'src/Workspace/CommitMessageWriter.php',
     ];
