@@ -359,7 +359,7 @@ edit it by hand.
 | `/new-picker` | | | — | Start a fresh session in a directory picked from a folder browser |
 | `/close-tab` | ✓ | | — | Close the tab deck’s current tab |
 | `/close-other-tabs` | | | — | Close every tab but this one (tabs still working are kept) |
-| `/sessions` | ✓ | | `[<query>]` | List, search and manage sessions |
+| `/sessions` | ✓ | | `[<query>]` | List, search, resume and manage sessions |
 | `/session-pin` | ✓ | | — | Pin the current session to the front of the list, or unpin it |
 | `/session-delete` | ✓ | | — | Open the session list to delete a session |
 | `/model` | ✓ | ✓ | `[provider [model]]` | Switch the active provider, or a provider and its model |

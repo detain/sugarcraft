@@ -78,7 +78,12 @@ final class SlashDispatchTest extends TestCase
     /** Submit $draft as it stands and hand back the resulting Chat. */
     private function submit(string $draft, ?Chat $chat = null): Chat
     {
-        [$next] = ($chat ?? $this->chat($draft))->update(new KeyMsg(KeyType::Enter));
+        $chat ??= $this->chat($draft);
+        if ($draft === '/help') {
+            // The list is laid out for the painted chat, so a frame of another test must not be the last one.
+            Renderer::render($chat);
+        }
+        [$next] = $chat->update(new KeyMsg(KeyType::Enter));
 
         return $next;
     }

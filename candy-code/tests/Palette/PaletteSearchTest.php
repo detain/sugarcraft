@@ -105,6 +105,7 @@ final class PaletteSearchTest extends TestCase
     {
         self::assertContains('Spend and budget', self::palette('budget')->paletteMatches());
         self::assertContains('Copy last reply', self::palette('clipboard')->paletteMatches());
+        self::assertContains('Switch session', self::palette('resume')->paletteMatches());
     }
 
     public function testArgumentSyntaxDoesNotMatchScatteredLetters(): void
