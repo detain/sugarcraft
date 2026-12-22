@@ -239,6 +239,9 @@ final class BackgroundSessionRunner
      */
     private bool $terminateRequested = false;
 
+    /** Agents that lost their cached prefix, counted across this daemon's forks. */
+    private ?\SugarCraft\Code\Support\ForkTally $cacheLosses = null;
+
     public function __construct(
         public readonly string $sessionId,
         public readonly string $socketPath,
@@ -610,6 +613,7 @@ final class BackgroundSessionRunner
         // the whole turn instead of none. Each billed step is summed on the
         // way, because the reply's own usage covers only its last step.
         if ($this->delegation !== []) {
+            $this->quietForks($backend);
             if (($this->delegation['kind'] ?? '') === 'workflow') {
                 return $this->executeWorkflow($backend);
             }
@@ -824,6 +828,8 @@ final class BackgroundSessionRunner
             'timeout' => isset($this->delegation['timeout']) ? (int) $this->delegation['timeout'] : '',
         ], static fn (mixed $value): bool => $value !== ''));
 
+        $this->logCacheLosses();
+
         $content = \rtrim($result->content(), "\n");
         if ($content !== '') {
             $this->append($content . "\n");
@@ -907,6 +913,7 @@ final class BackgroundSessionRunner
         $run = (new BackgroundWorkflowRun($backend, $this->workingDirectory, $workflowsPath))
             ->execute($runId, $budget, $this->workflowSignalPause($runId), $this->delegation['resumeToken'] ?? null);
 
+        $this->logCacheLosses();
         if ($run['summary'] !== '') {
             $this->append($run['summary'] . "\n");
         }
@@ -920,6 +927,33 @@ final class BackgroundSessionRunner
             ),
             default => $this->settleWorkflow('[session:task:failed] ' . $this->oneLine(\mb_strimwidth($run['reason'], 0, 400, '…', 'UTF-8')), 1),
         };
+    }
+
+    /**
+     * Make what this daemon's agents have in common be said once. Each runs in
+     * a fork, and what a fork remembers having said dies with it, so one log
+     * held 110 copies of the skill-budget notice. Saying it here first leaves
+     * every fork with the memory of it; the cache notice is counted instead
+     * ({@see logCacheLosses()}).
+     */
+    private function quietForks(Backend $backend): void
+    {
+        $skills = $backend instanceof EngineBackend ? $backend->skillRegistry() : null;
+        if ($skills !== null) {
+            (new \SugarCraft\Code\Skills\SkillMatcher())->listForPrompt($skills);
+        }
+        $this->cacheLosses = \SugarCraft\Code\Support\ForkTally::new();
+        \SugarCraft\Code\Backend\CacheHealthWatch::tallyForks($this->cacheLosses);
+    }
+
+    /** One record for every agent that lost its cached prompt prefix, if any did. */
+    private function logCacheLosses(): void
+    {
+        $agents = $this->cacheLosses?->count() ?? 0;
+        \SugarCraft\Code\Backend\CacheHealthWatch::tallyForks(null);
+        if ($agents > 0) {
+            $this->log(\sprintf('[session:cache:lost] %d agent run(s) stopped reusing their cached prompt prefix, so their input was billed at the full rate', $agents));
+        }
     }
 
     /** Write a workflow run's terminal record and hand back its exit code. */

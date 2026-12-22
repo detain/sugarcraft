@@ -1434,6 +1434,71 @@ final class BackgroundSessionRunnerTest extends TestCase
         putenv($value === false ? $name : $name . '=' . $value);
     }
 
+    /**
+     * What a daemon's agents would each say is said once: the skill-budget
+     * notice by the daemon before it forks, the lost cache as one record with
+     * the number of agents. In a process of its own, because the matcher
+     * remembers for a whole process that it has spoken.
+     */
+    public function testForkedAgentsDoNotRepeatWhatTheDaemonSaysOnce(): void
+    {
+        $dir = sys_get_temp_dir() . '/bg_quiet_forks_' . getmypid() . '_' . bin2hex(random_bytes(4));
+        mkdir($dir, 0700);
+        file_put_contents($dir . '/run.php', <<<'PHP'
+            <?php
+            [, $autoload, $dir] = $argv;
+            require $autoload;
+            ini_set('log_errors', '1');
+            ini_set('error_log', $dir . '/error.log');
+
+            use SugarCraft\Code\Backend\CacheHealthWatch;
+            use SugarCraft\Code\Skills\{Skill, SkillMatcher, SkillRegistry};
+            use SugarCraft\Code\Usage;
+
+            $skills = new SkillRegistry();
+            for ($i = 0; $i < 200; $i++) {
+                $skills->register(["skill-{$i}" => new Skill(name: "skill-{$i}", description: str_repeat("words {$i} ", 20), userInvocable: true, disableModelInvocation: false, allowedTools: null, disallowedTools: null, model: null, effort: 'medium', context: 'thread', paths: [], content: '', sourcePath: "/skills/skill-{$i}/SKILL.md")]);
+            }
+            $backend = (new SugarCraft\Code\Backend\EngineBackend(new SugarCraft\Code\Providers\EchoProvider(), 'echo'))->withSkillRegistry($skills);
+            $runner = new SugarCraft\Code\Background\BackgroundSessionRunner('s', "{$dir}/sock", "{$dir}/buffer", 'task');
+            $call = static fn (string $method, mixed ...$args): mixed => (new ReflectionMethod($runner, $method))->invoke($runner, ...$args);
+
+            $call('quietForks', $backend);
+            for ($agent = 0; $agent < 2; $agent++) {
+                $pid = pcntl_fork();
+                if ($pid === 0) {
+                    (new SkillMatcher())->listForPrompt($skills);
+                    $watch = new CacheHealthWatch();
+                    foreach ([[0, 5000], [4800, 6000], [100, 6500], [100, 7000]] as $at => [$read, $prompt]) {
+                        $watch->observeReuse(Usage::new(0, 0.0, $prompt - $read, 10, $read, 0), (float) $at, 'agent');
+                    }
+                    exit(0);
+                }
+                pcntl_waitpid($pid, $status);
+            }
+            $call('logCacheLosses');
+            PHP);
+
+        try {
+            $code = proc_close(proc_open(
+                [\PHP_BINARY, $dir . '/run.php', dirname(__DIR__, 2) . '/vendor/autoload.php', $dir],
+                [['file', '/dev/null', 'r'], ['file', $dir . '/out', 'w'], ['file', $dir . '/out', 'a']],
+                $pipes,
+            ));
+            $this->assertSame(0, $code, (string) file_get_contents($dir . '/out'));
+            $log = (string) file_get_contents($dir . '/error.log');
+            $this->assertSame(1, substr_count($log, 'skill listing hit its'), $log);
+            $this->assertSame(1, substr_count($log, "\n"), $log);
+            $this->assertSame(
+                "[session:cache:lost] 2 agent run(s) stopped reusing their cached prompt prefix, so their input was billed at the full rate\n",
+                file_get_contents($dir . '/buffer'),
+            );
+        } finally {
+            array_map('unlink', glob($dir . '/*') ?: []);
+            @rmdir($dir);
+        }
+    }
+
     public function testTheDaemonNamesThePauseInItsBufferWhenAWorkflowRunStopsBySignal(): void
     {
         $buffer = $this->bufferPath();

@@ -9,6 +9,7 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\CacheBreakpoints;
 use SugarCraft\Code\Providers\PrefixFingerprint;
+use SugarCraft\Code\Support\ForkTally;
 use SugarCraft\Code\Usage;
 
 /**
@@ -98,6 +99,9 @@ final class CacheHealthWatch
 
     private bool $breakNoticed = false;
 
+    /** Where a fork's break notices are counted instead of logged ({@see tallyForks()}). */
+    private static ?ForkTally $forks = null;
+
     public function __construct()
     {
         // Used for its diagnostic only — apply() is never called on it, so
@@ -175,6 +179,11 @@ final class CacheHealthWatch
         }
 
         $this->breakNoticed = true;
+        if (self::$forks?->inFork() === true) {
+            self::$forks->add();
+
+            return null;
+        }
         $warning = Lang::t('agents.notice.cache_break', [
             'count' => $this->breakStreak,
             'from' => $this->lastBreak['from'],
@@ -183,6 +192,17 @@ final class CacheHealthWatch
         RuntimeNoticeSink::warn($warning, $this->breakDetail());
 
         return $warning;
+    }
+
+    /**
+     * From here on, a fork of this process counts its break notice in $tally
+     * instead of logging it. A daemon that runs dozens of agents, each in a
+     * fork with a watch of its own, logged the same sentence once per agent;
+     * it now writes one line with the number. Null logs them all again.
+     */
+    public static function tallyForks(?ForkTally $tally): void
+    {
+        self::$forks = $tally;
     }
 
     /**
