@@ -173,8 +173,8 @@ final class PathJailAllowGlobsTest extends TestCase
         $executor = (string) file_get_contents(__DIR__ . '/../../src/Agents/EngineExecutor.php');
         $bash = (string) file_get_contents(__DIR__ . '/../../src/Tools/BuiltIn/Bash.php');
 
-        $this->assertStringContainsString('$subAgent->jailAllow', $taskTool);
-        $this->assertStringContainsString('$agent->jailAllow', $executor);
+        $this->assertStringContainsString('$subAgent->agent->openJailAllow(', $taskTool);
+        $this->assertStringContainsString('$agent->agent->openJailAllow(', $executor);
         $this->assertStringContainsString('writableBases()', $bash);
     }
 

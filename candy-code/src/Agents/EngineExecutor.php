@@ -576,14 +576,13 @@ final class EngineExecutor implements ForksAskFreeAgents
         // withWorktreeRoot maps every current tool through its own worktree
         // jail (path jail + Bash escape deny) exactly as TaskTool's chain
         // does; ahead of the schema leg so both ride the re-jailed engine.
-        if ($worktree !== null) {
-            $engine = $engine->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $agent->jailAllow);
-        } else {
-            $engine = $engine->withJailAllow($agent->agent->openJailAllow());
-            if (($ignored = $agent->agent->jailAllowNote()) !== null) {
-                $runNotes[] = '[' . $ignored . ']';
-            }
+        foreach ($engine->jailAllowNotes($agent->agent, $worktree !== null) as $note) {
+            $runNotes[] = '[' . $note . ']';
         }
+        $grants = $agent->agent->openJailAllow($engine->jailAllowAnchor($worktree !== null));
+        $engine = $worktree !== null
+            ? $engine->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $grants)
+            : $engine->withJailAllow($grants);
 
         // P0-2: the schema is enforced through the StructuredOutput call, not
         // the provider's JSON mode. withJsonSchema() is deliberately NOT

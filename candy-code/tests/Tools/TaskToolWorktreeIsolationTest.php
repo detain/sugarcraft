@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Tools;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
@@ -21,6 +22,8 @@ use SugarCraft\Code\Tests\Support\DiscardsErrorLogTrait;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Code\Tools\Tool;
@@ -151,31 +154,114 @@ final class TaskToolWorktreeIsolationTest extends TestCase
         $this->assertDirectoryDoesNotExist($this->repo . '/.candy-code/worktrees');
     }
 
-    public function testJailAllowReachesOutTheCheckoutForARunWithoutATreeOnlyWhenItIsTrusted(): void
+    /**
+     * A coder whose preset names $jailAllow makes the given calls and ends;
+     * $launching turns the session's engine into the one it is launched from.
+     *
+     * @param list<array{path: string, mode: string}> $jailAllow
+     * @param list<ToolCall> $calls
+     * @param ?\Closure(EngineBackend): EngineBackend $launching
+     */
+    private function runGranted(array $jailAllow, bool $trusted, ?Isolation $isolation, array $calls, ?\Closure $launching = null): ToolResult
+    {
+        $tools = [new Write(root: $this->repo), new Read(root: $this->repo), new Bash(root: $this->repo)];
+        $agents = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: $tools, toolUniverse: $tools);
+        $agents->register((new Agent(...array_replace(
+            get_object_vars(RosterAgent::named('coder', ['Write', 'Read', 'Bash'], maxTurns: 5, isolation: $isolation)),
+            ['jailAllow' => $jailAllow],
+        )))->withJailAllowTrusted($trusted));
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: $calls),
+            new CompleteResponse(content: 'done'),
+        ], contextWindow: 1_000_000);
+        $engine = EngineBackend::new($provider, 'm')->withRoot($this->repo)->withTools($tools);
+
+        return (new TaskTool($agents, suspended: $this->store))
+            ->withEngine($launching === null ? $engine : $launching($engine))
+            ->withWorktreeManager($this->manager())
+            ->execute(self::call());
+    }
+
+    private static function write(string $file): ToolCall
+    {
+        return new ToolCall('w' . md5($file), 'Write', ['file_path' => $file, 'content' => 'clean']);
+    }
+
+    /** With a worktree or without, a repository's own preset opens nothing outside the repository. */
+    #[DataProvider('isolations')]
+    public function testJailAllowOutsideTheCheckoutIsHonoredOnlyWhenThePresetIsTrusted(?Isolation $isolation): void
     {
         mkdir($this->root . '/verdicts');
-        $agent = new Agent(...array_replace(
-            get_object_vars(RosterAgent::named('coder', ['Write'], maxTurns: 5)),
-            ['jailAllow' => [['path' => $this->root . '/verdicts/**', 'mode' => 'rw']]],
-        ));
+        mkdir($this->repo . '/reviews');
+        symlink($this->root . '/verdicts', $this->repo . '/linked');
+        $jailAllow = [
+            ['path' => $this->root . '/verdicts/**', 'mode' => 'rw'],
+            ['path' => './linked/**', 'mode' => 'rw'],
+            ['path' => './reviews/**', 'mode' => 'rw'],
+        ];
 
         foreach (['theirs' => false, 'mine' => true] as $name => $trusted) {
-            $file = $this->root . '/verdicts/' . $name . '.md';
-            $write = new Write(root: $this->repo);
-            $provider = new ScriptedProvider([
-                new CompleteResponse(content: '', toolCalls: [new ToolCall('c1', 'Write', ['file_path' => $file, 'content' => 'clean'])]),
-                new CompleteResponse(content: 'done'),
-            ], contextWindow: 1_000_000);
-            $agents = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [$write], toolUniverse: [$write]);
-            $agents->register($agent->withJailAllowTrusted($trusted));
-            $result = (new TaskTool($agents, suspended: $this->store))
-                ->withEngine(EngineBackend::new($provider, 'm')->withRoot($this->repo)->withTools([$write]))
-                ->execute(self::call());
+            $outside = $this->root . '/verdicts/' . $name . '.md';
+            $inside = $this->repo . '/reviews/' . $name . '.md';
+            $result = $this->runGranted($jailAllow, $trusted, $isolation, [self::write($outside), self::write($inside)]);
 
             $this->assertFalse($result->isError(), $result->content());
-            $this->assertSame($trusted, is_file($file));
-            $this->assertSame(!$trusted, str_contains($result->content(), 'jailAllow ignored'), 'a grant that was not honored is not silent');
+            $this->assertSame($trusted, is_file($outside));
+            $this->assertFileExists($inside, 'a pattern inside the project is honored either way');
+            $this->assertSame(
+                !$trusted,
+                str_contains($result->content(), 'jailAllow: ' . $this->root . '/verdicts/**, ./linked/** ignored'),
+                'a grant that was not honored is not silent: ' . $result->content(),
+            );
         }
+    }
+
+    /** @return iterable<string, array{?Isolation}> */
+    public static function isolations(): iterable
+    {
+        yield 'without a worktree' => [null];
+        yield 'in a worktree' => [Isolation::Worktree];
+    }
+
+    /** A run that works in the tree of the worktree run that launched it. */
+    public function testANestedRunInAWorktreeRunGetsItsOwnGrantsAndNoMoreThanThatRunHas(): void
+    {
+        foreach (['tree', 'scratch', 'notes/mine', 'notes/other', 'elsewhere'] as $dir) {
+            mkdir($this->root . '/' . $dir, 0o700, true);
+        }
+        $nested = function (array $jailAllow, array $files) use (&$result): array {
+            $calls = [];
+            foreach ($files as $file) {
+                $calls[] = self::write($this->root . '/' . $file);
+                $calls[] = new ToolCall('b' . md5($file), 'Bash', ['command' => 'echo x > ' . $this->root . '/' . $file . '.bash', 'description' => 'write']);
+            }
+            $result = $this->runGranted($jailAllow, true, null, $calls, fn (EngineBackend $engine): EngineBackend => $engine
+                ->withWorktreeRoot($this->root . '/tree', $this->root . '/scratch', [['path' => $this->root . '/notes/**', 'mode' => 'rw']]));
+            $written = [];
+            foreach ($files as $file) {
+                foreach (['', '.bash'] as $suffix) {
+                    if (is_file($this->root . '/' . $file . $suffix)) {
+                        $written[] = $file . $suffix;
+                        unlink($this->root . '/' . $file . $suffix);
+                    }
+                }
+            }
+
+            return $written;
+        };
+        $files = ['tree/a', 'scratch/a', 'notes/mine/a', 'notes/other/a', 'elsewhere/a'];
+
+        $this->assertSame(
+            ['tree/a', 'tree/a.bash', 'scratch/a', 'scratch/a.bash', 'notes/mine/a', 'notes/mine/a.bash'],
+            $nested([['path' => $this->root . '/notes/mine/**', 'mode' => 'rw'], ['path' => $this->root . '/elsewhere/**', 'mode' => 'rw']], $files),
+        );
+        $this->assertStringContainsString('jailAllow: ' . $this->root . '/elsewhere/** ignored: this run works in the worktree', $result->content());
+        $this->assertSame(['tree/a', 'tree/a.bash', 'scratch/a', 'scratch/a.bash'], $nested([], $files), 'what the outer run was granted is not inherited');
+        $this->assertSame(
+            ['notes/mine/a', 'notes/mine/a.bash', 'notes/other/a', 'notes/other/a.bash'],
+            $nested([['path' => $this->root . '/**', 'mode' => 'rw']], ['notes/mine/a', 'notes/other/a', 'elsewhere/a']),
+            'a wider pattern reaches as far as the outer run does',
+        );
     }
 
     public function testARunThatCannotBeIsolatedIsRefusedRatherThanRunInTheCheckout(): void

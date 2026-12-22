@@ -932,6 +932,12 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * @see withProviderName()
          */
         private readonly ?string $providerName = null,
+        /**
+         * The jail of the worktree run this engine belongs to, or null in the
+         * session's own checkout: what a run it launches without a worktree
+         * of its own may not reach past ({@see withJailAllow()}).
+         */
+        private readonly ?AgentPathJail $worktreeJail = null,
     ) {}
 
     public static function new(ProviderInterface $provider, string $model): self
@@ -1967,12 +1973,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         );
         $changes = [
             'root' => $worktreeRoot,
-            'tools' => array_map(
-                static fn(mixed $tool): mixed => $tool instanceof AcceptsWorktreeJail
-                    ? $tool->withWorktreeJail($jail)
-                    : $tool,
-                $this->tools,
-            ),
+            'worktreeJail' => $jail,
+            'tools' => self::jailed($this->tools, $jail),
         ];
 
         if (!$this->hooksDisabled) {
@@ -1980,10 +1982,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ? clone $this->hookManager
                 : new HookManager(new HookRegistry());
             $manager->registerBuiltIns();
-            $manager->register(new BashEscapeDenyHook($worktreeRoot, null, array_values(array_filter([
-                $scratchDir,
-                ...$jail->config()->writableBases(),
-            ], static fn(?string $path): bool => $path !== null && $path !== ''))));
+            $manager->register(self::escapeHook($jail));
             // Fresh guards on a fresh registry — same rebind the per-turn
             // clone gets, so worktree turns answer policy questions from the
             // session's grants too.
@@ -2005,10 +2004,31 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * would otherwise keep its parent's. The caller decides whether the
      * agent's patterns are honored at all ({@see \SugarCraft\Code\Agents\Agent::openJailAllow()}).
      *
+     * Inside a worktree run's tree the tools answer from that run's jail, so
+     * the grants go there: the same tree, scratch directory and read roots,
+     * with these patterns in place of that run's and never wider than they
+     * are ({@see PathJailConfig::narrowedTo()}).
+     *
      * @param list<array{path?:mixed,mode?:mixed}> $jailAllow
      */
     public function withJailAllow(array $jailAllow): self
     {
+        if ($this->worktreeJail !== null) {
+            // The field keeps the worktree run's own jail: a run further down
+            // is bounded by that, not by what the run between them was given.
+            $jail = new AgentPathJail(
+                $this->worktreeJail->root(),
+                $this->worktreeJail->config()->narrowedTo($jailAllow, $this->jailAllowAnchor(false)),
+            );
+            $changes = ['tools' => self::jailed($this->tools, $jail)];
+            if (!$this->hooksDisabled && $this->hookManager !== null) {
+                $changes['hookManager'] = clone $this->hookManager;
+                $changes['hookManager']->register(self::escapeHook($jail));
+            }
+
+            return $this->mutate($changes);
+        }
+
         $root = $this->root ?? '';
         $grants = (new PathJailConfig())->withAllowGlobs($jailAllow, $root);
         return $this->mutate(['tools' => array_map(
@@ -2018,6 +2038,72 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     : $tool,
             $this->tools,
         )]);
+    }
+
+    /**
+     * The directory a relative `jailAllow` pattern of a run launched here
+     * means: the checkout, also for a run that shares a worktree run's tree.
+     *
+     * @param bool $isolated whether that run gets a worktree of its own
+     */
+    public function jailAllowAnchor(bool $isolated): string
+    {
+        return ($isolated ? null : $this->worktreeJail?->config()->readRoots[0] ?? null) ?? $this->root ?? '';
+    }
+
+    /**
+     * What a run of $agent launched here is told about the patterns of its
+     * `jailAllow` that are not honored.
+     *
+     * @return list<string>
+     */
+    public function jailAllowNotes(\SugarCraft\Code\Agents\Agent $agent, bool $isolated): array
+    {
+        $anchor = $this->jailAllowAnchor($isolated);
+        $notes = [$agent->jailAllowNote($anchor)];
+        if (!$isolated && $this->worktreeJail !== null) {
+            $config = $this->worktreeJail->config();
+            $open = $agent->openJailAllow($anchor);
+            $kept = array_column($config->narrowedTo($open, $anchor)->allowGlobs, 'path');
+            $beyond = [];
+            foreach ($open as $entry) {
+                $path = PathJailConfig::anchorPattern($entry['path'], $anchor);
+                $reached = array_filter([
+                    $this->worktreeJail->root(),
+                    ...($entry['mode'] === 'r' ? $config->readableRoots() : [$config->scratchDir ?? '']),
+                ], static fn (string $root): bool => PathJailConfig::staysInside($path, $root));
+                if ($reached === [] && !\in_array($path, $kept, true)) {
+                    $beyond[] = $entry['path'];
+                }
+            }
+            $notes[] = $beyond === [] ? null : sprintf(
+                'jailAllow: %s ignored: this run works in the worktree of the run that launched it, which does not reach there either',
+                implode(', ', $beyond),
+            );
+        }
+
+        return array_values(array_filter($notes, static fn (?string $note): bool => $note !== null));
+    }
+
+    /**
+     * @param array<int, mixed> $tools
+     * @return array<int, mixed>
+     */
+    private static function jailed(array $tools, AgentPathJail $jail): array
+    {
+        return array_map(
+            static fn (mixed $tool): mixed => $tool instanceof AcceptsWorktreeJail ? $tool->withWorktreeJail($jail) : $tool,
+            $tools,
+        );
+    }
+
+    /** The Bash guard of a run confined to $jail; registering it replaces the one before. */
+    private static function escapeHook(AgentPathJail $jail): BashEscapeDenyHook
+    {
+        return new BashEscapeDenyHook($jail->root(), null, array_values(array_filter([
+            $jail->config()->scratchDir,
+            ...$jail->config()->writableBases(),
+        ], static fn (?string $path): bool => $path !== null && $path !== '')));
     }
 
     /**

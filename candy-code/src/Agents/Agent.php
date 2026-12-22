@@ -126,10 +126,9 @@ final readonly class Agent
         /** The preset's wall-clock bound in seconds; null for none (agents carry no default). */
         public ?int $timeout = null,
         /**
-         * Whether {@see $jailAllow} is honored for a run WITHOUT a worktree,
-         * where it widens the session's own file tools: true for the user's
-         * presets and those of a trusted project, decided where the roster is
-         * built ({@see \SugarCraft\Code\Cli\Bootstrap::agentRoster()}).
+         * Whether {@see $jailAllow} may name places outside the project: true
+         * for the user's presets and those of a trusted project, decided where
+         * the roster is built ({@see \SugarCraft\Code\Cli\Bootstrap::agentRoster()}).
          * False here, and absent from `toArray()`, so nothing but that
          * decision can grant it.
          */
@@ -137,25 +136,34 @@ final readonly class Agent
     ) {}
 
     /**
-     * The `jailAllow` patterns a run of this agent without a worktree gets.
+     * The `jailAllow` patterns a run of this agent gets, with a worktree or
+     * without: all of them, or from a project the user does not trust only
+     * those that stay inside $root. A checked-out repository must not be able
+     * to open the rest of the disk to a run of its own agent.
      *
+     * @param string $root the directory relative patterns are anchored at
      * @return list<array{path: string, mode: string}>
      */
-    public function openJailAllow(): array
+    public function openJailAllow(string $root): array
     {
-        return $this->jailAllowTrusted ? $this->jailAllow : [];
+        return $this->jailAllowTrusted ? $this->jailAllow : array_values(array_filter(
+            $this->jailAllow,
+            static fn (array $entry): bool => PathJailConfig::staysInside($entry['path'], $root),
+        ));
     }
 
     /**
-     * What a run without a worktree is told when its preset's `jailAllow` was
-     * not honored, or null: a grant the author believes in must not vanish
-     * without a word.
+     * What a run is told when {@see openJailAllow()} left patterns out, or
+     * null: a grant the author believes in must not vanish without a word.
      */
-    public function jailAllowNote(): ?string
+    public function jailAllowNote(string $root): ?string
     {
-        return $this->jailAllow === [] || $this->jailAllowTrusted
-            ? null
-            : 'jailAllow ignored: this preset comes from a project that is not trusted, and the run has no worktree of its own';
+        $dropped = array_diff(array_column($this->jailAllow, 'path'), array_column($this->openJailAllow($root), 'path'));
+
+        return $dropped === [] ? null : sprintf(
+            'jailAllow: %s ignored: this preset comes from a project that is not trusted, so it can only name paths inside that project',
+            implode(', ', $dropped),
+        );
     }
 
     /**
@@ -432,7 +440,7 @@ final readonly class Agent
         return $this->mutate(['isActive' => $isActive]);
     }
 
-    /** This agent with its `jailAllow` honored, or not, for a run without a worktree. */
+    /** This agent with its `jailAllow` honored outside the project too, or not. */
     public function withJailAllowTrusted(bool $trusted): self
     {
         return $this->mutate(['jailAllowTrusted' => $trusted]);

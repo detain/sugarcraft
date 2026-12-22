@@ -232,7 +232,7 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
             // and root (roadmap 4.9), so the run is told where it works.
             'withWorktreeRoot' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withWorktreeRoot('/wt'),
-                ['hookManager', 'hooksDisabled', 'tools', 'root'],
+                ['hookManager', 'hooksDisabled', 'tools', 'root', 'worktreeJail'],
             ],
         ];
     }

@@ -385,7 +385,7 @@ final class ExtraRootsTest extends TestCase
         $honored = function (): array {
             $agents = [];
             foreach (Bootstrap::agentRoster($this->root, 'echo', 'm') as $agent) {
-                $agents[$agent->name] = $agent->openJailAllow() !== [];
+                $agents[$agent->name] = $agent->openJailAllow($this->root) !== [];
             }
 
             return ['mine' => $agents['mine'], 'theirs' => $agents['theirs']];
@@ -403,12 +403,28 @@ final class ExtraRootsTest extends TestCase
         $preset = new AgentPreset('a', 'd', jailAllow: [['path' => $this->extra . '/**', 'mode' => 'r']]);
         $agent = Agent::fromPreset($preset, 'echo', 'm');
 
-        self::assertSame([], $agent->openJailAllow());
-        self::assertStringContainsString('jailAllow ignored', (string) $agent->jailAllowNote());
+        self::assertSame([], $agent->openJailAllow($this->root));
+        self::assertStringContainsString('jailAllow: ' . $this->extra . '/** ignored', (string) $agent->jailAllowNote($this->root));
 
         $trusted = $agent->withJailAllowTrusted(true);
-        self::assertSame($preset->jailAllow, $trusted->openJailAllow());
-        self::assertNull($trusted->jailAllowNote());
-        self::assertSame([], Agent::fromArray($trusted->toArray())->openJailAllow());
+        self::assertSame($preset->jailAllow, $trusted->openJailAllow($this->root));
+        self::assertNull($trusted->jailAllowNote($this->root));
+        self::assertSame([], Agent::fromArray($trusted->toArray())->openJailAllow($this->root));
+    }
+
+    public function testAPatternStaysInsideTheProjectOnlyWithEveryLinkFollowed(): void
+    {
+        mkdir($this->root . '/reviews');
+        HostFs::symlinkOrSkip($this->outside, $this->root . '/linked');
+        symlink($this->base . '/nowhere', $this->root . '/dangling');
+        $stays = fn (string $pattern): bool => PathJailConfig::staysInside($pattern, $this->root);
+
+        foreach (['reviews/**', './reviews/*.md', $this->root . '/not/yet/**', '**', $this->root . '/reviews/a.md'] as $inside) {
+            self::assertTrue($stays($inside), $inside);
+        }
+        foreach (['linked/**', 'linked/deeper/**', 'dangling/**', '../outside/**', 'reviews/../../outside/**', '~/x/**', '/**', $this->root . '-other/**', $this->root . '*/x', $this->base . '/*/secret.md'] as $outside) {
+            self::assertFalse($stays($outside), $outside);
+        }
+        self::assertFalse(PathJailConfig::staysInside('**', ''), 'no project, nothing inside it');
     }
 }

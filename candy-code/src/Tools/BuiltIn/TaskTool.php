@@ -1771,9 +1771,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 ]);
             }
         }
-        if ($subAgent->isolation !== \SugarCraft\Code\Agents\Isolation::Worktree && ($ignoredGrant = $subAgent->agent->jailAllowNote()) !== null) {
-            $runNotes[] = $ignoredGrant;
-        }
+        $isolated = $subAgent->isolation === \SugarCraft\Code\Agents\Isolation::Worktree;
+        array_push($runNotes, ...$engine->jailAllowNotes($subAgent->agent, $isolated));
         $runNote = $runNotes === [] ? '' : "\n\n[" . implode("]\n[", $runNotes) . ']';
 
         try {
@@ -1902,17 +1901,17 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // session's checkout: the preset asked for isolation, and running
         // without it is the one outcome it ruled out.
         $worktree = null;
-        if ($subAgent->isolation === \SugarCraft\Code\Agents\Isolation::Worktree) {
+        if ($isolated) {
             [$worktree, $why] = $this->enterWorktree($subAgent, $suspension['worktree'] ?? null);
             if ($worktree === null) {
                 $this->settle($subAgent, SubAgent::STATUS_FAILED, '', $why);
 
                 return $this->refusal($toolCallId, $why);
             }
-            $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $subAgent->jailAllow);
+            $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $subAgent->agent->openJailAllow($engine->jailAllowAnchor(true)));
             $tools = $engine->tools();
         } else {
-            $engine = $engine->withTools($tools)->withJailAllow($subAgent->agent->openJailAllow());
+            $engine = $engine->withTools($tools)->withJailAllow($subAgent->agent->openJailAllow($engine->jailAllowAnchor(false)));
             $tools = $engine->tools();
         }
 

@@ -38,6 +38,10 @@ namespace SugarCraft\Code\Agents;
  *   built with, so a preset can spell `./reviews/exec/**` or `~/notes/**`
  *   instead of an operator's absolute path.
  *
+ * - {@see $ceiling}: the config of the worktree run this one works inside of.
+ *   A pattern here answers only what one there answers too, so a preset cannot
+ *   carry a delegation past the run that launched it ({@see narrowedTo()}).
+ *
  * S-X06 (2026-12-17): this class's with*() methods hand-carry their
  * constructor inputs (fewer than seven, so exempt from the mutate() sweep);
  * the ruling and its guard live in tests/Support/MutateDriftGuardTest.php.
@@ -50,12 +54,14 @@ final class PathJailConfig
      * @param list<string> $hiddenRoots absolute directories the read roots do not reach into
      * @param list<array{path:string,mode:string}> $allowGlobs absolute glob patterns
      *                         with mode `r` (reads) or `rw` (reads and writes)
+     * @param ?self $ceiling the config whose patterns bound these, or null for no bound
      */
     public function __construct(
         public readonly array $readRoots = [],
         public readonly ?string $scratchDir = null,
         public readonly array $hiddenRoots = [],
         public readonly array $allowGlobs = [],
+        public readonly ?self $ceiling = null,
     ) {}
 
     /**
@@ -72,13 +78,13 @@ final class PathJailConfig
             static fn(string $root): bool => $root !== '' && is_dir($root),
         ));
 
-        return new self($kept, $this->scratchDir, $this->hiddenRoots, $this->allowGlobs);
+        return new self($kept, $this->scratchDir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling);
     }
 
     /** This config with $dir (or none) as the agent's private scratch directory. */
     public function withScratchDir(?string $dir): self
     {
-        return new self($this->readRoots, $dir === '' ? null : $dir, $this->hiddenRoots, $this->allowGlobs);
+        return new self($this->readRoots, $dir === '' ? null : $dir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling);
     }
 
     /**
@@ -97,7 +103,7 @@ final class PathJailConfig
             }
         }
 
-        return new self($this->readRoots, $this->scratchDir, array_values(array_unique($kept)), $this->allowGlobs);
+        return new self($this->readRoots, $this->scratchDir, array_values(array_unique($kept)), $this->allowGlobs, $this->ceiling);
     }
 
     /**
@@ -136,7 +142,34 @@ final class PathJailConfig
             $kept[] = ['path' => self::anchorPattern($path, $anchor), 'mode' => $mode];
         }
 
-        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept);
+        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $this->ceiling);
+    }
+
+    /**
+     * This config for a run nested in the one it belongs to: the same roots,
+     * with $globs in place of this config's patterns and bounded by them. A
+     * pattern that shares no directory with one of them can answer nothing and
+     * is left out, so what is listed is what may be reached.
+     *
+     * @param list<array{path?:mixed,mode?:mixed}> $globs
+     */
+    public function narrowedTo(array $globs, string $anchor = ''): self
+    {
+        $kept = [];
+        foreach ($this->withAllowGlobs($globs, $anchor)->allowGlobs as $entry) {
+            $modes = [];
+            foreach ($this->allowGlobs as $bound) {
+                [$mine, $theirs] = [self::anchorOf($entry['path']), self::anchorOf($bound['path'])];
+                if (self::underneath($mine, $theirs) || self::underneath($theirs, $mine)) {
+                    $modes[] = $bound['mode'];
+                }
+            }
+            if ($modes !== []) {
+                $kept[] = ['path' => $entry['path'], 'mode' => \in_array('rw', $modes, true) ? $entry['mode'] : 'r'];
+            }
+        }
+
+        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $this);
     }
 
     /**
@@ -207,8 +240,21 @@ final class PathJailConfig
                 continue;
             }
             $base = self::baseOf($entry['path']);
-            if (is_dir($base) && !$this->hides($base . '/placeholder')) {
+            if (!is_dir($base) || $this->hides($base . '/placeholder')) {
+                continue;
+            }
+            if ($this->ceiling === null) {
                 $bases[] = $base;
+
+                continue;
+            }
+            // The narrower of the two directories, where one holds the other.
+            foreach ($this->ceiling->writableBases() as $bound) {
+                if (self::underneath($base, $bound)) {
+                    $bases[] = $base;
+                } elseif (self::underneath($bound, $base)) {
+                    $bases[] = $bound;
+                }
             }
         }
 
@@ -241,7 +287,7 @@ final class PathJailConfig
             // so a `..` or a link cannot match the pattern and land elsewhere.
             $parent = file_exists($hit) ? false : realpath(\dirname($hit));
             $hit = $parent === false ? $hit : rtrim($parent, '/') . '/' . basename($hit);
-            if (self::globMatch($entry['path'], $hit) && !$this->hides($hit)) {
+            if (self::globMatch($entry['path'], $hit) && !$this->hides($hit) && ($this->ceiling?->matches($hit, $needsWrite) ?? true)) {
                 return $hit;
             }
         }
@@ -267,7 +313,8 @@ final class PathJailConfig
             $hit = \SugarCraft\Code\Tools\PathJail::resolveDir(self::anchorOf($entry['path']), $path);
             // The probe stands for any name at all in the directory: a byte no
             // pattern spells, so only a wildcard can match it.
-            if ($hit !== null && self::globMatch($entry['path'], rtrim($hit, '/') . "/\x01") && !$this->hides($hit)) {
+            if ($hit !== null && self::globMatch($entry['path'], rtrim($hit, '/') . "/\x01") && !$this->hides($hit)
+                && ($this->ceiling === null || $this->ceiling->resolveAllowedTree($hit) !== null)) {
                 return $hit;
             }
         }
@@ -339,7 +386,7 @@ final class PathJailConfig
             if ($needsWrite && $entry['mode'] !== 'rw') {
                 continue;
             }
-            if (self::globMatch($entry['path'], $path) && !$this->hides($path)) {
+            if (self::globMatch($entry['path'], $path) && !$this->hides($path) && ($this->ceiling?->matches($path, $needsWrite) ?? true)) {
                 return true;
             }
         }
@@ -369,6 +416,30 @@ final class PathJailConfig
         $cut = strrpos($literal, '/');
 
         return $cut === false || $cut === 0 ? '/' : substr($literal, 0, $cut);
+    }
+
+    /**
+     * Whether the pattern $path can only ever name places inside $root as the
+     * disk stands: no `..` in it, and its literal directory, or the nearest
+     * one that exists, inside $root with every link followed.
+     */
+    public static function staysInside(string $path, string $root): bool
+    {
+        $real = $root === '' ? false : realpath($root);
+        if ($real === false || \in_array('..', explode('/', $path), true)) {
+            return false;
+        }
+        try {
+            $base = self::anchorOf(self::anchorPattern($path, $root));
+        } catch (\InvalidArgumentException) {
+            return false;
+        }
+        while (!file_exists($base) && !is_link($base) && $base !== \dirname($base)) {
+            $base = \dirname($base);
+        }
+        $base = realpath($base);
+
+        return $base !== false && self::underneath($base, $real);
     }
 
     /**

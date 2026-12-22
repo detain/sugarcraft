@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workflows;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
@@ -18,6 +19,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Read;
+use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\Workflow;
@@ -404,6 +406,32 @@ final class StageWorktreeIsolationTest extends TestCase
             'the jailed Read resolved the relative path inside the stage tree — the re-jail leg carried it',
         );
         self::assertSame("clean\n", file_get_contents($this->repo . '/work.txt'), 'and the shared checkout stayed untouched');
+    }
+
+    /** A repository's own preset opens nothing outside the repository to a stage either. */
+    public function testAStageHonorsJailAllowOutsideTheCheckoutOnlyFromATrustedPreset(): void
+    {
+        $outside = $this->tmpRoot . '/verdicts';
+        mkdir($outside);
+        foreach ([[true, true], [true, false], [false, true], [false, false]] as $index => [$isolated, $trusted]) {
+            $agent = (new Agent(...array_replace(
+                get_object_vars(RosterAgent::named('coder')->withEnvironmentRoot($this->repo)),
+                ['jailAllow' => [['path' => $outside . '/**', 'mode' => 'rw']]],
+            )))->withJailAllowTrusted($trusted);
+            $provider = new ScriptedProvider([
+                new CompleteResponse(content: '', toolCalls: [new ToolCall('call_1', 'Write', ['file_path' => "$outside/$index.md", 'content' => 'x'])]),
+                new CompleteResponse(content: 'judged'),
+            ]);
+
+            $result = (new EngineExecutor(EngineBackend::new($provider, 'm')->withRoot($this->repo)->withTools([new Write(root: $this->repo)])))->execute(
+                new SubAgent(id: 'grant-' . $index, agent: $agent, task: 'judge', timeout: 30, isolation: $isolated ? Isolation::Worktree : Isolation::None),
+                $this->stageWire(),
+            );
+
+            self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
+            self::assertSame($trusted, is_file("$outside/$index.md"));
+            self::assertSame(!$trusted, str_contains((string) $result->output, "jailAllow: $outside/** ignored"), (string) $result->output);
+        }
     }
 
     // ------------------------------------------------------------------ helpers
