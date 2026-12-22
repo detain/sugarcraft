@@ -5,10 +5,10 @@ candy-code/tests/Session/UsageRecordsTest.php	34.109	27
 candy-code/tests/Tools/BuiltIn/GrepTimeoutTest.php	30.564	5
 candy-code/tests/Host/InProcessRoutedTest.php	30.078	42
 candy-code/tests/Tui/ShellContrastTest.php	29.743	15
+candy-code/tests/Workflows/WorkflowKillResumeTest.php	29.500	113
 candy-code/tests/Backend/StreamingCommandBackendTest.php	29.068	39
 candy-code/tests/Integration/FeatWiringReachabilityTest.php	27.899	43
 candy-code/tests/Cli/StderrEmitterCensusTest.php	25.565	96
-candy-code/tests/Workflows/WorkflowKillResumeTest.php	25.000	96
 candy-code/tests/Cli/WorkflowSubcommandTest.php	24.660	39
 candy-code/tests/TreeWideGuardRosterTest.php	24.059	17
 candy-code/tests/Chat/BackgroundStopPollWakeTest.php	22.009	4
@@ -408,6 +408,7 @@ candy-code/tests/Commands/UsageCommandTest.php	2.505	21
 candy-code/tests/Server/Push/PushCredentialPruneTest.php	2.493	4
 candy-code/tests/Integration/MultiAgentRefactorTest.php	2.491	4
 candy-code/tests/Host/WebTwoHostCommandsTest.php	2.470	22
+candy-code/tests/Workflows/WorkflowRunRetentionTest.php	2.450	52
 candy-code/tests/Tools/BashToolProgressTest.php	2.443	7
 candy-code/tests/Runtime/DroppedStreamContinueTest.php	2.442	7
 candy-code/tests/Hooks/BuiltIn/AutoCommitHookTest.php	2.440	5
@@ -433,7 +434,6 @@ candy-code/tests/App/DiffReviewWiringTest.php	2.293	9
 candy-code/tests/Server/AttachForeignTurnTest.php	2.292	3
 candy-code/tests/Renderer/PaneWidthInvariantTest.php	2.264	191
 candy-code/tests/Agents/EngineExecutorStructuredOutputTest.php	2.262	14
-candy-code/tests/Workflows/WorkflowRunRetentionTest.php	2.261	48
 candy-code/tests/MCP/ClaudeCodeMcpServerTest.php	2.255	14
 candy-code/tests/Protocol/McpMethodsTest.php	2.247	5
 candy-code/tests/Protocol/PermissionAuditMethodTest.php	2.235	6
@@ -1541,6 +1541,7 @@ candy-code/tests/Support/ProjectDirMigrationTest.php	0.020	5
 candy-code/tests/App/Tabs/TabStatusTest.php	0.020	2
 candy-code/tests/Agents/WorktreeContentsTest.php	0.020	2
 candy-code/tests/Tui/Components/TranscriptScanTest.php	0.020	2
+candy-code/tests/Host/Commands/WorkflowStatusDetailTest.php	0.020	10
 candy-code/tests/Memory/NoteSimilarityTest.php	0.019	5
 candy-code/tests/Tui/AgentStatusBarTest.php	0.019	41
 candy-code/tests/Commands/CommandLoaderTest.php	0.019	20
@@ -1552,7 +1553,6 @@ candy-code/tests/Workflows/ExampleWorkflowsLoadTest.php	0.019	1
 candy-code/tests/Agents/WorktreeIncludeContainmentTest.php	0.019	21
 candy-code/tests/Tools/BuiltIn/BashWindowsSpecTest.php	0.018	5
 candy-code/tests/Agents/AgentWorkerPoolForkFailureTest.php	0.018	4
-candy-code/tests/Host/Commands/WorkflowStatusDetailTest.php	0.018	9
 candy-code/tests/Media/Voice/TranscriberTest.php	0.018	12
 candy-code/tests/Cli/BootstrapProjectNarrowingRulesTest.php	0.018	9
 candy-code/tests/Cli/WorkflowEngineWiringTest.php	0.018	2
