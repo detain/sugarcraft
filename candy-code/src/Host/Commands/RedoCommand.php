@@ -19,8 +19,11 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  * case would overwrite work the redo knows nothing about, so they are left
  * alone and the reply says why.
  *
- * FILES A RESTORE OVERWROTE COME BACK FIRST, with the conversation left as it
- * is, under the same rule: only while they still are what that restore made
+ * THE LAST THING DONE COMES BACK FIRST. The files a `/rewind --files` wrote over
+ * are put back, with the conversation left as it is, ahead of the stack when
+ * that was the later of the two, else once the stack has no step left: put back
+ * sooner, they would no longer be the files the stack's steps start from. The
+ * same rule holds for them: only while they still are what that restore made
  * them. If they are not, a step of the conversation is still taken.
  */
 final class RedoCommand implements HostCommand
@@ -38,13 +41,14 @@ final class RedoCommand implements HostCommand
         try {
             $stack = $store->redoStack($sessionId);
             $kept = $store->keptFiles($sessionId);
-            if ($kept !== null) {
-                $reply = self::putFilesBack($context, $kept, \count($stack) >= 2);
+            $further = \count($stack) >= 2;
+            if ($kept !== null && (!$further || $kept['index'] > $stack[\count($stack) - 1]['index'])) {
+                $reply = self::putFilesBack($context, $kept, $further);
                 if ($reply !== null) {
                     return CommandResult::reply($text, $reply);
                 }
             }
-            if (\count($stack) < 2) {
+            if (!$further) {
                 return CommandResult::reply($text, Lang::t('host.redo.nothing'));
             }
             [$from, $to] = [$stack[0], $stack[1]];
@@ -80,6 +84,7 @@ final class RedoCommand implements HostCommand
             $restored = max(0, Checkpoints::agentVisibleCount($messages) - Checkpoints::agentVisibleCount($context->history));
             $response = $step['tip']
                 ? Lang::t('host.redo.to_tip', ['count' => $restored]) . $filesNote
+                    . (!$left && $kept !== null ? Lang::t('host.redo.again') : '')
                 : Lang::t('host.redo.to_checkpoint', ['count' => $restored, 'index' => $step['index']]) . $filesNote
                     . Lang::t('host.redo.again');
 

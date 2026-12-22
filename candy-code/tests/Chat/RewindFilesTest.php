@@ -351,6 +351,44 @@ final class RewindFilesTest extends TestCase
         self::assertSame("since\n", $this->file('unrelated.txt'), 'a file neither snapshot holds stays');
     }
 
+    public function testRedoGoesBackThroughAnUndoBeforeTheFilesRewindThatCameFirst(): void
+    {
+        $chat = $this->twoTurnsOnTwoFiles();
+
+        $files = $this->send('/rewind 2 --files', $chat);
+        self::assertSame([null, null], [$this->file('b.txt'), $this->file('c.txt')]);
+        file_put_contents($this->repo . '/c.txt', "my own\n");
+        $undone = $this->send('/undo', $files);
+        self::assertSame(['b1' . "\n", null], [$this->file('b.txt'), $this->file('c.txt')]);
+
+        $redone = $this->send('/redo', $undone);
+        self::assertSame([null, "my own\n"], [$this->file('b.txt'), $this->file('c.txt')]);
+        self::assertSame(['first', 'one', 'second', 'two'], self::conversation($redone));
+        self::assertStringEndsWith('/redo again to go further.', self::reply($redone));
+
+        self::assertStringStartsWith('Nothing was put back', self::reply($this->send('/redo', $redone)));
+        self::assertSame([null, "my own\n"], [$this->file('b.txt'), $this->file('c.txt')], 'an edit is never overwritten');
+    }
+
+    public function testRedoAfterAFilesRewindAndAnUndoEndsWhereItAllBegan(): void
+    {
+        $this->turnCheckpoint([], 'first');
+        file_put_contents($this->repo . '/b.txt', "b1\n");
+        $this->turnCheckpoint([['role' => 'user', 'content' => 'first'], ['role' => 'assistant', 'content' => 'one']], 'second');
+        $chat = $this->chatAt('', [Message::user('first'), Message::assistant('one'), Message::user('second'), Message::assistant('two')]);
+        $chat = $this->send('/undo', $this->send('/rewind 2 --files', $chat));
+        self::assertSame("b1\n", $this->file('b.txt'), 'what the files rewind saved, but not because it was put back');
+
+        $chat = $this->send('/redo', $chat);
+        self::assertSame(['first', 'one', 'second', 'two'], self::conversation($chat));
+        self::assertNull($this->file('b.txt'), 'as the files rewind left it');
+        $chat = $this->send('/redo', $chat);
+
+        self::assertStringStartsWith('Put the files back', self::reply($chat));
+        self::assertSame("b1\n", $this->file('b.txt'));
+        self::assertStringStartsWith('Nothing to redo', self::reply($this->send('/redo', $chat)));
+    }
+
     /**
      * @return iterable<string, array{string, string, bool}>
      */
@@ -635,6 +673,17 @@ final class RewindFilesTest extends TestCase
         ksort($counts);
 
         return $counts;
+    }
+
+    private function twoTurnsOnTwoFiles(): Chat
+    {
+        $this->turnCheckpoint([], 'first');
+        file_put_contents($this->repo . '/b.txt', "b1\n");
+        $this->turnCheckpoint([['role' => 'user', 'content' => 'first'], ['role' => 'assistant', 'content' => 'one']], 'second');
+        file_put_contents($this->repo . '/b.txt', "b2\n");
+        file_put_contents($this->repo . '/c.txt', "c1\n");
+
+        return $this->chatAt('', [Message::user('first'), Message::assistant('one'), Message::user('second'), Message::assistant('two')]);
     }
 
     /** One turn that left file.txt as $after. */

@@ -591,9 +591,9 @@ discards them. `--files` counts from the checkpoint the conversation is at, so
 right after `/rewind`, `/rewind --files` restores that checkpoint's files —
 which is what the rewind's reply offers when, and only when, the files differ.
 It saves the files it is about to overwrite, so `/redo` brings back edits made
-since the checkpoint and files created since; it does that before it steps the
-conversation, and only while none of the files it would touch have changed since
-the restore. What a snapshot normally leaves out (ignored, excluded or large
+since the checkpoint and files created since. `/redo` takes back the latest of
+these restores and rewinds first, and moves files only while none of those it
+would touch have changed since the restore. What a snapshot normally leaves out (ignored, excluded or large
 files, a directory in a file's place) is saved as well when it stands where a
 file has to go, up to 1,000 files and 50 MB. If anything in the way cannot be
 saved (more than that, a nested repository, an unfinished merge, a file marked
