@@ -25,15 +25,31 @@ namespace SugarCraft\Code\Context\Compaction;
  * between all break (a) or (b), and the summary is discarded rather than spliced.
  * The exchanges past the covered run fall to the heuristic one-liner, which is
  * the same per-exchange fallback a model reply that omitted a record gets.
+ *
+ * MATCHING IS NOT ENOUGH TO BE CURRENT. A summary asked for hours ago still
+ * matches, since exchanges are only ever added after the ones it covers, and
+ * its account of the work in hand is then hours old: it named runs as live
+ * that had long settled. So a summary is used only while few exchanges came
+ * after it ({@see describes()}), and the fingerprint keeps when it was taken
+ * so the text spliced in can say so.
  */
 final class HistoryFingerprint
 {
+    /** The most condensed exchanges a summary may leave uncovered and still be used. */
+    public const MAX_UNCOVERED = 3;
+
+    /** …and the largest share of the condensed text, in percent, those may be. */
+    public const MAX_UNCOVERED_PERCENT = 50;
+
     /**
      * @param list<string> $exchangeKeys
+     * @param list<int>    $exchangeChars each exchange's length, in the same order
      */
     private function __construct(
         private readonly array $exchangeKeys,
         private readonly string $priorDigest,
+        private readonly array $exchangeChars,
+        private readonly int $takenAt,
     ) {
     }
 
@@ -42,15 +58,24 @@ final class HistoryFingerprint
      * {@see \SugarCraft\Code\Context\ContextCompactor::exchangesToSummarize()}
      * returns them) and merge $priorSummaries.
      *
-     * @param list<array{key:string}> $exchanges
+     * @param list<array{key:string,user?:string,assistant?:string}> $exchanges
      * @param list<string> $priorSummaries
+     * @param int|null $takenAt Unix time; null is now
      */
-    public static function of(array $exchanges, array $priorSummaries): self
+    public static function of(array $exchanges, array $priorSummaries, ?int $takenAt = null): self
     {
         return new self(
             array_values(array_map(static fn (array $e): string => (string) $e['key'], $exchanges)),
             hash('sha256', implode("\0", $priorSummaries)),
+            array_values(array_map(static fn (array $e): int => mb_strlen(($e['user'] ?? '') . ($e['assistant'] ?? '')), $exchanges)),
+            $takenAt ?? time(),
         );
+    }
+
+    /** When it was taken, as Unix time: how old a summary written for it is. */
+    public function takenAt(): int
+    {
+        return $this->takenAt;
     }
 
     /** @return list<string> the condensed exchanges' keys, oldest first */
@@ -90,5 +115,32 @@ final class HistoryFingerprint
         }
 
         return \array_slice($current->exchangeKeys, 0, \count($this->exchangeKeys)) === $this->exchangeKeys;
+    }
+
+    /**
+     * How many of $current's exchanges came after the ones this covers. Only
+     * meaningful when it {@see matches()}.
+     */
+    public function uncovered(self $current): int
+    {
+        return max(0, \count($current->exchangeKeys) - \count($this->exchangeKeys));
+    }
+
+    /**
+     * Whether a summary written for this fingerprint is still a fair account
+     * of $current: it {@see matches()}, and what it leaves uncovered is within
+     * {@see MAX_UNCOVERED} exchanges and {@see MAX_UNCOVERED_PERCENT} of the text.
+     */
+    public function describes(self $current): bool
+    {
+        if (!$this->matches($current)) {
+            return false;
+        }
+        $uncovered = $this->uncovered($current);
+        $total = array_sum($current->exchangeChars);
+
+        return $uncovered <= self::MAX_UNCOVERED
+            && ($uncovered === 0 || $total === 0
+                || array_sum(\array_slice($current->exchangeChars, -$uncovered)) * 100 <= $total * self::MAX_UNCOVERED_PERCENT);
     }
 }

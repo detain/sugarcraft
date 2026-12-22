@@ -9794,9 +9794,9 @@ final class Chat implements Model
             //
             // AN AHEAD-OF-NEED SUMMARY COMES FIRST (roadmap 2.10): when the 70%
             // tier's background request ({@see dispatchTurn()}) has landed and
-            // its fingerprint still matches this history - the exchanges it
+            // its fingerprint still describes this history - the exchanges it
             // summarised are still the leading run of the ones condensed now,
-            // under the same prior summaries, in this session - its records are
+            // with few after them, same prior summaries and session - its records are
             // spliced into the synchronous route below and the prompt is NOT
             // parked: the summarization was already paid for and its PreCompact
             // chain already ran (`auto`) when it was requested. Exchanges that
@@ -9810,9 +9810,9 @@ final class Chat implements Model
             if ($held !== null
                 && ($held['summaries'] ?? []) !== []
                 && $held['sessionId'] === $this->currentSessionId
-                && $held['fingerprint']->matches($this->compactionService()->historyFingerprint($this->compactor, $this->history))
+                && $held['fingerprint']->describes($now = $this->compactionService()->historyFingerprint($this->compactor, $this->history))
             ) {
-                $spliced = \SugarCraft\Code\Host\CompactionService::splicedSummaries($held['summaries'], $this->history);
+                $spliced = \SugarCraft\Code\Host\CompactionService::splicedSummaries($held['summaries'], $this->history, $held['fingerprint'], $now);
             }
 
             $parked = $spliced === null
@@ -9845,7 +9845,7 @@ final class Chat implements Model
                 $tokenLimit,
                 $tokenCount,
                 $this->estimateTokenCount(...),
-                $spliced ?? [],
+                \SugarCraft\Code\Host\CompactionService::withStepSummary($spliced ?? [], $this->sessionContextLedger(), $this->history),
             );
             $baseHistory = $tier['history'];
             $tokenCount = $tier['tokenCount'];
@@ -10728,7 +10728,7 @@ final class Chat implements Model
             || \SugarCraft\Code\Host\SessionTurnRules::summariesOutOfDate(
                 $dueForReminder,
                 $backgroundSummary['summaries'] !== null,
-                $backgroundSummary['summaries'] !== null && $backgroundSummary['fingerprint']->matches($this->compactionService()->historyFingerprint($this->compactor, $dispatched)),
+                $backgroundSummary['summaries'] !== null && $backgroundSummary['fingerprint']->describes($this->compactionService()->historyFingerprint($this->compactor, $dispatched)),
             )
         )) {
             $backgroundSummary = null;
@@ -13965,7 +13965,7 @@ final class Chat implements Model
                 $this->compactor,
                 $inputText,
                 $baseHistory,
-                $summaries,
+                \SugarCraft\Code\Host\CompactionService::withStepSummary($summaries, $this->sessionContextLedger(), $baseHistory),
                 $this->contextTokenLimit(...),
                 $this->estimateTokenCount(...),
                 $prefix,
@@ -14753,7 +14753,7 @@ final class Chat implements Model
             $tokenLimit,
             $tokenCount,
             $this->estimateTokenCount(...),
-            [],
+            \SugarCraft\Code\Host\CompactionService::withStepSummary([], $this->sessionContextLedger(), $this->history),
         );
         if ($tier['compactionNotice'] === null) {
             return [$this, null];

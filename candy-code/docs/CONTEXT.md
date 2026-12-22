@@ -157,8 +157,14 @@ requested as soon as the session crosses the reminder tier, beside the turn
 you just sent. When the automatic tier is reached they are usually already
 there: they are spliced in and your prompt goes out at once. They are used
 only while they still describe the conversation — a `/rewind`, `/clear`,
-session switch or another compaction discards them — and when there is no
-usable one yet, the tier parks your prompt until the summaries arrive. The
+session switch or another compaction discards them, and so does the
+conversation moving more than three exchanges (or half of the condensed text)
+past them, since their account of the work in hand would be out of date — and
+when there is no usable one yet, the tier parks your prompt until the summaries
+arrive. A summary written ahead of need says in the transcript when it was
+written and how many exchanges came after it. A session served to other clients
+has no parked route: there an out-of-date summary keeps its per-exchange
+records and its state block is rebuilt from the conversation. The
 request runs off the render loop, so nothing freezes. The request obeys
 OpenCode's skip rules in `CompactionService::aheadOfNeedAllowed()`: a session
 under the 64,000-token floor never prefetches (a small-window model whose

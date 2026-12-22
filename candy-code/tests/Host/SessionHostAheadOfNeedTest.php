@@ -10,6 +10,7 @@ use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Backend\SummarisesWithCache;
+use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Host\TurnTicket;
@@ -199,6 +200,89 @@ final class SessionHostAheadOfNeedTest extends TestCase
         self::assertStringNotContainsString(str_repeat('a', 20_000), $text, 'the heavy exchanges were condensed, their prompts cut to the carried share');
         self::assertSame(1, $backend->summaryCalls, 'no second summarization was paid for');
         self::assertStringContainsString('ahead-of-need record 2', self::agentText($backend->lastHistory), 'the provider read the summaries');
+    }
+
+    /** @return iterable<string, array{string, int, bool}> route, exchanges since the summary, whether its state block is still used */
+    public static function servedRoutes(): iterable
+    {
+        foreach (['tier' => 'x', 'typed /compact' => '/compact'] as $name => $prompt) {
+            yield "{$name}, none since" => [$prompt, 0, true];
+            yield "{$name}, at the limit" => [$prompt, 3, true];
+            yield "{$name}, one past it" => [$prompt, 4, false];
+        }
+    }
+
+    /**
+     * A served fold has no parked route to ask again on. Past the limit the
+     * records still describe their own exchanges and are spliced, but the
+     * state block's account of the work in hand is out of date and is not.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('servedRoutes')]
+    public function testAServedFoldDropsTheStateBlockTheConversationMovedPast(string $prompt, int $since, bool $current): void
+    {
+        $backend = new AheadBackend(88_000, 'ok', self::summaryReply());
+        $host = $this->host($backend);
+        self::setHistory($host, self::reminderBandPairs());
+        $host->submit('first question', SubmitOptions::new()->withIdempotencyKey('k'));
+        self::assertIsArray(self::held($host)['summaries'] ?? null);
+
+        $history = $host->history();
+        for ($i = 1; $i <= $since; $i++) {
+            $history[] = Message::user("later {$i}");
+            $history[] = Message::assistant("done {$i}");
+        }
+        $history[] = Message::notice('a UI row changes nothing');
+        self::setHistory($host, $prompt === 'x' ? self::overTheTier($history) : $history);
+
+        $host->submit($prompt, SubmitOptions::new()->withIdempotencyKey('k2'));
+
+        $text = self::agentText($host->history());
+        self::assertStringContainsString('ahead-of-need record 1', $text, 'the records are used either way');
+        self::assertSame($current, str_contains($text, 'keep the router fast'), 'the model\'s state block');
+        self::assertSame($current, str_contains($text, "compacted):\nAs of "), 'dated when it is the model\'s');
+    }
+
+    /**
+     * $history with its last reply grown past the 85% tier.
+     *
+     * @param list<Message> $history
+     * @return list<Message>
+     */
+    private static function overTheTier(array $history): array
+    {
+        for ($i = count($history) - 1; $i >= 0; $i--) {
+            if ($history[$i]->role === Role::Assistant && !$history[$i]->uiOnly) {
+                $history[$i] = $history[$i]->withContent(str_repeat('z', 60_000));
+                break;
+            }
+        }
+
+        return array_values($history);
+    }
+
+    /**
+     * A step summary is anchored to a row the host's compaction condenses; its
+     * text goes into the compacted history instead of being lost with it.
+     */
+    public function testACompactionKeepsTheTextOfTheStepSummaryItSupersedes(): void
+    {
+        $host = $this->host(new AheadBackend(88_000, 'ok', 'unused'));
+        $history = self::reminderBandPairs();
+        $history[1] = $history[1]->withToolCalls([new \SugarCraft\Code\ToolCall('Read', ['file_path' => 'a.php'], 'call_kept')]);
+        self::setHistory($host, $history);
+        $block = static fn (string $anchor): \SugarCraft\Code\Context\Pruning\ContextLedger => \SugarCraft\Code\Context\Pruning\ContextLedger::new()
+            ->withBlock(new \SugarCraft\Code\Context\Pruning\CompressionBlock(1, $anchor, 'run seven settled at noon', 20_000, 10, \SugarCraft\Code\Context\Pruning\PruneAuthor::Harness));
+        $this->store->saveContextLedger('s', $block('call_kept'));
+
+        $host->submit('/compact', SubmitOptions::new()->withIdempotencyKey('k'));
+
+        self::assertStringContainsString('newer than the state above where they differ: run seven settled at noon', self::agentText($host->history()));
+        self::assertSame([], CompactionService::withStepSummary([], $block('call_gone'), $history), 'a block whose row is gone was taken in before');
+        self::assertSame([], CompactionService::withStepSummary([], null, $history));
+
+        $chat = new \SugarCraft\Code\Chat(history: $history, inputBuf: '/compact', backend: new \SugarCraft\Code\Backend\EchoBackend(), sessionStore: $this->store, currentSessionId: 's');
+        [$compacted] = $chat->update(new \SugarCraft\Core\Msg\KeyMsg(\SugarCraft\Core\KeyType::Enter, ''));
+        self::assertStringContainsString('run seven settled at noon', self::agentText($compacted->history), 'the terminal does the same');
     }
 
     /**

@@ -17,6 +17,7 @@ use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
+use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\HeadTailClip;
 use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Code\App\HistoryCompactedMsg;
@@ -1472,17 +1473,62 @@ final class CompactionService
      * any heading the model left empty filled the same way. A map with no
      * state block gets the heuristic one, as every other route does.
      *
+     * $asOf is the summary's own fingerprint and $current the history's: the
+     * state block then says when it was written and how much came after, since
+     * its progress and next step are as of then. Where a host has no other
+     * route and splices a summary $current has moved past
+     * ({@see HistoryFingerprint::describes()}), the records still describe
+     * their exchanges and are kept; the state block does not, and gives way to
+     * the heuristic one.
+     *
      * @param array<string, string> $summaries
      * @param list<Message> $history
      * @return array<string, string>
      */
-    public static function splicedSummaries(array $summaries, array $history): array
+    public static function splicedSummaries(array $summaries, array $history, ?HistoryFingerprint $asOf = null, ?HistoryFingerprint $current = null): array
     {
         $fresh = self::heuristicState($history);
         $state = $summaries[StateSummaryTemplate::SUMMARY_KEY] ?? '';
-        $summaries[StateSummaryTemplate::SUMMARY_KEY] = $state === ''
-            ? $fresh->render()
-            : StateSummaryTemplate::parse($state)->filledFrom($fresh)->render();
+        if ($state === '' || ($asOf !== null && $current !== null && !$asOf->describes($current))) {
+            $summaries[StateSummaryTemplate::SUMMARY_KEY] = $fresh->render();
+
+            return $summaries;
+        }
+        $rendered = StateSummaryTemplate::parse($state)->filledFrom($fresh)->render();
+        $summaries[StateSummaryTemplate::SUMMARY_KEY] = $asOf === null || $current === null
+            ? $rendered
+            : StateSummaryTemplate::dated($rendered, $asOf->takenAt(), $asOf->uncovered($current));
+
+        return $summaries;
+    }
+
+    /**
+     * $summaries with the step summary the session's turns last wrote, for the
+     * compactor to keep beside the state block.
+     *
+     * A step summary lives on the context ledger and is anchored to a row of
+     * the conversation. A host compaction condenses that row away, and the
+     * summary, often newer than the state block that replaces it, went with
+     * it. Nothing is added when there is none, or when its row is already gone
+     * (an earlier compaction took it in).
+     *
+     * @param array<string, string> $summaries
+     * @param list<Message> $history the history being compacted
+     * @return array<string, string>
+     */
+    public static function withStepSummary(array $summaries, ?ContextLedger $ledger, array $history): array
+    {
+        $block = $ledger?->activeBlock();
+        if ($block === null) {
+            return $summaries;
+        }
+        foreach (Message::agentVisible($history) as $row) {
+            foreach ($row->toolCalls as $call) {
+                if ($call->id === $block->keepFromToolCallId) {
+                    return $summaries + [StateSummaryTemplate::STEP_SUMMARY_KEY => $block->summary];
+                }
+            }
+        }
 
         return $summaries;
     }

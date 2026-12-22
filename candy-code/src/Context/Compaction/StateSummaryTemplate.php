@@ -65,6 +65,15 @@ final class StateSummaryTemplate
      */
     public const SUMMARY_KEY = '@session-state';
 
+    /** The same, for the text of a step summary the compaction must not lose. */
+    public const STEP_SUMMARY_KEY = '@step-summary';
+
+    /** The row that text goes out in opens with this, after {@see ROW_PREFIX}. */
+    public const STEP_SUMMARY_LEAD = 'Written during the work, and newer than the state above where they differ: ';
+
+    /** The most of it kept, in characters. */
+    public const STEP_SUMMARY_MAX_CHARS = 12_000;
+
     /** The tags the summarising model writes its block between. */
     public const OPEN_TAG = '<session-state>';
 
@@ -257,6 +266,24 @@ final class StateSummaryTemplate
         }
 
         return $text;
+    }
+
+    /**
+     * $rendered with a line under its {@see HEADER} saying when it was written,
+     * as Unix time $at, and how many exchanges of the conversation it does not
+     * cover. {@see parse()} drops the line, so a later merge never keeps it.
+     */
+    public static function dated(string $rendered, int $at, int $exchangesSince): string
+    {
+        $line = 'As of ' . date('Y-m-d H:i T', $at) . match ($exchangesSince) {
+            0 => '.',
+            1 => ', 1 exchange before the most recent ones below; it does not cover that one.',
+            default => ", {$exchangesSince} exchanges before the most recent ones below; it does not cover those.",
+        };
+
+        return str_starts_with($rendered, self::HEADER)
+            ? self::HEADER . "\n" . $line . substr($rendered, \strlen(self::HEADER))
+            : $rendered;
     }
 
     /**

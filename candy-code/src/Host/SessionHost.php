@@ -1466,7 +1466,7 @@ final class SessionHost
             || SessionTurnRules::summariesOutOfDate(
                 $dueForReminder,
                 $this->aheadOfNeed['summaries'] !== null,
-                $this->aheadOfNeed['summaries'] !== null && $this->aheadOfNeed['fingerprint']->matches(
+                $this->aheadOfNeed['summaries'] !== null && $this->aheadOfNeed['fingerprint']->describes(
                     $this->compaction()->historyFingerprint($this->compactor, $dispatched),
                 ),
             )

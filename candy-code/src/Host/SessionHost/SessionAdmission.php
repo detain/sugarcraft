@@ -530,9 +530,11 @@ trait SessionAdmission
             $spliced = null;
             $held = $this->aheadOfNeed;
             if ($held !== null && ($held['summaries'] ?? []) !== []
-                && $held['fingerprint']->matches($compaction->historyFingerprint($this->compactor, $this->history))
+                && $held['fingerprint']->matches($now = $compaction->historyFingerprint($this->compactor, $this->history))
             ) {
-                $spliced = CompactionService::splicedSummaries($held['summaries'], $this->history);
+                // A served turn has no parked route to ask again on, so a
+                // summary the history moved past still gives its records.
+                $spliced = CompactionService::splicedSummaries($held['summaries'], $this->history, $held['fingerprint'], $now);
                 // Used up either way: the history it described is rewritten
                 // below, and the next 70% dispatch asks afresh.
                 $this->aheadOfNeed = null;
@@ -558,7 +560,7 @@ trait SessionAdmission
                 $tokenLimit,
                 $tokenCount,
                 $this->estimate(...),
-                $spliced ?? [],
+                CompactionService::withStepSummary($spliced ?? [], $this->runner()->ledger($this->transcripts, $this->sessionId), $this->history),
             );
             if ($tier['outcome'] === 'blocked') {
                 // As the TUI's refusal does, the rewrite is kept: each further

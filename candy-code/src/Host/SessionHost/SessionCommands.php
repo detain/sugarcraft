@@ -421,12 +421,12 @@ trait SessionCommands
     {
         $compaction = $this->compaction();
         $held = $this->aheadOfNeed;
-        $matches = $held !== null
-            && $held['fingerprint']->matches($compaction->historyFingerprint($this->compactor, $this->history));
+        $now = $held === null ? null : $compaction->historyFingerprint($this->compactor, $this->history);
+        $matches = $held !== null && $held['fingerprint']->matches($now);
 
         if ($matches) {
             $this->aheadOfNeed = null;
-            if ($held['safeguardHold'] !== null) {
+            if ($held['safeguardHold'] !== null && $held['fingerprint']->describes($now)) {
                 // The fold's own echo never lands on this branch, so the
                 // refusal carries it: the draft must stay visible in the
                 // transcript even though nothing was condensed.
@@ -438,7 +438,7 @@ trait SessionCommands
         }
 
         $summaries = $matches && ($held['summaries'] ?? []) !== []
-            ? CompactionService::splicedSummaries($held['summaries'], $this->history)
+            ? CompactionService::splicedSummaries($held['summaries'], $this->history, $held['fingerprint'], $now)
             : [];
 
         $before = count($this->history);
@@ -446,7 +446,7 @@ trait SessionCommands
             $this->compactor,
             $text,
             $this->history,
-            $summaries,
+            CompactionService::withStepSummary($summaries, $this->runner()->ledger($this->transcripts, $this->sessionId), $this->history),
             fn (): int => $this->meter()->limit($this->backend()),
             $this->estimate(...),
         );

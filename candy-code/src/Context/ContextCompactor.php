@@ -1674,11 +1674,20 @@ final class ContextCompactor
         // re-folded escaped rows are byte-unchanged.
         $supplied = PromptFence::escape($supplied);
 
+        // The summary a turn wrote of its own steps, which would otherwise be
+        // lost with the row it is anchored to. The next compaction carries it
+        // as it carries any earlier summary row.
+        $stepSummary = trim(PromptFence::escape($this->exchangeSummaries[Compaction\StateSummaryTemplate::STEP_SUMMARY_KEY] ?? ''));
+        if (mb_strlen($stepSummary) > Compaction\StateSummaryTemplate::STEP_SUMMARY_MAX_CHARS) {
+            $stepSummary = mb_substr($stepSummary, 0, Compaction\StateSummaryTemplate::STEP_SUMMARY_MAX_CHARS) . ' …[trimmed]';
+        }
+
         [$summaries, $foldedNow] = self::boundPriorSummaries($summaries);
         $foldedEarlier += $foldedNow;
 
         return [
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
+            ...($stepSummary === '' ? [] : [['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . Compaction\StateSummaryTemplate::STEP_SUMMARY_LEAD . $stepSummary]]),
             ...($userPrompts === null ? [] : [['role' => 'assistant', 'content' => $userPrompts]]),
             ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier)]] : []),
             ...$summaries,

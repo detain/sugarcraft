@@ -154,6 +154,26 @@ final class BackgroundSummaryStaleFingerprintTest extends TestCase
         $this->assertFalse($empty->matches($empty), 'a summary of nothing is never spliced');
     }
 
+    public function testASummaryDescribesAHistoryOnlyWhileFewExchangesCameAfterIt(): void
+    {
+        $exchange = static fn (int $i, int $chars = 10): array => ['key' => "k{$i}", 'user' => str_repeat('u', $chars), 'assistant' => ''];
+        $run = static fn (int $n): array => array_map($exchange, range(1, $n));
+        $taken = HistoryFingerprint::of($run(6), []);
+
+        foreach ([0 => true, 3 => true, 4 => false] as $after => $describes) {
+            $now = HistoryFingerprint::of($run(6 + $after), []);
+            $this->assertTrue($taken->matches($now));
+            $this->assertSame($after, $taken->uncovered($now));
+            $this->assertSame($describes, $taken->describes($now), "{$after} exchanges later");
+        }
+        $this->assertFalse(
+            $taken->describes(HistoryFingerprint::of([...$run(6), $exchange(7, 5_000)], [])),
+            'one exchange that outweighs everything the summary covers',
+        );
+        $this->assertFalse($taken->describes(HistoryFingerprint::of($run(6), ['a compaction landed'])));
+        $this->assertSame(1_700_000_000, HistoryFingerprint::of($run(1), [], 1_700_000_000)->takenAt());
+    }
+
     public function testTheHistoryFingerprintChangesWhenAnEarlyExchangeDoes(): void
     {
         $history = self::overTierPairs();
@@ -177,6 +197,53 @@ final class BackgroundSummaryStaleFingerprintTest extends TestCase
         $this->assertNull(self::latch($next), 'control: a matching summary is spliced, nothing parks');
         $this->assertTrue(self::mentions(Message::agentVisible($next->history), self::RECORD));
         $this->assertSame(0, $summarizer->calls);
+    }
+
+    /** @return iterable<string, array{int, bool}> exchanges since the summary, whether it is still used */
+    public static function exchangesSince(): iterable
+    {
+        yield 'none' => [0, true];
+        yield 'at the limit' => [HistoryFingerprint::MAX_UNCOVERED, true];
+        yield 'one past it' => [HistoryFingerprint::MAX_UNCOVERED + 1, false];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('exchangesSince')]
+    public function testASummaryTheConversationMovedPastParksForAFreshOne(int $since, bool $used): void
+    {
+        $history = self::overTierPairs();
+        $fingerprint = self::fingerprintOf($history);
+        for ($i = 0; $i < $since; $i++) {
+            $history[] = Message::user("later {$i}");
+            $history[] = Message::assistant("done {$i}");
+        }
+        $chat = $this->chat($history, ['id' => 'b1', 'sessionId' => null, 'fingerprint' => $fingerprint, 'summaries' => self::recordsFor($fingerprint)]);
+
+        [$next] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $this->assertSame($used, self::latch($next) === null, $used ? 'spliced: nothing parked' : 'parked for a fresh summary');
+        $this->assertSame($used, self::mentions($next->history, self::RECORD));
+        if ($used) {
+            $state = Message::agentVisible($next->history)[0]->content;
+            $this->assertStringContainsString("compacted):\nAs of " . date('Y-m-d H:i T', $fingerprint->takenAt()) . ($since === 0 ? '.' : ", {$since} exchanges before"), $state);
+        }
+    }
+
+    public function testAHeldSummaryTheConversationMovedPastIsAskedForAgain(): void
+    {
+        $history = self::reminderBandPairs();
+        $fingerprint = self::fingerprintOf($history);
+        for ($i = 0; $i < 4; $i++) {
+            $history[] = Message::user("later {$i}");
+            $history[] = Message::assistant("done {$i}");
+        }
+        $chat = $this->chat($history, ['id' => 'b1', 'sessionId' => null, 'fingerprint' => $fingerprint, 'summaries' => self::recordsFor($fingerprint)]);
+
+        [$sent] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+
+        $held = self::held($sent);
+        $this->assertNotNull($held);
+        $this->assertNotSame('b1', $held['id'], 'dropped, and a fresh one asked for beside the same turn');
+        $this->assertNull($held['summaries']);
     }
 
     public function testAStaleFingerprintIsDiscardedAndTheTierParksAsBefore(): void
