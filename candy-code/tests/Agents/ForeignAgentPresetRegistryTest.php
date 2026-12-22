@@ -498,8 +498,8 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $presets = $registry->discoverClaude($projectRoot);
 
-        $this->assertSame(['Bash(git *)', 'Read'], $presets['git-safety']->tools);
-        $this->assertSame(['Bash(rm *)'], $presets['git-safety']->disallowedTools);
+        $this->assertSame(['Bash(git)', 'Bash(git *)', 'Read'], $presets['git-safety']->tools);
+        $this->assertSame(['Bash(rm)', 'Bash(rm *)'], $presets['git-safety']->disallowedTools);
 
         // NON-DESTRUCTIVE PASS-THROUGH: the native form keeps its bytes, and a
         // colon that is NOT a `:*` prefix tail — Claude's exact-value rule
@@ -508,6 +508,32 @@ final class ForeignAgentPresetRegistryTest extends TestCase
             ['Bash(git *)', 'WebFetch(domain:github.com)', 'Read'],
             $presets['untouched']->tools,
         );
+    }
+
+    /** A denied prefix covers the plain command, and a server name every tool of it. */
+    public function testAPrefixDenialCoversTheBareCommandAndAServerNameItsTools(): void
+    {
+        $root = $this->tempDir . '/bare-forms';
+        $this->writeAgent(
+            $root . '/.claude/agents',
+            'no-push',
+            "description: Never pushes\ndisallowedTools: Bash(git push:*), mcp__github, mcp__my_server, mcp__gitlab__read, mcp__*",
+        );
+        $preset = (new ForeignAgentPresetRegistry())->discoverClaude($root)['no-push'];
+
+        $this->assertSame(
+            ['Bash(git push)', 'Bash(git push *)', 'mcp__github__*', 'mcp__my_server__*', 'mcp__gitlab__read', 'mcp__*'],
+            $preset->disallowedTools,
+        );
+        $denies = static fn (ToolCall $call): bool => array_filter(
+            $preset->disallowedTools,
+            static fn (string $rule): bool => $rule !== 'mcp__*' && (new PermissionRule($rule, PermissionAction::Deny))->matches($call),
+        ) !== [];
+        $this->assertTrue($denies(new ToolCall(name: 'Bash', arguments: ['command' => 'git push'])));
+        $this->assertTrue($denies(new ToolCall(name: 'Bash', arguments: ['command' => 'git push origin'])));
+        $this->assertFalse($denies(new ToolCall(name: 'Bash', arguments: ['command' => 'git pushed'])));
+        $this->assertTrue($denies(new ToolCall(name: 'mcp__github__create_issue', arguments: [])));
+        $this->assertFalse($denies(new ToolCall(name: 'mcp__gitlab__write', arguments: [])));
     }
 
     /**
@@ -563,7 +589,7 @@ final class ForeignAgentPresetRegistryTest extends TestCase
             'git-only',
             "description: Runs git\ntools: Bash(git:*)",
         );
-        $imported = $registry->discoverClaude($projectRoot)['git-only']->tools[0];
+        $imported = $registry->discoverClaude($projectRoot)['git-only']->tools[1];
 
         $this->assertTrue(
             (new PermissionRule($imported, PermissionAction::Allow))

@@ -735,7 +735,7 @@ final class ForeignAgentPresetRegistry
             if ($name !== '') {
                 [$tool, $scope] = [strcspn($name, '('), strpbrk($name, '(')];
                 $tool = substr($name, 0, $tool);
-                $names[] = self::fromClaudePrefixDialect((self::CLAUDE_TOOL_NAMES[$tool] ?? $tool) . ($scope === false ? '' : $scope));
+                $names = [...$names, ...self::fromClaudeDialect((self::CLAUDE_TOOL_NAMES[$tool] ?? $tool) . ($scope === false ? '' : $scope))];
             }
         }
 
@@ -951,15 +951,30 @@ final class ForeignAgentPresetRegistry
      * audit F-P6 a form {@see \SugarCraft\Code\Permissions\PermissionRule}
      * matches natively, against the url's host) and already-native
      * `Bash(git *)`.
+     *
+     * TWO ENTRIES FOR ONE. Claude's prefix also covers the command without
+     * arguments, which `git push *` here does not: a `Bash(git push:*)` denial
+     * would leave the plain `git push` open. A bare `mcp__<server>` there means
+     * every tool of that server, and here it names no tool at all.
+     *
      * This is a boundary translation, not a general YAML or dialect parser —
      * adding a second syntax this class cannot enforce is how the next translation defect
      * gets written.
+     *
+     * @return non-empty-list<string>
      */
-    private static function fromClaudePrefixDialect(string $declaration): string
+    private static function fromClaudeDialect(string $declaration): array
     {
-        $translated = preg_replace('/\(([^()]*):\*\)$/', '($1 *)', $declaration, 1);
+        if (preg_match('/^mcp__(?:(?!__)[^*?\[(])+$/', $declaration) === 1) {
+            return [$declaration . '__*'];
+        }
+        if (preg_match('/^(\w+)\(([^()]*):\*\)$/', $declaration, $parts) !== 1) {
+            return [$declaration];
+        }
+        [, $tool, $prefix] = $parts;
+        $withArguments = "{$tool}({$prefix} *)";
 
-        return is_string($translated) ? $translated : $declaration;
+        return $tool === 'Bash' && trim($prefix, '* ') !== '' ? ["{$tool}({$prefix})", $withArguments] : [$withArguments];
     }
 
     /**
