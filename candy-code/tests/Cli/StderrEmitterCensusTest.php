@@ -985,6 +985,12 @@ final class StderrEmitterCensusTest extends TestCase
         // notes), each behind Theme's own once-per-name `$warned` latches, so
         // at most one row per shape per session.
         'src/Theme.php' => 4,
+        // Old workflow runs are not pruned while the settings that say how many
+        // to keep cannot be read. The routing decision: only the user can
+        // correct the file, and nothing else shows that the runs pile up. One
+        // site, reached when a run starts and there is a run it would have
+        // judged.
+        'src/Workflows/WorkflowRunRetention.php' => 1,
     ];
 
     /**

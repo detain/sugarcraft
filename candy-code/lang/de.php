@@ -3370,6 +3370,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort: {effort} ignoriert ({provider} sendet keinen Reasoning-Aufwand)',
     'agents.trail.model_fallback' => 'model: {model} ({asked} wird hier nicht bereitgestellt, der Durchlauf nutzt das Sitzungsmodell; unter modelAliases zuordnen, um eines zu wählen)',
     'agents.trail.model_alias' => 'model: {model} ({asked} über modelAliases)',
+    'workflow.retention.invalid' => '„{key}“ steht in deinen Einstellungen auf {value}, was keine Anzahl von Läufen ist. Bis das korrigiert ist, wird kein alter Workflow-Lauf gelöscht.',
+    'workflow.retention.unreadable' => '{file} lässt sich nicht als Einstellungen lesen, „{key}“ ist daher unbekannt. Bis die Datei korrigiert ist, wird kein alter Workflow-Lauf gelöscht.',
     'workflows.model_fallback' => 'Modell "{asked}" ({origin}), {reason}; jeder Agent dieses Laufs, der es anfordert, läuft auf "{model}". Ordnen Sie es in Ihrer Konfiguration unter "modelAliases" zu, um ein Modell zu wählen.',
     'workflows.model_fallback_mapped' => 'Modell "{asked}" ({origin}), {reason}; jeder Agent dieses Laufs, der es anfordert, läuft auf "{model}". Richten Sie diesen modelAliases-Eintrag auf ein Modell, das dieser Server bereitstellt, oder auf "inherit".',
     // --- end agents ---

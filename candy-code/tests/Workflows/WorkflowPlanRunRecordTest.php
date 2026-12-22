@@ -17,6 +17,7 @@ use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunEntry;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Tests\Support\HostFs;
@@ -254,6 +255,91 @@ final class WorkflowPlanRunRecordTest extends TestCase
             }
         }
         self::assertSame([], $this->prompts);
+    }
+
+    /** Only the count remembers the highest number once its run is gone. */
+    public function testTheNumberAfterAPrunedLastRunIsANewOne(): void
+    {
+        $first = $this->runPlan(self::PLAN)->workflowId;
+        $last = $this->runPlan(self::PLAN)->workflowId;
+        foreach (glob($this->runningDir() . '/' . substr($first, 0, -1) . '*.{plan,json}', GLOB_BRACE) ?: [] as $file) {
+            touch($file, time() - 30 * 86_400);
+        }
+        $this->fillWithNewerRuns(WorkflowRunRetention::KEEP_RUNS);
+
+        $this->runPlan("stages:\n  - name: other\n    prompt: do other\n");
+
+        self::assertFileDoesNotExist($this->runningDir() . '/' . $last . '.plan');
+        self::assertSame(substr($first, 0, -1) . '3', $this->runPlan(self::PLAN)->workflowId);
+    }
+
+    /** Old runs are none of a new one's business: whatever goes wrong with them, it starts. */
+    public function testARunStartsWhateverStopsThePruning(): void
+    {
+        $this->runPlan(self::PLAN);
+        $old = $this->runningDir() . '/plan-0000eeee-1.plan';
+        file_put_contents($old, '{}');
+        touch($old, time() - 30 * 86_400);
+        $log = ini_set('error_log', $this->tempDir . '/error.log');
+        $thrown = 0;
+        // A host whose error handler throws, `@` or not.
+        set_error_handler(static function (int $level, string $message) use (&$thrown): bool {
+            if (str_contains($message, 'plan-0000eeee-1')) {
+                $thrown++;
+
+                throw new \ErrorException($message);
+            }
+
+            return false;
+        });
+
+        try {
+            $run = $this->runPlan(self::PLAN);
+        } finally {
+            restore_error_handler();
+            ini_set('error_log', (string) $log);
+        }
+
+        self::assertTrue($run->isSuccess());
+        self::assertGreaterThan(0, $thrown);
+        self::assertStringContainsString('old workflow runs were not pruned', (string) file_get_contents($this->tempDir . '/error.log'));
+    }
+
+    /** A resume that waited for the lease of a run being deleted must not bring half of it back. */
+    public function testAResumeThatWaitedForThePruneIsRefused(): void
+    {
+        if (!is_readable('/proc/locks')) {
+            self::markTestSkipped('/proc/locks says when the resume is waiting');
+        }
+        $id = $this->runPlan(self::PLAN)->workflowId;
+        $lease = WorkflowRunLease::pathFor($this->runningDir(), $id);
+        $prune = <<<'PHP'
+            $lease = fopen($argv[1], 'c+');
+            flock($lease, LOCK_EX);
+            echo "held\n";
+            $waiting = '/-> FLOCK\s+ADVISORY\s+WRITE\s+' . $argv[2] . '\s/';
+            for ($i = 0; $i < 2000 && preg_match($waiting, file_get_contents('/proc/locks')) !== 1; $i++) {
+                usleep(5000);
+            }
+            array_map('unlink', [...array_slice($argv, 3), $argv[1]]);
+            PHP;
+        $base = $this->runningDir() . '/' . $id;
+        $child = proc_open([PHP_BINARY, '-r', $prune, '--', $lease, (string) getmypid(), $base . '.plan', $base . '.json'], [1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($child);
+        self::assertSame("held\n", fgets($pipes[1]));
+        $this->prompts = [];
+
+        try {
+            $this->engine()->resumePlan($id);
+            self::fail('a deleted run cannot be resumed');
+        } catch (WorkflowNotRunningException $e) {
+            self::assertStringContainsString("Run {$id} was pruned", $e->getMessage());
+        } finally {
+            fclose($pipes[1]);
+            proc_close($child);
+        }
+        self::assertSame([], $this->prompts);
+        self::assertFileDoesNotExist($base . '.plan');
     }
 
     private function fillWithNewerRuns(int $count): void

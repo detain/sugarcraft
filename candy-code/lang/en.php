@@ -3450,6 +3450,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort: {effort} ignored ({provider} sends no reasoning effort)',
     'agents.trail.model_fallback' => 'model: {model} ({asked} is not served here, so the run uses the session model; map it under modelAliases to choose one)',
     'agents.trail.model_alias' => 'model: {model} ({asked} via modelAliases)',
+    'workflow.retention.invalid' => '"{key}" is {value} in your settings, which is not a number of runs, so no old workflow run is deleted until it is corrected.',
+    'workflow.retention.unreadable' => '{file} cannot be read as settings, so "{key}" is not known and no old workflow run is deleted until the file is corrected.',
     'workflows.model_fallback' => 'Model "{asked}" ({origin}), {reason}; every agent in this run that asks for it runs on "{model}". Map it under "modelAliases" in your config to choose a model.',
     'workflows.model_fallback_mapped' => 'Model "{asked}" ({origin}), {reason}; every agent in this run that asks for it runs on "{model}". Point that modelAliases entry at a model this server serves, or at "inherit".',
     // --- end agents ---

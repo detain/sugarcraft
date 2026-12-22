@@ -3367,6 +3367,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort: {effort} は無視されました（{provider} は推論 effort を送信しません）',
     'agents.trail.model_fallback' => 'model: {model}（{asked} はここで提供されていないため、セッションモデルが使用されます。modelAliases で対応付けるとモデルを選べます）',
     'agents.trail.model_alias' => 'model: {model}（modelAliases 経由の {asked}）',
+    'workflow.retention.invalid' => '設定の「{key}」が {value} で、実行数として読めません。修正されるまで古いワークフロー実行は削除されません。',
+    'workflow.retention.unreadable' => '{file} を設定として読めないため「{key}」が分かりません。ファイルが修正されるまで古いワークフロー実行は削除されません。',
     'workflows.model_fallback' => 'モデル "{asked}"（{origin}）: {reason}。この実行でこれを要求するエージェントはすべて "{model}" で動作します。モデルを選ぶには設定の "modelAliases" で対応付けてください。',
     'workflows.model_fallback_mapped' => 'モデル "{asked}"（{origin}）: {reason}。この実行でこれを要求するエージェントはすべて "{model}" で動作します。その modelAliases の項目を、このサーバーが提供するモデルか "inherit" に向けてください。',
     // --- end agents ---

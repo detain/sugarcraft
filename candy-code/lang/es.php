@@ -3371,6 +3371,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort: {effort} ignorado ({provider} no envía esfuerzo de razonamiento)',
     'agents.trail.model_fallback' => 'model: {model} ({asked} no se sirve aquí, así que la ejecución usa el modelo de la sesión; asígnalo en modelAliases para elegir uno)',
     'agents.trail.model_alias' => 'model: {model} ({asked} vía modelAliases)',
+    'workflow.retention.invalid' => '«{key}» vale {value} en tu configuración, que no es un número de ejecuciones, así que no se borra ninguna ejecución antigua de workflow hasta que se corrija.',
+    'workflow.retention.unreadable' => '{file} no se puede leer como configuración, así que no se conoce «{key}» y no se borra ninguna ejecución antigua de workflow hasta que se corrija el archivo.',
     'workflows.model_fallback' => 'Modelo "{asked}" ({origin}), {reason}; todo agente de esta ejecución que lo pida se ejecuta en "{model}". Asígnalo en "modelAliases" de tu configuración para elegir un modelo.',
     'workflows.model_fallback_mapped' => 'Modelo "{asked}" ({origin}), {reason}; todo agente de esta ejecución que lo pida se ejecuta en "{model}". Apunta esa entrada de modelAliases a un modelo que sirva este servidor, o a "inherit".',
     // --- end agents ---

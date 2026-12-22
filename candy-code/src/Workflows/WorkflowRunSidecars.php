@@ -50,7 +50,6 @@ final class WorkflowRunSidecars
             $base . '.plan',
             $base . '.stages',
             $base . '.items',
-            WorkflowRunLease::pathFor($recordDirectory, $runId),
             $journal,
             $journal . '.1',
             $journal . WorkflowProgressJournal::LOCK_SUFFIX,
@@ -62,6 +61,8 @@ final class WorkflowRunSidecars
             $paths[] = SubAgentTranscriptLog::directoryFor($runId, $root);
             $paths[] = AgentInbox::directoryFor($runId, \dirname(rtrim($root, '/')) . '/' . AgentInbox::DIR_NAME);
         }
+        // Last: held while the rest is deleted, it refuses a resume of half a run.
+        $paths[] = WorkflowRunLease::pathFor($recordDirectory, $runId);
 
         return $paths;
     }

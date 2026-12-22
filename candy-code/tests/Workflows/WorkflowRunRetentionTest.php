@@ -7,10 +7,14 @@ namespace SugarCraft\Code\Tests\Workflows;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Diagnostics\NoticeSink;
+use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunEntry;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunNumbers;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
 
@@ -35,6 +39,7 @@ final class WorkflowRunRetentionTest extends TestCase
 
     protected function tearDown(): void
     {
+        Bootstrap::useConfigPath(null);
         $files = new \RecursiveIteratorIterator(
             new \RecursiveDirectoryIterator($this->config, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS),
             \RecursiveIteratorIterator::CHILD_FIRST,
@@ -95,7 +100,7 @@ final class WorkflowRunRetentionTest extends TestCase
         $this->plan('plan-0000000a-2', 9);
         foreach (['.json', '.report.md', '.stages/1-a.txt', '.items/1.json'] as $file) {
             @mkdir(\dirname($this->dir . '/plan-0000000a-2' . $file), 0o700, true);
-            file_put_contents($this->dir . '/plan-0000000a-2' . $file, '{}');
+            file_put_contents($this->dir . '/plan-0000000a-2' . $file, '{"status":"completed"}');
         }
         touch($this->dir . '/plan-0000000a-2.json', self::NOW - 9 * 86_400);
         $transcripts = SubAgentTranscriptLog::directoryFor('plan-0000000a-2', (string) SubAgentTranscriptLog::defaultRoot());
@@ -120,6 +125,144 @@ final class WorkflowRunRetentionTest extends TestCase
         self::assertFalse($numbers->wasPruned('plan-0000000a-4'), 'and that one never was');
         self::assertSame(8, $numbers->next('0000000c'), 'the lock file was the last word on number 7');
         self::assertSame(4, $numbers->next('0000000a'));
+    }
+
+    /** @param array<string, mixed>|string $record */
+    #[DataProvider('records')]
+    public function testAPauseSomebodyMayResumeStaysAndSoDoesARecordNobodyCanRead(string $file, array|string $record, bool $kept): void
+    {
+        $run = str_starts_with($file, 'plan-') ? 'plan-0000000a-1' : 'review-0000000b';
+        $run === 'plan-0000000a-1' ? $this->plan($run, 30) : $this->saved($run, 30);
+        $this->write($file, [], 30);
+        file_put_contents($this->dir . '/' . $file, is_string($record) ? $record : json_encode($record));
+        touch($this->dir . '/' . $file, self::NOW - 30 * 86_400);
+
+        self::assertSame($kept ? [] : [$run], $this->prune(keep: 0));
+        self::assertFileExists($this->dir . ($kept ? '/' . $file : ''));
+    }
+
+    /** @return iterable<string, array{string, array<string, mixed>|string, bool}> */
+    public static function records(): iterable
+    {
+        $plan = 'plan-0000000a-1.json';
+        yield 'paused, or stopped at its budget' => [$plan, ['status' => 'paused', 'pausedCleanly' => true, 'pid' => 1], true];
+        yield 'paused by a version that signed nothing' => [$plan, ['status' => 'paused'], true];
+        yield 'killed under an older version' => [$plan, ['status' => 'paused', 'pid' => 999_999_999], false];
+        yield 'killed' => [$plan, ['status' => 'running', 'pid' => 999_999_999], false];
+        yield 'completed' => [$plan, ['status' => 'completed', 'pausedCleanly' => true], false];
+        yield 'cut short' => [$plan, '{"status": "comp', true];
+        yield 'empty' => [$plan, '', true];
+        yield 'a saved workflow\'s, damaged' => ['review.json', '{"workflowId": "rev', true];
+        yield 'another workflow\'s, damaged' => ['review-all.json', '{"workflowId": "rev', false];
+    }
+
+    /** A plan run whose stored plan is gone is known by its record alone. */
+    public function testARunKnownByItsRecordAloneIsJudgedLikeTheOthers(): void
+    {
+        $this->write('plan-0000000a-1.json', ['status' => 'completed'], 30);
+        $this->write('plan-0000000a-2.json', ['status' => 'paused', 'pausedCleanly' => true], 30);
+        $this->write('plan-0000000a-3.json', ['status' => 'completed'], 1);
+
+        self::assertSame(['plan-0000000a-1'], $this->prune(keep: 0));
+        self::assertTrue(WorkflowRunNumbers::in($this->dir)->wasPruned('plan-0000000a-1'));
+    }
+
+    /** Sizing the runs takes a while: one resumed meanwhile must not lose its files. */
+    #[DataProvider('resumes')]
+    public function testARunResumedWhileTheOthersWereJudgedIsKept(\Closure $resume): void
+    {
+        $this->plan('plan-0000000a-1', 40);
+        $this->plan('plan-0000000a-2', 30);
+        $live = [];
+        $judge = function (string $runId) use (&$live, $resume): bool {
+            // The older run is judged last, and the newer one is resumed then.
+            if ($runId === 'plan-0000000a-1' && $live === []) {
+                $live[] = 'seen';
+                $resume($this->dir, 'plan-0000000a-2');
+            }
+
+            return \in_array($runId, $live, true);
+        };
+
+        $pruned = WorkflowRunRetention::in($this->dir, 0, $judge, PHP_INT_MAX, static fn (): int => self::NOW)->prune('');
+
+        self::assertSame(['plan-0000000a-1'], $pruned);
+        self::assertFileExists($this->dir . '/plan-0000000a-2.plan');
+        self::assertFileDoesNotExist($this->dir . '/plan-0000000a-1' . WorkflowRunLease::SUFFIX);
+    }
+
+    /** @return iterable<string, array{\Closure(string, string): void}> */
+    public static function resumes(): iterable
+    {
+        yield 'a process took its lease' => [static function (string $dir, string $runId): void {
+            // The parent of this one is alive and is not this one.
+            file_put_contents(WorkflowRunLease::pathFor($dir, $runId), json_encode(['runId' => $runId, 'pid' => posix_getppid()]));
+        }];
+        yield 'it wrote its plan again' => [static function (string $dir, string $runId): void {
+            touch($dir . '/' . $runId . '.plan', self::NOW);
+        }];
+        yield 'it was paused' => [static function (string $dir, string $runId): void {
+            file_put_contents($dir . '/' . $runId . '.json', '{"status":"paused","pausedCleanly":true}');
+            touch($dir . '/' . $runId . '.json', self::NOW - 30 * 86_400);
+        }];
+        yield 'its lease cannot be taken' => [static function (string $dir, string $runId): void {
+            symlink('/nonexistent', WorkflowRunLease::pathFor($dir, $runId));
+        }];
+    }
+
+    public function testARunThatCannotBeReadInFullStaysAndTheOthersStillGo(): void
+    {
+        if (posix_geteuid() === 0) {
+            self::markTestSkipped('root reads every directory');
+        }
+        $this->plan('plan-0000000a-1', 40);
+        $this->plan('plan-0000000a-2', 30);
+        $transcripts = SubAgentTranscriptLog::directoryFor('plan-0000000a-2', (string) SubAgentTranscriptLog::defaultRoot());
+        @mkdir($transcripts, 0o700, true);
+        chmod($transcripts, 0);
+        try {
+            self::assertSame(['plan-0000000a-1'], $this->prune(keep: 0));
+        } finally {
+            chmod($transcripts, 0o700);
+            rmdir($transcripts);
+        }
+        self::assertFileExists($this->dir . '/plan-0000000a-2.plan');
+    }
+
+    #[DataProvider('settings')]
+    public function testSettingsNobodyCanReadDeleteNothingAndSaySo(string $config, int $pruned, string $notice): void
+    {
+        for ($i = 1; $i <= WorkflowRunRetention::KEEP_RUNS + 5; $i++) {
+            $this->plan('plan-0000000a-' . $i, 30);
+        }
+        file_put_contents($this->config . '/config.json', $config);
+        Bootstrap::useConfigPath($this->config . '/config.json');
+        $sink = NoticeSink::new();
+        $sink->arm(false);
+        $log = ini_set('error_log', $this->config . '/error.log');
+
+        try {
+            $gone = RuntimeNoticeSink::using($sink, fn (): array => WorkflowRunRetention::configured($this->dir, static fn (): bool => false, static fn (): int => self::NOW)->prune(''));
+        } finally {
+            ini_set('error_log', (string) $log);
+        }
+
+        self::assertCount($pruned, $gone);
+        $told = implode("\n", $sink->drain());
+        $notice === '' ? self::assertSame('', $told) : self::assertStringContainsString($notice, $told);
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function settings(): iterable
+    {
+        yield 'nothing said' => ['{}', 5, ''];
+        yield 'a limit' => ['{"workflow.keepRuns": 5000}', 0, ''];
+        yield 'a lower limit' => ['{"workflow.keepRuns": 90}', 15, ''];
+        yield 'a stray comma' => ['{"workflow.keepRuns": 5000,}', 0, 'config.json cannot be read as settings'];
+        yield 'an empty file' => ['', 0, 'config.json cannot be read as settings'];
+        yield 'a string' => ['{"workflow.keepRuns": "5000"}', 0, '"workflow.keepRuns" is "5000"'];
+        yield 'below zero' => ['{"workflow.keepRuns": -1}', 0, '"workflow.keepRuns" is -1'];
+        yield 'null' => ['{"workflow.keepRuns": null}', 0, '"workflow.keepRuns" is null'];
     }
 
     /** Files of versions that kept no count, and a count somebody damaged. */

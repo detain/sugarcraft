@@ -60,6 +60,12 @@ final class WorkflowRunLease
         return self::liveOther($data);
     }
 
+    /** Whether this process holds $runId's lease; {@see acquire()} does not say when it could not be written. */
+    public static function isHeldHere(string $recordDirectory, string $runId): bool
+    {
+        return self::liveHolder($recordDirectory, $runId, true) === (int) getmypid();
+    }
+
     /**
      * Take $runId's lease for this process.
      *

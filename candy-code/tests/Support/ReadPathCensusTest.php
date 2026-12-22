@@ -1857,6 +1857,8 @@ final class ReadPathCensusTest extends TestCase
         'Workflows/WorkflowRunRetention.php|file_get_contents' => [
             'SELF_LOCATED — standingRecords(): a saved workflow\'s own `.running/<name>.json`, for the '
                 . 'run id it names; the id only ever keeps a run from being deleted',
+            'SELF_LOCATED — isStanding(): a plan run\'s own `.running/<runId>.json`, for whether it is a pause; '
+                . 'one that cannot be read keeps the run',
         ],
         'Workflows/WorkflowRunRetention.php|glob' => [
             'NAMES_ONLY — standingRecords(): the `.running/*.json` names',

@@ -10,10 +10,12 @@ namespace SugarCraft\Code\Workflows;
  * start", for a view that lists them, and "which runs are there", for
  * {@see WorkflowRunRetention}.
  *
- * A run is known by its stored plan or by its journal: a plan run has the
- * first from its claim on, and a saved workflow's record goes when the run is
- * over. What a run is doing is not read here; {@see WorkflowStepFeed::at()}
- * on {@see WorkflowRunEntry::$journal} says it.
+ * A plan run is known by its stored plan, which it has from its claim on, by
+ * its record or by its journal. A saved workflow's run is known by its journal
+ * alone, since its record is named for the workflow and goes when the run is
+ * over; one from before runs had journals is not listed. What a run is doing
+ * is not read here; {@see WorkflowStepFeed::at()} on
+ * {@see WorkflowRunEntry::$journal} says it.
  */
 final class WorkflowRunCatalog
 {
@@ -35,15 +37,15 @@ final class WorkflowRunCatalog
     {
         $files = [];
         foreach (is_dir($this->recordDirectory) ? (scandir($this->recordDirectory) ?: []) : [] as $entry) {
-            foreach (['.plan', WorkflowProgressJournal::SUFFIX] as $suffix) {
+            foreach (['.plan', '.json', WorkflowProgressJournal::SUFFIX] as $suffix) {
                 $id = str_ends_with($entry, $suffix) ? substr($entry, 0, -\strlen($suffix)) : '';
-                if (WorkflowRunId::isRun($id) && ($suffix !== '.plan' || WorkflowRunId::isValid($id))) {
+                if (WorkflowRunId::isRun($id) && ($suffix === WorkflowProgressJournal::SUFFIX || WorkflowRunId::isValid($id))) {
                     $files[$id] = true;
                 }
             }
         }
 
-        $runs = array_map($this->entry(...), array_map('strval', array_keys($files)));
+        $runs = array_map($this->run(...), array_map('strval', array_keys($files)));
         usort($runs, static fn (WorkflowRunEntry $a, WorkflowRunEntry $b): int => [$b->activeAt, $b->id] <=> [$a->activeAt, $a->id]);
 
         return $runs;
@@ -55,7 +57,8 @@ final class WorkflowRunCatalog
         return array_values(array_filter($this->runs(), static fn (WorkflowRunEntry $run): bool => $run->session === $sessionId));
     }
 
-    private function entry(string $id): WorkflowRunEntry
+    /** Run $id as its files stand now; {@see runs()} says which ids there are. */
+    public function run(string $id): WorkflowRunEntry
     {
         $base = $this->recordDirectory . '/' . $id;
         $journal = $base . WorkflowProgressJournal::SUFFIX;

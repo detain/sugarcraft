@@ -3367,6 +3367,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort: {effort} 무시됨 ({provider}은 reasoning effort를 전송하지 않음)',
     'agents.trail.model_fallback' => 'model: {model} ({asked}은(는) 여기서 제공되지 않으므로 세션 모델로 실행; 모델을 고르려면 modelAliases에 매핑하세요)',
     'agents.trail.model_alias' => 'model: {model} (modelAliases를 통한 {asked})',
+    'workflow.retention.invalid' => '설정의 "{key}" 값 {value}은(는) 실행 수가 아니므로, 고칠 때까지 오래된 워크플로 실행을 삭제하지 않습니다.',
+    'workflow.retention.unreadable' => '{file} 파일을 설정으로 읽을 수 없어 "{key}" 값을 알 수 없습니다. 파일을 고칠 때까지 오래된 워크플로 실행을 삭제하지 않습니다.',
     'workflows.model_fallback' => '모델 "{asked}" ({origin}): {reason}. 이 실행에서 이를 요청하는 모든 에이전트는 "{model}"에서 실행됩니다. 모델을 고르려면 설정의 "modelAliases"에 매핑하세요.',
     'workflows.model_fallback_mapped' => '모델 "{asked}" ({origin}): {reason}. 이 실행에서 이를 요청하는 모든 에이전트는 "{model}"에서 실행됩니다. 그 modelAliases 항목을 이 서버가 제공하는 모델이나 "inherit"로 지정하세요.',
     // --- end agents ---

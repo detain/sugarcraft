@@ -3364,6 +3364,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort：{effort} 已忽略（{provider} 不傳送推理強度）',
     'agents.trail.model_fallback' => 'model：{model}（{asked} 非此處提供，故執行使用工作階段模型；在 modelAliases 中對應即可選擇模型）',
     'agents.trail.model_alias' => 'model：{model}（{asked} 經由 modelAliases）',
+    'workflow.retention.invalid' => '設定中的「{key}」是 {value}，不是執行數量。在更正之前不會刪除任何舊的工作流程執行。',
+    'workflow.retention.unreadable' => '無法將 {file} 作為設定讀取，因此不知道「{key}」的值。在更正該檔案之前不會刪除任何舊的工作流程執行。',
     'workflows.model_fallback' => '模型 "{asked}"（{origin}）：{reason}；本次執行中要求它的每個代理都在 "{model}" 上執行。在設定的 "modelAliases" 中對應即可選擇模型。',
     'workflows.model_fallback_mapped' => '模型 "{asked}"（{origin}）：{reason}；本次執行中要求它的每個代理都在 "{model}" 上執行。請將該 modelAliases 項目指向此伺服器提供的模型，或指向 "inherit"。',
     // --- end agents ---

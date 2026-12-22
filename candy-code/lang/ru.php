@@ -3370,6 +3370,8 @@ TXT,
     'agents.trail.effort_ignored' => 'effort: {effort} проигнорирован ({provider} не передаёт reasoning effort)',
     'agents.trail.model_fallback' => 'model: {model} ({asked} здесь не поддерживается, используется модель сессии; сопоставьте его в modelAliases, чтобы выбрать модель)',
     'agents.trail.model_alias' => 'model: {model} ({asked} через modelAliases)',
+    'workflow.retention.invalid' => '«{key}» в настройках имеет значение {value}, это не число запусков. Пока это не исправлено, старые запуски workflow не удаляются.',
+    'workflow.retention.unreadable' => '{file} не читается как файл настроек, поэтому «{key}» неизвестен. Пока файл не исправлен, старые запуски workflow не удаляются.',
     'workflows.model_fallback' => 'Модель "{asked}" ({origin}): {reason}; каждый агент этого запуска, который её запрашивает, работает на "{model}". Сопоставьте её в "modelAliases" в конфигурации, чтобы выбрать модель.',
     'workflows.model_fallback_mapped' => 'Модель "{asked}" ({origin}): {reason}; каждый агент этого запуска, который её запрашивает, работает на "{model}". Направьте эту запись modelAliases на модель, которую обслуживает этот сервер, или на "inherit".',
     // --- end agents ---

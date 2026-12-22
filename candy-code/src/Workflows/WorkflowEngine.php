@@ -37,6 +37,7 @@ use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Permissions\ToolDeclaration;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Support\Log;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Util\PathGlob;
 
@@ -1695,6 +1696,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Released on every way out: a plan that no longer parses or a
         // reserved key must not leave this process holding the run.
         try {
+            // A prune may have held the lease between the read above and here.
+            $this->refusePruned($runId);
             // This resume is the newest word on the run: an edit staged for a
             // daemon that never took it must not run after it.
             WorkflowResumeRequest::discard(\dirname($planFile), $runId);
@@ -1961,17 +1964,25 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
     }
 
-    /** Delete the old runs that need not be kept ({@see WorkflowRunRetention}), now that run $current starts. */
+    /**
+     * Delete the old runs that need not be kept ({@see WorkflowRunRetention}),
+     * now that run $current starts. That start never fails over an old run:
+     * what cannot be deleted stays for the next one.
+     */
     private function pruneRuns(string $current): void
     {
         $directory = $this->runRecordDirectory();
-        WorkflowRunRetention::configured($directory, static function (string $runId) use ($directory): bool {
-            $record = $directory . '/' . $runId . '.json';
-            $data = self::readOwnJson($record);
+        try {
+            WorkflowRunRetention::configured($directory, static function (string $runId) use ($directory): bool {
+                $record = $directory . '/' . $runId . '.json';
+                $data = self::readOwnJson($record);
 
-            return ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $record))
-                || WorkflowRunLease::liveHolder($directory, $runId, true) !== null;
-        })->prune($current, $this->session);
+                return ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $record))
+                    || WorkflowRunLease::liveHolder($directory, $runId, true) !== null;
+            })->prune($current, $this->session);
+        } catch (\Throwable $e) {
+            Log::channel(Log::APP, 'old workflow runs were not pruned: ' . $e->getMessage());
+        }
     }
 
     /**
