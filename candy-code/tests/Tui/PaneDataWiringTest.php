@@ -321,11 +321,16 @@ final class PaneDataWiringTest extends TestCase
     {
         $sanitized = function (int $size, bool $expand): int {
             $calls = [];
+            // The calls share their texts: twenty copies of each take 240 MB.
+            // No blanks at the ends, or withDescription() makes a copy anyway.
+            $output = str_repeat("output line\n", intdiv($size, 12));
+            $content = str_repeat('x', $size);
+            $description = rtrim(str_repeat('described ', intdiv($size, 10)));
             for ($i = 0; $i < 20; $i++) {
                 $calls[] = Message::assistant('wrote')->withToolResults([
-                    ToolResult::ok('Write', str_repeat("output line\n", intdiv($size, 12)), 'c' . $i)
-                        ->withArguments(['file_path' => '/p/f' . $i, 'content' => str_repeat('x', $size)])
-                        ->withDescription(str_repeat('described ', intdiv($size, 10))),
+                    ToolResult::ok('Write', $output, 'c' . $i)
+                        ->withArguments(['file_path' => '/p/f' . $i, 'content' => $content])
+                        ->withDescription($description),
                 ]);
             }
             $chat = new Chat($calls);

@@ -648,13 +648,14 @@ final class CmdMediaLangCatalogueTest extends TestCase
     /**
      * Tokenized walk of src/ plus every bin/ entrypoint, keyed by path under
      * the package root. Fail-fast: a file whose tokens come back empty is an
-     * unreadable source, not a source that asked for nothing.
+     * unreadable source, not a source that asked for nothing. One file at a
+     * time: the tokens of all of them together take over half a gigabyte.
      *
-     * @return array<string, list<array{0: int, 1: string, 2: int}|string>>
+     * @return \Generator<string, list<array{0: int, 1: string, 2: int}|string>>
      */
-    private static function walkedSources(): array
+    private static function walkedSources(): \Generator
     {
-        $out = [];
+        $files = [];
         $root = dirname(self::CATALOGUE_SRC);
         foreach ([self::CATALOGUE_SRC, self::BIN] as $directory) {
             if (!is_dir($directory)) {
@@ -669,15 +670,17 @@ final class CmdMediaLangCatalogueTest extends TestCase
                 if ($file->getExtension() !== 'php' && !str_starts_with($name, 'candy-code')) {
                     continue;
                 }
-                $tokens = token_get_all((string) file_get_contents($file->getPathname()));
-                if ($tokens === []) {
-                    throw new \RuntimeException("token_get_all returned nothing for {$file->getPathname()}");
-                }
-                $out[substr($file->getPathname(), strlen($root) + 1)] = $tokens;
+                $files[substr($file->getPathname(), strlen($root) + 1)] = $file->getPathname();
             }
         }
-        ksort($out);
+        ksort($files);
 
-        return $out;
+        foreach ($files as $path => $file) {
+            $tokens = token_get_all((string) file_get_contents($file));
+            if ($tokens === []) {
+                throw new \RuntimeException("token_get_all returned nothing for {$file}");
+            }
+            yield $path => $tokens;
+        }
     }
 }

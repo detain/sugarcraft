@@ -168,21 +168,15 @@ final class ConfigWriteProducerDocumentationDriftTest extends TestCase
         return $paths;
     }
 
-    /** @var array<string, list<array{0: int, 1: string}|string>> */
-    private array $codeTokenCache = [];
-
     /**
      * One file's tokens with comments AND whitespace dropped, so index+1 is the
-     * next thing PHP actually reads rather than a space.
+     * next thing PHP actually reads rather than a space. Not kept: PHPUnit holds
+     * every test of the file until its last one ran, and the tokens with it.
      *
      * @return list<array{0: int, 1: string}|string>
      */
     private function codeTokens(string $path): array
     {
-        if (isset($this->codeTokenCache[$path])) {
-            return $this->codeTokenCache[$path];
-        }
-
         $out = [];
         foreach (token_get_all((string) file_get_contents($path)) as $token) {
             if (\is_array($token) && \in_array($token[0], [T_COMMENT, T_DOC_COMMENT, T_WHITESPACE], true)) {
@@ -191,7 +185,7 @@ final class ConfigWriteProducerDocumentationDriftTest extends TestCase
             $out[] = \is_array($token) ? [$token[0], $token[1]] : $token;
         }
 
-        return $this->codeTokenCache[$path] = $out;
+        return $out;
     }
 
     /**

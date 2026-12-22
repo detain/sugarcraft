@@ -103,6 +103,16 @@ if (\PHP_SAPI !== 'cli' || !\str_ends_with((string) ($_SERVER['argv'][0] ?? ''),
         isset($getopt['testdox-columns']) ? (int) $getopt['testdox-columns'] : null,
     );
 
+    // ParaTest passes on what a dying worker wrote, but not in which file it
+    // died, nor whether that file or the ones before it filled the memory.
+    $running = null;
+    $held = 0;
+    \register_shutdown_function(static function () use (&$running, &$held): void {
+        if ($running !== null && ((\error_get_last()['type'] ?? 0) & \E_ERROR) !== 0) {
+            \fwrite(\STDERR, \sprintf("paratest-worker-prelude: died in %s; this worker held %d MB before that file\n", $running, \intdiv($held, 1_048_576)));
+        }
+    });
+
     while (true) {
         // Undo any test's O_NONBLOCK before blocking for the next command.
         \stream_set_blocking($control, true);
@@ -118,7 +128,10 @@ if (\PHP_SAPI !== 'cli' || !\str_ends_with((string) ($_SERVER['argv'][0] ?? ''),
         }
 
         // One byte per file: the parent counts the status file's size.
-        $exitCode = $application->runTest(\trim($testPath, "\n"));
+        $running = \trim($testPath, "\n");
+        $held = \memory_get_usage();
+        $exitCode = $application->runTest($running);
+        $running = null;
         \fwrite($statusFile, (string) $exitCode);
         \fflush($statusFile);
     }

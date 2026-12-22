@@ -128,6 +128,17 @@ final class ParatestWorkerPreludeTest extends TestCase
         $this->assertSame("PASS\nEND\n", $eof['calls'], 'the end() flush runs on the EOF path too');
     }
 
+    public function testAWorkerThatRunsOutOfMemoryNamesTheFileAndWhatItHeldBefore(): void
+    {
+        $run = $this->driveWorker($this->fakeVendor(), ["PASS\n", "FILLMEMORY\n"]);
+        $this->assertSame(255, $run['exit']);
+        $this->assertSame('0', $run['status']);
+        $this->assertMatchesRegularExpression('/died in FILLMEMORY; this worker held \d+ MB before that file/', $run['stderr']);
+
+        $well = $this->driveWorker($this->fakeVendor(), ["PASS\n", "EXIT\n"]);
+        $this->assertStringNotContainsString('died in', $well['stderr']);
+    }
+
     public function testItRefusesAForeignParatestVersionAndAnUnwritableStatusFile(): void
     {
         $vb8 = $this->fakeVendor('8.0.0');
@@ -195,6 +206,10 @@ final class ParatestWorkerPreludeTest extends TestCase
                             }
                             if (\str_contains($path, 'CLOSESTDIN')) {
                                 \fclose(\STDIN);
+                            }
+                            if (\str_contains($path, 'FILLMEMORY')) {
+                                \ini_set('memory_limit', '16M');
+                                \str_repeat('x', 32 << 20);
                             }
 
                             return \str_contains($path, 'FAIL') ? 1 : 0;
