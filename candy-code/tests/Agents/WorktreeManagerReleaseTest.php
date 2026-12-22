@@ -982,12 +982,13 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertNull($worktree);
         $this->assertStringContainsString($registry . ' is empty or damaged', $why);
         $this->assertDirectoryDoesNotExist($manager->basePath() . '/fresh', 'no tree is made that could not be listed');
+        $refused = null;
         try {
             $manager->markEnded('kept', WorktreeRunEnd::Finished);
-            $this->fail('a list without the entries was saved');
         } catch (\RuntimeException $failure) {
-            $this->assertStringContainsString($registry, $failure->getMessage());
+            $refused = $failure->getMessage();
         }
+        $this->assertStringContainsString($registry, (string) $refused);
         $this->assertStringEqualsFile($registry, $content);
 
         WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30);

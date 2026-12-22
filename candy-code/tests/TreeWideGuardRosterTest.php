@@ -611,7 +611,7 @@ final class TreeWideGuardRosterTest extends TestCase
         // The file names the package root only for the autoloader its child
         // processes load.
         'Agents/WorktreeManagerReleaseTest.php' => [
-            'scandir($scratch)',
+            'scandir($manager->setAsideBasePath())',
             'scandir($manager->basePath())',
             'RecursiveDirectoryIterator($tree,\FilesystemIterator::SKIP_DOTS)',
         ],
