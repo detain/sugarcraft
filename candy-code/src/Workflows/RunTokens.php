@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Permissions\RunStageFiles;
+use SugarCraft\Code\Support\NearestName;
 
 /**
  * What a plan can say about the run itself: `{{run.id}}`, `{{run.name}}` and
@@ -94,8 +95,17 @@ final class RunTokens
     public static function meant(string $inner): ?string
     {
         $member = self::RUN_ALIASES[self::plain($inner)] ?? null;
+        if ($member === null && str_starts_with($inner, 'run.')) {
+            $member = NearestName::of(substr($inner, 4), array_keys(self::MEMBERS));
+        }
 
         return $member === null ? null : "{{run.{$member}}}";
+    }
+
+    /** What there is to read of the run, as a sentence. */
+    public static function list(): string
+    {
+        return ' Of the run itself there are ' . implode(', ', array_map(static fn (string $member): string => "{{run.{$member}}}", array_keys(self::MEMBERS))) . '.';
     }
 
     /** Whether the member $tail of a stage is another word for its capture. */

@@ -195,6 +195,13 @@ final class RunTokensTest extends TestCase
     }
 
     /** The plan's own context key `run` is another thing. */
+    public function testAMemberTheRunDoesNotHaveIsAnsweredWithThoseItHas(): void
+    {
+        foreach (['run.bogus', 'run.output', 'run.results'] as $word) {
+            self::assertStringContainsString('Of the run itself there are {{run.id}}, {{run.name}}, {{run.dir}}, {{run.status}}, {{run.error}}.', implode("\n", $this->lint($this->plan("  - {name: a, prompt: 'p {{{$word}}}'}\n"))), $word);
+        }
+    }
+
     public function testAChangedContextKeyOfThatNameRepeatsNothingForTheRunsTokens(): void
     {
         self::assertSame([], ContextKeyReads::of(['prompt' => 'in {{run.id}} at {{run.dir}}'], ['run']));

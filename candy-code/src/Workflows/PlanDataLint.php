@@ -39,6 +39,12 @@ final class PlanDataLint
     /** @var array<string, list<array<array-key, mixed>>> result name => the schemas its writers answer to */
     private array $schemas = [];
 
+    /** @var array<string, true> names of which some writer answers in JSON; the others of {@see $written} answer in text */
+    private array $typed = [];
+
+    /** @var array<string, true> every name an agent leaves its answer under, those inside an item too */
+    private array $written = [];
+
     /** @var array<string, array<array-key, mixed>> the stages before the one looked at */
     private array $before = [];
 
@@ -57,6 +63,19 @@ final class PlanDataLint
     public static function findings(Workflow $workflow, PlanSurroundings $around, array $included = []): array
     {
         return self::walked($workflow, $around, $included)->findings;
+    }
+
+    /**
+     * The names whose answer is a text, whoever writes it.
+     *
+     * @param array<string, ?Workflow> $included
+     * @return list<string>
+     */
+    public static function plainAnswers(Workflow $workflow, array $included = []): array
+    {
+        $lint = self::walked($workflow, new PlanSurroundings(), $included);
+
+        return array_map('strval', array_keys(array_diff_key($lint->written, $lint->typed)));
     }
 
     /** @param array<string, ?Workflow> $included */
@@ -690,6 +709,7 @@ final class PlanDataLint
                         $this->noteSchemas($step, $own);
                         $together = ($step['type'] ?? null) === 'parallel' ? AnswerShapes::ofStep($step) : null;
                         if ($together !== null) {
+                            $this->typed[$own] = true;
                             $this->schemas[$own][] = $together;
                         }
                     }
@@ -711,6 +731,10 @@ final class PlanDataLint
         if ($name !== null) {
             // A writer without a schema leaves a row nothing is known about.
             $this->schemas[$name][] = $task->outputSchema ?? [];
+            $this->written[$name] = true;
+            if (($task->outputSchema ?? []) !== []) {
+                $this->typed[$name] = true;
+            }
         }
     }
 

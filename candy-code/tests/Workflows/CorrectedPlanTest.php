@@ -12,6 +12,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Workflows\CommandStart;
 use SugarCraft\Code\Workflows\FanOutSource;
+use SugarCraft\Code\Workflows\PlanAnswers;
 use SugarCraft\Code\Workflows\PlanCaptureLint;
 use SugarCraft\Code\Workflows\PlanCommandLint;
 use SugarCraft\Code\Workflows\PlanDataLint;
@@ -40,7 +41,7 @@ final class CorrectedPlanTest extends TestCase
 {
     private const SOURCES = [
         CommandStart::class, FanOutSource::class, PlanCaptureLint::class, PlanCommandLint::class, PlanDataLint::class, PlanEndingLint::class, PlanLedgerLint::class,
-        PlanPromptLint::class, PlanTokenLint::class, WorkflowKeyAudit::class, WorkflowKeyRemedy::class,
+        PlanPromptLint::class, PlanTokenLint::class, PlanAnswers::class, WorkflowKeyAudit::class, WorkflowKeyRemedy::class,
     ];
 
     /** What a sentence that offers a correction says. */
@@ -89,6 +90,10 @@ final class CorrectedPlanTest extends TestCase
         yield 'misspelled stage' => [$find . $use('{{fidn.output}}'), '{{fidn.output}}', '{{find.output}}'];
         yield 'misspelled list' => [$find . $use('{{fidn.results}}'), '{{fidn.results}}', '{{find.results}}'];
         yield 'misspelled member' => [self::TYPED . $use('{{typd.sha}}'), '{{typd.sha}}', '{{typed.sha}}'];
+        yield 'output of another tool' => [$find . $use('${{ steps.find.outputs.sha }}'), '${{ steps.find.outputs.sha }}', '{{find.output}}'];
+        yield 'typed output of another tool' => [self::TYPED . $use('${{ steps.typed.outputs.sha }}'), '${{ steps.typed.outputs.sha }}', '{{typed.sha}}'];
+        yield 'misspelled member of the run' => [$use('{{run.nmae}}'), '{{run.nmae}}', '{{run.name}}'];
+        yield 'several agents as one' => ["  - {name: r, type: parallel, agents: [{name: r1, tools: [], prompt: x}, {tools: [], prompt: y}]}\n" . $use('{{r.results}}'), '{{r.results}}', '{{r.output}}'];
         yield 'misspelled value' => [$use('{{targte}}'), '{{targte}}', '{{target}}', ['target' => 1]];
         yield 'member of plain text' => [$find . $use('{{find.text}}'), '{{find.text}}', '{{find.output}}'];
         yield 'member that needs a schema' => [$find . $use('{{find.sha}}'), '{{find.sha}}', '{{find.output}}'];
@@ -183,6 +188,8 @@ final class CorrectedPlanTest extends TestCase
         yield 'items as a sentence' => [self::TYPED . "  - {name: a, type: parallel, prompt: 'p {{item}}', from: the files of typed}\n", 'the files of typed', '{"stage":"typed","pointer":"/files"}', [], 'Write from: {"stage":"<name>","pointer":"/<list>"}'];
         yield 'items as a pattern' => ["  - {name: a, type: parallel, prompt: 'p {{path}}', from: 'src/*.php'}\n", "'src/*.php'", '{"glob":"src/*.php"}'];
         yield 'items in the plan' => ["  - {name: a, type: parallel, prompt: 'p {{item}}', from: [x, y]}\n", 'from: [x, y]', 'from: {"context":"rows"}', ['rows' => ['x', 'y']], 'write from: {"context":"<name>"}'];
+        yield 'batch beside the list' => ["  - {name: a, type: parallel, prompt: 'p {{item}}', batchSize: 5, from: {context: rows}}\n", 'batchSize: 5, from: {context: rows}', 'from: {context: rows, batch: 5}', ['rows' => ['a']], 'write `from: {context: <key>, batch: 5}`'];
+        yield 'matrix of another tool' => ["  - {name: a, prompt: 'p {{item}}', strategy: {matrix: {row: [x]}}}\n", 'strategy: {matrix: {row: [x]}}', 'type: parallel, from: {context: rows}', ['rows' => ['a']], '`type: parallel` with `from: {context: <key>}`'];
         yield 'minutes' => [$on('timeout-minutes: 5'), 'timeout-minutes: 5', 'timeout: 300', [], 'write `timeout:` with the number of seconds'];
         yield 'one reviewer' => ["  - {name: a, type: review-fix, max: 3, reviewer: {name: r, prompt: p, tools: []}, fixer: {prompt: f}}\n", 'reviewer: {name: r, prompt: p, tools: []}', 'reviewers: [{name: r, prompt: p, tools: []}]', [], 'did you mean "reviewers"? It is a list'];
         yield 'files into a file' => [$command('command: [ls, "src/*.php", ">", "out.txt"]'), 'command: [ls, "src/*.php", ">", "out.txt"]', 'command: ["bash","-c","ls src/*.php > out.txt"]'];

@@ -103,6 +103,7 @@ final class WorkflowLinter
 
         self::checkWorkflowLevel($workflow, $findings);
         $included = self::includedWorkflows($workflow, $resolver);
+        $answers = PlanAnswers::of($workflow, $included);
 
         $producers = [];   // resultKey => 1-based stage ordinal (the @results fold's keys)
         $failedProducers = [];   // P1-3: minSuccess stage name => 1-based stage ordinal (`{{X.failed}}` writers)
@@ -146,7 +147,7 @@ final class WorkflowLinter
             self::checkIsolationSanity($type, $stageName, $stage, $findings);
             self::checkFanOutShape($type, $stageName, $stage, $findings);
             $stageTokens = self::stageEngineTokens($stage);
-            self::checkCommandTokens($stageName, $stage, $ordinal, $producers, $outputs, $seedContext + $stageTokens, $findings);
+            self::checkCommandTokens($stageName, $stage, $ordinal, $producers, $outputs, $seedContext + $stageTokens, $answers, $findings);
             self::checkLoop($type, $stageName, $stage, $findings);
             self::checkWhen($stageName, $stage, [...self::stageNames(array_slice($workflow->stages, 0, $ordinal - 1)), ...array_keys(array_filter($producers + $outputs, static fn (int $made): bool => $made < $ordinal)), ...array_keys($seedContext)], $findings);
             self::checkDataFanOut($stageName, $stage, $ordinal, $outputs, $findings);
@@ -154,19 +155,19 @@ final class WorkflowLinter
                 self::checkReviewFix($stageName, $stage, $workflow, $findings);
             }
             if ($type === 'map') {
-                self::checkMapSteps($stageName, $stage, $ordinal, $producers, $outputs, $failedProducers, $seedContext + $stageTokens, $toolNames, $findings);
+                self::checkMapSteps($stageName, $stage, $ordinal, $producers, $outputs, $failedProducers, $seedContext + $stageTokens, $toolNames, $answers, $findings);
 
                 continue;
             }
             foreach (self::tasksOf($type, $stage) as $position => [$slot, $task]) {
                 $engineTokens = $stageTokens + self::taskEngineTokens($type, $stage, $slot, $task, $position);
-                self::checkTask($stageName, $slot, $task, $ordinal, $producers, $outputs, $seedContext + $engineTokens, $toolNames, $findings);
+                self::checkTask($stageName, $slot, $task, $ordinal, $producers, $outputs, $seedContext + $engineTokens, $toolNames, $answers, $findings);
                 self::checkFailedRefs($stageName, $task, $ordinal, $failedProducers, $producers, $findings);
             }
         }
 
         if (is_string($workflow->result)) {
-            self::checkInterpolation($workflow->result, WorkflowAnswer::LABEL, $ordinal + 1, $producers, $outputs, $seedContext, $findings);
+            self::checkInterpolation($workflow->result, WorkflowAnswer::LABEL, $ordinal + 1, $producers, $outputs, $seedContext, $answers, $findings);
         }
 
         // C11: include-compose edges — cycles and too-deep chains are errors
@@ -1042,7 +1043,7 @@ final class WorkflowLinter
      * @param array<string, mixed> $seedContext
      * @param ?list<string> $toolNames
      */
-    private static function checkMapSteps(string $stageName, array $stage, int $ordinal, array $producers, array $outputs, array $failedProducers, array $seedContext, ?array $toolNames, array &$findings): void
+    private static function checkMapSteps(string $stageName, array $stage, int $ordinal, array $producers, array $outputs, array $failedProducers, array $seedContext, ?array $toolNames, PlanAnswers $answers, array &$findings): void
     {
         $steps = self::mapSteps($stage);
         if ($steps === []) {
@@ -1079,7 +1080,7 @@ final class WorkflowLinter
 
             $stepTokens = ['prevResult' => true];
             $agents = $type === 'parallel' ? WorkflowBuilder::parallelNames($raw) : [];
-            self::checkCommandTokens("{$stageName}/{$stepName}", $raw, $ordinal, $producers, $outputs, $seedContext + $stepTokens, $findings);
+            self::checkCommandTokens("{$stageName}/{$stepName}", $raw, $ordinal, $producers, $outputs, $seedContext + $stepTokens, $answers, $findings);
             foreach ($pairs as [$slot, $task]) {
                 $tokens = $stepTokens;
                 if ($task->input !== null) {
@@ -1091,7 +1092,7 @@ final class WorkflowLinter
                 if ($type === 'review-fix') {
                     $tokens += self::reviewFixTokens((string) substr($slot, strlen($stepName) + 1));
                 }
-                self::checkTask($stageName, $slot, $task, $ordinal, $producers, $outputs, $seedContext + $tokens, $toolNames, $findings);
+                self::checkTask($stageName, $slot, $task, $ordinal, $producers, $outputs, $seedContext + $tokens, $toolNames, $answers, $findings);
                 self::checkFailedRefs($stageName, $task, $ordinal, $failedProducers, $producers, $findings);
                 if ($agents !== []) {
                     continue; // At once: none of them reads what another wrote.
@@ -1586,7 +1587,7 @@ final class WorkflowLinter
      * @param array<string, mixed> $seedContext
      * @param ?list<string>        $toolNames
      */
-    private static function checkTask(string $stageName, string $slot, WorkflowTask $task, int $ordinal, array $producers, array $outputs, array $seedContext, ?array $toolNames, array &$findings): void
+    private static function checkTask(string $stageName, string $slot, WorkflowTask $task, int $ordinal, array $producers, array $outputs, array $seedContext, ?array $toolNames, PlanAnswers $answers, array &$findings): void
     {
         $taskName = $task->name ?? '';
         $label = $slot === $stageName ? $stageName : $stageName . '/' . $slot;
@@ -1695,7 +1696,7 @@ final class WorkflowLinter
         }
 
         if ($prompt !== '') {
-            self::checkInterpolation($prompt, $where, $ordinal, $producers, $outputs, $seedContext, $findings);
+            self::checkInterpolation($prompt, $where, $ordinal, $producers, $outputs, $seedContext, $answers, $findings);
         }
     }
 
@@ -1715,7 +1716,7 @@ final class WorkflowLinter
      * @param array<string, int> $outputs
      * @param array<string, mixed> $seedContext
      */
-    private static function checkCommandTokens(string $where, array $stage, int $ordinal, array $producers, array $outputs, array $seedContext, array &$findings): void
+    private static function checkCommandTokens(string $where, array $stage, int $ordinal, array $producers, array $outputs, array $seedContext, PlanAnswers $answers, array &$findings): void
     {
         $texts = [];
         $own = [$stage['command'] ?? null, $stage['cwd'] ?? null, $stage['with'] ?? null];
@@ -1725,7 +1726,7 @@ final class WorkflowLinter
             }
         });
         $found = [];
-        self::checkInterpolation(implode("\n", $texts), $where, $ordinal, $producers, $outputs, $seedContext, $found);
+        self::checkInterpolation(implode("\n", $texts), $where, $ordinal, $producers, $outputs, $seedContext, $answers, $found);
         foreach ($found as $finding) {
             self::add($findings, 'warning', $finding['stage'], $finding['message']);
         }
@@ -1741,7 +1742,7 @@ final class WorkflowLinter
      * @param array<string, int>   $outputs
      * @param array<string, mixed> $seedContext
      */
-    private static function checkInterpolation(string $prompt, string $where, int $ordinal, array $producers, array $outputs, array $seedContext, array &$findings): void
+    private static function checkInterpolation(string $prompt, string $where, int $ordinal, array $producers, array $outputs, array $seedContext, PlanAnswers $answers, array &$findings): void
     {
         $tokens = [];
         if (preg_match_all('/\{\{([a-zA-Z_][a-zA-Z0-9_]*)(\.results|\.output)?\}\}/', $prompt, $tokens, PREG_SET_ORDER) === false) {
@@ -1749,13 +1750,13 @@ final class WorkflowLinter
         }
         $names = array_map('strval', array_keys($producers + $outputs));
         $keys = array_map('strval', array_keys($seedContext));
-        foreach (PlanTokenLint::findings($prompt, $names, $keys) as $message) {
+        foreach (PlanTokenLint::findings($prompt, $names, $keys, $answers->plain) as $message) {
             self::add($findings, 'warning', $where, $message);
         }
-        $meant = static function (string $token) use ($names, $keys): string {
-            $right = PlanTokenLint::corrected($token, $names, $keys);
+        $meant = static function (string $token) use ($names, $keys, $answers): string {
+            $right = PlanTokenLint::corrected($token, $names, $keys, $answers->plain);
 
-            return $right === null || $right === "{{{$token}}}" ? '' : " Did you mean {$right}?";
+            return $right === null || $right === "{{{$token}}}" ? (str_starts_with($token, 'run.') ? RunTokens::list() : '') : " Did you mean {$right}?";
         };
         $runToken = static fn (string $name): string => ($run = RunTokens::meant($name)) === null ? '' : " Did you mean {$run}?";
         foreach ($tokens as $token) {
@@ -1774,7 +1775,7 @@ final class WorkflowLinter
 
                     continue;
                 }
-                self::add($findings, 'error', $where, "{{{$name}.results}} names no producer in this plan: the token survives interpolation and the agent sees the raw braces." . $meant("{$name}.results"));
+                self::add($findings, 'error', $where, "{{{$name}.results}} names no producer in this plan: the token survives interpolation and the agent sees the raw braces." . ($answers->inPlaceOfResults($name) ?: $meant("{$name}.results")));
 
                 continue;
             }

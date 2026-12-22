@@ -282,6 +282,7 @@ final class ParallelStepTest extends TestCase
         yield 'a later step' => ["{name: s, prompt: '{{t.output}}', tools: []}, {name: t, prompt: p, tools: []}", ['{{t.output}} is of the step "t", which runs after this one, so there is no answer yet and the token stays as it is. Move this step behind it.']];
         yield 'the output of an agent' => ["{name: s, type: parallel, agents: [{name: a, prompt: p, tools: []}]}, {name: t, prompt: '{{a.output}}', tools: []}", ['{{a.output}} is of an agent, and only a stage or a step has an output, so the token stays as it is. Write {{a.results}}.']];
         yield 'a member it does not have' => ['{name: s, type: parallel, agents: [{name: a, prompt: p, tools: [], ' . self::VERDICT . "}]}, {name: t, prompt: '{{a.aprove}}', tools: []}", ['approve']];
+        yield 'the step as if it were one agent' => ["{name: s, type: parallel, agents: [{name: a, prompt: p, tools: []}, {prompt: p, tools: []}]}, {name: t, prompt: '{{s.results}}', tools: []}", ['"s" is several agents. Write {{s.output}} for what they all said, or name one of them: {{a.results}}, {{s_2.results}}.']];
         yield 'nothing wrong' => ['{name: s, type: parallel, minSuccess: 1, agents: [{name: a, prompt: p, tools: [], ' . self::VERDICT . "}, {prompt: p, tools: []}]}, {name: t, prompt: '{{a.approve}} {{s.a/approve}} {{s_2.results}} {{s.output}} {{s.failed}}', tools: [], when: {step: a, pointer: /approve, equals: 'true'}}", []];
     }
 

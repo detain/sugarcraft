@@ -16,7 +16,7 @@ final class WorkflowKeyRemedy
         'instructions' => ['prompt'], 'instruction' => ['prompt'], 'message' => ['prompt'], 'systemprompt' => ['prompt'],
         'steps' => ['stages'], 'jobs' => ['stages'], 'phases' => ['stages'], 'nodes' => ['stages'], 'tasks' => ['stages'],
         'context' => ['with'], 'params' => ['with'], 'args' => ['with'], 'inputs' => ['with'],
-        'items' => ['from'], 'foreach' => ['from'], 'each' => ['from'], 'over' => ['from'], 'matrix' => ['from'], 'withitems' => ['from'],
+        'items' => ['from'], 'foreach' => ['from'], 'each' => ['from'], 'over' => ['from'], 'matrix' => ['from'], 'strategy' => ['from'], 'withitems' => ['from'],
         'run' => ['command'], 'cmd' => ['command'], 'script' => ['command'], 'exec' => ['command'], 'shell' => ['command'],
         'maxrounds' => ['max'], 'maxiterations' => ['max'], 'rounds' => ['max'], 'iterations' => ['max'],
         'allowedtools' => ['tools'], 'schema' => ['outputSchema'], 'responseformat' => ['outputSchema'],
@@ -64,6 +64,9 @@ final class WorkflowKeyRemedy
         }
         if ($flat === 'reviewer' && \in_array('reviewers', $supported, true)) {
             return ' (did you mean "reviewers"? It is a list: `reviewers: [{...}]`)';
+        }
+        if (($flat === 'batch' || (self::ALIASES[$flat] ?? []) === ['batch']) && !\in_array('batch', $supported, true)) {
+            return ' (it belongs to the list: write `from: {context: <key>, batch: 5}`, and {{item}} is five of its entries)';
         }
         foreach (self::ALIASES[$flat] ?? [] as $meant) {
             if (\in_array($meant, $supported, true)) {
