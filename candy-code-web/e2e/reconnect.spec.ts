@@ -1,4 +1,6 @@
-import type { WebSocketRoute } from '@playwright/test'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Page, WebSocketRoute } from '@playwright/test'
 import { CandyCodeServer, expect, newSession, openApp, send, test } from './fixtures/server'
 import { RpcClient } from './fixtures/rpc'
 
@@ -51,20 +53,63 @@ test('a dropped socket reconnects and resumes from its cursor, missing nothing',
   await expect(page.locator('[data-kind="user"]').filter({ hasText: 'before the drop' })).toHaveCount(1)
 })
 
-test('a restarted server signs the browser out; signing in again finds the session intact', async ({ page, server }) => {
+/** A page with a session, a half-typed prompt with a file, and an instruction file being edited. */
+async function atWork(page: Page, server: CandyCodeServer): Promise<{ id: string; still: () => Promise<void> }> {
+  writeFileSync(join(server.repo, 'AGENTS.md'), 'one\n')
   await openApp(page, server)
   const id = await newSession(page)
   await send(page, 'survive a restart')
   await expect(page.locator('[data-kind="assistant"] blockquote')).toHaveText('survive a restart')
+  await page.getByTestId('composer-input').fill('half a prompt')
+  await page.getByTestId('composer-file-input').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') })
+  await expect(page.getByTestId('document-chips')).toContainText('plan.pdf')
+  await page.getByTestId('panels-toggle').click()
+  await page.getByTestId('panel-tab-context').click()
+  await page.locator('[data-testid^="context-edit-"][data-testid$="/AGENTS.md"]').first().click()
+  await page.getByTestId('instruction-edit-text').fill('one\nand a half\n')
+  return {
+    id,
+    still: async () => {
+      await expect(page.getByTestId('session-view')).toHaveAttribute('data-session-id', id)
+      await expect(page.locator('[data-kind="assistant"] blockquote')).toHaveText('survive a restart')
+      await expect(page.getByTestId('instruction-edit-text')).toHaveValue('one\nand a half\n')
+      await page.getByTestId('instruction-edit-save').click()
+      await expect(page.getByTestId('instruction-edit-modal')).toHaveCount(0)
+      expect(readFileSync(join(server.repo, 'AGENTS.md'), 'utf8')).toBe('one\nand a half\n')
+      rmSync(join(server.repo, 'AGENTS.md'))
+      await expect(page.getByTestId('composer-input')).toHaveValue('half a prompt')
+      await expect(page.getByTestId('document-chips')).toContainText('plan.pdf')
+    },
+  }
+}
 
+test('a restarted server is joined again by itself, with everything open and typed still there', async ({ page, server }) => {
+  const { still } = await atWork(page, server)
   await server.restart()
-  await expect(page.getByTestId('login')).toBeVisible({ timeout: 60_000 })
+  await expect(page.getByTestId('connection-status')).toContainText('connected', { timeout: 60_000 })
+  await expect(page.getByTestId('login')).toHaveCount(0)
+  await still()
+  await page.getByTestId('composer-input').fill('and work goes on')
+  await page.getByTestId('document-chip-remove').click()
+  await page.getByTestId('composer-input').press('Enter')
+  await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('and work goes on')
+})
 
-  await page.getByTestId('login-secret').fill(server.token)
+test('a server that lost its sign-ins asks on the spot, and the page goes on where it was', async ({ page, server }) => {
+  const { still } = await atWork(page, server)
+  await server.restart(true)
+  const again = page.getByTestId('sign-in-again')
+  await expect(again).toBeVisible({ timeout: 60_000 })
+  await expect(again).toContainText('still in this page')
+  await expect(page.getByTestId('login-secret')).toBeFocused()
+  await expect(page.getByTestId('session-view')).toBeHidden()
+
+  // The whole link `serve url` prints does, pasted.
+  await page.getByTestId('login-secret').fill(server.freshSignInUrl())
   await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('connection-status')).toContainText('connected')
-  await page.locator(`[data-testid="session-link"][data-session-id="${id}"]`).click()
-  await expect(page.locator('[data-kind="assistant"] blockquote')).toHaveText('survive a restart')
+  await expect(again).toHaveCount(0)
+  await still()
 })
 
 /**

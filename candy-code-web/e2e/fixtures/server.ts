@@ -146,10 +146,15 @@ export class CandyCodeServer {
     this.child = null
   }
 
-  /** Stop and start again on the same port and state: sessions persist, browser sign-ins do not. */
-  async restart(): Promise<void> {
+  /**
+   * Stop and start again on the same port and state. Sessions and browser
+   * sign-ins persist; with $forgetSignIns the server comes back without the
+   * latter, as after a lost or damaged state file.
+   */
+  async restart(forgetSignIns = false): Promise<void> {
     const port = this.port
     await this.stop()
+    if (forgetSignIns) rmSync(join(this.home, '.candy-code', 'server', 'sessions.json'))
     await this.launch(port)
   }
 

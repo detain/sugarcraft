@@ -10,8 +10,9 @@
  * every `/api/*` POST that rides the cookie must also carry it as
  * `X-Candy-Code-Auth`, so a cross-site form post with the cookie alone can no
  * longer mint tickets. It lives in localStorage — origin-scoped, shared
- * across the tab — never in a place another origin can read; a 401 clears it
- * and sends the viewer back to the sign-in.
+ * across the tab — never in a place another origin can read. The server keeps
+ * its hash with the cookie session, so the pair outlives a server restart. A
+ * 401 clears it: the user must sign in again.
  *
  * URLs resolve against the document's base, so the UI also works mounted
  * under a path behind a reverse proxy.
@@ -58,7 +59,7 @@ export function wsUrl(ticket: string, baseUrl: string = base()): string {
 export const LOGIN_SECRET_HEADER = 'X-Candy-Code-Auth'
 
 /** localStorage key of the login secret (origin-scoped, shared across tabs). */
-const SECRET_KEY = 'candy-code-web:login-secret'
+export const SECRET_KEY = 'candy-code-web:login-secret'
 
 export function storedLoginSecret(): string | null {
   try {
@@ -108,31 +109,45 @@ async function post(fetchImpl: Fetch, path: string, body: unknown): Promise<Reco
   if (!response.ok) {
     // A refused request means the cookie/secret pair is no longer trusted:
     // drop the secret so the retry path is a clean sign-in, not a stale header.
-    if (response.status === 401) clearLoginSecret()
+    // A refused sign-in says nothing about that pair: a sign-in link opened a
+    // second time must not sign the browser out that the first one signed in.
+    if (response.status === 401 && path !== 'login') clearLoginSecret()
     const error = (json.error ?? {}) as { kind?: string; message?: string }
     throw new AuthError(response.status, error.kind ?? 'http_error', error.message ?? `HTTP ${response.status}`)
   }
   return json
 }
 
-/** Trade a one-time code (or the owner token) for the session cookie and login secret. */
-export async function login(credential: { code: string } | { token: string }, fetchImpl: Fetch = fetch): Promise<void> {
+/** Who the server let in: the same name until its owner token changes; null from a server that names nobody. */
+function accountOf(json: Record<string, unknown>): string | null {
+  return typeof json.account === 'string' && json.account !== '' ? json.account : null
+}
+
+/**
+ * Trade a one-time code (or the owner token) for the session cookie and login
+ * secret; answers the account. $here is the account this page was let in as
+ * before, if it was: the same one coming back finds what it left. Anybody else,
+ * and a page that knows of nobody, starts from nothing.
+ */
+export async function login(credential: { code: string } | { token: string }, fetchImpl: Fetch = fetch, here: string | null = null): Promise<string | null> {
   const json = await post(fetchImpl, 'login', credential)
+  const account = accountOf(json)
   // CW-DBA-9 (OD-28): the sweep is ordered before the secret lands — the
   // previous principal's caches and tab state are gone the moment this
   // session's credentials begin to exist, never after.
-  rotateCacheScope()
+  if (here === null || account !== here) rotateCacheScope()
   const secret = json.loginSecret
   if (typeof secret === 'string' && secret !== '') storeLoginSecret(secret)
+  return account
 }
 
-/** A single-use WebSocket ticket for the cookie session. */
-export async function ticket(fetchImpl: Fetch = fetch): Promise<string> {
+/** A single-use WebSocket ticket for the cookie session, and the account it is for. */
+export async function ticket(fetchImpl: Fetch = fetch): Promise<{ ticket: string; account: string | null }> {
   const json = await post(fetchImpl, 'ticket', {})
   if (typeof json.ticket !== 'string' || json.ticket === '') {
     throw new AuthError(500, 'bad_ticket', 'the server answered no ticket')
   }
-  return json.ticket
+  return { ticket: json.ticket, account: accountOf(json) }
 }
 
 /**

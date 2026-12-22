@@ -6,6 +6,9 @@ import { useSlowPending } from '../lib/slowPending'
 import { AuthError } from '../protocol/auth'
 import { useConnectionStore } from '../stores/connection'
 
+/** `again`: shown over a page that was signed in ({@link SignInAgain}), which goes on where it was. */
+const props = defineProps<{ again?: boolean }>()
+
 const connection = useConnectionStore()
 const router = useRouter()
 const secret = ref('')
@@ -14,6 +17,12 @@ const error = ref<string | null>(null)
 // MA-36: "Asking the server…" appears only if the round-trip takes long enough
 // to be worth seeing — a fast sign-in never flashes the verb.
 const slowBusy = useSlowPending(() => busy.value)
+
+/** The page that was asked for before the server wanted a sign-in, else the dashboard. */
+function wanted(): string | { name: string } {
+  const to = router.currentRoute.value.query.to
+  return typeof to === 'string' && to.startsWith('/') && router.resolve(to).name !== 'login' ? to : { name: 'dashboard' }
+}
 
 /**
  * A sign-in code (from `candy-code serve url`) or the owner token
@@ -35,7 +44,7 @@ async function submit(): Promise<void> {
       await connection.signIn({ token: value })
     }
     secret.value = ''
-    void router.push({ name: 'dashboard' })
+    if (!props.again) void router.push(wanted())
   } catch (failure) {
     error.value = failure instanceof AuthError && failure.status === 401
       ? t('web.views.login.rejected')
@@ -48,7 +57,8 @@ async function submit(): Promise<void> {
 
 <template>
   <section class="login" data-testid="login">
-    <h1>{{ t('web.views.login.title') }}</h1>
+    <h1 id="sign-in-title">{{ t(again ? 'web.views.login.again_title' : 'web.views.login.title') }}</h1>
+    <p v-if="again" id="sign-in-again-text">{{ t('web.views.login.again_text') }}</p>
     <p>
       {{ t('web.views.login.intro_link') }} <code>candy-code serve</code> {{ t('web.views.login.intro_paste') }} <code>candy-code serve url</code> {{ t('web.views.login.intro_token') }} <code>candy-code serve token</code>.
     </p>

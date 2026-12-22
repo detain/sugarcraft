@@ -1,0 +1,257 @@
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FakeSocket, FakeTimers, flush, helloResult } from '../../__tests__/fakes'
+import { clearLoginSecret, SECRET_KEY, storedLoginSecret } from '../../protocol/auth'
+import { useConnectionStore } from '../connection'
+import { useDraftsStore } from '../drafts'
+import { useLayoutStore } from '../layout'
+import { dropCacheScope, SCOPE_POINTER } from '../storage'
+
+/**
+ * A page that the server let in and then refuses: who comes back to it finds
+ * the text that was not sent, and somebody else finds nothing.
+ */
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+/** A server that knows one sign-in at a time. */
+class FakeServer {
+  account = 'a1'
+  secret: string | null = null
+  minted = 0
+  readonly calls: string[] = []
+  /** What the page presented, URLs and bodies: a secret belongs into neither. */
+  readonly seen: string[] = []
+
+  fetch = async (url: string, init?: RequestInit): Promise<Response> => {
+    const path = String(url).replace(/^.*\/api\//, '')
+    this.calls.push(path)
+    this.seen.push(String(url), String(init?.body ?? ''))
+    if (path === 'login') {
+      if (JSON.parse(String(init?.body)).code === 'spent') return json(401, { error: { kind: 'unauthorized', message: 'no' } })
+      this.secret = `secret-${++this.minted}`
+      return json(200, { ok: true, loginSecret: this.secret, account: this.account })
+    }
+    const presented = (init?.headers as Record<string, string>)['X-Candy-Code-Auth']
+    if (this.secret === null || presented !== this.secret) return json(401, { error: { kind: 'unauthorized', message: 'sign in' } })
+    return json(200, { ticket: 'tk', expiresInSeconds: 30, account: this.account })
+  }
+}
+
+let server: FakeServer
+let timers: FakeTimers
+let sockets: FakeSocket[]
+
+function page(): ReturnType<typeof useConnectionStore> {
+  setActivePinia(createPinia())
+  timers = new FakeTimers()
+  sockets = []
+  const connection = useConnectionStore()
+  connection.configure({
+    socket: (url, protocols) => {
+      const socket = new FakeSocket(url, protocols)
+      sockets.push(socket)
+      return socket
+    },
+    timers,
+  }, (fn) => fn())
+  return connection
+}
+
+async function shakeHands(): Promise<void> {
+  await flush()
+  const socket = sockets[sockets.length - 1]
+  socket?.open()
+  socket?.answer(helloResult(), 'hello')
+  await flush()
+}
+
+/** The server restarts: the socket drops, and the page asks for its next ticket. */
+async function restart(): Promise<void> {
+  sockets[sockets.length - 1]?.drop(1001, 'server shutting down')
+  timers.advance(2_000)
+  await flush()
+}
+
+function type(): void {
+  useLayoutStore().setDraft('s1', 'half a prompt')
+  useLayoutStore().persistDrafts()
+  useDraftsStore().put('note', 'half a note')
+}
+
+function typed(): string[] {
+  return [useLayoutStore().draft('s1'), useDraftsStore().texts.note ?? '']
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  clearLoginSecret()
+  server = new FakeServer()
+  vi.stubGlobal('fetch', vi.fn(server.fetch))
+})
+
+describe('a restarted server', () => {
+  it('that still knows the sign-in is joined again without asking, with the text kept', async () => {
+    const connection = page()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    type()
+
+    await restart()
+    expect(connection.signInAgain).toBe(false)
+    await shakeHands()
+    expect(connection.status).toBe('connected')
+    expect(connection.takeovers).toBe(0)
+    expect(typed()).toEqual(['half a prompt', 'half a note'])
+    expect(server.calls.filter((call) => call === 'login')).toHaveLength(1)
+  })
+
+  it('that does not is signed in to on the spot, and the same operator finds the text', async () => {
+    const connection = page()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    type()
+
+    server.secret = null
+    await restart()
+    expect(connection.status).toBe('signed-out')
+    expect(connection.signInAgain).toBe(true)
+    expect(storedLoginSecret()).toBeNull()
+
+    await connection.signIn({ token: 'the owner token' })
+    await shakeHands()
+    expect(connection.status).toBe('connected')
+    expect(connection.signInAgain).toBe(false)
+    expect(connection.takeovers).toBe(0)
+    expect(typed()).toEqual(['half a prompt', 'half a note'])
+  })
+
+  it('whose owner token changed lets nobody see what the last one typed', async () => {
+    const connection = page()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    type()
+
+    server.secret = null
+    server.account = 'b2'
+    await restart()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    expect(typed()).toEqual(['', ''])
+    expect(connection.takeovers).toBe(1)
+    expect(Object.values(localStorage).join()).not.toContain('half a')
+  })
+
+  it('that names no account gets a page that starts from nothing', async () => {
+    const connection = page()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    type()
+
+    server.secret = null
+    server.account = ''
+    await restart()
+    await connection.signIn({ code: 'good' })
+    expect(typed()).toEqual(['', ''])
+  })
+})
+
+describe('a sign-in link', () => {
+  it('opened while signed in changes nothing of what is there', async () => {
+    const first = page()
+    await first.signIn({ code: 'good' })
+    await shakeHands()
+    type()
+
+    const second = page()
+    await second.signIn({ code: 'good' })
+    await shakeHands()
+    expect(useLayoutStore().draft('s1')).toBe('half a prompt')
+  })
+
+  it('opened when the last sign-in is over starts from nothing', async () => {
+    const first = page()
+    await first.signIn({ code: 'good' })
+    await shakeHands()
+    type()
+    server.secret = null
+
+    const second = page()
+    await second.signIn({ code: 'good' })
+    expect(useLayoutStore().draft('s1')).toBe('')
+  })
+
+  it('that was used before does not sign out the browser it signed in', async () => {
+    const first = page()
+    await first.signIn({ code: 'good' })
+    const held = storedLoginSecret()
+
+    const second = page()
+    await expect(second.signIn({ code: 'spent' })).rejects.toThrow()
+    expect(storedLoginSecret()).toBe(held)
+    second.start()
+    await shakeHands()
+    expect(second.status).toBe('connected')
+  })
+})
+
+describe('another tab of the browser', () => {
+  /** What the browser tells this tab about a key the other one changed. */
+  function changed(key: string): void {
+    window.dispatchEvent(new StorageEvent('storage', { key, newValue: localStorage.getItem(key) }))
+  }
+
+  it('that signed in again takes this page along', async () => {
+    const connection = page()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    useDraftsStore().put('note', 'half a note')
+    server.secret = null
+    await restart()
+
+    server.secret = 'from the other tab'
+    localStorage.setItem(SECRET_KEY, 'from the other tab')
+    changed(SECRET_KEY)
+    await shakeHands()
+    expect(connection.status).toBe('connected')
+    expect(connection.signInAgain).toBe(false)
+    expect(useDraftsStore().texts.note).toBe('half a note')
+  })
+
+  it('that signed out leaves nothing here, whichever word of it comes first', async () => {
+    for (const socketFirst of [true, false]) {
+      const connection = page()
+      await connection.signIn({ code: 'good' })
+      await shakeHands()
+      type()
+
+      server.secret = null
+      if (socketFirst) sockets[0]?.drop(4001, 'signed out')
+      // The other tab sweeps the storage; this one hears of it only through events.
+      const erased = useDraftsStore().texts.note
+      dropCacheScope()
+      useDraftsStore().put('note', erased ?? '')
+      changed(SCOPE_POINTER)
+      if (!socketFirst) sockets[0]?.drop(4001, 'signed out')
+
+      expect(connection.status).toBe('signed-out')
+      expect(connection.signInAgain).toBe(false)
+      expect(typed()).toEqual(['', ''])
+    }
+  })
+})
+
+it('no address, body or stored value but the one made for it holds the login secret', async () => {
+  const connection = page()
+  await connection.signIn({ code: 'good' })
+  await shakeHands()
+  type()
+  await restart()
+  await shakeHands()
+
+  const secret = storedLoginSecret() ?? 'none'
+  expect([...server.seen, ...sockets.map((socket) => socket.url), ...sockets.flatMap((socket) => socket.sent.map((frame) => JSON.stringify(frame)))].join('\n')).not.toContain(secret)
+  expect(Object.entries(localStorage).filter(([, value]) => String(value).includes(secret)).map(([key]) => key)).toEqual([SECRET_KEY])
+})

@@ -87,7 +87,7 @@ describe('login secret (ISS-007 web half)', () => {
     await login({ token: 't'.repeat(40) }, fetchImpl)
     expect(calls[0]?.headers[LOGIN_SECRET_HEADER]).toBeUndefined()
 
-    expect(await ticket(fetchImpl)).toBe('tk')
+    expect((await ticket(fetchImpl)).ticket).toBe('tk')
     expect(calls[1]?.headers[LOGIN_SECRET_HEADER]).toBe('abc123')
   })
 
@@ -106,7 +106,7 @@ describe('login secret (ISS-007 web half)', () => {
       String(call.url).endsWith('/ticket') ? json(200, { ticket: 'tk', expiresInSeconds: 30 }) : json(200, { ok: true }),
     )
     await login({ code: 'c0dec0dec0de' }, fetchImpl)
-    expect(await ticket(fetchImpl)).toBe('tk')
+    expect((await ticket(fetchImpl)).ticket).toBe('tk')
     expect(calls[1]?.headers[LOGIN_SECRET_HEADER]).toBeUndefined()
   })
 

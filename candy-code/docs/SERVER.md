@@ -1831,8 +1831,10 @@ ladder holds, a reload is never needed. When it runs out, the tab says the
 server is gone and offers *Try again*, which spends a fresh ladder (the
 candy-code-web README has the banner's words). A
 restarted server keeps signed-in browsers signed in (sign-in rows persist, hash-only) and the page
-resumes where it left off; rotating the owner token is what sends it back to the
-login prompt. A server that comes back as a different version offers a reload.
+resumes where it left off, with unsent text and open dialogs in place. When the server no longer
+accepts the sign-in (it lapsed, its row was lost, the owner token was rotated) the page asks for a new one on
+the spot and keeps what is open behind the question; the same `account` coming back goes on there, any
+other one starts from an empty page. A server that comes back as a different version offers a reload.
 
 **Developing the UI** (`candy-code-web/`, Node 24): `npm run dev` serves it
 from Vite with hot reload and proxies `/ws` and `/api` to `127.0.0.1:7420`;

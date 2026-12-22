@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
-import { login, logout, ticket, wsUrl } from '../protocol/auth'
+import { login, logout, SECRET_KEY, storedLoginSecret, ticket, wsUrl } from '../protocol/auth'
 import { CandyCodeClient, type ClientOptions, type ClientStatus, type HelloResult } from '../protocol/client'
 import type { EventEnvelope, MethodName, MethodParams, MethodResult, Subscription } from '../protocol/generated'
 import { t } from '../lib/i18n'
@@ -9,6 +9,7 @@ import { useContextSourcesStore } from './contextSources'
 import { useLayoutStore } from './layout'
 import { useSessionsStore } from './sessions'
 import { useSessionTreeStore } from './sessionTree'
+import { cacheScope, forgetPrincipalMemory, SCOPE_POINTER } from './storage'
 
 export type { ClientStatus as ConnectionStatus }
 
@@ -83,6 +84,19 @@ export const useConnectionStore = defineStore('connection', () => {
    * and the grace the server asked for; a fresh handshake clears it.
    */
   const shutdown = shallowRef<{ reason: string; graceSeconds: number } | null>(null)
+  /**
+   * The server let this page in and no longer does (the sign-in lapsed, or was
+   * lost with the server's state), and nobody signed out: the page stays as it
+   * is, out of sight, and asks to sign in again on the spot. What was typed is
+   * still there for the same operator; for anybody else it is dropped.
+   */
+  const signInAgain = ref(false)
+  /** Rises whenever another operator takes this page over: what is mounted for the last one must go. */
+  const takeovers = ref(0)
+  /** Whom the server last let this page in as; null before that and after a sign-out. */
+  let account: string | null = null
+  /** The browser's cache scope while this page was connected: gone once another tab signs out. */
+  let scope: string | null = null
   const statusLabel = computed(() => t(LABELS[status.value]))
   const connected = computed(() => status.value === 'connected')
   const scopes = computed(() => hello.value?.principal.scopes ?? [])
@@ -120,7 +134,43 @@ export const useConnectionStore = defineStore('connection', () => {
   const listeners = new Set<(envelope: EventEnvelope) => void>()
   const helloListeners = new Set<(hello: HelloResult) => void>()
 
+  function letIn(next: string | null): void {
+    if (account !== null && next !== account) {
+      forgetPrincipalMemory()
+      resetPrincipalStores()
+      takeovers.value++
+    }
+    account = next
+  }
+
+  /** The server's answer to a page it had let in: signed out here means signed out in the other tab, or a lapse. */
+  function lapsed(): void {
+    if (scope !== null && cacheScope() === null) forget()
+    else signInAgain.value = true
+  }
+
+  /** Forget everything of the operator who was here, without asking the server anything. */
+  function forget(): void {
+    account = null
+    scope = null
+    signInAgain.value = false
+    forgetPrincipalMemory()
+    resetPrincipalStores()
+    takeovers.value++
+  }
+
+  // Another tab of this browser signed in again (its login secret serves this
+  // page too), or signed out for all of them.
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', (event) => {
+      if (!signInAgain.value) return
+      if (event.key === SECRET_KEY && event.newValue !== null) ensureClient().start()
+      else if ((event.key === SCOPE_POINTER || event.key === null) && scope !== null && cacheScope() === null) forget()
+    })
+  }
+
   function sync(source: CandyCodeClient): void {
+    if (source.status === 'signed-out' && status.value !== 'signed-out' && hello.value !== null && account !== null) lapsed()
     status.value = source.status
     rttMs.value = source.rttMs
     retryAt.value = source.retryAt
@@ -223,7 +273,11 @@ export const useConnectionStore = defineStore('connection', () => {
   function ensureClient(): CandyCodeClient {
     if (client !== null) return client
     const created = new CandyCodeClient({
-      connectUrl: async () => wsUrl(await ticket()),
+      connectUrl: async () => {
+        const pass = await ticket()
+        letIn(pass.account)
+        return wsUrl(pass.ticket)
+      },
       client: { name: 'candy-code-web', version: __APP_VERSION__, instanceId: instanceId() },
       resume: () => {
         const cursors: Record<string, number> = {}
@@ -242,6 +296,8 @@ export const useConnectionStore = defineStore('connection', () => {
       // stream; apply them first so a follower's cursor is current.
       flush()
       shutdown.value = null
+      signInAgain.value = false
+      scope = cacheScope()
       // M-19 (cc-review-1111): the blind cast used to throw a TypeError on a
       // hello without the map, mid-callback, stranding every follower behind
       // it and silencing all helloListeners — the sessions index, approvals
@@ -293,7 +349,18 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function signIn(credential: { code: string } | { token: string }): Promise<void> {
-    await login(credential)
+    // A page opened with a sign-in link may be signed in already: then this is
+    // no change of operator, and nothing is hidden from whoever could see it
+    // without the link.
+    if (account === null && storedLoginSecret() !== null) {
+      try {
+        account = (await ticket()).account
+      } catch {
+        // Not signed in any more: whoever signs in now starts from nothing.
+      }
+    }
+    letIn(await login(credential, undefined, account))
+    signInAgain.value = false
     lastError.value = null
     ensureClient().start()
   }
@@ -359,6 +426,9 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function signOut(): Promise<void> {
+    account = null
+    scope = null
+    signInAgain.value = false
     try {
       await logout()
     } finally {
@@ -420,12 +490,15 @@ export const useConnectionStore = defineStore('connection', () => {
     serverChanged,
     exhausted,
     shutdown,
+    signInAgain,
+    takeovers,
     configure,
     start,
     stop,
     retryNow,
     signIn,
     signOut,
+    forget,
     request,
     follow,
     onEvent,

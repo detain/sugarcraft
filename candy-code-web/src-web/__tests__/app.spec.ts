@@ -27,7 +27,7 @@ function trustedNavigateMessage(data: unknown): MessageEvent {
   return new MessageEvent('message', { data, source: pushController, origin: location.origin })
 }
 
-async function mountApp(options: { code?: string | null; fetch: (url: string, init?: RequestInit) => Promise<Response>; attach?: boolean }) {
+async function mountApp(options: { code?: string | null; fetch: (url: string, init?: RequestInit) => Promise<Response>; attach?: boolean; path?: string }) {
   // The push-navigate guard reads the controlling service worker; happy-dom
   // has none, so the fake controller above is what trustedNavigateMessage names.
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: pushController } })
@@ -44,7 +44,7 @@ async function mountApp(options: { code?: string | null; fetch: (url: string, in
     timers: new FakeTimers(),
   }, (fn) => fn())
   const router = createAppRouter(createMemoryHistory())
-  await router.push('/')
+  await router.push(options.path ?? '/')
   await router.isReady()
   const wrapper = mount(App, {
     global: { plugins: [pinia, router], provide: { [SIGN_IN_CODE as symbol]: options.code ?? null } },
@@ -196,6 +196,114 @@ describe('App', () => {
     expect(router.currentRoute.value.name).toBe('login')
     expect(wrapper.find('[data-testid="login"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="connection-status"]').text()).toBe('signed out')
+  })
+})
+
+describe('a page whose sign-in is over', () => {
+  /** An app signed in on $path; `over()` ends the sign-in behind its back. */
+  async function signedInAt(path: string, attach = false) {
+    let known = true
+    let account = 'a1'
+    const { wrapper, router, sockets } = await mountApp({
+      attach,
+      fetch: async (url) => {
+        if (String(url).endsWith('/login')) known = true
+        return known ? json(200, { ok: true, ticket: 'tk', loginSecret: 'ls', expiresInSeconds: 30, account }) : json(401, { error: { kind: 'unauthorized', message: 'sign in' } })
+      },
+    })
+    const hello = async () => {
+      sockets[sockets.length - 1]?.open()
+      sockets[sockets.length - 1]?.answer(helloResult(), 'hello')
+      await flushPromises()
+    }
+    await hello()
+    await router.push(path)
+    await flushPromises()
+    return {
+      wrapper,
+      router,
+      hello,
+      over: async (next = 'a1') => {
+        known = false
+        account = next
+        sockets[sockets.length - 1]?.drop(1001, 'gone')
+        useConnectionStore().retryNow()
+        await flushPromises()
+      },
+      signIn: async () => {
+        await wrapper.find('[data-testid="login-secret"]').setValue('the owner token')
+        await wrapper.find('[data-testid="login"] form').trigger('submit')
+        await flushPromises()
+        await hello()
+      },
+    }
+  }
+
+  it('asks on the spot, keeps the page behind it as it was, and goes on there', async () => {
+    const { wrapper, router, over, signIn } = await signedInAt('/s/s1', true)
+    const composer = wrapper.find('[data-testid="composer-input"]').element as HTMLTextAreaElement
+    composer.focus()
+    await wrapper.find('[data-testid="composer-input"]').setValue('half a prompt')
+    expect(wrapper.find('[data-testid="sign-in-again"]').exists()).toBe(false)
+
+    await over()
+    const dialog = wrapper.find('[data-testid="sign-in-again"]')
+    expect(dialog.exists()).toBe(true)
+    expect(dialog.text()).toContain('still in this page')
+    expect(document.activeElement).toBe(wrapper.find('[data-testid="login-secret"]').element)
+    expect(router.currentRoute.value.fullPath).toBe('/s/s1')
+    const page = wrapper.find('.page')
+    expect((page.element as HTMLElement).style.display).toBe('none')
+    expect(page.attributes('inert')).toBeDefined()
+    expect(wrapper.find('[data-testid="settings-link"]').exists()).toBe(false)
+
+    await signIn()
+    expect(wrapper.find('[data-testid="sign-in-again"]').exists()).toBe(false)
+    expect(router.currentRoute.value.fullPath).toBe('/s/s1')
+    expect((page.element as HTMLElement).style.display).toBe('')
+    // The very element, not one made anew: attachments, open editors and cards live in what is mounted.
+    expect(wrapper.find('[data-testid="composer-input"]').element).toBe(composer)
+    expect(composer.value).toBe('half a prompt')
+    expect(document.activeElement).toBe(composer)
+    wrapper.unmount()
+  })
+
+  it('is left for the dashboard, mounted anew, when somebody else signs in', async () => {
+    const { wrapper, router, over, signIn } = await signedInAt('/s/s1')
+    await wrapper.find('[data-testid="composer-input"]').setValue('half a prompt')
+    const page = wrapper.find('.page').element
+    await over('b2')
+    await signIn()
+    expect(router.currentRoute.value.name).toBe('dashboard')
+    expect(wrapper.find('.page').element).not.toBe(page)
+    expect(useLayoutStore().draft('s1')).toBe('')
+  })
+
+  it('can be cleared instead', async () => {
+    const { wrapper, router, over } = await signedInAt('/s/s1')
+    await wrapper.find('[data-testid="composer-input"]').setValue('half a prompt')
+    await over()
+    await wrapper.find('[data-testid="sign-in-forget"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(wrapper.find('[data-testid="sign-in-again"]').exists()).toBe(false)
+    expect(useLayoutStore().draft('s1')).toBe('')
+  })
+
+  it('opened by an address before any sign-in shows that address after it', async () => {
+    let known = false
+    const { wrapper, router } = await mountApp({
+      path: '/s/s1',
+      fetch: async (url) => {
+        if (String(url).endsWith('/login')) known = true
+        return known ? json(200, { ok: true, ticket: 'tk', expiresInSeconds: 30, account: 'a1' }) : json(401, { error: { kind: 'unauthorized', message: 'sign in' } })
+      },
+    })
+    expect(router.currentRoute.value.name).toBe('login')
+    await wrapper.find('[data-testid="login-secret"]').setValue('the owner token')
+    await wrapper.find('[data-testid="login"] form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/s/s1')
   })
 })
 

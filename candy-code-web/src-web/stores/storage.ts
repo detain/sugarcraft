@@ -21,7 +21,7 @@
 const PREFIX = 'candy-code-web:'
 
 /** The pointer naming whose bucket the transcript caches live in. */
-const SCOPE_POINTER = PREFIX + 'cacheScope'
+export const SCOPE_POINTER = PREFIX + 'cacheScope'
 
 /** A minted scope must be path-safe inside a localStorage name. */
 const SCOPE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
@@ -87,6 +87,15 @@ export function writeJson(key: string, value: unknown): boolean {
     // and the prompt history ring (CW-DBA-4) — show that their memory and
     // the disk have diverged.
     return false
+  }
+}
+
+/** The stored pointer itself, or null when nobody is signed in with storage of their own. */
+export function cacheScope(): string | null {
+  try {
+    return globalThis.localStorage?.getItem(SCOPE_POINTER) ?? null
+  } catch {
+    return null
   }
 }
 
@@ -193,11 +202,16 @@ export function rotateCacheScope(): void {
     // storage blocked: stay on the page's ephemeral scope
   }
   ephemeralScope = null
-  fireErase('drafts')
-  fireErase('promptHistory')
-  fireErase('tabs')
-  fireErase('lastSession')
-  fireErase('focused')
+  forgetPrincipalMemory()
+}
+
+/**
+ * Tell this tab's live holders to forget what one principal left, and touch
+ * nothing stored: for a sign-out made in another tab, which has swept the disk
+ * already, and where somebody else may be signed in by now.
+ */
+export function forgetPrincipalMemory(): void {
+  for (const key of PRINCIPAL_KEYS) fireErase(key)
 }
 
 /**
@@ -215,9 +229,5 @@ export function dropCacheScope(): void {
     // nothing to clear if storage is blocked
   }
   ephemeralScope = null
-  fireErase('drafts')
-  fireErase('promptHistory')
-  fireErase('tabs')
-  fireErase('lastSession')
-  fireErase('focused')
+  forgetPrincipalMemory()
 }

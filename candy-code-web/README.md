@@ -206,6 +206,14 @@ documents the protocol and the UI).
   stops retrying and says
   the server is gone — the same verdict `candy-code attach` reaches after its
   exhausted ladder (SERVER.md) — with *Try again* to spend a fresh one.
+  Typing goes on meanwhile; sending waits for the connection.
+- **A restarted server** is joined again without a question: it keeps the
+  browser's sign-in. Where it cannot (the sign-in lapsed, its state was lost,
+  the owner token changed) the page asks on the spot and keeps everything open
+  and typed behind the question. Signing in there goes on where it was; after
+  a change of the owner token, or a sign-in from another tab, unsent text is
+  cleared, since somebody else may be signing in. A sign-in link opened in a
+  browser that is still signed in clears nothing.
 - **Side panels** (the *panels* button — twelve, per the `PANELS` registry in
   `src-web/stores/agents/panels.ts`): **Agents** — the
   session's runs as a live tree, also under each `Task` card: the ones its turns
@@ -340,7 +348,7 @@ Device preferences survive sign-out.
 
 | Key | Contents | Bound | Cleared by |
 | --- | --- | --- | --- |
-| `login-secret` | sign-in secret (a credential) | one | sign-out; any server 401 |
+| `login-secret` | sign-in secret (a credential) | one | sign-out; a 401 to anything but a sign-in |
 | `promptHistory` | recent SENT prompts, newest first | 50 × 16 Ki chars | sign-out (all tabs); palette "Clear prompt history" |
 | `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | sign-out (all tabs); session leaving the index; FIFO eviction |
 | `tabs` / `mode` / `focused` / `lastSession` | open tab ids / list vs grid / focused session / last opened id | tabs: 12 | sign-out sweeps tabs/focused/lastSession; mode kept (view pref); a vanished session prunes its own rows |

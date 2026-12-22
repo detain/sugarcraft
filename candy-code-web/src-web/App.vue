@@ -9,6 +9,7 @@ import ConnectionBanner from './components/ConnectionBanner.vue'
 import DirectoryPicker from './components/DirectoryPicker.vue'
 import HelpOverlay from './components/HelpOverlay.vue'
 import SessionTabs from './components/grid/SessionTabs.vue'
+import SignInAgain from './components/SignInAgain.vue'
 import SessionSidebar from './components/SessionSidebar.vue'
 import { SIGN_IN_CODE } from './keys'
 import { AuthError } from './protocol/auth'
@@ -49,6 +50,8 @@ const code = inject(SIGN_IN_CODE, null)
 
 const activeId = computed(() => sessionIdOf(route))
 const onLogin = computed(() => route.name === 'login')
+/** Whether the bar offers what only a signed-in page can do. */
+const signedIn = computed(() => !onLogin.value && !connection.signInAgain)
 // G5-G: the token panel is owner chrome — admin scope, and a viewer-kind
 // principal never sees it even if a mis-scoped hello ever granted admin.
 const tokensVisible = computed(() => connection.scopes.includes('admin') && connection.hello?.principal.kind !== 'viewer')
@@ -59,8 +62,17 @@ const helpOpen = ref(false)
 const helpCommands = computed(() => (activeId.value === null ? [] : useSessionStore(activeId.value).commands))
 const rtt = computed(() => (connection.connected && connection.rttMs !== null ? `${connection.rttMs} ms` : ''))
 
-watch(() => connection.status, (status) => {
-  if (status === 'signed-out' && !onLogin.value) void router.push({ name: 'login' })
+// A page that was signed in stays where it is and asks on the spot
+// (SignInAgain); one that never was, or that was left, goes to the sign-in page
+// and comes back from it to what its address asked for.
+watch(() => connection.status === 'signed-out' && !connection.signInAgain, (toLogin) => {
+  if (!toLogin || onLogin.value) return
+  const asked = connection.hello === null && route.name !== 'dashboard' ? { to: route.fullPath } : {}
+  void router.push({ name: 'login', query: asked })
+})
+// Somebody else is let in: nothing of the last operator's page stays open.
+watch(() => connection.takeovers, () => {
+  if (!onLogin.value && connection.status !== 'signed-out') void router.push({ name: 'dashboard' })
 })
 
 // The attention model: the tab title, and desktop notifications for questions
@@ -246,16 +258,16 @@ async function signOut(): Promise<void> {
 <template>
   <div class="shell" :class="{ 'drawer-open': layout.sidebarOpen }">
     <header class="topbar">
-      <button v-if="!onLogin" ref="menuButton" type="button" class="link menu" data-testid="menu-button" :aria-label="t('web.chrome.app.aria_sessions')" :aria-expanded="layout.sidebarOpen" aria-controls="session-sidebar" @click="layout.toggleSidebar()">☰</button>
+      <button v-if="signedIn" ref="menuButton" type="button" class="link menu" data-testid="menu-button" :aria-label="t('web.chrome.app.aria_sessions')" :aria-expanded="layout.sidebarOpen" aria-controls="session-sidebar" @click="layout.toggleSidebar()">☰</button>
       <span class="brand">&#9670; CandyCode</span>
-      <span v-if="connection.hello?.server.root" class="root" :title="connection.hello.server.root">{{ connection.hello.server.root }}</span>
+      <span v-if="signedIn && connection.hello?.server.root" class="root" :title="connection.hello.server.root">{{ connection.hello.server.root }}</span>
       <span class="spacer" />
-      <ApprovalsButton v-if="!onLogin" />
+      <ApprovalsButton v-if="signedIn" />
       <span class="status" :data-status="connection.status" data-testid="connection-status">{{ connection.statusLabel }}<template v-if="rtt"> · {{ rtt }}</template></span>
-      <RouterLink v-if="!onLogin" :to="{ name: 'settings' }" class="nav" data-testid="settings-link">{{ t('web.chrome.app.settings') }}</RouterLink>
-      <RouterLink v-if="!onLogin && tokensVisible" :to="{ name: 'tokens' }" class="nav" data-testid="tokens-link">{{ t('web.chrome.app.tokens') }}</RouterLink>
-      <button v-if="!onLogin" type="button" class="link" data-testid="about-button" @click="aboutOpen = true">{{ t('web.chrome.app.about') }}</button>
-      <button v-if="connection.canGenerateImage || connection.canGenerateVideo" type="button" class="link" data-testid="generate-button" @click="panels.show('generate')">{{ t('web.chrome.app.generate') }}</button>
+      <RouterLink v-if="signedIn" :to="{ name: 'settings' }" class="nav" data-testid="settings-link">{{ t('web.chrome.app.settings') }}</RouterLink>
+      <RouterLink v-if="signedIn && tokensVisible" :to="{ name: 'tokens' }" class="nav" data-testid="tokens-link">{{ t('web.chrome.app.tokens') }}</RouterLink>
+      <button v-if="signedIn" type="button" class="link" data-testid="about-button" @click="aboutOpen = true">{{ t('web.chrome.app.about') }}</button>
+      <button v-if="signedIn && (connection.canGenerateImage || connection.canGenerateVideo)" type="button" class="link" data-testid="generate-button" @click="panels.show('generate')">{{ t('web.chrome.app.generate') }}</button>
       <button type="button" class="link opt" :title="t('web.chrome.app.theme_title', { theme: settings.theme })" @click="settings.cycleTheme()">{{ t('web.chrome.app.theme', { theme: settings.theme }) }}</button>
       <button v-if="!settings.notify" type="button" class="link opt" :title="settings.notifyProblem ? NOTIFICATION_PROBLEM_TEXT[settings.notifyProblem] : t('web.chrome.app.notify_title')" @click="settings.enableNotifications()">{{ t('web.chrome.app.notify') }}</button>
       <span v-if="settings.notifyProblem" class="notify-problem" role="status" data-testid="notify-problem">{{ NOTIFICATION_PROBLEM_TEXT[settings.notifyProblem] }}</span>
@@ -264,6 +276,8 @@ async function signOut(): Promise<void> {
     <ConnectionBanner />
     <p class="sr-only" role="status" aria-live="polite" data-testid="question-announcement">{{ announcedQuestion }}</p>
     <p v-if="pasteNotice !== ''" class="paste-notice" role="status" aria-live="polite" data-testid="paste-notice">{{ pasteNotice }}</p>
+    <SignInAgain />
+    <div v-show="!connection.signInAgain" :key="connection.takeovers" class="page" :inert="connection.signInAgain">
     <SessionTools v-if="!onLogin" :active-id="activeId" />
     <div class="body">
       <SessionSidebar v-if="!onLogin" id="session-sidebar" class="side" :inert="sidebarInert" :active-id="activeId" />
@@ -283,6 +297,7 @@ async function signOut(): Promise<void> {
     <DirectoryPicker v-if="!onLogin" />
     <AboutModal :open="aboutOpen" @close="aboutOpen = false" />
     <HelpOverlay :open="helpOpen" :commands="helpCommands" @close="helpOpen = false" />
+    </div>
   </div>
 </template>
 
@@ -363,6 +378,10 @@ async function signOut(): Promise<void> {
 }
 .menu {
   display: none;
+}
+/* Only there to hide what it holds as one while a sign-in is asked for. */
+.page {
+  display: contents;
 }
 .body {
   flex: 1;
