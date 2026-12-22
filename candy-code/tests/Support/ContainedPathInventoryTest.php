@@ -195,6 +195,8 @@ final class ContainedPathInventoryTest extends TestCase
         // through the jail — the is_link()/below() refusal at the store's
         // read leg is one routed compare, and it answers refusal with null.
         'Agents/CapabilityCardStore.php' => 1,
+        // Whether another worktree sits inside the one about to be removed.
+        'Agents/FinishedWorktree.php' => 1,
         'Agents/ForeignAgentPresetRegistry.php' => 2,
         'Agents/WorktreeConfig.php' => 2,
         'Agents/WorktreeManager.php' => 2,
@@ -355,7 +357,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-FIVE call sites in FORTY files", per file — the sum and the key
+     * "SEVENTY-SIX call sites in FORTY-ONE files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",

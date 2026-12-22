@@ -761,7 +761,7 @@ final class EngineExecutor implements ForksAskFreeAgents
         // tree is removed and nothing says so; kept work is disclosed by path
         // and branch, riding the tail of the text the driver reads (and of the
         // failure text when the run reported nothing).
-        [$treeNote,] = WorktreeIsolation::leave($manager, $worktree, $agent->agent->name);
+        [$treeNote,] = WorktreeIsolation::leave($manager, $worktree, $agent->agent->name, WorktreeRunEnd::Finished);
 
         // A report that rode on resumes says so, in the bracketed tail
         // discipline; zero resumes, zero bytes.

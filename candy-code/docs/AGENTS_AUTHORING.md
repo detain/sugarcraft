@@ -639,12 +639,26 @@ it and `BashEscapeDenyHook` refuses a command naming a path outside it, and
 the environment block and hook `cwd` name the tree, not the main checkout.
 
 When the run ends, a tree that holds no work — no uncommitted change and no
-commit past the one it started from — is removed with its branch. A tree that
-does is **kept**, never deleted: the result names its path and branch so the
-delegating model (or you) can review and merge it, and the run's resume id
-continues in the same tree. A kept tree with no uncommitted change is swept
-after `worktreeCleanupPeriodDays` (its branch, and so its commits, stays); one
-with uncommitted changes stays until you remove it. A
+commit past the one it started from — is removed with its branch. So is the
+tree of a run that delivered its report and left only commits that are already
+on the default branch (`git cherry` finds an equal patch there) and untracked
+files. Those files, up to 1 MiB each and 10 MiB together, move to
+`worktree-files/` in the run's scratch directory first, and the result says so.
+
+Any other tree is **kept**, never deleted: the result names its path and branch
+so the delegating model (or you) can review and merge it, and the run's resume
+id continues in the same tree. A modified or staged tracked file, a commit that
+has not landed, a merge commit, another worktree inside it, or any question git
+could not answer keeps a tree. The run of a cancelled, failed or capped agent
+may be resumed, so its tree is kept unless it is unused.
+
+Trees older than `worktreeCleanupPeriodDays` are swept by the same rule. The
+sweep leaves a tree alone while the process running in it is alive, and takes
+one with landed commits or untracked files only when the registry shows how its
+run ended; a tree from a version that did not record that stays until you remove
+it. When the kept trees take more than 5 GB together, the launch says so once
+and names the directory: review a tree with `/agents handoff <run id>` and
+remove it with `git worktree remove <path>`. A
 `/bg` (or `/fork`) session whose agent — the roster's `default`, else its first
 native entry, else the built-in `coder` — says `isolation: worktree` is
 spawned into such a tree too, marked as a named

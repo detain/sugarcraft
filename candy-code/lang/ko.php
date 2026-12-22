@@ -1542,6 +1542,7 @@ TXT,
     'cli.workflow.usage' => '사용법: candy-code workflow run <name> [--param k=v | --param k:=json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
     'cli.worktree.bad_name' => '--worktree {name}: worktree 이름은 문자 또는 숫자로 시작하고 문자, 숫자, ".", "-", "_"만 포함해야 함',
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} 유지 — 해당 브랜치 {branch}에 자체 작업이 있거나 이름이 지정됨; `candy-code --worktree {name}`로 다시 열기',
+    'cli.worktree.kept_size' => '{path}에 남아 있는 에이전트 worktree가 최소 {size} GB를 차지합니다. 각각 아직 통합되지 않은 작업을 담고 있을 수 있습니다. `/agents handoff <run id>`로 검토하고 `git worktree remove <path>`로 제거하세요.',
     'cli.worktree.not_git' => '--worktree에는 git work tree가 필요; {path}는 그 안에 있지 않음',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---

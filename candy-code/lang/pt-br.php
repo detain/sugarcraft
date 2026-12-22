@@ -1546,6 +1546,7 @@ TXT,
     'cli.workflow.usage' => 'Uso: candy-code workflow run <nome> [--param k=v | --param k:=json ...] [--format text|json] | status <nome> [--format text|json] | resume <id> [--format text|json]',
     'cli.worktree.bad_name' => '--worktree {name}: o nome de um worktree deve começar com letra ou dígito e conter apenas letras, dígitos, ".", "-" e "_"',
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} mantido no lugar — seu branch {branch} contém trabalho próprio ou foi nomeado; reabra com `candy-code --worktree {name}`',
+    'cli.worktree.kept_size' => 'Os worktrees de agentes mantidos em {path} ocupam pelo menos {size} GB. Cada um pode conter trabalho ainda não integrado. Revise com `/agents handoff <run id>` e remova com `git worktree remove <path>`.',
     'cli.worktree.not_git' => '--worktree precisa de um git work tree; {path} não está dentro de um',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---

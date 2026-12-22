@@ -291,6 +291,10 @@ final class ReadPathCensusTest extends TestCase
         'Agents/WorktreeConfig.php|file_get_contents' => [
             'CONTAINED — `.candy-code/config.json`, behind the directory + file pair',
         ],
+        'Agents/WorktreeFootprint.php|opendir' => [
+            'NAMES_ONLY — the size walk over a kept worktree: lstat figures are added up, links are not '
+                . 'followed and no file is opened',
+        ],
         'Agents/WorktreeManager.php|file' => [
             'CONTAINED — the `.worktreeinclude` list, bounded by the include-file gate',
         ],

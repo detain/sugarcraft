@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Tools;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\FinishedWorktree;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Agents\SuspendedDelegations;
@@ -122,6 +123,22 @@ final class TaskToolWorktreeIsolationTest extends TestCase
         $this->assertSame([$tree, $tree], $probe->log->roots, 'the resume works in the same tree');
         $this->assertDirectoryExists($tree, 'which still holds the first run\'s work, so it stays');
         $this->assertStringContainsString('its changes were kept there', $followUp->content());
+    }
+
+    public function testATreeWithOnlyAnUntrackedFileGoesAndTheFileIsKeptInTheScratchDirectory(): void
+    {
+        $probe = self::probe(true);
+        $probe->log->edits = false;
+
+        $result = $this->task($probe, $this->manager())->execute(self::call());
+
+        $this->assertFalse($result->isError(), $result->content());
+        $tree = $probe->log->roots[0];
+        $this->assertDirectoryDoesNotExist($tree);
+        $this->assertSame([], $this->agentBranches());
+        $kept = $this->repo . '/.candy-code/worktrees/' . WorktreeManager::SCRATCH_DIR . '/' . basename($tree) . '/' . FinishedWorktree::SET_ASIDE_DIR;
+        $this->assertStringEqualsFile($kept . '/made-by-agent.txt', "work\n");
+        $this->assertStringContainsString('the untracked files from it are under ' . $kept, $result->content(), 'a report may name the file by its old path');
     }
 
     public function testAPresetWithoutIsolationRunsInTheCheckout(): void
@@ -261,6 +278,7 @@ final class TaskToolWorktreeIsolationTest extends TestCase
         $log = new \stdClass();
         $log->roots = [];
         $log->write = $write;
+        $log->edits = $write;
 
         return new class ($log) implements Tool, AcceptsWorktreeJail {
             public function __construct(public \stdClass $log, private ?AgentPathJail $jail = null)
@@ -293,6 +311,9 @@ final class TaskToolWorktreeIsolationTest extends TestCase
                 $this->log->roots[] = $root;
                 if ($this->log->write && $root !== null) {
                     file_put_contents($root . '/made-by-agent.txt', "work\n");
+                    if ($this->log->edits) {
+                        file_put_contents($root . '/a.txt', "edited\n");
+                    }
                 }
 
                 return new ToolResult('', 'ok');

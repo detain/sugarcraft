@@ -1542,6 +1542,7 @@ TXT,
     'cli.workflow.usage' => '使い方: candy-code workflow run <name> [--param k=v | --param k:=json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
     'cli.worktree.bad_name' => '--worktree {name}: ワークツリー名は英数字で始まり、英数字、"."、"-"、"_" のみを含める必要があります',
     'cli.worktree.kept_announce' => 'candy-code: ワークツリー {path} をそのまま残しました — ブランチ {branch} に固有の作業があるか、明示的に命名されています。`candy-code --worktree {name}` で再開してください',
+    'cli.worktree.kept_size' => '{path} に残されたエージェントの worktree が少なくとも {size} GB を使用しています。いずれも未統合の作業を含む可能性があります。`/agents handoff <run id>` で確認し、`git worktree remove <path>` で削除してください。',
     'cli.worktree.not_git' => '--worktree には git ワークツリーが必要です; {path} はその中にありません',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---

@@ -1717,9 +1717,11 @@ final class LaunchContext
                 }
             }
 
+            $worktrees = \SugarCraft\Code\Agents\WorktreeManager::new($taskRoot);
+            self::noteKeptWorktrees($worktrees);
             $tools[] = (new TaskTool($taskManager, $taskPool))
                 ->withBackgroundSupervisor($supervisor, $taskRoot)
-                ->withWorktreeManager(\SugarCraft\Code\Agents\WorktreeManager::new($taskRoot));
+                ->withWorktreeManager($worktrees);
         }
 
         return $tools;
@@ -2057,6 +2059,21 @@ final class LaunchContext
 
         return \dirname($preset->sourcePath) === Bootstrap::trustedConfigDirPath() . '/agents'
             || Bootstrap::projectSettingsTrusted(ProjectRoot::resolve($root));
+    }
+
+    /**
+     * One launch notice when the kept agent worktrees take a lot of disk:
+     * nothing else ever mentions them once their runs are over.
+     */
+    public static function noteKeptWorktrees(\SugarCraft\Code\Agents\WorktreeManager $worktrees): void
+    {
+        $kept = $worktrees->keptBytes();
+        if ($kept > \SugarCraft\Code\Agents\WorktreeFootprint::NOTICE_BYTES) {
+            LaunchNotices::record(
+                Lang::t('cli.worktree.kept_size', ['path' => $worktrees->basePath(), 'size' => sprintf('%.1f', $kept / 1024 ** 3)]),
+                Bootstrap::launchNoticeLimit(),
+            );
+        }
     }
 
     /**

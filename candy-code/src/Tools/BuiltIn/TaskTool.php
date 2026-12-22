@@ -420,8 +420,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * created through $manager on a branch of its own — its tools jailed to
      * that tree, its Bash refused paths outside it, its environment and hook
      * root naming it ({@see EngineBackend::withWorktreeRoot()}). On the way
-     * out a tree that holds no work is removed with its branch; one that does
-     * is kept, and the report names where.
+     * out a tree that holds no work, or only work that already landed, is
+     * removed with its branch; any other is kept, and the report names where.
      */
     public function withWorktreeManager(?\SugarCraft\Code\Agents\WorktreeManager $manager): self
     {
@@ -2753,7 +2753,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 // P-E3: the user moved the run to the background. Saved like a
                 // cancelled run, then continued by a background session.
                 if ($failure->getPrevious() instanceof \SugarCraft\Code\Support\RunPromotedToBackground) {
-                    [$worktreeNote, $keptWorktree] = $this->leaveWorktree($worktree, $agentName);
+                    [$worktreeNote, $keptWorktree] = $this->leaveWorktree($worktree, $agentName, \SugarCraft\Code\Agents\WorktreeRunEnd::Continuing);
                     $resume = $this->suspend($agentName, $failure->transcript, $resumes, $suspension['id'] ?? null, $resumeId, $logPath, $runLedger, $keptWorktree);
                     // The text not yet written to the log belongs to the step
                     // the run stopped in, which the saved conversation does not
@@ -2861,8 +2861,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // Saved before the finished frame goes out, so the frame can name
         // the id a later Task call resumes it by (every path below saves).
         // Roadmap 4.9: the run's worktree, removed when it holds no work and
-        // kept — and named, below and in the suspension — when it does.
-        [$worktreeNote, $keptWorktree] = $this->leaveWorktree($worktree, $agentName);
+        // kept — and named, below and in the suspension — when it does. A run
+        // that a cap or silence ended is one a resume would go on with.
+        $delivered = $capStop === null && !$reply->stepsTruncated && trim($reply->content) !== '';
+        [$worktreeNote, $keptWorktree] = $this->leaveWorktree(
+            $worktree,
+            $agentName,
+            $delivered ? \SugarCraft\Code\Agents\WorktreeRunEnd::Finished : \SugarCraft\Code\Agents\WorktreeRunEnd::Stopped,
+        );
         // Roadmap 3.B-5: with the ledger the run ended on — its refs fixed
         // over the transcript saved beside it — so a resume keeps its view.
         $resume = $this->suspend($agentName, $turn->transcript, $resumes, $suspension['id'] ?? null, $resumeId, $logPath, $runLedger === null ? null : ($reply->contextLedger ?? $runLedger), $keptWorktree);
@@ -3068,9 +3074,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * @param array{id: string, path: string}|null $worktree
      * @return array{0: string, 1: ?string}
      */
-    private function leaveWorktree(?array $worktree, string $agentName): array
+    private function leaveWorktree(?array $worktree, string $agentName, \SugarCraft\Code\Agents\WorktreeRunEnd $end = \SugarCraft\Code\Agents\WorktreeRunEnd::Stopped): array
     {
-        return \SugarCraft\Code\Agents\WorktreeIsolation::leave($this->worktreeManager, $worktree, $agentName);
+        return \SugarCraft\Code\Agents\WorktreeIsolation::leave($this->worktreeManager, $worktree, $agentName, $end);
     }
 
     /**

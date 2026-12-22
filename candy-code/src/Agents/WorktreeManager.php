@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Agents;
 
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\SafeDelete;
 use SugarCraft\Code\Support\TimedFileLock;
@@ -1023,8 +1024,8 @@ final class WorktreeManager
 
     /**
      * Whether the worktree for $agentId holds work that removing it would
-     * lose or strand: uncommitted changes, or commits on its branch past the
-     * one it was created from (roadmap 4.9). A worktree this manager cannot
+     * lose or strand: uncommitted changes, another worktree inside it, or
+     * commits on its branch past the one it was created from (roadmap 4.9). A worktree this manager cannot
      * read counts as holding work.
      */
     public function hasWork(string $agentId): bool
@@ -1034,15 +1035,20 @@ final class WorktreeManager
             return false;
         }
         $path = $this->expandedBasePath . '/' . $agentId;
-        if ($this->worktreeHasUncommittedDiff($path)) {
+        // A tree nested in this one goes with it, and one under an ignored
+        // directory does not show as an uncommitted change.
+        if ($this->worktreeHasUncommittedDiff($path) || FinishedWorktree::holdsWorktrees($path)) {
             return true;
         }
-        $tip = $this->git($path)->run('rev-parse', 'HEAD');
+        // The branch as well as HEAD: a run that switched away after it
+        // committed leaves HEAD where it started, and the branch goes with
+        // the tree.
+        $tips = $this->git($path)->run('rev-parse', 'HEAD', 'refs/heads/' . ($this->registry[$agentId]['branch'] ?? ''));
         $base = $this->registry[$agentId]['base'] ?? null;
 
         // An entry written before the base was recorded cannot be compared:
         // it holds work as far as this manager can tell.
-        return !\is_string($base) || ($tip['ok'] ? trim($tip['stdout']) : '') !== $base;
+        return !\is_string($base) || ($tips['ok'] ? trim($tips['stdout']) : '') !== $base . "\n" . $base;
     }
 
     /**
@@ -1070,6 +1076,152 @@ final class WorktreeManager
         }
 
         return true;
+    }
+
+    /**
+     * Remove the worktree for $agentId with its branch when nothing in it is
+     * still needed ({@see FinishedWorktree}): unused, or holding only commits
+     * that already landed on the default branch and small untracked files,
+     * which move to the run's scratch directory. Answers false, with the tree
+     * and its files in place, otherwise. A named worktree is always left.
+     *
+     * For the end of a run that delivered its report. One that may still go on
+     * in its tree takes {@see releaseIfUnused()}.
+     *
+     * @throws \RuntimeException when a finished worktree could not be removed
+     */
+    public function releaseIfFinished(string $agentId): bool
+    {
+        if ($this->releaseIfUnused($agentId)) {
+            return true;
+        }
+        if (!$this->worktreeExists($agentId) || ($this->registry[$agentId]['named'] ?? false) === true) {
+            return false;
+        }
+        $finished = $this->finished($agentId);
+
+        return $finished !== null && $this->releaseFinished($agentId, $finished);
+    }
+
+    /**
+     * Note that this process is running $agentId in its worktree, so a sweep
+     * by any other process leaves the tree alone while it lives.
+     *
+     * @throws \RuntimeException When the registry cannot be written.
+     */
+    public function markRunning(string $agentId): void
+    {
+        $pid = getmypid();
+        $this->amend($agentId, ['run' => $pid === false ? null : ['pid' => $pid, 'start' => Daemonize::startTime($pid)]]);
+    }
+
+    /**
+     * Note that $agentId's run has ended and its worktree was kept, with the
+     * disk space it takes ({@see keptBytes()}).
+     *
+     * @throws \RuntimeException When the registry cannot be written.
+     */
+    public function markSettled(string $agentId): void
+    {
+        $this->amend($agentId, ['run' => null, 'bytes' => WorktreeFootprint::measure($this->expandedBasePath . '/' . $agentId)]);
+    }
+
+    /**
+     * The disk space the kept worktrees take, as measured when each was left
+     * or first swept: a lower bound that costs one directory check per tree.
+     */
+    public function keptBytes(): int
+    {
+        $total = 0;
+        foreach ($this->registry as $agentId => $meta) {
+            $bytes = $meta['bytes'] ?? null;
+            if (\is_int($bytes) && is_dir($this->expandedBasePath . '/' . $agentId)) {
+                $total += $bytes;
+            }
+        }
+
+        return $total;
+    }
+
+    /** The directory the worktrees are created under. */
+    public function basePath(): string
+    {
+        return $this->expandedBasePath;
+    }
+
+    /**
+     * Merge $fields into $agentId's registry entry, when it has one.
+     *
+     * @param array<string, mixed> $fields
+     */
+    private function amend(string $agentId, array $fields): void
+    {
+        $this->saveRegistry(static function (array $registry) use ($agentId, $fields): array {
+            if (\is_array($registry[$agentId] ?? null)) {
+                $registry[$agentId] = [...$registry[$agentId], ...$fields];
+            }
+
+            return $registry;
+        });
+    }
+
+    private function finished(string $agentId): ?FinishedWorktree
+    {
+        $base = $this->registry[$agentId]['base'] ?? null;
+
+        return FinishedWorktree::inspect(
+            $this->expandedBasePath . '/' . $agentId,
+            $this->branchOf($agentId) ?? '',
+            \is_string($base) ? $base : '',
+            $this->repoRoot,
+        );
+    }
+
+    /**
+     * Remove an inspected tree and its branch. Its files are back in place
+     * whenever the tree stays.
+     */
+    private function releaseFinished(string $agentId, FinishedWorktree $finished): bool
+    {
+        if (!$finished->setAside(fn (): string => $this->scratchPath($agentId))) {
+            return false;
+        }
+        try {
+            // Asked once more, now that nothing untracked is left: whatever
+            // appeared since the inspection is somebody's work, and the
+            // removal's fallback would not spare it.
+            if ($this->worktreeHasUncommittedDiff($this->expandedBasePath . '/' . $agentId)) {
+                $finished->restore();
+
+                return false;
+            }
+            $this->removeWorktree($agentId);
+        } catch (\RuntimeException $failure) {
+            if (is_dir($this->expandedBasePath . '/' . $agentId)) {
+                $finished->restore();
+            }
+
+            throw $failure;
+        }
+        $finished->deleteBranch($this->repoRoot);
+
+        return true;
+    }
+
+    /**
+     * Whether a live process is running in the tree. False for an entry that
+     * records no process.
+     *
+     * @param array<string, mixed> $meta
+     */
+    private static function inUse(array $meta): bool
+    {
+        $run = $meta['run'] ?? null;
+        if (!\is_array($run) || !\is_int($run['pid'] ?? null)) {
+            return false;
+        }
+
+        return Daemonize::isSameProcess($run['pid'], \is_int($run['start'] ?? null) ? $run['start'] : null);
     }
 
     /**
@@ -1182,7 +1334,8 @@ final class WorktreeManager
             $paths = [];
             foreach ($files as $file) {
                 /** @var \SplFileInfo $file */
-                $newest = max($newest, (int) $file->getMTime());
+                // lstat: a link whose target is gone has no getMTime().
+                $newest = max($newest, (int) (@lstat($file->getPathname())['mtime'] ?? 0));
                 $paths[] = $file;
             }
             if ($newest >= $cutoff->getTimestamp()) {
@@ -1212,10 +1365,15 @@ final class WorktreeManager
      * 1. **Named worktrees** (created for explicit human sessions) are NEVER
      *    removed automatically — they are always preserved regardless of age.
      *
-     * 2. **Unnamed (ephemeral) worktrees** follow a conditional auto-cleanup:
-     *    - If the worktree is clean (no uncommitted diff), it is automatically removed.
-     *    - If the worktree is dirty (has uncommitted changes), it is left alone
-     *      so no work is lost.
+     * 2. **Unnamed (ephemeral) worktrees** are removed, with their branch,
+     *    only when {@see FinishedWorktree::inspect()} can show nothing is lost:
+     *    a modified tracked file, a commit that is not on the default branch or
+     *    any question git could not answer keeps the tree, whatever its age.
+     *    A tree a live process is running in ({@see markRunning()}) is kept too.
+     *
+     * A tree that holds landed commits or untracked files goes only when its
+     * registry entry shows how its run ended. An entry written before that was
+     * recorded says nothing about it, so such a tree is left to the user.
      *
      * Scratch directories ({@see scratchPath()}) whose run no longer holds a
      * registered worktree and that are untouched for the period are removed
@@ -1254,15 +1412,21 @@ final class WorktreeManager
                 continue;
             }
 
-            // Unnamed + old + dirty = leave alone so work is not lost
-            if ($this->worktreeHasUncommittedDiff($worktreePath)) {
-                continue;
-            }
-
-            // Unnamed + old + clean = safe to remove
             try {
-                $this->removeWorktree($agentId);
-                $removed++;
+                // As it is on disk now: another process may have named the
+                // tree or resumed its run since this instance loaded.
+                $this->loadRegistry();
+                $current = $this->registry[$agentId] ?? null;
+                if ($current === null || ($current['named'] ?? false) === true || self::inUse($current)) {
+                    continue;
+                }
+                $finished = $this->finished($agentId);
+                if ($finished !== null
+                    && ($finished->isUnused() || \array_key_exists('run', $current))
+                    && $this->releaseFinished($agentId, $finished)
+                ) {
+                    $removed++;
+                }
             } catch (\Throwable $e) {
                 // This skip used to be SILENT, and silence here has a
                 // specific cost — a total-failure sweep answers 0, the exact
@@ -1283,8 +1447,32 @@ final class WorktreeManager
         // After the trees: a stale tree removed just now frees its scratch
         // in the same sweep.
         $this->sweepStaleScratch($cutoff);
+        $this->measureKept();
 
         return $removed;
+    }
+
+    /** Seconds a sweep may spend measuring trees nobody measured yet. */
+    private const MEASURE_SECONDS = 2.0;
+
+    /**
+     * Measure kept trees that carry no figure yet — those left before it was
+     * recorded, or by a process that died — a few per sweep, since a sweep
+     * runs while somebody waits for a run to start.
+     */
+    private function measureKept(): void
+    {
+        $until = microtime(true) + self::MEASURE_SECONDS;
+        foreach ($this->registry as $agentId => $meta) {
+            $path = $this->expandedBasePath . '/' . $agentId;
+            if (isset($meta['bytes']) || self::inUse($meta) || !is_dir($path)) {
+                continue;
+            }
+            $this->amend((string) $agentId, ['bytes' => WorktreeFootprint::measure($path)]);
+            if (microtime(true) >= $until) {
+                return;
+            }
+        }
     }
 
     /**

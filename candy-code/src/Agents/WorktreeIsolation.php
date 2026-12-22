@@ -16,9 +16,10 @@ namespace SugarCraft\Code\Agents;
  * get one is NOT started in the shared checkout. The refusal is the result;
  * the run's work never silently degrades into the user's tree. At the end
  * of an isolated run, a tree that holds no work is removed with its branch;
- * a tree with changes is kept, and the note says where and on which branch
- * so the driver (a model reading a Task result, or a workflow reading stage
- * output) can find the work.
+ * so is one a finished run left with nothing but landed commits and small
+ * untracked files, which move to the run's scratch directory. Any other tree
+ * is kept, and the note says where and on which branch so the driver (a model
+ * reading a Task result, or a workflow reading stage output) can find the work.
  */
 final class WorktreeIsolation
 {
@@ -52,6 +53,8 @@ final class WorktreeIsolation
             try {
                 $path = $manager->worktreePath($kept);
                 if (is_dir($path)) {
+                    $manager->markRunning($kept);
+
                     return [['id' => $kept, 'path' => $path, 'scratch' => self::scratch($manager, $kept)], ''];
                 }
             } catch (\RuntimeException) {
@@ -67,6 +70,12 @@ final class WorktreeIsolation
         }
         try {
             $path = $manager->createWorktree($subAgentId);
+            try {
+                $manager->markRunning($subAgentId);
+            } catch (\RuntimeException) {
+                // Without the note the sweep treats the tree as one it knows
+                // nothing about, which only keeps it longer.
+            }
 
             return [['id' => $subAgentId, 'path' => $path, 'scratch' => self::scratch($manager, $subAgentId)], ''];
         } catch (\RuntimeException|\InvalidArgumentException $failure) {
@@ -85,23 +94,33 @@ final class WorktreeIsolation
      * with changes in it. Answers the note the result carries (empty when
      * nothing remains) and the id of a kept tree, for the suspension.
      *
+     * A run that $end says is finished also gives up a tree whose commits all
+     * landed; its untracked files move to the scratch directory, and the note
+     * says so, because a report may name them by their old path.
+     *
      * The run's scratch directory is removed when empty; one holding files
      * is kept, and the note names it so its notes or verdict can be read.
      *
      * @param array{id: string, path: string, scratch?: ?string}|null $worktree
      * @return array{0: string, 1: ?string}
      */
-    public static function leave(?WorktreeManager $manager, ?array $worktree, string $agentName): array
+    public static function leave(?WorktreeManager $manager, ?array $worktree, string $agentName, WorktreeRunEnd $end = WorktreeRunEnd::Stopped): array
     {
         if ($worktree === null || $manager === null) {
             return ['', null];
         }
-        $scratchNote = self::scratchNote($manager, $worktree, $agentName);
         try {
-            if ($manager->releaseIfUnused($worktree['id'])) {
+            $released = $end === WorktreeRunEnd::Finished
+                ? $manager->releaseIfFinished($worktree['id'])
+                : $manager->releaseIfUnused($worktree['id']);
+            // After the release, which may have put files there.
+            $scratchNote = self::scratchNote($manager, $worktree, $agentName);
+            if ($released) {
                 return [$scratchNote, null];
             }
         } catch (\RuntimeException $failure) {
+            $scratchNote = self::scratchNote($manager, $worktree, $agentName);
+
             return [sprintf(
                 "\n\n[sub-agent \"%s\" worked in its own git worktree at %s, which made no changes but could not be"
                 . ' removed: %s]',
@@ -109,6 +128,14 @@ final class WorktreeIsolation
                 $worktree['path'],
                 $failure->getMessage(),
             ) . $scratchNote, $worktree['id']];
+        }
+        if ($end !== WorktreeRunEnd::Continuing) {
+            try {
+                $manager->markSettled($worktree['id']);
+            } catch (\RuntimeException) {
+                // The entry still names this process, which stops counting
+                // as alive when it ends.
+            }
         }
         $branch = $manager->branchOf($worktree['id']);
 
@@ -140,10 +167,19 @@ final class WorktreeIsolation
             return '';
         }
 
+        $moved = is_dir($scratch . '/' . FinishedWorktree::SET_ASIDE_DIR) && !is_dir($worktree['path'])
+            ? sprintf(
+                ' Its worktree %s held no other work and was removed; the untracked files from it are under %s, at the same relative paths.',
+                $worktree['path'],
+                $scratch . '/' . FinishedWorktree::SET_ASIDE_DIR,
+            )
+            : '';
+
         return sprintf(
-            "\n\n[sub-agent \"%s\" left files in its scratch directory %s; Read them there.]",
+            "\n\n[sub-agent \"%s\" left files in its scratch directory %s; Read them there.%s]",
             $agentName,
             $scratch,
+            $moved,
         );
     }
 }

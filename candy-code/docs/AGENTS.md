@@ -224,7 +224,8 @@ point at files there (other runs' worktrees and scratch directories excepted). A
 `.scratch/<run id>` under the worktrees directory, exported to its `Bash` as
 `TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
 directory outlives the tree, so a reviewer's verdict file is not removed
-with an unused worktree. An empty scratch directory is removed when the run
+with an unused worktree. Untracked files a finished run left in a tree that
+goes are moved to its `worktree-files/`. An empty scratch directory is removed when the run
 ends; one with files is kept, and the result names it. Your own `Read`,
 `Grep`, `Glob` and `Ls` reach scratch directories even when
 `CANDY_CODE_WORKTREES_DIR` puts them outside the project, and with the

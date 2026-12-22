@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Agents;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\FinishedWorktree;
+use SugarCraft\Code\Agents\WorktreeFootprint;
 use SugarCraft\Code\Agents\WorktreeManager;
+use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Workspace\GitRunner;
 
 /**
@@ -102,6 +106,244 @@ final class WorktreeManagerReleaseTest extends TestCase
 
         $this->assertFalse($manager->releaseIfUnused('session'));
         $this->assertDirectoryExists($path);
+    }
+
+    public function testAFinishedTreeGoesAndItsUntrackedFilesMoveToTheScratchDirectory(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('done');
+        $branch = (string) $manager->branchOf('done');
+        $this->commit($path, 'feature.txt', "feature\n");
+        // Landed as another commit with the same patch, on a main that moved on.
+        $this->commit($this->repo, 'other.txt', "other\n");
+        self::assertTrue(GitRunner::new($this->repo)->run('cherry-pick', $branch)['ok']);
+        mkdir($path . '/.review/deep dir', 0o700, true);
+        file_put_contents($path . '/.review/deep dir/verdict é.md', 'clean');
+        file_put_contents($path . '/notes.txt', 'n');
+
+        $this->assertFalse($manager->releaseIfUnused('done'), 'a run that may go on keeps its tree');
+        $this->assertTrue($manager->releaseIfFinished('done'));
+
+        $this->assertDirectoryDoesNotExist($path);
+        $this->assertSame('', trim(GitRunner::new($this->repo)->run('branch', '--list', $branch)['stdout']));
+        $kept = $manager->scratchPath('done') . '/' . FinishedWorktree::SET_ASIDE_DIR;
+        $this->assertStringEqualsFile($kept . '/.review/deep dir/verdict é.md', 'clean');
+        $this->assertStringEqualsFile($kept . '/notes.txt', 'n');
+    }
+
+    /** @return iterable<string, array{\Closure(self, string): void}> */
+    public static function workThatKeepsATree(): iterable
+    {
+        yield 'a commit that has not landed' => [static fn (self $t, string $path) => $t->commit($path, 'own.txt', "own\n")];
+        yield 'a modified tracked file' => [static fn (self $t, string $path) => file_put_contents($path . '/a.txt', "two\n")];
+        yield 'a staged file' => [static function (self $t, string $path): void {
+            file_put_contents($path . '/s.txt', 's');
+            GitRunner::new($path)->run('add', 's.txt');
+        }];
+        yield 'a deleted tracked file' => [static fn (self $t, string $path) => unlink($path . '/a.txt')];
+        yield 'an untracked file over the size limit' => [static fn (self $t, string $path) => file_put_contents($path . '/big.bin', str_repeat('x', FinishedWorktree::MAX_FILE_BYTES + 1))];
+        yield 'untracked files over the limit together' => [static function (self $t, string $path): void {
+            for ($i = 0; $i <= 10; $i++) {
+                file_put_contents($path . '/part' . $i, str_repeat('x', FinishedWorktree::MAX_FILE_BYTES));
+            }
+        }];
+        yield 'an untracked repository' => [static function (self $t, string $path): void {
+            mkdir($path . '/nested');
+            GitRunner::new($path . '/nested')->run('init', '-q');
+            file_put_contents($path . '/nested/f', 'x');
+        }];
+        yield 'a nested worktree git does not show' => [static function (self $t, string $path): void {
+            mkdir($path . '/trees');
+            file_put_contents($path . '/trees/.gitignore', "*\n");
+            self::assertTrue(GitRunner::new($path)->run('worktree', 'add', '-q', '-b', 'inner', $path . '/trees/inner')['ok']);
+        }];
+        yield 'commits on its branch behind a detached HEAD' => [static function (self $t, string $path): void {
+            $t->commit($path, 'own.txt', "own\n");
+            self::assertTrue(GitRunner::new($path)->run('checkout', '-q', '--detach', 'HEAD~1')['ok']);
+        }];
+        yield 'a locked worktree' => [static function (self $t, string $path): void {
+            file_put_contents($path . '/notes.txt', 'n');
+            GitRunner::new($path)->run('worktree', 'lock', $path);
+        }];
+        yield 'commits left on the branch the run switched away from' => [static function (self $t, string $path): void {
+            $t->commit($path, 'own.txt', "own\n");
+            GitRunner::new($path)->run('checkout', '-q', '-b', 'elsewhere', 'main');
+            file_put_contents($path . '/notes.txt', 'n');
+        }];
+        yield 'a default branch that cannot be named' => [static function (self $t, string $path): void {
+            $t->commit($path, 'own.txt', "own\n");
+            self::assertTrue(GitRunner::new($t->repo)->run('merge', '-q', '--no-edit', (string) WorktreeManager::new($t->repo)->branchOf('busy'))['ok']);
+            GitRunner::new($t->repo)->run('branch', 'master');
+        }];
+        yield 'a merge commit' => [static function (self $t, string $path): void {
+            $t->commit($t->repo, 'other.txt', "other\n");
+            self::assertTrue(GitRunner::new($path)->run('merge', '-q', '--no-ff', '--no-commit', 'main')['ok']);
+            $t->commit($path, 'resolution.txt', "by hand\n");
+        }];
+    }
+
+    /**
+     * @dataProvider workThatKeepsATree
+     *
+     * @param \Closure(self, string): void $work
+     */
+    public function testAFinishedRunsTreeStaysWhenItHoldsWorkOrThatCannotBeTold(\Closure $work): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('busy');
+        // Something of its own, so the tree starts a branch that differs.
+        $this->commit($this->repo, 'later.txt', "later\n");
+        $work($this, $path);
+        $before = $this->listing($path);
+
+        $this->assertFalse($manager->releaseIfFinished('busy'));
+
+        $this->assertSame($before, $this->listing($path), 'nothing was moved out of a tree that stays');
+        $this->assertNotNull($manager->branchOf('busy'));
+
+        $this->backdate('busy', ['run' => null]);
+        $this->assertSame(0, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30), 'and the sweep judges it the same way');
+        $this->assertSame($before, $this->listing($path));
+    }
+
+    public function testFilesThatCannotBeMovedKeepTheTree(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('stuck');
+        file_put_contents($path . '/notes.txt', 'n');
+        mkdir($manager->scratchBasePath());
+        touch($manager->scratchBasePath() . '/stuck');
+
+        $this->assertFalse($manager->releaseIfFinished('stuck'));
+        $this->assertFileExists($path . '/notes.txt');
+    }
+
+    public function testAnotherWorktreeInsideItIsWork(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('outer');
+        $inner = WorktreeManager::new($path)->createWorktree('inner');
+        file_put_contents($inner . '/a.txt', "unsaved\n");
+        $this->assertFalse($manager->worktreeHasUncommittedDiff($path), 'the worktree base ignores itself, so git status shows nothing');
+
+        $this->assertTrue($manager->hasWork('outer'));
+        $this->assertFalse($manager->releaseIfUnused('outer'));
+        $this->assertStringEqualsFile($inner . '/a.txt', "unsaved\n");
+    }
+
+    public function testTheSweepTakesAStaleSettledTreeAndKeepsItsFiles(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('settled');
+        file_put_contents($path . '/notes.txt', 'n');
+        symlink('gone', $path . '/dangling');
+        touch($path . '/notes.txt', time() - 90 * 86400);
+        $manager->markSettled('settled');
+        $this->backdate('settled');
+
+        $this->assertSame(1, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30));
+
+        $this->assertDirectoryDoesNotExist($path);
+        $kept = $manager->scratchBasePath() . '/settled/' . FinishedWorktree::SET_ASIDE_DIR;
+        $this->assertStringEqualsFile($kept . '/notes.txt', 'n', 'the scratch sweep that follows counts from the move, not from the file');
+        $this->assertSame('gone', readlink($kept . '/dangling'));
+    }
+
+    public function testTheSweepLeavesATreeWhoseRunIsAliveOrUnknown(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        foreach (['live', 'unknown', 'dead'] as $id) {
+            file_put_contents($manager->createWorktree($id) . '/notes.txt', 'n');
+        }
+        $manager->markRunning('live');
+        $this->backdate('live');
+        $this->backdate('unknown');
+        // This process's number with another start time: a recycled pid.
+        $this->backdate('dead', ['run' => ['pid' => getmypid(), 'start' => 1]]);
+
+        $removed = WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30);
+
+        $this->assertDirectoryExists($manager->worktreePath('live'));
+        $this->assertDirectoryExists($manager->worktreePath('unknown'), 'an entry that never recorded its run says nothing about it');
+        if (\SugarCraft\Code\Support\ProcessTree::available()) {
+            $this->assertSame(1, $removed);
+        }
+
+        // Unused as well, a live run's tree stays.
+        unlink($manager->worktreePath('live') . '/notes.txt');
+        WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30);
+        $this->assertDirectoryExists($manager->worktreePath('live'));
+    }
+
+    public function testAKeptTreeIsMeasuredAndTheLaunchNamesTheDirectoryOnceTheyAreLarge(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('kept');
+        file_put_contents($path . '/data.bin', random_bytes(64 * 1024));
+        $manager->markSettled('kept');
+        $this->assertGreaterThanOrEqual(64 * 1024, $manager->keptBytes());
+
+        LaunchNotices::reset();
+        try {
+            LaunchContext::noteKeptWorktrees($manager);
+            $this->assertSame([], LaunchNotices::rows());
+
+            $this->backdate('kept', ['bytes' => 6 * 1024 ** 3]);
+            LaunchContext::noteKeptWorktrees(WorktreeManager::new($this->repo));
+            $rows = json_encode(LaunchNotices::rows(), \JSON_UNESCAPED_SLASHES | \JSON_THROW_ON_ERROR);
+            $this->assertStringContainsString($manager->basePath(), $rows);
+            $this->assertStringContainsString('6.0 GB', $rows);
+        } finally {
+            LaunchNotices::reset();
+        }
+    }
+
+    public function testTheMeasuredSizeFollowsNoLinksAndStopsAtItsEntryLimit(): void
+    {
+        $outside = $this->root . '/outside';
+        mkdir($outside);
+        file_put_contents($outside . '/big.bin', random_bytes(512 * 1024));
+        $tree = $this->root . '/tree';
+        mkdir($tree . '/sub', 0o700, true);
+        file_put_contents($tree . '/sub/small.bin', random_bytes(8 * 1024));
+        symlink($outside, $tree . '/link');
+
+        $size = WorktreeFootprint::measure($tree);
+
+        $this->assertGreaterThanOrEqual(8 * 1024, $size);
+        $this->assertLessThan(512 * 1024, $size);
+        $this->assertSame(0, WorktreeFootprint::measure($tree, 0));
+        $this->assertSame(0, WorktreeFootprint::measure($this->root . '/absent'));
+    }
+
+    private function commit(string $tree, string $file, string $content): void
+    {
+        file_put_contents($tree . '/' . $file, $content);
+        $git = GitRunner::new($tree);
+        self::assertTrue($git->run('add', $file)['ok']);
+        self::assertTrue($git->run('commit', '-q', '-m', 'add ' . $file)['ok']);
+    }
+
+    /** @return list<string> every path under $tree, git's own files left out */
+    private function listing(string $tree): array
+    {
+        $paths = [];
+        $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($tree, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::SELF_FIRST);
+        foreach ($files as $file) {
+            $paths[] = $file->getPathname();
+        }
+        sort($paths);
+
+        return $paths;
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function backdate(string $id, array $fields = []): void
+    {
+        $file = $this->repo . '/.candy-code/worktrees/.registry.json';
+        $registry = json_decode((string) file_get_contents($file), true, 16, \JSON_THROW_ON_ERROR);
+        $registry[$id] = [...$registry[$id], 'createdAt' => (new \DateTimeImmutable('-60 days'))->format(\DateTimeImmutable::ATOM), ...$fields];
+        file_put_contents($file, json_encode($registry, \JSON_THROW_ON_ERROR));
     }
 
     public function testTwoManagersLoadedTogetherKeepEachOthersEntries(): void

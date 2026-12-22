@@ -1539,6 +1539,7 @@ TXT,
     'cli.workflow.usage' => '用法: candy-code workflow run <name> [--param k=v | --param k:=json ...] [--format text|json] | status <name> [--format text|json] | resume <id> [--format text|json]',
     'cli.worktree.bad_name' => '--worktree {name}：worktree 名稱必須以字母或數字開頭，且僅包含字母、數字、"."、"-" 和 "_"',
     'cli.worktree.kept_announce' => 'candy-code：worktree {path} 保留原位——其分支 {branch} 有獨立的工作或被命名；使用 `candy-code --worktree {name}` 重新開啟',
+    'cli.worktree.kept_size' => '{path} 下保留的代理 worktree 至少佔用 {size} GB。每個都可能包含尚未合入的工作。用 `/agents handoff <run id>` 檢視，用 `git worktree remove <path>` 移除。',
     'cli.worktree.not_git' => '--worktree 需要 git work tree；{path} 不在其中',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---

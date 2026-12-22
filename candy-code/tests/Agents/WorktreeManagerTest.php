@@ -34,6 +34,10 @@ final class WorktreeManagerTest extends TestCase
         $this->repoRoot = $this->tmpRoot . '/repo';
         shell_exec("git clone " . escapeshellarg($this->repoRoot) . " " . escapeshellarg($this->repoRoot) . " 2>&1");
 
+        // One commit: on an unborn branch git cannot say what a tree holds,
+        // and the sweep keeps what it cannot judge.
+        shell_exec('git -C ' . escapeshellarg($this->repoRoot) . ' -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m initial 2>&1');
+
         $config = new WorktreeConfig(
             basePath: $this->tmpRoot . '/worktrees/',
             autoCleanup: true,
