@@ -1175,6 +1175,18 @@ final class EnhancedSessionStore
     }
 
     /**
+     * @see SessionStore::runCount()
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, int>
+     */
+    public function runCount(array $ids): array
+    {
+        return $this->sessionStore->runCount($ids);
+    }
+
+    /**
      * @see SessionStore::usedDirectories()
      *
      * @return list<array{cwd: string, lastUsedAt: string, sessions: int}>

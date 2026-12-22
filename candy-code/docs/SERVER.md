@@ -565,6 +565,7 @@ it and the two tables below are generated from the code
 | `server.strings` | read |  | — | The web UI chrome strings in one locale: only web.-prefixed keys; server, tool and model text stay untranslated. |
 | `session.archive` | write | yes | `sessionId` | Move a session to the archive tray; it leaves the default listing. |
 | `session.cancel` | write | yes | `sessionId` | Cancel the running turn (hard, or soft at the next step boundary). |
+| `session.children` | read |  | `sessionId` | The sub-agents, background runs and workflows a session started, or one of those runs did, paged; the session is not opened. |
 | `session.close` | write | yes | `sessionId` | Release a session (refused while a turn runs unless force). |
 | `session.create` | write | yes | — | Create a session and open it. |
 | `session.delete` | write | yes | `sessionId` | Delete a session and its history. |
@@ -1337,6 +1338,14 @@ lists, the MCP clients started once per launch). So a second root runs in a
   runs in the server's own.
 - **Listing.** `session.list` without a `root` covers every directory;
   `session.list {root}` for a hosted root answers that root's sessions alone.
+  Each row says how many runs the session started, `children: {total,
+  running}`; with `nested: true` a search (`query` or `search`) also finds
+  sub-agent sessions, which name theirs as `parentName`.
+- **What a session started.** `session.children {sessionId, parentRunId?,
+  limit?, cursor?}` pages its sub-agents, background runs and workflows,
+  running ones first, then the newest; with `parentRunId`, what that run
+  started; with `runId`, that run alone. It reads the stored rows and run records and never opens the
+  session, so it answers for one a terminal has open and starts no host.
 - **Following a session** works as on the server's own root: the gateway is
   the host's one client and fans its events out to the clients that
   subscribed through it, keeping a cursor per client, so a second subscriber's

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Session\SessionQuery;
 use SugarCraft\Code\Session\SessionRow;
 
@@ -228,9 +229,12 @@ final class SessionHub
      * Cursor paging keeps the same law on both paths: the cursor is the last
      * id this page handed out, and the next page continues where it stopped.
      *
+     * With $nested a search ($query or $search) also finds sub-agent sessions;
+     * the listing of everything never does.
+     *
      * @return array{sessions: list<array<string, mixed>>, nextCursor: ?string}
      */
-    public function list(int $limit = 20, ?string $cursor = null, ?string $query = null, ?bool $archived = null, ?string $search = null): array
+    public function list(int $limit = 20, ?string $cursor = null, ?string $query = null, ?bool $archived = null, ?string $search = null, bool $nested = false): array
     {
         $store = $this->workspace->sessionStore;
         if (!$store instanceof EnhancedSessionStore || $limit < 1) {
@@ -248,6 +252,7 @@ final class SessionHub
         // One row beyond the page tells whether another page exists.
         $filter = $this->listQuery($archived);
         if ($query !== null || $search !== null) {
+            $filter = $nested ? $filter->withKinds(...[...SessionKind::visibleByDefault(), SessionKind::Subagent]) : $filter;
             // The searched path returns SessionRow OBJECTS (rank order,
             // snippet attached); it is converted through toArray() here, at
             // the hub's array boundary, so callers downstream keep seeing the

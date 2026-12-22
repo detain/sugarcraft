@@ -182,10 +182,10 @@ final class SessionMethods
         // (a session id or name) and must keep answering even while the
         // body index is healthy; `query` stays body-ranked search. Both
         // together narrow conjunctively, mirroring the store's law.
-        $page = $call->server->hub()->list($limit, $cursor, $query, $archived, $params->optionalString('search', 256));
+        $page = $call->server->hub()->list($limit, $cursor, $query, $archived, $params->optionalString('search', 256), $params->bool('nested'));
 
         return [
-            'items' => \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']),
+            'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions'])),
             'nextCursor' => $page['nextCursor'],
         ];
     }

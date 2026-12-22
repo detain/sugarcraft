@@ -700,6 +700,7 @@ candy-code/tests/Agents/SuspendedDelegationsTest.php	0.908	9
 candy-code/tests/Permissions/PermissionFsmExtractionParityTest.php	0.907	15
 candy-code/tests/Protocol/SessionFeedPreliveByteCapTest.php	0.904	2
 candy-code/tests/ChatInputCursorTest.php	0.901	31
+candy-code/tests/Protocol/SessionChildrenTest.php	0.900	5
 candy-code/tests/Server/WsUpgradeTest.php	0.895	10
 candy-code/tests/Memory/EmbeddingCacheTest.php	0.892	10
 candy-code/tests/Host/RemoteSessionHostResumeCloseTest.php	0.887	11
@@ -807,6 +808,7 @@ candy-code/tests/Tools/BuiltIn/WriteTest.php	0.600	24
 candy-code/tests/Permissions/ReadOnlyAutoAllowTest.php	0.600	355
 candy-code/tests/Session/RowFlagsTest.php	0.600	8
 candy-code/tests/Session/CheckpointPackerTest.php	0.600	4
+candy-code/tests/Host/SessionRunsTest.php	0.600	9
 candy-code/tests/Chat/FastCommandTest.php	0.598	18
 candy-code/tests/Background/ScheduleFactoryTest.php	0.593	14
 candy-code/tests/Chat/RenameInlineTest.php	0.587	23
@@ -1334,6 +1336,7 @@ candy-code/tests/Host/Runs/RunMessengerTest.php	0.060	7
 candy-code/tests/Host/Runs/SentMessagesTest.php	0.060	7
 candy-code/tests/Workflows/CorrectedPlanTest.php	0.060	57
 candy-code/tests/Workflows/PlanSurroundingsLintTest.php	0.060	80
+candy-code/tests/Agents/Live/AgentRunCardsTest.php	0.060	3
 candy-code/tests/Skills/ActiveSkillEffectsTest.php	0.059	30
 candy-code/tests/Chat/BackgroundResultAnnouncedTest.php	0.059	15
 candy-code/tests/App/DockGeometryPlumbingTest.php	0.059	7

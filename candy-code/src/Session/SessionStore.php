@@ -687,6 +687,31 @@ final class SessionStore
     }
 
     /**
+     * How many sub-agent and background runs of each session of $ids were
+     * stored, in one query for a whole list; a session with none is left out.
+     *
+     * @param list<string> $ids
+     *
+     * @return array<string, int>
+     */
+    public function runCount(array $ids): array
+    {
+        $counts = [];
+        $kinds = [SessionKind::Subagent->value, SessionKind::Background->value];
+        foreach (array_chunk($ids, 400) as $chunk) {
+            $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+            $stmt = $this->pdo->prepare("SELECT parent_id, COUNT(*) FROM sessions WHERE parent_id IN ({$placeholders}) AND kind IN (?, ?) GROUP BY parent_id");
+            $stmt->execute([...$chunk, ...$kinds]);
+            foreach ($stmt->fetchAll(PDO::FETCH_NUM) as [$parent, $count]) {
+                $counts[(string) $parent] = (int) $count;
+            }
+            $stmt->closeCursor();
+        }
+
+        return $counts;
+    }
+
+    /**
      * The WHERE terms and bound values for $query, over the `sessions`
      * columns unqualified ({@see EnhancedSessionStore::listByActivity()}
      * reads them beside a join whose columns do not collide).

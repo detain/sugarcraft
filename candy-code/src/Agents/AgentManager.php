@@ -750,6 +750,12 @@ final class AgentManager
         }
 
         $this->childSessionIds[$finished->id] = $childId;
+        // Nothing else on the row or the card names the other.
+        \SugarCraft\Code\Agents\Live\AgentRunCards::updateRun(
+            $parent,
+            $finished->id,
+            static fn (array $card): array => ['childSessionId' => $childId] + $card,
+        );
 
         return $childId;
     }

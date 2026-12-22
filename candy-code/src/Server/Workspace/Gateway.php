@@ -133,7 +133,7 @@ final class Gateway implements MessageHandler
      * must also work when the directory is gone.
      */
     private const STORED_ONLY = [
-        'session.rename', 'session.fork', 'session.close', 'session.delete', 'session.export',
+        'session.children', 'session.rename', 'session.fork', 'session.close', 'session.delete', 'session.export',
         'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
     ];
 

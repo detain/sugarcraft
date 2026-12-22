@@ -9,11 +9,13 @@ use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
 use SugarCraft\Code\Host\Runs\HostRuns;
+use SugarCraft\Code\Host\SessionRuns;
 use SugarCraft\Code\Host\SessionSnapshot;
 use SugarCraft\Code\Memory\MemoryHistory;
 use SugarCraft\Code\Protocol\Methods\FsMethods;
 use SugarCraft\Code\Protocol\Methods\PermissionMethods;
 use SugarCraft\Code\Protocol\Methods\SessionMethods;
+use SugarCraft\Code\Protocol\Methods\SessionTreeMethods;
 use SugarCraft\Code\Protocol\Methods\TurnMethods;
 use SugarCraft\Code\Protocol\Schema\Definitions as D;
 use SugarCraft\Code\Server\ServerConfig;
@@ -222,9 +224,36 @@ final class MethodSchemas
                     'query' => Schema::string(256),
                     'search' => Schema::string(256)->describe('LIKE prefilter over name, last preview and id — the pre-full-text search shape; an attach resolving a session by id or name sends this, never `query`.'),
                     'archived' => Schema::boolean()->describe('true lists ONLY archived sessions; omitted or false lists the unarchived ones (the historical law).'),
+                    'nested' => Schema::boolean()->describe('With query or search: also find sub-agent sessions, which name their parent.'),
                     'root' => $root,
                 ]),
                 $page($summary),
+            ],
+            'session.children' => [
+                Schema::object([
+                    ...$sid,
+                    'parentRunId' => Schema::string(128)->describe('A run of the session: what it started. Omitted = what the session itself did.'),
+                    'runId' => Schema::string(128)->describe('Only this run, whoever started it; the other parameters are then unused.'),
+                    'limit' => Schema::integer(1, SessionTreeMethods::MAX_LIMIT)->describe(SessionTreeMethods::DEFAULT_LIMIT.' when omitted.'),
+                    'cursor' => Schema::string(256),
+                ], ['sessionId']),
+                Schema::object([
+                    'items' => Schema::arrayOf(Schema::object([
+                        'runId' => Schema::string(),
+                        'kind' => Schema::enum([SessionRuns::KIND_SUBAGENT, SessionRuns::KIND_BACKGROUND, SessionRuns::KIND_WORKFLOW]),
+                        'agent' => Schema::string(),
+                        'description' => Schema::string(),
+                        'status' => Schema::string()->describe('`running`, how it ended (`complete`, `failed`, `cancelled`, ...), `lost` when its process is gone, or `unknown`.'),
+                        'startedAt' => Schema::integer(0)->nullable()->describe('Milliseconds since the epoch.'),
+                        'finishedAt' => Schema::integer(0)->nullable(),
+                        'childSessionId' => Schema::string()->nullable()->describe('The session the finished run was stored as.'),
+                        'children' => Schema::integer(0)->describe('Runs this one started.'),
+                        'transcript' => Schema::enum([SessionRuns::TRANSCRIPT_AVAILABLE, SessionRuns::TRANSCRIPT_EXPIRED, SessionRuns::TRANSCRIPT_NONE])->describe('Whether `agents.transcript` has it; `expired` when it is no longer on disk, `none` for a workflow.'),
+                    ], ['runId', 'kind', 'agent', 'description', 'status', 'startedAt', 'finishedAt', 'childSessionId', 'children', 'transcript'], false))->describe('Running ones first, then the newest.'),
+                    'nextCursor' => Schema::string()->nullable(),
+                    'total' => Schema::integer(0),
+                    'running' => Schema::integer(0),
+                ], ['items', 'nextCursor', 'total', 'running'], false),
             ],
             'session.create' => [
                 Schema::object([

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Chat;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\SuspendedDelegations;
 use SugarCraft\Async\CancellationSource;
@@ -66,6 +67,8 @@ final class ChildSessionCreatedOnFinishTest extends TestCase
         $log->assistant('Wired in routes/web.php.');
         $log->status('complete', 'complete', null);
 
+        AgentRunCards::recordRun('parent-1', ['runId' => 'run_a', 'parent' => AgentRunCards::MAIN, 'inboxSession' => 'parent-1']);
+
         $inbox = new \ArrayObject();
         AgentLiveRegistry::of($inbox, static fn (): float => 1000.0);
         $chat = new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox, agentManager: $manager);
@@ -77,6 +80,7 @@ final class ChildSessionCreatedOnFinishTest extends TestCase
 
         $childId = $manager->childSessionIdOf('run_a');
         $this->assertNotNull($childId, 'the parent stored the finished run');
+        $this->assertSame($childId, array_column(AgentRunCards::runs('parent-1'), 'childSessionId', 'runId')['run_a'] ?? null, 'and its card names what it was stored as');
         $child = $this->store->getSession($childId);
         $this->assertSame('subagent', $child['kind']);
         $this->assertSame('parent-1', $child['parent_id']);

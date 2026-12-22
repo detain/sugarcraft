@@ -71,6 +71,11 @@ final class Definitions
                 'agent' => Schema::string()->nullable(),
                 'kind' => Schema::string()->nullable(),
                 'parentId' => Schema::string()->nullable(),
+                'parentName' => Schema::string()->nullable()->describe('Only on a sub-agent row of `session.list {nested}`: the name of the session it ran for.'),
+                'children' => Schema::object([
+                    'total' => Schema::integer(0),
+                    'running' => Schema::integer(0),
+                ], ['total', 'running'])->describe('The runs the session started, at any depth (`session.children`). Only on `session.list` rows.'),
                 'cwd' => Schema::string()->nullable()->describe('The directory the session was started in, which is where it runs; null when none was recorded, and for a viewer token.'),
                 'createdAt' => Schema::string()->nullable(),
                 'updatedAt' => Schema::string()->nullable(),

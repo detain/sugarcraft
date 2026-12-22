@@ -77,6 +77,18 @@ final class AgentRunCards
 
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
 
+    /** Sessions whose parsed cards are kept, the least recently read dropped first. */
+    private const MAX_PARSED_SCOPES = 32;
+
+    /**
+     * The cards {@see runs()} parsed, by session directory and then card file,
+     * each with the file it was read from: a page that follows a session reads
+     * the same hundreds of settled cards every few seconds.
+     *
+     * @var array<string, array<string, array{stamp: string, card: ?array<string, mixed>}>>
+     */
+    private static array $parsed = [];
+
     private function __construct()
     {
     }
@@ -123,27 +135,85 @@ final class AgentRunCards
      *
      * @return list<array{runId: string, agent: string, description: string, task: string, parent: string,
      *                    inboxSession: string, background: string, status: string, resumeId: string,
-     *                    error: string, startedAt: int, finishedAt: int, pid: int, log: string, logFrom: int,
+     *                    error: string, startedAt: int, finishedAt: int, pid: int, log: string, logFrom: int, childSessionId: string,
      *                    followups: list<array{from: string, text: string, ts: int}>}>
      */
     public static function runs(string $scope, ?string $root = null): array
     {
-        $root ??= AgentInbox::defaultRoot();
-        if ($root === null) {
+        $directory = self::directory($scope, $root);
+        if ($directory === null) {
             return [];
         }
 
+        $before = self::$parsed[$directory] ?? [];
+        $parsed = [];
         $cards = [];
-        foreach (glob(rtrim($root, '/') . '/' . self::segment($scope) . '/*/' . self::CARD_FILE, GLOB_NOSORT) ?: [] as $file) {
-            $card = self::normalise(json_decode((string) @file_get_contents($file), true));
-            if ($card === null || self::segment($card['runId']) !== basename(\dirname($file))) {
-                continue;
+        foreach (self::files($directory) as $file) {
+            $stamp = self::stamp($file);
+            $known = $before[$file] ?? null;
+            if ($known === null || $stamp === '' || $known['stamp'] !== $stamp) {
+                $card = self::normalise(json_decode((string) @file_get_contents($file), true));
+                $known = [
+                    'stamp' => $stamp,
+                    'card' => $card === null || self::segment($card['runId']) !== basename(\dirname($file)) ? null : $card,
+                ];
             }
-            $cards[] = $card;
+            $parsed[$file] = $known;
+            if ($known['card'] !== null) {
+                $cards[] = $known['card'];
+            }
+        }
+        unset(self::$parsed[$directory]);
+        if ($parsed !== []) {
+            self::$parsed[$directory] = $parsed;
+            self::$parsed = \array_slice(self::$parsed, -self::MAX_PARSED_SCOPES, null, true);
         }
         usort($cards, static fn (array $a, array $b): int => [$a['startedAt'], $a['runId']] <=> [$b['startedAt'], $b['runId']]);
 
         return $cards;
+    }
+
+    /**
+     * How many cards session $scope has, and when the newest changed (Unix
+     * seconds, 0 for none), without reading any.
+     *
+     * @return array{count: int, changedAt: int}
+     */
+    public static function tally(string $scope, ?string $root = null): array
+    {
+        $directory = self::directory($scope, $root);
+        $files = $directory === null ? [] : self::files($directory);
+        clearstatcache();
+
+        return ['count' => \count($files), 'changedAt' => max([0, ...array_map(static fn (string $file): int => (int) @filemtime($file), $files)])];
+    }
+
+    /** Where the mailboxes of session $scope are; null without a mailbox root. */
+    private static function directory(string $scope, ?string $root): ?string
+    {
+        $root ??= AgentInbox::defaultRoot();
+
+        return $root === null ? null : rtrim($root, '/') . '/' . self::segment($scope);
+    }
+
+    /** @return list<string> the card files under $directory */
+    private static function files(string $directory): array
+    {
+        return glob($directory . '/*/' . self::CARD_FILE, GLOB_NOSORT) ?: [];
+    }
+
+    /**
+     * What tells one state of $file from another: every write publishes a new
+     * file ({@see locked()}), so the inode moves with it. Empty — trust
+     * nothing — while the file is so young that a second write could carry the
+     * same time stamp on a reused inode.
+     */
+    private static function stamp(string $file): string
+    {
+        clearstatcache(true, $file);
+        $stat = @stat($file);
+
+        return $stat === false || $stat['mtime'] >= time() - 1 ? '' : $stat['ino'] . ':' . $stat['mtime'] . ':' . $stat['size'];
     }
 
     /**
@@ -296,7 +366,7 @@ final class AgentRunCards
      *
      * @return array{runId: string, agent: string, description: string, task: string, parent: string,
      *               inboxSession: string, background: string, status: string, resumeId: string,
-     *               error: string, startedAt: int, finishedAt: int, pid: int, log: string, logFrom: int,
+     *               error: string, startedAt: int, finishedAt: int, pid: int, log: string, logFrom: int, childSessionId: string,
      *               followups: list<array{from: string, text: string, ts: int}>}|null
      */
     private static function normalise(mixed $card): ?array
@@ -313,6 +383,7 @@ final class AgentRunCards
         $background = $text($card['background'] ?? '');
         $resumeId = $text($card['resumeId'] ?? '');
         $status = $text($card['status'] ?? '');
+        $childSessionId = $text($card['childSessionId'] ?? '');
 
         $followups = [];
         foreach (\is_array($card['followups'] ?? null) ? $card['followups'] : [] as $followup) {
@@ -339,6 +410,8 @@ final class AgentRunCards
             'pid' => \is_int($card['pid'] ?? null) ? $card['pid'] : 0,
             'log' => \is_string($card['log'] ?? null) && \strlen($card['log']) <= self::PATH_BYTES ? $card['log'] : '',
             'logFrom' => \is_int($card['logFrom'] ?? null) ? max(0, $card['logFrom']) : 0,
+            // The `subagent` session the finished run was stored as, once it was.
+            'childSessionId' => preg_match(self::ID_PATTERN, $childSessionId) === 1 ? $childSessionId : '',
             'followups' => \array_slice($followups, -self::MAX_FOLLOWUPS),
         ];
     }
