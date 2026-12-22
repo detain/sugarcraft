@@ -80,6 +80,7 @@ final class PlanDataLint
         $this->conditionPointers($name, $stage);
         if (is_string($from['stage'] ?? null) && is_string($from['pointer'] ?? null)) {
             $this->schemaPointer($name, $from['stage'], $from['pointer'], 'from.pointer', $from['pointer']);
+            $this->itemSchema($name, $from, $texts);
         }
         if (($stage['type'] ?? null) === 'map') {
             $this->schemas = $outside;
@@ -241,12 +242,108 @@ final class PlanDataLint
         }
         if (isset($node['op']) && is_string($node['stage'] ?? null) && is_string($node['pointer'] ?? null)) {
             $this->schemaPointer($stage, $node['stage'], $node['pointer'], "a condition on {$node['stage']} at \"{$node['pointer']}\"", $node['pointer']);
+            $this->conditionValue($stage, $node);
 
             return;
         }
         foreach ($node as $child) {
             $this->conditionPointers($stage, $child);
         }
+    }
+
+    /**
+     * An `equals:` whose value the schema of the answer rules out.
+     *
+     * @param array<array-key, mixed> $leaf
+     */
+    private function conditionValue(string $stage, array $leaf): void
+    {
+        $possible = [];
+        foreach ($this->schemas[$leaf['stage']] ?? [] as $schema) {
+            $values = self::values(self::schemaAt($schema, JsonPointer::tokens($leaf['pointer'])));
+            if ($values === null) {
+                return;
+            }
+            $possible = [...$possible, ...$values];
+        }
+        if ($possible === [] || $leaf['op'] !== 'equals' || !is_string($leaf['value'] ?? null) || in_array($leaf['value'], $possible, true)) {
+            return;
+        }
+        $possible = array_values(array_unique($possible));
+        $meant = NearestName::of($leaf['value'], $possible);
+        $this->add(false, $stage, "a condition on {$leaf['stage']} at \"{$leaf['pointer']}\" waits for \"{$leaf['value']}\", which the outputSchema of \"{$leaf['stage']}\" does not allow there, so it is never met. "
+            . ($meant === null ? 'Allowed are: ' . implode(', ', $possible) . '.' : "Did you mean equals: \"{$meant}\"?"));
+    }
+
+    /** @return ?list<string> every text a value of $schema can have for a condition; null when they are not listed */
+    private static function values(mixed $schema): ?array
+    {
+        if (!is_array($schema)) {
+            return null;
+        }
+        $listed = match (true) {
+            is_array($schema['enum'] ?? null) => $schema['enum'],
+            array_key_exists('const', $schema) => [$schema['const']],
+            ($schema['type'] ?? null) === 'boolean' => [true, false],
+            default => null,
+        };
+
+        return $listed === null ? null : array_values(array_filter(array_map(StageCondition::leafText(...), $listed), is_string(...)));
+    }
+
+    /**
+     * The key and the item members a fan-out reads, held against what the
+     * stage that makes the list says of its items.
+     *
+     * @param array<array-key, mixed> $from
+     * @param list<string> $texts
+     */
+    private function itemSchema(string $stage, array $from, array $texts): void
+    {
+        $read = is_string($from['key'] ?? null) ? ['from.key "' . $from['key'] . '"' => [$from['key'], true]] : [];
+        preg_match_all('/\{\{item\.([A-Za-z0-9_~\/.\-]+)\}\}/', implode("\n", $texts), $found, PREG_SET_ORDER);
+        foreach ($found as [$token, $pointer]) {
+            $read[$token] = [$pointer, false];
+        }
+        foreach ($read as $where => [$pointer, $isKey]) {
+            $closed = null;
+            foreach ($this->schemas[$from['stage']] ?? [] as $schema) {
+                $list = self::schemaAt($schema, JsonPointer::tokens($from['pointer']));
+                $closed = is_array($list) && is_array($list['items'] ?? null) ? self::undeclared($list['items'], JsonPointer::tokens($pointer)) : null;
+                if ($closed === null) {
+                    break;
+                }
+            }
+            if ($closed === null) {
+                continue;
+            }
+            [$leaf, $declared, $before] = $closed;
+            $meant = NearestName::of($leaf, $declared);
+            $fixed = $meant === null ? null : implode('/', [...$before, $meant]);
+            $this->add(false, $stage, "{$where} reads \"{$leaf}\", which the outputSchema of \"{$from['stage']}\" does not declare for the items of its list, so "
+                . ($isKey ? 'this stage would fail once that stage is paid for. ' : 'every agent would read those braces as they are. ') . match (true) {
+                    $fixed !== null => 'Did you mean ' . ($isKey ? "key: /{$fixed}" : "{{item.{$fixed}}}") . '?',
+                    $declared === [] => 'The items there have no members' . ($isKey ? ': leave key: out.' : ': write {{item}}.'),
+                    default => 'It declares: ' . implode(', ', $declared) . '.',
+                });
+        }
+    }
+
+    /**
+     * What $schema says of the value at $tokens; null when it says nothing.
+     *
+     * @param list<string> $tokens
+     */
+    private static function schemaAt(mixed $schema, array $tokens): mixed
+    {
+        foreach ($tokens as $token) {
+            if (!is_array($schema) || array_intersect(self::OPEN_KEYWORDS, array_keys($schema)) !== []) {
+                return null;
+            }
+            $schema = ($schema['type'] ?? null) === 'array' ? ($schema['items'] ?? null) : ($schema['properties'][$token] ?? null);
+        }
+
+        return $schema;
     }
 
     /** @param ?string $written the pointer as the plan spells it, null for a `{{name.pointer}}` token */

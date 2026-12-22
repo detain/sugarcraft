@@ -103,6 +103,30 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertSame(['warning'], array_column($this->findings(self::MAP, new PlanSurroundings([], contextIsFinal: false)), 'severity'));
     }
 
+    public function testWhatAStageAnswersIsHeldAgainstTheFanOutAndTheConditionThatReadIt(): void
+    {
+        $plan = static fn (string $key, string $prompt, string $equals): string => "name: t\nstages:\n  - name: find\n    prompt: list them\n    outputSchema:\n      type: object\n      properties:\n"
+            . "        verdict: {enum: [clean, dirty]}\n        ok: {type: boolean}\n        files: {type: array, items: {type: object, properties: {id: {type: string}, at: {type: object, properties: {path: {type: string}}}}}}\n"
+            . "  - {name: each, type: parallel, from: {stage: find, pointer: /files, key: {$key}}, prompt: 'Read {$prompt}'}\n"
+            . "  - {name: last, prompt: sum up, when: {stage: find, pointer: {$equals}}}\n";
+
+        self::assertSame([], $this->findings($plan('/id', '{{item.at/path}} {{item.id}}', '/verdict, equals: clean')));
+        self::assertSame([], $this->findings($plan('/id', '{{item}}', '/ok, equals: "true"')));
+        foreach ([
+            [$plan('/ident', '{{item.id}}', '/ok, equals: "true"'), 'from.key "/ident" reads "ident", which the outputSchema of "find" does not declare for the items of its list, so this stage would fail once that stage is paid for. It declares: id, at.'],
+            [$plan('/idd', '{{item.id}}', '/ok, equals: "true"'), 'Did you mean key: /id?'],
+            [$plan('/id', '{{item.path}}', '/ok, equals: "true"'), '{{item.path}} reads "path"'],
+            [$plan('/id', '{{item.at/pth}}', '/ok, equals: "true"'), 'Did you mean {{item.at/path}}?'],
+            [$plan('/id', '{{item.id}}', '/verdict, equals: maybe'), 'waits for "maybe", which the outputSchema of "find" does not allow there, so it is never met. Allowed are: clean, dirty.'],
+            [$plan('/id', '{{item.id}}', '/verdict, equals: claen'), 'Did you mean equals: "clean"?'],
+            [$plan('/id', '{{item.id}}', '/ok, equals: "yes"'), 'Allowed are: true, false.'],
+        ] as [$yaml, $says]) {
+            $found = $this->findings($yaml);
+            self::assertSame(['warning'], array_column($found, 'severity'), $says);
+            self::assertStringContainsString($says, $found[0]['message']);
+        }
+    }
+
     public function testAQueueFileIsLookedForUnlessAnEarlierStageMayWriteIt(): void
     {
         $plan = static fn (string $before): string => "name: board\nstages:\n{$before}"

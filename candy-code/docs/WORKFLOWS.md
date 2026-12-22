@@ -2126,6 +2126,7 @@ the run is handed. Each finding says what to write instead:
 | `from: {queue: file}` where the file is not a plan queue | error; warning when an earlier stage could write it |
 | `{{item.x}}` that is in none of the items (or none of the board's rows) | warning |
 | `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
+| `from: {stage: a, pointer: /list, key: /k}` or `{{item.x}}` that the `outputSchema` of `a` does not declare for the items; a condition that waits for a value its `enum` does not have | warning |
 | Braces that no rule fills in: `{{ find.output }}`, `{{find}}`, `{{stages.find.output}}`, `${find.output}`, `{{item.a.b}}` for `{{item.a/b}}`, `{{find.summary}}` where `find` has no `outputSchema`; in prompts, commands, `cwd:` and `with:` | warning |
 | A command stage the permission gate would refuse or ask about, with the narrowest rule that would allow it (none is offered when the program or its code is filled in at run time) | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
 | A command that would not start or not do what it says: a whole line in one word, `|`, `>`, `&&`, `~/` or `$HOME` among the words (no shell reads them), a program that is not on the `PATH`, a file that is not executable, a `cwd:` that is not there | warning; silent for a program or directory an earlier stage could make |

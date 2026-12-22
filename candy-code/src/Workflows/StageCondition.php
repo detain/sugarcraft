@@ -510,7 +510,7 @@ final class StageCondition
      * prompt showed), structures as compact JSON. Null only for a value no
      * JSON document can hold (an encode failure), which reads unsatisfied.
      */
-    private static function leafText(mixed $leaf): ?string
+    public static function leafText(mixed $leaf): ?string
     {
         return match (true) {
             is_string($leaf) => $leaf,
