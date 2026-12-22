@@ -725,11 +725,13 @@ final class ForeignAgentPresetRegistryTest extends TestCase
             $this->writeAgent($projectRoot . '/.opencode/agents', $name . '-one-line', "description: d\npermission:\n  edit:\n    x: deny\n  read:\n    x: deny");
         }
 
+        // A launch in the same process may have left it muted.
+        $muted = new \ReflectionProperty(ForeignAgentPresetRegistry::class, 'changeLogMuted');
+        $muted->setValue(null, false);
         $registry = new ForeignAgentPresetRegistry();
         $registry->discover($projectRoot);
         (new ForeignAgentPresetRegistry())->discover($projectRoot);
 
-        $muted = new \ReflectionProperty(ForeignAgentPresetRegistry::class, 'changeLogMuted');
         ForeignAgentPresetRegistry::muteChangeLog();
         try {
             $this->writeAgent($projectRoot . '/.opencode/agents', 'c-one-line', "description: d\npermission:\n  edit:\n    x: deny");
