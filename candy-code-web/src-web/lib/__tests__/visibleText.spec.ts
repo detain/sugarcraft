@@ -52,4 +52,24 @@ describe('text on a permission card', () => {
     expect(visibleText('my\u2011file', 'exact')).toBe('my<U+2011>file')
     expect(visibleText('a \u2013rf b\u00a0c', 'prose')).toBe('a \u2013rf b\u00a0c')
   })
+
+  it('reads what a file will hold as code: what runs is spelled, what is said in another language is not', () => {
+    expect(visibleText('echo ok\uff1b rm a', 'code')).toBe('echo ok<U+FF1B> rm a')
+    expect(visibleText('rm \u2013rf a\u00a0b', 'code')).toBe('rm <U+2013>rf a<U+00A0>b')
+    expect(visibleText('\u0455udo rm', 'code')).toBe('<U+0455>udo rm')
+    // `сору` alone reads as `copy`; beside other Russian it is a word.
+    expect(visibleText('\u0441\u043e\u0440\u0443 a b\n', 'code')).toBe('<U+0441><U+043E><U+0440><U+0443> a b\n')
+    for (const text of ['x() // так как это файл\n', '# 使用此文件，然后（再）运行。\n', "print('Привет, как дела')", '// один — два']) {
+      expect(visibleText(text, 'code')).toBe(text)
+    }
+    // Russian on one line vouches for no other.
+    expect(visibleText('// файл\n\u0441\u043e\u0440\u0443 a', 'code')).toBe('// файл\n<U+0441><U+043E><U+0440><U+0443> a')
+  })
+
+  it('judges a piece of a text by what is around it', () => {
+    const text = 'r\u0332m \u0455udo'
+    expect(visibleParts(text, 'exact', 1).map((part) => part.text).join('')).toBe('<U+0332>m <U+0455>udo')
+    expect(visibleParts(text, 'prose', 4, 5)).toEqual([{ text: '<U+0455>', spelled: true }])
+    expect(visibleParts('abc', 'exact', 1, 2)).toEqual([{ text: 'b', spelled: false }])
+  })
 })

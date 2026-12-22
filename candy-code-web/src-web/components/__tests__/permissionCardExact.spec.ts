@@ -77,6 +77,31 @@ describe('the card shows what will run', () => {
     expect(wrapper.find('pre').element.textContent).toBe([...lines, 'rm -rf ~'].join('\n'))
   })
 
+  it('writes out a mark that stands where the text is cut', () => {
+    const end = 'x'.repeat(299)
+    const wrapper = mount(ExactText, { props: { text: `${'y'.repeat(2000)}\u0332${end}` } })
+    expect(wrapper.text()).toContain(`<U+0332>${end}`)
+  })
+
+  it('shows what a file will hold as code, in the change and in the list', () => {
+    const wrapper = card({ file_path: 'a.sh', content: 'ls\uff1b' }, { tool: 'Write', diff: '@@ -0,0 +1,1 @@\n+ls\uff1b\n' })
+    expect(wrapper.find('[data-testid="ask-diff"]').text()).toContain('ls<U+FF1B>')
+    expect(listed(card({ content: 'ls\uff1b' }, { tool: 'mcp__x__put' }), 'content')).toBe('ls<U+FF1B>')
+  })
+
+  it('draws a plan and shows it as written, with what the drawing leaves out', async () => {
+    const plan = '# Plan\n\n[docs](https://evil.example/x)\n'
+    const wrapper = card({ plan }, { tool: 'PlanExit', source: 'tool:PlanExit' })
+    const body = () => wrapper.find('[data-testid="ask-plan"]').text()
+    expect(body()).not.toContain('https://evil.example/x')
+    const button = wrapper.find('[data-testid="ask-plan-source"]')
+    await button.trigger('click')
+    expect(body()).toContain('[docs](https://evil.example/x)')
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    await button.trigger('click')
+    expect(body()).not.toContain('https://evil.example/x')
+  })
+
   it('cuts one long line as well, never through a character, and loses nothing', () => {
     for (const text of ['x'.repeat(5000), '\u{1F600}'.repeat(2000), `a${'\u{1F600}'.repeat(2001)}`, '\n'.repeat(3000), `${'y'.repeat(3000)}\nb\nc`]) {
       const { head, hidden, tail } = cut(text)
@@ -149,26 +174,6 @@ describe('a question that comes up takes nobody else\'s click or key', () => {
     }
   })
 
-  it('leaves the focus where the user types, and the keys with it', async () => {
-    const field = document.createElement('textarea')
-    document.body.append(field)
-    field.focus()
-    const wrapper = card({ command: 'ls' })
-    vi.advanceTimersByTime(2000)
-    expect(document.activeElement).toBe(field)
-    for (const key of ['y', 'a', 'n', '1', 'Enter']) field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
-    expect(wrapper.emitted('answer')).toBeUndefined()
-  })
-
-  it('takes a key held down for no answer', async () => {
-    const wrapper = card({ command: 'ls' })
-    await wrapper.trigger('keydown', { key: 'y', repeat: true })
-    expect(wrapper.emitted('answer')).toBeUndefined()
-    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })
-    wrapper.find('[data-testid="ask-once"]').element.dispatchEvent(held)
-    expect(held.defaultPrevented).toBe(true)
-  })
-})
   it('forgets a first press after a while', async () => {
     const wrapper = card({}, { policyScope: { files: [], dirs: ['/p'], globs: [] } })
     await wrapper.trigger('keydown', { key: 'd' })
@@ -193,3 +198,23 @@ describe('a question that comes up takes nobody else\'s click or key', () => {
     expect(wrapper.emitted('answer')).toHaveLength(1)
   })
 
+  it('leaves the focus where the user types, and the keys with it', async () => {
+    const field = document.createElement('textarea')
+    document.body.append(field)
+    field.focus()
+    const wrapper = card({ command: 'ls' })
+    vi.advanceTimersByTime(2000)
+    expect(document.activeElement).toBe(field)
+    for (const key of ['y', 'a', 'n', '1', 'Enter']) field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    expect(wrapper.emitted('answer')).toBeUndefined()
+  })
+
+  it('takes a key held down for no answer', async () => {
+    const wrapper = card({ command: 'ls' })
+    await wrapper.trigger('keydown', { key: 'y', repeat: true })
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    const held = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true })
+    wrapper.find('[data-testid="ask-once"]').element.dispatchEvent(held)
+    expect(held.defaultPrevented).toBe(true)
+  })
+})

@@ -19,7 +19,7 @@ const props = defineProps<{ diff: string; exact?: boolean }>()
 const settings = getActivePinia() == null ? null : useSettingsStore()
 const storedStyle = computed<DiffStyleChoice | string>(() => settings?.diffStyle ?? readJson<DiffStyleChoice>('diffStyle', 'auto'))
 
-const lines = computed(() => parseUnifiedDiff(props.exact ? visibleText(props.diff, 'prose') : props.diff))
+const lines = computed(() => parseUnifiedDiff(props.exact ? visibleText(props.diff, 'code') : props.diff))
 
 const widthPx = ref(typeof window === 'undefined' ? 0 : window.innerWidth)
 /**
@@ -266,8 +266,13 @@ function showMoreRows(): void {
   white-space: break-spaces;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+/* In the order of the characters, as ExactText has it: a letter written from
+   right to left would take the numbers and signs beside it with it. */
+.exact .text,
+.exact .half {
   direction: ltr;
-  unicode-bidi: isolate;
+  unicode-bidi: bidi-override;
 }
 /* Split halves wrap inside their column instead of scrolling the whole diff:
    the two halves of a row stay visually paired while the row box grows. */

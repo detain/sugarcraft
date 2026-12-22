@@ -75,6 +75,25 @@ test.describe('a session', () => {
     await expect(ask).toHaveCount(0)
   })
 
+  test('a long argument name leaves its value room, and a change is drawn in the order of its characters', async ({ page, server }) => {
+    await openApp(page, server)
+    await newSession(page)
+    const name = 'n'.repeat(400)
+    await send(page, `::tool Write {"file_path":"a.txt","content":"\\u05d0 1 2 / 3","${name}":"the value"}`)
+    const ask = page.getByTestId('permission-card')
+    await expect(ask).toBeVisible()
+    const row = ask.locator(`[data-arg="${name}"]`)
+    const card = (await ask.boundingBox())!
+    const value = (await row.locator('dd').boundingBox())!
+    expect(value.width).toBeGreaterThan(card.width / 2)
+    expect(value.x + value.width).toBeLessThanOrEqual(card.x + card.width)
+    await expect(row.locator('dd')).toHaveText('the value')
+    const cell = ask.getByTestId('ask-diff').locator('.add .text, .half.add').first()
+    expect(await cell.evaluate((node) => getComputedStyle(node).unicodeBidi)).toBe('bidi-override')
+    await press(ask, 'ask-reject')
+    await expect(ask).toHaveCount(0)
+  })
+
   test('a prompt sent while a turn waits is queued, and goes out after', async ({ page, server }) => {
     await openApp(page, server)
     await newSession(page)

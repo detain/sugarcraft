@@ -136,6 +136,8 @@ const planText = computed(() => {
   const plan = props.ask.arguments['plan']
   return props.ask.tool === 'PlanExit' && props.ask.source === 'tool:PlanExit' && typeof plan === 'string' ? plan : ''
 })
+/** Markdown is drawn without link targets, code languages or a table's spare cells: the source has them. */
+const planAsWritten = ref(false)
 const planSummary = computed(() => {
   const summary = props.ask.arguments['summary']
   return planText.value !== '' && typeof summary === 'string' ? summary : ''
@@ -149,8 +151,7 @@ const listed = computed(() =>
       ...argument,
       lead: index === 0 && ['command', 'question'].includes(argument.name),
       inChange: showsChange.value && ['old_string', 'new_string', 'edits', 'content'].includes(argument.name),
-      label: argument.name === 'description' && !question.value ? t('web.approvals.agent_note') : visibleLine(argument.name),
-      block: ['content', 'old_string', 'new_string'].includes(argument.name),
+      label: argument.name === 'description' && !question.value ? t('web.approvals.agent_note') : '',
     })),
 )
 
@@ -161,7 +162,6 @@ const listed = computed(() =>
  * any other verdict takes the first back.
  */
 const armed = ref<'save' | 'dir' | null>(null)
-
 /** How long a first press waits for its second; later it is forgotten, and so is what it said. */
 const ARMED_MS = 6_000
 let armedTimer: ReturnType<typeof setTimeout> | null = null
@@ -171,6 +171,7 @@ function arm(what: 'save' | 'dir' | null): void {
   armedTimer = what === null ? null : setTimeout(() => arm(null), ARMED_MS)
   armed.value = what
 }
+
 function answer(reply: Reply, extra: { cascade?: boolean; note?: string; save?: boolean; scope?: PolicyScope } = {}): void {
   if (locked.value) return
   arm(null)
@@ -257,16 +258,20 @@ function onKey(event: KeyboardEvent): void {
     <p v-if="ask.withheld" class="note" data-testid="ask-withheld">{{ t('web.approvals.withheld') }}</p>
     <template v-else>
       <ExactText v-if="ask.reason" class="reason" :text="ask.reason" kind="prose" />
-      <div v-if="planText" class="plan-body" data-testid="ask-plan" tabindex="0">
-        <p v-if="planSummary" class="plan-summary">{{ visibleText(planSummary, 'prose') }}</p>
-        <MessageMarkdown :text="visibleText(planText, 'prose')" />
-      </div>
+      <template v-if="planText">
+        <button type="button" class="link" data-testid="ask-plan-source" :aria-pressed="planAsWritten" @click="planAsWritten = !planAsWritten">{{ planAsWritten ? t('web.approvals.plan_drawn') : t('web.approvals.plan_source') }}</button>
+        <div class="plan-body" data-testid="ask-plan" tabindex="0">
+          <p v-if="planSummary" class="plan-summary">{{ visibleText(planSummary, 'prose') }}</p>
+          <pre v-if="planAsWritten" class="plan-written">{{ visibleText(planText, 'prose') }}</pre>
+          <MessageMarkdown v-else :text="visibleText(planText, 'prose')" />
+        </div>
+      </template>
       <dl v-if="listed.length" class="args" data-testid="ask-listed">
         <div v-for="argument in listed" :key="argument.name" class="arg" :class="{ lead: argument.lead }" :data-arg="argument.name">
-          <dt :class="{ 'sr-only': argument.lead }">{{ argument.label }}</dt>
+          <dt :class="{ 'sr-only': argument.lead }"><template v-if="argument.label">{{ argument.label }}</template><ExactText v-else :text="argument.name" inline /></dt>
           <dd>
             <span v-if="argument.inChange" class="in-change">{{ t('web.approvals.in_diff', { size: sizeOf(argument.text) }) }}</span>
-            <ExactText v-else :text="argument.text" :kind="argument.prose ? 'prose' : 'exact'" :mono="argument.block" />
+            <ExactText v-else :text="argument.text" :kind="argument.kind" />
           </dd>
         </div>
       </dl>
@@ -386,7 +391,8 @@ header {
 }
 .arg {
   display: grid;
-  grid-template-columns: minmax(5rem, max-content) minmax(0, 1fr);
+  /* The model picks the names, so a long one wraps and leaves the value its room. */
+  grid-template-columns: fit-content(35%) minmax(0, 1fr);
   gap: 0 0.6rem;
 }
 .arg.lead {
@@ -398,6 +404,9 @@ header {
 .policy {
   color: var(--muted);
   font-size: 0.8125rem;
+}
+.arg dt {
+  min-width: 0;
 }
 .arg dd {
   margin: 0;
@@ -432,6 +441,13 @@ details summary {
   background: var(--panel);
   max-height: 24rem;
   overflow-y: auto;
+}
+.plan-written {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
 }
 .plan-summary {
   margin: 0 0 0.5rem;

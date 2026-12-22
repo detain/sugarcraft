@@ -3,11 +3,18 @@
  * Cyrillic first letter, `rm –rf` with a dash that is no option, a full-width
  * semicolon, a space that does not separate words.
  *
- * Not every foreign letter: a file name in Russian or a comment in Greek is
- * read as what it is. In prose a letter counts only inside a word that mixes
+ * Not every foreign letter. In prose one counts only inside a word that mixes
  * it with ASCII letters. In a command, a path or a name (`exact`) a word made
- * of look-alikes alone counts too, and so do the punctuation and spaces.
+ * of look-alikes alone counts too, because `сору` may be a program's name; so
+ * a short Russian word like `как` is written out there, while one with any
+ * letter of its own (`файл`) is read as what it is. Punctuation and spaces
+ * count as well.
+ *
+ * The text of a file (`code`) is both: what it does is run, what it says may
+ * be in any language. A word of look-alikes alone is a word where its line
+ * has others of that kind, and punctuation is where it touches such a letter.
  */
+export type TextKind = 'exact' | 'prose' | 'code'
 
 /** Letters drawn like ASCII ones. Not the whole Unicode list: what common fonts draw the same. */
 const LETTERS = new Set(
@@ -25,6 +32,8 @@ const LATIN = /[\u0131\u0237\u0250-\u02AF\u1D00-\u1D2B\uA730\uA731\uA78C]/
 
 const WORD = /[\p{L}\p{M}\p{N}_]+/gu
 const ASCII_LETTER = /[A-Za-z]/
+/** A letter of another language, Latin ones with accents left out: they stand beside ASCII anyway. */
+const OWN_LETTER = /[^\P{L}\p{Script=Latin}]/u
 
 /** Punctuation taken for an ASCII one, apart from the dashes and quotes that have rules of their own. */
 const PUNCTUATION = new Set(
@@ -52,10 +61,17 @@ function isAsciiInDisguise(character: string): boolean {
 }
 
 /** The indexes in $text of the characters to write out. */
-export function lookAlikes(text: string, kind: 'exact' | 'prose'): Set<number> {
+export function lookAlikes(text: string, kind: TextKind): Set<number> {
   const found = new Set<number>()
-  for (const word of text.matchAll(WORD)) {
-    letters(word[0], word.index, kind, found)
+  if (kind === 'code') {
+    let start = 0
+    for (const line of text.split('\n')) {
+      const foreign = OWN_LETTER.test([...line].filter((character) => !likeAscii(character)).join(''))
+      for (const word of line.matchAll(WORD)) letters(word[0], start + word.index, foreign ? 'prose' : kind, found)
+      start += line.length + 1
+    }
+  } else {
+    for (const word of text.matchAll(WORD)) letters(word[0], word.index, kind, found)
   }
   if (kind === 'prose') return found
 
@@ -63,8 +79,9 @@ export function lookAlikes(text: string, kind: 'exact' | 'prose'): Set<number> {
   let before = ''
   for (const character of text) {
     if (character > '\x7E' && !found.has(index)) {
-      const after = text.slice(index + character.length, index + character.length + 1)
-      if (misleads(character, before, after)) found.add(index)
+      const after = String.fromCodePoint(text.codePointAt(index + character.length) ?? 0)
+      const inForeignText = kind === 'code' && !/\p{M}/u.test(character) && (OWN_LETTER.test(before) || OWN_LETTER.test(after))
+      if (!inForeignText && misleads(character, before, after)) found.add(index)
     }
     index += character.length
     before = character
@@ -72,17 +89,21 @@ export function lookAlikes(text: string, kind: 'exact' | 'prose'): Set<number> {
   return found
 }
 
-function letters(word: string, at: number, kind: 'exact' | 'prose', found: Set<number>): void {
+function likeAscii(character: string): boolean {
+  return LETTERS.has(character) || LIKE_LATIN.test(character)
+}
+
+function letters(word: string, at: number, kind: TextKind, found: Set<number>): void {
   const mixed = ASCII_LETTER.test(word)
   const hits: number[] = []
   let others = false
   let index = at
   for (const character of word) {
-    if (LETTERS.has(character) || LIKE_LATIN.test(character) || (kind === 'exact' && LATIN.test(character))) hits.push(index)
+    if (likeAscii(character) || (kind === 'exact' && LATIN.test(character))) hits.push(index)
     else if (/\p{L}/u.test(character)) others = true
     index += character.length
   }
-  if (mixed || (kind === 'exact' && !others)) for (const hit of hits) found.add(hit)
+  if (mixed || (kind !== 'prose' && !others)) for (const hit of hits) found.add(hit)
 }
 
 function misleads(character: string, before: string, after: string): boolean {

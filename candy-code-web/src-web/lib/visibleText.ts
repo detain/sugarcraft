@@ -1,5 +1,5 @@
 import { SPELLED } from '../protocol/generated'
-import { lookAlikes } from './lookAlikes'
+import { lookAlikes, type TextKind } from './lookAlikes'
 
 /**
  * Text as a permission card shows it: what is on the screen is what will run.
@@ -13,9 +13,9 @@ import { lookAlikes } from './lookAlikes'
  *
  * Characters that are taken for others are spelled too (`lib/lookAlikes.ts`):
  * in a command, a path or a name (`exact`) wherever one stands, in prose only
- * where a word mixes scripts.
+ * where a word mixes scripts, in the text of a file (`code`) in between.
  */
-export type TextKind = 'exact' | 'prose'
+export type { TextKind }
 
 export interface TextPart {
   text: string
@@ -55,14 +55,18 @@ function belongs(text: string, index: number): boolean {
   return /[#*0-9]$/.test(before) && text.charCodeAt(index + 1) === 0x20e3
 }
 
-/** $text in parts, each as it is or written out. Put together they are the whole of it. */
-export function visibleParts(text: string, kind: TextKind): TextPart[] {
-  if (text === '') return []
-  if (PLAIN.test(text)) return [{ text, spelled: false }]
+/**
+ * $text in parts, each as it is or written out. Put together they are the
+ * whole of it, or of what stands from $start to $end: a piece is judged with
+ * what is around it, since a mark counts by the letter it is put on.
+ */
+export function visibleParts(text: string, kind: TextKind, start = 0, end = text.length): TextPart[] {
+  if (start >= end) return []
+  if (PLAIN.test(text)) return [{ text: text.slice(start, end), spelled: false }]
   const taken = lookAlikes(text, kind)
   const parts: TextPart[] = []
-  let from = 0
-  for (let index = 0; index < text.length; ) {
+  let from = start
+  for (let index = start; index < end; ) {
     const code = text.codePointAt(index) as number
     const width = code > 0xffff ? 2 : 1
     const hidden = isUnseen(code) && !((code === 0xfe0e || code === 0xfe0f) && belongs(text, index))
@@ -73,7 +77,7 @@ export function visibleParts(text: string, kind: TextKind): TextPart[] {
     }
     index += width
   }
-  if (from < text.length) parts.push({ text: text.slice(from), spelled: false })
+  if (from < end) parts.push({ text: text.slice(from, end), spelled: false })
   return parts
 }
 

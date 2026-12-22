@@ -10,17 +10,17 @@ import { visibleParts, type TextKind } from '../lib/visibleText'
  * character that is not seen or passes for another is written out, and what a
  * long text leaves out is named with its size beside the button that shows it.
  */
-const props = withDefaults(defineProps<{ text: string; kind?: TextKind; inline?: boolean; mono?: boolean }>(), { kind: 'exact', inline: false, mono: false })
+const props = withDefaults(defineProps<{ text: string; kind?: TextKind; inline?: boolean }>(), { kind: 'exact', inline: false })
 
 const all = ref(false)
 const pieces = computed(() => cut(props.text))
 const isCut = computed(() => !all.value && pieces.value.hidden !== '')
-const head = computed(() => visibleParts(isCut.value ? pieces.value.head : props.text, props.kind))
-const tail = computed(() => (isCut.value ? visibleParts(pieces.value.tail, props.kind) : []))
+const head = computed(() => visibleParts(props.text, props.kind, 0, isCut.value ? pieces.value.head.length : undefined))
+const tail = computed(() => (isCut.value ? visibleParts(props.text, props.kind, props.text.length - pieces.value.tail.length) : []))
 </script>
 
 <template>
-  <component :is="inline ? 'span' : 'div'" class="exact" :class="[kind, { inline, mono }]">
+  <component :is="inline ? 'span' : 'div'" class="exact" :class="[kind, { inline }]">
     <component :is="inline ? 'span' : 'pre'"><template v-for="(part, index) in head" :key="index"><mark v-if="part.spelled">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></component>
     <template v-if="isCut">
       <span class="hidden" data-testid="exact-hidden">{{ t('web.approvals.hidden', { size: sizeOf(pieces.hidden) }) }}
@@ -53,10 +53,6 @@ const tail = computed(() => (isCut.value ? visibleParts(pieces.value.tail, props
   font-size: 0.875rem;
   direction: inherit;
   unicode-bidi: isolate;
-}
-.exact.mono > pre {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
 }
 mark {
   background: none;
