@@ -125,6 +125,23 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertSame('head', $workspace['layout']);
     }
 
+    public function testAnEditOfTheSameSizeInTheSecondTheIndexWasWrittenIsSeen(): void
+    {
+        // An edit within the second leaves the change time alone too, which a
+        // test cannot set.
+        $this->gitIn($this->repo, 'config', 'core.trustctime', 'false');
+        $second = 1_000_000_000;
+        self::assertTrue(touch($this->repo . '/tracked.txt', $second));
+        $this->gitIn($this->repo, 'update-index', '--refresh');
+        $checkpointer = WorkspaceCheckpointer::new($this->repo);
+        $workspace = $checkpointer->capture('sess-a', 0);
+        file_put_contents($this->repo . '/tracked.txt', "ORIGINAL\n");
+        self::assertTrue(touch($this->repo . '/tracked.txt', $second));
+        self::assertTrue(touch($this->repo . '/.git/index', $second));
+
+        self::assertSame([['M', 'tracked.txt']], $checkpointer->changes($workspace));
+    }
+
     public function testAnUnbornBranchIsRecordedAsOneParentlessSnapshot(): void
     {
         $fresh = $this->tmp . '/fresh';

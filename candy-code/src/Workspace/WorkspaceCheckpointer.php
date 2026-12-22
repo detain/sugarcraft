@@ -1192,8 +1192,14 @@ final class WorkspaceCheckpointer
             return self::failed('could not create a scratch index', false);
         }
         try {
-            if ($seedIndex !== null && is_file($seedIndex) && !@copy($seedIndex, $scratch)) {
-                return self::failed('could not copy the index', false);
+            if ($seedIndex !== null && is_file($seedIndex)) {
+                // With the time it was written: a file as old as its index is one
+                // git reads to see whether it changed. By a newer copy, an edit of
+                // the same size made in that second would pass for no change.
+                $written = @filemtime($seedIndex);
+                if ($written === false || !@copy($seedIndex, $scratch) || !@touch($scratch, $written)) {
+                    return self::failed('could not copy the index', false);
+                }
             }
             $staged = $git->withIndexFile($scratch);
             if ($updateTracked) {
