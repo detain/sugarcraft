@@ -324,6 +324,63 @@ final class AttachRemoteCommandsTest extends TestCase
         self::assertCount(\count($contents), $chat->history, 'the turn is not drawn a second time as another client\'s');
     }
 
+    /** @return iterable<string, array{0: ?string, 1: list<string>, 2: string, 3: string}> the scope typed after `e` (null: `a`), the grants, a call it covers and one it does not */
+    public static function scopesOfAnAlways(): iterable
+    {
+        yield 'whole' => [null, ['Bash(git push)', 'Bash(git push *)'], 'git push --tags', 'git pull'];
+        yield 'narrowed' => ['git push origin main', ['Bash(git push origin main)'], 'git push origin main', 'git push --force origin main'];
+    }
+
+    /** @param list<string> $granted */
+    #[DataProvider('scopesOfAnAlways')]
+    public function testAnAlwaysInTheTurnOfACommandIsGrantedByTheServerAlone(?string $scope, array $granted, string $covered, string $uncovered): void
+    {
+        $host = $this->attached();
+        [$chat] = $this->window($host, '/newrule never use tabs');
+        [$chat, $msg] = $this->submitAndSettle($chat);
+        // On the wire before the window follows the turn, so the question is one it had to keep.
+        $this->fixture->backend->ask('call-1', 'Bash', ['command' => 'git push origin main']);
+        $this->fixture->run(0.05);
+        [$chat, $cmd] = $chat->update($msg);
+        $this->start($cmd);
+        $this->fixture->run(0.05);
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame('git push origin main', $chat->pendingPermission()?->toolCall->arguments['command'] ?? null);
+
+        if ($scope === null) {
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+        } else {
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'e'));
+            while ($chat->inputBuf !== '') {
+                [$chat] = $chat->update(new KeyMsg(KeyType::Backspace));
+            }
+            [$chat] = self::typeInto($chat, $scope)->update(new KeyMsg(KeyType::Enter));
+        }
+        $told = "Allowed {$granted[\count($granted) - 1]} for this session — /permissions report to review or revoke";
+        self::assertTrue($this->until(static function () use (&$chat, $told): bool {
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+
+            return \in_array($told, \array_map(static fn (Message $row): string => $row->content, $chat->history), true);
+        }), 'the server never said what it granted');
+        self::assertSame($granted, $this->fixture->hub->get((string) $host->sessionId())?->grants()->patterns());
+        self::assertSame([], $chat->permissionGrants(), 'the window keeps no grant of its own');
+
+        $shown = static function (?string $askId) use (&$chat): bool {
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+
+            return $chat->pendingPermission()?->pendingAsk?->askId === $askId;
+        };
+        $again = $this->fixture->backend->ask('call-2', 'Bash', ['command' => $covered]);
+        self::assertTrue($this->until(static fn (): bool => $again->isSettled()), 'the server answers what it covers');
+        $this->fixture->run(0.05);
+        self::assertTrue($this->until(static fn (): bool => $shown(null)), 'and nobody is left with a prompt for it');
+        $other = $this->fixture->backend->ask('call-3', 'Bash', ['command' => $uncovered]);
+        self::assertTrue($this->until(static fn (): bool => $shown($other->askId)), 'what the grant does not cover is asked about');
+        self::assertFalse($other->isSettled());
+        self::assertCount(1, $this->fixture->backend->sent, 'the prompt went to the model once');
+        $this->fixture->backend->settle(Message::assistant('done'));
+    }
+
     public function testEscapeStopsTheTurnACommandStarted(): void
     {
         $host = $this->attached();
