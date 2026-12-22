@@ -20,6 +20,14 @@ namespace SugarCraft\Code\Server\Auth;
  * {@see new()} stays the memory-only shape the pre-WEB-6 docblock described.
  * The residual risk that the file is still authentication state (a written row
  * authenticates) is disclosed where the file is defined, {@see SessionFileStore}.
+ *
+ * EACH SESSION IS BOUND TO ITS LOGIN SECRET, the half of the credential that
+ * the page sends in a header beside the cookie (ISS-007). Its SHA-256 is the
+ * session's bound value and is stored in the same row, so the two live and die
+ * together: a restart that keeps the session keeps the page signed in, and
+ * revoking or expiring the session ends the secret with it. A row without one
+ * (an older version's file) authenticates nothing; that browser signs in again.
+ *
  * REVOCATION IS FAIL-CLOSED against that file: where an ordinary write may
  * degrade to memory-only, a revocation whose write failed discards the durable
  * copy rather than let its rows resurrect at the next boot
@@ -33,9 +41,6 @@ final class CookieSessions
 
     /** How often a stream of sliding validates may rewrite the disk copy. */
     public const SLIDE_FLUSH_SECONDS = 300;
-
-    /** The value every cookie session binds itself to; nothing else reads it. */
-    private const VALUE = 'session';
 
     private bool $booted = false;
 
@@ -76,14 +81,24 @@ final class CookieSessions
         );
     }
 
-    /** A new session id — the cookie value. */
-    public function open(): string
+    /** A new session id — the cookie value — bound to $loginSecret, of which only the hash is kept. */
+    public function open(string $loginSecret = ''): string
     {
         $this->boot();
-        $id = $this->sessions->mint(self::VALUE);
+        $id = $this->sessions->mint($loginSecret === '' ? '' : \hash('sha256', $loginSecret));
         $this->flush();
 
         return $id;
+    }
+
+    /** Whether $id is a live session and $loginSecret the one it was opened with. Does not slide. */
+    public function secretMatches(string $id, string $loginSecret): bool
+    {
+        $this->boot();
+        $bound = $id === '' ? null : $this->sessions->peek($id);
+
+        return $bound !== null && $bound !== '' && $loginSecret !== ''
+            && \hash_equals($bound, \hash('sha256', $loginSecret));
     }
 
     /** Whether $id is a live session; a live one slides. */
@@ -134,7 +149,7 @@ final class CookieSessions
         if ($this->file === null) {
             return;
         }
-        $this->sessions->import($this->file->load(), self::VALUE);
+        $this->sessions->import($this->file->load());
         $this->lastFlush = ($this->clock)();
     }
 

@@ -50,35 +50,31 @@ final class ExpiringSecrets
     }
 
     /**
-     * The live rows as `hash => expiresAt` — {@see export()}'s counterpart for
-     * a store whose owner persists it (WEB-6): hashes only, never a secret,
-     * in either direction.
+     * The live rows by hash, for a store whose owner persists it (WEB-6). The
+     * secret itself is never among them; the bound value is, so an owner that
+     * persists its rows binds nothing that may not be written down.
      *
-     * @return array<string, float>
+     * @return array<string, array{expires: float, value: string}>
      */
     public function export(): array
     {
         $this->purge();
-        $rows = [];
-        foreach ($this->entries as $hash => $entry) {
-            $rows[$hash] = $entry['expires'];
-        }
 
-        return $rows;
+        return $this->entries;
     }
 
     /**
-     * Merge rows back in after a restart, binding each to $value. The caller
+     * Merge {@see export()}ed rows back in after a restart. The caller
      * parsed them (a {@see SessionFileStore} rejects malformed and expired
      * rows at the boundary); a hash already live in memory keeps its entry —
      * this hydrates, it does not overwrite.
      *
-     * @param array<string, float> $hashToExpires
+     * @param array<string, array{expires: float, value: string}> $rows
      */
-    public function import(array $hashToExpires, string $value): void
+    public function import(array $rows): void
     {
-        foreach ($hashToExpires as $hash => $expires) {
-            $this->entries[$hash] ??= ['expires' => $expires, 'value' => $value];
+        foreach ($rows as $hash => $row) {
+            $this->entries[$hash] ??= $row;
         }
         // A restored file may carry many future claims; evict oldest-expiry
         // until the cap holds, not just one (a single eviction left the map

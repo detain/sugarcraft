@@ -125,9 +125,9 @@ final class TicketsTest extends TestCase
         $secrets = ExpiringSecrets::new(60, $this->clock(), 3);
         $rows = [];
         for ($i = 1; $i <= 10; ++$i) {
-            $rows[\hash('sha256', "s$i")] = $this->now + 100 + $i;
+            $rows[\hash('sha256', "s$i")] = ['expires' => $this->now + 100 + $i, 'value' => 'v'];
         }
-        $secrets->import($rows, 'v');
+        $secrets->import($rows);
 
         self::assertSame(3, $secrets->count(), 'import trims to the cap, not by one');
         self::assertCount(3, $secrets->export());
@@ -141,7 +141,10 @@ final class TicketsTest extends TestCase
     {
         $secrets = ExpiringSecrets::new(60, $this->clock(), 3);
         $live = $secrets->mint('live');
-        $secrets->import([\hash('sha256', 'a') => $this->now + 500, \hash('sha256', 'b') => $this->now + 600], 'v');
+        $secrets->import([
+            \hash('sha256', 'a') => ['expires' => $this->now + 500, 'value' => 'v'],
+            \hash('sha256', 'b') => ['expires' => $this->now + 600, 'value' => 'v'],
+        ]);
 
         self::assertSame(3, $secrets->count());
         self::assertSame('live', $secrets->peek($live), 'live entry kept when room exists');

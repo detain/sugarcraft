@@ -27,7 +27,9 @@ use SugarCraft\Code\Server\ServerConfig;
  *   SameSite=Strict session cookie PLUS a `loginSecret` in the JSON body
  *   (ISS-007): the page keeps the secret in localStorage — origin-scoped
  *   where the cookie is not — and {@see AuthMiddleware} requires it on
- *   everything the cookie authenticates. A wrong one counts against the
+ *   everything the cookie authenticates. `account` ({@see TokenStore::account()},
+ *   also in a ticket's answer) lets a page that was signed out tell whether
+ *   the same operator is back, before it hands on what was typed into it. A wrong one counts against the
  *   address; a matching owner token never does (ISS-008).
  * - `POST /api/ticket` — cookie plus login secret only: a single-use,
  *   30-second ticket for `/ws?ticket=…`, bound to that cookie's session.
@@ -111,14 +113,13 @@ final class ApiController
             return Responses::error(401, 'unauthorized', 'that login code or token is not valid');
         }
 
-        $session = $this->auth->sessions->open();
-
         // ISS-007: the cookie alone is ambient to every port on this host;
         // the secret rides the JSON body, into localStorage, and comes back
         // on every request that wants the cookie's authority.
-        $secret = $this->credentials->mintLoginSecret($session);
+        $secret = \bin2hex(\random_bytes(32));
+        $session = $this->auth->sessions->open($secret);
 
-        return Responses::json(200, ['ok' => true, 'loginSecret' => $secret], ['Set-Cookie' => $this->cookieHeader($request, $session, CookieSessions::LIFETIME_SECONDS)]);
+        return Responses::json(200, ['ok' => true, 'loginSecret' => $secret, 'account' => $this->auth->tokens->account()], ['Set-Cookie' => $this->cookieHeader($request, $session, CookieSessions::LIFETIME_SECONDS)]);
     }
 
     private function ticket(ServerRequestInterface $request): ResponseInterface
@@ -130,7 +131,7 @@ final class ApiController
 
         return Responses::json(
             200,
-            ['ticket' => $this->auth->tickets->mint($session), 'expiresInSeconds' => Tickets::TTL_SECONDS],
+            ['ticket' => $this->auth->tickets->mint($session), 'expiresInSeconds' => Tickets::TTL_SECONDS, 'account' => $this->auth->tokens->account()],
             // The session slid when it was validated; the cookie slides with it.
             ['Set-Cookie' => $this->cookieHeader($request, $session, CookieSessions::LIFETIME_SECONDS)],
         );

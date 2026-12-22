@@ -263,10 +263,12 @@ says so.
 
 Sessions persist across restarts as hash-only rows: `CookieSessions::persisted()`
 keeps expiry records keyed by a sha256 fingerprint of the owner token in
-`sessions.json` in the state dir (0600, mode-before-rename, pruned on boot), so
-restarting the server no longer signs every browser out — but rotating the token
-while the server was down does, because every row is bound to the old token's
-fingerprint. A signed-in browser session that goes
+`sessions.json` in the state dir (0600, mode-before-rename, pruned on boot),
+with the sha256 of the `loginSecret` each session was opened with, so
+restarting the server no longer signs a browser out: the page asks for its next
+ticket with the cookie and secret it already holds. Rotating the token
+while the server was down does sign it out, because every row is bound to the old token's
+fingerprint; so do logging out and expiry, which end the secret with its row. A signed-in browser session that goes
 unused for the cookie lifetime (7 d sliding, stamped on each authenticated
 request) has its open sockets swept shut with close code `4001` — "your sign-in
 expired"; logging out revokes instantly and closes every WebSocket bound to the
@@ -304,8 +306,8 @@ single address may hold at most 16 simultaneous connections; more are refused
 | Endpoint | Auth | Answer |
 |---|---|---|
 | `GET /api/health` | none | `{"ok": true, "protocol": 1, "web": <bool>}` — the `web` flag says whether a browser bundle was found; the payload still names neither the version nor the root |
-| `POST /api/login` | none (rate limited) | `{"code"}` or `{"token"}` → `{"ok": true, "loginSecret": "<64-hex>"}` + the session cookie; wrong → `401` |
-| `POST /api/ticket` | session cookie + `X-Candy-Code-Auth` secret | `{"ticket", "expiresInSeconds": 30}`; a bearer client gets `400` (it needs no ticket) |
+| `POST /api/login` | none (rate limited) | `{"code"}` or `{"token"}` → `{"ok": true, "loginSecret": "<64-hex>", "account": "<16-hex>"}` + the session cookie; wrong → `401`. `account` is the same for every sign-in until the owner token changes: a page that was signed out compares it before it hands on what was typed into it |
+| `POST /api/ticket` | session cookie + `X-Candy-Code-Auth` secret | `{"ticket", "expiresInSeconds": 30, "account"}`; a bearer client gets `400` (it needs no ticket) |
 | `POST /api/logout` | any | revokes the session, closes every WebSocket bound to it with close code `4001`, and clears the cookie |
 | `POST /api/hooks/{name}` | the `webhooks` user-config secret in the `x-candy-code-hook` header (constant-time; wrong ones lock out per hook and address) — or, when the row names `signature`, an HMAC-SHA256 of the raw body, `sha256=<hex>` in `x-hub-signature-256` (GitHub) or `x-signature` (generic), or the configured `header`; a failed signature feeds the same lockout | the body (≤ 64 KiB) is fence-escaped as untrusted input and spliced into the hook's configured prompt at `{{payload}}` — or appended below a plain label — and admitted through the same background door `bg.spawn` uses; `{"ok": true, "bgId": …}` on admission, `413` when the body is declared past the 64 KiB cap or arrives as an empty buffer behind a non-empty declaration (an over-cap body is refused, never spliced as an empty run), `429` over the configured per-minute rate — counted per address, and per hook overall, `503` if the turn cannot start. A signed row dedupes redeliveries too: a `X-GitHub-Delivery` (or configured `deliveryHeader`) id already served answers `200 {"ok": true, "duplicate": true}` without starting a second session (a per-hook LRU of the freshest 1024 ids; a delivery that failed with `503` keeps its id unrecorded, so the sender retry still runs), and an over-cap signed body is refused `413` before the compare, never as a struck signature. Mounted only when `webhooks` names the hook: unconfigured, the path 404s like any unknown endpoint. `bypass-permissions` is refused for hooks at launch — a webhook has no one to answer an ask, and bypass answers every ask yes; `dont-ask` is accepted because it never asks — it refuses. A mode-less hook inherits the stricter of the server's mode and `default`, so an `accept-edits` or `auto` server hands mode-less hooks `default`. A row's optional `timeoutSeconds` (a whole number ≥ 1) bounds each run it starts; without it a webhook run, like every agent, has no time limit. |
 | `POST /api/canvas` | session cookie + `X-Candy-Code-Auth` secret | mints a single-use link to one canvas artifact: body `{"sessionId","artifactId"}` → `{"url": "/canvas/<64-hex>", "expiresInSeconds": 60}`; the id must name a `.html` document in that session's media store — anything else, including an unknown id, answers the shared `404` `not_found`, and a malformed body answers `400` |

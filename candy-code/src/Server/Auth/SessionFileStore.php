@@ -11,7 +11,9 @@ use SugarCraft\Code\Support\PrivateRetainedDir;
 /**
  * The disk side of the cookie-session store (WEB-6): `sessions.json` in the
  * server's state directory, holding HASH-ONLY rows — the same `sha256(id)`
- * keys {@see ExpiringSecrets} holds in memory, each mapped to its expiry —
+ * keys {@see ExpiringSecrets} holds in memory, each mapped to its expiry, and
+ * beside them the `sha256` of the login secret each session was opened with
+ * (a map of its own, so a version that does not know it still reads the rest) —
  * written through the house AtomicJsonFile discipline (`PrivateRetainedDir::
  * write`: lstat the `.partial`, umask 077 so the mode settles 0600 BEFORE the
  * rename publishes, rename over the target).
@@ -20,7 +22,7 @@ use SugarCraft\Code\Support\PrivateRetainedDir;
  * minted id is not invertible from its hash, so a stolen copy of this file
  * reveals no usable cookie. The honest residual: these rows ARE what
  * `validate` answers from, so an attacker who can WRITE the file authenticates
- * by planting `sha256(theirOwnChosenId) => future`, and one replaying a stolen
+ * by planting the hashes of an id and a secret of their own choice, and one replaying a stolen
  * file onto a fresh server resurrects those sessions. That is the accepted
  * trade — the same owner-only boundary (0700 dir, 0600 file) already guards
  * the `token` file, and whoever crosses it holds that credential outright.
@@ -68,6 +70,8 @@ final class SessionFileStore
 
     private const KEY_ROWS = 'sessions';
 
+    private const KEY_SECRETS = 'loginSecrets';
+
     private const KEY_FINGERPRINT = 'tokenFingerprint';
 
     private const LABEL = 'server state';
@@ -103,7 +107,7 @@ final class SessionFileStore
      * absent — and, when it existed but merely carried dead or foreign rows,
      * rewritten at once so pruning lands on disk, not just in memory.
      *
-     * @return array<string, float> hash => expiresAt
+     * @return array<string, array{expires: float, value: string}> by hash; the value is the login secret's hash, '' when the file has none
      */
     public function load(): array
     {
@@ -133,10 +137,15 @@ final class SessionFileStore
         $now = ($this->clock)();
         $live = [];
         $dropped = 0;
+        $secrets = \is_array($decoded[self::KEY_SECRETS] ?? null) ? $decoded[self::KEY_SECRETS] : [];
         foreach ($decoded[self::KEY_ROWS] as $hash => $expires) {
             if (\is_string($hash) && \preg_match('/^[0-9a-f]{64}$/', $hash) === 1
                 && (\is_float($expires) || \is_int($expires)) && (float) $expires > $now) {
-                $live[$hash] = (float) $expires;
+                $secret = $secrets[$hash] ?? null;
+                $live[$hash] = [
+                    'expires' => (float) $expires,
+                    'value' => \is_string($secret) && \preg_match('/^[0-9a-f]{64}$/', $secret) === 1 ? $secret : '',
+                ];
             } else {
                 $dropped++;
             }
@@ -156,14 +165,15 @@ final class SessionFileStore
      * IS FOR: a caller whose write carries a revocation may not treat "false"
      * as courtesy — see {@see discard()}.
      *
-     * @param array<string, float> $rows
+     * @param array<string, array{expires: float, value: string}> $rows
      */
     public function persist(array $rows): bool
     {
         try {
             $dir = \dirname(($this->pathResolver)());
             $encoded = \json_encode([
-                self::KEY_ROWS => $rows,
+                self::KEY_ROWS => \array_map(static fn (array $row): float => $row['expires'], $rows),
+                self::KEY_SECRETS => \array_filter(\array_map(static fn (array $row): string => $row['value'], $rows), static fn (string $hash): bool => $hash !== ''),
                 self::KEY_FINGERPRINT => ($this->fingerprintProvider)(),
             ], \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION);
             if ($encoded === false) {

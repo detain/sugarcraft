@@ -85,18 +85,6 @@ final class AuthMiddleware
      */
     public const PUBLIC_API = ['/api/health', '/api/login'];
 
-    /** Live login secrets held at once; the oldest give way beyond this. */
-    private const MAX_LOGIN_SECRETS = 4096;
-
-    /**
-     * sha256(cookie session id) => sha256(login secret). Only ever consulted
-     * after the session itself validated, so an entry outliving its session
-     * is inert; the cap bounds growth, oldest login first.
-     *
-     * @var array<string, string>
-     */
-    private array $loginSecrets = [];
-
     /**
      * @param (\Closure(string): void)|null              $log             one line per refused credential and lockout
      * @param (\Closure(string): void)|null              $sessionObserver every successfully authenticated use of a cookie session, for the server's expiry sweep (ISS-009)
@@ -200,8 +188,8 @@ final class AuthMiddleware
             if (
                 $originPresent
                 && !$crossSite
+                && $this->auth->sessions->secretMatches($cookie, $request->getHeaderLine(self::SECRET_HEADER))
                 && $this->auth->sessions->validate($cookie)
-                && $this->loginSecretMatches($request, $cookie)
             ) {
                 $this->observeSession($cookie);
 
@@ -316,36 +304,6 @@ final class AuthMiddleware
     }
 
     /**
-     * Mint the login secret for a fresh cookie session (ISS-007): what
-     * `/api/login` hands the page beside the cookie, and what every request
-     * the cookie authenticates must present back in {@see SECRET_HEADER}.
-     * The secret itself is stored only as a SHA-256 hash, like every other
-     * credential here.
-     */
-    public function mintLoginSecret(string $session): string
-    {
-        $secret = \bin2hex(\random_bytes(32));
-        if (\count($this->loginSecrets) >= self::MAX_LOGIN_SECRETS) {
-            \array_shift($this->loginSecrets);
-        }
-        $this->loginSecrets[self::secretKey($session)] = \hash('sha256', $secret);
-
-        return $secret;
-    }
-
-    /** Whether $request carries the login secret bound to cookie session $session. */
-    public function loginSecretMatches(ServerRequestInterface $request, string $session): bool
-    {
-        $stored = $this->loginSecrets[self::secretKey($session)] ?? null;
-        if ($stored === null) {
-            return false;
-        }
-        $presented = $request->getHeaderLine(self::SECRET_HEADER);
-
-        return $presented !== '' && \hash_equals($stored, \hash('sha256', $presented));
-    }
-
-    /**
      * One failed credential for $address, with the lockout event written to
      * the log (ISS-008). Shared with {@see ApiController} so both failure
      * doors strike and announce exactly alike.
@@ -367,10 +325,5 @@ final class AuthMiddleware
         if ($this->sessionObserver !== null) {
             ($this->sessionObserver)($session);
         }
-    }
-
-    private static function secretKey(string $session): string
-    {
-        return \hash('sha256', $session);
     }
 }

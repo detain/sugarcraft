@@ -208,6 +208,8 @@ final class WsUpgradeTest extends TestCase
         $cookie = CookieSessions::COOKIE . '_' . $this->port . '=' . $c[1];
         $secret = (string) (\json_decode((string) $login->getBody(), true)['loginSecret'] ?? '');
         self::assertSame(1, \preg_match('/^[0-9a-f]{64}$/', $secret), 'the login secret is 64 hex');
+        $account = \json_decode((string) $login->getBody(), true)['account'] ?? null;
+        self::assertIsString($account);
 
         self::assertSame(401, $this->post('/api/login', ['code' => $m[1]])->getStatusCode(), 'the code is spent');
 
@@ -216,6 +218,7 @@ final class WsUpgradeTest extends TestCase
         $ticketResponse = $this->post('/api/ticket', [], ['Cookie' => $cookie, AuthMiddleware::SECRET_HEADER => $secret]);
         self::assertSame(200, $ticketResponse->getStatusCode());
         $ticket = (string) (\json_decode((string) $ticketResponse->getBody(), true)['ticket'] ?? '');
+        self::assertSame($account, \json_decode((string) $ticketResponse->getBody(), true)['account'] ?? null, 'the page can tell that it is still the same operator');
 
         $socket = $this->connect('/ws?ticket=' . $ticket);
         self::assertInstanceOf(WebSocket::class, $socket);

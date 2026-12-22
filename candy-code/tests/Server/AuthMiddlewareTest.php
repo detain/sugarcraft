@@ -83,8 +83,9 @@ final class AuthMiddlewareTest extends TestCase
     /** A live cookie session plus the login secret minted for it (ISS-007). */
     private function signedIn(): string
     {
-        $session = $this->auth->sessions->open();
-        $this->secrets[$session] = $this->middleware->mintLoginSecret($session);
+        $secret = \bin2hex(\random_bytes(32));
+        $session = $this->auth->sessions->open($secret);
+        $this->secrets[$session] = $secret;
 
         return $session;
     }

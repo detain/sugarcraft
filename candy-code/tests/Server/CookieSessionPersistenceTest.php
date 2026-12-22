@@ -58,6 +58,72 @@ final class CookieSessionPersistenceTest extends TestCase
         self::assertSame(1, $after->count());
     }
 
+    public function testARestartKeepsTheLoginSecretOfASessionAndOnlyThatOne(): void
+    {
+        $before = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        $cookie = $before->open('the page keeps this');
+        $other = $before->open('another browser');
+
+        $after = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        self::assertTrue($after->secretMatches($cookie, 'the page keeps this'), 'the page asks for its ticket with the pair it held before the restart');
+        self::assertFalse($after->secretMatches($cookie, 'another browser'));
+        self::assertFalse($after->secretMatches($cookie, ''));
+        self::assertTrue($after->secretMatches($other, 'another browser'));
+        self::assertStringNotContainsString('the page keeps this', $this->w2gFileBytes(), 'a secret reached the disk');
+    }
+
+    public function testARestartBringsNoLoginSecretBackThatWasEndedBefore(): void
+    {
+        $before = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        $signedOut = $before->open('signed out');
+        $lapsed = $before->open('lapsed');
+        $before->revoke($signedOut);
+
+        $after = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        self::assertFalse($after->secretMatches($signedOut, 'signed out'));
+        self::assertTrue($after->secretMatches($lapsed, 'lapsed'));
+
+        $this->w2gNow += CookieSessions::LIFETIME_SECONDS + 1;
+        self::assertFalse($after->secretMatches($lapsed, 'lapsed'));
+        self::assertStringNotContainsString(\hash('sha256', 'signed out'), $this->w2gFileBytes());
+
+        $this->w2gNow -= CookieSessions::LIFETIME_SECONDS + 1;
+        TokenStore::new($this->w2gDir)->rotate();
+        $rotated = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        self::assertFalse($rotated->secretMatches($lapsed, 'lapsed'), 'the token it was minted under is gone');
+    }
+
+    public function testARowWithoutASecretAuthenticatesNothing(): void
+    {
+        // The file of a version that kept the secrets in memory only.
+        $store = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+        $cookie = $store->open('mine');
+        $rows = \json_decode($this->w2gFileBytes(), true, 8);
+        foreach ([null, 'mine', ['x'], ''] as $planted) {
+            $rows['loginSecrets'] = $planted === null ? null : [\hash('sha256', $cookie) => $planted];
+            \file_put_contents($this->w2gDir . '/' . SessionFileStore::FILE, \json_encode($rows));
+
+            $after = CookieSessions::persisted(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
+            foreach (['mine', '', 'anything'] as $presented) {
+                self::assertFalse($after->secretMatches($cookie, $presented));
+            }
+        }
+    }
+
+    public function testTheAccountIsTheSameForEverySignInUntilTheTokenChanges(): void
+    {
+        $tokens = TokenStore::new($this->w2gDir);
+        $account = $tokens->account();
+
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $account);
+        self::assertSame($account, TokenStore::new($this->w2gDir)->account(), 'a restart changes nothing');
+        self::assertStringNotContainsString($account, $tokens->token());
+        self::assertStringNotContainsString($account, \hash('sha256', $tokens->token()), 'nor is it a part of the fingerprint on disk');
+
+        $tokens->rotate();
+        self::assertNotSame($account, $tokens->account());
+    }
+
     public function testTheAuthContextWiresThePersistedStore(): void
     {
         $auth = AuthContext::new(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);
