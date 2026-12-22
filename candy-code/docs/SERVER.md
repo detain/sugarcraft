@@ -814,9 +814,9 @@ is not listed at all.
 A question a turn's gate or hook asks is a durable `permission.requested`
 event: every client following the session sees it. Any client holding the
 `approve` scope may answer with `permission.respond {sessionId, askId, reply:
-"once"|"always"|"reject", note?, cascade?, remember?, scope?, byUser?}`. **The first valid
+"once"|"always"|"reject", note?, cascade?, remember?, scope?, pattern?, byUser?}`. **The first valid
 answer wins**; a later one is refused `-32009` `already_resolved`, with the
-winning answer in `data.resolved`: the `reply`, its `note` and `scope`,
+winning answer in `data.resolved`: the `reply`, its `note`, `scope` and `pattern`,
 `cancelled`, and `byUser` when a person refused. A terminal attached to the
 server says in its transcript which answer counted when it was not the one
 given there. The answer reaches exactly the call that was asked about — the
@@ -839,7 +839,7 @@ diff, the choices and the scopes are left out. The call itself is withheld
 wherever else it stands until it is answered: in `tool.started`, a snapshot's
 rows, an export, a workflow's calls. `tool.finished` brings its `arguments`
 (up to 8 KiB) once it has run. The `note` given with an answer is the
-approver's and stays out of `permission.resolved`, `permission.settled`, the
+approver's, as is the `pattern` of a narrowed `always`, and stays out of `permission.resolved`, `permission.settled`, the
 refused call's result and an `already_resolved` error; what the agent says
 about it in its own words is part of the conversation. One rule decides this
 for every event and every answer (`ClientSight`), and an event it does not
@@ -872,6 +872,25 @@ know reaches such a client empty.
   a second time before the directory. Grants are saved with the session
   and come back when the session is opened again; policy path grants deliberately
   are not.
+- `pattern` **narrows an `always`**: it is remembered in place of the offered
+  scope, for the running turn as for later ones. Send it only when the
+  question's `alwaysScope` has `edit`, which is both the text to start an
+  editor from (`git push *`) and the server's word that it reads the field: a
+  server that leaves `edit` out ignores `pattern` and would grant the whole
+  offer. An exact call, a file or a whole tool has no `edit`, since nothing is
+  narrower. The scope is written as `edit` is, one pattern or a
+  comma-separated list; it must be well-formed, cover this very call, and
+  allow nothing the offer does not. Otherwise the answer is refused
+  `scope_refused` with the reason in the message, nothing is granted, and the
+  question stays open. So is a `pattern` on anything but an `always` to such a
+  question, and a `scope` naming a list the policy question does not have.
+  `git push origin main` in place of `git push *` leaves a later
+  `git push --force` to be asked about. With `remember: "user"` the narrowed
+  scope is what is saved.
+- The answer's `granted` says what the session allows from now on because of
+  it, in the words of `alwaysScope.pattern` (or the paths of a policy
+  question), and is null when nothing is remembered. Show that, not what was
+  asked for.
 - `reject` with `cascade: true` rejects every other open question of the
   session and stops the turn at its next step.
 - `remember: "project"` is refused — permission rules are user-tier only.
@@ -1399,7 +1418,12 @@ What runs where:
 - **Its questions come up here.** A `permission.requested` for the turn opens
   the usual approval modal; the answer is `permission.respond`, and an answer
   given first by another client (a browser on the same session) takes the
-  modal down as `permission.resolved` arrives.
+  modal down as `permission.resolved` arrives. What an `always` grants is the
+  server's: this terminal keeps no grant, says "Allowed …" only once the
+  server has taken the answer, and has the server save what `p` saves, in the
+  server's configuration. So an answer that came too late leaves nothing
+  behind, and `/permissions revoke` on the server holds here too. `e` may only
+  narrow the scope, and is there only when the server offers it.
 - **Esc Esc** is a hard `session.cancel` of that turn (or takes the prompt out
   of the queue while it still waits there); a soft cancel is a soft one. A
   steer typed mid-turn is sent as the next prompt.

@@ -223,6 +223,11 @@ final class PermissionPrompt
         if ($request === null || $this->alwaysScope() === null) {
             return null;
         }
+        // A server that does not say so would not read the narrower scope,
+        // and grant the whole offer in its place.
+        if ($request->pendingAsk?->isKeptOnServer() === true) {
+            return ($request->pendingAsk->alwaysScope['edit'] ?? '') ?: null;
+        }
         [$tool, $arguments] = $request->pendingAsk !== null
             ? [$request->pendingAsk->tool, $request->pendingAsk->arguments]
             : [$request->toolCall->name, $request->toolCall->arguments];
@@ -244,7 +249,8 @@ final class PermissionPrompt
     /**
      * Why $scope may not be saved as the grant for the question that is up,
      * or null when it may: it must be a well-formed pattern for this tool
-     * that covers this very call ({@see SessionPermissionMemo::withPattern()}).
+     * that covers this very call ({@see SessionPermissionMemo::withPattern()}),
+     * and on a server's question no wider than what the server offered.
      */
     public function scopeRefusal(string $scope): ?string
     {
@@ -255,14 +261,9 @@ final class PermissionPrompt
         [$tool, $arguments] = $request->pendingAsk !== null
             ? [$request->pendingAsk->tool, $request->pendingAsk->arguments]
             : [$request->toolCall->name, $request->toolCall->arguments];
-        if (SessionPermissionMemo::patternFromScope($scope, $tool) === null
-            && SessionPermissionMemo::scopePatterns($scope, $tool) === null) {
-            return Lang::t('chat.permission.scope_invalid');
-        }
 
-        return SessionPermissionMemo::new()->withPattern($scope, $tool, $arguments, $this->projectRoot) === null
-            ? Lang::t('chat.permission.scope_does_not_cover')
-            : null;
+        return OfferedScope::of($tool, $arguments, $this->projectRoot)
+            ->refusal($scope, mayWiden: $request->pendingAsk?->isKeptOnServer() !== true);
     }
 
     /**
@@ -788,8 +789,10 @@ final class PermissionPrompt
     public function enginePathGrants(array $grants, PendingAsk $ask, ?string $scope): array
     {
         $memo = \SugarCraft\Code\Permissions\SessionPermissionMemo::fromGrants($grants);
-        $memo = ($scope === null ? null : $memo->withPattern($scope, $ask->tool, $ask->arguments, $this->projectRoot))
-            ?? $memo->withGrant($ask->tool, $ask->arguments, $this->projectRoot);
+        // A scope that cannot be granted grants nothing, never the wider suggestion.
+        $memo = $scope === null
+            ? $memo->withGrant($ask->tool, $ask->arguments, $this->projectRoot)
+            : $memo->withPattern($scope, $ask->tool, $ask->arguments, $this->projectRoot) ?? $memo;
 
         return [...$grants, ...$memo->grants()];
     }

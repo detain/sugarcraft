@@ -539,6 +539,7 @@ candy-code/tests/Cli/ServeArgsTest.php	1.666	47
 candy-code/tests/Backend/ForkChannelIdleTimerSuspendedTest.php	1.665	2
 candy-code/tests/Host/SessionHostChannelScopeTest.php	1.663	9
 candy-code/tests/Integration/StreamingWiringTest.php	1.662	20
+candy-code/tests/Protocol/PermissionNarrowedScopeTest.php	1.658	5
 candy-code/tests/Commands/MemoryLogRestoreCommandTest.php	1.646	6
 candy-code/tests/Chat/SessionCommandTest.php	1.624	14
 candy-code/tests/Host/ServedProjectCommandTrustTest.php	1.624	10
@@ -1015,6 +1016,7 @@ candy-code/tests/Runtime/SpillToFileTest.php	0.256	4
 candy-code/tests/Context/RuleLoaderTest.php	0.254	48
 candy-code/tests/Backend/SessionStateForkCarryTest.php	0.254	7
 candy-code/tests/Hooks/HookEnvironmentDocumentationDriftTest.php	0.253	1
+candy-code/tests/Permissions/OfferedScopeTest.php	0.253	19
 candy-code/tests/Workspace/CheckpointDiffTest.php	0.252	3
 candy-code/tests/Chat/PolicyGrantEnginePumpTest.php	0.252	2
 candy-code/tests/Chat/MentionFilePopupTest.php	0.251	12

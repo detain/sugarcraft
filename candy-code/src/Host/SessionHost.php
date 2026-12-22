@@ -816,9 +816,11 @@ final class SessionHost
      * for every later turn. Returns how the question was settled, or null
      * when no open question has that id — it was answered already (see
      * {@see resolution()}), cancelled with its turn, or never asked here.
-     * $byUser is set by a caller that knows a person gave the answer.
+     * $byUser is set by a caller that knows a person gave the answer. $pattern
+     * is the scope an `always` remembers in place of the offered one; whoever
+     * takes it from a client has checked it ({@see \SugarCraft\Code\Permissions\OfferedScope}).
      */
-    public function answer(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false): ?PermissionResolved
+    public function answer(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, string $pattern = ''): ?PermissionResolved
     {
         $ask = $this->pendingAsks[$askId] ?? null;
         if ($ask === null) {
@@ -831,7 +833,7 @@ final class SessionHost
         if ($reply !== PermissionReply::Always) {
             $policyScope = '';
         }
-        if (!$ask->reply($reply, $note, $policyScope, $byUser)) {
+        if (!$ask->reply($reply, $note, $policyScope, $byUser, pattern: $pattern)) {
             return null;
         }
         if ($ask->isPolicyAsk() && $reply === PermissionReply::Always) {
@@ -846,7 +848,9 @@ final class SessionHost
             $this->policyGrants = $this->policyGrants->withSubjects($ask->policyScope ?? [], $policyScope);
         }
         if ($remember) {
-            $this->grants = $this->grants->withGrant($ask->tool, $ask->arguments, $this->root());
+            $this->grants = $pattern === ''
+                ? $this->grants->withGrant($ask->tool, $ask->arguments, $this->root())
+                : $this->grants->withPattern($pattern, $ask->tool, $ask->arguments, $this->root()) ?? $this->grants;
             if (!$this->ephemeral) {
                 $this->transcripts->savePermissionGrants($this->sessionId, $this->grants->grants());
             }

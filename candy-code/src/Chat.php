@@ -3184,7 +3184,7 @@ final class Chat implements Model
             if ($answered !== '' && !$kept) {
                 $cleared['history'] = [...($cleared['history'] ?? $this->history), Message::notice($answered)];
             }
-            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '', byUser: true, save: $kept && $persistPatterns !== [], notice: $kept ? $answered : '');
+            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '', byUser: true, save: $kept && $persistPatterns !== [], notice: $kept ? $answered : '', pattern: $scope ?? '');
 
             return [$this->mutate($cleared), null];
         }

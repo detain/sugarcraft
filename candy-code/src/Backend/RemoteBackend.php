@@ -26,6 +26,7 @@ use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 use SugarCraft\Code\Usage;
@@ -495,6 +496,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $asks = [];
         /** @var array<string, PermissionResolved> $answeredElsewhere */
         $answeredElsewhere = [];
+        /** @var array<string, array<string, mixed>> $frames the questions as the server put them, to be put once more */
+        $frames = [];
+        $put = null;
         $softSent = false;
         $detachEvents = null;
         $detachClose = null;
@@ -562,7 +566,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
         };
 
-        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, $onEvent): void {
+        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, &$frames, &$put, $onEvent): void {
             $elsewhere = $answeredElsewhere[$resolution->askId] ?? null;
             if ($elsewhere !== null || !$host->isOpen()) {
                 $onEvent?->__invoke($elsewhere ?? $resolution->withNotice(''));
@@ -578,6 +582,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $resolution->scope,
                 $resolution->byUser,
                 $resolution->save,
+                $resolution->pattern,
             );
             if ($resolution->cancelled) {
                 $sent->then(null, static function (): void {
@@ -594,10 +599,29 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 static function (array $result) use ($resolution, $ask, $onEvent): void {
                     $onEvent?->__invoke(LateAnswer::counted($resolution, $ask, $result));
                 },
-                static function (\Throwable $error) use ($resolution, $ask, $onEvent): void {
+                static function (\Throwable $error) use ($resolution, $ask, $onEvent, &$frames, &$put): void {
                     $onEvent?->__invoke(LateAnswer::refused($resolution, $ask->tool ?? '', $error));
+                    // Nothing was decided: the question is still open there, so it comes up here again.
+                    if ($error instanceof RpcError && $error->kind === 'scope_refused' && isset($frames[$resolution->askId])) {
+                        $put($frames[$resolution->askId]);
+                    }
                 },
             );
+        };
+
+        $put = static function (array $data) use (&$asks, &$frames, $settleAsk, $onEvent): void {
+            $ask = PendingAsk::fromFrame([...$data, 'suggestions' => $data['options'] ?? []], $settleAsk);
+            if ($ask === null) {
+                return;
+            }
+            $frames[$ask->askId] = $data;
+            $asks[$ask->askId] = $ask->keepOnServer();
+            if ($onEvent === null) {
+                $ask->reply(PermissionReply::Reject, 'no approver is attached to this terminal');
+
+                return;
+            }
+            $onEvent(new PermissionAsked($ask));
         };
 
         $handle = static function (array $envelope) use (
@@ -613,7 +637,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             &$mirrorPending,
             &$mirrorForeign,
             $finish,
-            $settleAsk,
+            $put,
             $onToken,
             $onReasoning,
             $onEvent,
@@ -701,17 +725,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     return;
 
                 case SessionEvent::PERMISSION_REQUESTED:
-                    $ask = PendingAsk::fromFrame([...$data, 'suggestions' => $data['options'] ?? []], $settleAsk);
-                    if ($ask === null || isset($asks[$ask->askId])) {
-                        return;
+                    if (!isset($asks[(string) ($data['askId'] ?? '')])) {
+                        $put($data);
                     }
-                    $asks[$ask->askId] = $ask->keepOnServer();
-                    if ($onEvent === null) {
-                        $ask->reply(PermissionReply::Reject, 'no approver is attached to this terminal');
-
-                        return;
-                    }
-                    $onEvent(new PermissionAsked($ask));
 
                     return;
 

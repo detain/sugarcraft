@@ -5172,6 +5172,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                     // its own row with the same shape the human gave. Absent
                     // for every other question — the frame stays byte-stable.
                     ...($resolution->scope === '' ? [] : ['scope' => $resolution->scope]),
+                    // The child remembers for the rest of its turn what was granted here.
+                    ...($resolution->pattern === '' ? [] : ['pattern' => $resolution->pattern]),
                     // Who refused, so the model is told "the user" only when it was one.
                     ...($resolution->byUser ? ['byUser' => true] : []),
                 ]);

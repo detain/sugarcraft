@@ -394,7 +394,12 @@ final class ChildChannel
                 $resolution = PermissionResolved::replied($askId, $parsed ?? PermissionReply::Reject, $note, $scope, $byUser);
 
                 if ($parsed === PermissionReply::Always && $rememberable) {
-                    $this->grants = $this->grants->withGrant($call->name(), $call->arguments(), $root);
+                    // The rest of the turn follows the scope that was written,
+                    // and one that cannot be read grants it nothing.
+                    $pattern = $reply['pattern'] ?? '';
+                    $this->grants = $pattern === ''
+                        ? $this->grants->withGrant($call->name(), $call->arguments(), $root)
+                        : (is_string($pattern) ? $this->grants->withPattern($pattern, $call->name(), $call->arguments(), $root) : null) ?? $this->grants;
                 }
 
                 return $resolution;

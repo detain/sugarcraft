@@ -206,6 +206,9 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         self::assertSame(ErrorCode::UnsupportedInServer->value, $late['error']['code']);
         self::assertSame('remember_user_unavailable', $late['error']['data']['kind'], 'the relayed refusal keeps its historical kind and code');
         self::assertFalse(\is_file($this->fixture->dir . '/config.json'));
+
+        $narrowed = $a->request('permission.respond', ['sessionId' => 'sess_20261017000000_bbbb0002', 'askId' => \str_repeat('f', 16), 'reply' => 'always', 'pattern' => 'git push origin main']);
+        self::assertSame('scope_refused', $narrowed['error']['data']['kind'], 'nor is a scope that would not be kept taken for one');
     }
 
     public function testRememberUserOnAnUnknownSessionWithoutASupervisorStaysAskNotFound(): void

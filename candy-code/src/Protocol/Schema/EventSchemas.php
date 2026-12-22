@@ -178,6 +178,7 @@ final class EventSchemas
                 'note' => Schema::string()->describe('The words given with the answer; only for a client with the approve scope.'),
                 'cancelled' => Schema::boolean(),
                 'scope' => Schema::enum(['file', 'dir']),
+                'pattern' => Schema::string()->describe('The narrower scope an `always` was given for, in place of the offered one; only for a client with the approve scope.'),
                 'byUser' => Schema::boolean()->describe('true on a reject a person made; absent on one the program made (a timeout, no approver) and on one whose client did not say.'),
             ], ['askId']),
             E::SUBAGENT_STARTED => $subagent,

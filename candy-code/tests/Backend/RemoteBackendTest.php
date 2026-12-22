@@ -529,6 +529,62 @@ final class RemoteBackendTest extends TestCase
         self::assertCount(1, $this->told(), 'one row says it all');
     }
 
+    /** `e` narrows on the server what it granted, and the row says what that was. */
+    public function testAScopeNarrowedHereIsWhatTheServerGrants(): void
+    {
+        $served = $this->terminalOn($this->attached());
+        $this->untilAsked($this->fixture->backend->ask('c1', 'Bash', ['command' => 'git push origin main']));
+        $this->press('e');
+        self::assertSame('git push *', $this->terminal->inputBuf);
+        $this->enterScope('git *');
+        self::assertStringStartsWith('That allows more than was offered', (string) $this->terminal->permissionScopeError());
+
+        $this->enterScope('git push origin main');
+        $this->untilTold('Allowed Bash(git push origin main) for this session — /permissions report to review or revoke');
+        self::assertSame(['Bash(git push origin main)'], $served->grants()->patterns());
+
+        $forced = $this->fixture->backend->ask('c2', 'Bash', ['command' => 'git push --force origin main']);
+        $this->untilAsked($forced);
+        self::assertFalse($forced->isSettled(), 'a forced push is asked about');
+    }
+
+    /** The server decides: what it refuses is told here, and its question is put again. */
+    public function testAScopeTheServerRefusesLeavesItsQuestionUp(): void
+    {
+        $served = $this->terminalOn($this->attached());
+        $ask = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'git push origin main']);
+        $this->untilAsked($ask);
+        $first = $this->terminal->pendingPermission()?->pendingAsk;
+        $first?->reply(PermissionReply::Always, pattern: 'git *');
+        self::assertTrue($this->until(fn (): bool => $this->pumped()->told() !== []));
+
+        self::assertStringStartsWith('Your answer for Bash did not count: That allows more than was offered', $this->told()[0]);
+        $this->untilAsked($ask);
+        self::assertNotSame($first, $this->terminal->pendingPermission()?->pendingAsk, 'one that can still be answered');
+        self::assertSame([], $served->grants()->patterns());
+        $this->press('y');
+        self::assertTrue($this->until(static fn (): bool => $ask->isSettled()));
+    }
+
+    /** A server from before the narrower scope would grant the whole offer in its place, so none is taken for it. */
+    public function testAServerThatDoesNotOfferItIsSentNoScope(): void
+    {
+        foreach (['git push *' => ['edit' => 'git push *'], '' => []] as $box => $marker) {
+            $ask = PendingAsk::fromFrame([
+                'askId' => PendingAsk::askId('c1', 'Bash', []), 'toolCallId' => 'c1', 'tool' => 'Bash', 'arguments' => ['command' => 'git push origin main'], 'reason' => '', 'source' => 'gate',
+                'suggestions' => ['once', 'always', 'reject'], 'alwaysScope' => ['tool' => 'Bash', 'pattern' => 'Bash(git push *)'] + $marker, 'askedAt' => \time(),
+            ], static function (): void {
+            })?->keepOnServer();
+            self::assertNotNull($ask);
+            $chat = new Chat(history: [Message::user('go')], inFlight: true, generation: 1, liveToolEvents: new \ArrayObject([[1, new PermissionAsked($ask)]]));
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+            self::assertSame($ask, $chat->pendingPermission()?->pendingAsk);
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'e'));
+            self::assertSame($box, $chat->inputBuf);
+            self::assertFalse($ask->isSettled());
+        }
+    }
+
     public function testWhatAServerSaysItGrantedIsWhatIsReported(): void
     {
         $ask = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'git push']);
@@ -569,6 +625,17 @@ final class RemoteBackendTest extends TestCase
     private function press(string $key): void
     {
         [$this->terminal] = $this->terminal->update(new KeyMsg(KeyType::Char, $key));
+    }
+
+    private function enterScope(string $scope): void
+    {
+        while ($this->terminal->inputBuf !== '') {
+            [$this->terminal] = $this->terminal->update(new KeyMsg(KeyType::Backspace));
+        }
+        foreach (\str_split($scope) as $rune) {
+            [$this->terminal] = $this->terminal->update($rune === ' ' ? new KeyMsg(KeyType::Space, ' ') : new KeyMsg(KeyType::Char, $rune));
+        }
+        [$this->terminal] = $this->terminal->update(new KeyMsg(KeyType::Enter, ''));
     }
 
     private function pumped(): self

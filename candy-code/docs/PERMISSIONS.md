@@ -1219,7 +1219,9 @@ situations, not two:
     cover it, or the modal says why and stays open; `Esc` goes back to the
     question. A whole-shape pattern (`sed * | sort | uniq`) can be typed too. This is how you grant
     something broader than the suggestion (`rm *`, which is never suggested)
-    or narrower.
+    or narrower. On a terminal attached to a server, and in any other answer
+    over the wire, a scope can only be made narrower: the server answers for
+    every client from it, and they were shown the suggestion.
     A grant covers later calls of the **same turn** — the parent answers the
     child's question without putting it up, and the turn's own channel
     remembers the same scope, so a parallel `Task` member's question is

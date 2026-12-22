@@ -322,7 +322,7 @@ final class SessionPermissionMemo
      *
      * @return list<string>|null
      */
-    private static function scopeGrant(string $scope, string $tool, array $arguments, ?string $projectRoot): ?array
+    public static function scopeGrant(string $scope, string $tool, array $arguments, ?string $projectRoot): ?array
     {
         if (self::escape($tool) !== $tool) {
             return null;
@@ -483,12 +483,15 @@ final class SessionPermissionMemo
      * parts. Whoever offers to save asks here, and so does whoever saves.
      *
      * @param array<string, mixed> $arguments
+     * @param ?string              $scope     the scope written in place of the suggested one ({@see withPattern()})
      *
      * @return list<string>
      */
-    public static function savablePatterns(string $tool, array $arguments, ?string $projectRoot = null): array
+    public static function savablePatterns(string $tool, array $arguments, ?string $projectRoot = null, ?string $scope = null): array
     {
-        $patterns = self::patternsFor($tool, $arguments, $projectRoot);
+        $patterns = $scope === null
+            ? self::patternsFor($tool, $arguments, $projectRoot)
+            : self::scopeGrant($scope, $tool, $arguments, $projectRoot) ?? [];
         $full = new ToolCall($tool, $arguments);
         foreach ($patterns as $pattern) {
             if ((new PermissionRule($pattern, PermissionAction::Allow))->matches($full, true, $projectRoot)) {

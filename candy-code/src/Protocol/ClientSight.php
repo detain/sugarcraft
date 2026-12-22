@@ -201,7 +201,7 @@ final class ClientSight
                 return ($data['kind'] ?? null) === 'trust' ? $data : $this->question($data);
             case SessionEvent::PERMISSION_RESOLVED:
             case EventType::PERMISSION_SETTLED:
-                unset($data['note']);
+                unset($data['note'], $data['pattern']);
 
                 return $data;
             case SessionEvent::TOOL_STARTED:
@@ -264,7 +264,7 @@ final class ClientSight
         }
         $data = $refusal->data;
         if (!$this->readsQuestions && \is_array($data['resolved'] ?? null)) {
-            unset($data['resolved']['note']);
+            unset($data['resolved']['note'], $data['resolved']['pattern']);
         }
         if ($this->readsDirectories) {
             return RpcError::of($refusal->errorCode, $refusal->getMessage(), $refusal->kind, $data);

@@ -18,7 +18,9 @@ use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Backend\Support\InteractiveTurnHarness;
+use SugarCraft\Code\Tools\ToolCall;
 
 /**
  * Roadmap 1.C-1: an ASK raised inside a FORKED turn reaches the parent as a
@@ -161,6 +163,25 @@ final class ForkChannelAskRoundTripTest extends TestCase
         foreach ($finished as $event) {
             self::assertSame('ran', $event->result->content());
         }
+    }
+
+    /** The scope written in the prompt reaches the turn that asked, which follows it from there on. */
+    public function testAScopeOfOnesOwnHoldsForTheRestOfTheTurn(): void
+    {
+        $edit = static fn (string $id, string $file): CompleteResponse => new CompleteResponse(content: '', toolCalls: [new ToolCall($id, 'Edit', ['file_path' => $file])]);
+        $events = [];
+        $state = $this->runInteractive(
+            InteractiveTurnHarness::provider(1, ['file_path' => 'a.txt'], [$edit('call_2', 'b.txt'), $edit('call_3', 'c.md'), new CompleteResponse(content: 'done')]),
+            static function (object $event) use (&$events): void {
+                $events[] = $event;
+                if ($event instanceof PermissionAsked) {
+                    $event->ask->reply(PermissionReply::Always, pattern: '*.txt');
+                }
+            },
+        );
+
+        self::assertTrue($state['settled']);
+        self::assertSame(['a.txt', 'c.md'], \array_map(static fn (PermissionAsked $asked): string => $asked->ask->arguments['file_path'], self::only($events, PermissionAsked::class)));
     }
 
     public function testPlainCompleteAsyncStillSettlesTheAskInTheChild(): void

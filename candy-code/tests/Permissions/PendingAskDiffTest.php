@@ -58,12 +58,12 @@ final class PendingAskDiffTest extends TestCase
         self::assertArrayNotHasKey('diff', PendingAsk::describe($bash, self::gateAsking('Bash wants to run ls'), 'default', $root));
     }
 
-    /** @return array<string, array{string, array<string, mixed>, string, bool}> */
+    /** @return array<string, array{0: string, 1: array<string, mixed>, 2: string, 3: bool, 4?: string}> */
     public static function scopes(): array
     {
         return [
-            'a command with a prefix' => ['Bash', ['command' => 'git status -s'], 'Bash(git status *)', true],
-            'a pipeline, whose parts no saved rule covers' => ['Bash', ['command' => 'npm test | tail'], 'Bash(npm test *), Bash(tail *)', false],
+            'a command with a prefix' => ['Bash', ['command' => 'git status -s'], 'Bash(git status *)', true, 'git status *'],
+            'a pipeline, whose parts no saved rule covers' => ['Bash', ['command' => 'npm test | tail'], 'Bash(npm test *), Bash(tail *)', false, 'npm test *, tail *'],
             'a command that may destroy' => ['Bash', ['command' => 'rm -rf build'], 'this exact command', false],
             'a file' => ['Edit', ['file_path' => 'a.php'], 'Edit(a.php)', true],
             'a call without its subject' => ['Edit', [], 'this exact call', false],
@@ -77,11 +77,11 @@ final class PendingAskDiffTest extends TestCase
      *
      * @param array<string, mixed> $arguments
      */
-    public function testAnAskSaysWhatAnAlwaysCoversAndWhetherItCanBeSaved(string $tool, array $arguments, string $scope, bool $saves): void
+    public function testAnAskSaysWhatAnAlwaysCoversAndWhetherItCanBeSavedOrNarrowed(string $tool, array $arguments, string $scope, bool $saves, ?string $edit = null): void
     {
         $frame = PendingAsk::describe(new ToolCall('c1', $tool, $arguments), self::gateAsking(), 'default', $this->scratchDir());
 
-        self::assertSame(['tool' => $tool, 'pattern' => $scope] + ($saves ? ['saves' => $scope] : []), $frame['alwaysScope']);
+        self::assertSame(['tool' => $tool, 'pattern' => $scope] + ($saves ? ['saves' => $scope] : []) + ($edit === null ? [] : ['edit' => $edit]), $frame['alwaysScope']);
         if (\str_contains($scope, ' call')) {
             $memo = SessionPermissionMemo::new()->withGrant($tool, $arguments);
             self::assertTrue($memo->allows($tool, $arguments));

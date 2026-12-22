@@ -247,6 +247,26 @@ final class ChildChannelTest extends TestCase
         self::assertCount(2, $written);
     }
 
+    /** The rest of the turn follows the scope that was written, not the one suggested, and one that cannot be read grants nothing. */
+    public function testANarrowedAlwaysIsRememberedAsWritten(): void
+    {
+        foreach (['git push origin main' => 2, 'git push (' => 3] as $pattern => $questions) {
+            [$parent, $child] = $this->pair();
+            $calls = ['c1' => 'git push origin main', 'c2' => 'git push origin main', 'c3' => 'git push --force'];
+            foreach ($calls as $id => $command) {
+                self::send($parent, ['kind' => ChildChannel::ASK_REPLY, 'askId' => PendingAsk::askId($id, 'Bash', ['command' => $command])]
+                    + ($id === 'c1' ? ['reply' => 'always', 'pattern' => $pattern] : ['reply' => 'reject']));
+            }
+            $written = [];
+            $channel = $this->channel($child, $written);
+            foreach ($calls as $id => $command) {
+                SettledPromise::askAnswer($channel->ask(new ToolCall($id, 'Bash', ['command' => $command]), ForkChannelEofIsUnansweredTest::gateAsk()));
+            }
+            self::assertCount($questions, $written, $pattern);
+            self::assertSame('git push --force', \end($written)['arguments']['command'] ?? null, 'a forced push is put');
+        }
+    }
+
     /** A question the gate puts every time (a security finding) is never remembered. */
     public function testAQuestionThatAlwaysAsksIsNotRemembered(): void
     {

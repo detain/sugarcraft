@@ -11,6 +11,7 @@ use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\OfferedScope;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionPrompt;
 use SugarCraft\Code\Permissions\PermissionReply;
@@ -63,6 +64,9 @@ use SugarCraft\Code\Protocol\SessionProject;
  */
 final class PermissionMethods
 {
+    /** The longest scope an answer may carry in place of the offered one. */
+    public const PATTERN_BYTES = 2048;
+
     private function __construct()
     {
     }
@@ -89,6 +93,8 @@ final class PermissionMethods
         // 'file' (the default) or 'dir' (every later call under the matched
         // protected roots). Ignored by every other question.
         $scope = $params->has('scope') ? $params->enum('scope', ['file', 'dir']) : null;
+
+        $pattern = $params->optionalString('pattern', self::PATTERN_BYTES) ?? '';
 
         if ($remember === 'project') {
             throw RpcError::of(ErrorCode::Forbidden, 'permission rules are user-tier only; a project cannot be told to allow a tool', 'remember_refused');
@@ -142,7 +148,11 @@ final class PermissionMethods
             ]);
         }
 
-        $resolution = $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'));
+        if ($asked !== null) {
+            $pattern = self::checkedPattern($pattern, $reply, $asked, $host->workspace()->root);
+            self::assertOffersPaths($reply, $asked, $scope);
+        }
+        $resolution = $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'), $pattern);
         if ($resolution === null) {
             $previous = $host->resolution($askId);
             if ($previous !== null) {
@@ -180,7 +190,7 @@ final class PermissionMethods
         $saved = null;
         if ($rememberUser && $reply === PermissionReply::Always && $asked !== null) {
             $saved = $resolution->reply === PermissionReply::Always
-                ? self::saveAnsweredGrant($asked, $host)
+                ? self::saveAnsweredGrant($asked, $host, $pattern)
                 : Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
         }
 
@@ -200,8 +210,48 @@ final class PermissionMethods
         return match (true) {
             $resolution->reply !== PermissionReply::Always => null,
             $asked->isPolicyAsk() => PermissionPrompt::policyLabel($asked->policyScope[$resolution->scope === 'dir' ? 'dirs' : 'files'] ?? []),
-            default => SessionPermissionMemo::scopeOf($asked->tool, $asked->arguments, $root),
+            default => self::scopeOf($asked, $resolution->pattern, $root),
         };
+    }
+
+    /** How the scope an `always` to $asked remembers reads: the one written, else the one offered. */
+    private static function scopeOf(PendingAsk $asked, string $pattern, ?string $root): string
+    {
+        return ($pattern === '' ? null : SessionPermissionMemo::scopeLabel($pattern, $asked->tool, $asked->arguments, $root))
+            ?? SessionPermissionMemo::scopeOf($asked->tool, $asked->arguments, $root);
+    }
+
+    /**
+     * $pattern as the scope to remember: empty for the offer itself. Refused
+     * before anything is applied, so the question stays open for an answer
+     * that can be given ({@see OfferedScope}).
+     */
+    private static function checkedPattern(string $pattern, PermissionReply $reply, PendingAsk $asked, ?string $root): string
+    {
+        if ($pattern === '') {
+            return '';
+        }
+        if ($reply !== PermissionReply::Always || !$asked->isGateAlone()) {
+            throw RpcError::invalidParams('a pattern goes with an `always` to a question that offers one', 'scope_refused');
+        }
+        $offer = OfferedScope::of($asked->tool, $asked->arguments, $root);
+        $refusal = $offer->refusal($pattern);
+        if ($refusal !== null) {
+            throw RpcError::invalidParams($refusal, 'scope_refused');
+        }
+
+        return $offer->isOffer($pattern) ? '' : $pattern;
+    }
+
+    /** A policy question is answered for the files or the directories it named, never for a list it does not have. */
+    private static function assertOffersPaths(PermissionReply $reply, PendingAsk $asked, ?string $scope): void
+    {
+        if ($scope === null || $reply !== PermissionReply::Always || !$asked->isPolicyAsk()) {
+            return;
+        }
+        if (($asked->policyScope[$scope === 'dir' ? 'dirs' : 'files'] ?? []) === []) {
+            throw RpcError::invalidParams(\sprintf('this question names no %s to allow', $scope === 'dir' ? 'directory' : 'file'), 'scope_refused');
+        }
     }
 
     /**
@@ -213,12 +263,12 @@ final class PermissionMethods
      * what was granted. Whoever asked to save must not be left to believe that
      * a later session will not ask again.
      */
-    private static function saveAnsweredGrant(PendingAsk $asked, mixed $host): string
+    private static function saveAnsweredGrant(PendingAsk $asked, mixed $host, string $pattern): string
     {
         $root = $host->workspace()->root;
-        $patterns = $asked->isGateAlone() ? SessionPermissionMemo::savablePatterns($asked->tool, $asked->arguments, $root) : [];
+        $patterns = $asked->isGateAlone() ? SessionPermissionMemo::savablePatterns($asked->tool, $asked->arguments, $root, $pattern === '' ? null : $pattern) : [];
         if ($patterns === []) {
-            return Lang::t('chat.permission.not_persistable', ['scope' => SessionPermissionMemo::scopeOf($asked->tool, $asked->arguments, $root)]);
+            return Lang::t('chat.permission.not_persistable', ['scope' => self::scopeOf($asked, $pattern, $root)]);
         }
 
         $writer = $host->workspace()->service(SettingsWriter::class);
@@ -264,6 +314,10 @@ final class PermissionMethods
             // session grant, so there is nothing here that a
             // saved rule could reproduce. Refuse loudly; the question stays open.
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is answered by its daemon, not by a grant; remembering it in your config is not offered for one', 'remember_user_unavailable');
+        }
+
+        if ($params->has('pattern')) {
+            throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is allowed once or not at all; it remembers no scope', 'scope_refused');
         }
 
         $askToken = $params->optionalString('askToken', 64);

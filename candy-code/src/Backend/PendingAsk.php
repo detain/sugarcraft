@@ -242,6 +242,12 @@ final class PendingAsk
         if (\SugarCraft\Code\Permissions\SessionPermissionMemo::savablePatterns($tool, $arguments, $projectRoot) !== []) {
             $scope['saves'] = $scope['pattern'];
         }
+        // Both what an editor starts from and the word that a narrower scope
+        // will be read ({@see PermissionResolved::$pattern}).
+        $edit = \SugarCraft\Code\Permissions\OfferedScope::of($tool, $arguments, $projectRoot)->narrowable();
+        if ($edit !== null) {
+            $scope['edit'] = $edit;
+        }
 
         return $scope;
     }
@@ -525,11 +531,14 @@ final class PendingAsk
      *                      ({@see isKeptOnServer()}), whose rules it goes to
      * @param string $notice what the person is told once the server has taken
      *                      the answer; never shown for one it refused
+     * @param string $pattern the scope to remember in place of the offered
+     *                      one, on an `always` to the gate's own question
+     *                      ({@see \SugarCraft\Code\Permissions\SessionPermissionMemo::withPattern()}); ignored on every other
      *
      * @return bool false when the question was already settled — answered
      *              before, or cancelled with the turn — and nothing was sent
      */
-    public function reply(PermissionReply $reply, ?string $note = null, string $scope = '', bool $byUser = false, bool $save = false, string $notice = ''): bool
+    public function reply(PermissionReply $reply, ?string $note = null, string $scope = '', bool $byUser = false, bool $save = false, string $notice = '', string $pattern = ''): bool
     {
         if ($reply === PermissionReply::Always && !$this->offers($reply)) {
             $reply = PermissionReply::Once;
@@ -541,7 +550,8 @@ final class PendingAsk
 
         $resolution = PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? ''), $scope, $byUser);
 
-        return $this->settleWith($resolution->withSave($save && $reply === PermissionReply::Always)->withNotice($notice));
+        return $this->settleWith($resolution->withSave($save && $reply === PermissionReply::Always)->withNotice($notice)
+            ->withPattern($reply === PermissionReply::Always && $this->isGateAlone() ? $pattern : ''));
     }
 
     /**

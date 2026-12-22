@@ -763,10 +763,12 @@ final class RemoteSessionHost
      * any client gives wins; a later one is refused `already_resolved`.
      * $byUser says a person refused; the server claims no person without it.
      * $save asks the server to write what an `always` grants into its rules.
+     * $pattern narrows an `always`; send one only to a server whose question
+     * offers it (`alwaysScope.edit`).
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false): PromiseInterface
+    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false, string $pattern = ''): PromiseInterface
     {
         return $this->call('permission.respond', \array_filter([
             'sessionId' => $this->requireSession(),
@@ -776,6 +778,7 @@ final class RemoteSessionHost
             'scope' => $scope !== null && $scope !== '' ? $scope : null,
             'byUser' => $byUser ?: null,
             'remember' => $save ? 'user' : null,
+            'pattern' => $pattern !== '' ? $pattern : null,
         ], static fn (mixed $value): bool => $value !== null));
     }
 

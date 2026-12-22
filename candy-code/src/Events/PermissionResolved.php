@@ -60,6 +60,9 @@ final readonly class PermissionResolved
      *                                    the answer to a server, which does
      *                                    the saving; a turn that runs here
      *                                    has saved by itself.
+     * @param string           $pattern   the scope written for an `always` in
+     *                                    place of the one offered; empty when
+     *                                    it is the offer
      */
     public function __construct(
         public string $askId,
@@ -70,6 +73,7 @@ final readonly class PermissionResolved
         public bool $byUser = false,
         public string $notice = '',
         public bool $save = false,
+        public string $pattern = '',
     ) {
     }
 
@@ -92,6 +96,11 @@ final readonly class PermissionResolved
     public static function cancelled(string $askId, string $note = ''): self
     {
         return new self($askId, null, $note, true);
+    }
+
+    public function withPattern(string $pattern): self
+    {
+        return $this->mutate(['pattern' => $pattern]);
     }
 
     /**

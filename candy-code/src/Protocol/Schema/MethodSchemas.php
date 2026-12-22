@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\SessionSnapshot;
 use SugarCraft\Code\Memory\MemoryHistory;
 use SugarCraft\Code\Protocol\Methods\FsMethods;
+use SugarCraft\Code\Protocol\Methods\PermissionMethods;
 use SugarCraft\Code\Protocol\Methods\SessionMethods;
 use SugarCraft\Code\Protocol\Methods\TurnMethods;
 use SugarCraft\Code\Protocol\Schema\Definitions as D;
@@ -353,6 +354,7 @@ final class MethodSchemas
                     'cascade' => Schema::boolean(),
                     'remember' => Schema::enum(['session', 'project', 'user']),
                     'scope' => Schema::enum(['file', 'dir'])->describe('on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question'),
+                    'pattern' => Schema::string(PermissionMethods::PATTERN_BYTES)->describe('on an always to a question whose `alwaysScope` has `edit`: the scope to remember in place of the offered one, written as `edit` is (`git push origin main`). It must cover this very call and allow nothing the offer does not; otherwise the answer is refused `scope_refused` with the reason, nothing is granted and the question stays open. `remember: "user"` then saves this scope'),
                     'byUser' => Schema::boolean()->describe('on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user\'s words; without it the note is passed on as a plain reason; the same holds for a question relayed from a background run'),
                     'askToken' => Schema::string(64)->describe('required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking\'s: `ask_reissued`); ignored by every other question'),
                 ], ['sessionId', 'askId', 'reply']),

@@ -575,6 +575,7 @@ final class TranscriptProjector
             'note' => $resolution->note !== '' ? self::recordedNote($resolution->note) : null,
             'cancelled' => $resolution->cancelled ?: null,
             'scope' => $resolution->scope !== '' ? $resolution->scope : null,
+            'pattern' => $resolution->pattern !== '' ? $resolution->pattern : null,
             'byUser' => $resolution->byUser ?: null,
         ], static fn (mixed $value): bool => $value !== null);
     }
