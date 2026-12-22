@@ -334,7 +334,8 @@ final class WorkflowRunRetentionTest extends TestCase
         yield 'a limit' => ['{"workflow.keepRuns": 5000}', 0, ''];
         yield 'a lower limit' => ['{"workflow.keepRuns": 90}', 15, ''];
         yield 'a stray comma' => ['{"workflow.keepRuns": 5000,}', 0, 'config.json cannot be read as settings'];
-        yield 'an empty file' => ['', 0, 'config.json cannot be read as settings'];
+        yield 'an empty file' => ['', 5, ''];
+        yield 'a file of blank lines' => ["\n  \n", 5, ''];
         yield 'a string' => ['{"workflow.keepRuns": "5000"}', 0, '"workflow.keepRuns" is "5000"'];
         yield 'below zero' => ['{"workflow.keepRuns": -1}', 0, '"workflow.keepRuns" is -1'];
         yield 'null' => ['{"workflow.keepRuns": null}', 0, '"workflow.keepRuns" is null'];

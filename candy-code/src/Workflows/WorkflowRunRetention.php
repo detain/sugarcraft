@@ -115,7 +115,11 @@ final class WorkflowRunRetention
             if ($file === '' || !file_exists($file)) {
                 continue;
             }
-            $settings = json_decode((string) LayeredSettings::fileBytes($file), true);
+            $bytes = LayeredSettings::fileBytes($file);
+            if ($bytes !== null && trim($bytes) === '') {
+                continue;
+            }
+            $settings = json_decode((string) $bytes, true);
             if (!is_array($settings) || ($settings !== [] && array_is_list($settings))) {
                 return Lang::t('workflow.retention.unreadable', ['key' => self::KEEP_RUNS_KEY, 'file' => $file]);
             }
