@@ -814,7 +814,7 @@ candy-code/tests/Host/TurnRunnerLedgerTest.php	0.530	3
 candy-code/tests/Media/FieldSpecParityTest.php	0.530	71
 candy-code/tests/Chat/ComposerVimModeTest.php	0.525	21
 candy-code/tests/Hooks/ScriptHookClaudeDialectTest.php	0.519	13
-candy-code/tests/Runtime/ToolOutputRedactionTest.php	0.518	24
+candy-code/tests/Runtime/ToolOutputRedactionTest.php	0.518	26
 candy-code/tests/Chat/HeartbeatScheduleTest.php	0.515	9
 candy-code/tests/Chat/CallbackAuthoredRefusalTest.php	0.515	8
 candy-code/tests/App/BackgroundAgentRunsTest.php	0.513	15

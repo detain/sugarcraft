@@ -4578,7 +4578,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * @param ?array<string, mixed> $config the already-read user config;
      *                                      null reads it
      */
-    private static function redactToolOutput(?array $config = null): bool
+    public static function redactToolOutput(?array $config = null): bool
     {
         $config ??= self::userConfig();
         $value = $config[self::REDACT_TOOL_OUTPUT_CONFIG_KEY] ?? false;

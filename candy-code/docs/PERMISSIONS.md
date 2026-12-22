@@ -1276,7 +1276,8 @@ answer` (`→ declined` for `n`), which is never folded into a group of tool cal
 and is still there after a restart. A long question is cut with `…`, the answer
 never is; opening the row (`Ctrl+O` or a click) shows the whole question and its
 choices. The row reads the stored result, so with `redactToolOutput` on a secret
-you typed is redacted there as well.
+you typed is redacted there as well, and in the `permission.resolved` event the
+session stores and its clients show.
 
 Neither is asked where nobody can answer. In a `-p` run
 (`NonInteractive::withoutInteractiveUser()`), under `dont-ask`, or in a turn

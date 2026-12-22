@@ -3189,7 +3189,7 @@ final class Chat implements Model
                 $cleared['history'] = [...($cleared['history'] ?? $this->history), Message::notice(Lang::t('chat.permission.subagent_answered', [
                     'agent' => $origin->name !== '' ? $origin->name : $origin->id,
                     'tool' => $ask->tool,
-                    'answer' => PermissionPrompt::answeredLabel($reply, $ask, $note),
+                    'answer' => PermissionPrompt::answeredLabel($reply, $ask, \SugarCraft\Code\Host\TranscriptProjector::recordedNote($note)),
                 ]))];
             }
 

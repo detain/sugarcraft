@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
@@ -18,6 +19,7 @@ use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Events\UsageUpdated;
 use SugarCraft\Code\Media\MediaKind;
 use SugarCraft\Code\Media\Png;
+use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Support\MediaStore;
 use SugarCraft\Code\ToolCall;
@@ -509,7 +511,7 @@ final class TranscriptProjector
             $event instanceof PermissionResolved => SessionEvent::new(SessionEvent::PERMISSION_RESOLVED, array_filter([
                 'askId' => $event->askId,
                 'reply' => $event->reply?->value,
-                'note' => $event->note !== '' ? $event->note : null,
+                'note' => $event->note !== '' ? self::recordedNote($event->note) : null,
                 'cancelled' => $event->cancelled ?: null,
                 'scope' => $event->scope !== '' ? $event->scope : null,
                 'byUser' => $event->byUser ?: null,
@@ -543,6 +545,18 @@ final class TranscriptProjector
             $event instanceof ReasoningDelta => SessionEvent::new(SessionEvent::REASONING_DELTA, ['text' => $event->text], $sessionId, $turnId),
             default => null,
         };
+    }
+
+    /**
+     * What a user typed into a prompt as the session records it: with
+     * `redactToolOutput` on, redacted as the tool result that carries it to
+     * the model is. The event is durable, so a secret would stay on disk here
+     * after the row and the transcript have lost it. A client still gets the
+     * text, with the secret marked.
+     */
+    public static function recordedNote(string $note): string
+    {
+        return EngineBackend::redactToolOutput() ? SecretRedactor::new()->redact($note) : $note;
     }
 
     /**

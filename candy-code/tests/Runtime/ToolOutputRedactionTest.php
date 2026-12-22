@@ -6,26 +6,44 @@ namespace SugarCraft\Code\Tests\Runtime;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Backend\PendingAsk;
+use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Events\PermissionResolved;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
+use SugarCraft\Code\Host\EventLog;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\TranscriptProjector;
+use SugarCraft\Code\Host\TranscriptStore;
+use SugarCraft\Code\Host\TurnRunner;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\ToolResultMessage;
 use SugarCraft\Code\Memory\SecretRedactor;
+use SugarCraft\Code\Permissions\AskOrigin;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Runtime;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Usage;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 
 /**
  * C-SEC-8.b: the user-tier `redactToolOutput` setting, end to end.
@@ -214,6 +232,51 @@ final class ToolOutputRedactionTest extends TestCase
         $this->assertTrue($wire->isDurable(), 'tool.finished is the persisted event');
         $this->assertStringNotContainsString(self::TOKEN, $wire->payload()['content']);
         $this->assertStringContainsString(SecretRedactor::MARKER, $wire->payload()['content']);
+    }
+
+    /** What the user typed into a prompt goes to disk as an event of its own, beside the tool result. */
+    public function testATypedAnswerIsStoredAndSentRedactedWhenOn(): void
+    {
+        foreach ([false, true] as $on) {
+            Bootstrap::writeUserConfig(['redactToolOutput' => $on]);
+            $store = new EnhancedSessionStore($this->dir . '/session-' . (int) $on . '.db');
+            $store->createSession('s', 'p', 'm');
+            $heard = [];
+            $runner = TurnRunner::new();
+            $runner->listen(static function (SessionEvent $event) use (&$heard): void {
+                $heard[$event->type] = $event;
+            });
+            $turn = new CancellationSource();
+            $runner->start(new EchoBackend(), [Message::user('go')], new \ArrayObject(), 1, $turn, transcripts: TranscriptStore::new($store), sessionId: 's');
+            $runner->recordEvent($turn, PermissionResolved::replied('0123456789abcdef', PermissionReply::Reject, 'use Bearer ' . self::TOKEN . ' for it', byUser: true));
+
+            $stored = array_column(EventLog::new($store)->since('s'), 'payload', 'type')[SessionEvent::PERMISSION_RESOLVED];
+            $expected = $on ? 'use Bearer ' . SecretRedactor::MARKER . ' for it' : 'use Bearer ' . self::TOKEN . ' for it';
+            $this->assertSame($expected, $stored['note']);
+            $this->assertSame('reject', $stored['reply']);
+            $this->assertSame($expected, $heard[SessionEvent::PERMISSION_RESOLVED]->data['note'], 'a client shows what is stored');
+        }
+    }
+
+    /** The answer to a delegated run's question leaves a row in the parent's transcript, which is saved too. */
+    public function testTheRowOfASubAgentsAnswerIsRedactedWhenOn(): void
+    {
+        Bootstrap::writeUserConfig(['redactToolOutput' => true]);
+        $inbox = new \ArrayObject();
+        $ask = new PendingAsk('0123456789abcdef', 'c1', 'Bash', ['command' => 'ls'], 'needs approval', 'gate', 'default', ['once', 'reject'], [], static function (): void {
+        }, new AskOrigin('run-1', 'explore', 'call_1'));
+        $chat = new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, liveToolEvents: $inbox);
+        $chat->agentLive()->apply(new SubAgentActivity(SubAgentActivity::OP_STARTED, 'run-1', 'explore', 'look', 1, '', parentCallId: 'call_1'));
+        $inbox[] = [1, new PermissionAsked($ask)];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'r'));
+        [$chat] = $chat->update(new PasteMsg('use Bearer ' . self::TOKEN));
+        [$chat] = $chat->update(new KeyMsg(KeyType::Enter));
+
+        $this->assertStringContainsString(self::TOKEN, (string) $ask->resolution()?->note, 'the run gets the answer as it was typed');
+        $row = $chat->history[array_key_last($chat->history)]->content;
+        $this->assertStringContainsString(SecretRedactor::MARKER, $row);
+        $this->assertStringNotContainsString(self::TOKEN, $row);
     }
 
     // =========================================================================
