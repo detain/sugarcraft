@@ -162,7 +162,7 @@ conversation moving more than three exchanges (or half of the condensed text)
 past them, since their account of the work in hand would be out of date — and
 when there is no usable one yet, the tier parks your prompt until the summaries
 arrive. A summary written ahead of need says when it was written and how many
-exchanges ago that was. A session served to other clients
+exchanges before the compaction that was. A session served to other clients
 has no parked route: there an out-of-date summary keeps its per-exchange
 records and its state block is rebuilt from the conversation. The
 request runs off the render loop, so nothing freezes. The request obeys

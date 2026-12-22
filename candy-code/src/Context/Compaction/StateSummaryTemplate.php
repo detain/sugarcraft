@@ -277,14 +277,16 @@ final class StateSummaryTemplate
 
     /**
      * $rendered with a line under its {@see HEADER} saying when it was written,
-     * as Unix time $at, and how many exchanges ago that was. {@see parse()} drops the line, so a later merge never keeps it.
+     * as Unix time $at, and how many exchanges before the compaction that writes
+     * the row: the row is read long after, when a count back from "now" would be
+     * wrong. {@see parse()} drops the line, so a later merge never keeps it.
      */
     public static function dated(string $rendered, int $at, int $exchangesSince): string
     {
         $line = 'As of ' . date(self::TIME_FORMAT, $at) . match ($exchangesSince) {
             0 => '.',
-            1 => ', 1 exchange ago; what came after is not in it.',
-            default => ", {$exchangesSince} exchanges ago; what came after is not in it.",
+            1 => ', 1 exchange before this compaction; what came after is not in it.',
+            default => ", {$exchangesSince} exchanges before this compaction; what came after is not in it.",
         };
 
         return str_starts_with($rendered, self::HEADER)

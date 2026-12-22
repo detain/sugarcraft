@@ -242,12 +242,12 @@ final class StateSummaryTemplateTest extends TestCase
         }
     }
 
-    public function testADatedBlockSaysHowManyExchangesAgoItWasWritten(): void
+    public function testADatedBlockSaysHowManyExchangesBeforeTheCompactionItWasWritten(): void
     {
         $block = StateSummaryTemplate::new()->render();
         $time = date('Y-m-d H:i T', 1_790_000_000);
 
-        foreach ([0 => "As of {$time}.\n", 1 => "As of {$time}, 1 exchange ago; ", 4 => "As of {$time}, 4 exchanges ago; "] as $since => $line) {
+        foreach ([0 => "As of {$time}.\n", 1 => "As of {$time}, 1 exchange before this compaction; ", 4 => "As of {$time}, 4 exchanges before this compaction; "] as $since => $line) {
             $this->assertStringStartsWith("Session state (compacted):\n{$line}", StateSummaryTemplate::dated($block, 1_790_000_000, $since));
         }
     }

@@ -224,7 +224,7 @@ final class BackgroundSummaryStaleFingerprintTest extends TestCase
         $this->assertSame($used, self::mentions($next->history, self::RECORD));
         if ($used) {
             $state = Message::agentVisible($next->history)[0]->content;
-            $this->assertStringContainsString("compacted):\nAs of " . date('Y-m-d H:i T', $fingerprint->takenAt()) . ($since === 0 ? '.' : ", {$since} exchanges ago; what came after is not in it."), $state);
+            $this->assertStringContainsString("compacted):\nAs of " . date('Y-m-d H:i T', $fingerprint->takenAt()) . ($since === 0 ? '.' : ", {$since} exchanges before this compaction; what came after is not in it."), $state);
         }
     }
 
