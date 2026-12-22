@@ -237,6 +237,38 @@ final class ProgramExecCaptureTest extends TestCase
         }
     }
 
+    /** The last sweep must see what the command started after the first one. */
+    public function testATimeoutEndsWhatTheCommandStartsOnTheWayOut(): void
+    {
+        self::requireProc();
+        $file = sys_get_temp_dir() . '/sc-exec-late-' . bin2hex(random_bytes(6));
+        // It lives through SIGTERM, on which it starts a process that holds no
+        // pipe: only its living parent leads to it.
+        $line = 'trap \'test -s "$F" || { sleep 300 >/dev/null 2>&1 & echo $! >"$F"; }\' TERM; while :; do sleep 0.05; done';
+        try {
+            $this->execCaptured('F=' . escapeshellarg($file) . '; ' . $line, 0.5);
+            $pid = (int) @file_get_contents($file);
+            $this->assertGreaterThan(1, $pid, 'the command starts one more process on SIGTERM');
+            $ended = self::ends($pid);
+            if (!$ended) {
+                posix_kill($pid, 9);
+            }
+            $this->assertTrue($ended, 'a process started after the first sweep outlived the timeout');
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    /** The mark is for finding a child again; the program's own environment stays as it was. */
+    public function testTheMarkIsInTheChildsEnvironmentOnly(): void
+    {
+        self::requireProc();
+        [, $stdout] = $this->execCaptured('env', 30.0);
+
+        $this->assertSame(1, preg_match_all('/^SUGARCRAFT_EXEC_[0-9a-f]{16}=1$/m', $stdout));
+        $this->assertSame([], preg_grep('/^SUGARCRAFT_EXEC_/', array_keys(getenv())));
+    }
+
     /** It may ask on the terminal (fzf, a password prompt), which only the foreground group can read. */
     public function testACapturedChildStaysInTheGroupThatHasTheTerminal(): void
     {

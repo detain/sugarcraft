@@ -872,9 +872,12 @@ is deliberately not localized) and a 120-second wall-clock deadline for the
 whole wait. If the pipes never reach EOF (typically a grandchild holding the
 inherited write ends open), the child is terminated (SIGTERM, escalating to
 SIGKILL) and reaped inside a bounded window. On Linux the processes it started
-end with it: `Util\Proc\ExecSurvivors` finds them by parentage and by the
-capture pipes they hold, so the child stays in the terminal's foreground group
-and can still prompt there; elsewhere only the child is signaled. The `ExecMsg`
+end with it. `Util\Proc\ExecSurvivors` finds them by parentage, or, when their
+parent is gone, by a mark in the environment they inherited together with a
+capture pipe they hold; the child stays in the terminal's foreground group and
+can still prompt there. A process that ran before the exec is never signaled,
+even one the child passed its output to (an ssh master, a tmux server).
+Elsewhere only the child is signaled. The `ExecMsg`
 carries a `RuntimeException` with the localized
 `program.exec_deadline_exceeded` message — the TUI never freezes there.
 Both that message and `program.proc_open_failed` name the child through a

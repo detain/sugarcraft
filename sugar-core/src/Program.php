@@ -2191,7 +2191,15 @@ final class Program
                 ? [0 => $childIn, 1 => ['pipe', 'w'], 2 => ['pipe', 'w']]
                 : [0 => $childIn, 1 => $childOut, 2 => $childErr];
             $cmd = is_array($req->command) ? $req->command : (string) $req->command;
-            $proc = @proc_open($cmd, $descriptors, $pipes);
+            $mark = '';
+            $start = static function () use ($cmd, $descriptors, &$pipes) {
+                return @proc_open($cmd, $descriptors, $pipes);
+            };
+            // Only a captured exec has a deadline, and needs to be found again.
+            $proc = $req->captureOutput ? null : $start();
+            if ($req->captureOutput) {
+                [$proc, $mark] = ExecSurvivors::mark($start);
+            }
             if (!is_resource($proc)) {
                 // sc-22 (sugar-core-023): named taxonomy type, same key and
                 // message as the bare \RuntimeException it replaces; the
@@ -2219,7 +2227,7 @@ final class Program
                     // through to an unconditional blocking proc_close() that
                     // froze the TUI with the input reader suspended.
                     $bytes = strlen($stdout) + strlen($stderr);
-                    self::terminateAndReap($proc, 2.0, $pipes);
+                    self::terminateAndReap($proc, 2.0, $pipes, $mark);
                     foreach ($pipes as $pipe) {
                         if (is_resource($pipe)) {
                             fclose($pipe);
@@ -2282,11 +2290,12 @@ final class Program
      *
      * @param resource                $proc
      * @param array<array-key, mixed> $pipes the child's capture pipes, still open
+     * @param string                  $mark  the child's {@see ExecSurvivors::mark()}
      */
-    private static function terminateAndReap($proc, float $boundSeconds, array $pipes = []): bool
+    private static function terminateAndReap($proc, float $boundSeconds, array $pipes = [], string $mark = ''): bool
     {
         $status = proc_get_status($proc);
-        $survivors = new ExecSurvivors($status['pid'], $pipes);
+        $survivors = new ExecSurvivors($status['pid'], $pipes, $mark);
         // Before the child: once it is gone, its children no longer point to it.
         $survivors->signal(15, childReaped: !$status['running']);
         proc_terminate($proc);
@@ -2298,12 +2307,10 @@ final class Program
                 return true;
             }
             if ((hrtime(true) - $start) / 1e9 >= $boundSeconds) {
-                $survivors->signal(9, childReaped: $reaped);
-                if (!$reaped && defined('SIGKILL')) {
-                    proc_terminate($proc, SIGKILL);
+                $survivors->kill(childReaped: $reaped);
+                if (!$reaped) {
+                    proc_terminate($proc, 9);
                 }
-                // Again for a process started while the first pass looked.
-                $survivors->signal(9, childReaped: $reaped);
                 return self::graceReap($proc);
             }
             usleep(5000);
