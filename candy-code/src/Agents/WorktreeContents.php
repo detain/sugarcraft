@@ -73,7 +73,9 @@ final readonly class WorktreeContents
         // untracked files, renames and submodule changes.
         $status = $git->run('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored=matching', '--no-renames', '--ignore-submodules=none');
         $index = $git->run('ls-files', '-v', '-s', '-z');
-        if (!$status['ok'] || !$index['ok']) {
+        // A directory git may not read is only a warning to it, and what is in
+        // there is missing from the answer.
+        if (!$status['ok'] || !$index['ok'] || trim($status['stderr']) !== '') {
             return new self(unclear: true);
         }
 
@@ -144,9 +146,10 @@ final readonly class WorktreeContents
      */
     public static function names(array $names): string
     {
-        // A file name is somebody's data on its way into a one-line note.
+        // A file name is somebody's data on its way into a one-line note, and
+        // from there into JSON: any bytes will do for the file system.
         $shown = array_map(
-            static fn (string $name): string => (string) preg_replace('/[[:cntrl:]]/', '?', $name),
+            static fn (string $name): string => mb_scrub((string) preg_replace('/[[:cntrl:]]/', '?', $name), 'UTF-8'),
             \array_slice($names, 0, self::NAMED),
         );
 
@@ -235,9 +238,14 @@ final readonly class WorktreeContents
         return [$files, $repository, false];
     }
 
+    /** Whether $other is another file with the bytes of $one. */
     private static function sameFile(string $one, string $other): bool
     {
-        return !is_link($one) && !is_link($other) && is_file($other)
+        [$here, $there] = [@stat($one), @stat($other)];
+
+        // The checkout can reach this very file, through a linked directory.
+        return $here !== false && $there !== false && [$here['dev'], $here['ino']] !== [$there['dev'], $there['ino']]
+            && !is_link($one) && !is_link($other) && is_file($other)
             && @filesize($one) === @filesize($other)
             && ($hash = @hash_file('sha256', $one)) !== false && $hash === @hash_file('sha256', $other);
     }

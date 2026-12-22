@@ -33,6 +33,7 @@ final class WorktreeContentsTest extends TestCase
     public function testALongListOfFilesIsCut(): void
     {
         $this->assertSame('a, b', WorktreeContents::names(['a', 'b']));
+        $this->assertSame('caf?.txt', WorktreeContents::names(["caf\xe9.txt"]), 'a note is valid UTF-8 whatever a file is called');
         $this->assertSame('a, b, c, d, e, …', WorktreeContents::names(['a', 'b', 'c', 'd', 'e', 'f', 'g']));
     }
 }
