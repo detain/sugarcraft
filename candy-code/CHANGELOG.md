@@ -21,7 +21,63 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to sixth part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to seventh part (2026-12-22) |
+
+## Fixed — issue sweep round 6, seventh part, 2026-12-22
+
+Three more lanes, in the same form: following the runs in the terminal, signing
+in and unsent text in the browser, and programs without a terminal on Windows.
+
+- **Security: a viewer token ends with the owner token it was made under**, also
+  when the owner token is changed while no server runs
+  (`fa12cc2d37`). A token given out by an older build is bound
+  at the first start of this one (`95e0df0946`): an
+  owner token changed after the update but before that first start does not end
+  it. If you did that, change the owner token once more, or revoke the viewer.
+- **The runs in the terminal.**
+  - Down on a blank prompt lists the agents and workflows that run, and Enter
+    opens one (`c4f765270f`). A run started with `/workflow` and a
+    background run no open tab started are in it too
+    (`c199523113`).
+  - An open workflow lists its steps, shows the selected one live, and the input
+    box writes to it (`a1b62817c5`). The box says beforehand
+    what a message comes to (`146b49bc56`).
+  - A run that a daemon or another candy-code drives is followed to its end
+    (`e616d68f1b`), and a finished one opens from
+    its report, its tool row or `/workflow list`
+    (`c255a9ceb6`).
+  - Stopping a run takes `Ctrl+X c`, twice; a letter typed over the list goes to
+    the input box (`f49c2e8292`). Esc Esc stops the turn only when
+    nothing was open to close (`ad1339005b`).
+  - Messages a background run never read are counted in its result
+    (`4a8452c269`).
+- **Signing in and unsent text in the browser.**
+  - The page stays signed in when the server restarts
+    (`ebd4c81672`), and signing in again keeps what was
+    open and typed (`73049fc680`). It ends the browser's former
+    sign-in (`c36c5d1f7c`).
+  - Unsent text belongs to who typed it (`53ead5718c`), and typing
+    goes on while a message is on its way (`7c89933899`).
+  - A message under way over a restart of the server runs once
+    (`605354cf03`).
+  - An "always" can be written narrower on the permission card
+    (`2de0d16897`).
+  - Sessions are pinned, renamed, deleted and shared from the list
+    (`5008de2ac7`), and the filter finds them by name
+    (`73a4cd77b7`).
+  - The page's own words are translated (`b493f9ab06`,
+    `152a7d80d0`).
+- **Permission prompts and keys.** The terminal's prompt writes out letters that
+  pass for others, as the browser's card does
+  (`b4b32576d0`). A worker gets the provider
+  key over a socket no other process can read (`f7dfcc5202`).
+- An attached terminal whose connection is cut around an answer asks the server
+  what counted (`1857f954c6`).
+- **No terminal, no waiting.** With stdout redirected and no terminal to open,
+  the chat refuses instead of waiting for a key
+  (`8157ec15ce`). On Windows that includes both outputs
+  redirected at a prompt (`candy-code 2>&1 | tee log`): leave stderr on the
+  terminal (`5096cd3eb0`, `dc4f29facf`).
 
 ## Fixed — issue sweep round 6, sixth part, 2026-12-22
 

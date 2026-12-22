@@ -217,6 +217,7 @@
 <tbody>
 <tr><td><code>__construct(private readonly LoopInterface $loop, private readonly mixed $proc, array $pipes, private readonly string $stdinBytes, private readonly float $timeout, int $maxBytes, private readonly Deferred $deferred, private readonly ?int $groupPid = null, ?\Closure $onChunk = null, private readonly ?float $idleTimeout = null, private readonly ?CancellationToken $cancellation = null, private readonly ?string $stagedStdin = null, private readonly ?float $exitGrace = null, private readonly ?float $heartbeatSeconds = null, private readonly ?\Closure $onHeartbeat = null, private readonly bool $setsidWrapped = false, private readonly float $terminateGrace = BoundedShutdown::TERMINATE_GRACE_SECONDS, private readonly float $killGrace = BoundedShutdown::KILL_GRACE_SECONDS, ?ChildStatus $status = null)</code></td><td></td></tr>
 <tr><td><code>start(): void</code></td><td></td></tr>
+<tr><td><code>abandon(): void</code></td><td>Ends a launch whose caller never gets the promise, because a throw left ChildRun::launch(). That throw may end the loop as well, so nothing is left to it: the child is killed and reaped here, which a SIGKILL keeps short.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-async-containment"><code>Containment</code> <small>final class</small></h4>
