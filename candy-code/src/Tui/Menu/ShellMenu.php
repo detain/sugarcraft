@@ -105,15 +105,17 @@ final class ShellMenu
     ];
 
     /**
-     * The ONE menu-only label: `generate-form` reads "Generate image…" here
+     * The menu-only labels: `generate-form` reads "Generate image…" here
      * while its palette row keeps "Generate image" (the spec's paletteLabel,
-     * which `MediaFormKeysTest` dispatches by). Every other label is the
-     * spec's own.
+     * which `MediaFormKeysTest` dispatches by), and `permissions` is the
+     * report. Every other label is the spec's own.
      *
      * @var array<string, string> command name => lang key
      */
     private const MENU_LABELS = [
         'generate-form' => 'tui.menu.item.generate_image',
+        // The modes are the submenu beside it, so this row is the report.
+        'permissions' => 'tui.menu.item.permission_report',
     ];
 
     /**

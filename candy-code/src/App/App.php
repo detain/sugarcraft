@@ -6424,6 +6424,10 @@ final class App implements Model, RevisionCapable
         if ($selected->action !== null) {
             if (str_starts_with($selected->action, 'cmd:')) {
                 $name = substr($selected->action, strlen('cmd:'));
+                if ($name === 'permissions') {
+                    // Bare, it opens the modes the submenu beside this row lists.
+                    return $this->closeSettings()->runBoundCommand('permissions report');
+                }
 
                 return ($name === 'settings' ? $this : $this->closeSettings())->runRegistryCommand($name);
             }

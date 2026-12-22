@@ -353,6 +353,24 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode());
     }
 
+    public function testTheAppMenusOwnPermissionRowOpensTheReportAndSaysSo(): void
+    {
+        $app = $this->app(PermissionMode::Plan);
+        $path = MenuBar::tree()->pathOf('cmd:permissions');
+        self::assertNotNull($path);
+        $labels = array_map(static fn (MenuNode $n): string => $n->label, MenuBar::tree()->rows([$path[0]]));
+        self::assertSame(Lang::t('tui.menu.item.permission_report'), $labels[$path[1]]);
+        self::assertCount(count(array_filter($labels)), array_unique(array_filter($labels)), 'no two rows of the menu read alike');
+
+        MenuBar::activateMenu($path[0] + 1);
+        $this->paintFrame($app);
+        $row = $this->zone('menuitem:' . ($path[1] + 1));
+        $app = $this->click($app, $row->startCol, $row->startRow);
+
+        self::assertNull($app->modeMenu, 'not the list the submenu already is');
+        self::assertStringContainsString('Permission mode: plan', $app->chat->history[count($app->chat->history) - 1]->content);
+    }
+
     public function testTheOpenListStepsAsideForAPendingPermissionAnswer(): void
     {
         [$chat, $ask] = $this->askingChat();
