@@ -1641,7 +1641,7 @@ candy-code/tests/Commands/TranscriptTableTest.php	0.012	23
 candy-code/tests/Host/Commands/HooksLogCommandTest.php	0.012	11
 candy-code/tests/Attachments/McpResourceMentionsTest.php	0.012	7
 candy-code/tests/Session/Gc/GcStoreFilesTest.php	0.012	6
-candy-code/tests/Tui/CtrlCDraftSurvivesTest.php	0.012	6
+candy-code/tests/Tui/CtrlCDraftSurvivesTest.php	0.012	16
 candy-code/tests/Tools/TaskToolSchemaDriftTest.php	0.012	8
 candy-code/tests/Config/Settings/InterfaceSettingsTest.php	0.012	8
 candy-code/tests/Hooks/HttpHookTest.php	0.012	24

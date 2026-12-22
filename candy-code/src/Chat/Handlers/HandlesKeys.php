@@ -176,6 +176,34 @@ trait HandlesKeys
     }
 
     /**
+     * This Chat with the user's own draft in the box, taken from wherever it
+     * waits: under the scope editor's text, or behind a `#` note's confirm
+     * row. Ctrl+C clears or journals the box, and what it holds in those
+     * states is not what the user was writing. (Up recalls only into an empty
+     * box, so nothing waits under a recalled prompt.)
+     */
+    private function withParkedDraftBack(): self
+    {
+        $chat = $this->withScopeEditorClosed();
+
+        return $chat->pendingQuickAdd === null
+            ? $chat
+            : $chat->mutate(['inputBuf' => $chat->pendingQuickAdd['draft'], 'pendingQuickAdd' => null]);
+    }
+
+    /**
+     * Back at the question the scope editor was opened from, as its Escape
+     * does. Only from that stage: closing an editor that is not open would
+     * empty the box.
+     */
+    private function withScopeEditorClosed(): self
+    {
+        return $this->flow->stage === PermissionPromptStage::EditingScope
+            ? $this->closingScopeEditor()->mutate(['permissionStage' => PermissionPromptStage::Armed, 'permissionPolicyDirArmed' => null])
+            : $this;
+    }
+
+    /**
      * The first Ctrl+C of a pair (G-14): stops the running turn, else clears a
      * dirty draft (journaled, and recallable with Up), else arms the quit with
      * a notice. A second press inside the window quits (see the caller).
@@ -192,10 +220,10 @@ trait HandlesKeys
             if (VoiceSession::active()) {
                 VoiceSession::cancel();
             }
-            $chat = $this;
-            $asked = $this->flow->pendingPermission;
-            if ($asked !== null && !$this->permissionRelayed()) {
-                [$chat, $cmd] = $this->answerPermission(PermissionReply::Reject);
+            $chat = $this->withScopeEditorClosed();
+            $asked = $chat->flow->pendingPermission;
+            if ($asked !== null && !$chat->permissionRelayed()) {
+                [$chat, $cmd] = $chat->answerPermission(PermissionReply::Reject);
                 if ($asked->pendingAsk === null) {
                     // This refusal ends the turn by itself, and may already
                     // have started the next queued one.
@@ -207,23 +235,24 @@ trait HandlesKeys
             return [$stopped->mutate(['lastCtrlCAt' => $now]), $cmd];
         }
 
-        $draft = trim($this->inputBuf);
+        $chat = $this->withParkedDraftBack();
+        $draft = trim($chat->inputBuf);
         if ($draft !== '') {
-            $this->journalDraft();
-            $cleared = $this->mutate(['inputBuf' => '', 'lastCtrlCAt' => $now]);
-            if ($this->promptHistory !== null) {
-                $newest = $this->inputHistory === [] ? null : $this->inputHistory[array_key_last($this->inputHistory)];
+            $chat->journalDraft();
+            $cleared = $chat->mutate(['inputBuf' => '', 'lastCtrlCAt' => $now]);
+            if ($chat->promptHistory !== null) {
+                $newest = $chat->inputHistory === [] ? null : $chat->inputHistory[array_key_last($chat->inputHistory)];
                 if ($newest !== $draft) {
-                    $cleared = $cleared->mutate(['inputHistory' => [...$this->inputHistory, $draft]]);
+                    $cleared = $cleared->mutate(['inputHistory' => [...$chat->inputHistory, $draft]]);
                 }
             }
 
             return [$cleared->mutate(['history' => [...$cleared->history, Message::notice(Lang::t('chat.ctrlc.draft_cleared'))]]), null];
         }
 
-        return [$this->mutate([
+        return [$chat->mutate([
             'lastCtrlCAt' => $now,
-            'history' => [...$this->history, Message::notice(Lang::t('chat.ctrlc.armed'))],
+            'history' => [...$chat->history, Message::notice(Lang::t('chat.ctrlc.armed'))],
         ]), null];
     }
 
@@ -292,7 +321,7 @@ trait HandlesKeys
             }
 
             // A dirty draft at the moment of quitting is journaled, not lost.
-            $this->journalDraft();
+            $this->withParkedDraftBack()->journalDraft();
 
             // CC-QA-2: quitting mid-turn abandons whatever command children
             // the backend is still holding — without this the whole process

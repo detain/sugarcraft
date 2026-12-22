@@ -12,6 +12,7 @@ use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Session\DraftJournal;
 use SugarCraft\Code\Session\PromptHistory;
@@ -149,6 +150,62 @@ final class CtrlCDraftSurvivesTest extends TestCase
         $this->assertNull($stopped->pendingPermission());
         $this->assertTrue($turn->token()->isCancelled());
         $this->assertFalse($stopped->inFlight);
+    }
+
+    /** The scope editor borrows the box, so a stop from inside it has to hand the draft back. */
+    public function testAPressInTheScopeEditorStopsTheTurnAndPutsTheDraftBack(): void
+    {
+        $turn = CancellationSource::new();
+        [$editing, $ask] = $this->editingAScope('my long draft', $turn);
+
+        [$stopped, $cmd] = $editing->update($this->ctrlC());
+
+        $this->assertNull($cmd, 'it does not quit');
+        $this->assertTrue($turn->token()->isCancelled());
+        $this->assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
+        $this->assertSame('my long draft', $stopped->inputBuf);
+        $this->assertNotNull($stopped->update($this->ctrlC())[1], 'the second press quits');
+        $this->assertSame(['my long draft'], (new PromptHistory($this->dir . '/history.jsonl'))->entries());
+    }
+
+    public function testQuittingFromTheScopeEditorJournalsTheDraftAndNotTheScope(): void
+    {
+        [$editing] = $this->editingAScope('my long draft', CancellationSource::new());
+
+        $this->assertNotNull($editing->update(new KeyMsg(KeyType::Char, "\x03"))[1]);
+
+        $this->assertSame(['my long draft'], (new PromptHistory($this->dir . '/history.jsonl'))->entries());
+    }
+
+    /** The `#` note is not filed until its row is confirmed, so until then it is a draft. */
+    public function testANoteWaitingForItsConfirmRowSurvivesTheQuit(): void
+    {
+        [$asking] = $this->chat('# always run the linter')->update(new KeyMsg(KeyType::Enter));
+        $this->assertSame('', $asking->inputBuf, 'fixture');
+        file_put_contents($this->dir . '/history.jsonl', '');
+
+        [$cleared, $cmd] = $asking->update($this->ctrlC());
+
+        $this->assertNull($cmd);
+        $this->assertSame('', $cleared->inputBuf);
+        $this->assertSame(['# always run the linter'], (new PromptHistory($this->dir . '/history.jsonl'))->entries());
+        $this->assertSame('', $cleared->update(new KeyMsg(KeyType::Escape))[0]->inputBuf, 'the confirm row is gone with it');
+    }
+
+    /** @return array{0: Chat, 1: PendingAsk} */
+    private function editingAScope(string $draft, CancellationSource $turn): array
+    {
+        $arguments = ['command' => 'git status -s'];
+        $ask = new PendingAsk(PendingAsk::askId('c9', 'Bash', $arguments), 'c9', 'Bash', $arguments, 'Allow Bash to run?', 'gate', 'default', ['once', 'always', 'reject'], ['tool' => 'Bash', 'pattern' => 'Bash(git status *)'], static function (): void {
+        });
+        $inbox = new \ArrayObject([[3, new PermissionAsked($ask)]]);
+        [$asking] = (new Chat(inputBuf: $draft, backend: new EchoBackend(), promptHistory: new PromptHistory($this->dir . '/history.jsonl'), inFlight: true, generation: 3, liveToolEvents: $inbox, inFlightCancellation: $turn))
+            ->update(new ToolEventPumpMsg());
+        [$editing] = $asking->update(new KeyMsg(KeyType::Char, 'e'));
+        $this->assertSame(PermissionPromptStage::EditingScope, $editing->permissionStage(), 'fixture');
+        $this->assertNotSame($draft, $editing->inputBuf, 'fixture');
+
+        return [$editing, $ask];
     }
 
     public function testRawSyntheticCtrlCStillQuitsAtOnceAndJournalsTheDraft(): void
