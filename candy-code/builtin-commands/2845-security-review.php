@@ -23,5 +23,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.security-review.hint'),
     paletteAction: PaletteAction::RunSecurityReview,
+    paletteLabel: Lang::t('cmd.security-review.label'),
 ))->withHandler('handleSecurityReviewCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\ReviewHostCommand::class);

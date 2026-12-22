@@ -18,6 +18,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.status.description'),
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::ShowStatus,
+    paletteLabel: Lang::t('cmd.status.label'),
 ))->withHandler('handleStatusCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\StatusHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

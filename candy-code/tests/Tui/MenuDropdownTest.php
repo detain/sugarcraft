@@ -268,7 +268,7 @@ final class MenuDropdownTest extends TestCase
         $p = $this->createMock(ProviderInterface::class);
         $p->method('name')->willReturn('stub');
 
-        $chat = (new Chat(history: [Message::user('ab漢字cd漢字ef')]))->withSize(80, 24);
+        $chat = (new Chat(history: [Message::user('ab漢字cdefg漢字ef')]))->withSize(80, 24);
         $app = App::new($p, 'm')->withChat($chat);
 
         MenuBar::closeMenu();

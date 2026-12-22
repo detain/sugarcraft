@@ -16,5 +16,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.generate.description'),
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.generate.hint'),
+    paletteLabel: Lang::t('cmd.generate.label'),
 ))->withHandler('handleGenerateCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\GenerateHostCommand::class);

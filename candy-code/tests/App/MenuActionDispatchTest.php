@@ -106,7 +106,7 @@ final class MenuActionDispatchTest extends TestCase
         [$again] = $open->consumeShellCmd(new MenuSelectedMsg('App', 'Settings', 'cmd:settings'));
         self::assertNotNull($again->settingsEditor, 'running settings from inside settings stays in settings');
 
-        [$aside] = $open->consumeShellCmd(new MenuSelectedMsg('App', 'Show permission mode', 'cmd:permissions'));
+        [$aside] = $open->consumeShellCmd(new MenuSelectedMsg('App', 'Permission mode', 'cmd:permissions'));
         self::assertNull($aside->settingsEditor, 'any other command closes the editor first');
         self::assertSame('/permissions', $aside->chat->history[0]->content, 'and runs its own command');
     }

@@ -21,6 +21,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.appearance'),
     paletteAction: PaletteAction::ShowRenderMode,
     argumentHint: Lang::t('cmd.rendermode.hint'),
+    paletteLabel: Lang::t('cmd.rendermode.label'),
 ))->withHandler('handleRenderModeCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\RenderModeHostCommand::class)
     // Read-only (or, for rendermode, appearance only, like /theme): it answers

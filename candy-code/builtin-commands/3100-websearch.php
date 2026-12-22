@@ -12,5 +12,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.websearch.description'),
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.websearch.hint'),
+    paletteLabel: Lang::t('cmd.websearch.label'),
 ))->withHandler('handleWebSearchCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\WebSearchHostCommand::class);

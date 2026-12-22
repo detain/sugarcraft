@@ -22,5 +22,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.pr.hint'),
     paletteAction: PaletteAction::CreatePullRequest,
+    paletteLabel: Lang::t('cmd.pr.label'),
 ))->withHandler('handlePrCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\PrHostCommand::class);

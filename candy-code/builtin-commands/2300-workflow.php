@@ -10,7 +10,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
 return BuiltInCommand::new(
-    CommandSpec::new('workflow', Lang::t('cmd.workflow.description'), Lang::t('cmd.category.workflow'), paletteAction: PaletteAction::ShowWorkflows),
+    CommandSpec::new('workflow', Lang::t('cmd.workflow.description'), Lang::t('cmd.category.workflow'), paletteAction: PaletteAction::ShowWorkflows, paletteLabel: Lang::t('cmd.workflow.label')),
 )->withHandler('handleWorkflowCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\WorkflowCommand::class)
     // `status|list` (and bare help) answer at once and are the way you watch a

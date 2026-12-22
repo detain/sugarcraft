@@ -19,4 +19,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.rules'),
     paletteAction: PaletteAction::DraftRule,
     argumentHint: Lang::t('cmd.newrule.hint'),
+    paletteLabel: Lang::t('cmd.newrule.label'),
 ))->withHandler('handleNewRuleCommand');

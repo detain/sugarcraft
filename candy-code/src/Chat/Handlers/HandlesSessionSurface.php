@@ -510,7 +510,7 @@ trait HandlesSessionSurface
 
     /**
      * The palette's shell rows: Close tab, and its siblings "Close other
-     * tabs", "Dismiss finished agents" and "Detach foreground agents",
+     * tabs", "Clear finished agents" and "Detach foreground runs",
      * each a plain Msg for the App, which owns the tabs, the busy-tab guard,
      * the window strip's chips and the status line a detach answers on. A tab
      * row outside a tab deck answers through {@see closeDeckTab()}'s no-deck

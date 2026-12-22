@@ -22,16 +22,7 @@ final class PaletteFullQueryMatchTest extends TestCase
     public function testALabelMatchingOnlySomeQueryCharactersIsNotListed(): void
     {
         self::assertSame([], self::palette('root', 'xq')->paletteMatches(), '"Exit" carries the x but not the q');
-        $mdl = self::palette('root', 'mdl')->paletteMatches();
-        sort($mdl);
-        // VIS-4 grew the label set: "Ask the model" (the compact row) covers
-        // m-d-l too, as a subsequence of "…mo**d**e**l**". CC-UXD-04 promoted
-        // /schedules to an action row, so its hint no longer widens the
-        // match set — the two model rows are the whole answer now.
-        self::assertSame(
-            ['Ask the model', 'Switch model'],
-            $mdl,
-        );
+        self::assertSame(['Switch model'], self::palette('root', 'mdl')->paletteMatches(), 'm-d-l in order, and nothing that has only some of them');
     }
 
     public function testInitialsStyleQueriesStillMatch(): void

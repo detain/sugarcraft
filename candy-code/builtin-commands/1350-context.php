@@ -20,6 +20,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     argumentHint: Lang::t('cmd.context.hint'),
     paletteAction: PaletteAction::ShowContext,
+    paletteLabel: Lang::t('cmd.context.label'),
 ))->withHandler('handleContextCommand')->withAliases('tokens')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\ContextHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

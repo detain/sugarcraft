@@ -21,6 +21,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     argumentHint: Lang::t('cmd.hooks.hint'),
     paletteAction: PaletteAction::InspectHooks,
+    paletteLabel: Lang::t('cmd.hooks.label'),
 ))->withHandler('handleHooksCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\HooksHostCommand::class)
     // Read-only (or, for rendermode, appearance only, like /theme): it answers

@@ -24,5 +24,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     argumentHint: Lang::t('cmd.copy.hint'),
     paletteAction: PaletteAction::CopyLastReply,
+    paletteLabel: Lang::t('cmd.copy.label'),
 ))->withHandler('handleCopyCommand')
     ->withMidTurn(MidTurnPolicy::Run);

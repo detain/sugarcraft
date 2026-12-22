@@ -17,6 +17,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::ShowPruning,
     argumentHint: Lang::t('cmd.pruning.hint'),
+    paletteLabel: Lang::t('cmd.pruning.label'),
 ))->withHandler('handlePruningCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\PruningHostCommand::class)
     // Mid-turn the bare report runs now; a mode word (or `default`) moves the

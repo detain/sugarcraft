@@ -21,5 +21,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     argumentHint: Lang::t('cmd.insights.hint'),
     paletteAction: PaletteAction::ShowInsights,
+    paletteLabel: Lang::t('cmd.insights.label'),
 ))->withHandler('handleInsightsCommand')->withHostCommand(\SugarCraft\Code\Host\Commands\InsightsHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

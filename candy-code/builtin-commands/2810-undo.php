@@ -13,6 +13,6 @@ use SugarCraft\Code\Palette\PaletteAction;
 // otherwise it is `/rewind 1 --both` under the name every other agent uses
 // (item 3.A-2).
 return BuiltInCommand::new(
-    CommandSpec::new('undo', Lang::t('cmd.undo.description'), Lang::t('cmd.category.session'), paletteAction: PaletteAction::UndoTurn),
+    CommandSpec::new('undo', Lang::t('cmd.undo.description'), Lang::t('cmd.category.session'), paletteAction: PaletteAction::UndoTurn, paletteLabel: Lang::t('cmd.undo.label')),
 )->withHandler('handleUndoCommand', CommandArguments::None)
     ->withHostCommand(\SugarCraft\Code\Host\Commands\UndoCommand::class);

@@ -17,5 +17,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::HandOffSession,
     argumentHint: Lang::t('cmd.handoff.hint'),
+    paletteLabel: Lang::t('cmd.handoff.label'),
 ))->withHandler('handleHandoffCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\HandoffHostCommand::class);

@@ -19,6 +19,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.doctor.description'),
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::RunDoctor,
+    paletteLabel: Lang::t('cmd.doctor.label'),
 ))->withHandler('handleDoctorCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\DoctorHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

@@ -12,7 +12,7 @@ use SugarCraft\Code\Lang;
 /**
  * The one-key "send every foreground sub-agent of this turn to the
  * background" request: `Ctrl+B` (`chat.detach-agents`) and the palette's
- * **Detach foreground agents** row both land here, through
+ * **Detach foreground runs** row both land here, through
  * {@see App}, and the answer is a status line.
  *
  * Only the session on screen is asked, and only while its turn runs: a

@@ -26,6 +26,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.review.hint'),
     paletteAction: PaletteAction::RunReview,
+    paletteLabel: Lang::t('cmd.review.label'),
 ))->withHandler('handleReviewCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\ReviewHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Queue);

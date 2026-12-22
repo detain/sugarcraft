@@ -14,7 +14,7 @@ use SugarCraft\Code\Palette\PaletteAction;
 // sessions and sub-agent runs, with tail and stop for shells. Bare `/tasks`
 // IS the list, so the palette row can run it without an argument.
 return BuiltInCommand::new(
-    CommandSpec::new('tasks', Lang::t('cmd.tasks.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.tasks.hint'), paletteAction: PaletteAction::ShowTasks),
+    CommandSpec::new('tasks', Lang::t('cmd.tasks.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.tasks.hint'), paletteAction: PaletteAction::ShowTasks, paletteLabel: Lang::t('cmd.tasks.label')),
 )->withHandler('handleTasksCommand')
     ->withHostCommand(\SugarCraft\Code\Commands\TasksCommand::class)
     // Mid-turn the list and `tail` only read and run now (the read-only

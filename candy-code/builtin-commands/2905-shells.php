@@ -19,7 +19,7 @@ use SugarCraft\Code\Palette\PaletteAction;
 // JUDGEMENT: list and output are admitted in a read-only window, stop is not
 // (Chat::isReadOnlySafeCommand routes through ShellsCommand::isReadOnlyVerb).
 return BuiltInCommand::new(
-    CommandSpec::new('shells', Lang::t('cmd.shells.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.shells.hint'), paletteAction: PaletteAction::ShowShells),
+    CommandSpec::new('shells', Lang::t('cmd.shells.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.shells.hint'), paletteAction: PaletteAction::ShowShells, paletteLabel: Lang::t('cmd.shells.label')),
 )->withHandler('handleShellsCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\ShellsCommand::class)
     // Mid-turn the same judgement: the read verbs run now, `send` and `stop`

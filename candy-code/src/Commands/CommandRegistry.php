@@ -80,31 +80,22 @@ final class CommandRegistry
     }
 
     /**
-     * The cell budget for a derived F10 menu label. A menu column is built at
-     * the shell's width, and the widest natural palette row is
-     * `Review generated settings` at 23 — derived text stops one short of it
-     * so the bare-name era's ragged right edge never came back with longer
-     * filler. {@see fitMenuWords()}.
+     * The cell budget of a row's menu text. Every built-in row's translated
+     * `paletteLabel` keeps to it in every locale
+     * (`Commands\MenuBarLabelDerivationTest`), so a menu column and the palette's
+     * `/name` column line up in all of them.
      */
     public const MAX_MENU_LABEL_CELLS = 22;
 
     /**
-     * The F10 menu text for a row that carries no explicit `paletteLabel`
-     * (ISS-104: slash-only commands never appear in the palette, so they
-     * shipped without one, and the menu fell back to the bare lowercase name —
-     * `compact` beside `New session`).
+     * The menu text of a row that carries no `paletteLabel`.
      *
-     * The text is DERIVED, never authored: the description's first clause, the
-     * trailing parenthetical dropped, Title-cased like every palette row, and
-     * fitted word-wise into {@see MAX_MENU_LABEL_CELLS}. {@see CommandSpec::label()}
-     * is the single consumer, so the dropdown and `dispatchMenuSelection()`'s
-     * resolve-by-label round-trip through exactly one function — the row that
-     * renders is the row that dispatches. `Commands\MenuBarLabelDerivationTest`
-     * pins the whole table.
-     *
-     * A file-based row's description is its body excerpt and already opens with
-     * the user's own capitalisation; those rows reach the menu only through
-     * `all()`-shaped walks, where the name fallback stays byte-true.
+     * No built-in row gets here: each names its own label, because one fitted
+     * out of a description reads like a cut-off sentence ("Read or set", "Show
+     * where"). What is left is a file-based row, which keeps its name (its
+     * description is the user's own prose), and a row an embedder built without
+     * a label: the first clause of its description, cut at a word with an
+     * ellipsis so the cut shows.
      */
     public static function derivedMenuLabel(CommandSpec $spec): string
     {
@@ -115,44 +106,26 @@ final class CommandRegistry
             return $spec->name;
         }
 
-        return self::$derivedLabels[$spec->description] ??= self::labelFromDescription($spec->description);
+        return self::labelFromDescription($spec->description);
     }
-
-    /**
-     * Derived labels by the description they came from. The F10 menu
-     * rebuilds its tree on every frame and derives each row's label again,
-     * which was about 9% of a shell frame (profiled on ShellContrastTest).
-     * The derivation reads nothing but the text, so the text is the whole
-     * key: a locale switch brings new descriptions, not stale labels, and
-     * the map holds one entry per built-in description seen.
-     *
-     * @var array<string, string>
-     */
-    private static array $derivedLabels = [];
 
     /** {@see derivedMenuLabel()}'s derivation, from the description alone. */
     private static function labelFromDescription(string $description): string
     {
         // First clause: the sentence before the first ". ", "! " or "? " (a
         // word-internal period has no trailing space, so "PNG's" survives), or
-        // the first line. Drop one trailing parenthetical — it is a usage hint,
-        // not part of the row's name. The "this session's" hedge goes too:
-        // inside the menu of ONE session it carries no information, and left in
-        // it collides `/permissions` ("…session's permission mode…") with
-        // `/budget` ("…session's reported spend…") at the fit budget, where the
-        // first row would win dispatch for both.
+        // the first line. One trailing parenthetical goes: it is a usage hint,
+        // not part of the row's name.
         $clause = preg_split('/[.!?]\s+|\n/u', $description, 2)[0] ?? $description;
         $clause = \trim((string) preg_replace('/\s*\([^()]*\)\s*$/u', '', $clause));
-        $clause = str_replace("this session's ", '', $clause);
 
         return self::fitMenuWords(ucfirst($clause));
     }
 
     /**
-     * Take $text whole when it fits the label budget; otherwise keep the
-     * leading words that do, then trim orphaned stopwords and dangling
-     * separators off the tail. Zero-width words cannot occur (every word has a
-     * space), so the loop always terminates with at least one word.
+     * $text whole when it fits the label budget; otherwise the leading words
+     * that fit beside an ellipsis. A first word wider than the budget is cut
+     * inside itself.
      */
     private static function fitMenuWords(string $text): string
     {
@@ -160,24 +133,13 @@ final class CommandRegistry
             return $text;
         }
 
-        $kept = [];
-        $cells = 0;
-        foreach (preg_split('/\s+/u', $text) ?: [] as $word) {
-            $added = Width::of($word) + ($kept === [] ? 0 : 1);
-            if ($cells + $added > self::MAX_MENU_LABEL_CELLS) {
-                break;
-            }
-            $kept[] = $word;
-            $cells += $added;
+        $cut = Width::truncate($text, self::MAX_MENU_LABEL_CELLS - 1);
+        if (!str_starts_with(substr($text, \strlen($cut)), ' ')) {
+            $space = strrpos($cut, ' ');
+            $cut = $space === false ? $cut : substr($cut, 0, $space);
         }
 
-        // A fitted row that ends on an article, a preposition or a copula reads
-        // like a cut-off sentence; the menu has no hover text to complete it.
-        while (\count($kept) > 1 && \in_array(mb_strtolower((string) end($kept), 'UTF-8'), ['a', 'an', 'the', 'or', 'and', 'of', 'to', 'in', 'on', 'at', 'by', 'for', 'with', 'without', 'into', 'onto', 'from', 'than', 'via', 'per', 'as', 'its', 'it', 'is', 'are', 'that', 'this', 'these', 'their', 'how'], true)) {
-            array_pop($kept);
-        }
-
-        return \rtrim(implode(' ', $kept), " \t,.:;-—–");
+        return \rtrim($cut, " \t,.:;-") . '…';
     }
 
     /**

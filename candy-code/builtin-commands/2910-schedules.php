@@ -16,7 +16,7 @@ use SugarCraft\Code\Palette\PaletteAction;
 // list verb is admitted in a read-only window, the mutating verbs are not
 // (Chat::isReadOnlySafeCommand routes through SchedulesCommand::isReadOnlyVerb).
 return BuiltInCommand::new(
-    CommandSpec::new('schedules', Lang::t('cmd.schedules.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.schedules.hint'), paletteAction: PaletteAction::ShowSchedules),
+    CommandSpec::new('schedules', Lang::t('cmd.schedules.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.schedules.hint'), paletteAction: PaletteAction::ShowSchedules, paletteLabel: Lang::t('cmd.schedules.label')),
 )->withHandler('handleSchedulesCommand')->withAliases('schedule')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\SchedulesCommand::class)
     // Mid-turn the same judgement: the list runs now; `add`, `enable`,

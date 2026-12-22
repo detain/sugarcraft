@@ -15,5 +15,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.btw.description'),
     Lang::t('cmd.category.session'),
     argumentHint: Lang::t('cmd.btw.hint'),
+    paletteLabel: Lang::t('cmd.btw.label'),
 ))->withHandler('handleBtwCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\BtwHostCommand::class);

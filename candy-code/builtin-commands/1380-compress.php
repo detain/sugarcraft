@@ -18,4 +18,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::CompressNow,
     argumentHint: Lang::t('cmd.compress.hint'),
+    paletteLabel: Lang::t('cmd.compress.label'),
 ))->withHandler('handleCompressCommand');

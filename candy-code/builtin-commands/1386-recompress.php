@@ -14,5 +14,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::RestoreSummary,
     argumentHint: Lang::t('cmd.recompress.hint'),
+    paletteLabel: Lang::t('cmd.recompress.label'),
 ))->withHandler('handleRecompressCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\RecompressHostCommand::class);

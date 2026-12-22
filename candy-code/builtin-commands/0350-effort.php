@@ -25,6 +25,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.model'),
     argumentHint: Lang::t('cmd.effort.hint'),
     paletteAction: PaletteAction::ShowEffort,
+    paletteLabel: Lang::t('cmd.effort.label'),
 ))->withHandler('handleEffortCommand', CommandArguments::Parsed)
     ->withHostCommand(\SugarCraft\Code\Host\Commands\EffortHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Queue);

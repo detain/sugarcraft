@@ -19,5 +19,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.pane.description'),
     Lang::t('cmd.category.layout'),
     argumentHint: Lang::t('cmd.pane.hint'),
+    paletteLabel: Lang::t('cmd.pane.label'),
 ))->withHandler('handlePaneCommand')
     ->withMidTurn(MidTurnPolicy::Run);

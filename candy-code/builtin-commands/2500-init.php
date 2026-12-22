@@ -23,6 +23,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.memory'),
     paletteAction: PaletteAction::InitializeProject,
     argumentHint: Lang::t('cmd.init.hint'),
+    paletteLabel: Lang::t('cmd.init.label'),
 ))->withHandler('handleInitCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\InitHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Queue);

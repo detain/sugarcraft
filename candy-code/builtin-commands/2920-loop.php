@@ -12,6 +12,6 @@ use SugarCraft\Code\Lang;
 // which is a write against the session (the `/schedules` list arm shows the
 // contrasting judgement).
 return BuiltInCommand::new(
-    CommandSpec::new('loop', Lang::t('cmd.loop.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.loop.hint')),
+    CommandSpec::new('loop', Lang::t('cmd.loop.description'), Lang::t('cmd.category.session'), argumentHint: Lang::t('cmd.loop.hint'), paletteLabel: Lang::t('cmd.loop.label')),
 )->withHandler('handleLoopCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\LoopCommand::class);

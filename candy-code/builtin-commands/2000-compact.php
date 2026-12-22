@@ -24,6 +24,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::CompactNow,
     argumentHint: Lang::t('cmd.compact.hint'),
+    paletteLabel: Lang::t('cmd.compact.label'),
 ))->withHandler('handleCompactCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\CompactHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Queue);

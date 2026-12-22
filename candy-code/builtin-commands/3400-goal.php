@@ -25,5 +25,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::GoalStatus,
     argumentHint: Lang::t('cmd.goal.hint'),
+    paletteLabel: Lang::t('cmd.goal.label'),
 ))->withHandler('handleGoalCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\GoalHostCommand::class);

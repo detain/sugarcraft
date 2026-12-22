@@ -19,6 +19,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.notices.description'),
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::ShowNotices,
+    paletteLabel: Lang::t('cmd.notices.label'),
 ))->withHandler('handleNoticesCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\NoticesHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

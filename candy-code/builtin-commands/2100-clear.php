@@ -13,6 +13,6 @@ use SugarCraft\Code\Palette\PaletteAction;
 // checkpoints. Chat::handleClearCommand() enumerates exactly what it does and
 // does not touch.
 return BuiltInCommand::new(
-    CommandSpec::new('clear', Lang::t('cmd.clear.description'), Lang::t('cmd.category.session'), paletteAction: PaletteAction::ClearTranscript),
+    CommandSpec::new('clear', Lang::t('cmd.clear.description'), Lang::t('cmd.category.session'), paletteAction: PaletteAction::ClearTranscript, paletteLabel: Lang::t('cmd.clear.label')),
 )->withHandler('handleClearCommand', CommandArguments::None)
     ->withHostCommand(\SugarCraft\Code\Host\Commands\ClearCommand::class);

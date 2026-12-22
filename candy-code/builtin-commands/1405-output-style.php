@@ -22,4 +22,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.rules'),
     argumentHint: Lang::t('cmd.output-style.hint'),
     paletteAction: PaletteAction::OutputStyles,
+    paletteLabel: Lang::t('cmd.output-style.label'),
 ))->withHandler('handleOutputStyleCommand')->withHostCommand(\SugarCraft\Code\Host\Commands\OutputStyleHostCommand::class);

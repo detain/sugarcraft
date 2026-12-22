@@ -1271,7 +1271,7 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * The palette's "Dismiss finished agents": every finished run's chip and
+     * The palette's "Clear finished agents": every finished run's chip and
      * strip item, on every tab, leaves at once instead of lingering — the
      * bulk form of a finished chip's `×`. Live runs are untouched. Only runs
      * still inside their linger count: one already gone is no news, and the

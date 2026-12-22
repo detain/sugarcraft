@@ -20,6 +20,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.rules'),
     paletteAction: PaletteAction::ListRules,
     argumentHint: Lang::t('cmd.rules.hint'),
+    paletteLabel: Lang::t('cmd.rules.label'),
 ))->withHandler('handleRulesCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\RulesHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

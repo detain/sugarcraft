@@ -375,7 +375,7 @@ you; a row or chip click switches to its tab first, then opens the view. A
 tab's badge counts its live runs. A finished run's chip stays 10 seconds
 (`agentListLingerSeconds`) so it can still be opened, then leaves; its `×`
 dismisses it at once, and the
-palette's **Dismiss finished agents** clears every finished chip. On a running
+palette's **Clear finished agents** clears every finished chip. On a running
 chip the `×` asks first: a second click within 3 s cancels the run, as
 `Ctrl+X` `c` does. When the chips do not fit, the oldest fold into a `‹+N›`
 marker that opens the Agents pane.
@@ -436,7 +436,7 @@ announced into the chat when the session finishes, like any
 go: a nested run, or one on a launch that cannot start background sessions,
 says so and keeps running. A run that could not be saved is reported the way a
 cancelled one is, with its resume id. `Ctrl+B` in the chat, or the palette's
-**Detach foreground agents**, asks every foreground run of the turn at
+**Detach foreground runs**, asks every foreground run of the turn at
 once, from any pane: the status line counts the runs asked, and each one's own
 `⧗ moved to the background` is the confirmation. With no turn running, or none
 of its runs in the foreground, it says there is nothing to send.

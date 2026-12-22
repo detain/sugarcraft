@@ -20,5 +20,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.recap.description'),
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::RecapSession,
+    paletteLabel: Lang::t('cmd.recap.label'),
 ))->withHandler('handleRecapCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\RecapHostCommand::class);

@@ -23,5 +23,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.commit.description'),
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.commit.hint'),
+    paletteLabel: Lang::t('cmd.commit.label'),
 ))->withHandler('handleCommitCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\CommitHostCommand::class);

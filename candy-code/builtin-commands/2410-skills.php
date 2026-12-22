@@ -21,6 +21,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.memory'),
     paletteAction: PaletteAction::ListSkills,
     argumentHint: Lang::t('cmd.skills.hint'),
+    paletteLabel: Lang::t('cmd.skills.label'),
 ))->withHandler('handleSkillsCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\SkillsHostCommand::class)
     // Mid-turn the listings (bare, `installed`, `list`, `proposed`) and

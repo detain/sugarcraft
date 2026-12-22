@@ -26,6 +26,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.model'),
     argumentHint: Lang::t('cmd.fast.hint'),
     paletteAction: PaletteAction::ShowFast,
+    paletteLabel: Lang::t('cmd.fast.label'),
 ))->withHandler('handleFastCommand', CommandArguments::Parsed)
     ->withHostCommand(\SugarCraft\Code\Host\Commands\FastHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Queue);

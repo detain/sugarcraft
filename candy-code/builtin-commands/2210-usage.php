@@ -20,5 +20,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     argumentHint: Lang::t('cmd.usage.hint'),
     paletteAction: PaletteAction::ShowUsage,
+    paletteLabel: Lang::t('cmd.usage.label'),
 ))->withHandler('handleUsageCommand')->withHostCommand(\SugarCraft\Code\Host\Commands\UsageHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

@@ -32,6 +32,7 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::ShowPermissions,
     argumentHint: Lang::t('cmd.permissions.hint'),
+    paletteLabel: Lang::t('cmd.permissions.label'),
 ))->withHandler('handlePermissionsCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\PermissionsCommand::class)
     // Mid-turn the report, `saved` and `explain` only read, so they run now;

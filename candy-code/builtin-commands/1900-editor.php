@@ -17,4 +17,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::OpenEditor,
     argumentHint: Lang::t('cmd.editor.hint'),
+    paletteLabel: Lang::t('cmd.editor.label'),
 ))->withHandler('handleEditorCommand');

@@ -14,7 +14,7 @@ use SugarCraft\Code\Palette\PaletteAction;
 // keyboard to `/keys` and `?`. Argument-less: `/help me name this variable` is
 // a prompt, not a request for the command list.
 return BuiltInCommand::new(
-    CommandSpec::new('help', Lang::t('cmd.help.description'), Lang::t('cmd.category.app'), paletteAction: PaletteAction::ShowHelp),
+    CommandSpec::new('help', Lang::t('cmd.help.description'), Lang::t('cmd.category.app'), paletteAction: PaletteAction::ShowHelp, paletteLabel: Lang::t('cmd.help.label')),
 )->withHandler('handleHelpCommand', CommandArguments::None)
     ->withHostCommand(\SugarCraft\Code\Host\Commands\HelpHostCommand::class)
     ->withMidTurn(MidTurnPolicy::Run);

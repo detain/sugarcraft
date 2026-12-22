@@ -18,5 +18,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.sendto.description'),
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.sendto.hint'),
+    paletteLabel: Lang::t('cmd.sendto.label'),
 ))->withHandler('handleSendToCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\SendToHostCommand::class);

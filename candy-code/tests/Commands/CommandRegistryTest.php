@@ -180,12 +180,8 @@ final class CommandRegistryTest extends TestCase
     }
 
     /**
-     * ISS-104 replaced this fallback. A registry row with no `paletteLabel` is
-     * a slash-only row — never listed in the palette, but listed in the F10
-     * menus — and it used to read there as the bare lowercase name beside the
-     * Title-case rows around it. The name survives only for FILE rows, whose
-     * description is the user's own prose; {@see MenuBarLabelDerivationTest}
-     * owns the derivation table.
+     * The fallback for a row built without a `paletteLabel`, which no built-in
+     * row is. {@see MenuBarLabelDerivationTest} owns the rules.
      */
     public function testTheMenuLabelDerivesFromTheShortDescription(): void
     {

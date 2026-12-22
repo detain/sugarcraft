@@ -18,5 +18,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.play.description'),
     Lang::t('cmd.category.tools'),
     argumentHint: Lang::t('cmd.play.hint'),
+    paletteLabel: Lang::t('cmd.play.label'),
 ))->withHandler('handlePlayCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\PlayHostCommand::class);

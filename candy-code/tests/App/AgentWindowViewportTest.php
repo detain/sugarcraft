@@ -406,7 +406,7 @@ final class AgentWindowViewportTest extends TestCase
     }
 
     /**
-     * The palette's "Dismiss finished agents" clears every finished chip on
+     * The palette's "Clear finished agents" clears every finished chip on
      * every tab at once and leaves the live ones; the status says how many.
      */
     public function testDismissFinishedAgentsClearsEveryFinishedChip(): void
@@ -427,7 +427,7 @@ final class AgentWindowViewportTest extends TestCase
 
     /**
      * The palette rows ride Chat's palette arms to their App messages:
-     * "Dismiss finished agents" even outside a tab deck, "Close other tabs"
+     * "Clear finished agents" even outside a tab deck, "Close other tabs"
      * only inside one (outside, the honest no-deck line answers).
      */
     public function testThePaletteRowsSendTheirShellMessages(): void

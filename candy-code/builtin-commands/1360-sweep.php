@@ -15,5 +15,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.app'),
     paletteAction: PaletteAction::RunSweep,
     argumentHint: Lang::t('cmd.sweep.hint'),
+    paletteLabel: Lang::t('cmd.sweep.label'),
 ))->withHandler('handleSweepCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\SweepHostCommand::class);

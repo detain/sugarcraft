@@ -26,6 +26,7 @@ return BuiltInCommand::new(
         Lang::t('cmd.category.app'),
         argumentHint: Lang::t('cmd.keys.hint'),
         paletteAction: PaletteAction::ShowKeys,
+        paletteLabel: Lang::t('cmd.keys.label'),
     ),
 )->withHandler('handleKeysCommand', CommandArguments::Parsed)->withSubcommands('reload')
     ->withMidTurn(MidTurnPolicy::Run);

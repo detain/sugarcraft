@@ -18,5 +18,6 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::GrindStatus,
     argumentHint: Lang::t('cmd.grind.hint'),
+    paletteLabel: Lang::t('cmd.grind.label'),
 ))->withHandler('handleGoalCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\GrindHostCommand::class);
