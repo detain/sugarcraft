@@ -92,9 +92,11 @@ final class HostRunsMethodsTest extends TestCase
         $log = SubAgentTranscriptLog::forRun($this->agentRun, 'subagent_1');
         $log->user('port it');
         $log->toolCall('c1', 'Bash', ['command' => 'git status']);
-        $bg = substr($this->agentRun, 0, -2) . 'b1';
-        $wf = substr($this->agentRun, 0, -2) . 'b2';
-        $foreign = substr($this->agentRun, 0, -2) . 'b3';
+        // The run's own id is random, and may end like one of these.
+        [$bg, $wf, $foreign] = array_values(array_diff(
+            array_map(fn (string $end): string => substr($this->agentRun, 0, -2) . $end, ['b1', 'b2', 'b3', 'b4']),
+            [$this->agentRun],
+        ));
         $this->background($bg, []);
         $this->background($wf, [WorkflowRunProjection::WORKFLOW_TAG, WorkflowRunProjection::RUN_TAG_PREFIX . $this->run]);
         $this->background($foreign, ['agent:coder'], session: $other);
