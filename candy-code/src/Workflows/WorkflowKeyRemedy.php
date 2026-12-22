@@ -93,6 +93,17 @@ final class WorkflowKeyRemedy
         return $agents === null ? '. Write minSuccess: 1 for one that must succeed, or minSuccess: "50%" for half of them' : ". Write minSuccess: {$agents}, or delete the key when all must succeed";
     }
 
+    /** The pointer somebody meant who wrote $path without its slash: `items`, `$.items`, `a.b[0]`. */
+    public static function slashed(string $path): string
+    {
+        if (str_contains($path, '/')) {
+            return '/' . ltrim($path, '$./');
+        }
+        $names = preg_split('/[.\[\]]+/', ltrim($path, '$'), -1, \PREG_SPLIT_NO_EMPTY) ?: [];
+
+        return $names === [] ? '' : '/' . implode('/', array_map(static fn (string $name): string => str_replace('~', '~0', trim($name, '"\'')), $names));
+    }
+
     /**
      * The hint for a key nothing here reads, in parentheses, or null when no
      * other tool's name for something is recognized in it.

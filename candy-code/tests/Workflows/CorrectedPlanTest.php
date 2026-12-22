@@ -208,6 +208,8 @@ final class CorrectedPlanTest extends TestCase
         yield 'result of the run on a stage' => ["  - {name: a, prompt: p, result: x}\n", ', result: x}', "}\nresult: {stage: a}", [], 'write `result: {stage: <name>}` there'];
         yield 'optional for all' => ["  - {name: a, prompt: p}\n  - {name: b, prompt: p}\nconfig: {optional: true}\n", "}\n  - {name: b, prompt: p}\nconfig: {optional: true}", ", optional: true}\n  - {name: b, prompt: p}", [], 'write `optional: true` on the stage that may fail'];
         yield 'always for all' => ["  - {name: a, prompt: p}\nconfig: {always: true}\n", "}\nconfig: {always: true}", ', always: true}', [], 'write `always: true` on the stage'];
+        yield 'result without its slash' => [self::TYPED . "result: {stage: typed, pointer: sha}\n", 'pointer: sha', 'pointer: "/sha"'];
+        yield 'result in the spelling of jq' => [self::TYPED . "result: {stage: typed, pointer: $.at.path}\n", 'pointer: $.at.path', 'pointer: "/at/path"'];
         yield 'minutes' => [$on('timeout-minutes: 5'), 'timeout-minutes: 5', 'timeout: 300', [], 'write `timeout:` with the number of seconds'];
         yield 'one reviewer' => ["  - {name: a, type: review-fix, max: 3, reviewer: {name: r, prompt: p, tools: []}, fixer: {prompt: f}}\n", 'reviewer: {name: r, prompt: p, tools: []}', 'reviewers: [{name: r, prompt: p, tools: []}]', [], 'did you mean "reviewers"? It is a list'];
         yield 'files into a file' => [$command('command: [ls, "src/*.php", ">", "out.txt"]'), 'command: [ls, "src/*.php", ">", "out.txt"]', 'command: ["bash","-c","ls src/*.php > out.txt"]'];

@@ -1549,6 +1549,9 @@ final class WorkflowBuilder
         if (!is_string($pointer) || !JsonPointer::isWellFormed($pointer)) {
             throw new \InvalidArgumentException('"result" pointer must be an RFC 6901 pointer like "/confirmed", got ' . (is_string($pointer) ? "\"{$pointer}\"" : get_debug_type($pointer)));
         }
+        if ($pointer !== '' && !str_starts_with($pointer, '/')) {
+            throw new \InvalidArgumentException("\"result\" pointer \"{$pointer}\" has no slash before its first name; write pointer: \"" . WorkflowKeyRemedy::slashed($pointer) . '"');
+        }
         if (!in_array($stage, $stages, true)) {
             $meant = NearestName::of($stage, $stages);
             throw new \InvalidArgumentException("\"result\" reads \"{$stage}\", which is no stage of this workflow. " . ($meant === null ? 'Its stages are: ' . implode(', ', $stages) : "Did you mean `result: {stage: {$meant}" . ($pointer === '' ? '' : ", pointer: {$pointer}") . '}`?'));
