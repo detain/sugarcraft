@@ -10793,17 +10793,7 @@ final class Chat implements Model
         // `turn.started`, whose `messageId` names this same row.
         $turns->recordMessagesCreated($next->transcripts(), $this->currentSessionId, $newTurnMessages, $next->turnRunner());
 
-        $completion = $this->scheduleBackendCompletion($next, $cancellation, $generation, $oneTurnModel);
-        if ($workspaceCapture !== null) {
-            // Same Cmd, capture first: the snapshot is complete before the
-            // completion forks the turn that may edit the files.
-            $turn = $completion;
-            $completion = static function () use ($workspaceCapture, $turn): mixed {
-                $workspaceCapture();
-
-                return $turn();
-            };
-        }
+        $completion = $this->scheduleBackendCompletion($next, $cancellation, $generation, $oneTurnModel, $workspaceCapture);
         $titleCmd = $this->scheduleTitleGeneration($next);
 
         // Batched, not sequenced: the title call must never delay the reply
@@ -12707,7 +12697,7 @@ final class Chat implements Model
      * a time. A turn that called no tools resolves to a plain
      * {@see AssistantMsg} exactly as before.
      */
-    private function scheduleBackendCompletion(self $next, CancellationSource $cancellation, int $generation, ?string $oneTurnModel = null): \Closure
+    private function scheduleBackendCompletion(self $next, CancellationSource $cancellation, int $generation, ?string $oneTurnModel = null, ?\Closure $workspaceCapture = null): \Closure
     {
         // C-EXT-2.e: a command's inline `model:` pins the "one turn" literally
         // — the clone this closure hands the runner, never `$next->backend`,
@@ -12757,7 +12747,7 @@ final class Chat implements Model
             mentionRoot: $this->projectRoot(),
         );
 
-        return Cmd::promise($run);
+        return Cmd::promise(\SugarCraft\Code\Host\TurnController::afterSnapshot($workspaceCapture, $cancellation, $run));
     }
 
     /**

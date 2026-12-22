@@ -44,11 +44,13 @@ use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use PHPUnit\Framework\TestCase;
 
 final class ServedRuntimeNoticeDrainTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use HomeSandboxTrait;
 
     private string $sandbox = '';
@@ -96,6 +98,7 @@ final class ServedRuntimeNoticeDrainTest extends TestCase
         $host = $this->host('s', $backend);
 
         $host->submit('go');
+        self::awaitForkedWork();
         self::assertTrue($host->isBusy(), 'the turn is in flight while the notice is recorded');
         $backend->settle(Message::assistant('done'));
 
@@ -119,6 +122,7 @@ final class ServedRuntimeNoticeDrainTest extends TestCase
 
         $hostS->submit('work s');
         $hostT->submit('work t');
+        self::awaitForkedWork();
         $hostS->pump();
         $hostT->pump();
 
@@ -137,6 +141,7 @@ final class ServedRuntimeNoticeDrainTest extends TestCase
         $host = $this->host('s', $backend);
 
         $host->submit('go');
+        self::awaitForkedWork();
         $backend->settle(Message::assistant('done'));
 
         self::assertCount(0, $this->noticeRows($host, $sentinel), 'an inbox nobody armed keeps dropping');
@@ -151,7 +156,8 @@ final class ServedRuntimeNoticeDrainTest extends TestCase
         RuntimeNoticeSink::arm();
         $host = $this->host('s', new EchoBackend());
         $host->submit('go');
-        self::assertFalse($host->isBusy(), 'echo settles inside the dispatch window');
+        self::awaitForkedWork();
+        self::assertFalse($host->isBusy(), 'echo settles as soon as the turn may start');
 
         $sink = self::sinkOf($host);
         self::assertTrue($sink->hasTransport(), 'the armed workspace gave this host a real inbox');
@@ -176,6 +182,7 @@ final class ServedRuntimeNoticeDrainTest extends TestCase
         RuntimeNoticeSink::arm();
         $host = $this->host('s', new EchoBackend());
         $host->submit('go');
+        self::awaitForkedWork();
         $sink = self::sinkOf($host);
         self::assertTrue($sink->isArmed(), 'the fixture: this host owns an armed inbox');
 

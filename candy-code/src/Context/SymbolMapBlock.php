@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Context;
 
+use React\Promise\PromiseInterface;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\RepoMap\CtagsSymbolExtractor;
 use SugarCraft\Code\RepoMap\RepoMapBuilder;
 use SugarCraft\Code\RepoMap\TagCache;
+use SugarCraft\Code\Support\ForkedWork;
 
 /**
  * The symbol-level repo map in the system prompt (roadmap 5.5-5): the
@@ -22,8 +25,9 @@ use SugarCraft\Code\RepoMap\TagCache;
  * refresh point (`/clear` or a rewritten history). A focused or
  * fresh map is the `RepoMap` tool's job, on demand.
  *
- * WHO CAPTURES IT. Only EngineBackend, in the parent before a turn's child
- * is forked (`Runtime::primeSymbolMap()`): the capture runs `git ls-files`,
+ * WHO CAPTURES IT. Only EngineBackend, before a session's first turn is
+ * forked, in a child of its own whose answer the parent holds
+ * (`Runtime::primeSymbolMapAsync()`): the capture runs `git ls-files`,
  * reads the tag cache and may tokenize files, which is engine-turn work. A
  * Runtime whose session memo holds no capture assembles no symbol-map
  * section at all, so a prompt built anywhere else is byte-for-byte what it
@@ -230,6 +234,41 @@ final readonly class SymbolMapBlock implements PromptSection
         } catch (\Throwable $e) {
             return self::empty('capture failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * {@see capture()} in a child process. The promise rejects only when the
+     * child was cancelled or died; a capture that failed is an empty block.
+     *
+     * THE BACKGROUND REBUILD IS STARTED HERE, not in the child: its worker
+     * lives for minutes and would inherit the child's end of the channel, so
+     * the parent would wait all that time to see the child gone.
+     *
+     * @return PromiseInterface<self>
+     */
+    public static function captureAsync(string $root, ?CancellationSource $cancellation = null): PromiseInterface
+    {
+        return ForkedWork::run(static function () use ($root): array {
+            $rebuild = null;
+            $block = self::capture($root, startRebuild: static function (string $rootReal, string $cachePath) use (&$rebuild): bool {
+                if (!SymbolMapRebuilder::available()) {
+                    return false;
+                }
+                $rebuild = [$rootReal, $cachePath];
+
+                return true;
+            });
+
+            return ['map' => $block->map, 'files' => $block->files, 'skipReason' => $block->skipReason, 'rebuild' => $rebuild];
+        }, $cancellation)->then(static function (mixed $told): self {
+            if (!\is_array($told)) {
+                throw new \RuntimeException('the capture process gave no usable answer');
+            }
+            $rebuild = $told['rebuild'];
+            $rebuilding = \is_array($rebuild) && SymbolMapRebuilder::start($rebuild[0], $rebuild[1]);
+
+            return new self($told['map'], $told['files'], $told['skipReason'], $rebuilding);
+        });
     }
 
     /**

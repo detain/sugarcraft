@@ -41,11 +41,13 @@ use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use PHPUnit\Framework\TestCase;
 
 final class SessionHostMailDrainTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use HomeSandboxTrait;
 
     private string $sandbox = '';
@@ -123,6 +125,7 @@ final class SessionHostMailDrainTest extends TestCase
         $backend = self::holding();
         $host = $this->host($backend);
         $host->submit('a human turn first');
+        self::awaitForkedWork();
         self::assertTrue($host->isBusy(), 'fixture: a turn runs');
 
         $this->plant('queue behind me');
@@ -133,7 +136,7 @@ final class SessionHostMailDrainTest extends TestCase
         self::assertStringStartsWith('<session-message from="xm-peer" mode="followup">', $queued[0]);
 
         $backend->settle(Message::assistant('done'));
-        $this->drain($host);
+        self::awaitForkedWork();
         self::assertSame([], $host->queued(), 'the settle takes the queued mail out');
     }
 

@@ -92,6 +92,9 @@ final class GitRunner
      */
     private const ENV = ['GIT_OPTIONAL_LOCKS' => '0'];
 
+    /** @var (\Closure(list<string>, int): void)|null see {@see observeSpawnsForTesting()} */
+    private static ?\Closure $spawnObserver = null;
+
     private function __construct(
         private readonly string $cwd,
         private readonly ?string $gitDir = null,
@@ -106,6 +109,19 @@ final class GitRunner
     public static function new(string $cwd): self
     {
         return new self($cwd);
+    }
+
+    /**
+     * Report every git this PROCESS starts, as its argv and the pid that
+     * started it, or null to stop. The work counter behind "the UI process
+     * runs no git here": a forked child reports to its own copy of the
+     * observer, so what reaches the caller is what blocked the caller.
+     *
+     * @param (\Closure(list<string>, int): void)|null $observer
+     */
+    public static function observeSpawnsForTesting(?\Closure $observer): void
+    {
+        self::$spawnObserver = $observer;
     }
 
     /** Whether a `git` executable is on PATH at all — a stat walk, no spawn. */
@@ -339,8 +355,13 @@ final class GitRunner
      */
     private function spawn(?string $stdinFile, array $args, ?int $maxBytes, float $timeout): array
     {
+        $argv = $this->argv($args);
+        if (self::$spawnObserver !== null) {
+            (self::$spawnObserver)($argv, (int) \getmypid());
+        }
+
         return $this->runCaptured(
-            $this->argv($args),
+            $argv,
             $this->cwd,
             $maxBytes,
             $timeout,

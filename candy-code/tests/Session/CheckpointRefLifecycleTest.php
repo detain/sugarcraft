@@ -15,6 +15,8 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionKind;
+use SugarCraft\Code\Support\ForkedWork;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
@@ -31,6 +33,7 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  */
 final class CheckpointRefLifecycleTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use HomeSandboxTrait;
 
     private const LIFECYCLE_SESSION = 'lifecycle-session';
@@ -192,7 +195,9 @@ final class CheckpointRefLifecycleTest extends TestCase
     {
         file_put_contents($this->repo . '/file.txt', "before the turn\n");
         $refsAtDispatch = null;
-        $backend = $this->backend(function () use (&$refsAtDispatch): void {
+        $spawns = $spawnsAtDispatch = 0;
+        $backend = $this->backend(function () use (&$refsAtDispatch, &$spawns, &$spawnsAtDispatch): void {
+            $spawnsAtDispatch = $spawns;
             $refsAtDispatch = $this->refs();
             file_put_contents($this->repo . '/file.txt', "the agent's edit\n");
         });
@@ -205,12 +210,25 @@ final class CheckpointRefLifecycleTest extends TestCase
             projectRoot: $this->repo,
         );
 
-        [$sent, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+        GitRunner::observeSpawnsForTesting(static function () use (&$spawns): void {
+            ++$spawns;
+        });
+        try {
+            [$sent, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
 
-        self::assertTrue($sent->inFlight);
-        self::assertSame([], $this->refs(), 'update() itself runs no git');
-        self::assertInstanceOf(\Closure::class, $cmd);
-        self::assertInstanceOf(AsyncCmd::class, $cmd());
+            self::assertTrue($sent->inFlight);
+            self::assertInstanceOf(\Closure::class, $cmd);
+            self::assertInstanceOf(AsyncCmd::class, $cmd());
+            if (ForkedWork::available()) {
+                self::assertNull($refsAtDispatch, 'the turn waits for the snapshot');
+            }
+            self::awaitForkedWork();
+            if (ForkedWork::available()) {
+                self::assertSame(0, $spawnsAtDispatch, 'and this process runs no git for it');
+            }
+        } finally {
+            GitRunner::observeSpawnsForTesting(null);
+        }
         self::assertSame([WorkspaceCheckpointer::refFor(self::LIFECYCLE_SESSION, 0)], $refsAtDispatch, 'pinned before the turn ran');
 
         $workspace = $this->store->getCheckpoint(self::LIFECYCLE_SESSION, 0)[EnhancedSessionStore::CHECKPOINT_WORKSPACE_KEY];
@@ -218,6 +236,67 @@ final class CheckpointRefLifecycleTest extends TestCase
         $restored = $checkpointer->restore($workspace, $checkpointer->capture(self::LIFECYCLE_SESSION, 1, $workspace));
         self::assertSame('restored', $restored['status'], $restored['reason']);
         self::assertSame("before the turn\n", file_get_contents($this->repo . '/file.txt'));
+    }
+
+    public function testATurnCancelledDuringItsSnapshotNeverReachesTheBackend(): void
+    {
+        if (!ForkedWork::available()) {
+            self::markTestSkipped('this PHP cannot fork');
+        }
+        $asked = false;
+        $chat = new Chat(
+            inputBuf: 'edit the file',
+            backend: $this->backend(static function () use (&$asked): void {
+                $asked = true;
+            }),
+            sessionStore: $this->store,
+            currentSessionId: self::LIFECYCLE_SESSION,
+            currentSessionName: 'named',
+            projectRoot: $this->repo,
+        );
+        [$sent, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+        $running = $cmd();
+        self::assertInstanceOf(AsyncCmd::class, $running);
+        $landed = null;
+        $running->promise->then(static function (mixed $msg) use (&$landed): void {
+            $landed = $msg;
+        });
+
+        [$once] = $sent->update(new KeyMsg(KeyType::Escape, ''));
+        [$stopped] = $once->update(new KeyMsg(KeyType::Escape, ''));
+        self::assertFalse($stopped->inFlight, 'the window is free at once');
+        self::awaitForkedWork();
+
+        self::assertFalse($asked, 'no backend was asked anything');
+        self::assertNotNull($landed, 'the turn still settles, so its record is closed');
+        [$after] = $stopped->update($landed);
+        self::assertSame($stopped->history, $after->history, 'as a superseded turn that adds nothing');
+        $workspace = $this->store->getCheckpoint(self::LIFECYCLE_SESSION, 0)[EnhancedSessionStore::CHECKPOINT_WORKSPACE_KEY];
+        self::assertSame('failed', $workspace['status']);
+        self::assertFileDoesNotExist($this->repo . '/.git/index.lock');
+    }
+
+    public function testATurnWhoseSnapshotFailsStillRuns(): void
+    {
+        file_put_contents($this->repo . '/.git/index', 'not an index');
+        $asked = false;
+        $chat = new Chat(
+            inputBuf: 'go on',
+            backend: $this->backend(static function () use (&$asked): void {
+                $asked = true;
+            }),
+            sessionStore: $this->store,
+            currentSessionId: self::LIFECYCLE_SESSION,
+            currentSessionName: 'named',
+            projectRoot: $this->repo,
+        );
+
+        [, $cmd] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+        $cmd();
+        self::awaitForkedWork();
+
+        self::assertTrue($asked);
+        self::assertSame('failed', $this->store->getCheckpoint(self::LIFECYCLE_SESSION, 0)[EnhancedSessionStore::CHECKPOINT_WORKSPACE_KEY]['status']);
     }
 
     public function testAChatWithoutAProjectRootTakesNoSnapshot(): void

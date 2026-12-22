@@ -4,7 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workspace;
 
+use React\Promise\PromiseInterface;
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Async\OperationCancelledException;
+use SugarCraft\Async\TimeoutException;
+use SugarCraft\Code\Support\ForkedWork;
 use SugarCraft\Code\Support\HomeDirectory;
+
+use function React\Promise\resolve;
 
 /**
  * Snapshots of the project's FILES, one per user turn, so a turn's edits can
@@ -86,6 +93,9 @@ final class WorkspaceCheckpointer
     /** Wall-clock budget for one capture (Cline abandons at 15 s). */
     public const CAPTURE_BUDGET_SECONDS = 15.0;
 
+    /** What a snapshot child may run over its own budget before it is stopped. */
+    private const CAPTURE_MARGIN_SECONDS = 5.0;
+
     /** Wall-clock budget for one restore or diff. */
     public const RESTORE_BUDGET_SECONDS = 60.0;
 
@@ -149,6 +159,15 @@ final class WorkspaceCheckpointer
      * @var array{0: string, 1: string}|string|null
      */
     private array|string|null $located = null;
+
+    /**
+     * The newest {@see captureAsync()} still running for each project root. A
+     * snapshot takes the repository's index lock and does not wait for it, so
+     * two sessions of one process starting a turn together must take turns.
+     *
+     * @var array<string, PromiseInterface<mixed>>
+     */
+    private static array $running = [];
 
     private function __construct(
         private readonly string $root,
@@ -253,6 +272,71 @@ final class WorkspaceCheckpointer
      */
     public function capture(string $sessionId, int $index, ?array $before = null): array
     {
+        return $this->refusedUpFront() ?? $this->concluded($this->snapshot($sessionId, $index, $before));
+    }
+
+    /**
+     * {@see capture()} in a forked child, so the caller's loop keeps turning
+     * while git walks the work tree. The promise never rejects: a child that
+     * was cancelled, ran out of time or died is a failed outcome like any
+     * other, and only running out of time switches the directory off.
+     *
+     * A snapshot nobody is left to record is unpinned by the child itself.
+     *
+     * @return PromiseInterface<array<string, mixed>>
+     */
+    public function captureAsync(string $sessionId, int $index, ?CancellationSource $cancellation = null): PromiseInterface
+    {
+        $refused = $this->refusedUpFront();
+        if ($refused !== null) {
+            return resolve($refused);
+        }
+
+        $root = (string) realpath($this->root);
+        $start = fn (): PromiseInterface => ($refused = $this->refusedUpFront()) !== null
+            ? resolve($refused)
+            : ForkedWork::run(
+                fn (): array => $this->snapshot($sessionId, $index),
+                $cancellation,
+                // The child's own budget ends it first; this is for a child
+                // that cannot get that far.
+                $this->captureBudget + self::CAPTURE_MARGIN_SECONDS,
+                static function (mixed $outcome): void {
+                    if (\is_array($outcome)) {
+                        self::dropRefs([$outcome]);
+                    }
+                },
+            )->then(
+                fn (mixed $outcome): array => \is_array($outcome)
+                    ? $this->concluded($outcome)
+                    : self::failed('the snapshot process gave no usable answer', false),
+                fn (\Throwable $e): array => $this->concluded(match (true) {
+                    $e instanceof OperationCancelledException => self::failed('the turn was cancelled before the snapshot was complete', false),
+                    $e instanceof TimeoutException => self::failed('the snapshot did not finish in time', true),
+                    default => self::failed('the snapshot process failed: ' . $e->getMessage(), false),
+                }),
+            );
+
+        $before = self::$running[$root] ?? null;
+        $mine = $before === null ? $start() : $before->then($start);
+        self::$running[$root] = $mine;
+
+        return $mine->then(static function (array $outcome) use ($root, $mine): array {
+            if ((self::$running[$root] ?? null) === $mine) {
+                unset(self::$running[$root]);
+            }
+
+            return $outcome;
+        });
+    }
+
+    /**
+     * The refusals that need no git process, or null when a snapshot may run.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function refusedUpFront(): ?array
+    {
         $refusal = self::refusalFor($this->root);
         if ($refusal !== null) {
             return self::refused($refusal);
@@ -265,6 +349,37 @@ final class WorkspaceCheckpointer
             return self::refused('git is not installed');
         }
 
+        return null;
+    }
+
+    /**
+     * $outcome as it is stored. One that ran out of time switches the
+     * directory off for this process — which is why {@see snapshot()}, whose
+     * process may be a child's, only says so and leaves the switch to here.
+     *
+     * @param array<string, mixed> $outcome from {@see snapshot()}
+     * @return array<string, mixed>
+     */
+    private function concluded(array $outcome): array
+    {
+        if (($outcome['status'] ?? null) === self::STATUS_FAILED && ($outcome['timedOut'] ?? false) === true) {
+            self::$disabled[(string) realpath($this->root)] = (string) $outcome['reason'];
+        }
+        unset($outcome['timedOut']);
+
+        return $outcome;
+    }
+
+    /**
+     * Take and pin the snapshot: the git work itself, with no effect on this
+     * process.
+     *
+     * @param array<string, mixed>|null $before see {@see capture()}
+     * @return array<string, mixed> the stored shape, with `timedOut` on a failure
+     */
+    private function snapshot(string $sessionId, int $index, ?array $before = null): array
+    {
+        $root = (string) realpath($this->root);
         $deadline = microtime(true) + $this->captureBudget;
         $git = GitRunner::new($root)->withDeadline($deadline);
         $ref = self::refFor($sessionId, $index);
@@ -272,7 +387,7 @@ final class WorkspaceCheckpointer
 
         $probe = $git->run('rev-parse', '--show-toplevel', '--absolute-git-dir');
         if ($probe['timedOut']) {
-            return $this->giveUp($root, 'git rev-parse timed out');
+            return self::failed('git rev-parse timed out', true);
         }
 
         $besides = [];
@@ -290,11 +405,6 @@ final class WorkspaceCheckpointer
             ? $this->captureRepo($git, $probe['stdout'], $ref, $label, $besides)
             : $this->captureShadow($git, $root, $ref, $label, $besides);
 
-        if (($outcome['status'] ?? null) === self::STATUS_FAILED && ($outcome['timedOut'] ?? false) === true) {
-            unset($outcome['timedOut']);
-            self::$disabled[$root] = (string) $outcome['reason'];
-        }
-        unset($outcome['timedOut']);
         if ($before !== null && self::isCaptured($outcome)) {
             $outcome['before'] = ['sha' => $before['sha'], 'layout' => $before['layout'] ?? null];
         }
@@ -1606,16 +1716,6 @@ final class WorkspaceCheckpointer
         $stderr = trim((string) ($result['stderr'] ?? ''));
 
         return $stderr !== '' ? $stderr : 'exit ' . (int) ($result['exitCode'] ?? 1);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function giveUp(string $root, string $reason): array
-    {
-        self::$disabled[$root] = $reason;
-
-        return ['status' => self::STATUS_FAILED, 'reason' => $reason];
     }
 
     /**

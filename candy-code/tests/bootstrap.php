@@ -210,6 +210,12 @@ putenv('CANDY_CODE_DISABLE_MODEL_METADATA=1');
  */
 putenv('CANDY_CODE_DISABLE_SYMBOL_MAP=1');
 
+// A turn waits for the snapshot of its files, which a child process takes. A
+// test that submits one and settles its backend in the next statement would
+// then race that child, so the suite takes snapshots in this process; the
+// tests about the child turn it back on through AwaitsForkedWorkTrait.
+\SugarCraft\Code\Support\ForkedWork::inlineForTesting(true);
+
 /*
  * And for the compiled-file cache (Support\OpcacheFlags), which lives under
  * HOME: every test with a home of its own would fill some 40 MB there and then

@@ -1558,9 +1558,10 @@ final class TurnController
      *
      * THE FILES, TOO (item 3.A-1): the same checkpoint gets a git snapshot of
      * the workspace — but NOT here: `git stash create` on a large repository
-     * would stall the caller's thread. The capture is handed back to run at
-     * the head of the turn's own work, after the frame is painted and before
-     * the turn can fork and write a file. Only for a session given an explicit
+     * would stall the caller's thread. The capture is handed back for
+     * {@see afterSnapshot()} to run at the head of the turn's own work, in a
+     * child process, and to finish before the turn can fork and write a file.
+     * Only for a session given an explicit
      * project root ($root), never a `getcwd()` fallback, so an embedder's
      * process directory is not snapshotted behind its back. Neither the save
      * nor the snapshot ever costs the prompt.
@@ -1568,7 +1569,7 @@ final class TurnController
      * @param array<string, mixed> $state
      * @param list<Message> $newTurnMessages the rows this dispatch commits, whose
      *        prompt the checkpoint is named after ({@see CheckpointPrompts})
-     * @return (\Closure(): void)|null
+     * @return (\Closure(CancellationSource): PromiseInterface<mixed>)|null
      */
     public function saveCheckpoint(
         SessionStore|EnhancedSessionStore|null $store,
@@ -1593,12 +1594,37 @@ final class TurnController
             return null;
         }
 
-        return static function () use ($store, $sessionId, $checkpointIndex, $root): void {
+        return static fn (CancellationSource $turn): PromiseInterface => $store->captureWorkspaceAsync($sessionId, $checkpointIndex, $root, $turn);
+    }
+
+    /**
+     * $run held back until the snapshot of the files before it is complete,
+     * so a turn can never write a file its own checkpoint has yet to record.
+     * The wait is on the loop; a cancel ends it, and the turn then settles as
+     * cancelled without having started ({@see TurnRunner::start()}).
+     *
+     * @template T
+     *
+     * @param (\Closure(CancellationSource): PromiseInterface<mixed>)|null $capture from {@see saveCheckpoint()}
+     * @param \Closure(): PromiseInterface<T> $run
+     *
+     * @return \Closure(): PromiseInterface<T>
+     */
+    public static function afterSnapshot(?\Closure $capture, CancellationSource $turn, \Closure $run): \Closure
+    {
+        if ($capture === null) {
+            return $run;
+        }
+
+        return static function () use ($capture, $turn, $run): PromiseInterface {
             try {
-                $store->captureWorkspace($sessionId, $checkpointIndex, $root);
+                $captured = $capture($turn);
             } catch (\Throwable) {
                 // A snapshot never costs the turn; the row simply has none.
+                return $run();
             }
+
+            return $captured->then(null, static fn (\Throwable $e): mixed => null)->then(static fn (): PromiseInterface => $run());
         };
     }
 

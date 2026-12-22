@@ -4615,6 +4615,42 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
+     * Start the session's symbol-map capture when it has none yet; null when
+     * there is nothing to wait for. Never rejects.
+     *
+     * @return PromiseInterface<mixed>|null
+     */
+    private function primeSymbolMapForTurn(?CancellationSource $cancellation): ?PromiseInterface
+    {
+        if (\SugarCraft\Code\Context\SymbolMapBlock::disabledByEnvironment()) {
+            return null;
+        }
+
+        $app = $this->sessionApp();
+        $sink = \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::current();
+        try {
+            $priming = $this->newRuntime(new HookManager(new HookRegistry()))->primeSymbolMapAsync($app, $cancellation);
+        } catch (\Throwable) {
+            // No map this turn; the child assembles without the slot.
+            return null;
+        }
+
+        return $priming?->then(static function (\SugarCraft\Code\Context\SymbolMapBlock $symbolMap) use ($app, $sink): void {
+            // S-O23 (G-07=B): the previous map stands in while a fresh one
+            // builds in the background. Said once per session, here in the
+            // parent where the notice sink lives; the standing map is
+            // memo-held, so every later turn returns the same block.
+            if ($symbolMap->rebuilding() && !isset(self::$symbolMapNoticed[$app->sessionId])) {
+                self::$symbolMapNoticed = \array_slice(self::$symbolMapNoticed, -63, null, true);
+                self::$symbolMapNoticed[$app->sessionId] = true;
+                \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::using($sink, static function (): void {
+                    \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn(Lang::t('chat.symbol_map.rebuilding'));
+                });
+            }
+        })->catch(static fn (\Throwable $e): mixed => null);
+    }
+
+    /**
      * Runs {@see complete()} - one or more real, blocking provider HTTP calls
      * plus any tool execution the agentic loop drives - in a forked child so
      * the caller's event loop (the TUI's render/input loop) never blocks on
@@ -4707,27 +4743,22 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // Step 1.A-2: in the parent, before the fork — see beginSessionTurn().
         $this->beginSessionTurn($history);
 
-        // Roadmap 5.5-5: the session's symbol-level repo map, captured HERE
-        // in the parent once per session (Runtime::primeSymbolMap() holds it
-        // in the session memo until a refresh point), so every turn's child
-        // inherits the same bytes and the system prompt never moves for it.
-        // The capture is bounded and degrades to no map (SymbolMapBlock);
-        // `CANDY_CODE_DISABLE_SYMBOL_MAP` turns it off.
-        if (!\SugarCraft\Code\Context\SymbolMapBlock::disabledByEnvironment()) {
-            try {
-                $symbolMap = $this->newRuntime(new HookManager(new HookRegistry()))->primeSymbolMap($this->sessionApp());
-                // S-O23 (G-07=B): the previous map stands in while a fresh one
-                // builds in the background. Said once per session, here in the
-                // parent where the notice sink lives; the standing map is
-                // memo-held, so every later turn returns the same block.
-                if ($symbolMap->rebuilding() && !isset(self::$symbolMapNoticed[$this->sessionApp()->sessionId])) {
-                    self::$symbolMapNoticed = \array_slice(self::$symbolMapNoticed, -63, null, true);
-                    self::$symbolMapNoticed[$this->sessionApp()->sessionId] = true;
-                    \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn(Lang::t('chat.symbol_map.rebuilding'));
-                }
-            } catch (\Throwable) {
-                // No map this turn; the child assembles without the slot.
-            }
+        // Roadmap 5.5-5: the session's symbol-level repo map, captured once
+        // per session and held HERE in the parent (the session memo, until a
+        // refresh point), so every turn's child inherits the same bytes and
+        // the system prompt never moves for it. The capture walks the whole
+        // checkout, so it runs in a child of its own and a session's first
+        // turn is forked when that answers. It is bounded and degrades to no
+        // map (SymbolMapBlock); `CANDY_CODE_DISABLE_SYMBOL_MAP` turns it off.
+        $mapping = $this->primeSymbolMapForTurn($cancellation);
+        if ($mapping !== null) {
+            // Started over once the memo holds the map, on the sink this turn
+            // belongs to: by then another session of this process may be the
+            // current one.
+            $noticeSink = \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::current();
+            $again = fn (): PromiseInterface => $this->completeAsync($history, $onToken, $cancellation, $onEvent, $onReasoning, $interactive, $onStep);
+
+            return $mapping->then(static fn (): PromiseInterface => \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::using($noticeSink, $again));
         }
 
         // Roadmap 5.3-2 / ISS-072: this turn's memory recall is NOT ranked
@@ -4735,9 +4766,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // the fork, inside the child that will read the ranking
         // ({@see self::primeMemoryRecallForTurn()}), so embedding HTTP never
         // sits on the parent's event loop, and the sessionless background
-        // turns (the dream pass) issue none at all. The two calls above stay
-        // in the parent deliberately: beginSessionTurn() and the symbol map
-        // are memo writes every later child inherits, and neither is HTTP.
+        // turns (the dream pass) issue none at all. beginSessionTurn() and the
+        // symbol map are held in the parent deliberately: they are memo writes
+        // every later child inherits, and neither is HTTP.
 
         if (!function_exists('pcntl_fork') || !function_exists('pcntl_waitpid')) {
             return $this->completeAsyncBlocking($history, $onToken, $deferred, $onEvent, $onReasoning, $interactive);

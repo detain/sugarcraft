@@ -1588,13 +1588,16 @@ final class SessionHost
         $turnId = $this->runner()->turnIdOf($cancellation);
 
         // The workspace snapshot belongs to the checkpoint and is complete
-        // before the turn can fork and write a file.
-        if ($capture !== null) {
-            $capture();
-        }
-
-        RuntimeNoticeSink::using($this->notices, function () use ($run, $generation, $cancellation): void {
-            $this->settleWith($run(), $generation, $cancellation);
+        // before the turn can fork and write a file. It is taken in a child,
+        // so the other sessions of this process are served meanwhile — which
+        // is why $run opens its own window on this session's sink.
+        $turn = TurnController::afterSnapshot(
+            $capture,
+            $cancellation,
+            fn (): PromiseInterface => RuntimeNoticeSink::using($this->notices, $run),
+        );
+        RuntimeNoticeSink::using($this->notices, function () use ($turn, $generation, $cancellation): void {
+            $this->settleWith($turn(), $generation, $cancellation);
         });
 
         $last = $created === [] ? null : $created[\count($created) - 1];

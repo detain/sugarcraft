@@ -19,8 +19,10 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Runtime;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Workspace\GitRunner;
 
 /**
  * Roadmap 5.5-5: the byte-stable PerSession symbol map beside the repo map —
@@ -30,6 +32,7 @@ use SugarCraft\Code\Tests\Support\ScriptedProvider;
  */
 final class SymbolMapBlockTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use HomeSandboxTrait;
 
     private string $dir;
@@ -253,7 +256,21 @@ final class SymbolMapBlockTest extends TestCase
         $this->checkout();
 
         $on = $this->backend();
-        $this->drainUntilSettled($on->completeAsync([Message::user('hi')]));
+        $here = 0;
+        GitRunner::observeSpawnsForTesting(static function () use (&$here): void {
+            ++$here;
+        });
+        try {
+            $this->drainUntilSettled($on->completeAsync([Message::user('hi')]));
+        } finally {
+            GitRunner::observeSpawnsForTesting(null);
+        }
+        self::assertSame(0, $here, 'the checkout is walked in a child');
+        self::assertSame(
+            SymbolMapBlock::capture($this->dir . '/repo')->map(),
+            self::awaitBlock(SymbolMapBlock::captureAsync($this->dir . '/repo'))->map(),
+            'which answers with the map this process would have built',
+        );
         self::assertContains('symbol-map', array_column($on->promptSectionSizes(), 'label'));
 
         putenv(SymbolMapBlock::SYMBOL_MAP_OPT_OUT_ENV . '=1');
@@ -269,6 +286,18 @@ final class SymbolMapBlockTest extends TestCase
         return EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'ok')]), 'm')
             ->withRoot($this->dir . '/repo')
             ->withSessionId('s-' . bin2hex(random_bytes(3)));
+    }
+
+    private static function awaitBlock(PromiseInterface $promise): SymbolMapBlock
+    {
+        $block = null;
+        $promise->then(static function (SymbolMapBlock $b) use (&$block): void {
+            $block = $b;
+        });
+        self::awaitForkedWork();
+        self::assertInstanceOf(SymbolMapBlock::class, $block);
+
+        return $block;
     }
 
     private function cache(): string

@@ -44,11 +44,13 @@ use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use PHPUnit\Framework\TestCase;
 
 final class SessionHostLoopFireTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use HomeSandboxTrait;
 
     private string $sandbox = '';
@@ -119,6 +121,7 @@ final class SessionHostLoopFireTest extends TestCase
         $this->registry->noteNextDue('loop-1', $dueAt);
 
         $host->submit('a human turn first');
+        self::awaitForkedWork();
         self::assertTrue($host->isBusy(), 'the fixture is only meaningful while a turn runs');
 
         self::assertSame(1, $host->tick($dueAt + 1), 'a due row still advances while busy');
@@ -131,7 +134,7 @@ final class SessionHostLoopFireTest extends TestCase
 
         // The promise of a Followup: it goes out with the running turn's settle.
         $backend->settle(Message::assistant('done'));
-        $this->drain($host);
+        self::awaitForkedWork();
         $went = \array_values(\array_filter(
             $host->history(),
             static fn (Message $row): bool => $row->content === 'write tests',

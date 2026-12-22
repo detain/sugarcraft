@@ -46,11 +46,13 @@ use SugarCraft\Code\Observability\EventSinkFactory;
 use SugarCraft\Code\Observability\NullEventSink;
 use SugarCraft\Code\Observability\OtelConfig;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Usage;
 
 final class SessionHostOtelFoldTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use HomeSandboxTrait;
 
     /** @var array<string, string> env values to restore in tearDown */
@@ -154,6 +156,7 @@ final class SessionHostOtelFoldTest extends TestCase
         ), $backend);
 
         $host->submit('go');
+        self::awaitForkedWork();
         self::assertTrue($host->isBusy(), 'the turn is in flight while its events report');
         $host->pump();
         $backend->settle(Message::assistant('done'));
@@ -179,6 +182,7 @@ final class SessionHostOtelFoldTest extends TestCase
         ), $backend);
 
         $host->submit('go');
+        self::awaitForkedWork();
         $host->pump();
         $backend->settle(Message::assistant('done'));
 
@@ -204,6 +208,7 @@ final class SessionHostOtelFoldTest extends TestCase
         $host = SessionHost::new('alpha', $workspace, history: [Message::user('hello')]);
         $this->hosts[] = $host;
         $host->submit('go');
+        self::awaitForkedWork();
         $host->pump();
         $backend->settle(Message::assistant('done'));
         $host->release();

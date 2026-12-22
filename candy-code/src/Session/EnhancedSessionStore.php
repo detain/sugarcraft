@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Session;
 
 use PDO;
+use React\Promise\PromiseInterface;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Share\JsonlTranscriptWriter;
@@ -1637,22 +1639,59 @@ final class EnhancedSessionStore
     public function captureWorkspace(string $sessionId, int $index, string $root, ?array $before = null): array
     {
         $workspace = LoopBlame::during(LoopBlame::WORKSPACE_SNAPSHOT, fn (): array => $this->workspaceCheckpointer($root)->capture($sessionId, $index, $before));
+        // One taken for a restore is answered for by that restore's reply.
+        $this->recordWorkspace($sessionId, $index, $root, $workspace, $before === null);
+        // A shadow's dropped snapshots are never collected by anything else;
+        // see ShadowGarbageCollector for how this stays bounded.
+        self::collectShadows([$workspace]);
+
+        return $workspace;
+    }
+
+    /**
+     * {@see captureWorkspace()} with the git work in a child process, for the
+     * start of a turn: the row is written here once the child has answered.
+     * A turn waits for this promise before it may write a file, and its loop
+     * keeps running meanwhile.
+     *
+     * @return PromiseInterface<array<string, mixed>> the stored outcome
+     */
+    public function captureWorkspaceAsync(string $sessionId, int $index, string $root, ?CancellationSource $cancellation = null): PromiseInterface
+    {
+        // The session's own sink, read now: by the time the child answers,
+        // another session of this process may be the current one.
+        $sink = RuntimeNoticeSink::current();
+
+        return $this->workspaceCheckpointer($root)->captureAsync($sessionId, $index, $cancellation)->then(
+            function (array $workspace) use ($sink, $sessionId, $index, $root, $cancellation): array {
+                RuntimeNoticeSink::using($sink, function () use ($sessionId, $index, $root, $workspace, $cancellation): void {
+                    $this->recordWorkspace($sessionId, $index, $root, $workspace, $cancellation?->isCancelled() !== true);
+                });
+                if (($workspace['kind'] ?? null) === 'shadow') {
+                    ShadowGarbageCollector::collectInBackground((string) $workspace['gitDir']);
+                }
+
+                return $workspace;
+            },
+        );
+    }
+
+    /**
+     * Store a finished capture in its checkpoint row, or say why there is none.
+     *
+     * @param array<string, mixed> $workspace
+     * @param bool $announce whether a missing snapshot is worth a notice; not
+     *        for a turn the user cancelled
+     */
+    private function recordWorkspace(string $sessionId, int $index, string $root, array $workspace, bool $announce = true): void
+    {
         if (!$this->attachWorkspaceRef($sessionId, $index, $workspace)) {
             WorkspaceCheckpointer::dropRefs([$workspace]);
         }
 
-        if (!WorkspaceCheckpointer::isCaptured($workspace)) {
-            // One taken for a restore is answered for by that restore's reply.
-            if ($before === null) {
-                self::announceMissingSnapshot($root, $workspace);
-            }
-        } elseif (($workspace['kind'] ?? null) === 'shadow') {
-            // A shadow's dropped snapshots are never collected by anything
-            // else; see ShadowGarbageCollector for how this stays bounded.
-            ShadowGarbageCollector::collectIfDue((string) $workspace['gitDir']);
+        if ($announce && !WorkspaceCheckpointer::isCaptured($workspace)) {
+            self::announceMissingSnapshot($root, $workspace);
         }
-
-        return $workspace;
     }
 
     /**

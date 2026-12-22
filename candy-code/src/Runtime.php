@@ -7197,6 +7197,35 @@ final class Runtime
         );
     }
 
+    /**
+     * {@see primeSymbolMap()} without holding the caller's thread: the walk
+     * over the checkout runs in a child process and the memo is filled when it
+     * answers. Null when $app's session already holds its map, so a turn that
+     * has nothing to wait for does not wait.
+     *
+     * A child that dies leaves an empty block held, by the same rule as a
+     * capture that came back empty. A cancelled one leaves nothing: no request
+     * went out, so the session's next turn may still be its first.
+     *
+     * @return \React\Promise\PromiseInterface<Context\SymbolMapBlock>|null
+     */
+    public function primeSymbolMapAsync(App $app, ?\SugarCraft\Async\CancellationSource $cancellation = null): ?\React\Promise\PromiseInterface
+    {
+        $memo = $this->sessionPromptMemo();
+        $slot = self::symbolMapSlot($app);
+        if ($memo->has($app->sessionId, $slot)) {
+            return null;
+        }
+        $hold = static fn (Context\SymbolMapBlock $block): Context\SymbolMapBlock => $memo->remember($app->sessionId, $slot, static fn (): Context\SymbolMapBlock => $block);
+
+        return Context\SymbolMapBlock::captureAsync(self::projectRoot($app), $cancellation)->then(
+            $hold,
+            static fn (\Throwable $e): Context\SymbolMapBlock => $e instanceof \SugarCraft\Async\OperationCancelledException
+                ? Context\SymbolMapBlock::empty('cancelled')
+                : $hold(Context\SymbolMapBlock::empty('capture failed: ' . $e->getMessage())),
+        );
+    }
+
     private static function symbolMapSlot(App $app): string
     {
         return 'symbol-map:' . hash('xxh128', self::projectRoot($app));

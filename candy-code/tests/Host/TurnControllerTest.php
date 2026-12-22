@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Host;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Backend\SocketSteerInbox;
 use SugarCraft\Code\Chat;
@@ -388,6 +389,32 @@ final class TurnControllerTest extends TestCase
 
         self::assertSame([], $turns->recordMessagesCreated(TranscriptStore::new(null), 's', [$prompt]), 'a store that persists nothing records nothing');
         self::assertSame([], $turns->recordMessagesCreated($transcripts, null, [$prompt]));
+    }
+
+    public function testATurnRunsOnceItsSnapshotIsCompleteHoweverThatEnded(): void
+    {
+        $turn = CancellationSource::new();
+        $ran = 0;
+        $run = static function () use (&$ran): \React\Promise\PromiseInterface {
+            return \React\Promise\resolve(++$ran);
+        };
+        self::assertSame($run, TurnController::afterSnapshot(null, $turn, $run), 'nothing to wait for');
+
+        $snapshot = new \React\Promise\Deferred();
+        $given = null;
+        $held = TurnController::afterSnapshot(static function (CancellationSource $of) use ($snapshot, &$given): \React\Promise\PromiseInterface {
+            $given = $of;
+
+            return $snapshot->promise();
+        }, $turn, $run);
+        $held();
+        self::assertSame($turn, $given, 'the snapshot is stopped by the turn\'s own token');
+        self::assertSame(0, $ran, 'not while the snapshot is being taken');
+        $snapshot->reject(new \RuntimeException('database is locked'));
+        self::assertSame(1, $ran, 'a snapshot never costs the turn');
+
+        TurnController::afterSnapshot(static fn (): never => throw new \RuntimeException('gone'), $turn, $run)();
+        self::assertSame(2, $ran);
     }
 
     // ── the inline tier ────────────────────────────────────────────────

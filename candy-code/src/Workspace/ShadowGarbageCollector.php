@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workspace;
 
+use SugarCraft\Code\Support\ForkedWork;
+
 /**
  * Bounded garbage collection for {@see ShadowRepo} directories (item 3.A-2,
  * the W2 hand-off from 3.A-1).
@@ -51,6 +53,51 @@ final class ShadowGarbageCollector
     public const STATUS_FAILED = 'failed';
 
     /**
+     * {@see collectIfDue()} in a child process, for a caller on the event
+     * loop: a gc may take its whole {@see BUDGET_SECONDS}. Nothing waits for
+     * it and nothing is reported; one that fails is tried again tomorrow.
+     */
+    public static function collectInBackground(string $gitDir): void
+    {
+        if (self::whyNotNow($gitDir, time()) !== null) {
+            return;
+        }
+
+        ForkedWork::run(
+            static fn (): array => self::collectIfDue($gitDir),
+            deadlineSeconds: self::BUDGET_SECONDS + 5.0,
+        )->catch(static function (\Throwable $e): void {
+        });
+    }
+
+    /**
+     * The answer {@see collectIfDue()} can give without running git, or null
+     * when git has to be asked.
+     *
+     * @return array{status: string, reason: string}|null
+     */
+    private static function whyNotNow(string $gitDir, int $now): ?array
+    {
+        // A shadow carries the root marker ShadowRepo::ensure() writes; a
+        // directory without one is not ours to collect.
+        if (!is_file($gitDir . '/HEAD') || !is_file($gitDir . '/' . ShadowRepo::ROOT_MARKER)) {
+            return ['status' => self::STATUS_SKIPPED, 'reason' => 'not a shadow repository: ' . $gitDir];
+        }
+        if (!GitRunner::available()) {
+            return ['status' => self::STATUS_SKIPPED, 'reason' => 'git is not installed'];
+        }
+
+        $stamp = $gitDir . '/' . self::STAMP_FILE;
+        clearstatcache(true, $stamp);
+        $last = is_file($stamp) ? @filemtime($stamp) : false;
+        if ($last !== false && $now - $last < self::INTERVAL_SECONDS) {
+            return ['status' => self::STATUS_NOT_DUE, 'reason' => 'collected less than a day ago'];
+        }
+
+        return null;
+    }
+
+    /**
      * Collect the shadow repository at $gitDir if it is due.
      *
      * @return array{status: string, reason: string}
@@ -61,24 +108,13 @@ final class ShadowGarbageCollector
         string $pruneExpiry = self::PRUNE_EXPIRY,
         ?int $now = null,
     ): array {
-        // A shadow carries the root marker ShadowRepo::ensure() writes; a
-        // directory without one is not ours to collect.
-        if (!is_file($gitDir . '/HEAD') || !is_file($gitDir . '/' . ShadowRepo::ROOT_MARKER)) {
-            return ['status' => self::STATUS_SKIPPED, 'reason' => 'not a shadow repository: ' . $gitDir];
-        }
-        if (!GitRunner::available()) {
-            return ['status' => self::STATUS_SKIPPED, 'reason' => 'git is not installed'];
-        }
-
         $now ??= time();
-        $stamp = $gitDir . '/' . self::STAMP_FILE;
-        clearstatcache(true, $stamp);
-        $last = is_file($stamp) ? @filemtime($stamp) : false;
-        if ($last !== false && $now - $last < self::INTERVAL_SECONDS) {
-            return ['status' => self::STATUS_NOT_DUE, 'reason' => 'collected less than a day ago'];
+        $skip = self::whyNotNow($gitDir, $now);
+        if ($skip !== null) {
+            return $skip;
         }
         // Stamped first: a gc killed at its budget is not re-run every turn.
-        @touch($stamp, $now);
+        @touch($gitDir . '/' . self::STAMP_FILE, $now);
 
         $git = GitRunner::new($gitDir)
             ->withGitDir($gitDir)

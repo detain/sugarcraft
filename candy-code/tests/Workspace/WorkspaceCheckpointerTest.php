@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Workspace;
 
 use PHPUnit\Framework\TestCase;
+use React\Promise\PromiseInterface;
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Support\ForkedWork;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\SavedRestoreTrait;
@@ -22,6 +26,7 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  */
 final class WorkspaceCheckpointerTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
     use SavedRestoreTrait;
     use HomeSandboxTrait;
 
@@ -53,9 +58,91 @@ final class WorkspaceCheckpointerTest extends TestCase
 
     protected function tearDown(): void
     {
+        GitRunner::observeSpawnsForTesting(null);
         WorkspaceCheckpointer::forgetDisabled();
         $this->restoreHomeSandbox();
         self::rmrf($this->tmp);
+    }
+
+    public function testTheChildsSnapshotIsTheOneThisProcessWouldTakeAndRunsNoGitHere(): void
+    {
+        $this->requireFork();
+        file_put_contents($this->repo . '/tracked.txt', "edited\n");
+        file_put_contents($this->repo . '/staged.txt', "staged\n");
+        $this->gitIn($this->repo, 'add', 'staged.txt');
+        file_put_contents($this->repo . '/fresh.txt', "untracked\n");
+        unlink($this->repo . '/doomed.txt');
+        $here = WorkspaceCheckpointer::new($this->repo)->capture('sess-here', 0);
+        self::assertSame('captured', $here['status'], (string) ($here['reason'] ?? ''));
+
+        $spawns = 0;
+        GitRunner::observeSpawnsForTesting(static function () use (&$spawns): void {
+            ++$spawns;
+        });
+        $there = self::outcome(WorkspaceCheckpointer::new($this->repo)->captureAsync('sess-there', 0));
+
+        self::assertSame(0, $spawns, 'the process that waits starts no git');
+        $shape = static fn (array $w): array => array_diff_key($w, ['sha' => 1, 'ref' => 1]);
+        self::assertSame($shape($here), $shape($there));
+        foreach (['', '^1', '^2', '^3'] as $part) {
+            self::assertSame(
+                $this->gitIn($this->repo, 'rev-parse', $here['sha'] . $part . '^{tree}'),
+                $this->gitIn($this->repo, 'rev-parse', $there['sha'] . $part . '^{tree}'),
+                'the same content at ' . ($part === '' ? 'the work tree' : 'parent ' . $part),
+            );
+        }
+        self::assertSame($there['sha'], $this->gitIn($this->repo, 'rev-parse', $there['ref']));
+    }
+
+    public function testSnapshotsOfOneDirectoryTakeTurns(): void
+    {
+        $this->requireFork();
+        file_put_contents($this->repo . '/tracked.txt', "edited\n");
+
+        $outcomes = [];
+        foreach (['sess-a', 'sess-b', 'sess-c'] as $session) {
+            WorkspaceCheckpointer::new($this->repo)->captureAsync($session, 0)->then(static function (array $workspace) use (&$outcomes): void {
+                $outcomes[] = $workspace['status'] . ' ' . ($workspace['reason'] ?? $workspace['ref']);
+            });
+            self::assertLessThanOrEqual(1, ForkedWork::pending(), 'git does not wait for the index lock, so the second would fail on it');
+        }
+        self::awaitForkedWork();
+
+        self::assertSame([
+            'captured refs/candy-code/checkpoints/sess-a/0',
+            'captured refs/candy-code/checkpoints/sess-b/0',
+            'captured refs/candy-code/checkpoints/sess-c/0',
+        ], $outcomes);
+    }
+
+    public function testAChildOutOfTimeSwitchesTheDirectoryOffForTheProcessThatAsked(): void
+    {
+        $this->requireFork();
+
+        $late = self::outcome(WorkspaceCheckpointer::new($this->repo)->withCaptureBudget(0.001)->captureAsync('sess', 0));
+        self::assertSame('failed', $late['status']);
+        self::assertArrayNotHasKey('timedOut', $late, 'the stored shape');
+
+        $next = self::outcome(WorkspaceCheckpointer::new($this->repo)->captureAsync('sess', 1));
+        self::assertSame('refused', $next['status']);
+        self::assertStringStartsWith('checkpoints are off for this directory', $next['reason']);
+    }
+
+    public function testACancelledSnapshotLeavesTheRepositoryUsable(): void
+    {
+        $this->requireFork();
+        file_put_contents($this->repo . '/tracked.txt', "edited\n");
+        $turn = CancellationSource::new();
+        $promise = WorkspaceCheckpointer::new($this->repo)->captureAsync('sess', 0, $turn);
+        $turn->cancel();
+
+        $cancelled = self::outcome($promise);
+
+        self::assertSame('failed', $cancelled['status']);
+        self::assertSame('the turn was cancelled before the snapshot was complete', $cancelled['reason']);
+        self::assertSame(0, ForkedWork::pending());
+        self::assertFileDoesNotExist($this->repo . '/.git/index.lock');
+        self::assertSame('captured', self::outcome(WorkspaceCheckpointer::new($this->repo)->captureAsync('sess', 1))['status'], 'a cancel does not switch the directory off');
     }
 
     public function testADirtyTreeIsRecordedAsAStashShapedCommitPinnedUnderAPrivateRef(): void
@@ -526,6 +613,29 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertSame(0, $code, implode(' ', $argv) . "\n" . $out);
 
         return $out;
+    }
+
+    private function requireFork(): void
+    {
+        if (!ForkedWork::available()) {
+            self::markTestSkipped('this PHP cannot fork');
+        }
+    }
+
+    /**
+     * @param PromiseInterface<array<string, mixed>> $promise
+     * @return array<string, mixed>
+     */
+    private static function outcome(PromiseInterface $promise): array
+    {
+        $outcome = null;
+        $promise->then(static function (array $workspace) use (&$outcome): void {
+            $outcome = $workspace;
+        });
+        self::awaitForkedWork();
+        self::assertIsArray($outcome);
+
+        return $outcome;
     }
 
     private static function rmrf(string $path): void

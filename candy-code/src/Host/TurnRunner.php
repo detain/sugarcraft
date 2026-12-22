@@ -594,7 +594,12 @@ final class TurnRunner
             // and one that can put a question to us declares InteractiveTurn
             // (the promise to answer every ASK the turn raises). A plain
             // backend is called with the four arguments it documents.
+            //
+            // A turn cancelled before it ran — while it waited for the
+            // snapshot of its files — asks no backend anything, whatever that
+            // backend makes of a token that is already spent.
             $promise = match (true) {
+                $cancellation->isCancelled() => \React\Promise\reject(new \RuntimeException('Request cancelled')),
                 $backend instanceof InteractiveTurn
                     => $backend->completeInteractive($visible, $onToken, $cancellation, $onEvent, $onReasoning, $onStep),
                 $backend instanceof ObservesReasoning
