@@ -97,6 +97,10 @@ final class FirstRunWizard
                     $stored[(string) $type][$name] = $block[$name];
                 }
             }
+            // Only that there is one: the wizard never holds a stored key.
+            if (\is_array($block) && \is_string($block['apiKey'] ?? null) && $block['apiKey'] !== '') {
+                $stored[(string) $type]['hasKey'] = 'yes';
+            }
         }
 
         $types = $providerTypes ?? (new ProviderFactory())->availableTypes();
@@ -250,7 +254,7 @@ final class FirstRunWizard
             ProviderCredentialKind::Endpoint => [
                 'baseUrl' => [Lang::t('tui.wizard.field_base_url'), $this->prefill($provider)['baseUrl']],
                 'model' => [Lang::t('tui.wizard.field_model'), $this->prefill($provider)['model']],
-                'apiKey' => [Lang::t('tui.wizard.field_key_optional'), ''],
+                'apiKey' => [Lang::t(isset($this->stored[$provider]['hasKey']) ? 'tui.wizard.field_key_stored' : 'tui.wizard.field_key_optional'), ''],
             ],
             default => [],
         };

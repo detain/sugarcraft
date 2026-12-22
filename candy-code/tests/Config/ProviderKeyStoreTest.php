@@ -92,6 +92,37 @@ final class ProviderKeyStoreTest extends TestCase
         );
     }
 
+    /** @return array<string, array{string, string, bool}> stored address, new address, whether the key may go there */
+    public static function newAddresses(): array
+    {
+        return [
+            'same' => ['https://llm.example.org/v1', 'https://llm.example.org/v1', true],
+            'another path' => ['https://llm.example.org', 'https://LLM.example.org:443/v1/', true],
+            'another host' => ['https://llm.example.org/v1', 'https://other.example.net/v1', false],
+            'another port' => ['http://127.0.0.1:8080', 'http://127.0.0.1:9090', false],
+            'no longer encrypted' => ['https://llm.example.org/v1', 'http://llm.example.org/v1', false],
+            'no address before' => ['', 'https://llm.example.org/v1', true],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('newAddresses')]
+    public function testAStoredCredentialDoesNotFollowToAnotherServer(string $from, string $to, bool $kept): void
+    {
+        $block = ['type' => 'custom', 'baseUrl' => $from, 'apiKey' => 'old-credential', 'headers' => ['X-Team' => 'old']];
+        file_put_contents($this->configPath, (string) json_encode(['providers' => ['custom' => $block]]));
+
+        self::assertNull(ProviderKeyStore::storeSettings('custom', ['baseUrl' => $to]));
+
+        $settled = json_decode((string) file_get_contents($this->configPath), true)['providers']['custom'];
+        self::assertSame($to, $settled['baseUrl']);
+        self::assertSame($kept, isset($settled['apiKey']));
+        self::assertSame($kept, isset($settled['headers']));
+
+        self::assertNull(ProviderKeyStore::storeSettings('custom', ['baseUrl' => 'http://127.0.0.1:1', 'apiKey' => 'typed']));
+        $settled = json_decode((string) file_get_contents($this->configPath), true)['providers']['custom'];
+        self::assertSame('typed', $settled['apiKey'], 'a key typed with the new address belongs to it');
+    }
+
     public function testRefusesControlCharactersWithoutWriting(): void
     {
         file_put_contents($this->configPath, (string) json_encode(['theme' => 'dark']));

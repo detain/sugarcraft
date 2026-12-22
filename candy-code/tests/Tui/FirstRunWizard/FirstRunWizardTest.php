@@ -279,6 +279,16 @@ final class FirstRunWizardTest extends TestCase
         self::assertSame(['baseUrl' => 'http://10.0.0.9:9000/v1', 'model' => 'my-model'], $action?->settings, 'an empty optional key is not stored');
     }
 
+    public function testAStoredKeyIsMentionedAndNeverShown(): void
+    {
+        $open = static fn (array $block): string => FirstRunWizard::open(['custom'], [], ['custom' => $block])
+            ->update(new KeyMsg(KeyType::Enter))[0]?->view(100, 30) ?? '';
+
+        self::assertStringContainsString('leave empty to keep the stored one', $open(['apiKey' => 'old-credential']));
+        self::assertStringNotContainsString('old-credential', $open(['apiKey' => 'old-credential']));
+        self::assertStringNotContainsString('leave empty to keep the stored one', $open([]));
+    }
+
     public function testAnAddressWithoutASchemeIsRefusedOnItsOwnField(): void
     {
         $wizard = self::retype(self::onSetupStep('custom'), 'localhost:8080');

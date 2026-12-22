@@ -102,7 +102,13 @@ final class ProviderKeyStore
                 return null;
             }
 
-            $providers[$type] = [...(\is_array($block) ? $block : []), 'type' => $type, ...$settings];
+            $kept = \is_array($block) ? $block : [];
+            if (self::movesServer($kept, $settings)) {
+                // They were given to the old server; the new one must not get them.
+                unset($kept['apiKey'], $kept['headers']);
+            }
+
+            $providers[$type] = [...$kept, 'type' => $type, ...$settings];
 
             return [['providers' => $providers], []];
         });
@@ -120,5 +126,33 @@ final class ProviderKeyStore
         }
 
         return null;
+    }
+
+    /**
+     * Whether $settings point the block at another server than the stored one.
+     * A path or a trailing slash is still the same server. A block without an
+     * address does not count: its key was stored for whatever comes.
+     *
+     * @param array<array-key, mixed> $block
+     * @param array<string, string>   $settings
+     */
+    private static function movesServer(#[\SensitiveParameter] array $block, #[\SensitiveParameter] array $settings): bool
+    {
+        $moved = static function (string $name, \Closure $server) use ($block, $settings): bool {
+            $old = $block[$name] ?? null;
+
+            return isset($settings[$name]) && \is_string($old) && \trim($old) !== '' && $server($old) !== $server($settings[$name]);
+        };
+
+        return $moved('resource', static fn (string $name): string => \strtolower(\trim($name)))
+            || $moved('baseUrl', static function (string $url): string {
+                $parts = \parse_url(\strtolower(\trim($url)));
+                if (!\is_array($parts)) {
+                    return $url;
+                }
+                $scheme = $parts['scheme'] ?? '';
+
+                return $scheme . '://' . ($parts['host'] ?? '') . ':' . ($parts['port'] ?? ($scheme === 'https' ? 443 : 80));
+            });
     }
 }
