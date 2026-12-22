@@ -91,9 +91,9 @@ a migration across a codebase. It allows 50 follow-ups. Its judge is the same as
 runs out.
 
 Each round is a full agent turn plus one judge call, so a long grind costs more than
-one turn. Set a cap before you start one: `--max-cost` or `CANDY_CODE_MAX_COST`
-stops the loop when the spend reaches it, and `/budget` shows what the session has
-spent so far (see [USAGE.md](USAGE.md)).
+one turn. Nothing caps the spend unless you do. If you want a cap, `--max-cost` or
+`CANDY_CODE_MAX_COST` stops the loop when the spend reaches it, and `/budget` shows
+what the session has spent so far (see [USAGE.md](USAGE.md)).
 
 ## Controlling a running goal
 

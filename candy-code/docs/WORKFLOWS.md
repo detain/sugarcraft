@@ -87,10 +87,12 @@ config:                          # optional
   maxConcurrent: 3               # whole number >= 1, or 0 for no cap; unset = min(16, CPUs - 2)
   timeout: 900                   # positive int; per-stage seconds (unset = no stage budget)
   maxAgents: 200                 # whole number >= 1; run-wide dispatch ceiling (default 1000)
-  maxTokens: 2000000             # whole number >= 1; hard run-wide token ceiling (unset = none)
-  maxCost: 5.00                  # positive number of USD; hard run-wide cost ceiling (unset = none)
-  finalTokens: 100000            # whole number >= 0; how much of maxTokens is kept for stages with always: true (default a fifth, 100000 at most)
   stopOnFirstFailure: false      # strict boolean; true = a failed agent cancels its stage's siblings
+                                 # A run may spend what it needs. Only when the user named a ceiling:
+                                 #   maxTokens    whole number >= 1; hard run-wide token ceiling
+                                 #   maxCost      positive number of USD; hard run-wide cost ceiling
+                                 #   finalTokens  whole number >= 0; how much of maxTokens is kept for
+                                 #                stages with always: true (default a fifth, 100000 at most)
 
 schemas:                         # optional; named object-rooted schemas for outputSchema: {$ref: …}
   verdict:
@@ -1652,7 +1654,7 @@ stages:
         stall: 2                       # optional: stop when the same blocking findings recur 2 rounds running
         blocking: [critical, major]    # the default
         onExhausted: fail              # the default; or complete
-        budget: {tokens: 400000}       # optional: this loop's own token ceiling
+                                       # budget: {tokens: N}, this loop's own token ceiling, only when the user named one
         reviewers:
           - {name: static, preset: reviewer, tools: [Read, Grep, Glob], prompt: "Round {{round}}. Review step {{item.id}} at {{impl.sha}}. Last fix: {{lastFix}}"}
           - {name: exec, preset: tester, prompt: "Round {{round}}. Run and measure step {{item.id}}"}
@@ -3160,7 +3162,7 @@ stage(s) did not run.` when the run stopped early, and a fenced
 
 ```json
 {"status": "completed", "optionalFailed": 0, "runId": "plan-1a2b3c4d-1", "carried": 0,
- "budget": {"tokens": 500000, "spent": 5120},
+ "budget": null,
  "announcements": [],
  "result": {"callers": ["src/A.php"]},
  "stages": [{"name": "survey", "status": "completed", "error": null,

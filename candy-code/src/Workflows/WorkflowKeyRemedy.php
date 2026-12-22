@@ -41,15 +41,18 @@ final class WorkflowKeyRemedy
 
     /** A number that makes sense under a key, for one that was given none. */
     private const NUMBERS = [
-        'timeout' => 600, 'stallTimeout' => 120, 'maxConcurrent' => 4, 'maxAgents' => 100, 'maxTokens' => 500000, 'maxCost' => 5, 'finalTokens' => 20000, 'tokens' => 200000,
+        'timeout' => 600, 'stallTimeout' => 120, 'maxConcurrent' => 4, 'maxAgents' => 100, 'finalTokens' => 20000,
         'max' => 5, 'stall' => 2, 'chunk' => 4, 'batch' => 5, 'retries' => 2, 'restarts' => 1, 'votes' => 3, 'quorum' => 2, 'maxTurns' => 20, 'rejectMinOccurrences' => 2, 'lockWaitSeconds' => 60,
     ];
 
     /** Keys that need not be there, and what holds without them. */
     private const WITHOUT = [
-        'timeout' => 'no limit', 'maxTokens' => 'no limit', 'maxCost' => 'no limit', 'tokens' => 'no limit', 'finalTokens' => 'a fifth of the budget', 'maxAgents' => 'the usual 1000', 'maxConcurrent' => 'the width of this machine',
+        'timeout' => 'no limit', 'finalTokens' => 'a fifth of the budget', 'maxAgents' => 'the usual 1000', 'maxConcurrent' => 'the width of this machine',
         'retries' => 'none', 'restarts' => 'none',
     ];
+
+    /** Ceilings on what a run may spend, and the key to delete for none. They are the user's to name: no number is put forward here. */
+    private const SPEND = ['maxTokens' => 'maxTokens', 'maxCost' => 'maxCost', 'tokens' => 'budget'];
 
     private function __construct() {}
 
@@ -62,6 +65,15 @@ final class WorkflowKeyRemedy
     {
         $key = substr((string) strrchr(".{$key}", '.'), 1);
         $number = \is_string($value) ? self::spelled($value, \in_array($key, ['timeout', 'stallTimeout'], true)) : null;
+        if (isset(self::SPEND[$key])) {
+            $delete = 'delete the key "' . self::SPEND[$key] . '"';
+
+            return match (true) {
+                $number !== null => ". Write {$key}: {$number}, or {$delete} for no limit",
+                is_numeric($value) && (float) $value === 0.0 => ". For no limit {$delete}",
+                default => ". For no limit {$delete}; else write the number the user named",
+            };
+        }
         $number ??= self::NUMBERS[$key] ?? 1;
 
         return ". Write {$key}: {$number}" . (isset(self::WITHOUT[$key]) ? ', or delete the key for ' . self::WITHOUT[$key] : '');

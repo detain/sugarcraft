@@ -195,6 +195,13 @@ final class CorrectedPlanTest extends TestCase
         yield 'reserve in words' => [$closing . "lots}\n", 'finalTokens: lots', 'finalTokens: 20000'];
         yield 'reserve in thousands' => [$closing . "30k}\n", 'finalTokens: 30k', 'finalTokens: 30000'];
         yield 'time with its unit' => ["  - {name: a, prompt: p, timeout: 10 minutes}\n", 'timeout: 10 minutes', 'timeout: 600', [], 'Write timeout: 600, or delete the key for no limit'];
+        $spend = "  - {name: a, prompt: p}\nconfig: ";
+        $loop = "  - {name: a, type: review-fix, max: 3, reviewers: [{name: r, prompt: p, tools: []}], fixer: {prompt: f}";
+        yield 'no ceiling as a zero' => [$spend . "{maxTokens: 0}\n", '{maxTokens: 0}', '{}', [], 'got 0. For no limit delete the key "maxTokens"'];
+        yield 'no ceiling of cost' => [$spend . "{maxCost: '0'}\n", "{maxCost: '0'}", '{}', [], 'For no limit delete the key "maxCost"'];
+        yield 'no ceiling of a loop' => [$loop . ", budget: {tokens: 0}}\n", ', budget: {tokens: 0}', '', [], 'For no limit delete the key "budget"'];
+        yield 'a ceiling in words' => [$spend . "{maxTokens: lots}\n", '{maxTokens: lots}', '{}', [], 'For no limit delete the key "maxTokens"; else write the number the user named'];
+        yield 'a ceiling in thousands' => [$loop . ", budget: {tokens: 500k}}\n", 'tokens: 500k', 'tokens: 500000', [], 'Write tokens: 500000, or delete the key "budget" for no limit'];
         yield 'cost in dollars' => ["  - {name: a, prompt: p}\nconfig: {maxCost: $2.50}\n", 'maxCost: $2.50', 'maxCost: 2.5'];
         yield 'negative width' => ["  - {name: a, prompt: p}\nconfig: {maxConcurrent: -1}\n", 'maxConcurrent: -1', 'maxConcurrent: 4'];
         yield 'negative retries' => ["  - {name: a, prompt: p, retries: -1}\n", 'retries: -1', 'retries: 2'];

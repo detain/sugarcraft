@@ -21,7 +21,7 @@
 #     run keeps the status it ended with, whatever the report says.
 #   - A run has no token ceiling unless its user names one. With one, finalTokens
 #     is the part of it that is kept for the report:
-#       config: {maxTokens: 300000, finalTokens: 20000}
+#       config: {maxTokens: <the number the user named>, finalTokens: <a part of it>}
 
 name: check-and-report
 description: Check the last commit, review it, and report however the run ends.
