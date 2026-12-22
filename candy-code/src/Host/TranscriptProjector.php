@@ -529,14 +529,7 @@ final class TranscriptProjector
                 $sessionId,
                 $turnId,
             ),
-            $event instanceof PermissionResolved => SessionEvent::new(SessionEvent::PERMISSION_RESOLVED, array_filter([
-                'askId' => $event->askId,
-                'reply' => $event->reply?->value,
-                'note' => $event->note !== '' ? self::recordedNote($event->note) : null,
-                'cancelled' => $event->cancelled ?: null,
-                'scope' => $event->scope !== '' ? $event->scope : null,
-                'byUser' => $event->byUser ?: null,
-            ], static fn (mixed $value): bool => $value !== null), $sessionId, $turnId),
+            $event instanceof PermissionResolved => SessionEvent::new(SessionEvent::PERMISSION_RESOLVED, self::resolvedData($event), $sessionId, $turnId),
             $event instanceof SubAgentActivity => SessionEvent::new(
                 match ($event->op) {
                     SubAgentActivity::OP_STARTED => SessionEvent::SUBAGENT_STARTED,
@@ -566,6 +559,24 @@ final class TranscriptProjector
             $event instanceof ReasoningDelta => SessionEvent::new(SessionEvent::REASONING_DELTA, ['text' => $event->text], $sessionId, $turnId),
             default => null,
         };
+    }
+
+    /**
+     * How a question was settled, as `permission.resolved` says it, and as
+     * whoever answers it a second time is told.
+     *
+     * @return array<string, mixed>
+     */
+    public static function resolvedData(PermissionResolved $resolution): array
+    {
+        return array_filter([
+            'askId' => $resolution->askId,
+            'reply' => $resolution->reply?->value,
+            'note' => $resolution->note !== '' ? self::recordedNote($resolution->note) : null,
+            'cancelled' => $resolution->cancelled ?: null,
+            'scope' => $resolution->scope !== '' ? $resolution->scope : null,
+            'byUser' => $resolution->byUser ?: null,
+        ], static fn (mixed $value): bool => $value !== null);
     }
 
     /**

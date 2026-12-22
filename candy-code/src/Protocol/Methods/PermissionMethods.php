@@ -8,6 +8,7 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
+use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionReply;
@@ -143,12 +144,7 @@ final class PermissionMethods
         if ($resolution === null) {
             $previous = $host->resolution($askId);
             if ($previous !== null) {
-                throw RpcError::of(ErrorCode::Conflict, 'this question was already answered', 'already_resolved', ['resolved' => \array_filter([
-                    'askId' => $previous->askId,
-                    'reply' => $previous->reply?->value,
-                    'note' => $previous->note !== '' ? $previous->note : null,
-                    'cancelled' => $previous->cancelled ?: null,
-                ], static fn (mixed $value): bool => $value !== null)]);
+                throw RpcError::of(ErrorCode::Conflict, 'this question was already answered', 'already_resolved', ['resolved' => TranscriptProjector::resolvedData($previous)]);
             }
 
             throw RpcError::notFound(\sprintf('no open question %s', $askId), 'ask_not_found');

@@ -493,7 +493,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $streamed = '';
         /** @var array<string, PendingAsk> $asks */
         $asks = [];
-        /** @var array<string, true> $answeredElsewhere */
+        /** @var array<string, PermissionResolved> $answeredElsewhere */
         $answeredElsewhere = [];
         $softSent = false;
         $detachEvents = null;
@@ -562,24 +562,41 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
         };
 
-        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$answeredElsewhere, $onEvent): void {
-            if (!isset($answeredElsewhere[$resolution->askId]) && $host->isOpen()) {
-                // Cancelled here (the turn ended, the user walked away) is a
-                // refusal there: the server's turn is still waiting on it.
-                $host->answerPermission(
-                    $resolution->askId,
-                    $resolution->cancelled ? PermissionReply::Reject : ($resolution->reply ?? PermissionReply::Reject),
-                    $resolution->note,
-                    $resolution->scope,
-                    $resolution->byUser,
-                )->then(null, static function (): void {
-                    // Another client answered first (`already_resolved`), or
-                    // the turn is gone: either way there is nothing to answer.
+        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, $onEvent): void {
+            $elsewhere = $answeredElsewhere[$resolution->askId] ?? null;
+            if ($elsewhere !== null || !$host->isOpen()) {
+                $onEvent?->__invoke($elsewhere ?? $resolution);
+
+                return;
+            }
+            // Cancelled here (the turn ended, the user walked away) is a
+            // refusal there: the server's turn is still waiting on it.
+            $sent = $host->answerPermission(
+                $resolution->askId,
+                $resolution->cancelled ? PermissionReply::Reject : ($resolution->reply ?? PermissionReply::Reject),
+                $resolution->note,
+                $resolution->scope,
+                $resolution->byUser,
+            );
+            if ($resolution->cancelled) {
+                $sent->then(null, static function (): void {
+                    // The turn is gone on both sides: nothing was decided.
                 });
+                $onEvent?->__invoke($resolution);
+
+                return;
             }
-            if ($onEvent !== null) {
-                $onEvent($resolution);
-            }
+            // Settled is what the server says it is: the first answer of any
+            // client counts, and this one may not have been it.
+            $tool = ($asks[$resolution->askId] ?? null)?->tool ?? '';
+            $sent->then(
+                static function () use ($resolution, $onEvent): void {
+                    $onEvent?->__invoke($resolution);
+                },
+                static function (\Throwable $error) use ($resolution, $tool, $onEvent): void {
+                    $onEvent?->__invoke(LateAnswer::refused($resolution, $tool, $error));
+                },
+            );
         };
 
         $handle = static function (array $envelope) use (
@@ -705,14 +722,12 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     }
                     // Answered by another client (or timed out on the
                     // server): settled here as it was there, sending nothing.
-                    $answeredElsewhere[$askId] = true;
-                    $remote = PermissionReply::tryFrom((string) ($data['reply'] ?? ''));
-                    $note = \is_string($data['note'] ?? null) ? $data['note'] : '';
-                    if (($data['cancelled'] ?? false) === true || $remote === null) {
-                        $ask->cancel($note);
+                    $settled = LateAnswer::settlement($askId, $ask->tool, $data);
+                    $answeredElsewhere[$askId] = $settled;
+                    if ($settled->reply === null) {
+                        $ask->cancel($settled->note);
                     } else {
-                        $scope = in_array($data['scope'] ?? null, ['file', 'dir'], true) ? (string) $data['scope'] : '';
-                        $ask->reply($remote, $note, $scope, ($data['byUser'] ?? null) === true);
+                        $ask->reply($settled->reply, $settled->note, $settled->scope, $settled->byUser);
                     }
 
                     return;

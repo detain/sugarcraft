@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend\LateAnswer;
 use SugarCraft\Code\Backend\RemoteBackend;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Attach;
@@ -239,7 +240,80 @@ final class RemoteBackendTest extends TestCase
         self::assertSame(PermissionReply::Reject, $resolved[0]->reply);
         self::assertSame('not now', $resolved[0]->note);
         self::assertTrue($resolved[0]->byUser, 'who refused comes down with the answer');
+        self::assertSame('Bash: already answered elsewhere — refused (not now)', $resolved[0]->notice);
         self::assertCount(1, $this->fixture->backend->settled, 'nothing was answered twice');
+    }
+
+    /**
+     * The person here answers a question somebody else has answered already:
+     * the prompt came down on their key, so nothing but this says that the
+     * call they allowed was refused.
+     */
+    public function testTheRefusalOfALateAnswerIsWhatIsReported(): void
+    {
+        $terminal = $this->attached();
+        [$asked, $resolved] = $this->turnOf($terminal);
+        $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm -r build']);
+        $this->fixture->backend->ask('c2', 'Bash', ['command' => 'rm -r dist']);
+        self::assertTrue($this->until(static fn (): bool => $asked->count() === 2), 'the questions never came up here');
+
+        // Answered in the server's own process, so no frame of it is here yet.
+        $served = $this->fixture->hub->get((string) $terminal->sessionId());
+        self::assertNotNull($served);
+        $served->answer($asked[0]->ask->askId, PermissionReply::Always, byUser: true);
+        $served->answer($asked[1]->ask->askId, PermissionReply::Reject, 'keep it', byUser: true);
+        $asked[0]->ask->reply(PermissionReply::Reject, byUser: true);
+        $asked[1]->ask->reply(PermissionReply::Always);
+        self::assertTrue($this->until(static fn (): bool => $resolved->count() === 2), 'an answer was left without its outcome');
+        $this->fixture->run(0.05);
+
+        self::assertCount(2, $resolved, 'each is settled once');
+        self::assertSame([PermissionReply::Always, PermissionReply::Reject], [$resolved[0]->reply, $resolved[1]->reply]);
+        self::assertSame('Bash: already answered elsewhere — allowed for this session', $resolved[0]->notice);
+        self::assertSame('Bash: already answered elsewhere — refused (keep it)', $resolved[1]->notice);
+    }
+
+    /** An answer the server has no question for did not count either, and an answer that did says nothing. */
+    public function testAnAnswerThatDidNotCountSaysSo(): void
+    {
+        $terminal = $this->attached();
+        [$asked, $resolved] = $this->turnOf($terminal);
+        $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm -r build']);
+        self::assertTrue($this->until(static fn (): bool => $asked->count() === 1), 'the question never came up here');
+        $asked[0]->ask->reply(PermissionReply::Once);
+        self::assertTrue($this->until(static fn (): bool => $resolved->count() === 1));
+        self::assertSame(PermissionReply::Once, $resolved[0]->reply);
+        self::assertSame('', $resolved[0]->notice);
+
+        $gone = RpcError::notFound('no open question a1', 'ask_not_found');
+        $late = LateAnswer::refused(PermissionResolved::replied('a1', PermissionReply::Once), 'Bash', $gone);
+        self::assertTrue($late->cancelled, 'nobody answered it');
+        self::assertSame('Your answer for Bash did not count: no open question a1', $late->notice);
+        $abandoned = LateAnswer::refused(PermissionResolved::replied('a1', PermissionReply::Reject, 'abandoned'), 'Bash', $gone);
+        self::assertSame('', $abandoned->notice, 'the program\'s own refusal is no news');
+    }
+
+    /**
+     * A turn of $host, with what it asks and how that is settled.
+     *
+     * @return array{0: \ArrayObject<int, PermissionAsked>, 1: \ArrayObject<int, PermissionResolved>}
+     */
+    private function turnOf(RemoteSessionHost $host): array
+    {
+        $asked = new \ArrayObject();
+        $resolved = new \ArrayObject();
+        RemoteBackend::new($host)->completeInteractive([Message::user('clean up')], null, null, static function (object $e) use ($asked, $resolved): void {
+            if ($e instanceof PermissionAsked) {
+                $asked[] = $e;
+            } elseif ($e instanceof PermissionResolved) {
+                $resolved[] = $e;
+            }
+        })->then(null, static function (): void {
+            // Still running when the test ends; the teardown's close rejects it.
+        });
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
+
+        return [$asked, $resolved];
     }
 
     /**

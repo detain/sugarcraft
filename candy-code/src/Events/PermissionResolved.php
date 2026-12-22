@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Events;
 
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Core\Concerns\Mutable;
 
 /**
  * "The question a {@see PermissionAsked} put has been settled" — by an
@@ -25,6 +26,8 @@ use SugarCraft\Code\Permissions\PermissionReply;
  */
 final readonly class PermissionResolved
 {
+    use Mutable;
+
     /**
      * @param string           $askId     the {@see \SugarCraft\Code\Backend\PendingAsk::$askId} this settles
      * @param ?PermissionReply $reply     the answer; null exactly when $cancelled
@@ -45,6 +48,11 @@ final readonly class PermissionResolved
      *                                    whose sender did not say, so the
      *                                    model is never told that a user
      *                                    decided something no user saw.
+     * @param string           $notice    what the person at this terminal is
+     *                                    told, when the question was settled
+     *                                    by somebody else or their answer did
+     *                                    not count; empty otherwise. For the
+     *                                    screen only: it is on no wire.
      */
     public function __construct(
         public string $askId,
@@ -53,7 +61,13 @@ final readonly class PermissionResolved
         public bool $cancelled = false,
         public string $scope = '',
         public bool $byUser = false,
+        public string $notice = '',
     ) {
+    }
+
+    public function withNotice(string $notice): self
+    {
+        return $this->mutate(['notice' => $notice]);
     }
 
     public static function replied(string $askId, PermissionReply $reply, string $note = '', string $scope = '', bool $byUser = false): self

@@ -4431,13 +4431,16 @@ final class Chat implements Model
             // Every settlement of the turn's questions is part of its durable
             // story (roadmap O-2f), whoever settled it.
             $this->turnRunner()->recordEvent($this->liveTurn($generation), $event);
+            // Settled by another client of the server, not at this terminal: it says so.
+            $history = $event->notice === '' ? $this->history : [...$this->history, Message::notice($event->notice)];
             $open = $this->flow->pendingPermission?->pendingAsk;
             if ($open === null || $open->askId !== $event->askId) {
-                return [$this, $more];
+                return [$event->notice === '' ? $this : $this->mutate(['history' => $history]), $more];
             }
             $this->flow->deferred?->resolve(null);
 
             return [$this->closingScopeEditor()->mutate([
+                'history' => $history,
                 'pendingPermission' => null,
                 'permissionStage' => PermissionPromptStage::Armed,
                 'permissionDeferred' => null,

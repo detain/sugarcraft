@@ -190,6 +190,31 @@ final class EngineAskModalTest extends TestCase
         }
     }
 
+    /**
+     * On a terminal attached to a server somebody else may have decided: the
+     * transcript says so, whether their answer took the prompt down or came
+     * before the one given here.
+     */
+    public function testAnAnswerGivenElsewhereIsToldInTheTranscript(): void
+    {
+        foreach (['took the prompt down', 'beat the answer given here'] as $how) {
+            [$chat, $ask, $inbox] = $this->asking('Edit', ['file_path' => 'a.txt']);
+            if ($how === 'beat the answer given here') {
+                [$chat] = $chat->update(new PermissionReplyMsg(PermissionReply::Once));
+            }
+            $rows = \count($chat->history);
+            $inbox[] = [self::GENERATION, PermissionResolved::replied($ask->askId, PermissionReply::Reject, 'not now', byUser: true)->withNotice('Edit: refused elsewhere')];
+
+            [$told] = $chat->update(new ToolEventPumpMsg());
+
+            self::assertNull($told->pendingPermission(), $how);
+            self::assertCount($rows + 1, $told->history, $how);
+            $row = $told->history[$rows];
+            self::assertSame('Edit: refused elsewhere', $row->content, $how);
+            self::assertTrue($row->uiOnly, 'for the person, not for the model');
+        }
+    }
+
     public function testASettlementForAnotherQuestionLeavesTheModalUp(): void
     {
         [$asking, $ask, $inbox] = $this->asking('Edit', ['file_path' => 'a.txt']);
