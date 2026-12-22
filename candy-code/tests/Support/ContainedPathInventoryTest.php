@@ -284,6 +284,8 @@ final class ContainedPathInventoryTest extends TestCase
         // links before the command may run unasked.
         'Permissions/GitRepositories.php' => 1,
         'Permissions/ProjectLinks.php' => 1,
+        // A listed instruction file is judged against the directory it was listed from.
+        'Protocol/InstructionDocument.php' => 1,
         'Protocol/Methods/ContextMethods.php' => 1,
         'Providers/ProviderFactory.php' => 2,
         'Server/Http/StaticFiles.php' => 1,
@@ -361,7 +363,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-NINE call sites in FORTY-THREE files", per file — the sum and the key
+     * "EIGHTY call sites in FORTY-FOUR files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -451,11 +453,12 @@ final class ContainedPathInventoryTest extends TestCase
             'THIRTY-FIVE' => 35, 'THIRTY-SIX' => 36, 'THIRTY-SEVEN' => 37, 'THIRTY-EIGHT' => 38, 'THIRTY-NINE' => 39,
             'FORTY' => 40, 'FORTY-ONE' => 41, 'FORTY-TWO' => 42, 'FORTY-THREE' => 43, 'FORTY-FOUR' => 44,
             'FORTY-FIVE' => 45, 'FORTY-SIX' => 46, 'FORTY-SEVEN' => 47, 'FORTY-EIGHT' => 48, 'FORTY-NINE' => 49,
-            'FIFTY' => 50, 'FIFTY-ONE' => 51, 'FIFTY-THREE' => 53, 'FIFTY-FOUR' => 54, 'FIFTY-FIVE' => 55, 'FIFTY-SIX' => 56,
+            'FIFTY' => 50, 'FIFTY-ONE' => 51, 'FIFTY-TWO' => 52, 'FIFTY-THREE' => 53, 'FIFTY-FOUR' => 54, 'FIFTY-FIVE' => 55, 'FIFTY-SIX' => 56,
             'SIXTY' => 60, 'SIXTY-ONE' => 61, 'SIXTY-FOUR' => 64, 'SIXTY-FIVE' => 65, 'SIXTY-SEVEN' => 67,
             'SIXTY-EIGHT' => 68, 'SIXTY-NINE' => 69,
             'SEVENTY' => 70, 'SEVENTY-ONE' => 71, 'SEVENTY-TWO' => 72, 'SEVENTY-THREE' => 73, 'SEVENTY-FOUR' => 74, 'SEVENTY-FIVE' => 75,
             'SEVENTY-SIX' => 76, 'SEVENTY-SEVEN' => 77, 'SEVENTY-EIGHT' => 78, 'SEVENTY-NINE' => 79,
+            'EIGHTY' => 80,
         ];
 
         $source = (string) file_get_contents(__FILE__);
