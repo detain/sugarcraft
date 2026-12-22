@@ -110,6 +110,73 @@ final class WindowsBackendTest extends TestCase
         fclose($tty[1]);
     }
 
+    /** @return array<string, array{0: array<string, string>}> what the child's environment adds */
+    public static function provideWindowsShells(): array
+    {
+        return [
+            'cmd or PowerShell'          => [[]],
+            'Git Bash in a real console' => [['MSYSTEM' => 'MINGW64']],
+        ];
+    }
+
+    /**
+     * `something | program` at a real console: the only test in which one is
+     * opened. The refusals above would all pass if openTty() took no console
+     * for one any more.
+     *
+     * @dataProvider provideWindowsShells
+     * @param array<string, string> $env
+     */
+    public function testAProgramOnARealConsoleOpensAndDrivesIt(array $env): void
+    {
+        if (\PHP_OS_FAMILY !== 'Windows') {
+            $this->markTestSkipped('Windows-only test: needs a real console');
+        }
+
+        $result = (string) \tempnam(\sys_get_temp_dir(), 'sc-console-');
+        $stderr = (string) \tempnam(\sys_get_temp_dir(), 'sc-console-');
+        try {
+            // Read access as well, or the child cannot ask its stdout for the
+            // console mode. Files and no pipes, so nothing here can block.
+            $child = \proc_open(
+                [\PHP_BINARY, __DIR__ . '/windows_console_probe.php', $result],
+                [0 => ['file', 'NUL', 'r'], 1 => ['file', 'CONOUT$', 'r+'], 2 => ['file', $stderr, 'w']],
+                $pipes,
+                null,
+                $env + \getenv(),
+            );
+            $this->assertIsResource($child, 'no console to start the child on');
+            $deadline = \microtime(true) + 60.0;
+            while (($running = \proc_get_status($child)['running']) && \microtime(true) < $deadline) {
+                \usleep(20_000);
+            }
+            if ($running) {
+                \proc_terminate($child);
+            }
+            \proc_close($child);
+            $said = (string) \file_get_contents($stderr);
+            $this->assertFalse($running, 'the child was still running after a minute, killed: ' . $said);
+            $report = \json_decode((string) \file_get_contents($result), true);
+        } finally {
+            @\unlink($result);
+            @\unlink($stderr);
+        }
+
+        $this->assertIsArray($report, 'the child reported nothing: ' . $said);
+        $this->assertFalse($report['stdin_is_console']);
+        $this->assertTrue($report['stdout_is_console'], 'the child was not started on the console');
+        $this->assertTrue($report['opened'], 'openTty() refused a real console: ' . $said);
+        $this->assertTrue($report['keys_are_read_as_records']);
+        $this->assertSame(
+            Kernel32Interface::ENABLE_VIRTUAL_TERMINAL_INPUT,
+            $report['mode_raw'] & (Kernel32Interface::ENABLE_VIRTUAL_TERMINAL_INPUT | Kernel32Interface::ENABLE_LINE_INPUT),
+            'raw mode reaches the console behind a redirected stdin',
+        );
+        $this->assertSame($report['mode_before'], $report['mode_after'], 'restored as found');
+        $this->assertSame($report['size_of_the_console'], $report['size']);
+        $this->assertSame(7, $report['editor_exit'], 'a child given the pair sees a console on stdin and stdout');
+    }
+
     // ─── size() ──────────────────────────────────────────────────────────────
 
     public function testSizeFallsBackToSharedLastResortSizeWhenNoScreenBufferInfo(): void
