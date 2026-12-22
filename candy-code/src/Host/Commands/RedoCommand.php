@@ -48,34 +48,31 @@ final class RedoCommand implements HostCommand
                 return CommandResult::reply($text, Lang::t('host.redo.nothing'));
             }
             [$from, $to] = [$stack[0], $stack[1]];
-            $checkpointer = $store->workspaceCheckpointer($context->projectRoot());
-
-            $moveFiles = false;
+            // The files first: a failure half way must leave the row that holds
+            // the rest of them in place, for another /redo.
             $filesNote = '';
-            if (WorkspaceCheckpointer::isCaptured($from['workspace'])) {
-                $drift = $checkpointer->changes($from['workspace']);
-                if (\is_string($drift)) {
-                    $filesNote = Lang::t('host.checkpoint.files_left', ['reason' => $drift]);
-                } elseif ($drift !== []) {
-                    $filesNote = Lang::t('host.redo.files_drifted');
-                } elseif (!WorkspaceCheckpointer::isCaptured($to['workspace'])) {
+            $left = false;
+            if (WorkspaceCheckpointer::isCaptured($from['workspace']) && \is_array($from['workspace'])) {
+                if (!WorkspaceCheckpointer::isCaptured($to['workspace']) || !\is_array($to['workspace'])) {
                     $filesNote = Lang::t('host.checkpoint.files_left', ['reason' => Checkpoints::noSnapshotReason($to['workspace'])]);
                 } else {
-                    $ahead = $checkpointer->changes($to['workspace']);
-                    if (\is_string($ahead)) {
-                        $filesNote = Lang::t('host.checkpoint.files_left', ['reason' => $ahead]);
-                    } else {
-                        $moveFiles = $ahead !== [];
+                    $result = $store->workspaceCheckpointer($context->projectRoot())->restore($to['workspace'], $from['workspace']);
+                    if ($result['status'] === WorkspaceCheckpointer::STATUS_FAILED) {
+                        return CommandResult::reply($text, Checkpoints::fileRestoreReport($result));
                     }
+                    $filesNote = match ($result['status']) {
+                        'restored' => ' ' . Checkpoints::fileRestoreReport($result),
+                        'unchanged' => '',
+                        WorkspaceCheckpointer::STATUS_CHANGED => Lang::t('host.redo.files_drifted'),
+                        default => Lang::t('host.checkpoint.files_left', ['reason' => $result['reason']]),
+                    };
+                    $left = !\in_array($result['status'], ['restored', 'unchanged'], true);
                 }
             }
 
-            $step = $store->redoCheckpoint($sessionId);
+            $step = $store->redoCheckpoint($sessionId, $left ? $from['workspace'] : null);
             if ($step === null) {
                 return CommandResult::reply($text, Lang::t('host.redo.nothing'));
-            }
-            if ($moveFiles && \is_array($to['workspace'])) {
-                $filesNote = ' ' . Checkpoints::fileRestoreReport($checkpointer->restore($to['workspace']));
             }
 
             [$messages, $draft, $cursor, $chips, $chipCount] = Checkpoints::checkpointChatState($step['state']);
@@ -100,18 +97,14 @@ final class RedoCommand implements HostCommand
     private static function putFilesBack(CommandContext $context, array $kept, bool $further): ?string
     {
         $store = Checkpoints::store($context);
-        $checkpointer = $store->workspaceCheckpointer($context->projectRoot());
-        $since = $checkpointer->changes($kept['restoredTo']);
-        if ($since !== []) {
-            return match (true) {
-                $further => null,
-                \is_string($since) => Lang::t('host.checkpoint.nothing_restored', ['reason' => $since]),
-                default => Lang::t('host.redo.files_changed'),
-            };
-        }
-        $result = $checkpointer->restore($kept['workspace']);
+        $result = $store->workspaceCheckpointer($context->projectRoot())->restore($kept['workspace'], $kept['restoredTo']);
         if (!\in_array($result['status'], ['restored', 'unchanged'], true)) {
-            return Lang::t('host.checkpoint.nothing_restored', ['reason' => $result['reason']]);
+            return match (true) {
+                $result['status'] === WorkspaceCheckpointer::STATUS_FAILED => Checkpoints::fileRestoreReport($result),
+                $further => null,
+                $result['status'] === WorkspaceCheckpointer::STATUS_CHANGED => Lang::t('host.redo.files_changed'),
+                default => Lang::t('host.checkpoint.nothing_restored', ['reason' => $result['reason']]),
+            };
         }
         $store->dropKeptFiles((string) $context->sessionId, $kept['index']);
 

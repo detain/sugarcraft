@@ -1364,9 +1364,14 @@ the conversation to that checkpoint and puts its prompt back in the box — the
 picker's `Enter` is `Chat::rewindToCheckpoint()`, exactly `/rewind n --chat`.
 A file restore is refused once HEAD has moved since
 the checkpoint (it would undo those commits): `--both` and `/undo` then change
-nothing, and `--chat` still works. Files a snapshot leaves out are never
-touched by a restore. `/redo` moves the files only when they still match the
-checkpoint the conversation is at, so edits you made after a rewind are kept.
+nothing, and `--chat` still works. Nothing is overwritten or deleted before it
+is saved: a file a snapshot would leave out, such as one ignored since the
+checkpoint, is saved too when it stands in the way, up to 1,000 files and 50 MB.
+When something cannot be saved (more than that, a nested repository, an
+unfinished merge), no file moves and the reply says why. Other files a snapshot
+leaves out are never touched, and a submodule stays at its commit. `/redo`
+moves the files only when they still match the checkpoint the conversation is
+at, so edits you made after a rewind are kept.
 The refs are deleted with their checkpoints: old ones past the per-session
 limit, a deleted session's, and the ones a rewind set aside once the next
 prompt is sent. `/branch` keeps its own copy. Unused snapshots in the private

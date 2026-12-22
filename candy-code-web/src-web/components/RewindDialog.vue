@@ -35,7 +35,7 @@ const effective = computed<RewindScope>(() => (chosen.value?.files === true ? sc
 
 /**
  * How many files a restore would touch now, for the prompt it was asked about.
- * Only a number to weigh: without one the warning beside it still stands.
+ * No number means the server would refuse; unanswered, the warning stands alone.
  */
 const changes = ref<MethodResult<'checkpoints.changes'> | null>(null)
 watch(() => (effective.value === 'chat' ? '' : picked.value), async (messageId) => {
@@ -113,8 +113,9 @@ async function rewind(): Promise<void> {
         </fieldset>
         <p v-if="chosen !== undefined && !chosen.files" class="muted" data-testid="rewind-no-files">{{ t('web.rewind.no_files') }}</p>
         <p v-if="effective !== 'chat'" class="warning" role="status" data-testid="rewind-files-warning">
-          {{ t('web.rewind.files_warning') }}
-          <template v-if="changes && changes.overwritten !== null && changes.deleted !== null">{{ t('web.rewind.files_count', { written: changes.overwritten, deleted: changes.deleted }) }}</template>
+          <template v-if="changes?.overwritten === null">{{ t('web.rewind.files_refused') }}</template>
+          <template v-else>{{ t('web.rewind.files_warning') }}</template>
+          <template v-if="changes && changes.overwritten !== null && changes.deleted !== null"> {{ t('web.rewind.files_count', { written: changes.overwritten, deleted: changes.deleted }) }}</template>
         </p>
         <p v-if="replacesDraft && effective !== 'files'" class="muted" data-testid="rewind-draft">{{ t('web.views.session.rewind_confirm_draft') }}</p>
       </template>

@@ -1956,6 +1956,11 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — records(): the same record file, read for this session\'s commits',
             'SELF_LOCATED — forget(): the same record file, rewritten without an undone commit',
         ],
+        'Workspace/UnrecordedFiles.php|scandir' => [
+            'NAMES_ONLY — filesOf() lists a directory that stands where a restore has to put a file, below the '
+                . 'work tree the checkpoint recorded and never through a link, for names git then records; no '
+                . 'content is read here',
+        ],
     ];
 
     /**

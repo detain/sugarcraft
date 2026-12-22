@@ -214,7 +214,8 @@ final class CheckpointRefLifecycleTest extends TestCase
         self::assertSame([WorkspaceCheckpointer::refFor(self::LIFECYCLE_SESSION, 0)], $refsAtDispatch, 'pinned before the turn ran');
 
         $workspace = $this->store->getCheckpoint(self::LIFECYCLE_SESSION, 0)[EnhancedSessionStore::CHECKPOINT_WORKSPACE_KEY];
-        $restored = $this->store->workspaceCheckpointer($this->repo)->restore($workspace);
+        $checkpointer = $this->store->workspaceCheckpointer($this->repo);
+        $restored = $checkpointer->restore($workspace, $checkpointer->capture(self::LIFECYCLE_SESSION, 1, $workspace));
         self::assertSame('restored', $restored['status'], $restored['reason']);
         self::assertSame("before the turn\n", file_get_contents($this->repo . '/file.txt'));
     }

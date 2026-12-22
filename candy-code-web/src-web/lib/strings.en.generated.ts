@@ -529,6 +529,7 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.rewind.cancel": "Cancel",
     "web.rewind.confirm": "Rewind",
     "web.rewind.files_count": "Now: {written} to overwrite, {deleted} to delete.",
+    "web.rewind.files_refused": "The files cannot be put back as things stand. Trying changes nothing and says why.",
     "web.rewind.files_warning": "Files changed since then are overwritten and files created since are deleted, whoever made the changes. /redo brings them back until the next prompt.",
     "web.rewind.intro": "Go back to just before:",
     "web.rewind.loading": "Loading checkpoints…",

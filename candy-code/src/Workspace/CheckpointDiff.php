@@ -23,7 +23,8 @@ use SugarCraft\Diff\Reader\UnifiedScan;
  * tree, plus the untracked files a snapshot keeps. What a snapshot leaves out
  * — ignored and excluded files, untracked files over the size limit — is left
  * out of the diff on both sides, so the diff is exactly what a restore of that
- * checkpoint would undo, never more.
+ * checkpoint would undo, never more — but for a submodule that points
+ * elsewhere since, which the diff names and a restore leaves alone.
  *
  * THE PATCH IS BOUNDED AND MADE SAFE FOR THE SCREEN: at most {@see MAX_LINES}
  * lines and {@see MAX_BYTES} bytes (opencode caps its snapshot diff at

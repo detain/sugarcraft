@@ -315,7 +315,7 @@ final class AutoCommitter
             return 'git diff-tree failed';
         }
 
-        $paths = $this->dirtyAmong($top, array_column($changes, 1));
+        $paths = $this->dirtyAmong($top, array_column($changes, 1)) ?? [];
         if ($paths === []) {
             return null;
         }
@@ -368,7 +368,7 @@ final class AutoCommitter
         if ($git->run('check-ignore', '-q', '--', $relative)['ok']) {
             return null;
         }
-        if ($this->dirtyAmong($topReal, [$relative]) === []) {
+        if (($this->dirtyAmong($topReal, [$relative]) ?? []) === []) {
             return null;
         }
 
@@ -636,11 +636,21 @@ final class AutoCommitter
         }
 
         $dirty = $this->dirtyAmong($top, $files);
+        if ($dirty === null) {
+            return self::refused(self::REFUSED_DIRTY, 'git could not say whether the files have uncommitted changes now', $head, $subject, $files);
+        }
         if ($dirty !== []) {
             return self::refused(self::REFUSED_DIRTY, 'these files have uncommitted changes now: ' . implode(', ', $dirty) . ' — commit or stash them before undoing', $head, $subject, $files);
         }
 
         if ($record['kind'] !== 'snapshot') {
+            // A file the commit dropped but left on disk, ignored since: git
+            // calls it clean, and the checkout would write over it.
+            $dropped = array_values(array_filter($files, static fn (string $file): bool => !$git->run('cat-file', '-e', 'HEAD:' . $file)['ok']));
+            $standing = UnrecordedFiles::among($top, array_map(static fn (string $file): array => ['D', $file], $dropped));
+            if ($standing !== []) {
+                return self::refused(self::REFUSED_DIRTY, \is_string($standing) ? $standing : 'these files are on disk but in no commit: ' . UnrecordedFiles::named($standing), $head, $subject, $files);
+            }
             foreach ($files as $file) {
                 if (!$git->run('cat-file', '-e', 'HEAD~1:' . $file)['ok']) {
                     return self::refused(self::REFUSED_ABSENT_IN_PARENT, "{$file} did not exist before {$short}, so it cannot be put back safely", $head, $subject, $files);
@@ -686,19 +696,19 @@ final class AutoCommitter
 
     /**
      * Of $paths, those whose work-tree or index state differs from HEAD, in
-     * $paths' order.
+     * $paths' order; null when git did not answer.
      *
      * @param list<string> $paths
-     * @return list<string>
+     * @return list<string>|null
      */
-    private function dirtyAmong(string $top, array $paths): array
+    private function dirtyAmong(string $top, array $paths): ?array
     {
         if ($paths === []) {
             return [];
         }
         $status = $this->git($top)->run('status', '--porcelain=v1', '-z', '--untracked-files=all', '--', ...$paths);
         if (!$status['ok']) {
-            return [];
+            return null;
         }
         $dirty = [];
         $fields = explode("\0", $status['stdout']);

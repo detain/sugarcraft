@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Support\CheckpointedRepoTrait;
+use SugarCraft\Code\Workspace\UnrecordedFiles;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
 
 /**
@@ -156,7 +157,20 @@ final class RewindFilesTest extends TestCase
         self::assertSame("by hand\n", $this->file('file.txt'));
     }
 
-    public function testFilesThatCannotBeSavedFirstAreNotOverwritten(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function fileRestores(): iterable
+    {
+        yield 'files' => ['/rewind --files'];
+        yield 'both' => ['/rewind --both'];
+        yield 'undo' => ['/undo'];
+    }
+
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testFilesThatCannotBeSavedFirstAreNotOverwritten(string $command): void
     {
         $chat = $this->oneTurn("edited\n");
         // Whatever stops the snapshot: here its ref, which a directory is in the way of.
@@ -164,11 +178,225 @@ final class RewindFilesTest extends TestCase
         mkdir($ref . '/blocker', 0o700, true);
         touch($ref . '/blocker/file');
 
-        $refused = $this->send('/rewind --files', $chat);
-
-        self::assertStringStartsWith('Nothing was restored: the files as they are now could not be saved first', self::reply($refused));
+        $this->assertRefusedUnsaved($command, $chat);
         self::assertSame("edited\n", $this->file('file.txt'));
+    }
+
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testAMergeConflictOrALostSnapshotRefusesTheWholeFileRestore(string $command): void
+    {
+        file_put_contents($this->repo . '/file.txt', "stashed\n");
+        $this->gitAt('stash', 'push', '-q');
+        file_put_contents($this->repo . '/file.txt', "committed\n");
+        file_put_contents($this->repo . '/other.txt', "base\n");
+        $this->gitAt('add', '.');
+        $this->gitAt('commit', '-q', '-m', 'other');
+        $chat = $this->oneTurn("committed\n");
+        exec('git -C ' . escapeshellarg($this->repo) . ' stash pop 2>&1', $output);
+        $conflict = (string) $this->file('file.txt');
+        self::assertStringContainsString('<<<<<<<', $conflict, implode("\n", $output));
+        file_put_contents($this->repo . '/other.txt', "work since\n");
+
+        $this->assertRefusedUnsaved($command, $chat);
+        self::assertSame($conflict, $this->file('file.txt'));
+        self::assertSame("work since\n", $this->file('other.txt'));
+
+        // A capture that ran out of time turns snapshots off for the directory.
+        $this->gitAt('add', 'file.txt');
+        WorkspaceCheckpointer::new($this->repo)->withCaptureBudget(0.001)->capture('undo-session', 9);
+        $this->assertRefusedUnsaved($command, $chat);
+        self::assertSame("work since\n", $this->file('other.txt'));
+    }
+
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testADirectoryReplacedByALinkIsPutBackOnlyWhenTheLinkIsSaved(string $command): void
+    {
+        mkdir($this->repo . '/lib');
+        file_put_contents($this->repo . '/lib/a.txt', "a\n");
+        $this->gitAt('add', '.');
+        $this->gitAt('commit', '-q', '-m', 'lib');
+        $chat = $this->oneTurn("edited\n");
+        rename($this->repo . '/lib', $this->tmp . '/elsewhere');
+        symlink($this->tmp . '/elsewhere', $this->repo . '/lib');
+        file_put_contents($this->tmp . '/elsewhere/a.txt', "theirs\n");
+
+        $answered = $this->send($command, $chat);
+
+        // Which of the two depends on git's own `stash create`; never in between.
+        if (is_link($this->repo . '/lib')) {
+            self::assertStringContainsString('could not be saved first', self::reply($answered));
+            self::assertSame("edited\n", $this->file('file.txt'));
+        } else {
+            self::assertSame("a\n", $this->file('lib/a.txt'));
+            $this->send('/redo', $answered);
+            self::assertTrue(is_link($this->repo . '/lib'));
+        }
+        self::assertSame("theirs\n", file_get_contents($this->tmp . '/elsewhere/a.txt'), 'nothing is written through the link');
+    }
+
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testAFileTheSnapshotsLeaveOutByNowIsSavedAndComesBack(string $command): void
+    {
+        file_put_contents($this->repo . '/local.cfg', "old\n");
+        file_put_contents($this->repo . '/data.csv', "a,b,c\n");
+        file_put_contents($this->repo . '/cache', "a file\n");
+        $chat = $this->oneTurn("edited\n");
+        file_put_contents($this->repo . '/.gitignore', "local.cfg\nsecret\n*.db\n");
+        file_put_contents($this->repo . '/local.cfg', "my settings\n");
+        file_put_contents($this->repo . '/secret', "mine\n");
+        $grown = str_repeat("1,2,3\n", 500_000);
+        file_put_contents($this->repo . '/data.csv', $grown);
+        unlink($this->repo . '/cache');
+        mkdir($this->repo . '/cache/deep', 0o700, true);
+        file_put_contents($this->repo . '/cache/deep/users.db', "rows\n");
+
+        $snapshot = $this->store->checkpointWorkspaces('undo-session')[0];
+        self::assertIsArray($snapshot);
+        $announced = $this->store->workspaceCheckpointer($this->repo)->changes($snapshot);
+        self::assertIsArray($announced);
+        self::assertSame(['A' => 2, 'D' => 1, 'M' => 3], self::statuses($announced), 'the dialog counts what the restore does');
+        self::assertStringContainsString("\nM local.cfg\n", self::reply($this->send('/diff --print', $chat)), 'changed, not deleted');
+
+        $restored = $this->send($command, $chat);
+        self::assertSame("old\n", $this->file('local.cfg'));
+        self::assertSame("a,b,c\n", $this->file('data.csv'));
+        self::assertSame("a file\n", $this->file('cache'));
+        self::assertStringContainsString('4 rewritten, 2 deleted', self::reply($restored), 'the file in the directory\'s place counts');
+
+        $back = $this->send('/redo', $restored);
+        self::assertSame("my settings\n", $this->file('local.cfg'));
+        self::assertSame($grown, $this->file('data.csv'));
+        self::assertSame("rows\n", $this->file('cache/deep/users.db'));
+        self::assertSame("edited\n", $this->file('file.txt'));
+        self::assertSame("mine\n", $this->file('secret'), 'no snapshot holds it, so no redo deletes it');
+        self::assertStringContainsString('5 rewritten, 1 deleted', self::reply($back));
+    }
+
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testWhatCannotBeSavedInTheWayIsNamedAndNothingMoves(string $command): void
+    {
+        file_put_contents($this->repo . '/image', "small\n");
+        file_put_contents($this->repo . '/tool', "a file\n");
+        $chat = $this->oneTurn("edited\n");
+        $grown = fopen($this->repo . '/image', 'r+b');
+        self::assertIsResource($grown);
+        ftruncate($grown, UnrecordedFiles::MAX_BYTES + 1);
+        fclose($grown);
+
+        $refused = $this->send($command, $chat);
+        self::assertStringContainsString('in the way and cannot be saved first: image', self::reply($refused));
+        self::assertSame("edited\n", $this->file('file.txt'));
+        self::assertSame(UnrecordedFiles::MAX_BYTES + 1, filesize($this->repo . '/image'));
+
+        // And a clone where the checkpoint has a file.
+        file_put_contents($this->repo . '/image', "small\n");
+        unlink($this->repo . '/tool');
+        mkdir($this->repo . '/tool');
+        exec('git -C ' . escapeshellarg($this->repo . '/tool') . ' init -q 2>&1', $output, $exit);
+        self::assertSame(0, $exit, implode("\n", $output));
+        file_put_contents($this->repo . '/tool/work.txt', "work\n");
+
+        $refused = $this->send($command, $chat);
+        self::assertStringContainsString('in the way and cannot be saved first: tool', self::reply($refused));
+        self::assertSame(['first', 'one'], self::conversation($refused));
+        self::assertSame("edited\n", $this->file('file.txt'));
+        self::assertSame("work\n", $this->file('tool/work.txt'));
         self::assertNull($this->store->keptFiles('undo-session'));
+        self::assertSame([], $this->store->redoStack('undo-session'));
+    }
+
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testAFileGitIsToldNotToWatchIsNeverOverwritten(string $command): void
+    {
+        $chat = $this->oneTurn("committed since\n");
+        $this->gitAt('add', 'file.txt');
+        $this->gitAt('update-index', '--assume-unchanged', 'file.txt');
+        file_put_contents($this->repo . '/file.txt', "unseen edit\n");
+
+        $refused = $this->send($command, $chat);
+
+        self::assertStringContainsString('cannot be saved first: file.txt', self::reply($refused));
+        self::assertSame("unseen edit\n", $this->file('file.txt'));
+        self::assertSame(['first', 'one'], self::conversation($refused));
+    }
+
+    public function testRedoLeavesWhatIsInItsWay(): void
+    {
+        file_put_contents($this->repo . '/notes', "old\n");
+        $this->turnCheckpoint([], 'first');
+        unlink($this->repo . '/notes');
+        mkdir($this->repo . '/notes');
+        file_put_contents($this->repo . '/notes/one.txt', "one\n");
+        $restored = $this->send('/rewind --files', $this->chatAt('', [Message::user('first')]));
+        self::assertSame("old\n", $this->file('notes'));
+
+        file_put_contents($this->repo . '/notes', "newer\n");
+        self::assertStringStartsWith('Nothing was put back', self::reply($this->send('/redo', $restored)));
+        self::assertSame("newer\n", $this->file('notes'));
+
+        file_put_contents($this->repo . '/notes', "old\n");
+        file_put_contents($this->repo . '/unrelated.txt', "since\n");
+        $this->send('/redo', $restored);
+        self::assertSame("one\n", $this->file('notes/one.txt'));
+        self::assertSame("since\n", $this->file('unrelated.txt'), 'a file neither snapshot holds stays');
+    }
+
+    public function testAMovedSubmoduleIsNeitherCountedNorInTheWayOfRedo(): void
+    {
+        $sub = $this->repo . '/sub';
+        mkdir($sub);
+        $commit = static function (string $content) use ($sub): void {
+            file_put_contents($sub . '/s.txt', $content);
+            exec('cd ' . escapeshellarg($sub) . ' && git init -q 2>&1 && git add . 2>&1 && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgSign=false commit -q -m s 2>&1', $output, $exit);
+            self::assertSame(0, $exit, implode("\n", $output));
+        };
+        $commit("one\n");
+        $this->gitAt('add', 'sub');
+        $this->gitAt('commit', '-q', '-m', 'sub');
+        $chat = $this->oneTurn("edited\n");
+        $commit("two\n");
+
+        $restored = $this->send('/rewind --files', $chat);
+        self::assertStringStartsWith('Restored the files to checkpoint 0: 1 rewritten, 0 deleted.', self::reply($restored));
+        self::assertSame("two\n", $this->file('sub/s.txt'));
+
+        self::assertStringStartsWith('Put the files back', self::reply($this->send('/redo', $restored)));
+        self::assertSame("edited\n", $this->file('file.txt'));
+    }
+
+    public function testARedoThatHadToLeaveTheFilesKeepsWhatTheyWere(): void
+    {
+        $undone = $this->send('/undo', $this->oneTurn("edited\n"));
+        file_put_contents($this->repo . '/file.txt', "work since\n");
+
+        $redone = $this->send('/redo', $undone);
+        self::assertSame(['first', 'one'], self::conversation($redone));
+        self::assertStringContainsString('The files were left as they are', self::reply($redone));
+        self::assertSame("work since\n", $this->file('file.txt'));
+
+        file_put_contents($this->repo . '/file.txt', "base\n");
+        $this->send('/redo', $redone);
+        self::assertSame("edited\n", $this->file('file.txt'));
+    }
+
+    public function testAVersionThatDoesNotKnowKeptFilesSeesNoRedoStackInThem(): void
+    {
+        $this->send('/rewind --files', $this->oneTurn("edited\n"));
+        self::assertNotNull($this->store->keptFiles('undo-session'));
+
+        $marks = (new \PDO('sqlite:' . $this->tmp . '/db/session.db'))->query('SELECT undone FROM checkpoints ORDER BY "index"');
+        self::assertNotFalse($marks);
+        self::assertSame([0, -1], array_map(intval(...), $marks->fetchAll(\PDO::FETCH_COLUMN)), 'above zero is that version\'s redo stack, zero its live rows');
     }
 
     public function testTheNextPromptForgetsTheFilesARestoreOverwrote(): void
@@ -263,6 +491,28 @@ final class RewindFilesTest extends TestCase
         self::assertStringStartsWith('Usage: /rewind [n] [--chat|--files|--both]', self::reply($answered));
         self::assertSame(['first', 'one'], self::conversation($answered));
         self::assertSame("edited\n", $this->file('file.txt'));
+    }
+
+    private function assertRefusedUnsaved(string $command, Chat $chat): void
+    {
+        $refused = $this->send($command, $chat);
+
+        self::assertStringContainsString('the files as they are now could not be saved first', self::reply($refused), $command);
+        self::assertSame(['first', 'one'], self::conversation($refused), $command);
+        self::assertNull($this->store->keptFiles('undo-session'), $command);
+        self::assertSame([], $this->store->redoStack('undo-session'), $command);
+    }
+
+    /**
+     * @param list<array{0: string, 1: string}> $changes
+     * @return array<string, int>
+     */
+    private static function statuses(array $changes): array
+    {
+        $counts = array_count_values(array_column($changes, 0));
+        ksort($counts);
+
+        return $counts;
     }
 
     /** One turn that left file.txt as $after. */

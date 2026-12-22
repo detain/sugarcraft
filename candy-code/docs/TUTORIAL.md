@@ -132,11 +132,11 @@ beside `session.db` instead (`src/Workspace/WorkspaceCheckpointer.php:30-33`), s
 `/rewind --files` still has a point to restore. Two limits apply. Untracked
 files that are too large, too many, or match the excluded patterns are never
 snapshotted, so a restore does not touch them either
-(`src/Workspace/WorkspaceCheckpointer.php:34-40`). Your home directory and the
+(`src/Workspace/WorkspaceCheckpointer.php:34-41`). Your home directory and the
 Desktop, Documents and Downloads folders directly inside it are refused outright
-(`:42-46`, `:193-219`). When a capture is
+(`:43-47`, `:197-230`). When a capture is
 refused or fails, the checkpoint row records why, and `/rewind --files` reports
-it (`:55-60`).
+it (`:56-61`).
 
 ## 6. Run your own commands
 

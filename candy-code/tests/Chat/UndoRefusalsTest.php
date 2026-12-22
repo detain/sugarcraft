@@ -89,6 +89,21 @@ final class UndoRefusalsTest extends TestCase
         self::assertSame("model\nand the user typed more\n", $this->file('file.txt'), 'the user\'s work is untouched');
     }
 
+    public function testRefusedWhenAFileItDroppedIsStillOnDisk(): void
+    {
+        file_put_contents($this->repo . '/local.cfg', "old\n");
+        $this->gitAt('add', '.');
+        $this->gitAt('commit', '-q', '-m', 'cfg');
+        $this->gitAt('rm', '-q', '--cached', 'local.cfg');
+        file_put_contents($this->repo . '/.git/info/exclude', "local.cfg\n");
+        $this->gitAt('commit', '-q', '-m', 'chore: untrack it');
+        $this->recordAsOurs($this->gitAt('rev-parse', 'HEAD'), 'chore: untrack it');
+        file_put_contents($this->repo . '/local.cfg', "mine\n");
+
+        $this->assertRefused('on disk but in no commit: local.cfg', 'chore: untrack it');
+        self::assertSame("mine\n", $this->file('local.cfg'));
+    }
+
     public function testRefusedWhenAFileItChangedDidNotExistBefore(): void
     {
         $this->autoCommit('created.txt', "new\n", 'feat: add a file');

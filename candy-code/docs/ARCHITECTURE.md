@@ -1214,8 +1214,12 @@ primitives `/rewind --files|--both`, `/undo`, `/redo` and `/diff`
 moved since the checkpoint; a diff is not. Files the snapshot never recorded
 are never deleted. A checkpointer refuses a snapshot of any work tree but its
 own root's, and below the top of a repository both stop at the root. Before a
-restore no redo-stack row remembers the files of, `keepFiles()` saves them in a
-row of their own (`undone` 3), which `/redo` puts back first. A shadow repository's unreachable objects are collected by
+restore `keepFiles()` saves the files in a row of their own (`undone` -1), unless
+the redo stack's lowest row holds them just as they are; `restore()` compares the
+files with that snapshot and touches nothing that differs from it. After a
+conversation rewind the row becomes the top of the redo stack; after a files-only
+one `/redo` puts its files back first. `Workspace\UnrecordedFiles` finds what the
+snapshot's limits would leave out and the restore would replace. A shadow repository's unreachable objects are collected by
 `Workspace\ShadowGarbageCollector`: at most once a day per shadow, only past
 1,000 loose objects, in the foreground under a 10-second budget.
 

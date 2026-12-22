@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\HostProc;
+use SugarCraft\Code\Tests\Support\SavedRestoreTrait;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\ShadowRepo;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
@@ -21,6 +22,7 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  */
 final class ShadowRepoTest extends TestCase
 {
+    use SavedRestoreTrait;
     use HomeSandboxTrait;
 
     private string $tmp;
@@ -96,7 +98,7 @@ final class ShadowRepoTest extends TestCase
         $second = $checkpointer->capture('sess-s', 1);
         self::assertSame('captured', $second['status']);
 
-        $result = $checkpointer->restore($first);
+        $result = self::restore($checkpointer, $first);
 
         self::assertSame('restored', $result['status'], $result['reason']);
         self::assertSame("v1\n", file_get_contents($this->project . '/src/app.txt'));
@@ -105,9 +107,39 @@ final class ShadowRepoTest extends TestCase
         self::assertSame([], $checkpointer->changes($first));
 
         // And forward again: the later snapshot is still pinned.
-        self::assertSame('restored', $checkpointer->restore($second)['status']);
+        self::assertSame('restored', self::restore($checkpointer, $second)['status']);
         self::assertSame("v2\n", file_get_contents($this->project . '/src/app.txt'));
         self::assertFileDoesNotExist($this->project . '/README');
+    }
+
+    public function testAFileIgnoredSinceIsSavedBeforeItIsReplacedAndComesBack(): void
+    {
+        $checkpointer = WorkspaceCheckpointer::new($this->project)->withShadowBase($this->store);
+        file_put_contents($this->project . '/local.cfg', "old\n");
+        $first = $checkpointer->capture('sess-s', 0);
+        file_put_contents($this->project . '/.gitignore', "local.cfg\n");
+        file_put_contents($this->project . '/local.cfg', "mine\n");
+
+        $plain = $checkpointer->capture('sess-s', 1);
+        unlink($this->project . '/.gitignore');
+        file_put_contents($this->project . '/.gitignore', "local.cfg\n*.tmp\n");
+        self::assertSame('changed', $checkpointer->restore($first, $plain)['status'], 'a snapshot that is not of the files as they are saves nothing');
+        self::assertSame("mine\n", file_get_contents($this->project . '/local.cfg'));
+
+        // As after the directory became a repository: still kept beside $first.
+        $this->gitDirInit($this->project);
+        $saved = $checkpointer->capture('sess-s', 2, $first);
+        self::assertSame('shadow', $saved['kind'], (string) ($saved['reason'] ?? ''));
+        self::assertSame('restored', $checkpointer->restore($first, $saved)['status']);
+        self::assertSame("old\n", file_get_contents($this->project . '/local.cfg'));
+        self::assertSame('restored', $checkpointer->restore($saved, $first)['status']);
+        self::assertSame("mine\n", file_get_contents($this->project . '/local.cfg'));
+    }
+
+    private function gitDirInit(string $directory): void
+    {
+        exec('git -C ' . escapeshellarg($directory) . ' init -q 2>&1', $output, $exit);
+        self::assertSame(0, $exit, implode("\n", $output));
     }
 
     public function testWithoutAShadowBaseANonRepositoryIsRefused(): void

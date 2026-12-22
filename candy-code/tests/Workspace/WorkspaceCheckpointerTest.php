@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Workspace;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\SavedRestoreTrait;
 use SugarCraft\Code\Workspace\CheckpointDiff;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
@@ -21,6 +22,7 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  */
 final class WorkspaceCheckpointerTest extends TestCase
 {
+    use SavedRestoreTrait;
     use HomeSandboxTrait;
 
     private string $tmp;
@@ -174,7 +176,7 @@ final class WorkspaceCheckpointerTest extends TestCase
             $changes,
         );
 
-        $result = $checkpointer->restore($workspace);
+        $result = self::restore($checkpointer, $workspace);
 
         self::assertSame('restored', $result['status'], $result['reason']);
         self::assertSame(3, $result['written']);
@@ -192,7 +194,7 @@ final class WorkspaceCheckpointerTest extends TestCase
             'the index is the checkpoint\'s again',
         );
 
-        self::assertSame('unchanged', $checkpointer->restore($workspace)['status']);
+        self::assertSame('unchanged', self::restore($checkpointer, $workspace)['status']);
     }
 
     public function testRestoreBringsTheStagedStateBack(): void
@@ -205,7 +207,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         $this->gitIn($this->repo, 'rm', '-q', '--cached', 'staged.txt');
         file_put_contents($this->repo . '/staged.txt', "changed\n");
 
-        self::assertSame('restored', $checkpointer->restore($workspace)['status']);
+        self::assertSame('restored', self::restore($checkpointer, $workspace)['status']);
         self::assertSame("staged\n", file_get_contents($this->repo . '/staged.txt'));
         self::assertSame('A  staged.txt', $this->gitIn($this->repo, 'status', '--porcelain', 'staged.txt'));
     }
@@ -226,7 +228,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         foreach ([$beta, $plain, $this->repo . '/own'] as $root) {
             $other = WorkspaceCheckpointer::new($root)->withShadowBase($this->tmp . '/shadow');
             self::assertStringContainsString('not of this project', (string) $other->refusalOf($workspace), $root);
-            self::assertSame('refused', $other->restore($workspace)['status'], $root);
+            self::assertSame('refused', self::restore($other, $workspace)['status'], $root);
             self::assertIsString($other->changes($workspace), $root);
             self::assertIsString($other->trees($workspace), $root);
         }
@@ -250,7 +252,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         $linked = WorkspaceCheckpointer::new($this->tmp . '/link');
         self::assertNull($linked->refusalOf($workspace));
         self::assertNull($linked->refusalOf(['workTree' => $this->tmp . '/link/../link'] + $workspace));
-        self::assertSame('restored', $linked->restore($workspace)['status']);
+        self::assertSame('restored', self::restore($linked, $workspace)['status']);
         self::assertSame("original\n", file_get_contents($this->repo . '/tracked.txt'));
     }
 
@@ -260,7 +262,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         file_put_contents($this->repo . '/tracked.txt', "edited\n");
         foreach (['workTree', 'kind'] as $key) {
             $old = array_diff_key($workspace, [$key => true]);
-            $result = WorkspaceCheckpointer::new($this->repo)->restore($old);
+            $result = self::restore(WorkspaceCheckpointer::new($this->repo), $old);
             self::assertSame('refused', $result['status'], $key);
             self::assertStringContainsString('does not say which directory', $result['reason']);
         }
@@ -288,7 +290,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         file_put_contents($this->repo . '/fresh.txt', "elsewhere\n");
         $this->gitIn($this->repo, 'add', 'tracked.txt', 'fresh.txt');
         self::assertSame([], $checkpointer->changes($workspace));
-        self::assertSame('unchanged', $checkpointer->restore($workspace)['status']);
+        self::assertSame('unchanged', self::restore($checkpointer, $workspace)['status']);
 
         unlink($sub . '/a.txt');
         file_put_contents($sub . '/new.txt', "new\n");
@@ -302,7 +304,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertInstanceOf(CheckpointDiff::class, $turn);
         self::assertSame($diff->patch, $turn->patch);
 
-        $result = $checkpointer->restore($workspace);
+        $result = self::restore($checkpointer, $workspace);
         self::assertSame(['restored', 1, 1], [$result['status'], $result['written'], $result['deleted']], $result['reason']);
         self::assertSame("a\n", file_get_contents($sub . '/a.txt'));
         self::assertFileDoesNotExist($sub . '/new.txt');
@@ -321,7 +323,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         mkdir($sub . '/deep');
         file_put_contents($sub . '/deep/new.txt', "new\n");
 
-        self::assertSame(1, $checkpointer->restore($workspace)['deleted']);
+        self::assertSame(1, self::restore($checkpointer, $workspace)['deleted']);
         self::assertDirectoryDoesNotExist($sub . '/deep');
         self::assertDirectoryExists($sub);
     }
@@ -333,7 +335,7 @@ final class WorkspaceCheckpointerTest extends TestCase
         $workspace = $checkpointer->capture('sess-a', 0);
         $this->gitIn($this->repo, 'commit', '-q', '-am', 'moved on');
 
-        $result = $checkpointer->restore($workspace);
+        $result = self::restore($checkpointer, $workspace);
 
         self::assertSame('refused', $result['status']);
         self::assertStringContainsString('HEAD has moved', $result['reason']);
@@ -342,7 +344,7 @@ final class WorkspaceCheckpointerTest extends TestCase
 
     public function testANonCaptureOutcomeIsRefusedWithItsReason(): void
     {
-        $result = WorkspaceCheckpointer::new($this->repo)->restore(['status' => 'refused', 'reason' => 'git is not installed']);
+        $result = self::restore(WorkspaceCheckpointer::new($this->repo), ['status' => 'refused', 'reason' => 'git is not installed']);
 
         self::assertSame('refused', $result['status']);
         self::assertStringContainsString('git is not installed', $result['reason']);

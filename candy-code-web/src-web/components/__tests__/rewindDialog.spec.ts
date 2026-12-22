@@ -103,7 +103,7 @@ describe('rewind dialog', () => {
     await wrapper.find(at('rewind-scope-files')).trigger('change')
     wire.answer('checkpoints.changes', { overwritten: null, deleted: null })
     await flushPromises()
-    expect(wrapper.find(at('rewind-files-warning')).text()).not.toContain('to overwrite')
+    expect(wrapper.find(at('rewind-files-warning')).text(), 'nothing would be overwritten').toBe('The files cannot be put back as things stand. Trying changes nothing and says why.')
     expect(wrapper.find(at('rewind-draft')).exists()).toBe(false)
     await wrapper.find(at('rewind-confirm')).trigger('click')
     expect(wire.sent('command.exec').at(-1)?.params).toMatchObject({ args: '--to r3 --files' })

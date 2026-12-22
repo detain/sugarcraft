@@ -1348,12 +1348,15 @@ final class EnhancedSessionStore
      * deleted one was. The next checkpoint saved deletes them for real.
      *
      * A FILES_KEPT row is no step of that stack: it holds the files a restore
-     * was about to overwrite when no stack row does ({@see keepFiles()}).
+     * was about to overwrite when no stack row does ({@see keepFiles()}). Its
+     * mark is below zero because a version that does not know it takes every
+     * row above zero for the stack, and with a stack there saves nothing before
+     * its own `/undo`.
      */
     private const CHECKPOINT_LIVE = 0;
     private const CHECKPOINT_UNDONE = 1;
     private const CHECKPOINT_REDO_TIP = 2;
-    private const CHECKPOINT_FILES_KEPT = 3;
+    private const CHECKPOINT_FILES_KEPT = -1;
 
     /** In a checkpoint's state: the `[id, ref]` of the prompt it was taken for. */
     public const CHECKPOINT_PROMPT_KEY = 'promptRow';
@@ -1627,17 +1630,22 @@ final class EnhancedSessionStore
      * (rewound or pruned in between) keeps no snapshot, so the ref just
      * created is dropped again rather than leaked.
      *
+     * @param array<string, mixed>|null $before the snapshot about to be restored
+     *        over the files, when that is why they are saved
      * @return array<string, mixed> the stored outcome
      */
-    public function captureWorkspace(string $sessionId, int $index, string $root): array
+    public function captureWorkspace(string $sessionId, int $index, string $root, ?array $before = null): array
     {
-        $workspace = LoopBlame::during(LoopBlame::WORKSPACE_SNAPSHOT, fn (): array => $this->workspaceCheckpointer($root)->capture($sessionId, $index));
+        $workspace = LoopBlame::during(LoopBlame::WORKSPACE_SNAPSHOT, fn (): array => $this->workspaceCheckpointer($root)->capture($sessionId, $index, $before));
         if (!$this->attachWorkspaceRef($sessionId, $index, $workspace)) {
             WorkspaceCheckpointer::dropRefs([$workspace]);
         }
 
         if (!WorkspaceCheckpointer::isCaptured($workspace)) {
-            self::announceMissingSnapshot($root, $workspace);
+            // One taken for a restore is answered for by that restore's reply.
+            if ($before === null) {
+                self::announceMissingSnapshot($root, $workspace);
+            }
         } elseif (($workspace['kind'] ?? null) === 'shadow') {
             // A shadow's dropped snapshots are never collected by anything
             // else; see ShadowGarbageCollector for how this stays bounded.
@@ -4205,20 +4213,24 @@ final class EnhancedSessionStore
      * its files when $root is given). It is recorded as the stack's top row
      * — {@see CHECKPOINT_REDO_TIP} — only when there is no stack yet: with
      * one, the state being left is the stack's lowest row already, so a
-     * second rewind adds rows below it rather than a second top.
+     * second rewind adds rows below it rather than a second top. When the
+     * files went back first, the row {@see keepFiles()} saved them in, $kept,
+     * is that top: it holds the same conversation, and the files are no longer
+     * there to be snapshotted.
      *
      * @param string $sessionId The session ID
      * @param int $index The checkpoint index to restore
      * @param array<string, mixed>|null $redoTip the state /redo returns to last
      * @param string|null $root the project whose files the tip snapshots
+     * @param int|null $kept the index of the kept files' row
      * @return array|null The restored state data, or null if not found
      */
-    public function restoreCheckpoint(string $sessionId, int $index, ?array $redoTip = null, ?string $root = null): ?array
+    public function restoreCheckpoint(string $sessionId, int $index, ?array $redoTip = null, ?string $root = null, ?int $kept = null): ?array
     {
         $tipIndex = null;
         // Read and mark under one write lock, so another writer cannot add a
         // checkpoint between the read and the update.
-        $state = $this->writeTransaction(function () use ($sessionId, $index, $redoTip, &$tipIndex): ?array {
+        $state = $this->writeTransaction(function () use ($sessionId, $index, $redoTip, $kept, &$tipIndex): ?array {
             $state = $this->checkpoint($sessionId, $index);
             if ($state === null) {
                 return null;
@@ -4229,7 +4241,11 @@ final class EnhancedSessionStore
                 UPDATE checkpoints SET undone = ? WHERE session_id = ? AND "index" >= ? AND undone = ?
             ')->execute([self::CHECKPOINT_UNDONE, $sessionId, $index, self::CHECKPOINT_LIVE]);
 
-            if ($redoTip !== null && !$hadStack) {
+            if ($kept !== null && !$hadStack) {
+                $this->pdo->prepare('
+                    UPDATE checkpoints SET undone = ? WHERE session_id = ? AND "index" = ? AND undone = ?
+                ')->execute([self::CHECKPOINT_REDO_TIP, $sessionId, $kept, self::CHECKPOINT_FILES_KEPT]);
+            } elseif ($redoTip !== null && !$hadStack) {
                 $tipIndex = $this->insertCheckpointRow($sessionId, $redoTip, self::CHECKPOINT_REDO_TIP);
             }
 
@@ -4282,15 +4298,18 @@ final class EnhancedSessionStore
      * Reaching the tip ends the stack — the tip row is deleted (it is the
      * state after the last turn, not a checkpoint taken before one) and its
      * ref dropped once the write commits; the snapshot commit stays in the
-     * object store for the caller's file restore.
+     * object store for the caller's file restore. With $filesLeftAt, the
+     * snapshot the files still are at because they could not follow, the tip
+     * stays as kept files instead: nothing else holds them.
      *
+     * @param array<string, mixed>|null $filesLeftAt
      * @return array{index: int, tip: bool, state: array<string, mixed>}|null
      *         null when there is no step to take
      */
-    public function redoCheckpoint(string $sessionId): ?array
+    public function redoCheckpoint(string $sessionId, ?array $filesLeftAt = null): ?array
     {
         try {
-            $step = $this->writeTransaction(function () use ($sessionId): ?array {
+            $step = $this->writeTransaction(function () use ($sessionId, $filesLeftAt): ?array {
                 $stmt = $this->pdo->prepare('
                     SELECT id, "index", undone, state_data FROM checkpoints
                     WHERE session_id = ? AND undone IN (1, 2) ORDER BY "index" ASC LIMIT 2
@@ -4312,7 +4331,13 @@ final class EnhancedSessionStore
                 ')->execute([self::CHECKPOINT_LIVE, $sessionId, self::CHECKPOINT_UNDONE, (int) $to['index']]);
                 $this->restoreCheckpointLedger($sessionId, 'id = ?', [(int) $to['id']]);
 
-                if ($tip) {
+                if ($tip && $filesLeftAt !== null) {
+                    $this->pdo->prepare('UPDATE checkpoints SET undone = ?, state_data = ? WHERE id = ?')->execute([
+                        self::CHECKPOINT_FILES_KEPT,
+                        $this->withStateKey((string) $to['state_data'], self::FILES_RESTORED_TO_KEY, $filesLeftAt),
+                        (int) $to['id'],
+                    ]);
+                } elseif ($tip) {
                     $this->queueWorkspaceRefDrops('id = ?', [(int) $to['id']]);
                     $this->pdo->prepare('DELETE FROM checkpoints WHERE id = ?')->execute([(int) $to['id']]);
                     $this->collectCheckpointBlobs($sessionId);
@@ -4334,7 +4359,7 @@ final class EnhancedSessionStore
      * $restoreTo, for `/redo` to put back: {@see keptFiles()}. For a restore no
      * redo-stack row remembers the files before. Kept until the next
      * {@see saveCheckpoint()}, like the stack. An outcome other than `captured`
-     * kept nothing.
+     * kept nothing, and the restore must not go ahead.
      *
      * @param array<string, mixed> $state the conversation as it stands, in a checkpoint's shape
      * @param array<string, mixed> $restoreTo the snapshot about to be restored
@@ -4348,7 +4373,7 @@ final class EnhancedSessionStore
             self::CHECKPOINT_FILES_KEPT,
         ));
         try {
-            $workspace = $this->captureWorkspace($sessionId, $index, $root);
+            $workspace = $this->captureWorkspace($sessionId, $index, $root, $restoreTo);
         } catch (\Throwable $e) {
             $this->dropKeptFiles($sessionId, $index);
             throw $e;
@@ -4428,8 +4453,8 @@ final class EnhancedSessionStore
         if ($this->setAsideCount($sessionId) === 0) {
             return;
         }
-        $this->queueWorkspaceRefDrops('session_id = ? AND undone > 0', [$sessionId]);
-        $this->pdo->prepare('DELETE FROM checkpoints WHERE session_id = ? AND undone > 0')->execute([$sessionId]);
+        $this->queueWorkspaceRefDrops('session_id = ? AND undone <> 0', [$sessionId]);
+        $this->pdo->prepare('DELETE FROM checkpoints WHERE session_id = ? AND undone <> 0')->execute([$sessionId]);
         // A rewind explicitly discarded this state, so the messages only it
         // referenced stop being worth keeping.
         $this->collectCheckpointBlobs($sessionId);
@@ -4438,7 +4463,7 @@ final class EnhancedSessionStore
     /** The redo stack's rows and the files kept beside it. */
     private function setAsideCount(string $sessionId): int
     {
-        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM checkpoints WHERE session_id = ? AND undone > 0');
+        $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM checkpoints WHERE session_id = ? AND undone <> 0');
         $stmt->execute([$sessionId]);
         $count = (int) $stmt->fetchColumn();
         // An open cursor across the write that follows blocks the WAL
@@ -4452,7 +4477,7 @@ final class EnhancedSessionStore
      * Strip EVERY checkpoint row of one session — `gc purge
      * --strip-checkpoints` (gc-cli-1106 B3). This is the
      * {@see discardRedoStackRows()} idiom widened from the redo stack
-     * (`undone > 0`) to the whole session, carrying its laws unchanged:
+     * (`undone <> 0`) to the whole session, carrying its laws unchanged:
      * workspace refs are queued before the rows vanish, and
      * {@see collectCheckpointBlobs()} runs after, so message blobs only
      * these checkpoints named stop being billed — purge never
@@ -4667,6 +4692,16 @@ final class EnhancedSessionStore
      */
     private function withWorkspace(string $stateData, array $workspace): string
     {
+        return $this->withStateKey($stateData, self::CHECKPOINT_WORKSPACE_KEY, $workspace);
+    }
+
+    /**
+     * $stateData, envelope or inline, with $key of the state set to $value.
+     *
+     * @param array<string, mixed> $value
+     */
+    private function withStateKey(string $stateData, string $key, array $value): string
+    {
         $decoded = json_decode($stateData, false);
         if (!$decoded instanceof \stdClass) {
             return $stateData;
@@ -4676,7 +4711,7 @@ final class EnhancedSessionStore
         if (!$state instanceof \stdClass) {
             return $stateData;
         }
-        $state->{self::CHECKPOINT_WORKSPACE_KEY} = $workspace;
+        $state->{$key} = $value;
 
         return self::encodeJson($decoded);
     }

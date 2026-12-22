@@ -37,7 +37,8 @@ use SugarCraft\Code\Support\HomeDirectory;
  * build output, media, archives, binaries, databases, logs and `.env*`
  * files — on top of the project's own `.gitignore`. Tracked files are always
  * recorded. Because these are never snapshotted, a restore never deletes
- * them either.
+ * them either; where one now stands in the place of a file the checkpoint
+ * does hold, {@see UnrecordedFiles} has it saved first or the restore refused.
  *
  * WHERE IT REFUSES: the home directory, a directory above it, and the
  * Desktop/Documents/Downloads folders directly inside it (Cline's list) —
@@ -89,6 +90,9 @@ final class WorkspaceCheckpointer
     public const STATUS_CAPTURED = 'captured';
     public const STATUS_REFUSED = 'refused';
     public const STATUS_FAILED = 'failed';
+
+    /** A restore's answer when the files are no longer as they were saved. */
+    public const STATUS_CHANGED = 'changed';
 
     /** Folders inside the home directory a checkpoint is refused in. */
     private const REFUSED_HOME_FOLDERS = ['Desktop', 'Documents', 'Downloads'];
@@ -234,9 +238,15 @@ final class WorkspaceCheckpointer
     /**
      * Snapshot the workspace for checkpoint $index of $sessionId and pin it.
      *
+     * With $before, the snapshot is the one a restore of $before needs: it
+     * also holds what that restore would replace and the limits would leave
+     * out, or is refused naming what cannot be held, and it is kept where
+     * $before is, so that one can be compared with the other.
+     *
+     * @param array<string, mixed>|null $before a captured shape
      * @return array<string, mixed> the stored shape (see the class doc-block)
      */
-    public function capture(string $sessionId, int $index): array
+    public function capture(string $sessionId, int $index, ?array $before = null): array
     {
         $refusal = self::refusalFor($this->root);
         if ($refusal !== null) {
@@ -260,9 +270,20 @@ final class WorkspaceCheckpointer
             return $this->giveUp($root, 'git rev-parse timed out');
         }
 
-        $outcome = $probe['ok']
-            ? $this->captureRepo($git, $probe['stdout'], $ref, $label)
-            : $this->captureShadow($git, $root, $ref, $label);
+        $besides = [];
+        if ($before !== null) {
+            $prepared = $this->prepare($before);
+            $besides = \is_string($prepared)
+                ? $prepared
+                : self::unrecorded($prepared[0], (string) $before['workTree'], [$prepared[1]], $prepared[2], $prepared[3]);
+            if (\is_string($besides)) {
+                return self::refused($besides);
+            }
+        }
+
+        $outcome = $probe['ok'] && ($before['kind'] ?? 'repo') === 'repo'
+            ? $this->captureRepo($git, $probe['stdout'], $ref, $label, $besides)
+            : $this->captureShadow($git, $root, $ref, $label, $besides);
 
         if (($outcome['status'] ?? null) === self::STATUS_FAILED && ($outcome['timedOut'] ?? false) === true) {
             unset($outcome['timedOut']);
@@ -274,45 +295,75 @@ final class WorkspaceCheckpointer
     }
 
     /**
-     * Put the files back the way checkpoint $workspace recorded them.
+     * Put the files back the way checkpoint $workspace recorded them, given
+     * $saved, the snapshot that holds them as they are now: nothing is written
+     * over or deleted that $saved does not hold just as it stands on disk.
      *
      * Refused when HEAD has moved since the checkpoint (a restore would
-     * silently undo those commits — Cline's rule). Files the checkpoint never
-     * recorded (ignored, excluded, too large) are left alone, so nothing a
-     * limit skipped is ever deleted. Files created since the checkpoint that
-     * it WOULD have recorded are deleted; changed and deleted ones are
-     * rewritten; the index goes back to the checkpoint's index.
+     * silently undo those commits — Cline's rule), and when something in the
+     * way cannot be saved ({@see UnrecordedFiles}). {@see STATUS_CHANGED} when
+     * a file it would touch is no longer as $saved has it. A file neither of
+     * the two holds is left alone: created since $saved, or let out of an
+     * ignore rule by the restore itself, no snapshot could bring it back.
+     * Otherwise files created since the checkpoint are deleted, changed and
+     * deleted ones are rewritten, and the index goes back to the checkpoint's.
+     *
+     * The three refusals change nothing. A `failed` one may have stopped half
+     * way; what it did is in $saved, and calling this again takes up the rest.
      *
      * @param array<string, mixed> $workspace a captured shape from {@see capture()}
+     * @param array<string, mixed> $saved another, taken for this restore or of the same files
      * @return array{status: string, written: int, deleted: int, reason: string}
      */
-    public function restore(array $workspace): array
+    public function restore(array $workspace, array $saved): array
     {
         $prepared = $this->prepare($workspace);
         if (\is_string($prepared)) {
-            return ['status' => self::STATUS_REFUSED, 'written' => 0, 'deleted' => 0, 'reason' => $prepared];
+            return self::nothingRestored(self::STATUS_REFUSED, $prepared);
         }
-        [$git, $target, $current, $scope] = $prepared;
-
-        $changes = $target === $current ? [] : self::diffTrees($git, $target, $current, $scope);
-        if ($changes === null) {
-            return self::restoreFailure('git diff-tree failed');
+        $compared = $this->compared($prepared, $workspace, $saved);
+        if (\is_string($compared)) {
+            return self::nothingRestored(self::STATUS_REFUSED, $compared);
         }
-        if ($changes === []) {
-            return ['status' => 'unchanged', 'written' => 0, 'deleted' => 0, 'reason' => 'the files already match the checkpoint'];
-        }
+        [$git, $target, , $scope] = $prepared;
+        [$changes, $since] = $compared;
 
         $workTree = (string) $workspace['workTree'];
         $write = [];
-        $deleted = 0;
+        $delete = [];
+        $moved = [];
+        $left = [];
         foreach ($changes as [$status, $path]) {
             if (!self::safeRelativePath($path) || !str_starts_with($path, $scope)) {
                 return self::restoreFailure('refusing an unsafe path from git: ' . $path);
             }
-            if ($status === 'A') {
-                $deleted += self::removeFile($workTree . '/' . $scope, substr($path, \strlen($scope))) ? 1 : 0;
+            if (isset($since[$path])) {
+                if ($status === 'A' && $since[$path] === 'A') {
+                    $left[] = $path;
+                } else {
+                    $moved[] = $path;
+                }
+            } elseif ($status === 'A') {
+                $delete[] = $path;
             } else {
                 $write[] = $path;
+            }
+        }
+        $moved = [...$moved, ...self::standingInTheWay($left, $write)];
+        if ($moved !== []) {
+            return self::nothingRestored(self::STATUS_CHANGED, 'changed since they were saved: ' . UnrecordedFiles::named($moved));
+        }
+        if ($write === [] && $delete === []) {
+            return self::nothingRestored('unchanged', 'the files already match the checkpoint');
+        }
+        $unseen = self::unseenByGit($git, $workTree, [...$write, ...$delete]);
+        if ($unseen !== null) {
+            return self::nothingRestored(self::STATUS_REFUSED, $unseen);
+        }
+
+        foreach ($delete as $path) {
+            if (!self::removeFile($workTree . '/' . $scope, substr($path, \strlen($scope)))) {
+                return self::restoreFailure('could not delete ' . $path);
             }
         }
 
@@ -355,14 +406,53 @@ final class WorkspaceCheckpointer
             $git->run('update-index', '-q', '--refresh');
         }
 
-        return ['status' => 'restored', 'written' => \count($write), 'deleted' => $deleted, 'reason' => ''];
+        return ['status' => 'restored', 'written' => \count($write), 'deleted' => \count($delete), 'reason' => ''];
+    }
+
+    /**
+     * Those of $files that writing $paths would remove: a file where one of
+     * them needs a directory, or below one of them.
+     *
+     * @param list<string> $files
+     * @param list<string> $paths
+     * @return list<string>
+     */
+    private static function standingInTheWay(array $files, array $paths): array
+    {
+        if ($files === []) {
+            return [];
+        }
+        $directories = [];
+        foreach ($paths as $path) {
+            foreach (self::directoriesOf($path) as $directory) {
+                $directories[$directory] = true;
+            }
+        }
+        $written = array_fill_keys($paths, true);
+
+        return array_values(array_filter($files, static fn (string $file): bool => isset($directories[$file])
+            || array_filter(self::directoriesOf($file), static fn (string $directory): bool => isset($written[$directory])) !== []));
+    }
+
+    /**
+     * @return list<string> `a` and `a/b` for `a/b/c`
+     */
+    private static function directoriesOf(string $path): array
+    {
+        $directories = [];
+        for ($at = strpos($path, '/'); $at !== false; $at = strpos($path, '/', $at + 1)) {
+            $directories[] = substr($path, 0, $at);
+        }
+
+        return $directories;
     }
 
     /**
      * What a restore of $workspace would change: `[status, path]` pairs as
      * `git diff --name-status <checkpoint> <now>` spells them (A = created
      * since, so a restore deletes it; D/M/T = a restore rewrites it), empty
-     * when it would change nothing, or the reason no answer is possible.
+     * when it would change nothing, or the reason it would be refused. What
+     * a snapshot would leave out but the restore would replace is part of it.
      *
      * @param array<string, mixed> $workspace
      * @return list<array{0: string, 1: string}>|string
@@ -370,15 +460,148 @@ final class WorkspaceCheckpointer
     public function changes(array $workspace): array|string
     {
         $prepared = $this->prepare($workspace);
-        if (\is_string($prepared)) {
-            return $prepared;
-        }
+        $compared = \is_string($prepared) ? $prepared : $this->compared($prepared, $workspace);
+
+        return \is_string($compared) ? $compared : $compared[0];
+    }
+
+    /**
+     * Whether $saved already holds everything a restore of $workspace would
+     * replace, so that no further snapshot is needed before it.
+     *
+     * @param array<string, mixed> $saved
+     * @param array<string, mixed> $workspace
+     */
+    public function holdsTheFiles(array $saved, array $workspace): bool
+    {
+        $prepared = $this->prepare($workspace);
+        $compared = \is_string($prepared) ? $prepared : $this->compared($prepared, $workspace, $saved);
+
+        return \is_array($compared) && $compared[1] === [];
+    }
+
+    /**
+     * What differs between $workspace and the files, and between $saved and
+     * the files (path => status), or why that cannot be told. The files
+     * include whatever either snapshot names and a new one would leave out.
+     *
+     * A submodule's entry is no part of it: a restore does not move a
+     * submodule, so it could be neither counted nor waited for.
+     *
+     * @param array{0: GitRunner, 1: string, 2: string, 3: string} $prepared from {@see prepare()}
+     * @param array<string, mixed> $workspace
+     * @param array<string, mixed>|null $saved
+     * @return array{0: list<array{0: string, 1: string}>, 1: array<string, string>}|string
+     */
+    private function compared(array $prepared, array $workspace, ?array $saved = null): array|string
+    {
         [$git, $target, $current, $scope] = $prepared;
-        if ($target === $current) {
-            return [];
+        $savedTree = null;
+        if ($saved !== null) {
+            $refusal = $this->refusalOf($saved);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+            $savedTree = $this->targetTree($git, $saved);
+            if ($savedTree === null) {
+                return 'could not read the snapshot of the files as they are now';
+            }
         }
 
-        return self::diffTrees($git, $target, $current, $scope) ?? 'git diff-tree failed';
+        $trees = $savedTree === null ? [$target] : [$target, $savedTree];
+        $besides = self::unrecorded($git, (string) $workspace['workTree'], $trees, $current, $scope);
+        if (\is_string($besides)) {
+            return $besides;
+        }
+        if ($besides !== []) {
+            $current = self::treeWith($git, $current, $besides);
+            if ($current === null) {
+                return 'these are in the way and cannot be saved first: ' . UnrecordedFiles::named($besides);
+            }
+        }
+
+        $changes = self::diffTrees($git, $target, $current, $scope, false);
+        $since = $savedTree === null ? [] : self::diffTrees($git, $savedTree, $current, $scope, false);
+
+        return $changes === null || $since === null ? 'git diff-tree failed' : [$changes, array_column($since, 0, 1)];
+    }
+
+    /**
+     * The files that stand where one of $trees has an entry and that $current,
+     * the tree of the files now, does not hold; or why they cannot be saved.
+     *
+     * @param list<string> $trees
+     * @return list<string>|string
+     */
+    private static function unrecorded(GitRunner $git, string $workTree, array $trees, string $current, string $scope): array|string
+    {
+        $files = [];
+        foreach ($trees as $tree) {
+            $changes = self::diffTrees($git, $tree, $current, $scope, false);
+            if ($changes === null) {
+                return 'git diff-tree failed';
+            }
+            $besides = UnrecordedFiles::among($workTree, $changes);
+            if (\is_string($besides)) {
+                return $besides;
+            }
+            $files = [...$files, ...$besides];
+        }
+
+        return array_values(array_unique($files));
+    }
+
+    /**
+     * $tree with $paths added as they are on disk, whatever ignores them; null
+     * when git would not take one.
+     *
+     * @param list<string> $paths
+     */
+    private static function treeWith(GitRunner $git, string $tree, array $paths): ?string
+    {
+        $scratch = self::scratchIndex();
+        if ($scratch === null) {
+            return null;
+        }
+        try {
+            $staged = $git->withIndexFile($scratch);
+            if (!$staged->run('read-tree', $tree)['ok']
+                || !$staged->runWithInput(implode("\0", $paths) . "\0", 'update-index', '--add', '-z', '--stdin')['ok']) {
+                return null;
+            }
+            $written = $staged->run('write-tree');
+
+            return $written['ok'] ? trim($written['stdout']) : null;
+        } finally {
+            @unlink($scratch);
+        }
+    }
+
+    /**
+     * Why $paths cannot be replaced safely: git was told not to look at some of
+     * them (assume-unchanged, skip-worktree), so no snapshot shows what they
+     * hold. Null when it looks at all of them that are there.
+     *
+     * @param list<string> $paths
+     */
+    private static function unseenByGit(GitRunner $git, string $workTree, array $paths): ?string
+    {
+        $listed = $git->run('ls-files', '-v', '-z');
+        if (!$listed['ok']) {
+            return 'git ls-files failed: ' . self::why($listed);
+        }
+        $touched = array_fill_keys($paths, true);
+        $unseen = [];
+        foreach (explode("\0", $listed['stdout']) as $entry) {
+            $path = substr($entry, 2);
+            if (isset($touched[$path]) && ($entry[0] === 'S' || ctype_lower($entry[0])) && file_exists($workTree . '/' . $path)) {
+                $unseen[] = $path;
+            }
+        }
+
+        return $unseen === []
+            ? null
+            : 'git is told not to look for changes in these, so they cannot be saved first: ' . UnrecordedFiles::named($unseen);
     }
 
     /**
@@ -459,7 +682,17 @@ final class WorkspaceCheckpointer
      */
     public function trees(array $workspace): array|string
     {
-        return $this->prepare($workspace, false);
+        $prepared = $this->prepare($workspace, false);
+        if (\is_array($prepared)) {
+            [$git, $target, $current, $scope] = $prepared;
+            $besides = self::unrecorded($git, (string) $workspace['workTree'], [$target], $current, $scope);
+            // Too much of it to show is still a diff of everything else.
+            if (\is_array($besides) && $besides !== []) {
+                $prepared[2] = self::treeWith($git, $current, $besides) ?? $current;
+            }
+        }
+
+        return $prepared;
     }
 
     /**
@@ -533,9 +766,10 @@ final class WorkspaceCheckpointer
     }
 
     /**
+     * @param list<string> $besides recorded whatever the limits say
      * @return array<string, mixed>
      */
-    private function captureRepo(GitRunner $git, string $probe, string $ref, string $label): array
+    private function captureRepo(GitRunner $git, string $probe, string $ref, string $label, array $besides): array
     {
         $lines = explode("\n", $probe);
         $workTree = $lines[0] ?? '';
@@ -556,6 +790,7 @@ final class WorkspaceCheckpointer
             return $untracked === 'timeout' ? self::failed('listing untracked files timed out', true) : self::failed($untracked, false);
         }
         [$paths, $skipped] = $untracked;
+        $paths = [...$paths, ...$besides];
 
         if ($base === null) {
             // An unborn branch has nothing for `stash create` to stash
@@ -619,9 +854,10 @@ final class WorkspaceCheckpointer
     }
 
     /**
+     * @param list<string> $besides recorded whatever the limits say
      * @return array<string, mixed>
      */
-    private function captureShadow(GitRunner $git, string $root, string $ref, string $label): array
+    private function captureShadow(GitRunner $git, string $root, string $ref, string $label, array $besides): array
     {
         if ($this->shadowBase === null || $this->shadowBase === '') {
             return self::refused('not a git work tree, and this session store keeps no shadow repositories');
@@ -652,6 +888,7 @@ final class WorkspaceCheckpointer
             return $untracked === 'timeout' ? self::failed('listing untracked files timed out', true) : self::failed($untracked, false);
         }
         [$paths, $skipped] = $untracked;
+        $paths = [...$paths, ...$besides];
         if ($paths !== []) {
             $add = $git->runWithInput(implode("\0", $paths) . "\0", 'update-index', '--add', '-z', '--stdin');
             if (!$add['ok']) {
@@ -919,13 +1156,15 @@ final class WorkspaceCheckpointer
 
     /**
      * `[status, path]` pairs of `git diff-tree --name-status <from> <to>`
-     * under $scope, or null when git failed.
+     * under $scope, or null when git failed. A submodule that points elsewhere
+     * is one of them unless $submodules is false.
      *
      * @return list<array{0: string, 1: string}>|null
      */
-    public static function diffTrees(GitRunner $git, string $from, string $to, string $scope = ''): ?array
+    public static function diffTrees(GitRunner $git, string $from, string $to, string $scope = '', bool $submodules = true): ?array
     {
-        $diff = $git->run('diff-tree', '-r', '-z', '--no-renames', '--name-status', $from, $to, ...self::pathspec($scope));
+        $options = $submodules ? [] : ['--ignore-submodules=all'];
+        $diff = $git->run('diff-tree', '-r', '-z', '--no-renames', '--name-status', ...$options, ...[$from, $to], ...self::pathspec($scope));
         if (!$diff['ok']) {
             return null;
         }
@@ -1095,6 +1334,14 @@ final class WorkspaceCheckpointer
      */
     private static function restoreFailure(string $reason): array
     {
-        return ['status' => self::STATUS_FAILED, 'written' => 0, 'deleted' => 0, 'reason' => $reason];
+        return self::nothingRestored(self::STATUS_FAILED, $reason);
+    }
+
+    /**
+     * @return array{status: string, written: int, deleted: int, reason: string}
+     */
+    private static function nothingRestored(string $status, string $reason): array
+    {
+        return ['status' => $status, 'written' => 0, 'deleted' => 0, 'reason' => $reason];
     }
 }

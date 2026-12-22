@@ -592,11 +592,18 @@ right after `/rewind`, `/rewind --files` restores that checkpoint's files —
 which is what the rewind's reply offers when, and only when, the files differ.
 It saves the files it is about to overwrite, so `/redo` brings back edits made
 since the checkpoint and files created since; it does that before it steps the
-conversation, and only while nothing has changed since the restore. A snapshot
+conversation, and only while none of the files it would touch have changed since
+the restore. What a snapshot normally leaves out (ignored, excluded or large
+files, a directory in a file's place) is saved as well when it stands where a
+file has to go, up to 1,000 files and 50 MB. If anything in the way cannot be
+saved (more than that, a nested repository, an unfinished merge, a file marked
+`assume-unchanged`), no file moves and the reply names the files or the reason.
+Submodules are left at their commit and not counted. A snapshot
 of another directory's files is never restored, and when the project is a
 directory inside a larger repository, a restore and `/diff` stop at it.
 With `--both`, a file restore that would be refused (HEAD has moved since the
-checkpoint, or its repository is gone) refuses the whole command. `/undo` is
+checkpoint, its repository is gone, or the files cannot be saved first) refuses
+the whole command. `/undo` is
 `/rewind 1 --both`. `/diff [n]` counts like `--files` and shows exactly what
 that restore would undo; its reply is shown, not sent to the model, and it is the
 one checkpoint command a read-only window runs. `/undo` and `/redo` take no
