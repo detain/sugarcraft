@@ -430,25 +430,7 @@ final class SessionFeed
      */
     public static function askSummary(PendingAsk $ask): array
     {
-        $choices = $ask->choices();
-
-        return [
-            'askId' => $ask->askId,
-            'toolCallId' => $ask->toolCallId,
-            'tool' => $ask->tool,
-            'arguments' => $ask->arguments === [] ? new \stdClass() : $ask->arguments,
-            'reason' => $ask->reason,
-            'source' => $ask->source,
-            'mode' => $ask->mode,
-            'options' => $ask->suggestions,
-            'alwaysScope' => $ask->alwaysScope === [] ? new \stdClass() : $ask->alwaysScope,
-            // The server-computed diff (real line numbers), absent
-            // when the call has no previewable outcome.
-        ] + ($ask->diff === null ? [] : ['diff' => $ask->diff])
-            // C-WEB-7.d: AskUser's own choices, read off the typed accessor so
-            // a hook's ask about an AskUser call carries none; absent for
-            // every other ask, which stays byte-identical.
-            + ($choices === [] ? [] : ['choices' => $choices]);
+        return AskWire::row($ask);
     }
 
     // ── hearing ────────────────────────────────────────────────────────

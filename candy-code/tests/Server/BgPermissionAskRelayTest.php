@@ -74,6 +74,7 @@ final class BgPermissionAskRelayTest extends TestCase
         self::assertSame('Bash', $asked['tool']);
         self::assertSame(['command' => 'make -j4'], $asked['arguments']);
         self::assertSame(['once', 'reject'], $asked['options']);
+        self::assertSame(\strtotime($asked['requestedAt']), $asked['askedAt'], 'stamped like a question of a hosted session');
         foreach ($client->events() as $event) {
             self::assertSame([], \SugarCraft\Code\Protocol\Schema\ProtocolSchema::errors(
                 $event,

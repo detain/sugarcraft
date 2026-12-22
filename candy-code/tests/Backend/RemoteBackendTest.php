@@ -275,6 +275,32 @@ final class RemoteBackendTest extends TestCase
         self::assertSame(['keep it' => true, 'the turn this question belonged to was abandoned' => false], $byUser);
     }
 
+    /** A policy question names what an `always` covers, and the scope chosen here is what the server grants. */
+    public function testTheScopeChosenHereReachesTheServer(): void
+    {
+        $host = $this->attached();
+        $asked = [];
+        RemoteBackend::new($host)->completeInteractive([Message::user('edit the policy')], null, null, static function (object $e) use (&$asked): void {
+            if ($e instanceof PermissionAsked) {
+                $asked[] = $e;
+            }
+        })->then(null, static function (): void {
+            // Still running when the test ends; the teardown's close rejects it.
+        });
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
+        $scope = ['files' => ['/p/AGENTS.md'], 'dirs' => ['/p/.candy-code'], 'globs' => []];
+        $this->fixture->backend->policyAsk('c1', 'Edit', ['file_path' => '/p/AGENTS.md'], $scope);
+        self::assertTrue($this->until(static function () use (&$asked): bool {
+            return $asked !== [];
+        }), 'the question never came up here');
+        self::assertSame($scope, $asked[0]->ask->policyScope);
+
+        $asked[0]->ask->reply(PermissionReply::Always, scope: 'dir');
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->settled !== []), 'the answer never reached the server');
+
+        self::assertSame('dir', $this->fixture->backend->settled[0]->scope);
+    }
+
     public function testEscapeEscapeCancelsTheServersTurn(): void
     {
         $host = $this->attached();

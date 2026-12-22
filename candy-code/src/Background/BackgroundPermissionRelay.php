@@ -277,7 +277,8 @@ final class BackgroundPermissionRelay
             'mode' => $this->mode->value,
             'options' => [self::REPLY_ONCE, self::REPLY_REJECT],
             'requestedAt' => date(DATE_ATOM),
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            // Absent when the daemon waits without limit.
+        ] + ($this->timeoutSeconds > 0.0 ? ['expiresAt' => time() + (int) ceil($this->timeoutSeconds)] : []), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($line === false) {
             return false;
         }

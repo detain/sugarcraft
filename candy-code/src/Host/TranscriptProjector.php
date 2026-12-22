@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host;
 
 use SugarCraft\Code\Backend\EngineBackend;
-use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Events\ReasoningDelta;
@@ -21,6 +20,7 @@ use SugarCraft\Code\Media\MediaKind;
 use SugarCraft\Code\Media\Png;
 use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Protocol\AskWire;
 use SugarCraft\Code\Support\MediaStore;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
@@ -504,7 +504,7 @@ final class TranscriptProjector
         return match (true) {
             $event instanceof PermissionAsked => SessionEvent::new(
                 SessionEvent::PERMISSION_REQUESTED,
-                self::askData($event->ask),
+                AskWire::data($event->ask),
                 $sessionId,
                 $turnId,
             ),
@@ -592,33 +592,6 @@ final class TranscriptProjector
             $reply->loopGuardStoppedBy !== null => SessionEvent::STOP_LOOP_GUARD,
             default => SessionEvent::STOP_END_TURN,
         };
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private static function askData(PendingAsk $ask): array
-    {
-        $choices = $ask->choices();
-
-        return [
-            'askId' => $ask->askId,
-            'toolCallId' => $ask->toolCallId,
-            'tool' => $ask->tool,
-            'arguments' => $ask->arguments,
-            'reason' => $ask->reason,
-            'source' => $ask->source,
-            'mode' => $ask->mode,
-            'options' => $ask->suggestions,
-            'alwaysScope' => $ask->alwaysScope,
-            // P-E2: the delegated run that asked, when a sub-agent's question
-            // was relayed up; absent for the turn's own.
-        ] + ($ask->origin === null ? [] : ['origin' => $ask->origin->toArray()])
-            // The server-computed diff, absent when none.
-            + ($ask->diff === null ? [] : ['diff' => $ask->diff])
-            // C-WEB-7.d: AskUser's own choices (typed accessor), absent for
-            // every other ask — the same arm SessionFeed::askSummary() rides.
-            + ($choices === [] ? [] : ['choices' => $choices]);
     }
 
     /**

@@ -570,7 +570,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     $resolution->askId,
                     $resolution->cancelled ? PermissionReply::Reject : ($resolution->reply ?? PermissionReply::Reject),
                     $resolution->note,
-                    byUser: $resolution->byUser,
+                    $resolution->scope,
+                    $resolution->byUser,
                 )->then(null, static function (): void {
                     // Another client answered first (`already_resolved`), or
                     // the turn is gone: either way there is nothing to answer.

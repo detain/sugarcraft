@@ -756,6 +756,10 @@ final class BackgroundEvents
     {
         $arguments = $ask['arguments'] ?? [];
         $ask['arguments'] = $arguments === [] ? new \stdClass() : $arguments;
+        $askedAt = \is_string($ask['requestedAt'] ?? null) ? \strtotime($ask['requestedAt']) : false;
+        if ($askedAt !== false) {
+            $ask['askedAt'] = $askedAt;
+        }
 
         return $ask;
     }

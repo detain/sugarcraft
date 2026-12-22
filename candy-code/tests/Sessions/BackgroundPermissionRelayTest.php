@@ -109,6 +109,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         // a shape the 16-hex id can never collide with.
         self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $row['askToken']);
         self::assertArrayHasKey('requestedAt', $row);
+        self::assertGreaterThan(strtotime((string) $row['requestedAt']), $row['expiresAt'], 'until when an answer still reaches the run');
     }
 
     public function testAStaleTokenlessRowForTheFreshAskIdDoesNotSettleIt(): void

@@ -631,6 +631,7 @@ candy-code/tests/Media/SecuritySweepTest.php	1.157	31
 candy-code/tests/Sessions/ScheduleFireThroughSupervisorTest.php	1.149	2
 candy-code/tests/Workflows/StageModelSelectionTest.php	1.149	15
 candy-code/tests/Support/ReadPathCensusTest.php	1.141	37
+candy-code/tests/Protocol/AskWireTest.php	1.136	4
 candy-code/tests/Chat/InstructionQuickAddTest.php	1.118	16
 candy-code/tests/Cli/DoctorBypassNoticeProbeTest.php	1.117	4
 candy-code/tests/Server/GatewayRecycleLoopClockTest.php	1.110	1
