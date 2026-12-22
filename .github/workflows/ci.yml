@@ -806,26 +806,44 @@ jobs:
       # (sugar-forms, sugar-widgets, candy-scriptui, sugar-markdown): run
       # full suite — any failures there are pre-existing and
       # unrelated to the x/windows changes.
-      # Stdin is NUL, not the runner's pipe. A child that reads stdin (git
-      # reading a patch, a bin probe) inherits the parent's stdin, and on
-      # this runner that pipe never closes, so the child waits forever: the
-      # windows-test cells of candy-git and candy-scriptui stalled 30 minutes
-      # at the 126th and 427th test (run 49411431824) and were killed by
-      # timeout-minutes. Reproduced locally: the candy-git suite stalls with
-      # an open stdin pipe and completes with stdin on NUL. cmd is the shell
-      # so the redirect reaches php unmangled by PowerShell's argument passing.
+      # Stdin is NUL, not the runner's pipe: a child that reads stdin (git
+      # reading a patch, a bin probe) inherits it, and that pipe never closes.
+      # NUL did not end the 30-minute stalls of candy-git and candy-scriptui,
+      # which had another cause. A step here has a console, though every std
+      # handle is redirected, and sugar-core's Tty::openTty() opened it: the
+      # tests that expect "no terminal" started the program, which waited for
+      # a key. cmd is the shell so the redirect reaches php unmangled by
+      # PowerShell's argument passing.
+      # The suites take seconds (candy-git, the slowest, under a minute), so
+      # ten minutes is a hang, and the step after this one names the test.
       - name: Run tests
+        timeout-minutes: 10
         shell: cmd
         env:
           MAT_LIB: ${{ matrix.lib }}
         run: |
           if exist "%MAT_LIB%\tests\Util\Tty" (
-            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" "%MAT_LIB%\tests\Util\Tty" --colors=never < NUL
+            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" "%MAT_LIB%\tests\Util\Tty" --colors=never --log-teamcity "%RUNNER_TEMP%\phpunit-tests.log" < NUL
           ) else if exist "%MAT_LIB%\tests\Windows" (
-            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" "%MAT_LIB%\tests\Windows" --colors=never < NUL
+            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" "%MAT_LIB%\tests\Windows" --colors=never --log-teamcity "%RUNNER_TEMP%\phpunit-tests.log" < NUL
           ) else (
-            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" --colors=never < NUL
+            php "%MAT_LIB%\vendor\bin\phpunit" -c "%MAT_LIB%\phpunit.xml" --colors=never --log-teamcity "%RUNNER_TEMP%\phpunit-tests.log" < NUL
           )
+
+      # A run that hangs or dies has printed only dots. The test log has the
+      # name: the last test that was started and never finished. (The teamcity
+      # format, because PHPUnit's own event log writes every assertion too:
+      # 42 MB for candy-scriptui against half a megabyte.)
+      - name: Name the last test started
+        if: failure() || cancelled()
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\phpunit-tests.log"
+          if (Test-Path $log) {
+            Select-String -Path $log -Pattern 'test(Started|Finished) ' | Select-Object -Last 3 -ExpandProperty Line
+          } else {
+            'no test log: the step ended before phpunit started'
+          }
 
   # macOS test job — verifies POSIX PTY paths on Darwin. The matrix
   # source is MACOS_LIBS in scripts/affected-libs.php, currently
@@ -1071,9 +1089,11 @@ jobs:
       # carries the runner warning "The pcntl extension is required for
       # enforcing time limits", and failOnWarning turned an all-green run into
       # exit 1. Only PHPUnit's own runner warnings are excused; warnings a test
-      # triggers still fail. The job's timeout-minutes is the hang bound here.
+      # triggers still fail. The step's timeout-minutes is the hang bound, and
+      # the test log has its name (see the last step).
       - name: Run tests\Windows
-        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Windows\ --colors=never --do-not-fail-on-phpunit-warning
+        timeout-minutes: 5
+        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Windows\ --colors=never --log-teamcity "$env:RUNNER_TEMP\phpunit-tests.log" --do-not-fail-on-phpunit-warning
 
       # CIF-9 async tree kill: WindowsTaskKillTest's seam, bound, verdict and
       # loop-polled step legs (treeAsync, startStepAsync, the shutdown sweep,
@@ -1082,14 +1102,28 @@ jobs:
       # a POSIX bash against stand-in ps, powershell.exe and /proc, and the
       # missing-taskkill leg) needs a POSIX host and stays on the Linux jobs.
       - name: Run the Windows tree-kill unit tests
-        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\WindowsTaskKillTest.php --exclude-group posix-only --colors=never --do-not-fail-on-phpunit-warning
+        timeout-minutes: 5
+        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\WindowsTaskKillTest.php --exclude-group posix-only --colors=never --log-teamcity "$env:RUNNER_TEMP\phpunit-tests.log" --do-not-fail-on-phpunit-warning
 
       # The candy-code/src child-lifetime roster, which licenses the async
       # step's proc_open (WindowsTaskKill.php::startStepAsync). Only its two
       # src legs: the rest of the class measures POSIX fd inheritance
       # (/dev/null identities) and walks the sibling closure.
       - name: Run the src child-lifetime roster legs
-        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\DescriptorInheritanceGuardTest.php --filter "testEveryExposedSpawnIsHandledOrAccountedFor|testNoAccountedForRowIsStale" --colors=never --do-not-fail-on-phpunit-warning
+        timeout-minutes: 5
+        run: php candy-code\vendor\bin\phpunit -c candy-code\phpunit.xml candy-code\tests\Support\DescriptorInheritanceGuardTest.php --filter "testEveryExposedSpawnIsHandledOrAccountedFor|testNoAccountedForRowIsStale" --colors=never --log-teamcity "$env:RUNNER_TEMP\phpunit-tests.log" --do-not-fail-on-phpunit-warning
+
+      # As in the windows-test job: the test log is what names a hang.
+      - name: Name the last test started
+        if: failure() || cancelled()
+        shell: pwsh
+        run: |
+          $log = "$env:RUNNER_TEMP\phpunit-tests.log"
+          if (Test-Path $log) {
+            Select-String -Path $log -Pattern 'test(Started|Finished) ' | Select-Object -Last 3 -ExpandProperty Line
+          } else {
+            'no test log: the step ended before phpunit started'
+          }
 
   # Coverage report — runs once on PHP 8.3 + pcov for every lib in the
   # matrix, uploads a per-lib clover XML to codecov with the lib slug

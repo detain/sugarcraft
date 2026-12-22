@@ -83,7 +83,7 @@ final class WindowsBackendTest extends TestCase
 
     // ─── openTty() ───────────────────────────────────────────────────────────
 
-    public function testOpenTtyReturnsNull(): void
+    public function testOpenTtyAnswersForTheHostItRunsOn(): void
     {
         $tty = WindowsBackend::openTty();
         if (\PHP_OS_FAMILY !== 'Windows') {
@@ -92,12 +92,13 @@ final class WindowsBackendTest extends TestCase
             return;
         }
 
-        // On native Windows a console-attached process opens CONIN$/CONOUT$
-        // (the php://fd/<HANDLE> spelling this used to pin always failed, so
-        // the null it asserted here was the bug). A detached one gets null.
+        // On native Windows a process started at a console opens
+        // CONIN$/CONOUT$ (the php://fd/<HANDLE> spelling this used to pin
+        // always failed, so the null it asserted here was the bug). A CI
+        // step has a console as well, but none of its std handles is one.
         WindowsBackend::resetStaticState();
-        if ($tty === null) {
-            $this->addToAssertionCount(1);
+        if (!@stream_isatty(STDIN) && !@stream_isatty(STDOUT) && !@stream_isatty(STDERR)) {
+            $this->assertNull($tty, 'a console nobody sits at must not be opened');
 
             return;
         }
