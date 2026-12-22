@@ -1,4 +1,4 @@
-import { expect, newSession, openApp, send, test } from './fixtures/server'
+import { expect, newSession, openApp, press, send, test } from './fixtures/server'
 
 test.describe('a session', () => {
   test('create a session, send a prompt, see the echo stream in', async ({ page, server }) => {
@@ -36,7 +36,7 @@ test.describe('a session', () => {
     await expect(page.locator('[data-testid="ask-badge"]')).toHaveText('1')
     await expect(page).toHaveTitle('(1) CandyCode')
 
-    await ask.getByTestId('ask-once').click()
+    await press(ask, 'ask-once')
     await expect(ask).toHaveCount(0)
     const card = page.getByTestId('tool-card').filter({ hasText: 'Write' })
     await expect(card).toHaveAttribute('data-status', 'done')
@@ -51,10 +51,28 @@ test.describe('a session', () => {
     await openApp(page, server)
     await newSession(page)
     await send(page, '::tool Bash {"command":"echo should-not-run"}')
-    await page.getByTestId('permission-card').getByTestId('ask-reject').click()
+    await press(page.getByTestId('permission-card'), 'ask-reject')
     const card = page.getByTestId('tool-card').filter({ hasText: 'Bash' })
     await expect(card).toHaveAttribute('data-status', /denied|error/)
     await expect(page.locator('[data-kind="assistant"]').last()).toContainText('Tool Bash failed')
+  })
+
+  test('a question that comes up while the user types takes none of the keys', async ({ page, server }) => {
+    await openApp(page, server)
+    await newSession(page)
+    await send(page, '::tool Bash {"command":"echo typed \\u202e over"}')
+    const input = page.getByTestId('composer-input')
+    await expect(input).toHaveValue('')
+    await input.pressSequentially('yes, any day now: 1 2 3 ', { delay: 30 })
+    const ask = page.getByTestId('permission-card')
+    await expect(ask).toBeVisible()
+    await input.pressSequentially('yand1')
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue('yes, any day now: 1 2 3 yand1')
+    await expect(ask.locator('[data-arg="command"]')).toContainText('echo typed <U+202E> over')
+    await input.fill('')
+    await press(ask, 'ask-reject')
+    await expect(ask).toHaveCount(0)
   })
 
   test('a prompt sent while a turn waits is queued, and goes out after', async ({ page, server }) => {
@@ -70,7 +88,7 @@ test.describe('a session', () => {
     await send(page, 'and then this')
     await expect(page.getByTestId('queue-entry')).toContainText('and then this')
 
-    await page.getByTestId('ask-once').click()
+    await press(page.getByTestId('permission-card'), 'ask-once')
     await expect(page.getByTestId('queue-entry')).toHaveCount(0)
     await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('and then this')
   })

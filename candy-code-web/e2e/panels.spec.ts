@@ -1,4 +1,4 @@
-import { expect, newSession, openApp, send, test } from './fixtures/server'
+import { expect, newSession, openApp, press, send, test } from './fixtures/server'
 
 /**
  * Roadmap O-6c in a real browser against a real `candy-code serve`: the todo
@@ -67,7 +67,7 @@ test.describe('session panels', () => {
     const ask = page.getByTestId('permission-card')
     const node = page.getByTestId('tool-card').filter({ hasText: 'Task' }).getByTestId('agent-node')
     await expect(ask.or(node).first()).toBeVisible()
-    if (await ask.count() > 0) await ask.getByTestId('ask-once').click()
+    if (await ask.count() > 0) await press(ask, 'ask-once')
 
     await expect(node.first()).toHaveAttribute('data-status', /done|failed|empty/)
     await expect(page.getByTestId('status-bar')).toHaveAttribute('data-status', 'idle')

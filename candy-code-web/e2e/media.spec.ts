@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, newSession, openApp, send, CandyCodeServer, test } from './fixtures/server'
+import { CandyCodeServer, expect, newSession, openApp, press, send, test } from './fixtures/server'
 import { RpcClient } from './fixtures/rpc'
 import { PNG_MAGIC_HEX, startStubSd, TINY_PNG_BASE64, type StubSd } from './fixtures/media'
 
@@ -330,7 +330,7 @@ test('a default-mode session still asks: one approval click runs the same chain'
 
   const ask = page.getByTestId('permission-card')
   await expect(ask).toBeVisible()
-  await ask.getByTestId('ask-once').click()
+  await press(ask, 'ask-once')
 
   await expect(page.getByTestId('tool-card').filter({ hasText: 'GenerateImage' })).toHaveAttribute('data-status', 'done')
   await expandToolCard(page)

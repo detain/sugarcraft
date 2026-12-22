@@ -301,6 +301,60 @@ final class RemoteBackendTest extends TestCase
         self::assertSame('dir', $this->fixture->backend->settled[0]->scope);
     }
 
+    /**
+     * Two browser windows and this terminal answer in the same moment, none of
+     * them knowing of the others: one answer counts, everybody else is told
+     * which, and the tool hears it once.
+     */
+    public function testOneAnswerCountsWhenTwoBrowsersAndTheTerminalAnswerAtOnce(): void
+    {
+        $terminal = $this->attached();
+        $sessionId = (string) $terminal->sessionId();
+        $browsers = [$this->attached($sessionId), $this->attached($sessionId)];
+        $asked = [];
+        RemoteBackend::new($terminal)->completeInteractive([Message::user('clean up')], null, null, static function (object $e) use (&$asked): void {
+            if ($e instanceof PermissionAsked) {
+                $asked[] = $e;
+            }
+        })->then(null, static function (): void {
+            // Still running when the test ends; the teardown's close rejects it.
+        });
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
+        $serverAsk = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm -r build']);
+        self::assertTrue($this->until(static function () use (&$asked): bool {
+            return $asked !== [];
+        }), 'the question never came up here');
+
+        // No loop turn between the three: each is sent before any is heard.
+        $asked[0]->ask->reply(PermissionReply::Once);
+        $applied = [];
+        $refused = [];
+        foreach ([PermissionReply::Reject, PermissionReply::Always] as $i => $reply) {
+            $browsers[$i]->answerPermission($serverAsk->askId, $reply, byUser: true)->then(
+                static function (array $result) use (&$applied): void {
+                    $applied[] = $result['reply'];
+                },
+                static function (\Throwable $error) use (&$refused): void {
+                    self::assertInstanceOf(RpcError::class, $error);
+                    $refused[] = ['kind' => $error->kind] + $error->data;
+                },
+            );
+        }
+        self::assertTrue($this->until(static function () use (&$applied, &$refused): bool {
+            return \count($applied) + \count($refused) === 2;
+        }), 'a browser was left without an answer');
+        $this->fixture->run(0.05);
+
+        self::assertCount(1, $this->fixture->backend->settled, 'the tool hears one answer');
+        $counted = $this->fixture->backend->settled[0]->reply->value;
+        self::assertLessThanOrEqual(1, \count($applied));
+        self::assertSame($applied === [] ? PermissionReply::Once->value : $applied[0], $counted, 'the one that was told it won did');
+        foreach ($refused as $data) {
+            self::assertSame('already_resolved', $data['kind'] ?? null);
+            self::assertSame($counted, $data['resolved']['reply'] ?? null, 'and the others are told what was answered');
+        }
+    }
+
     public function testEscapeEscapeCancelsTheServersTurn(): void
     {
         $host = $this->attached();

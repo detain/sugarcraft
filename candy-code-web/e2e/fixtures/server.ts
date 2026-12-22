@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { test as base, expect, type BrowserContext, type Page } from '@playwright/test'
+import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 
 /**
  * A real `candy-code serve` for the end-to-end suite (Appendix O §7.8): the
@@ -195,6 +195,17 @@ export async function newSession(page: Page): Promise<string> {
 export async function send(page: Page, text: string): Promise<void> {
   await page.getByTestId('composer-input').fill(text)
   await page.getByTestId('composer-input').press('Enter')
+}
+
+/**
+ * Click a verdict the way a reader does: once the card has stood still. One
+ * that has just appeared takes no click, which may have been meant for what
+ * was there before it.
+ */
+export async function press(within: Page | Locator, testId: string): Promise<void> {
+  const button = within.getByTestId(testId)
+  await expect(button.locator('xpath=ancestor::*[@data-testid="permission-card"]')).toHaveAttribute('data-steady', 'true')
+  await button.click()
 }
 
 export const test = base.extend<object, { server: CandyCodeServer }>({

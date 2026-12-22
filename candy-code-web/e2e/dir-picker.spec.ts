@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test as base, expect, openApp, send, signIn, CandyCodeServer } from './fixtures/server'
+import { test as base, CandyCodeServer, expect, openApp, press, send, signIn } from './fixtures/server'
 
 /**
  * `serve --allow-dir-browse`: "New session" opens a directory picker over the
@@ -79,7 +79,7 @@ test('browse up and down, then start a session in the picked directory', async (
 
   // The session runs in beta: a file it writes lands there.
   await send(page, '::tool Write {"file_path":"picked.txt","content":"from the picker\\n"}')
-  await page.getByTestId('permission-card').getByTestId('ask-once').click()
+  await press(page.getByTestId('permission-card'), 'ask-once')
   await expect(page.getByTestId('tool-card').filter({ hasText: 'Write' })).toHaveAttribute('data-status', 'done')
   expect(existsSync(join(beta, 'picked.txt'))).toBe(true)
   expect(readFileSync(join(beta, 'picked.txt'), 'utf8')).toBe('from the picker\n')
@@ -102,7 +102,7 @@ test('browse up and down, then start a session in the picked directory', async (
   await page.reload()
   await expect(view).toHaveAttribute('data-phase', 'live')
   await send(page, '::tool Write {"file_path":"restarted.txt","content":"after the restart\\n"}')
-  await page.getByTestId('permission-card').getByTestId('ask-once').click()
+  await press(page.getByTestId('permission-card'), 'ask-once')
   await expect(page.getByTestId('tool-card').filter({ hasText: 'restarted.txt' })).toHaveAttribute('data-status', 'done')
   expect(existsSync(join(beta, 'restarted.txt'))).toBe(true)
   expect(existsSync(join(server.repo, 'restarted.txt'))).toBe(false)

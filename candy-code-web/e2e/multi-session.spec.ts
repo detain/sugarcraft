@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { RpcClient } from './fixtures/rpc'
-import { expect, newSession, openApp, test } from './fixtures/server'
+import { expect, newSession, openApp, press, test } from './fixtures/server'
 
 /**
  * Roadmap O-6a: watching several sessions at once — tabs, the tiled grid
@@ -48,7 +48,7 @@ test('the grid watches two sessions at once, and each tile prompts and answers i
   await one.getByTestId('tile-input').fill('::tool Bash {"command":"echo from-a-tile"}')
   await one.getByTestId('tile-input').press('Enter')
   await expect(one.getByTestId('tile-ask-badge')).toHaveText('1')
-  await one.getByTestId('ask-once').click()
+  await press(one, 'ask-once')
   await expect(one.locator('.recent')).toContainText('✔ Bash echo from-a-tile')
   await expect(one).toHaveAttribute('data-status', 'idle')
 
@@ -91,7 +91,7 @@ test('a question in a session nobody here watches reaches the drawer at once, an
     const group = page.locator(`[data-testid="approvals-group"][data-session-id="${created.id}"]`)
     await expect(group).toContainText('background-job')
     await expect(group.getByTestId('permission-card')).toContainText('echo from-the-drawer')
-    await group.getByTestId('ask-once').click()
+    await press(group, 'ask-once')
 
     await expect(page.getByTestId('approvals-empty')).toBeVisible()
     await expect(page.getByTestId('approvals-count')).toHaveText('0')
