@@ -342,7 +342,8 @@ final class HostRuns
     {
         $runId = self::runIdOf($feed);
         $end = static fn (): RunEnd => match (self::status($runId, $feed->drain())) {
-            WorkflowStep::RUNNING => RunEnd::Going,
+            // A step that has done its work reads nothing more, however long the run goes on.
+            WorkflowStep::RUNNING => $feed->step($step->id)?->status === WorkflowStep::COMPLETED ? RunEnd::Over : RunEnd::Going,
             WorkflowStep::COMPLETED => RunEnd::Over,
             default => RunEnd::Resumable,
         };

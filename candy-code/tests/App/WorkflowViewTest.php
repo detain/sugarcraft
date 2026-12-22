@@ -7,7 +7,9 @@ namespace SugarCraft\Code\Tests\App;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\App\AgentControlMsg;
+use SugarCraft\Code\App\AgentMessageSentMsg;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\BackgroundTickMsg;
 use SugarCraft\Code\App\OpenAgentViewMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Background\BackgroundSession;
@@ -25,6 +27,7 @@ use SugarCraft\Code\Tui\WorkflowChip;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowStep;
+use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseAction;
 use SugarCraft\Core\MouseButton;
@@ -141,6 +144,31 @@ final class WorkflowViewTest extends TestCase
         self::assertStringNotContainsString('mind the cookie', self::plain(self::press($sent, KeyType::Up)), 'it is not on the other step');
         self::assertSame(['user:mind the cookie'], $this->run->read('step-2'));
         self::assertSame([], $this->run->read('step-1'));
+    }
+
+    /** The step ends without reading it, and the view follows the run on: the user must not find out only in the main chat. */
+    public function testTheFateOfAMessageIsSaidInTheViewThatMovedOn(): void
+    {
+        $app = self::press($this->type($this->open()->update(new WindowSizeMsg(200, 30))[0], 'mind the cookie'), KeyType::Enter);
+        $this->run->settle('step-2', 'build', item: 'login');
+        $this->run->start('step-3', 'check', says: 'Checking it.');
+        $app = $this->tick($app);
+        self::assertSame('step-3', $app->workflowView?->step()?->id);
+
+        $pending = [];
+        [$app, $pending[]] = $app->update(new BackgroundTickMsg());
+        for (; $pending !== []; ) {
+            $said = ($cmd = array_shift($pending)) === null ? null : $cmd();
+            if ($said instanceof BatchMsg) {
+                array_push($pending, ...$said->cmds);
+            } elseif ($said instanceof AgentMessageSentMsg) {
+                [$app] = $app->update($said);
+            }
+        }
+
+        $notice = Lang::t('host.runs.message_lost', ['name' => 'coder', 'text' => 'mind the cookie']);
+        self::assertStringContainsString(mb_substr($notice, 0, 60), self::plain($app));
+        self::assertStringContainsString(Lang::t('host.runs.message_unread'), self::plain(self::press($app, KeyType::Up)), 'and at the message itself');
     }
 
     public function testAFinishedStepRefusesBeforeAndKeepsTheDraft(): void

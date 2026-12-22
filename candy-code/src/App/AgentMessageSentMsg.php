@@ -38,6 +38,8 @@ final readonly class AgentMessageSentMsg implements Msg
         public string $status,
         public ?string $msgId = null,
         public ?string $detail = null,
+        /** The same for a user who looks at another run or step by now, whose view has no row of it. */
+        public ?string $notice = null,
     ) {
     }
 }

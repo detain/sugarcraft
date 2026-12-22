@@ -2124,6 +2124,18 @@ final class App implements Model, RevisionCapable
     }
 
     /**
+     * With what became of a message said on the status row, when a view is
+     * open that has no row of it: a workflow's view may have followed the run
+     * to its next step by the time a message to the last one is known lost.
+     */
+    private function noticedInView(\SugarCraft\Code\App\AgentMessageSentMsg $sent): self
+    {
+        return $sent->notice === null || $this->agentViewTarget === null || $sent->agentId === ($this->workflowView?->step()->id ?? $this->agentViewTarget)
+            ? $this
+            : $this->withStatus($sent->notice);
+    }
+
+    /**
      * The messages the user sent run $id that its log does not show as read
      * yet, which the open view draws below the run's own transcript
      * ({@see \SugarCraft\Code\Tui\Runs\SentRows}). A queued message drops
@@ -4590,7 +4602,7 @@ final class App implements Model, RevisionCapable
             $msg instanceof \SugarCraft\Code\App\OpenAgentViewMsg => [$this->openAgentView($msg->agentId, $msg->childSessionId, $msg->name), null],
             $msg instanceof \SugarCraft\Code\App\CloseAgentViewMsg => $this->closeAgentView()->delegateToChat($msg),
             // P-D2: the chat's answer to the Agent View composer's send.
-            $msg instanceof \SugarCraft\Code\App\AgentMessageSentMsg => [$this->recordAgentMessage($msg), null],
+            $msg instanceof \SugarCraft\Code\App\AgentMessageSentMsg => [$this->recordAgentMessage($msg)->noticedInView($msg), null],
             $msg instanceof SessionRenamedMsg => [$this->renameOpenSession($msg), null],
             // P-TABS.e: the deck's four routes. A scoped message is either
             // the foreground's own (unwrap, re-enter — every guard above

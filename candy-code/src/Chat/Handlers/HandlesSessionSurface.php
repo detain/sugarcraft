@@ -464,7 +464,7 @@ trait HandlesSessionSurface
             return [$this, $cmd];
         }
         $cmds = array_map(static fn (\SugarCraft\Code\Host\Runs\LostMessage $message): \Closure => static fn (): AgentMessageSentMsg
-            => new AgentMessageSentMsg($message->runId, $message->name, $message->text, AgentMessageSentMsg::FAILED, $message->msgId, $message->reason()), $lost);
+            => new AgentMessageSentMsg($message->runId, $message->name, $message->text, AgentMessageSentMsg::FAILED, $message->msgId, $message->reason(), $message->notice()), $lost);
 
         return [
             $this->mutate(['history' => [...$this->history, ...array_map(static fn (\SugarCraft\Code\Host\Runs\LostMessage $message): Message => Message::notice($message->notice()), $lost)]]),
