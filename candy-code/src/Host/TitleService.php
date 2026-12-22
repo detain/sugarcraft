@@ -363,8 +363,8 @@ final class TitleService
      *
      * A title is untrusted text from a model: left alone it can carry an ESC
      * sequence that repaints the chrome around the tab, or embedded newlines
-     * that blow the strip's single-row layout apart. Reasoning models
-     * additionally prefix a `<think>` block that is not the answer.
+     * that blow the strip's single-row layout apart. What is not part of the
+     * answer at all goes first ({@see spokenText()}).
      *
      * The whole ECMA-48 escape family goes through the canonical, C1-aware
      * `Sanitize::untrusted()` (`Ansi::strip()` + a C0/DEL sweep): an 8-bit C1
@@ -375,8 +375,7 @@ final class TitleService
      */
     public static function sanitizeTitle(string $raw): string
     {
-        $text = preg_replace('#<think>.*?</think>#is', '', $raw) ?? $raw;
-        $text = Sanitize::untrusted($text);
+        $text = self::spokenText($raw);
 
         foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $line) {
             $line = trim($line);
@@ -390,14 +389,13 @@ final class TitleService
 
     /**
      * Reduce the model's guess to one safe line for the input box: `<think>`
-     * blocks dropped, every escape and control byte stripped, the first
+     * and tool-call blocks dropped, every escape and control byte stripped, the first
      * non-empty line only, a `User:` label or wrapping quotes peeled off, and
      * the model's "nothing to suggest" answer turned into ''.
      */
     public static function sanitizeSuggestion(string $raw): string
     {
-        $text = preg_replace('#<think>.*?</think>#is', '', $raw) ?? $raw;
-        $text = Sanitize::untrusted($text);
+        $text = self::spokenText($raw);
 
         foreach (preg_split('/\r\n|\r|\n/', $text) ?: [] as $line) {
             $line = trim($line);
@@ -414,6 +412,26 @@ final class TitleService
         }
 
         return '';
+    }
+
+    /**
+     * $raw without the parts a model does not mean as its answer: a `<think>`
+     * block, a tool call written out as text (closed or cut off), a line that
+     * is nothing but a tag, and every escape and control byte.
+     *
+     * The side calls offer no tools, but a model that has just seen a
+     * conversation full of calls can still answer with one, and its opening
+     * tag was then the first non-empty line: sessions named `<tool_call>`.
+     */
+    private static function spokenText(string $raw): string
+    {
+        $text = preg_replace([
+            '#<think>.*?</think>#is',
+            '#<tool_call\b[^>]*>.*?(?:</tool_call>|\z)#is',
+            '#<function=.*?(?:</function>|\z)#is',
+        ], '', $raw) ?? $raw;
+
+        return preg_replace('#^[ \t]*</?[a-z][\w:-]*(?:[=\s][^<>]*)?/?>[ \t]*$#im', '', Sanitize::untrusted($text)) ?? '';
     }
 
     /**

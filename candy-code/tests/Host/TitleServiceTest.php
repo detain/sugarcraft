@@ -296,6 +296,35 @@ final class TitleServiceTest extends TestCase
         self::assertSame(TitleService::PROMPT_SUGGESTION_MAX_CHARS, mb_strlen(TitleService::sanitizeSuggestion(str_repeat('s', 500))));
     }
 
+    /**
+     * A tool call written out as text is no title and no suggestion, whole or
+     * cut off, and a line that is only a tag is no line.
+     */
+    public function testToolCallMarkupIsNeverTheAnswer(): void
+    {
+        foreach ([
+            '' => [
+                '<tool_call>',
+                "<tool_call>\n{\"name\": \"Bash\"}\n</tool_call>",
+                "<tool_call>\n<function=Bash>\n<parameter=command>\nls",
+                "<function=Bash>\n<parameter=command>ls</parameter>",
+                "</tool_call>\n",
+            ],
+            'Fix the flaky login test' => [
+                "<tool_call>\n<function=Bash>\n</function>\n</tool_call>\nFix the flaky login test",
+                "<function=Bash>ls</function>\n\nFix the flaky login test",
+                "<title>\nFix the flaky login test\n</title>",
+                "Fix the flaky login test\n<tool_call>\n{",
+            ],
+            'Render <think> tags in List<T> views' => ['Render <think> tags in List<T> views'],
+        ] as $expected => $answers) {
+            foreach ($answers as $answer) {
+                self::assertSame($expected, TitleService::sanitizeTitle($answer), $answer);
+                self::assertSame($expected, TitleService::sanitizeSuggestion($answer), $answer);
+            }
+        }
+    }
+
     /** `Chat` asks the service its workspace registered, not a default of its own. */
     public function testChatUsesTheWorkspaceRegisteredService(): void
     {
