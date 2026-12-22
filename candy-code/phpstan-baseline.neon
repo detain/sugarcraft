@@ -414,7 +414,6 @@ parameters:
 			count: 1
 			path: src/Backend/RemoteBackend.php
 
-
 		-
 			message: '#^Result of && is always false\.$#'
 			identifier: booleanAnd.alwaysFalse
