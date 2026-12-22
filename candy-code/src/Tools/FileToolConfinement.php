@@ -109,6 +109,107 @@ final class FileToolConfinement
         return $granted === null ? null : [$granted, $granted];
     }
 
+    /** The most names {@see missing()} offers from the nearest directory. */
+    private const CLOSE_NAMES = 10;
+
+    /**
+     * The refusal of a path that is inside one of $roots and does not exist,
+     * or null when it is something else: outside them all, or a link (one that
+     * leads out, or to nothing, is an escape and keeps the outside wording).
+     *
+     * WHY. The jail answers "no" both for an escape and for a path it cannot
+     * resolve, and every "no" used to be worded as an escape. A model told
+     * that `/repo/findings` is not under `/repo` was sent to Bash, where the
+     * directory is missing too. The names nearby are what it needs instead.
+     *
+     * @param list<string> $roots where the caller's tool reaches; a relative
+     *        $path is one of the first
+     */
+    public static function missing(string $path, array $roots, ?AgentPathJail $jail = null): ?string
+    {
+        // The text rules below are POSIX ones; a Windows path keeps the
+        // outside wording rather than being misread as a relative name.
+        if (str_contains($path, "\0") || \DIRECTORY_SEPARATOR !== '/') {
+            return null;
+        }
+        foreach ($roots as $index => $root) {
+            $real = realpath($root);
+            if ($real === false || ($path !== '' && $path[0] !== '/' && $index > 0)) {
+                continue;
+            }
+            $asked = self::lexical(($path[0] ?? '') === '/' ? $path : $real . '/' . $path);
+            if (!self::under($asked, self::lexical($root)) && !self::under($asked, $real)) {
+                continue;
+            }
+
+            for ($near = $asked; !is_dir($near); $near = \dirname($near)) {
+                if (is_link($near) || ($near === $asked && file_exists($near))) {
+                    return null;
+                }
+                $wanted = basename($near);
+            }
+            $nearReal = realpath($near);
+            if (!isset($wanted) || $nearReal === false || !\SugarCraft\Core\Util\PathJail::within($nearReal, $real) || self::hidden($jail, $nearReal)) {
+                return null;
+            }
+
+            return sprintf(
+                'Error: no such file or directory: %s. The nearest existing directory is %s; %s.',
+                $path,
+                $near,
+                self::closeNames($near, $wanted),
+            );
+        }
+
+        return null;
+    }
+
+    /** What $dir holds, as {@see missing()} says it: the names closest to $wanted first. */
+    private static function closeNames(string $dir, string $wanted): string
+    {
+        $names = array_diff(@scandir($dir) ?: [], ['.', '..']);
+        if ($names === []) {
+            return is_readable($dir) ? 'it is empty' : 'it cannot be listed';
+        }
+
+        $closeness = [];
+        foreach ($names as $name) {
+            similar_text(strtolower($wanted), strtolower($name), $percent);
+            $closeness[$name] = $percent;
+        }
+        arsort($closeness);
+        $shown = array_map(
+            // A name is somebody's data on its way into a one-line message.
+            static fn (string|int $name): string => mb_strimwidth((string) preg_replace('/[[:cntrl:]]/', '?', (string) $name), 0, 100, '…')
+                . (is_dir($dir . '/' . $name) ? '/' : ''),
+            \array_slice(array_keys($closeness), 0, self::CLOSE_NAMES),
+        );
+
+        return 'it holds: ' . implode(', ', $shown)
+            . (\count($names) > \count($shown) ? sprintf(' (the closest %d of %d names)', \count($shown), \count($names)) : '');
+    }
+
+    /** $path with `.`, `..` and repeated slashes settled as text. */
+    private static function lexical(string $path): string
+    {
+        $kept = [];
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '..') {
+                array_pop($kept);
+            } elseif ($segment !== '' && $segment !== '.') {
+                $kept[] = $segment;
+            }
+        }
+
+        return '/' . implode('/', $kept);
+    }
+
+    /** As text: $path does not exist, so this picks a wording and grants nothing. */
+    private static function under(string $path, string $root): bool
+    {
+        return $path === $root || str_starts_with($path, rtrim($root, '/') . '/');
+    }
+
     /** The sentence naming the places $extra adds, or '' for none. */
     public static function extraPlaces(?ExtraRoots $extra): string
     {

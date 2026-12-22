@@ -1705,6 +1705,8 @@ final class ReadPathCensusTest extends TestCase
             'NAMES_ONLY — fallbackRoots() lists the workflow runs directory the launch named as a harness '
                 . 'read root, keeping only its `<runId>.stages` subdirectories (symlinks skipped); it reads '
                 . 'names only, and each read under them goes through Tools\\PathJail',
+            'PATH_JAIL — closeNames() lists the nearest existing directory above a missing path, after '
+                . 'missing() held its real path to the root with PathJail::within()',
         ],
         'Tools/IgnoreRules.php|file_get_contents' => [
             'CALLER_SUPPLIED — a `.gitignore`-shaped file inside the walk the calling tool jailed',

@@ -291,6 +291,18 @@ final readonly class Read implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         return $this->worktreeJail !== null;
     }
 
+    /** The refusal of a path that is within reach and does not exist, else null. */
+    private function missing(string $path): ?string
+    {
+        $primary = $this->worktreeJail?->root() ?? $this->root;
+
+        return FileToolConfinement::missing($path, $primary === null ? ['/'] : [
+            $primary,
+            ...FileToolConfinement::fallbackRoots($this->readRoots, $this->harnessReadRoots, $this->worktreeJail),
+            ...($this->worktreeJail === null ? $this->extraRoots?->directories() ?? [] : []),
+        ], $this->worktreeJail);
+    }
+
     /**
      * The reference-root fallback behind the primary jail. Only
      * absolute paths qualify — a relative path names a place inside the
@@ -522,9 +534,7 @@ final readonly class Read implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
                 if ($reference === null) {
                     return new ToolResult(
                         toolCallId: $args['id'] ?? '',
-                        content: $resolved === null
-                            ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
-                            : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree',
+                        content: $this->missing($path) ?? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false),
                         isError: true,
                     );
                 }
@@ -544,7 +554,7 @@ final readonly class Read implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
                 if ($reference === null) {
                     return new ToolResult(
                         toolCallId: $args['id'] ?? '',
-                        content: FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
+                        content: $this->missing($path) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
                         isError: true,
                     );
                 }
@@ -566,6 +576,23 @@ final readonly class Read implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             return new ToolResult(
                 toolCallId: $args['id'] ?? '',
                 content: "Error: not a regular file: $path",
+                isError: true,
+            );
+        }
+
+        // Said here rather than by the open below, whose `Failed to open
+        // stream` and `errno=21` texts name no way forward.
+        if (is_dir($path)) {
+            return new ToolResult(
+                toolCallId: $args['id'] ?? '',
+                content: "Error: $path is a directory, not a file. List it with Ls, or find files in it with Glob.",
+                isError: true,
+            );
+        }
+        if (!file_exists($path)) {
+            return new ToolResult(
+                toolCallId: $args['id'] ?? '',
+                content: $this->missing($path) ?? "Error: no such file or directory: $path.",
                 isError: true,
             );
         }

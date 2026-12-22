@@ -125,15 +125,14 @@ final class ProjectReferencesTest extends TestCase
         // PathJail::resolve() also admits a not-yet-existing file whose parent
         // is inside the jail, so a ghost path under a reference rides the
         // root-branch fallback (which keeps Read's primary-branch leniency for
-        // that shape) into the open attempt - and comes back as the ordinary
-        // "file not readable" error, NOT as a jail refusal. Containment still
+        // that shape) and comes back as a missing file, NOT as a jail refusal. Containment still
         // ran: the only directories consulted were the session root and the
         // configured reference roots, and an unconfigured reader still refuses.
         $reader = new Read(root: $this->session, readRoots: [$this->reference]);
 
         $ghost = $reader->execute(['id' => 'c1', 'file_path' => $this->reference . '/libsrc/ghost.php']);
         self::assertTrue($ghost->isError());
-        self::assertStringContainsString('Error reading file', $ghost->content());
+        self::assertStringContainsString('Error: no such file or directory', $ghost->content());
 
         $plainReader = new Read(root: $this->session);
         $refused = $plainReader->execute(['id' => 'c2', 'file_path' => $this->reference . '/libsrc/ghost.php']);

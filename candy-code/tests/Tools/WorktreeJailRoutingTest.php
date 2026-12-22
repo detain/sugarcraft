@@ -11,8 +11,10 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Edit;
 use SugarCraft\Code\Tools\BuiltIn\Glob;
 use SugarCraft\Code\Tools\BuiltIn\Grep;
+use SugarCraft\Code\Tools\BuiltIn\Ls;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
+use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
@@ -692,6 +694,71 @@ final class WorktreeJailRoutingTest extends TestCase
         $this->assertSame($scratch, $result->content());
         $this->assertStringContainsString('$TMPDIR is your private scratch directory ' . $scratch, $bash->description());
         $this->assertTrue($bash->isWorktreeJailed());
+    }
+
+    /**
+     * @return iterable<string, array{class-string, \Closure(string): array<string, string>}>
+     */
+    public static function readTools(): iterable
+    {
+        yield 'Read' => [Read::class, static fn (string $path): array => ['file_path' => $path]];
+        yield 'Grep' => [Grep::class, static fn (string $path): array => ['path' => $path, 'pattern' => 'x']];
+        yield 'Glob' => [Glob::class, static fn (string $path): array => ['path' => $path, 'pattern' => '*']];
+        yield 'Ls' => [Ls::class, static fn (string $path): array => ['path' => $path]];
+    }
+
+    /**
+     * The jail says "no" to an escape and to a path it cannot resolve. Only
+     * the first may be worded as an escape.
+     *
+     * @param class-string $class
+     * @param \Closure(string): array<string, string> $arguments
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('readTools')]
+    public function testAMissingPathIsNamedAsMissingAndNotAsAnEscape(string $class, \Closure $arguments): void
+    {
+        $root = $this->worktreeRoot . '/repo';
+        mkdir($root . '/src/Tools', 0777, true);
+        touch($root . '/src/Toolbox.php');
+        touch($root . "/src/odd\nname");
+        HostFs::symlinkOrSkip($this->outsideRoot, $root . '/escape');
+        HostFs::symlinkOrSkip($this->outsideRoot . '/gone', $root . '/dangling');
+        $jail = new PathJail($root, new PathJailConfig());
+
+        foreach (['root' => new $class(root: $root), 'worktree' => new $class(worktreeJail: $jail)] as $kind => $tool) {
+            $say = static fn (string $path): string => (static function (ToolResult $result): string {
+                self::assertTrue($result->isError());
+
+                return $result->content();
+            })($tool->execute(['id' => 'a'] + $arguments($path)));
+
+            foreach ([$root . '/src/Tols/deep/x', 'src/Tols/deep/x', $root . '/src/../src/Tols'] as $path) {
+                $message = $say($path);
+                self::assertStringStartsWith("Error: no such file or directory: $path. The nearest existing directory is $root/src; it holds: Tools/, Toolbox.php", $message, $kind);
+                self::assertStringNotContainsString("\n", $message, 'a file name cannot break the line');
+            }
+
+            $outside = $kind === 'root' ? 'Error: path outside workspace root:' : 'Error: path outside worktree:';
+            foreach ([$this->outsideRoot . '/gone', '../../gone', $root . '/escape/gone', $root . '/dangling', $root . '/dangling/x', $root . '-sibling'] as $path) {
+                self::assertStringStartsWith($outside, $say($path), "$kind: $path");
+            }
+        }
+    }
+
+    public function testManyNamesAreCutToTheClosestAndAReadOfADirectoryNamesTheRightTools(): void
+    {
+        foreach (range(10, 40) as $n) {
+            touch($this->worktreeRoot . "/file-$n.txt");
+        }
+        $read = new Read(root: $this->worktreeRoot);
+
+        $missing = $read->execute(['id' => 'a', 'file_path' => 'file-33.tx'])->content();
+        self::assertStringContainsString('it holds: file-33.txt, ', $missing);
+        self::assertStringContainsString('(the closest 10 of ', $missing);
+
+        $directory = $read->execute(['id' => 'b', 'file_path' => $this->worktreeRoot]);
+        self::assertTrue($directory->isError());
+        self::assertStringContainsString('is a directory, not a file. List it with Ls, or find files in it with Glob.', $directory->content());
     }
 
     public function testTheWorkspaceRootRefusalNamesTheRootAndTheWayOut(): void

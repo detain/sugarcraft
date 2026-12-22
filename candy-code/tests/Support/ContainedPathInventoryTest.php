@@ -293,7 +293,7 @@ final class ContainedPathInventoryTest extends TestCase
         'Support/SafeDelete.php' => 2,
         // hidden(): the agent's own worktree sits in the hidden worktrees
         // directory, so a path inside it is never hidden.
-        'Tools/FileToolConfinement.php' => 1,
+        'Tools/FileToolConfinement.php' => 2,
         'Workflows/WorkflowRegistry.php' => 3,
     ];
 
@@ -355,7 +355,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-FOUR call sites in FORTY files", per file — the sum and the key
+     * "SEVENTY-FIVE call sites in FORTY files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -633,6 +633,10 @@ final class ContainedPathInventoryTest extends TestCase
                 // inventory, not the exclusion list.
                 'Tools/BuiltIn/Ls.php' => 1,
                 'Tools/Concerns/BuildsUnifiedDiff.php' => 1,
+                // Text, not a boundary: whether a path that does not exist was
+                // meant inside the root decides the refusal's wording only; what
+                // the refusal lists is held by PathJail::within().
+                'Tools/FileToolConfinement.php' => 1,
                 'Tools/IgnoreRules.php' => 1,
                 // C-SEC-2.b grew a sixth (the server-computed-diff ancestor
                 // walk); the Windows audit (2026-12-13) folded all six into
@@ -658,7 +662,7 @@ final class ContainedPathInventoryTest extends TestCase
             $counts,
         );
 
-        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Support/StartupSummary.php']);
+        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php']);
         $this->assertSame(20, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(18, $counts, 'files still holding one');
     }

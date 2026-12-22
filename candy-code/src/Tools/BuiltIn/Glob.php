@@ -224,6 +224,12 @@ final readonly class Glob implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
     /** The refusal for $path, worded for whichever jail refused it. */
     private function outsideJail(string $path, string $jailRoot): string
     {
+        $reached = [$jailRoot, ...$this->fallbackRoots(), ...($this->worktreeJail === null ? $this->extraRoots?->directories() ?? [] : [])];
+        $missing = FileToolConfinement::missing($path, $reached, $this->worktreeJail);
+        if ($missing !== null) {
+            return $missing;
+        }
+
         return $this->worktreeJail !== null
             ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
             : FileToolConfinement::outsideRoot($path, $jailRoot, $this->extraRoots);

@@ -268,16 +268,14 @@ final readonly class Edit implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             // $path and then re-opened the unresolved $path below, so a
             // symlink component swapped between the check and the open landed
             // outside the jail (P8.14/15). The file_exists()
-            // clause is isAllowed()'s existence-strictness kept verbatim, so
-            // a missing file still reports 'path outside worktree' here
-            // exactly as it did before, not the 'file not found' below.
+            // clause is isAllowed()'s existence-strictness kept verbatim; the
+            // refusal then says which of the two it was.
             $resolved = $this->worktreeJail->resolveForEdit($path);
             if ($resolved === null || !file_exists($resolved)) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: $resolved === null
-                        ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true)
-                        : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree',
+                    content: FileToolConfinement::missing($path, [$this->worktreeJail->root()], $this->worktreeJail)
+                        ?? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true),
                     isError: true,
                 );
             }
@@ -287,7 +285,7 @@ final readonly class Edit implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             if ($resolved === null) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
+                    content: FileToolConfinement::missing($path, [$this->root]) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
                     isError: true,
                 );
             }

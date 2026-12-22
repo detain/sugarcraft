@@ -204,13 +204,13 @@ final readonly class NotebookEdit implements Tool, AcceptsExtraRoots, AcceptsWor
         if ($this->worktreeJail !== null) {
             $resolved = $this->worktreeJail->resolveForEdit($path);
             if ($resolved === null || !file_exists($resolved)) {
-                return new ToolResult(toolCallId: $id, content: $resolved === null ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true) : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree', isError: true);
+                return new ToolResult(toolCallId: $id, content: FileToolConfinement::missing($path, [$this->worktreeJail->root()], $this->worktreeJail) ?? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true), isError: true);
             }
             $path = $resolved;
         } elseif ($this->root !== null) {
             $resolved = PathJail::resolve($this->root, $path) ?? $this->extraRoots?->resolveForEdit($path);
             if ($resolved === null) {
-                return new ToolResult(toolCallId: $id, content: FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots), isError: true);
+                return new ToolResult(toolCallId: $id, content: FileToolConfinement::missing($path, [$this->root]) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots), isError: true);
             }
             $path = $resolved;
         }
