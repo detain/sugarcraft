@@ -1301,8 +1301,8 @@ what you typed is what the top row should be, and the order above is the one
 shipped.
 
 Both fetches run from update-side code only (a palette open, a `/model`),
-memoise once per process — including a null, so an unreachable endpoint is
-asked about once and not per keystroke — and the render path reads nothing but
+memoise per process — a null for a minute, so an unreachable endpoint is
+asked about once a minute at most and not per keystroke — and the render path reads nothing but
 memos. A cold catalog therefore means a shorter list, never a stalled frame.
 
 ## Every key

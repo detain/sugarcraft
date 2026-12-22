@@ -17870,13 +17870,13 @@ final class Chat implements Model
     }
 
     /**
-     * PRV-1: run the two catalog fetches for one provider once per process,
+     * PRV-1: run the two catalog fetches for one provider,
      * from update-side code only (a palette open, a `/model` command). The
      * live tier asks the endpoint through the shared bounded seam when this
      * provider speaks one and the session's backend is already on it; the
      * LiteLLM tier sweeps the community table's attribution. Both results
      * memoise in {@see \SugarCraft\Code\Providers\ModelCatalog}, including a
-     * null — an unreachable endpoint is asked about once, not per keystroke.
+     * null — an unreachable endpoint is asked once a minute, not per keystroke.
      */
     private function primeModelCatalog(string $provider): void
     {

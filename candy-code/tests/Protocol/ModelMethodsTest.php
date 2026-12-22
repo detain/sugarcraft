@@ -21,6 +21,7 @@ use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Providers\AnthropicProvider;
+use SugarCraft\Code\Providers\CustomProvider;
 use SugarCraft\Code\Providers\ModelCatalog;
 use SugarCraft\Code\Providers\ModelMetadata;
 use SugarCraft\Code\Providers\OpenAIProvider;
@@ -120,6 +121,59 @@ final class ModelMethodsTest extends TestCase
         $answer = $this->client($this->openai($base))->call('models.list', ['sessionId' => 's']);
 
         self::assertContains(['provider' => 'openai', 'model' => 'gpt-x', 'current' => true], $answer['items']);
+    }
+
+    public function testAnEndpointThatComesBackIsAskedAgain(): void
+    {
+        $now = 1000.0;
+        ModelCatalog::useClockForTesting(static function () use (&$now): float {
+            return $now;
+        });
+        $asked = 0;
+        $base = $this->endpoint(static function () use (&$asked): Response {
+            return ++$asked === 1 ? new Response(500) : Response::json(['data' => [['id' => 'back-again']]]);
+        });
+        $client = $this->client($this->openai($base));
+        $models = static fn (): array => \array_column($client->call('models.list', ['sessionId' => 's'])['items'], 'model');
+
+        self::assertNotContains('back-again', $models());
+        $now += ModelCatalog::RETRY_SECONDS - 1;
+        self::assertNotContains('back-again', $models());
+        self::assertSame(1, $asked, 'an endpoint that is down is left alone for a while');
+        $now += 1;
+        self::assertContains('back-again', $models());
+        self::assertContains('back-again', $models());
+        self::assertSame(2, $asked, 'an answer is kept');
+    }
+
+    public function testTwoCallsAtOnceShareOneRequestAndBothGetItsRows(): void
+    {
+        $asked = 0;
+        $base = $this->endpoint(static function () use (&$asked): Response {
+            ++$asked;
+
+            return Response::json(['data' => [['id' => 'served-a']]]);
+        });
+        $backend = $this->openai($base);
+        $client = $this->client($backend);
+        $client->call('session.get', ['sessionId' => 's']);
+        $provider = $backend->provider();
+        self::assertInstanceOf(OpenAIProvider::class, $provider);
+        self::assertNotNull(ModelCatalog::prefetchAsync($provider), 'the first caller asks');
+
+        self::assertContains('served-a', \array_column($client->call('models.list', ['sessionId' => 's'])['items'], 'model'));
+        self::assertSame(1, $asked);
+        self::assertNull(ModelCatalog::pending($provider));
+    }
+
+    public function testAnOpenAiCompatibleGatewayIsAskedToo(): void
+    {
+        $base = $this->endpoint(static fn (): Response => Response::json(['data' => [['id' => 'gateway-model']]]));
+        $this->openai($base);
+
+        $answer = $this->client(EngineBackend::new(new CustomProvider('house', $base, 'house-model', null, new \GuzzleHttp\Client(), true, true), 'house-model'))->call('models.list', ['sessionId' => 's']);
+
+        self::assertContains('gateway-model', \array_column($answer['items'], 'model'));
     }
 
     public function testASummaryCarriesTheDialsAModelHas(): void

@@ -15,16 +15,15 @@ namespace SugarCraft\Code\Providers;
  * throws and null means "unknown" (unreachable host, refused route, junk
  * body), which callers render as the absence of a live tier — never as a
  * failure. {@see \SugarCraft\Code\Providers\ModelCatalog} holds the
- * once-per-process memo so repeated palette opens stay render-path safe.
+ * memo so repeated palette opens stay render-path safe.
  *
  * The async sibling an earlier change added for the non-blocking palette prime is
  * deliberately NOT on this contract: `listModelsAsync(?callable $sender)`
- * lives on the two concrete OpenAI-compatible transports whose catalog
- * reads run on the event loop (`OpenAIProvider`, `SglangProvider`), because
- * widening the interface would break every other implementer — the custom
- * gateway and the suite's anonymous test doubles answer the sync contract
- * only. {@see \SugarCraft\Code\Providers\ModelCatalog::prefetchAsync()} is
- * the sanctioned dispatcher over that pair and answers null — "nothing
+ * lives on the concrete OpenAI-compatible transports (`OpenAIProvider`,
+ * `SglangProvider`, `CustomProvider`), because widening the interface would
+ * break every other implementer — the suite's anonymous test doubles answer
+ * the sync contract only. {@see \SugarCraft\Code\Providers\ModelCatalog::prefetchAsync()} is
+ * the sanctioned dispatcher over those and answers null — "nothing
  * async started, stay on the sync prime" — for everything else, so callers
  * never need to know which transports qualify.
  *

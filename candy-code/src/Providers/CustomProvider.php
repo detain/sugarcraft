@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Providers;
 
 use SugarCraft\Async\JsonLines\Reader;
 use GuzzleHttp\Client;
+use React\Promise\PromiseInterface;
 use GuzzleHttp\Exception\GuzzleException;
 use SugarCraft\Code\Messages\Message;
 use SugarCraft\Code\Messages\AssistantMessage;
@@ -334,6 +335,17 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
     public function listModels(): ?array
     {
         return OpenAiModelsEndpoint::fetch($this->baseUrl, $this->apiKey);
+    }
+
+    /**
+     * {@see listModels()} on the event loop: never rejects, and `$sender` is
+     * the endpoint's test seam.
+     *
+     * @return PromiseInterface<list<string>|null>
+     */
+    public function listModelsAsync(?callable $sender = null): PromiseInterface
+    {
+        return OpenAiModelsEndpoint::fetchAsync($this->baseUrl, $this->apiKey, $sender);
     }
 
     public function supportsStreaming(): bool

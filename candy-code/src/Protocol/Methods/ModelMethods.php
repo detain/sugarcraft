@@ -28,8 +28,8 @@ use SugarCraft\Code\Providers\ShapesServiceTier;
  * then the community table. A choice is made with `/model <provider> <model>`
  * through `command.exec`, and so is `/effort` and `/fast`.
  *
- * Only the running provider's endpoint is asked, once per process and with
- * that read's own time limit; one that does not answer costs the list its
+ * Only the running provider's endpoint is asked, once ({@see ModelCatalog})
+ * and with that read's own time limit; one that does not answer costs the list its
  * rows, never the answer. Names only: no address, key or file of a provider.
  * Even a name can be a secret (an ARN, a model's path, the user's own aliases),
  * so only a client that may switch the model reads the list.
@@ -52,7 +52,7 @@ final class ModelMethods
         $catalog = self::catalogOf($backend);
         $answer = static fn (): array => self::answer($backend, $catalog);
 
-        return ModelCatalog::prefetchAsync($catalog)?->then($answer) ?? $answer();
+        return (ModelCatalog::prefetchAsync($catalog) ?? ModelCatalog::pending($catalog))?->then($answer) ?? $answer();
     }
 
     /**

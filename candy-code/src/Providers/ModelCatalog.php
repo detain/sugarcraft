@@ -7,7 +7,7 @@ namespace SugarCraft\Code\Providers;
 use React\Promise\PromiseInterface;
 
 /**
- * The once-per-process cache in front of the two model-catalog
+ * The cache in front of the two model-catalog
  * sources, and the merge order the palette and `models all` render.
  *
  * WHY IT EXISTS. The catalog tiers would otherwise mean a network GET and a
@@ -53,18 +53,33 @@ final class ModelCatalog
         'vertex' => 'vertex_ai',
     ];
 
-    /** @var array<string, list<string>|null> catalog key -> ids, null = asked and failed */
+    /**
+     * How long an endpoint that did not answer is left alone. Long enough that
+     * a dead host is not asked per keystroke, short enough that a server which
+     * runs for days finds one that has come back.
+     */
+    public const RETRY_SECONDS = 60.0;
+
+    /** @var array<string, list<string>|null> catalog key -> ids, null = asked, and no answer (yet) */
     private static array $live = [];
+
+    /** @var array<string, float> catalog key -> when its last request failed */
+    private static array $failedAt = [];
+
+    /** @var array<string, PromiseInterface<list<string>|null>> catalog key -> the request under way */
+    private static array $pending = [];
+
+    /** @var (\Closure(): float)|null seconds on a monotonic clock; null reads the real one */
+    private static ?\Closure $clock = null;
 
     /** @var array<string, list<string>> provider name -> LiteLLM candidates */
     private static array $litellm = [];
 
     /**
-     * Ask the endpoint once per process for this provider's catalog. Null
-     * answers (unreachable host, refused route) are memoised too — the
-     * "do not ask again this session" rule {@see ModelMetadata} applies to
-     * failed downloads. Safe on the update side; NEVER call from a render
-     * path.
+     * Ask the endpoint for this provider's catalog, unless it has answered in
+     * this process. Null answers (unreachable host, refused route) are
+     * memoised too, for {@see RETRY_SECONDS}. Safe on the update side; NEVER
+     * call from a render path.
      *
      * The live listing is part of the model-discovery family, so it rides
      * the SAME opt-out as the cached table: with
@@ -75,28 +90,62 @@ final class ModelCatalog
     public static function prefetch(?HasModelCatalog $provider): void
     {
         $key = $provider?->catalogKey();
-        if ($key === null || \array_key_exists($key, self::$live) || ModelMetadata::disabledFromEnvironment()) {
+        if ($key === null || self::asked($key) || ModelMetadata::disabledFromEnvironment()) {
             return;
         }
 
-        self::$live[$key] = $provider?->listModels();
+        self::remember($key, $provider?->listModels());
+    }
+
+    /** Whether $key has answered, is being asked, or failed so lately that it is not asked again yet. */
+    private static function asked(string $key): bool
+    {
+        return \array_key_exists($key, self::$live)
+            && (!isset(self::$failedAt[$key]) || self::now() - self::$failedAt[$key] < self::RETRY_SECONDS);
+    }
+
+    /** @param list<string>|null $ids */
+    private static function remember(string $key, ?array $ids): void
+    {
+        self::$live[$key] = $ids;
+        unset(self::$failedAt[$key]);
+        if ($ids === null) {
+            self::$failedAt[$key] = self::now();
+        }
+    }
+
+    private static function now(): float
+    {
+        return self::$clock === null ? hrtime(true) / 1e9 : (self::$clock)();
+    }
+
+    /**
+     * The request {@see prefetchAsync()} started for this provider and that
+     * has not been answered, for a caller who wants the rows it will bring.
+     * Never rejects.
+     *
+     * @return PromiseInterface<list<string>|null>|null
+     */
+    public static function pending(?HasModelCatalog $provider): ?PromiseInterface
+    {
+        return self::$pending[$provider?->catalogKey() ?? ''] ?? null;
     }
 
     /**
      * The async sibling of {@see prefetch()}: starts the same
-     * once-per-process catalog read on the event loop and hands back the
+     * catalog read on the event loop and hands back the
      * promise that will settle the memo, so a palette open answers at once
      * on the tiers already in hand. Null means NOTHING WAS STARTED — every
      * shape the sync guards refuse (no key, memo already settled or in
      * flight, environment opt-out), plus the providers whose transport has
-     * no async path: the dispatch is typed to the two concrete endpoints
-     * that speak one, so the custom gateway and anonymous fakes answer null
-     * and their callers keep the sync prime byte-identical.
+     * no async path: the dispatch is typed to the concrete endpoints
+     * that speak one, so any other implementer answers null
+     * and its callers keep the sync prime byte-identical.
      *
      * The memo placeholder is written BEFORE the dial starts, deliberately:
      * null is this file's existing stamp for "asked, answered nothing", and
-     * an in-flight entry under the same stamp is what makes the once-per-
-     * process rule hold across the async window — a second open, or the CLI
+     * an in-flight entry under the same stamp is what keeps it to one
+     * request across the async window — a second open, or the CLI
      * `models all` reading the same base mid-flight, sees a settled key and
      * skips, instead of starting a parallel second dial. The answer (ids or
      * null) overwrites the placeholder when the fetch resolves, leaving the
@@ -115,27 +164,35 @@ final class ModelCatalog
     public static function prefetchAsync(?HasModelCatalog $provider, ?callable $sender = null): ?PromiseInterface
     {
         $key = $provider?->catalogKey();
-        if ($key === null || \array_key_exists($key, self::$live) || ModelMetadata::disabledFromEnvironment()) {
+        if ($key === null || self::asked($key) || ModelMetadata::disabledFromEnvironment()) {
             return null;
         }
 
         // Typed dispatch, not method_exists: the async answer is a property
-        // of these two concrete transports (see the HasModelCatalog contract
-        // note), and a fake or the gateway staying on the sync path IS the
-        // documented null answer here.
-        if (!$provider instanceof OpenAIProvider && !$provider instanceof SglangProvider) {
+        // of these concrete transports (see the HasModelCatalog contract
+        // note), and a fake staying on the sync path IS the documented null
+        // answer here.
+        if (!$provider instanceof OpenAIProvider && !$provider instanceof SglangProvider && !$provider instanceof CustomProvider) {
             return null;
         }
 
         self::$live[$key] = null;
+        unset(self::$failedAt[$key]);
 
-        return $provider->listModelsAsync($sender)->then(
+        $request = $provider->listModelsAsync($sender)->then(
             static function (?array $ids) use ($key): ?array {
-                self::$live[$key] = $ids;
+                unset(self::$pending[$key]);
+                self::remember($key, $ids);
 
                 return $ids;
             },
         );
+        // Answered at once (no address to ask), it is not under way.
+        if (!isset(self::$failedAt[$key]) && self::$live[$key] === null) {
+            self::$pending[$key] = $request;
+        }
+
+        return $request;
     }
 
     /**
@@ -211,10 +268,19 @@ final class ModelCatalog
         return array_keys($out);
     }
 
+    /** @param (\Closure(): float)|null $clock seconds, only ever forward; null restores the real clock */
+    public static function useClockForTesting(?\Closure $clock): void
+    {
+        self::$clock = $clock;
+    }
+
     /** Test seam: forget every memoised tier. */
     public static function resetForTesting(): void
     {
         self::$live = [];
+        self::$failedAt = [];
+        self::$pending = [];
+        self::$clock = null;
         self::$litellm = [];
     }
 }

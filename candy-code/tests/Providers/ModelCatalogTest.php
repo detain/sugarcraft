@@ -69,7 +69,7 @@ final class ModelCatalogTest extends TestCase
         ModelCatalog::prefetch($dead);
         ModelCatalog::prefetch($dead);
         self::assertNull(ModelCatalog::live($dead));
-        self::assertSame(1, $dead->calls, 'an unreachable endpoint is asked about once per process');
+        self::assertSame(1, $dead->calls, 'an unreachable endpoint is not asked again at once');
     }
 
     public function testLiveAndPrefetchIgnoreAProviderWithoutAKey(): void
