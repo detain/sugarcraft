@@ -222,8 +222,10 @@ final class ListedNames
                 }
                 $operands = $operands === [] ? ['.'] : $operands;
                 $follow = array_intersect($args, ['-L', '-follow']) !== [];
-                $at = array_search('-maxdepth', $args, true);
-                $depth = $at === false || !ctype_digit($args[$at + 1] ?? '') ? null : (int) $args[$at + 1];
+                // Given twice, the last one counts; the deepest is enough here.
+                foreach (array_keys($args, '-maxdepth', true) as $at) {
+                    $depth = max($depth ?? 0, ctype_digit($args[$at + 1] ?? '') ? (int) $args[$at + 1] : \PHP_INT_MAX);
+                }
                 $wanted = self::findWants($args);
                 $listsLinks = $follow || $wanted === null || array_diff(array_column($wanted, 'type'), ['f', 'd']) !== [];
                 break;

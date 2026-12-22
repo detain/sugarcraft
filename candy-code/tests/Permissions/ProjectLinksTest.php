@@ -143,6 +143,7 @@ final class ProjectLinksTest extends TestCase
         yield 'find of links' => [$loop('find src -type l'), false];
         yield 'find of files, or of anything' => [$loop('find src -type f -o -size +1'), false];
         yield 'find of all but files' => [$loop('find src ! -type f'), false];
+        yield 'find with two depths' => [$loop('find src -maxdepth 1 -maxdepth 3'), false];
         yield 'ls' => [$loop('ls'), false];
         yield 'ls of names that are links here' => [$loop('ls src', 'cat "sub/../$f/secret"'), false];
         yield 'a longer word that is a link' => [$loop('ls names', 'cat "sub/$f"'), false];
