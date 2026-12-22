@@ -72,6 +72,21 @@ describe('leaving the address of a run', () => {
 describe('a run the session has no event of', () => {
   const record = { runId: 'r1', kind: 'background', agent: 'explore', description: 'look', status: 'running', startedAt: 1_000, finishedAt: null, childSessionId: null, children: 0, transcript: 'available' }
 
+  it('is named as not found when there is no record of it either', async () => {
+    await wire.connect()
+    const panels = usePanelsStore()
+    panels.openAgent('nope', 's1')
+    const wrapper = mount(AgentsPanel, { props: { sessionId: 's1' } })
+    await flush()
+    expect(wrapper.find('[data-testid="agent-missing"]').exists()).toBe(false)
+    await wire.answer('session.children', { items: [], nextCursor: null, total: 0, running: 0 })
+    expect(wrapper.find('[data-testid="agent-missing"]').text()).toContain('nope')
+    panels.closeAgent()
+    await flush()
+    expect(wrapper.find('[data-testid="agent-missing"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('is shown by its stored record, which is read again while it goes', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 1 })
     await wire.connect()

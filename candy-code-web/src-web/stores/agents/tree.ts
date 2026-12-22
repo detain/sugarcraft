@@ -231,7 +231,6 @@ export function activeCount(nodes: AgentNode[]): number {
   return count
 }
 
-/** The status glyph the tree, the cards and the agent view share. */
 /** How the status of a stored run (`session.children`) shows. */
 export function runStatus(status: string): RunStatus {
   switch (status) {
@@ -263,6 +262,7 @@ export function runOfRecord(record: MethodResult<'session.children'>['items'][nu
   return { ...run, status: runStatus(record.status), outcome: finished ? record.status : '' }
 }
 
+/** The status glyph the tree, the cards and the agent view share. */
 export function statusIcon(status: RunStatus): string {
   switch (status) {
     case 'queued':

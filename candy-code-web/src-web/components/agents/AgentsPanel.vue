@@ -33,6 +33,8 @@ const runs = computed(() => foldRuns(agents.seed(props.sessionId), Object.values
 const tree = computed(() => buildTree(Object.values(runs.value)))
 const running = computed(() => activeCount(tree.value))
 const stored = ref<AgentRun | null>(null)
+/** The run asked for by a link that this session knows nothing of. */
+const missing = ref<string | null>(null)
 const picked = computed(() => (panels.agentId === null ? null : runs.value[panels.agentId] ?? (stored.value?.id === panels.agentId ? stored.value : null)))
 
 watch(() => props.sessionId, (id) => void agents.refresh(id), { immediate: true })
@@ -55,8 +57,9 @@ async function readStored(): Promise<void> {
   const [sessionId, runId] = [props.sessionId, panels.agentId]
   if (runId === null || runs.value[runId] !== undefined) return
   const record = await sessionTree.lookup(sessionId, runId)
-  if (sessionId !== props.sessionId || runId !== panels.agentId || record === null) return
-  stored.value = runOfRecord(record)
+  if (sessionId !== props.sessionId || runId !== panels.agentId) return
+  missing.value = record === null ? runId : null
+  if (record !== null) stored.value = runOfRecord(record)
 }
 watch(() => [props.sessionId, panels.agentId, connection.connected], () => {
   if (connection.connected) void readStored()
@@ -92,6 +95,7 @@ const dropped = computed(() => session.value.state.subagentsDropped)
   <div class="agents-panel" data-testid="agents-panel">
     <AgentView v-if="picked" :session-id="sessionId" :run="picked" :read-only="readOnly" @close="panels.closeAgent()" />
     <template v-else>
+      <p v-if="missing !== null && missing === panels.agentId" class="missing" role="status" data-testid="agent-missing">{{ t('web.agents.not_found', { id: missing }) }}</p>
       <p class="summary">
         <template v-if="tree.length === 0">{{ t('web.agents.none_yet') }}</template>
         <template v-else>{{ Object.keys(runs).length === 1 ? t('web.agents.runs_one', {n: Object.keys(runs).length}) : t('web.agents.runs_other', {n: Object.keys(runs).length}) }}<template v-if="running > 0">{{ t('web.agents.runs_going', {n: running}) }}</template></template>
@@ -120,6 +124,10 @@ const dropped = computed(() => session.value.state.subagentsDropped)
   display: flex;
   gap: 0.5rem;
   justify-content: space-between;
+}
+.missing {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 .error {
   margin: 0;
