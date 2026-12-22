@@ -192,6 +192,24 @@ final class HarnessRowTest extends TestCase
         $this->assertSame((new UserMessage('x'))->toArray(), $typed->toArray(), 'the origin never reaches the wire');
     }
 
+    /** The record is all that tells the carried messages from a reply that quotes them. */
+    public function testTheMarkOfCarriedMessagesReachesTheEnginesRow(): void
+    {
+        $text = (string) UserPrompts::fromRows([Message::user('never push')])->carryRow();
+        $backend = \SugarCraft\Code\Backend\EngineBackend::new(new \SugarCraft\Code\Tests\Support\ScriptedProvider([]), 'm');
+        $typed = (new \ReflectionMethod($backend, 'toTypedMessages'))->invoke($backend, [
+            Message::assistant($text)->withUserVisible(false)->withOrigin(RowOrigin::Carried),
+            Message::assistant($text)->withUserVisible(false),
+            Message::user('go on'),
+        ]);
+
+        $this->assertSame([true, false, false], array_map(UserPrompts::isCarryRow(...), $typed));
+        $copy = $typed[0]->withToolCalls([]);
+        $this->assertTrue(UserPrompts::isCarryRow($copy));
+        $this->assertFalse(UserPrompts::isCarryRow($copy->withOrigin(null)));
+        $this->assertArrayNotHasKey('origin', $copy->toArray(), 'a provider is not sent it');
+    }
+
     public function testTheSubmissionDoorRecordsWhoWrote(): void
     {
         $door = static fn (string $text, bool $typed): ?RowOrigin => TurnController::new()->userTurnMessage($text, $typed, sys_get_temp_dir(), null, null)[0]->origin;

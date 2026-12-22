@@ -1071,7 +1071,11 @@ final class ContextCompactor
 
             $origin = is_array($msg) && is_string($msg['origin'] ?? null) ? $msg['origin'] : null;
 
-            if ($role === 'user' && $origin !== RowOrigin::Harness->value) {
+            if ($origin === RowOrigin::Carried->value) {
+                // No reply to anything, wherever it stands: it neither answers
+                // nor closes the open pair.
+                $pairs[] = ['user' => '', 'assistant' => $content, 'standalone' => true, 'role' => $role, 'origin' => $origin];
+            } elseif ($role === 'user' && $origin !== RowOrigin::Harness->value) {
                 // Save previous pair if exists
                 if ($currentPair !== null) {
                     $pairs[] = $currentPair;
@@ -1133,13 +1137,14 @@ final class ContextCompactor
         $result = [];
         $currentContent = null;
         $currentRole = null;
+        $currentOrigin = null;
         $count = 0;
 
         foreach ($messages as $msg) {
             $role = $msg['role'] ?? '';
             $content = $msg['content'] ?? '';
 
-            if ($content === $currentContent && $role === $currentRole) {
+            if ($currentOrigin === null && !isset($msg['origin']) && $content === $currentContent && $role === $currentRole) {
                 $count++;
             } else {
                 if ($currentContent !== null) {
@@ -1149,14 +1154,12 @@ final class ContextCompactor
                             'content' => self::counted($currentContent, $count),
                         ];
                     } else {
-                        $result[] = [
-                            'role' => $currentRole,
-                            'content' => $currentContent,
-                        ];
+                        $result[] = self::withRowMeta(['role' => $currentRole, 'content' => $currentContent], null, $currentOrigin);
                     }
                 }
                 $currentContent = $content;
                 $currentRole = $role;
+                $currentOrigin = $msg['origin'] ?? null;
                 $count = 1;
             }
         }
@@ -1169,10 +1172,7 @@ final class ContextCompactor
                     'content' => self::counted($currentContent, $count),
                 ];
             } else {
-                $result[] = [
-                    'role' => $currentRole,
-                    'content' => $currentContent,
-                ];
+                $result[] = self::withRowMeta(['role' => $currentRole, 'content' => $currentContent], null, $currentOrigin);
             }
         }
 
@@ -1603,7 +1603,7 @@ final class ContextCompactor
         }
 
         $previousState = null;
-        $userPrompts = null;
+        $userPrompts = [];
         $foldedEarlier = 0;
         $lines = [];
 
@@ -1617,15 +1617,15 @@ final class ContextCompactor
                 if (self::isRegeneratedReminderRow((string) $role, (string) $content)) {
                     continue; // E38 — see isRegeneratedReminderRow()
                 }
+                if (Compaction\UserPrompts::isCarryRow($pair)) {
+                    // The user's words, never clipped or folded; the host puts
+                    // one row in place of these, with this round's added.
+                    $userPrompts[] = ['role' => 'assistant', 'content' => (string) $content, 'origin' => RowOrigin::Carried->value];
+                    continue;
+                }
                 $state = Compaction\StateSummaryTemplate::fromRow((string) $content);
                 if ($state !== null) {
                     $previousState = $state; // merged into the new block below
-                    continue;
-                }
-                if (Compaction\UserPrompts::isCarryRow((string) $content)) {
-                    // The user's words, never clipped or folded; the host adds
-                    // this round's to it.
-                    $userPrompts = (string) $content;
                     continue;
                 }
                 $folded = self::foldedSummaryCount((string) $content);
@@ -1721,7 +1721,7 @@ final class ContextCompactor
         return [
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
             ...($stepSummary === '' ? [] : [['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . Compaction\StateSummaryTemplate::STEP_SUMMARY_LEAD . $stepSummary]]),
-            ...($userPrompts === null ? [] : [['role' => 'assistant', 'content' => $userPrompts]]),
+            ...$userPrompts,
             ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier, $lines)]] : []),
             ...$summaries,
         ];

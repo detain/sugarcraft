@@ -7018,7 +7018,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 continue;
             }
             if ($msg->stepId === null) {
-                $out[] = new AssistantMessage($msg->content);
+                $out[] = new AssistantMessage($msg->content, origin: $msg->origin);
 
                 continue;
             }

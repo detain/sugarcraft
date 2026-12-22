@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Context;
 
 /**
- * Who a user-role row speaks for, recorded where the row is made.
+ * Who a row speaks for, recorded where the row is made. For user-role rows,
+ * and for the one assistant row the harness writes and reads back
+ * ({@see Carried}).
  *
  * A user-role row is how the harness puts text in front of the model too: the
  * turn state, a finished background run, a nudge. Without a record, every
@@ -29,4 +31,12 @@ enum RowOrigin: string
      * background run, shell or MCP call, another agent's or session's message.
      */
     case Notice = 'notice';
+
+    /**
+     * The harness's copy of the user's messages, which a compaction puts on an
+     * assistant row ({@see Compaction\UserPrompts::carryRow()}). The next
+     * compaction takes what such a row says for the user's own words, so it is
+     * known by this record alone: anyone can write its text.
+     */
+    case Carried = 'carried';
 }

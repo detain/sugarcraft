@@ -320,8 +320,9 @@ final class Message implements \JsonSerializable
         public readonly array $recallTitles = [],
         /**
          * Who wrote this user-role row, recorded where the row is made, or
-         * null when nobody said (every other role, and rows saved before it
-         * was recorded). Read it through {@see \SugarCraft\Code\Context\HarnessRow},
+         * null when nobody said (rows saved before it was recorded, and every
+         * other role but the assistant row a compaction carries the user's
+         * messages in). Read it through {@see \SugarCraft\Code\Context\HarnessRow},
          * which judges an unrecorded row by its shape. Persisted by
          * {@see jsonSerialize()} only when set; never part of {@see toWire()}.
          */
@@ -925,7 +926,7 @@ final class Message implements \JsonSerializable
         return $this->mutate(['userVisible' => $userVisible]);
     }
 
-    /** Record who wrote this user-role row - see $origin's docblock. */
+    /** Record who wrote this row - see $origin's docblock. */
     public function withOrigin(?\SugarCraft\Code\Context\RowOrigin $origin): self
     {
         return $this->mutate(['origin' => $origin]);

@@ -16,6 +16,7 @@ use SugarCraft\Code\Context\CompactionSource;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Context\HarnessRow;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\HeadTailClip;
@@ -405,7 +406,7 @@ final class CompactionService
             $content = $entry['content'] ?? '';
             $line = match ($role) {
                 Role::User => Message::user($content)->withOrigin($origins[$content] ?? null),
-                Role::Assistant => Message::assistant($content),
+                Role::Assistant => Message::assistant($content)->withOrigin(UserPrompts::isCarryRow($entry) ? RowOrigin::Carried : null),
                 default => new Message($role, $content, time()),
             };
             // What the model reads in place of the rows it replaces; the user
@@ -470,7 +471,7 @@ final class CompactionService
         $tail = \array_slice($wire, count($wire) - $preserved);
         $front = array_values(array_filter(
             \array_slice($wire, 0, count($wire) - $preserved),
-            static fn (array $row): bool => !UserPrompts::isCarryRow((string) ($row['content'] ?? '')),
+            static fn (array $row): bool => !UserPrompts::isCarryRow($row),
         ));
         $stillThere = array_column(array_filter($front, static fn (array $row): bool => ($row['role'] ?? '') === 'user'), 'content');
         $prompts = UserPrompts::fromRows(\array_slice($visible, 0, count($visible) - $preserved), kept: $stillThere);
@@ -480,7 +481,7 @@ final class CompactionService
 
             return [
                 ...\array_slice($front, 0, $at),
-                ...($carried === null ? [] : [['role' => 'assistant', 'content' => $carried]]),
+                ...($carried === null ? [] : [['role' => 'assistant', 'content' => $carried, 'origin' => RowOrigin::Carried->value]]),
                 ...\array_slice($front, $at),
                 ...$tail,
             ];
@@ -536,7 +537,8 @@ final class CompactionService
      *
      * A USER ROW THE HARNESS WROTE CARRIES AN `origin` KEY, the {@see RowOrigin}
      * value {@see HarnessRow} gives it: turn state does not start an exchange,
-     * and a notice starts one that is not the user's.
+     * and a notice starts one that is not the user's. So does the row that
+     * carries the user's messages ({@see UserPrompts::isCarryRow()}).
      *
      * @param list<Message> $history
      * @return list<array{role:string,content:string,tool?:array{name:string,arguments:array<string,mixed>,error:bool},origin?:string}>
@@ -556,6 +558,8 @@ final class CompactionService
                 }
                 if (HarnessRow::is($msg)) {
                     $wire['origin'] = HarnessRow::originOf($msg)?->value;
+                } elseif (UserPrompts::isCarryRow($msg)) {
+                    $wire['origin'] = RowOrigin::Carried->value;
                 }
 
                 return $wire;
@@ -737,7 +741,8 @@ final class CompactionService
         }
         for ($index = $from, $count = \count($rewritten); $index < $count; $index++) {
             $row = $rewritten[$index];
-            if ($row->role === $message->role && $row->content === $message->content && !$row->uiOnly) {
+            if ($row->role === $message->role && $row->content === $message->content && !$row->uiOnly
+                && UserPrompts::isCarryRow($row) === UserPrompts::isCarryRow($message)) {
                 return $index;
             }
         }
@@ -1100,7 +1105,7 @@ final class CompactionService
     {
         $rows = [];
         foreach (Message::agentVisible($history) as $message) {
-            if (str_starts_with($message->content, self::SUMMARY_ROW_PREFIX) && !UserPrompts::isCarryRow($message->content)) {
+            if (str_starts_with($message->content, self::SUMMARY_ROW_PREFIX) && !UserPrompts::isCarryRow($message)) {
                 $rows[] = substr($message->content, \strlen(self::SUMMARY_ROW_PREFIX));
             }
         }
@@ -1874,7 +1879,7 @@ final class CompactionService
                 continue;
             }
 
-            if (UserPrompts::isCarryRow($content)) {
+            if (UserPrompts::isCarryRow($row)) {
                 // The harness carries the user's messages itself; a model asked
                 // to merge them would only paraphrase what is kept verbatim.
                 continue;

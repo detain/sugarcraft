@@ -169,6 +169,7 @@ final class TranscriptStoreTest extends TestCase
         self::assertSame('system', TranscriptStore::reviveCheckpointRow(['role' => 'system', 'content' => 'n'])->role->value);
         self::assertTrue(TranscriptStore::reviveCheckpointRow(['role' => 'system', 'content' => 'n', 'uiOnly' => true])->uiOnly);
         self::assertSame('assistant', TranscriptStore::reviveRow(['role' => 'assistant', 'content' => 'a'])->role->value);
+        self::assertSame(\SugarCraft\Code\Context\RowOrigin::Carried, TranscriptStore::reviveCheckpointRow(['role' => 'assistant', 'content' => 'a', 'origin' => 'carried'])->origin);
 
         $cancelled = TranscriptStore::interruptedToolCallRow('', 'c2', Chat::CANCELLED_TOOL_CALL);
         self::assertSame('c2', $cancelled->toolResults[0]->name, 'an empty description falls back to the call id');

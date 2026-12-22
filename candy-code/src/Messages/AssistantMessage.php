@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Messages;
 
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Usage;
+use SugarCraft\Core\Concerns\Mutable;
 
-/**
- * S-X06 (2026-11-13): this class's with*() methods hand-carry their constructor
- * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
- * its guard live in tests/Support/MutateDriftGuardTest.php.
- */
 final readonly class AssistantMessage implements Message
 {
+    use Mutable;
+
     public function __construct(
         private string $content,
         private ?array $toolCalls = null,
@@ -55,7 +54,25 @@ final readonly class AssistantMessage implements Message
          * thinking-enabled Anthropic-family call.
          */
         private array $thinkingBlocks = [],
+        /**
+         * {@see RowOrigin::Carried} on the row a host compaction carries the
+         * user's messages in, null on every other. Bookkeeping of the harness,
+         * so not part of {@see toArray()}.
+         */
+        private ?RowOrigin $origin = null,
     ) {}
+
+    /** What the harness recorded about this row - see the constructor's $origin docblock. */
+    public function origin(): ?RowOrigin
+    {
+        return $this->origin;
+    }
+
+    /** The same step with $origin recorded. */
+    public function withOrigin(?RowOrigin $origin): self
+    {
+        return $this->mutate(['origin' => $origin]);
+    }
 
     /**
      * True when the provider stopped this call at its output limit - see the
@@ -118,14 +135,7 @@ final readonly class AssistantMessage implements Message
      */
     public function withToolCalls(?array $toolCalls): self
     {
-        return new self(
-            $this->content,
-            $toolCalls,
-            $this->reasoning,
-            $this->usage,
-            $this->lengthStopped,
-            $this->thinkingBlocks,
-        );
+        return $this->mutate(['toolCalls' => $toolCalls]);
     }
 
     /**

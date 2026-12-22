@@ -187,7 +187,7 @@ final class ContextProjector
                 if ($this->refTags) {
                     $stripped = NudgePolicy::stripFrom(RefTag::stripFrom($message->content()));
                     if ($stripped !== $message->content()) {
-                        $message = new AssistantMessage($stripped, $message->toolCalls(), $message->reasoning(), $message->usage(), $message->lengthStopped());
+                        $message = new AssistantMessage($stripped, $message->toolCalls(), $message->reasoning(), $message->usage(), $message->lengthStopped(), origin: $message->origin());
                     }
                 }
             }

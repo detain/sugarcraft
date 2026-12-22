@@ -281,7 +281,7 @@ final class CompactionHidesNotDeletesTest extends TestCase
                 $history,
                 static fn(Message $m): bool => str_starts_with($m->content, '[summary] ') && !StateSummaryTemplate::isStateRow($m->content)
                     // One row that takes in the round's messages, so it is written anew like the state row.
-                    && !UserPrompts::isCarryRow($m->content),
+                    && !UserPrompts::isCarryRow($m),
             ));
             $contents = array_map(static fn(Message $m): string => $m->content, $summaries);
             $this->assertSame(array_values(array_unique($contents)), $contents, "round {$round}: no summary row is stored twice");

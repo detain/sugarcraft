@@ -86,7 +86,7 @@ final class ConversationFork
                 continue;
             }
             $carried[] = $row->role === Role::Assistant
-                ? new AssistantMessage($row->content, null, $row->reasoning)
+                ? new AssistantMessage($row->content, null, $row->reasoning, origin: $row->origin)
                 : new UserMessage($row->content, [], HarnessRow::originOf($row));
         }
 

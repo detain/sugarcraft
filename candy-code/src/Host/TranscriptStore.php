@@ -453,8 +453,9 @@ final class TranscriptStore
         $message = match ($row['role'] ?? '') {
             'assistant' => Message::assistant($content),
             'system'    => Message::system($content),
-            default     => Message::user($content)->withOrigin(RowOrigin::tryFrom(\is_string($row['origin'] ?? null) ? $row['origin'] : '')),
+            default     => Message::user($content),
         };
+        $message = $message->withOrigin(RowOrigin::tryFrom(\is_string($row['origin'] ?? null) ? $row['origin'] : ''));
 
         // A command echo or notice must come back off a `/rewind` as UI-only
         // as it went in (audit 15b-03), or the restore would put it on the wire.

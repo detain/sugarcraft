@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Context\Compaction;
 use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Code\Context\Pruning\RefTag;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Role;
@@ -87,8 +88,9 @@ final readonly class UserPrompts
     }
 
     /**
-     * Every prompt and steer in $rows, in order, starting from what an earlier
-     * host compaction carried when its row is among them.
+     * Every prompt and steer in $rows, in order. A row an earlier host
+     * compaction carried them in adds what it holds where it stands, and never
+     * takes the place of a message already collected.
      *
      * @param iterable<int, mixed> $rows host or engine rows
      * @param array<int, string>   $refs the `rN` label of a row, by its index in $rows
@@ -99,11 +101,13 @@ final readonly class UserPrompts
         $kept = array_fill_keys($kept, true);
         $entries = [];
         $total = 0;
-        $dropped = [];
         foreach ($rows as $index => $row) {
             $carried = self::fromCarryRow($row);
             if ($carried !== null) {
-                [$entries, $total, $dropped] = [$carried->entries, $carried->total, $carried->refs];
+                foreach ($carried->entries as $entry) {
+                    $entries[] = ['n' => $entry['n'] + $total] + $entry;
+                }
+                $total += $carried->total;
                 continue;
             }
             $text = HarnessRow::promptText($row);
@@ -119,7 +123,7 @@ final readonly class UserPrompts
             $entries[] = ['n' => ++$total, 'text' => $text, 'cut' => 0, 'ref' => $refs[$index] ?? null];
         }
 
-        return new self($entries, $total, $dropped);
+        return new self($entries, $total);
     }
 
     public function isEmpty(): bool
@@ -198,10 +202,20 @@ final readonly class UserPrompts
         return $this->entries === [] ? null : StateSummaryTemplate::ROW_PREFIX . $this->render();
     }
 
-    /** Whether $content is a row {@see carryRow()} wrote. */
-    public static function isCarryRow(string $content): bool
+    /**
+     * Whether $row, a host or engine row or a compaction's wire row, is one
+     * {@see carryRow()} wrote. The harness's record on it decides: a reply, a
+     * typed message or a file can hold the same text, and what the row says is
+     * taken for the user's own words. A row without the record is plain text.
+     */
+    public static function isCarryRow(mixed $row): bool
     {
-        return str_starts_with($content, StateSummaryTemplate::ROW_PREFIX . self::HEADING);
+        return match (true) {
+            $row instanceof AssistantMessage => $row->origin() === RowOrigin::Carried,
+            $row instanceof Message => $row->role === Role::Assistant && $row->origin === RowOrigin::Carried,
+            \is_array($row) => ($row['role'] ?? null) === 'assistant' && ($row['origin'] ?? null) === RowOrigin::Carried->value,
+            default => false,
+        };
     }
 
     /** @return array{entries: list<Entry>, total: int, refs: array<int, string>} */
@@ -240,14 +254,10 @@ final readonly class UserPrompts
      */
     private static function fromCarryRow(mixed $row): ?self
     {
-        $content = match (true) {
-            $row instanceof AssistantMessage => $row->content(),
-            $row instanceof Message && $row->role === Role::Assistant && !$row->uiOnly && !$row->userVisible => $row->content,
-            default => null,
-        };
-        if ($content === null || !self::isCarryRow($content)) {
+        if (!self::isCarryRow($row) || ($row instanceof Message && $row->uiOnly)) {
             return null;
         }
+        $content = $row instanceof AssistantMessage ? $row->content() : $row->content;
 
         $entries = [];
         $total = preg_match('/ \((\d+)\):\n/', $content, $m) === 1 ? (int) $m[1] : 0;

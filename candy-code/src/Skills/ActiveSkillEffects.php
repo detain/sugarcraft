@@ -285,6 +285,7 @@ final readonly class ActiveSkillEffects
                         $message->toolCalls,
                     ),
                     $message->reasoning,
+                    origin: $message->origin,
                 );
             }
             if ($message->role === Role::User) {
