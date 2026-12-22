@@ -1797,7 +1797,7 @@ export interface Methods {
       stored: string[]
       /** Waiting in the running session, which will take them in. */
       held: string[]
-      /** The last turn began and never ended: its process went away. */
+      /** What the session did last was cut off when its process went away: a turn, a message no turn had begun for, or a `!` command. */
       interrupted: boolean
     }
   }
@@ -2358,6 +2358,8 @@ export interface Methods {
         bgId?: string
         /** Whether `workflow.pause` can reach it now. */
         pausable?: boolean
+        /** How many optional stages a completed run went on without; absent when none failed. */
+        optionalFailed?: number
         report?: string
       })[]
     }

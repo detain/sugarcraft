@@ -6243,7 +6243,7 @@
                     },
                     "interrupted": {
                         "type": "boolean",
-                        "description": "The last turn began and never ended: its process went away."
+                        "description": "What the session did last was cut off when its process went away: a turn, a message no turn had begun for, or a `!` command."
                     }
                 },
                 "required": [
@@ -8253,6 +8253,11 @@
                                 "pausable": {
                                     "type": "boolean",
                                     "description": "Whether `workflow.pause` can reach it now."
+                                },
+                                "optionalFailed": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "description": "How many optional stages a completed run went on without; absent when none failed."
                                 },
                                 "report": {
                                     "type": "string"
