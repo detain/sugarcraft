@@ -414,11 +414,6 @@ parameters:
 			count: 1
 			path: src/Backend/RemoteBackend.php
 
-		-
-			message: '#^Property SugarCraft\\Code\\Backend\\RemoteBackend\:\:\$feedOwnQueueId \(string\|null\) is never assigned string so it can be removed from the property type\.$#'
-			identifier: property.unusedType
-			count: 1
-			path: src/Backend/RemoteBackend.php
 
 		-
 			message: '#^Result of && is always false\.$#'
