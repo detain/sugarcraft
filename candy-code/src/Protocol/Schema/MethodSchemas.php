@@ -390,6 +390,10 @@ final class MethodSchemas
                             'uiOnly' => Schema::boolean(),
                         ], ['role', 'content', 'uiOnly'])),
                         'effects' => Schema::arrayOf(Schema::string()),
+                        'effectData' => Schema::object([
+                            'sessionId' => Schema::ref(D::SESSION_ID)->describe('With `switch-session`: the session the command created and moves to.'),
+                            'draft' => Schema::string()->describe('With `restore-checkpoint`: the prompt the rewind took back, for the composer.'),
+                        ])->describe('What a client needs to follow the effects; absent when none of them needs any.'),
                     ], ['rows', 'effects'], open: false)->describe('A built-in run on the server: the rows it appended and the kinds of the effects it applied.'),
                 ),
             ],

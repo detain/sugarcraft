@@ -761,7 +761,7 @@ final class SessionMethods
      *
      * @return array<string, mixed>
      */
-    private static function announce(CallContext $call, string $sessionId, string $type): array
+    public static function announce(CallContext $call, string $sessionId, string $type): array
     {
         $summary = $call->server->summaryOf($sessionId);
         $call->server->broadcast(EventEnvelope::server($type, $summary));

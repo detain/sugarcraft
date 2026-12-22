@@ -154,6 +154,10 @@ function setup(sessionId: string) {
    * prompt was never admitted, so there is nothing there to record.
    */
   const sendNotice = ref<string | null>(null)
+  /** The session a command sent from this page created; the open view goes there and clears it. */
+  const createdSession = ref<string | null>(null)
+  /** A `/handoff` sent from this page is still writing its summary. */
+  let awaitsHandoff = false
   let olderOrdinal = 0
   /** G4-C contract: the drop the pending fresh resubscribe must report — the
    *  notice is re-appended after a snapshot replaces the transcript.
@@ -195,6 +199,7 @@ function setup(sessionId: string) {
     for (const ready of cursor.offer(envelope.seq, envelope, now)) {
       try {
         applyEvent(state, ready)
+        landHandoff(ready)
       } catch {
         void subscribe(true)
         return
@@ -450,6 +455,7 @@ function setup(sessionId: string) {
         // answers `admitted: "queued"` with no effects: its `turn.queued` event
         // puts it in the queue strip, and it runs when the turn settles.
         if (rewritesTranscript(result)) await subscribe(true)
+        followCreated(name, args, result)
         return result
       }
     }
@@ -458,6 +464,24 @@ function setup(sessionId: string) {
       ...(images.length > 0 ? { images } : {}),
       ...(documents.length > 0 ? { documents } : {}),
     }, (body) => connection.request('session.send', body))
+  }
+
+  /**
+   * `/branch` says in its answer which session it created; `/handoff` writes
+   * a summary first and says so on the row that reports it, long after. The
+   * page that asked moves there, as the terminal does; other pages stay.
+   */
+  function followCreated(name: string, args: string, result: MethodResult<'command.exec'>): void {
+    if ('effectData' in result && typeof result.effectData?.sessionId === 'string') createdSession.value = result.effectData.sessionId
+    else if (name === 'handoff' && !args.startsWith('--remote')) awaitsHandoff = true
+  }
+
+  function landHandoff(envelope: EventEnvelope): void {
+    const created = envelope.type === 'message.created' ? envelope.data?.createdSessionId : undefined
+    if (!awaitsHandoff || typeof created !== 'string') return
+    awaitsHandoff = false
+    // Work started here meanwhile keeps the page here; the row names the session.
+    if (!busy.value) createdSession.value = created
   }
 
   /**
@@ -622,6 +646,7 @@ function setup(sessionId: string) {
     release,
     send,
     rewindTo,
+    createdSession,
     searchFiles,
     cancel,
     respond,
@@ -651,6 +676,11 @@ const REWRITES = ['clear-transcript', 'restore-checkpoint', 'compact-transcript'
  */
 function rewritesTranscript(result: MethodResult<'command.exec'>): boolean {
   return 'effects' in result && result.effects.some((effect) => REWRITES.includes(effect))
+}
+
+/** The prompt a rewind took out of the conversation; '' when the command took none. */
+export function restoredPrompt(result: MethodResult<'command.exec'> | MethodResult<'session.send'>): string {
+  return ('effectData' in result ? result.effectData?.draft : undefined) ?? ''
 }
 
 export function describe(failure: unknown): string {

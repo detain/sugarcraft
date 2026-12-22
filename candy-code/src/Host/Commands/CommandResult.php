@@ -180,8 +180,9 @@ final class CommandResult
     }
 
     /**
-     * The wire shape: the rows as `{role, content, uiOnly}` and the effect
-     * kinds, or the error. A queued command answers as a queued admission
+     * The wire shape: the rows as `{role, content, uiOnly}`, the effect kinds
+     * and what a client needs to follow them ({@see CommandEffect::clientData()}),
+     * or the error. A queued command answers as a queued admission
      * (`admitted: "queued"` with its `queuePosition` and the `queueId` the host
      * minted for it) beside empty rows and effects, the shape a queued command
      * file already answers with.
@@ -206,6 +207,8 @@ final class CommandResult
             );
         }
 
+        $data = array_merge(...array_map(static fn (CommandEffect $effect): array => $effect->clientData(), $this->effects));
+
         return [
             'rows' => array_map(static fn (Message $row): array => [
                 'role' => $row->role->value,
@@ -213,6 +216,7 @@ final class CommandResult
                 'uiOnly' => $row->uiOnly,
             ], $this->rows),
             'effects' => array_map(static fn (CommandEffect $effect): string => $effect->kind->value, $this->effects),
+            ...($data === [] ? [] : ['effectData' => $data]),
         ];
     }
 

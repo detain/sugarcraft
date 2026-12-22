@@ -716,6 +716,13 @@ final class ServerContext
             case SessionEvent::SESSION_STATUS:
                 $this->broadcast(EventEnvelope::server(EventType::SESSION_UPDATED, $this->summaryOf($sessionId)));
                 break;
+
+            case SessionEvent::MESSAGE_CREATED:
+                $created = $event->data['createdSessionId'] ?? null;
+                if (\is_string($created)) {
+                    $this->broadcast(EventEnvelope::server(EventType::SESSION_CREATED, $this->summaryOf($created)));
+                }
+                break;
         }
     }
 

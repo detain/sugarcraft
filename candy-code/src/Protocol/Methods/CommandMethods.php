@@ -11,6 +11,7 @@ use SugarCraft\Code\Commands\McpPromptCommands;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
+use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
@@ -154,7 +155,14 @@ final class CommandMethods
             throw RpcError::of(ErrorCode::Conflict, (string) $result->error, 'command_refused', ['command' => $name]);
         }
 
-        return $result->toArray();
+        $answer = $result->toArray();
+        if (isset($answer['effectData']['sessionId'])) {
+            // `/branch` forked in the store; every client's list hears of it,
+            // as it does of a `session.fork`.
+            SessionMethods::announce($call, $answer['effectData']['sessionId'], EventType::SESSION_CREATED);
+        }
+
+        return $answer;
     }
 
     /** Where built-in $name runs: on the server when it has a host body. */

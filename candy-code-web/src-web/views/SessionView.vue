@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Composer from '../components/Composer.vue'
 import type { McpMention } from '../lib/mentions'
 import RunningAgentsLine from '../components/agents/RunningAgentsLine.vue'
@@ -15,7 +16,7 @@ import type { PermissionMode } from '../protocol/generated'
 import { useConnectionStore } from '../stores/connection'
 import { useLayoutStore } from '../stores/layout'
 import type { ToolItem, UserItem } from '../stores/reducer'
-import { describe, useSessionStore, type Delivery, type SessionStore } from '../stores/session'
+import { describe, restoredPrompt, useSessionStore, type Delivery, type SessionStore } from '../stores/session'
 import { useSessionsStore } from '../stores/sessions'
 
 const props = defineProps<{ id: string }>()
@@ -67,8 +68,18 @@ watch(() => props.id, (id, previous) => {
   error.value = null
   mcpRoster = null // C-MCP-2.c: the roster is frozen per session root
   layout.lastSessionId = id
+  // One that landed while the reader was elsewhere is not theirs to follow now.
+  useSessionStore(id).createdSession = null
   useSessionStore(id).retain()
 }, { immediate: true })
+
+/** `/branch` and `/handoff` go on in the session they created. */
+const router = useRouter()
+watch(() => session.value.createdSession, (created) => {
+  if (created === null) return
+  session.value.createdSession = null
+  void router.push({ name: 'session', params: { id: created } })
+})
 
 onBeforeUnmount(() => session.value.release())
 
@@ -81,8 +92,10 @@ async function send(text: string, delivery: Delivery, images: PastedImage[] = []
   sending.value = true
   error.value = null
   try {
-    await session.value.send(text, delivery, images, documents)
-    draft.value = ''
+    const result = await session.value.send(text, delivery, images, documents)
+    // `/undo` and `/rewind` hand back the prompt they took out, to edit and
+    // send again, as in the terminal.
+    draft.value = restoredPrompt(result)
   } catch (failure) {
     error.value = describe(failure)
   } finally {

@@ -756,6 +756,10 @@ A built-in slash command whose body lives on the host (`Host\Commands` —
 `/clear`, `/rewind`, `/memory`, `/permissions`, `/workflow`, …) runs on the
 server: `command.list` lists it with `runsIn: "server"`, and `command.exec`
 answers the `rows` it appended to the transcript and the `effects` it applied.
+`effectData` says what a client needs to follow them: `sessionId` with
+`switch-session` (`/branch`), and `draft`, the prompt a rewind took out, with
+`restore-checkpoint`. `/handoff` answers before its session exists; the row
+that reports it later carries `createdSessionId`.
 A `message.created` for such a row carries `uiOnly: true` (the model never
 reads it) and, when it reports a failure, `error: true`. A prompt that a
 rewind can go back to carries `checkpoint: true`, there and in a snapshot's

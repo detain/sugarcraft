@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
+import type { Plugin } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { useSessionStore } from '../../stores/session'
 import { ask, Wire } from '../../components/grid/__tests__/harness'
 import SessionView from '../SessionView.vue'
@@ -17,7 +19,7 @@ beforeEach(() => {
   }
 })
 
-async function openSession(): Promise<ReturnType<typeof mount>> {
+async function openSession(plugins: Plugin[] = []): Promise<ReturnType<typeof mount>> {
   wire = await Wire.connect()
   const session = useSessionStore('s1')
   const subscribed = session.subscribe()
@@ -28,7 +30,7 @@ async function openSession(): Promise<ReturnType<typeof mount>> {
     snapshot: { sessionId: 's1', status: 'idle', lastSeq: 1, pendingAsks: [], queue: [], messages: [] },
   })
   await subscribed
-  return mount(SessionView, { props: { id: 's1' }, global: { plugins: [] } })
+  return mount(SessionView, { props: { id: 's1' }, global: { plugins } })
 }
 
 describe('live tail (ISS-108)', () => {
@@ -185,5 +187,59 @@ describe('stopping the running turn', () => {
     await input.trigger('keydown', { key: 'Escape' })
     await input.trigger('keydown', { key: 'Escape' })
     expect(wire.sent('session.cancel').at(-1)?.params).toMatchObject({ mode: 'hard', clearQueue: false })
+  })
+})
+
+describe('commands that move the conversation', () => {
+  async function opened(): Promise<{ wrapper: ReturnType<typeof mount>; at: () => string }> {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: SessionView }, { path: '/s/:id', name: 'session', component: SessionView }],
+    })
+    await router.push('/s/s1')
+    const wrapper = await openSession([router])
+    wire.answer('command.list', { items: ['branch', 'handoff', 'undo'].map((name) => ({ name, summary: '', source: 'builtin', runsIn: 'server' })) })
+    // The harness numbers from 1, which the snapshot already covers.
+    wire.event('s1', 'session.status', { status: 'idle' })
+    await flushPromises()
+    return { wrapper, at: () => router.currentRoute.value.path }
+  }
+
+  async function type(wrapper: ReturnType<typeof mount>, text: string, result: Record<string, unknown>): Promise<void> {
+    await wrapper.find('[data-testid="composer-input"]').setValue(text)
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    wire.answer('command.exec', { rows: [], effects: [], ...result })
+    await flushPromises()
+  }
+
+  it('/branch goes on in the branch', async () => {
+    const { wrapper, at } = await opened()
+    await type(wrapper, '/branch', { effects: ['switch-session'], effectData: { sessionId: 's2' } })
+    expect(at()).toBe('/s/s2')
+  })
+
+  it('/handoff moves once its summary has landed, and only the page that asked', async () => {
+    const { wrapper, at } = await opened()
+    const landed = (messageId: string): void => wire.event('s1', 'message.created', { messageId, role: 'assistant', kind: 'assistant', content: 'Handed off', uiOnly: true, createdSessionId: 's3' })
+    landed('m1')
+    await flushPromises()
+    expect(at(), 'another client typed that one').toBe('/s/s1')
+
+    await type(wrapper, '/handoff', {})
+    expect(at()).toBe('/s/s1')
+    landed('m2')
+    await flushPromises()
+    expect(at()).toBe('/s/s3')
+  })
+
+  it('/undo puts the prompt back in the composer', async () => {
+    const { wrapper } = await opened()
+    await wrapper.find('[data-testid="composer-input"]').setValue('/undo')
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    wire.answer('command.exec', { rows: [], effects: ['restore-checkpoint'], effectData: { draft: 'fix the bug' } })
+    await flushPromises()
+    wire.answer('session.subscribe', { reset: true, throughSeq: 3, pendingAsks: [], snapshot: { sessionId: 's1', status: 'idle', lastSeq: 3, pendingAsks: [], queue: [], messages: [] } })
+    await flushPromises()
+    expect((wrapper.find('[data-testid="composer-input"]').element as HTMLTextAreaElement).value).toBe('fix the bug')
   })
 })

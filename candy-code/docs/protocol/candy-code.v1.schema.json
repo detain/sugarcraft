@@ -2435,6 +2435,20 @@
                                 "items": {
                                     "type": "string"
                                 }
+                            },
+                            "effectData": {
+                                "type": "object",
+                                "properties": {
+                                    "sessionId": {
+                                        "$ref": "#/$defs/SessionId",
+                                        "description": "With `switch-session`: the session the command created and moves to."
+                                    },
+                                    "draft": {
+                                        "type": "string",
+                                        "description": "With `restore-checkpoint`: the prompt the rewind took back, for the composer."
+                                    }
+                                },
+                                "description": "What a client needs to follow the effects; absent when none of them needs any."
                             }
                         },
                         "required": [
@@ -7303,6 +7317,10 @@
                     "checkpoint": {
                         "type": "boolean",
                         "description": "True on a prompt `/rewind --to <messageId>` can go back to. Absent means false."
+                    },
+                    "createdSessionId": {
+                        "$ref": "#/$defs/SessionId",
+                        "description": "On the row that reports a finished `/handoff`: the session it opened."
                     }
                 },
                 "required": [

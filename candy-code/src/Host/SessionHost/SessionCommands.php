@@ -71,6 +71,7 @@ use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\QueuedSubmission;
 use SugarCraft\Code\Host\Commands\CommandText;
+use SugarCraft\Code\Host\Commands\HandoffSeededMsg;
 use SugarCraft\Code\Host\ClientTools\ClientToolRegistry;
 use SugarCraft\Code\Host\ClientTools\ClientToolSpec;
 use SugarCraft\Code\Host\ContextSources;
@@ -491,7 +492,7 @@ trait SessionCommands
                 }
                 $row = $describe === null ? null : $describe($value);
                 if ($row instanceof Message) {
-                    $this->appendMessageRow($row);
+                    $this->appendMessageRow($row, $value instanceof HandoffSeededMsg ? $value->sessionId : null);
                 }
             },
             function (\Throwable $e): void {

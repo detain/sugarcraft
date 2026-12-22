@@ -165,6 +165,48 @@ final class CommandRowsReachDriversTest extends TestCase
         self::assertSame(['first prompt', 'second prompt'], \array_keys($this->rewindableInSnapshot($client, $sessionId)));
     }
 
+    public function testBranchAndHandoffSayWhichSessionTheyCreated(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+        $this->turn($client, $sessionId, 'first', 'one');
+
+        $branch = $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'branch']);
+        self::assertSame(['switch-session'], $branch['effects']);
+        $branched = $branch['effectData']['sessionId'];
+        self::assertSame($sessionId, $this->summary($client, $branched)['parentId']);
+
+        // The handoff answers at once and opens its session when the summary is written.
+        $handoff = $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'handoff']);
+        self::assertArrayNotHasKey('effectData', $handoff);
+        $this->fixture->run(0.08);
+        $landed = \array_values(\array_filter(\array_column(\array_column($client->events('message.created'), 'data'), 'createdSessionId')));
+        self::assertCount(1, $landed);
+        self::assertSame($sessionId, $this->summary($client, $landed[0])['parentId']);
+        self::assertSame($this->summary($client, $sessionId)['cwd'], $this->summary($client, $landed[0])['cwd'], 'it goes on in the same directory');
+
+        $announced = \array_column(\array_column($client->events('session.created'), 'data'), 'id');
+        self::assertContains($branched, $announced, 'every client\'s list hears of the new session');
+        self::assertContains($landed[0], $announced);
+    }
+
+    public function testARewindHandsBackThePromptItTookAway(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+        $this->turn($client, $sessionId, 'first', 'one');
+        $this->turn($client, $sessionId, 'second', 'two');
+
+        $undone = $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'undo']);
+        self::assertSame(['restore-checkpoint'], $undone['effects']);
+        self::assertSame(['draft' => 'second'], $undone['effectData']);
+        self::assertArrayNotHasKey('effectData', $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'status']));
+    }
+
+    /** @return array<string, mixed> */
+    private function summary(WireClient $client, string $sessionId): array
+    {
+        return \array_column($client->call('session.list')['items'], null, 'id')[$sessionId];
+    }
+
     private function turn(WireClient $client, string $sessionId, string $prompt, string $reply): void
     {
         $client->call('session.send', ['sessionId' => $sessionId, 'text' => $prompt]);

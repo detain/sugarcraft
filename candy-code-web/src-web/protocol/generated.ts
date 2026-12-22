@@ -648,6 +648,13 @@ export interface Methods {
         uiOnly: boolean
       }[]
       effects: string[]
+      /** What a client needs to follow the effects; absent when none of them needs any. */
+      effectData?: {
+        /** With `switch-session`: the session the command created and moves to. */
+        sessionId?: SessionId
+        /** With `restore-checkpoint`: the prompt the rewind took back, for the composer. */
+        draft?: string
+      }
     }
   }
   /** The slash commands a session knows, and where each runs. */
@@ -2200,6 +2207,8 @@ export interface Events {
     error?: boolean
     /** True on a prompt `/rewind --to <messageId>` can go back to. Absent means false. */
     checkpoint?: boolean
+    /** On the row that reports a finished `/handoff`: the session it opened. */
+    createdSessionId?: SessionId
   }
   /** A question was put for a client to answer: permission.requested with its sessionId, for every client, following the session or not — and a background session's relayed question, named by its background id and answered the same way. A third shape joins the arm: a project-trust prompt (kind "trust") discovered by a context.sources measurement, answered by `context.trust` and not by `permission.respond`. */
   "permission.asked": {

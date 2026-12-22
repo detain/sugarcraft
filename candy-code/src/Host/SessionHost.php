@@ -1242,12 +1242,14 @@ final class SessionHost
     /**
      * The one place a later-landing row enters history: the row is built,
      * verdict and all, by its producer (ISS-097) — this writes and saves it.
+     * $createdSessionId is the session a landed `/handoff` opened: this host
+     * stays on its own, so the client that asked moves instead.
      */
-    private function appendMessageRow(Message $row): void
+    private function appendMessageRow(Message $row, ?string $createdSessionId = null): void
     {
         $this->history[] = $row;
         $this->save();
-        $this->announceTranscriptRow($row);
+        $this->announceTranscriptRow($row, $createdSessionId);
     }
 
     /**
@@ -1309,7 +1311,7 @@ final class SessionHost
      * fail-soft) as {@see TurnController::recordMessagesCreated()}, widened
      * to every role — a command row is system or assistant, never user.
      */
-    private function announceTranscriptRow(Message $row): void
+    private function announceTranscriptRow(Message $row, ?string $createdSessionId = null): void
     {
         if ($this->transcripts->events() === null || $this->transcripts->persists() !== true) {
             return;
@@ -1337,6 +1339,7 @@ final class SessionHost
                 // paint a refusal as an ordinary report.
                 ...($row->uiOnly ? ['uiOnly' => true] : []),
                 ...($row->error ? ['error' => true] : []),
+                ...($createdSessionId !== null ? ['createdSessionId' => $createdSessionId] : []),
             ], $this->sessionId));
         } catch (\Throwable) {
             // The row is saved; a command does not fail because its audience
