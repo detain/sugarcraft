@@ -16,7 +16,6 @@ use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Workflows\Support\DrivesPlansTrait;
-use SugarCraft\Code\Workflows\WorkflowRegistry;
 
 /**
  * Captures lie in `~/.candy-code/workflows/.running/`, and the session's own
@@ -35,7 +34,8 @@ final class CapturesMeetTheSessionsGuardsTest extends TestCase
     protected function setUp(): void
     {
         $this->makeRoot();
-        mkdir($this->root . '/home/.candy-code/workflows', 0o700, true);
+        $this->workflows = 'home/.candy-code/workflows';
+        mkdir($this->root . '/' . $this->workflows, 0o700, true);
         $this->useHomeSandbox($this->root . '/home');
     }
 
@@ -43,11 +43,6 @@ final class CapturesMeetTheSessionsGuardsTest extends TestCase
     {
         $this->restoreHomeSandbox();
         $this->removeRoot();
-    }
-
-    protected function plans(): WorkflowRegistry
-    {
-        return new WorkflowRegistry($this->root . '/home/.candy-code/workflows');
     }
 
     /** @param list<string> $allowed Bash patterns the user has a rule for */

@@ -10,6 +10,7 @@ use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\ReadOnlyCommands;
+use SugarCraft\Code\Permissions\RunStageFiles;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
 /**
@@ -21,7 +22,7 @@ final class ProtectFilesRunFilesTest extends TestCase
 {
     use HomeSandboxTrait;
 
-    private const RUN = 'bk-20bacb87';
+    private const STAGED_RUN = 'bk-20bacb87';
 
     private string $home;
 
@@ -31,12 +32,12 @@ final class ProtectFilesRunFilesTest extends TestCase
     {
         $this->home = (string) realpath(sys_get_temp_dir()) . '/run-files-' . getmypid() . '-' . bin2hex(random_bytes(4));
         $this->runs = $this->home . '/.candy-code/workflows/.running';
-        mkdir($this->runs . '/' . self::RUN . '.stages', 0700, true);
+        mkdir($this->runs . '/' . self::STAGED_RUN . '.stages', 0700, true);
         mkdir($this->runs . '/my flow-20bacb87.stages');
         mkdir($this->home . '/project');
-        file_put_contents($this->runs . '/' . self::RUN . '.stages/0-drive.txt', 'found');
-        symlink('../..', $this->runs . '/' . self::RUN . '.stages/up');
-        symlink('../../later.yaml', $this->runs . '/' . self::RUN . '.stages/dangling');
+        file_put_contents($this->runs . '/' . self::STAGED_RUN . '.stages/0-drive.txt', 'found');
+        symlink('../..', $this->runs . '/' . self::STAGED_RUN . '.stages/up');
+        symlink('../../later.yaml', $this->runs . '/' . self::STAGED_RUN . '.stages/dangling');
         $this->useHomeSandbox($this->home);
     }
 
@@ -44,9 +45,9 @@ final class ProtectFilesRunFilesTest extends TestCase
     {
         $this->restoreHomeSandbox();
         foreach (['0-drive.txt', 'up', 'dangling'] as $file) {
-            unlink($this->runs . '/' . self::RUN . '.stages/' . $file);
+            unlink($this->runs . '/' . self::STAGED_RUN . '.stages/' . $file);
         }
-        foreach (['.candy-code/workflows/.running/' . self::RUN . '.stages', '.candy-code/workflows/.running/my flow-20bacb87.stages', '.candy-code/workflows/.running', '.candy-code/workflows', '.candy-code', 'project', ''] as $directory) {
+        foreach (['.candy-code/workflows/.running/' . self::STAGED_RUN . '.stages', '.candy-code/workflows/.running/my flow-20bacb87.stages', '.candy-code/workflows/.running', '.candy-code/workflows', '.candy-code', 'project', ''] as $directory) {
             rmdir($this->home . '/' . $directory);
         }
     }
@@ -134,10 +135,22 @@ final class ProtectFilesRunFilesTest extends TestCase
         }
     }
 
+    /** What the lint takes for a run that has not started is one of these paths too. */
+    public function testTheSampleOfARunIsOneOfThem(): void
+    {
+        $files = RunStageFiles::ofThisUser();
+        $sample = (string) $files->sampleDirectory();
+
+        self::assertStringStartsWith($this->runs . '/', $sample);
+        self::assertTrue($files->holds($sample . '/0-x.txt'));
+        self::assertFalse($files->holds($this->runs));
+        self::assertSame(['a  b', '', 'c'], $files->without(["a {$sample} b", $sample, 'c']));
+    }
+
     /** What only reads such a file needs no rule either. */
     public function testReadingACaptureIsAllowedWithoutARule(): void
     {
-        $stages = $this->runs . '/' . self::RUN . '.stages';
+        $stages = $this->runs . '/' . self::STAGED_RUN . '.stages';
 
         self::assertTrue(ReadOnlyCommands::autoAllows("wc -w {$stages}/0-drive.txt", $this->home . '/project'));
         self::assertTrue(ReadOnlyCommands::autoAllows("grep -c found < {$stages}/0-drive.txt", $this->home . '/project'));
@@ -150,7 +163,7 @@ final class ProtectFilesRunFilesTest extends TestCase
     /** @param array<string, string> $args */
     private function judge(string $tool, array $args): HookResult
     {
-        $args = str_replace(['{stages}', '{runs}', '{workflows}'], [$this->runs . '/' . self::RUN . '.stages', $this->runs, \dirname($this->runs)], $args);
+        $args = str_replace(['{stages}', '{runs}', '{workflows}'], [$this->runs . '/' . self::STAGED_RUN . '.stages', $this->runs, \dirname($this->runs)], $args);
 
         return (new ProtectFilesHook())->execute(new HookContext(
             sessionId: 's',

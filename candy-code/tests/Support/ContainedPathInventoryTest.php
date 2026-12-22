@@ -627,6 +627,9 @@ final class ContainedPathInventoryTest extends TestCase
                 // path only when the path IS the root or sits below its boundary.
                 'Permissions/PolicyPathGrants.php' => 1,
                 'Permissions/ReadTargets.php' => 2,
+                // Whether a path, its links followed, lies in the directory a
+                // run keeps its stages' files in: compared as canonical spellings.
+                'Permissions/RunStageFiles.php' => 2,
                 'Renderer.php' => 1,
                 // Plan_comparison W2 (share routing): '/' . ShareStore::URL_PREFIX
                 // . '/' is a URL-path predicate choosing which controller sees a
@@ -680,7 +683,7 @@ final class ContainedPathInventoryTest extends TestCase
             $counts,
         );
 
-        unset($counts['Permissions/LinkedPolicyPaths.php'], $counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php'], $counts['Permissions/ListedNames.php']);
+        unset($counts['Permissions/LinkedPolicyPaths.php'], $counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php'], $counts['Permissions/ListedNames.php'], $counts['Permissions/RunStageFiles.php']);
         $this->assertSame(20, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(18, $counts, 'files still holding one');
     }

@@ -39,6 +39,9 @@ trait DrivesPlansTrait
     /** @var ?\Closure(string): void told `run <prompt>` before each dispatch and every checkpoint */
     protected ?\Closure $observer = null;
 
+    /** Where the workflows and the runs are kept, below {@see $root}. */
+    protected string $workflows = 'workflows';
+
     /** The guards of the session, when the test is about them. */
     protected ?PermissionGate $gate = null;
 
@@ -121,7 +124,7 @@ trait DrivesPlansTrait
 
     protected function plans(): WorkflowRegistry
     {
-        return new WorkflowRegistry($this->root . '/workflows');
+        return new WorkflowRegistry($this->root . '/' . $this->workflows);
     }
 
     /** The plan whose `stages:` (and whatever may follow them) is $stages. */

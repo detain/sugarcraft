@@ -1028,7 +1028,7 @@ candy-code/tests/Workflows/WorkflowRegistryTest.php	0.274	100
 candy-code/tests/Tools/WebSearchEndpointSettingTest.php	0.272	6
 candy-code/tests/App/DockDividerZoneTest.php	0.272	7
 candy-code/tests/MCP/McpClientTest.php	0.270	44
-candy-code/tests/Hooks/ProtectFilesRunFilesTest.php	0.270	41
+candy-code/tests/Hooks/ProtectFilesRunFilesTest.php	0.270	42
 candy-code/tests/Chat/EffortCommandTest.php	0.265	13
 candy-code/tests/MCP/McpTrustPinsTest.php	0.265	8
 candy-code/tests/Skills/SkillManagerTest.php	0.264	44
