@@ -1159,10 +1159,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param ?array<array-key, mixed> $context what the run is handed, null when that is not known
      * @param bool $contextIsFinal false for a look at the plan before its context is complete
+     * @param int $carried how many leading stages a resume takes over ({@see resumePreview()})
      */
-    public function surroundings(?array $context = null, bool $contextIsFinal = true): PlanSurroundings
+    public function surroundings(?array $context = null, bool $contextIsFinal = true, int $carried = 0): PlanSurroundings
     {
-        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher);
+        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $carried);
     }
 
     /**

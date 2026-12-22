@@ -170,8 +170,23 @@ final class WorkflowLinter
             ...(new PlanCommandLint($around->gate, $around->hooks, $around->root))->findings($workflow),
             ...PlanPromptLint::findings($workflow, $around->root),
         ];
+        $live = self::stageNames(array_slice($workflow->stages, $around->carried));
+        $settled = array_diff(self::stageNames(array_slice($workflow->stages, 0, $around->carried)), $live);
+        if ($settled !== []) {
+            // What a finished stage would meet today is no reason to throw its work away.
+            $findings = array_values(array_filter($findings, static fn (array $finding): bool => !in_array(explode('/', $finding['stage'], 2)[0], $settled, true)));
+        }
 
         return new self($workflow->name, $findings, $planRows);
+    }
+
+    /**
+     * @param array<array-key, mixed> $stages
+     * @return list<string>
+     */
+    private static function stageNames(array $stages): array
+    {
+        return array_values(array_map(static fn (mixed $stage): string => is_array($stage) && is_string($stage['name'] ?? null) ? $stage['name'] : '', $stages));
     }
 
     public function hasFindings(): bool

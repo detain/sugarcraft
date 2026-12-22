@@ -19,6 +19,7 @@ final readonly class PlanSurroundings
      * @param bool $contextIsFinal false while a caller only looks at the plan and may still add to $context
      * @param ?string $root the session's project root
      * @param ?PermissionGate $gate what decides on the plan's commands
+     * @param int $carried how many leading stages a resume takes over from its run: they do not run again
      */
     public function __construct(
         public ?array $context = null,
@@ -26,5 +27,6 @@ final readonly class PlanSurroundings
         public ?string $root = null,
         public ?PermissionGate $gate = null,
         public ?HookDispatcher $hooks = null,
+        public int $carried = 0,
     ) {}
 }

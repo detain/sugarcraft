@@ -8,6 +8,10 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
@@ -141,6 +145,34 @@ final class WorkflowToolResumeTest extends TestCase
         $this->assertStringContainsString("\nResumed: 2 of 3 stages carried; first live stage: `ship`.\n", $resumed->content());
         $this->assertCount(3, $provider->requests);
         $this->assertStringContainsString('ship to there', self::lastUserText($provider->requests[2]));
+    }
+
+    /** The board is gone and the command would be asked about now, but both stages have done their work. */
+    public function testAFinishedStageIsNotJudgedAgain(): void
+    {
+        file_put_contents($this->dir . '/board.tsv', "id\tstatus\nA\tpending\n");
+        file_put_contents($this->dir . '/go.sh', '[ -f go ]');
+        file_put_contents($this->dir . '/book.sh', 'exit 0');
+        $plan = "name: board\nstages:\n"
+            . "  - {name: rows, type: map, from: {queue: board.tsv}, steps: [{name: s, prompt: 'work {{item.id}}'}]}\n"
+            . "  - {name: book, type: command, command: [sh, book.sh]}\n"
+            . "  - {name: ship, type: command, command: [sh, go.sh]}\n";
+        $provider = $this->provider();
+        $run = $this->tool($provider, gate: new PermissionGate(PermissionMode::BypassPermissions))->execute(['plan' => $plan]);
+        $first = WorkflowToolTest::document($run->content());
+        $this->assertSame(['completed', 'completed', 'failed'], array_column($first['stages'], 'status'), $run->content());
+        unlink($this->dir . '/board.tsv');
+        touch($this->dir . '/go');
+
+        $gate = new PermissionGate(PermissionMode::Default, [new PermissionRule('Bash(sh go.sh)', PermissionAction::Allow)]);
+        $resumed = $this->tool($provider, gate: $gate)->execute(['resumeFrom' => $first['runId']]);
+
+        $this->assertFalse($resumed->isError(), $resumed->content());
+        $this->assertSame(2, WorkflowToolTest::document($resumed->content())['carried']);
+
+        $anew = $this->tool($provider, gate: $gate)->execute(['plan' => $plan]);
+        $this->assertStringContainsString(' [rows] from.queue "board.tsv" does not exist', $anew->content());
+        $this->assertStringContainsString('- error [book] ', $anew->content());
     }
 
     public function testADryRunSaysWhatAResumeWouldCarry(): void
@@ -302,11 +334,11 @@ final class WorkflowToolResumeTest extends TestCase
     }
 
     /** @param ?\Closure(SubAgentActivity): void $emitter */
-    private function tool(ScriptedProvider $provider, ?\Closure $emitter = null): WorkflowTool
+    private function tool(ScriptedProvider $provider, ?\Closure $emitter = null, ?PermissionGate $gate = null): WorkflowTool
     {
         return (new WorkflowTool($this->dir))
             ->withWorkflowsPath($this->dir . '/workflows')
-            ->withEngine(EngineBackend::new($provider, 'm'), null, $emitter);
+            ->withEngine($gate === null ? EngineBackend::new($provider, 'm') : EngineBackend::new($provider, 'm')->withPermissionGate($gate), null, $emitter);
     }
 
     /** Answers `answer N` for the Nth request, spending $tokens each. */
