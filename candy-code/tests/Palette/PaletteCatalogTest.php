@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Palette;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Commands\McpPromptCommands;
 use SugarCraft\Code\Palette\PaletteAction;
 use SugarCraft\Code\Palette\PaletteCatalog;
@@ -38,6 +39,31 @@ final class PaletteCatalogTest extends TestCase
 
         // Purity: the same input yields the same list, twice in a row.
         self::assertEquals($rows, PaletteCatalog::rows([]));
+    }
+
+    /**
+     * The key table holds some 200 translated rows, so building it for each
+     * command made every key press in the palette cost commands times rows.
+     * The table's source is changed behind its back here: rows that still show
+     * the old chord were made without one more build, however many they are.
+     */
+    public function testTheRowsAreMadeWithoutBuildingTheKeyTablePerCommand(): void
+    {
+        $chords = static fn(): array => array_map(static fn(PaletteEntry $row): ?string => $row->shortcut, PaletteCatalog::rows(CommandRegistry::slashCommands()));
+        KeyBindingRegistry::useOverrides(['chat.session-picker' => 'Ctrl+Y']);
+        $overrides = new \ReflectionProperty(KeyBindingRegistry::class, 'overrides');
+        try {
+            $first = $chords();
+            self::assertContains('Ctrl+Y', $first, 'the first call reads the live table');
+
+            $overrides->setValue(null, ['chat.session-picker' => 'Ctrl+Z']);
+            self::assertSame($first, $chords(), 'the second builds nothing');
+
+            KeyBindingRegistry::useOverrides(['chat.session-picker' => null]);
+            self::assertNotContains('Ctrl+Y', $chords(), 'and a new key map is read at once');
+        } finally {
+            KeyBindingRegistry::useOverrides([]);
+        }
     }
 
     public function testSurvivorBuiltInGetsPrefillRow(): void

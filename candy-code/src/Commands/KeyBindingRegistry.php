@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Commands;
 
 use SugarCraft\Code\Lang;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 
@@ -330,6 +331,7 @@ final class KeyBindingRegistry
         self::$ctrlRuneMemo = [];
         self::$yieldedRuneMemo = null;
         self::$commandMemo = null;
+        self::$boundMemo = [];
     }
 
     /** The binding ids the setting unbound, in registration order. */
@@ -441,18 +443,37 @@ final class KeyBindingRegistry
      */
     public static function commandShortcut(string $name): ?string
     {
-        foreach (self::live() as $binding) {
-            if ($binding->command !== $name) {
-                continue;
-            }
-            if (isset(self::$suppressed[$binding->id])) {
-                return null;
-            }
+        return self::boundChords()['commands'][$name] ?? null;
+    }
 
-            return self::chordFor($binding->id);
+    /**
+     * What every live row answers to now, by binding id and by the slash
+     * command it runs (a command's first row decides); a row the user unbound
+     * is null. Kept per locale because the palette asks once per command on
+     * every key press, and a table build translates every row.
+     *
+     * @var array<string, array{ids: array<string, ?string>, commands: array<string, ?string>}>
+     */
+    private static array $boundMemo = [];
+
+    /** @return array{ids: array<string, ?string>, commands: array<string, ?string>} */
+    private static function boundChords(): array
+    {
+        $locale = T::locale();
+        if (isset(self::$boundMemo[$locale])) {
+            return self::$boundMemo[$locale];
         }
 
-        return null;
+        $bound = ['ids' => [], 'commands' => []];
+        foreach (self::live() as $row) {
+            $chord = isset(self::$suppressed[$row->id]) ? null : self::$overrides[$row->id] ?? $row->keys;
+            $bound['ids'][$row->id] = $chord;
+            if ($row->command !== null && !\array_key_exists($row->command, $bound['commands'])) {
+                $bound['commands'][$row->command] = $chord;
+            }
+        }
+
+        return self::$boundMemo[$locale] = $bound;
     }
 
     /**
@@ -485,7 +506,7 @@ final class KeyBindingRegistry
      */
     public static function boundChord(string $id): ?string
     {
-        return isset(self::$suppressed[$id]) || self::byId($id)?->isLive() !== true ? null : self::chordFor($id);
+        return self::boundChords()['ids'][$id] ?? null;
     }
 
     /**
