@@ -21,12 +21,16 @@ final class RunTokens
         'id' => 'the run\'s ID',
         'name' => 'the workflow\'s name',
         'dir' => 'the run\'s own directory, where its captures are and a command may keep files; it is pruned with the run',
+        'status' => 'in a stage with `always: true`, how the run went: `completed`, `failed`, `cancelled` or `paused` (its budget is spent); `running` anywhere else',
+        'error' => 'why it failed, naming the stage, and the optional stages that did; empty when nothing went wrong',
     ];
 
     /** What other tools call these, in lower case and without separators. */
     private const RUN_ALIASES = [
         'runid' => 'id', 'workflowid' => 'id', 'workflowrunid' => 'id', 'githubrunid' => 'id',
         'runname' => 'name', 'workflowname' => 'name', 'githubworkflow' => 'name', 'runworkflow' => 'name',
+        'runstatus' => 'status', 'runstate' => 'status', 'runresult' => 'status', 'runoutcome' => 'status', 'runconclusion' => 'status', 'workflowstatus' => 'status', 'workflowresult' => 'status', 'jobstatus' => 'status', 'githubjobstatus' => 'status',
+        'runfailure' => 'error', 'runerrormessage' => 'error', 'workflowerror' => 'error',
         'rundir' => 'dir', 'rundirectory' => 'dir', 'runpath' => 'dir', 'runfolder' => 'dir', 'workflowdir' => 'dir', 'workflowrundir' => 'dir',
     ];
 

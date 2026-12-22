@@ -47,7 +47,7 @@ final class WorkflowRegistry
      * {@see self::YAML_TASK_KEYS}, because a single-task stage legitimately
      * carries its task keys at stage level.
      */
-    public const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command', 'cwd', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
+    public const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'optional', 'always', 'command', 'cwd', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
 
     /** The keys only a `type: review-fix` stage or step reads. */
     private const REVIEW_FIX_ONLY_KEYS = ['reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
@@ -70,7 +70,7 @@ final class WorkflowRegistry
      * worst kind of silent: `config: {maxToken: 50000}` loaded as a run with
      * NO token ceiling at all. Refused at load like any unknown key.
      */
-    public const YAML_CONFIG_KEYS = ['timeout', 'maxConcurrent', 'maxAgents', 'maxTokens', 'maxCost', 'stopOnFirstFailure'];
+    public const YAML_CONFIG_KEYS = ['timeout', 'maxConcurrent', 'maxAgents', 'maxTokens', 'maxCost', 'finalTokens', 'stopOnFirstFailure'];
 
     /** @var array<string, Workflow> */
     private array $registered = [];
@@ -1739,6 +1739,17 @@ final class WorkflowRegistry
                     $builder = $builder->announce($stage['announce']);
                 }
 
+                if ($this->requireFlag($stage, 'optional', $where)) {
+                    $builder = $builder->optional();
+                }
+                if ($this->requireFlag($stage, 'always', $where)) {
+                    try {
+                        $builder = $builder->always();
+                    } catch (\InvalidArgumentException $e) {
+                        throw new WorkflowLoadException("{$where} {$e->getMessage()}", 0, $e);
+                    }
+                }
+
                 // C2: the clause lands on the stage THIS iteration just added,
                 // after whichever arm shaped it — same order law as capture.
                 if ($when !== null) {
@@ -1846,6 +1857,9 @@ final class WorkflowRegistry
                     'config.maxTokens',
                     $yamlPath,
                 ));
+            }
+            if (array_key_exists('finalTokens', $data['config'])) {
+                $builder = $builder->finalTokens($this->requireTaskCount($data['config']['finalTokens'], 'config.finalTokens', "Workflow file {$yamlPath}"));
             }
             if (array_key_exists('maxCost', $data['config'])) {
                 $cost = $data['config']['maxCost'];
@@ -1981,7 +1995,7 @@ final class WorkflowRegistry
         if (!is_array($clause)) {
             throw new WorkflowLoadException(
                 "{$where} \"when\" must be a map carrying one of all, any, equals, contains, matches (with stage), got "
-                . get_debug_type($clause)
+                . get_debug_type($clause) . (WorkflowKeyRemedy::condition('when', $clause, ['always']) ?? '')
             );
         }
 
@@ -2939,6 +2953,8 @@ final class WorkflowRegistry
                     "{$at} needs a \"name\": it keys the step in each item's row and is read as {{<name>.results}} inside the item"
                 );
             }
+            $optional = $this->requireFlag($step, 'optional', $at) ? ['optional' => true] : [];
+            unset($step['optional']);
             $when = null;
             if (array_key_exists('when', $step)) {
                 if (!is_array($step['when'])) {
@@ -2953,7 +2969,7 @@ final class WorkflowRegistry
                 }
                 $name = $this->requireString($step, 'name', '', $at);
                 try {
-                    $built[] = WorkflowBuilder::mapReviewFix($name, ...$this->parseReviewFix($step, $at), when: $when);
+                    $built[] = WorkflowBuilder::mapReviewFix($name, ...$this->parseReviewFix($step, $at), when: $when) + $optional;
                 } catch (\InvalidArgumentException $e) {
                     throw new WorkflowLoadException("{$at} {$e->getMessage()}", 0, $e);
                 }
@@ -2972,7 +2988,7 @@ final class WorkflowRegistry
                     $options->timeout,
                     $options->cwd,
                     $options->retries,
-                );
+                ) + $optional;
 
                 continue;
             }
@@ -2985,7 +3001,7 @@ final class WorkflowRegistry
                     $this->parseVerificationSubMap($step, 'task', $at),
                     $this->parseVerificationSubMap($step, 'verifier', $at),
                     $when,
-                );
+                ) + $optional;
 
                 continue;
             }
@@ -2993,7 +3009,7 @@ final class WorkflowRegistry
             $this->requireNoUnknownTaskKeys($step, $at, array_merge(self::YAML_TASK_KEYS, ['type', 'when']));
             $taskMap = $step;
             unset($taskMap['type'], $taskMap['when']);
-            $built[] = WorkflowBuilder::mapStep($this->readTaskMap($taskMap, $at), $when);
+            $built[] = WorkflowBuilder::mapStep($this->readTaskMap($taskMap, $at), $when) + $optional;
         }
 
         try {
@@ -3001,6 +3017,23 @@ final class WorkflowRegistry
         } catch (\InvalidArgumentException $e) {
             throw new WorkflowLoadException("{$where} {$e->getMessage()}", 0, $e);
         }
+    }
+
+    /**
+     * A switch that is off when it is not written.
+     *
+     * @param array<array-key, mixed> $map
+     */
+    private function requireFlag(array $map, string $key, string $at): bool
+    {
+        if (!array_key_exists($key, $map)) {
+            return false;
+        }
+        if (!is_bool($map[$key])) {
+            throw new WorkflowLoadException("{$at} \"{$key}\" must be a boolean (true or false, unquoted), got " . get_debug_type($map[$key]) . ". Write {$key}: true.");
+        }
+
+        return $map[$key];
     }
 
     /**

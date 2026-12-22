@@ -230,6 +230,7 @@ candy-code/tests/Tools/ToolOutputBudgetTest.php	4.507	35
 candy-code/tests/App/DockDragBytePathTest.php	4.506	14
 candy-code/tests/Server/SnapshotPagingTest.php	4.505	7
 candy-code/tests/Renderer/TranscriptTailTest.php	4.500	23
+candy-code/tests/Workflows/OptionalAndAlwaysTest.php	4.500	45
 candy-code/tests/Workflows/WorkflowLivePaneTest.php	4.498	21
 candy-code/tests/Tui/KeyboardHandlerTest.php	4.477	86
 candy-code/tests/Workflows/WorkflowSafetyRailsTest.php	4.408	16

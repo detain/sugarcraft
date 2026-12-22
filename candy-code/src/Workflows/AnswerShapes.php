@@ -38,7 +38,7 @@ final class AnswerShapes
                 }
                 $data = self::ofStep($step);
                 $steps[$step['name']] = self::object(
-                    ['status' => ['type' => 'string'], 'output' => ['type' => 'string'], 'error' => ['type' => 'string'], 'votes' => []]
+                    ['status' => ['type' => 'string'], 'output' => ['type' => 'string'], 'error' => ['type' => 'string'], 'votes' => [], 'optional' => ['type' => 'boolean']]
                     + ($data === null ? [] : ['data' => $data]),
                 );
             }

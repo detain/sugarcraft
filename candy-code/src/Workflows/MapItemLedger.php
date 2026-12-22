@@ -280,7 +280,7 @@ final class MapItemLedger
 
     /**
      * A step row from a previous pass, when its declaration is unchanged and
-     * it completed; null when the step must dispatch.
+     * it completed, or failed and is optional; null when the step must dispatch.
      *
      * @param array<string, mixed>|null $priorSteps
      * @return array<string, mixed>|null
@@ -288,11 +288,17 @@ final class MapItemLedger
     public static function carriedStep(?array $priorSteps, string $name, string $stepHash): ?array
     {
         $prior = $priorSteps[$name] ?? null;
-        if (!is_array($prior) || ($prior['status'] ?? null) !== 'completed' || !is_string($prior['hash'] ?? null) || $stepHash === '') {
+        if (!is_array($prior) || (($prior['status'] ?? null) !== 'completed' && !self::isTolerated($prior)) || !is_string($prior['hash'] ?? null) || $stepHash === '') {
             return null;
         }
 
         return hash_equals($prior['hash'], $stepHash) ? $prior : null;
+    }
+
+    /** Whether a step row is the failure of an `optional` step, which its item went on from. */
+    public static function isTolerated(mixed $row): bool
+    {
+        return is_array($row) && ($row['status'] ?? null) === 'failed' && ($row['optional'] ?? false) === true;
     }
 
     /**

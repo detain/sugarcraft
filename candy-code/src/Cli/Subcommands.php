@@ -7877,7 +7877,7 @@ final class Subcommands
             echo '  lint warning: ', \ltrim(\substr($finding, \strlen('- warning')), ' '), \PHP_EOL;
         }
         foreach ($result->stageResults as $stage) {
-            echo '  ', $stage->stageName, ': ', $stage->status->value, \PHP_EOL;
+            echo '  ', $stage->stageName, ': ', $stage->status->value, $stage->tolerated ? ' (optional): ' . $stage->error : '', \PHP_EOL;
         }
         // P2-2: the run's announcements (`announce:` lines and the engine's
         // mandatory truncation / casualty / budget / ceiling notices).
@@ -7933,7 +7933,7 @@ final class Subcommands
                 'output'   => $stage->output,
                 'error'    => $stage->error,
                 'attempts' => \count($stage->agents),
-            ];
+            ] + ($stage->tolerated ? ['optional' => true] : []) + ($stage->closing ? ['closing' => true] : []);
         }
 
         $doc = [

@@ -52,6 +52,8 @@ final class WorkflowBuilder
     private ?int $maxConcurrent = null;
     private int $maxAgents = Workflow::DEFAULT_MAX_AGENTS;
     private ?int $maxTokens = null;
+
+    private int $finalTokens = ClosingStages::TOKENS;
     private ?float $maxCost = null;
     private ?int $timeout = null;
     private bool $stopOnFirstFailure = false;
@@ -719,7 +721,7 @@ final class WorkflowBuilder
                     + CommandOptions::fromDeclaration($step)->toDeclaration();
             } elseif ($step['type'] === 'review-fix') {
                 $stepName = (string) ($step['name'] ?? '');
-                $node = array_diff_key($step, ['when' => true]);
+                $node = array_diff_key($step, ['when' => true, 'optional' => true]);
             } else {
                 throw new \InvalidArgumentException(
                     "{$at} is a '{$step['type']}' step; a map step is a task, a verification sub-stage, a command step or a review-fix loop (parallel, map, pipeline and uses steps are refused in v1)"
@@ -744,6 +746,9 @@ final class WorkflowBuilder
                     }
                 }
                 $node['when'] = $when;
+            }
+            if (($step['optional'] ?? false) === true) {
+                $node['optional'] = true;
             }
             $names[$stepName] = true;
             $built[] = $node;
@@ -968,6 +973,22 @@ final class WorkflowBuilder
         }
 
         $this->maxCost = $usd === null ? null : (float) $usd;
+        return $this;
+    }
+
+    /**
+     * `config.finalTokens`: what a stage with `always: true` may still spend
+     * when the run's ceiling is reached; 0 starts none of its agents then.
+     *
+     * @throws \InvalidArgumentException When $tokens is below 0.
+     */
+    public function finalTokens(int $tokens): self
+    {
+        if ($tokens < 0) {
+            throw new \InvalidArgumentException("finalTokens() needs a whole number of at least 0, got {$tokens}");
+        }
+
+        $this->finalTokens = $tokens;
         return $this;
     }
 
@@ -1294,6 +1315,52 @@ final class WorkflowBuilder
     }
 
     /**
+     * The last stage may fail without failing the run: the failure is
+     * recorded and announced, and what the stage would have answered reads as
+     * empty (`optional: true`). A budget stop, the agent ceiling and a cancel
+     * still end the run.
+     */
+    public function optional(): self
+    {
+        if ($this->stages === []) {
+            throw new \InvalidArgumentException('optional() needs a stage to attach to; call it after the stage that may fail');
+        }
+        $this->stages[array_key_last($this->stages)]['optional'] = true;
+
+        return $this;
+    }
+
+    /**
+     * The last stage runs also when the run ends before it, because a stage
+     * failed, the run was cancelled or its budget is spent (`always: true`,
+     * {@see ClosingStages}).
+     */
+    public function always(): self
+    {
+        if ($this->stages === []) {
+            throw new \InvalidArgumentException('always() needs a stage to attach to; call it after the stage that is to run in any case');
+        }
+        $last = array_key_last($this->stages);
+        if (isset($this->stages[$last]['from']['queue'])) {
+            throw new \InvalidArgumentException('carries "always: true", which a stage that reads a plan board cannot: the rows it takes while a run is ending would be nobody\'s. Give the board a stage without it');
+        }
+        $this->stages[$last]['always'] = true;
+
+        return $this;
+    }
+
+    /**
+     * A map step that may fail: its item goes on with the next one.
+     *
+     * @param array<string, mixed>|TaskBuilder $step a task, or what mapStep(), mapVerification(), mapCommand() or mapReviewFix() returned
+     * @return array<string, mixed>
+     */
+    public static function optionalStep(array|TaskBuilder $step): array
+    {
+        return ['optional' => true] + ($step instanceof TaskBuilder ? self::mapStep($step) : $step);
+    }
+
+    /**
      * The ONE `minSuccess:` parser, shared by {@see minSuccess()} and the
      * YAML loader: an int (or quoted whole number) >= 1 normalizes to
      * `['count' => n]`, an `"NN%"` string with NN in 1..100 to
@@ -1391,6 +1458,7 @@ final class WorkflowBuilder
             maxAgents: $this->maxAgents,
             maxTokens: $this->maxTokens,
             maxCost: $this->maxCost,
+            finalTokens: $this->finalTokens,
         );
     }
 }

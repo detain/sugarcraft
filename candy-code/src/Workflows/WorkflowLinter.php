@@ -169,7 +169,7 @@ final class WorkflowLinter
         $findings = [
             ...$findings,
             ...PlanDataLint::findings($workflow, $around),
-            ...PlanCaptureLint::findings($workflow),
+            ...PlanCaptureLint::findings($workflow), ...PlanEndingLint::findings($workflow),
             ...(new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits))->findings($workflow, $around->carried, $around->contextIsFinal),
             ...PlanLedgerLint::findings($workflow), ...PlanPromptLint::findings($workflow, $around->root),
         ];
@@ -323,7 +323,7 @@ final class WorkflowLinter
             $totalCost += $cost;
             $rows[] = [
                 (string) ($stage['stageName'] ?? 'unknown'),
-                (string) ($stage['status'] ?? '?'),
+                (string) ($stage['status'] ?? '?') . (($stage['tolerated'] ?? false) === true ? ' (optional)' : ''),
                 self::formatSpan($stage['startedAt'] ?? null, $stage['completedAt'] ?? null, $agents),
                 '$' . number_format($cost, 4),
                 (string) $tokens,

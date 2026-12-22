@@ -89,6 +89,7 @@ config:                          # optional
   maxAgents: 200                 # whole number >= 1; run-wide dispatch ceiling (default 1000)
   maxTokens: 2000000             # whole number >= 1; hard run-wide token ceiling (unset = none)
   maxCost: 5.00                  # positive number of USD; hard run-wide cost ceiling (unset = none)
+  finalTokens: 100000            # whole number >= 0; what each stage with always: true may still spend past a ceiling (default 100000)
   stopOnFirstFailure: false      # strict boolean; true = a failed agent cancels its stage's siblings
 
 schemas:                         # optional; named object-rooted schemas for outputSchema: {$ref: …}
@@ -118,6 +119,8 @@ stages:                          # a LIST, never a map
     restarts: 1                    # optional; whole number >= 0; re-dispatch budget for stall expiries — its own, apart from retries:
     capture: true                  # optional; publish this stage's full output to a file (downstream sees path + preview); `perItem` also writes one file per fan-out item
     announce: "lint found {{lint.output}}"  # optional; a line the run announces once this stage settles
+    optional: true               # optional; the run goes on when this stage fails
+    always: true                 # optional; run this stage also when the run ends before it
 
   - name: fix
     parallel: true
@@ -140,13 +143,13 @@ agents finish unless the plan, a preset or a setting (`subagentTimeoutSeconds`,
 `description`, `config`, `schemas`, `stages`
 (`WorkflowRegistry::YAML_WORKFLOW_KEYS`), and `config:` takes exactly
 `timeout`, `maxConcurrent`, `maxAgents`, `maxTokens`, `maxCost`,
-`stopOnFirstFailure` (`WorkflowRegistry::YAML_CONFIG_KEYS`). Any other key
+`finalTokens`, `stopOnFirstFailure` (`WorkflowRegistry::YAML_CONFIG_KEYS`). Any other key
 fails the load on every door (a saved file, the `Workflow` tool's `plan`, a
 `uses:` include, headless):
 
 ```
 Workflow file <src> has unknown top-level key "<key>"; supported keys: name, description, config, schemas, stages
-Workflow file <src> "config" has unknown key "<key>"; supported keys: timeout, maxConcurrent, maxAgents, maxTokens, maxCost, stopOnFirstFailure
+Workflow file <src> "config" has unknown key "<key>"; supported keys: timeout, maxConcurrent, maxAgents, maxTokens, maxCost, finalTokens, stopOnFirstFailure
 ```
 
 So a typo such as `maxToken:` is a load error, not a silent "no ceiling".
@@ -1355,6 +1358,76 @@ many must succeed instead:
   failures with`). PHP: `WorkflowBuilder::minSuccess(12)` or
   `->minSuccess('90%')`, attached to the last stage.
 
+### `optional: true` lets a stage fail, `always: true` runs one at the end
+
+A stage that fails ends the run: no later stage starts. Two switches change
+that, on any stage form (`uses:` included). Both are strict booleans, and
+`false` is the same as leaving them out.
+
+```yaml
+config: {maxTokens: 500000, finalTokens: 20000}
+stages:
+  - {name: build, type: command, command: [make, test]}
+  - {name: scan, type: command, command: [make, scan], optional: true}
+  - {name: fix, prompt: "Fix what the scan found: read {{scan.capture}}", tools: [Read, Edit]}
+  - name: report
+    always: true
+    prompt: "The run {{run.status}}. Errors: {{run.error}}. Write three lines on what was done: {{build.output}}"
+    tools: []
+```
+
+**`optional: true`** (GitHub Actions says `continue-on-error`) on a stage or on
+a step of a map:
+
+- The failure stays visible: the row keeps status `failed` with its error, the
+  run announces `Stage 'scan' failed and is optional, so the run goes on
+  without it: …`, and every report counts and names it (`2 of 3 stages
+  succeeded, 1 optional stage failed`). The run itself may still be `completed`.
+- Everything the stage would have answered **reads as empty**: `{{scan.output}}`,
+  `{{scan.results}}` and `{{scan.<pointer>}}` are `""`, a `from: {stage: scan}`
+  has no items (announced), a `when:` on it is not met, and an `input:` join
+  passes it over. `{{scan.capture}}` is the exception: the file holds what the
+  agents or the command had said until the failure, so a stage can read the log.
+- On a **map step** the item goes on with its next step, `{{prevResult}}` is
+  empty, the item's row has `"status":"failed","optional":true` for the step, and
+  the stage announces once for all items.
+- It does not cover a run that is ending: a spent `maxTokens` or `maxCost`, the
+  `maxAgents` ceiling, a cancel, and a verifier that asks for a person
+  ([`ESCALATE:`](#escalate-stops-the-run-for-a-human--retries-never-burn)) end the
+  run as they do anywhere.
+- A **resume keeps** the failure: the stages after it worked without it, so it
+  is not tried again. Edit the stage to have it run again.
+
+**`always: true`** (others say `if: always()` or `finally`) on a stage:
+
+- While the run goes well the stage is one like any other, in its place in the
+  list. When the run ends before it, because a stage failed, the user cancelled
+  the run or a budget is spent, the stages with `always: true` that have not run
+  yet run then, in their order. One that fails does not keep the others from
+  running.
+- `{{run.status}}` is `completed`, `failed`, `cancelled` or `paused` (a budget is
+  spent) in such a stage, and `{{run.error}}` names the stage that failed and why.
+  To run it for one of these only, add
+  `when: {stage: run, pointer: /status, equals: failed}`. What a stage that never
+  ran would have said reads as empty.
+- **The run keeps the status it ended with.** A closing stage cannot turn a failed
+  run into a completed one, and its own failure does not hide the first; one that
+  fails in a run that went well does fail it.
+- After a ceiling, `command` stages run as usual and each agent stage has
+  `config.finalTokens` to spend beyond `maxTokens` (default 100,000; `0` starts no
+  agent) and up to ten dispatches beyond `maxAgents`. After a cancel a closing
+  stage has five minutes at most.
+- A **resume** runs the missing stages first and then the closing ones again,
+  because their report is about the whole run. So write them such that running
+  twice does no harm. A run whose process is killed, by a signal or a closed
+  terminal, runs them when it is resumed and ends, and not before; a
+  `/workflow pause` is no end and runs none.
+- It is refused on a stage that reads a plan board (`from: {queue}`) and on a map
+  step.
+
+PHP: `->optional()` and `->always()` on the last stage,
+`WorkflowBuilder::optionalStep($step)` in a map, `->finalTokens(20_000)`.
+
 ### `from: {queue}` drives a plan board
 
 ```yaml
@@ -1593,8 +1666,8 @@ candy's own `pipeline` is the sequential one-item chain (see the
   [`type: review-fix`](#type-review-fix-loops-review-and-fix-until-clean), a
   review and fix loop per item (each item converges at its own round). Parallel, map,
   pipeline and `uses:` steps are refused in v1, as are `parallel`, `agents`,
-  `tasks`, `stages`, `from`, `steps`, `loop`, `minSuccess`, `capture`, `cache`
-  and `with` on a step.
+  `tasks`, `stages`, `from`, `steps`, `loop`, `minSuccess`, `capture`, `cache`,
+  `with` and `always` on a step.
 - **Per item, steps run in order on an item-scoped context**: the stage
   context plus `{{item}}`, `{{item.<pointer>}}`, `{{index}}` (and `{{path}}`
   for a glob). `{{prevResult}}` is the previous step of THIS item (`""` for
@@ -1607,7 +1680,8 @@ candy's own `pipeline` is the sequential one-item chain (see the
   steps or earlier stages. A skipped step records `{status: skipped}`,
   **passes `{{prevResult}}` through unchanged**, and leaves its `.output`
   token verbatim. A clause that misses skips the step.
-- **Failure drops the item.** The first failing step (a throw inside it — a
+- **Failure drops the item.** The first failing step that is not
+  [`optional: true`](#optional-true-lets-a-stage-fail-always-true-runs-one-at-the-end) (a throw inside it — a
   permission refusal, an unknown tool, the agent ceiling — included) ends
   that item; its remaining steps never run and are absent from its row. The
   other items carry on. Without `minSuccess` any dropped item fails the stage
@@ -1781,7 +1855,7 @@ A blank or non-string template fails the load (`"announce" must be a
 non-empty template string, got …`), and the linter mirrors it. `announce` is
 presentation: it is not part of a stage's resume identity.
 
-Beside the author's lines, the engine makes six **mandatory** announcements
+Beside the author's lines, the engine makes seven **mandatory** announcements
 — the decisions a plan would otherwise take silently:
 
 | Kind | When | Line |
@@ -1791,12 +1865,13 @@ Beside the author's lines, the engine makes six **mandatory** announcements
 | budget | a run budget refused a dispatch or a retry (once per run) | `Stage 'c': budget exhausted (spent 800 of 700 tokens); the run is paused before this dispatch` / `…; a retry was not started and the run is paused` |
 | ceiling | `config.maxAgents` refused a dispatch (once per run) | `Stage 'b': agent ceiling reached (1): 1 agent dispatched and a stage needed 2 more` |
 | messages | a stage is over (or the run, for a stage an edited plan dropped) and nobody took over a message to an agent whose work was lost, or one came after its agent's last step | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` / `Stage 'fix': messages sent to fix came after the agent's last step, so nobody acted on them; its transcript names them` |
+| optional | a stage or a map step with `optional: true` failed and the run went on | `Stage 'scan' failed and is optional, so the run goes on without it: …` / `Stage 'each': the optional step 'note' failed for 2 of 9 items, which went on without it: …` |
 | command-retry | a `type: command` with `retries:` failed and runs again | `Command 'clone' failed (command exited with code 128: …); running it again, retry 1 of 2` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or
 failed result) in the order made. A host can stream them as they happen:
 `WorkflowEngine::setAnnouncementSink(\Closure)` is called with `($line,
-['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'command-retry'|'review-round',
+['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'optional'|'command-retry'|'review-round',
 'stage' => ?string, 'workflowId' => string])`; a sink that throws is ignored, and with
 no sink the run is unchanged apart from the result field. When a run ends, each
 stage whose agents were refused three or more `Bash` calls by its own `tools:`
@@ -1838,7 +1913,7 @@ of these rather than loading a workflow that quietly does less:
   >= 0 (0 means no cap); `timeout` not a positive integer; `maxAgents` not a
   whole number of at least 1 (`"config.maxAgents" must be at least 1, got
   0`); `maxTokens` not a whole number of at least 1; `maxCost` not a positive
-  number of USD; `stopOnFirstFailure` not an unquoted `true`/`false`.
+  number of USD; `finalTokens` not a whole number of at least 0; `stopOnFirstFailure` not an unquoted `true`/`false`.
 - `schemas:` not a map of name => schema, a name outside
   `[A-Za-z_][A-Za-z0-9_-]*`, a schema that is not a map or has no
   `type: object` at its root, or a `required` that is not a list or names a
@@ -1850,6 +1925,8 @@ of these rather than loading a workflow that quietly does less:
 - `restarts:` not a whole number of at least 0 (`restarts: -1`,
   `restarts: lots`).
 - `retries:` not a whole number of at least 0 (`retries: -1`, `retries: lots`).
+- `optional:` or `always:` not an unquoted `true`/`false`; `always: true` on a map
+  step or on a stage that reads a plan board.
 - `cwd:` not a non-empty string, or on anything but a `type: command` stage or
   step.
 - `when:` outside the closed grammar: `when:` not a map, an unknown key in a
@@ -1973,6 +2050,7 @@ The engine also injects tokens of its own, each only where it means something:
 | `{{reviews}}` | a review-fix judge | JSON map of reviewer name to its verdict this round |
 | `{{findings}}` | a review-fix fixer | JSON list of this round's blocking findings |
 | `{{run.id}}`, `{{run.name}}` | anywhere | the run's ID (the one `/workflow status` lists and a resume keeps) and the workflow's name; inside a `uses:` stage those of the run it is part of. With a stage named `run`, or a schema'd agent of that name, they read that one's answer |
+| `{{run.status}}`, `{{run.error}}` | in a stage with `always: true` | how the run went (`completed`, `failed`, `cancelled`, `paused`) and why, naming the stage; elsewhere the status is `running` and the error names the optional stages that failed so far |
 | `{{run.dir}}` | anywhere | a directory of the run's own, where its captures are; it exists when a stage reads it, a command may keep files in it, and it is removed with the run's record |
 | `{{budget.remaining}}` | any prompt or `announce:`, in a run with a token ceiling | the tokens left under it ([run budgets](#configmaxtokens-and-configmaxcost-are-hard-run-budgets)); verbatim without one |
 
@@ -2400,7 +2478,7 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   ones run, `/compact`-like ones queue, the rest are refused), and `/workflow pause` and
   `/workflow status` are let through, so a live pause is simply typed. (`Esc
   Esc` cancels instead: the stage in flight has its agents stopped, no later
-  stage runs, and the report says **cancelled**. A pause already requested
+  stage runs except those with `always: true`, and the report says **cancelled**. A pause already requested
   still stands, so the run can be resumed from its successful stages.)
 - **`pause` on a finished run** records it. For a **failed** run this is the
   recovery path: pause, fix the cause, resume, and the resume re-runs the
@@ -2564,7 +2642,8 @@ value (e.g. files:='["a","b"]'), got `[a` (Syntax error) ``.
 With `--format json` (or the global `--output-format json`) the verb emits one
 schema-versioned document: `verb` `workflow`, the `action`, and a `result` of
 `{workflow, status, stages: [{name, status, output, error, attempts}], totals:
-{tokens, cost, duration_ms}, session_id}`, plus `lint` when the pre-run lint
+{tokens, cost, duration_ms}, session_id}`, `optional: true` on the row of an optional
+stage that failed and `closing: true` on one that ran because the run was ending, plus `lint` when the pre-run lint
 found anything (above). `session_id` is honestly `null`: this verb mints no
 chat session.
 

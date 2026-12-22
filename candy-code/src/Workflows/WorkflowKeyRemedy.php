@@ -25,8 +25,15 @@ final class WorkflowKeyRemedy
         'batchsize' => ['batch'], 'batches' => ['batch'], 'groupof' => ['batch'], 'groupsize' => ['batch'], 'itemsperagent' => ['batch'], 'peragent' => ['batch'],
         'limit' => ['max'], 'maxitems' => ['max'], 'path' => ['pointer'], 'jsonpath' => ['pointer'], 'field' => ['pointer'], 'dedupe' => ['key'], 'dedupby' => ['key'], 'dedupeby' => ['key'], 'uniqueby' => ['key'],
         'maxparallel' => ['chunk', 'maxConcurrent'],
+        'continueonerror' => ['optional'], 'allowfailure' => ['optional'], 'allowfailures' => ['optional'], 'ignoreerrors' => ['optional'], 'ignorefailure' => ['optional'],
+        'ignorefailures' => ['optional'], 'canfail' => ['optional'], 'mayfail' => ['optional'], 'softfail' => ['optional'], 'besteffort' => ['optional'], 'tolerate' => ['optional'],
+        'alwaysrun' => ['always'], 'runalways' => ['always'], 'finally' => ['always'], 'final' => ['always'], 'onfailure' => ['always'], 'onerror' => ['always'], 'cleanup' => ['always'], 'teardown' => ['always'],
+        'finalbudget' => ['finalTokens'], 'reservetokens' => ['finalTokens'], 'reserve' => ['finalTokens'], 'finalreserve' => ['finalTokens'],
         'timeoutseconds' => ['timeout'], 'concurrency' => ['chunk', 'maxConcurrent'], 'parallelism' => ['chunk', 'maxConcurrent'],
     ];
+
+    /** Top-level keys under which others list what is to run at the end in any case. */
+    private const AT_THE_END = ['finally', 'final', 'always', 'cleanup', 'teardown', 'onfailure', 'onerror', 'post', 'after', 'aftereach'];
 
     /** Keys that say which stage waits for which. */
     private const ORDER = ['needs', 'dependson', 'requires', 'after', 'runafter'];
@@ -42,6 +49,9 @@ final class WorkflowKeyRemedy
     public static function alias(string $key, array $supported): ?string
     {
         $flat = strtolower((string) preg_replace('/[^A-Za-z0-9]/', '', $key));
+        if (\in_array($flat, self::AT_THE_END, true) && \in_array('schemas', $supported, true)) {
+            return ' (write it as the last of the `stages:`, with `always: true`)';
+        }
         if (\in_array($flat, self::ORDER, true)) {
             return ' (delete it: stages run in the order they are written, and those that may run at once are the agents of one `type: parallel` stage)';
         }
@@ -54,6 +64,27 @@ final class WorkflowKeyRemedy
         return match ([self::ALIASES[$flat] ?? [], \in_array('prompt', $supported, true)]) {
             [['command'], true] => ' (a stage that runs a command has `type: command` and `command: ["program","argument"]`)',
             [['from'], true] => ' (one agent per item is `type: parallel` with `from: {context: <key>}` or `from: {stage: <name>}`)',
+            default => null,
+        };
+    }
+
+    /**
+     * The hint for `if: always()` and its like, or null when $value says
+     * nothing about how the run is doing.
+     *
+     * @param list<string> $supported
+     */
+    public static function condition(string $key, mixed $value, array $supported): ?string
+    {
+        if (!\in_array(strtolower($key), ['if', 'when', 'condition', 'runif'], true) || !\is_string($value) || !\in_array('always', $supported, true)) {
+            return null;
+        }
+        $said = strtolower((string) preg_replace('/[^A-Za-z]/', '', $value));
+
+        return match ($said) {
+            'always' => ' (write `always: true`: the stage runs however the run ends)',
+            'failure', 'onfailure', 'cancelled', 'canceled', 'onerror', 'successfailure', 'alwaysfailure' => ' (write `always: true` and let the stage look at {{run.status}}, which is completed, failed, cancelled or paused)',
+            'success', 'onsuccess' => ' (delete it: a stage runs only while the run is well)',
             default => null,
         };
     }

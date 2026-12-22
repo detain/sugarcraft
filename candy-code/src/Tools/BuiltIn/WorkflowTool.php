@@ -731,7 +731,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     private static function captureEveryStage(string $recordDirectory, Workflow $workflow, WorkflowResult $result): array
     {
         $captures = [];
+        $places = array_flip(array_map(static fn (mixed $stage): string => is_array($stage) ? (string) ($stage['name'] ?? '') : '', array_values($workflow->stages)));
         foreach (array_values($result->stageResults) as $index => $stage) {
+            $index = $places[$stage->stageName] ?? $index;
             $declared = self::capturePathOf($result->context, $stage->stageName);
             if ($declared !== null) {
                 $captures[$stage->stageName] = $declared;
@@ -1023,7 +1025,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     private static function report(Workflow $workflow, WorkflowResult $result, ?WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null, ?string $resumed = null): string
     {
         $stageCount = count($workflow->stages);
-        $succeeded = count(array_filter($result->stageResults, static fn (StageResult $s): bool => $s->isSuccess()));
         // The plan's own ceiling holds for the run ID, a budget for this call,
         // so each is compared, and shown, with the spend it counts.
         $runSpend = $result->tokensBefore + $result->totalTokens;
@@ -1031,12 +1032,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $ceiling = $planCeiling ? $maxTokens : $budget;
         $spent = $planCeiling ? $runSpend : $result->totalTokens;
         $headline = sprintf(
-            "Workflow '%s' %s: %d of %d stage%s succeeded, %d tokens%s, $%.4f.",
+            "Workflow '%s' %s: %s, %d tokens%s, $%.4f.",
             $workflow->name,
             $result->status->value,
-            $succeeded,
-            $stageCount,
-            $stageCount === 1 ? '' : 's',
+            $result->tally($stageCount),
             $spent,
             $ceiling === null ? '' : sprintf(' of a %d-token budget', $ceiling)
                 . ($spent === $result->totalTokens ? '' : sprintf(' (%d in this call)', $result->totalTokens)),
@@ -1072,6 +1071,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         foreach ($result->stageResults as $stage) {
             if ($stage->isFailure() && $stage->error !== null && $stage->error !== '') {
                 $lines[] = sprintf("Stage '%s' %s: %s", $stage->stageName, $stage->status->value, $stage->error);
+            } elseif ($stage->tolerated) {
+                $lines[] = sprintf("Optional stage '%s' failed and the run went on without it: %s", $stage->stageName, $stage->error);
             }
         }
 
@@ -1149,6 +1150,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             'tokens' => $tokens,
             'cost' => round($cost, 6),
         ];
+
+        if ($stage->tolerated) {
+            $row['optional'] = true;
+        }
+        if ($stage->closing) {
+            $row['closing'] = true;
+        }
 
         if ($capture !== null) {
             $row['capture'] = $capture;

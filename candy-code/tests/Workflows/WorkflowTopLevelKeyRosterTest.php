@@ -31,7 +31,7 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
     {
         $this->assertRefused(
             "name: r\nconfig: {maxToken: 50000}\n" . self::STAGES,
-            '"config" has unknown key "maxToken" (did you mean "maxTokens"?); supported keys: timeout, maxConcurrent, maxAgents, maxTokens, maxCost, stopOnFirstFailure',
+            '"config" has unknown key "maxToken" (did you mean "maxTokens"?); supported keys: timeout, maxConcurrent, maxAgents, maxTokens, maxCost, finalTokens, stopOnFirstFailure',
         );
     }
 
@@ -129,7 +129,7 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
             '- stage \'e\' step #2 has unknown key "maxTokens" (it belongs under the top-level config:)',
             '- stage \'f\' agent #1 has unknown key "agent" (did you mean "type"?)',
         ], array_map(static fn (string $line, int $i): string => $i === 0 ? $line : explode('; supported keys', $line)[0], $lines, array_keys($lines)));
-        self::assertStringEndsWith('; supported keys: name, type, when, announce, command, timeout, cwd, retries; it also carries "steps", which only a type: map stage reads (delete it; this stage runs its one command and nothing else)', $lines[4]);
+        self::assertStringEndsWith('; supported keys: name, type, when, announce, optional, always, command, timeout, cwd, retries; it also carries "steps", which only a type: map stage reads (delete it; this stage runs its one command and nothing else)', $lines[4]);
         self::assertStringContainsString('it also carries "reviewers", which only a type: review-fix stage or step reads (delete it, or write the whole loop: ', $lines[5]);
         self::assertStringNotContainsString('reviewers, ', $lines[1], 'a plain stage is not offered the keys of another type');
     }

@@ -107,6 +107,30 @@ final readonly class WorkflowResult
     }
 
     /**
+     * The optional stages that failed. A run that has any did complete, and
+     * whoever tells of it says this with it.
+     *
+     * @return list<StageResult>
+     */
+    public function tolerated(): array
+    {
+        return array_values(array_filter($this->stageResults, static fn (StageResult $stage): bool => $stage->tolerated));
+    }
+
+    /**
+     * How many stages did what they were for, and in words how many of the
+     * optional ones did not: `3 of 4 stages succeeded, 1 optional stage failed`.
+     */
+    public function tally(int $declared): string
+    {
+        $tolerated = count($this->tolerated());
+        $succeeded = count(array_filter($this->stageResults, static fn (StageResult $stage): bool => $stage->isSuccess())) - $tolerated;
+
+        return sprintf('%d of %d stage%s succeeded', $succeeded, $declared, $declared === 1 ? '' : 's')
+            . ($tolerated === 0 ? '' : sprintf(', %d optional stage%s failed', $tolerated, $tolerated === 1 ? '' : 's'));
+    }
+
+    /**
      * Elapsed time in milliseconds for this workflow.
      * Returns 0 if completedAt is null (workflow is still running).
      */

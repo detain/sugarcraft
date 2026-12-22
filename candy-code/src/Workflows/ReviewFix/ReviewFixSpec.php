@@ -26,7 +26,7 @@ final class ReviewFixSpec
     public const DEFAULT_BLOCKING = ['critical', 'major'];
 
     /** The keys a review-fix stage or map step may carry. */
-    public const KEYS = ['name', 'type', 'when', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget', 'announce'];
+    public const KEYS = ['name', 'type', 'when', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget', 'announce', 'optional', 'always'];
 
     /**
      * @param list<WorkflowTask> $reviewers

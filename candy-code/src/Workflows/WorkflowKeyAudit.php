@@ -21,7 +21,7 @@ use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
 final class WorkflowKeyAudit
 {
     /** Keys every stage may carry, whatever its type. */
-    private const EVERY_STAGE = ['name', 'type', 'when', 'announce'];
+    private const EVERY_STAGE = ['name', 'type', 'when', 'announce', 'optional', 'always'];
 
     /** Keys one stage type alone reads, and how a message names that type. */
     private const OWNERS = [
@@ -35,13 +35,15 @@ final class WorkflowKeyAudit
         'task' => 'a type: verification stage or step',
         'verifier' => 'a type: verification stage or step',
         'with' => 'a stage with uses:',
+        'optional' => 'a stage or a step of a map',
+        'always' => 'a stage',
     ];
 
     /** Stage keys no other type reads: naming one on another type is a mistake the parse refuses too. */
     private const MISPLACED = ['steps', 'command', 'cwd', 'from', 'minSuccess'];
 
     /** Keys of a stage that no map step can carry, whatever its type. */
-    public const NOT_ON_A_STEP = ['uses', 'parallel', 'agents', 'tasks', 'stages', 'from', 'steps', 'loop', 'minSuccess', 'capture', 'cache', 'with'];
+    public const NOT_ON_A_STEP = ['uses', 'parallel', 'agents', 'tasks', 'stages', 'from', 'steps', 'loop', 'minSuccess', 'capture', 'cache', 'with', 'always'];
 
     /** @var list<array{where: string, keys: list<array{0: string, 1: string, 2: string}>, supported: list<string>, what: string}> */
     private array $places = [];
@@ -158,14 +160,14 @@ final class WorkflowKeyAudit
                     $this->reviewFix($step, $at);
                     break;
                 case 'command':
-                    $this->step($step, $at, ['name', 'type', 'command', ...CommandOptions::KEYS, 'when']);
+                    $this->step($step, $at, ['name', 'type', 'command', ...CommandOptions::KEYS, 'when', 'optional']);
                     break;
                 case 'verification':
-                    $this->step($step, $at, ['name', 'type', 'task', 'verifier', 'when']);
+                    $this->step($step, $at, ['name', 'type', 'task', 'verifier', 'when', 'optional']);
                     $this->pair($step, $at);
                     break;
                 default:
-                    $this->step($step, $at, [...WorkflowRegistry::YAML_TASK_KEYS, 'type', 'when']);
+                    $this->step($step, $at, [...WorkflowRegistry::YAML_TASK_KEYS, 'type', 'when', 'optional']);
             }
         }
     }
@@ -247,7 +249,7 @@ final class WorkflowKeyAudit
                     ? 'which only ' . (self::owner($key) ?? 'another stage type') . ' reads (' . WorkflowKeyRemedy::onStage($key, $map) . ')'
                     : "{$why} (" . WorkflowKeyRemedy::onStep($key, $map) . ')'];
             } elseif (!in_array($key, $known, true)) {
-                $keys[] = [$key, 'unknown', self::hint($key, $supported)];
+                $keys[] = [$key, 'unknown', WorkflowKeyRemedy::condition($key, $map[$key] ?? null, $supported) ?? self::hint($key, $supported)];
             }
         }
         if ($keys !== []) {

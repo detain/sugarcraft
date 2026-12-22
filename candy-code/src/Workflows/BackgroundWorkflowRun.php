@@ -144,14 +144,11 @@ final class BackgroundWorkflowRun
     public static function summary(Workflow $workflow, WorkflowResult $result, ?string $reportPath, string $recordDirectory): string
     {
         $stageCount = \count($workflow->stages);
-        $succeeded = \count(array_filter($result->stageResults, static fn (StageResult $s): bool => $s->isSuccess()));
         $lines = [sprintf(
-            "Workflow '%s' %s: %d of %d stage%s succeeded, %d tokens, $%.4f. Run ID %s.",
+            "Workflow '%s' %s: %s, %d tokens, $%.4f. Run ID %s.",
             $workflow->name,
             $result->status->value,
-            $succeeded,
-            $stageCount,
-            $stageCount === 1 ? '' : 's',
+            $result->tally($stageCount),
             $result->totalTokens,
             $result->totalCost,
             $result->workflowId,
@@ -166,7 +163,7 @@ final class BackgroundWorkflowRun
             $lines[] = sprintf(
                 '  %s: %s · %d/%d agents ok · %d tokens%s',
                 $stage->stageName,
-                $stage->status->value,
+                $stage->status->value . ($stage->tolerated ? ' (optional)' : ''),
                 $ok,
                 \count($stage->agents),
                 $tokens,

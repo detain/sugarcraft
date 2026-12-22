@@ -15,6 +15,7 @@ use SugarCraft\Code\Workflows\FanOutSource;
 use SugarCraft\Code\Workflows\PlanCaptureLint;
 use SugarCraft\Code\Workflows\PlanCommandLint;
 use SugarCraft\Code\Workflows\PlanDataLint;
+use SugarCraft\Code\Workflows\PlanEndingLint;
 use SugarCraft\Code\Workflows\PlanLedgerLint;
 use SugarCraft\Code\Workflows\PlanPromptLint;
 use SugarCraft\Code\Workflows\PlanSurroundings;
@@ -36,7 +37,7 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 final class CorrectedPlanTest extends TestCase
 {
     private const SOURCES = [
-        CommandStart::class, FanOutSource::class, PlanCaptureLint::class, PlanCommandLint::class, PlanDataLint::class, PlanLedgerLint::class,
+        CommandStart::class, FanOutSource::class, PlanCaptureLint::class, PlanCommandLint::class, PlanDataLint::class, PlanEndingLint::class, PlanLedgerLint::class,
         PlanPromptLint::class, PlanTokenLint::class, WorkflowKeyAudit::class, WorkflowKeyRemedy::class,
     ];
 
@@ -156,6 +157,14 @@ final class CorrectedPlanTest extends TestCase
         yield 'command of a map' => ["  - {name: a, type: map, from: {context: rows}, command: [git, status], steps: [{name: s, prompt: 'p {{item}}'}]}\n", ", command: [git, status], steps: [{name: s, prompt: 'p {{item}}'}]", ", steps: [{name: s, prompt: 'p {{item}}'}, {\"name\":\"command\",\"type\":\"command\",\"command\":[\"git\",\"status\"]}]", ['rows' => ['a']], '`- {"name":"command","type":"command","command":["git","status"]}`'];
         yield 'agents in a step' => ["  - {name: a, type: map, from: {context: rows}, steps: [{name: s, prompt: 'p {{item}}', agents: []}]}\n", "{name: s, prompt: 'p {{item}}', agents: []}", '{"name":"s","prompt":"<what it is to do>"}', ['rows' => ['a']], 'write each agent as a step of its own: `- {"name":"s","prompt":"<what it is to do>"}`'];
         yield 'type of another tool' => ["  - {name: a, type: verify, task: {prompt: p}, verifier: {prompt: v, reject: /BAD/, tools: []}}\n", 'type: verify,', 'type: verification,', [], 'Did you mean `type: verification`?'];
+        yield 'continue on error' => ["  - {name: a, prompt: p, continue-on-error: true}\n", 'continue-on-error', 'optional', [], 'did you mean "optional"'];
+        yield 'run in any case' => ["  - {name: a, prompt: p, if: always()}\n", 'if: always()', 'always: true', [], 'write `always: true`: the stage runs however the run ends'];
+        yield 'run on failure' => ["  - {name: a, prompt: p, if: failure()}\n", 'prompt: p, if: failure()', "prompt: 'p {{run.status}}', always: true", [], 'write `always: true` and let the stage look at {{run.status}}'];
+        yield 'a list of last stages' => ["  - {name: a, prompt: p}\nfinally:\n  - {name: b, prompt: p}\n", "finally:\n  - {name: b, prompt: p}", '  - {name: b, prompt: p, always: true}', [], 'write it as the last of the `stages:`, with `always: true`'];
+        yield 'a switch as a word' => ["  - {name: a, prompt: p, optional: 'yes'}\n", "optional: 'yes'", 'optional: true'];
+        yield 'status in the middle' => ["  - {name: a, prompt: 'p {{run.status}}'}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on it'];
+        yield 'condition on the run' => ["  - {name: a, always: true, prompt: p, when: {stage: run, equals: failed}}\n", 'stage: run,', 'stage: run, pointer: /status,', [], 'Write pointer: /status beside it'];
+        yield 'reserve for nobody' => ["  - {name: a, prompt: p}\nconfig: {finalTokens: 5}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on the stage it is meant for'];
     }
 
     /**

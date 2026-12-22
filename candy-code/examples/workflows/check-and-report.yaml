@@ -1,0 +1,51 @@
+# check-and-report — run the checks, let one of them fail, report in any case.
+#
+# Pattern: `optional: true` for a check the run can do without, `always: true` for
+# the stage that says how it went.
+#
+# Parameters: none.
+#
+# Run it:
+#   /workflow run check-and-report
+#   candy-code workflow run check-and-report
+#   Workflow tool: {"plan": "<this file's YAML>"}
+#
+# How it works:
+#   - "whitespace" exits non-zero when the last commit has whitespace errors.
+#     It is optional, so the run announces the failure and goes on.
+#     {{whitespace.output}} would be empty then; {{whitespace.capture}} is a file
+#     with what the command had printed.
+#   - "review" is an ordinary stage: when it fails, the run fails.
+#   - "report" runs in every case, also when "review" failed, the run was
+#     cancelled or the token budget is spent. {{run.status}} tells it which. The
+#     run keeps the status it ended with, whatever the report says.
+#   - finalTokens is what the report may spend when maxTokens is used up.
+
+name: check-and-report
+description: Check the last commit, review it, and report however the run ends.
+
+config:
+  maxTokens: 300000
+  finalTokens: 20000
+
+stages:
+  - name: whitespace
+    type: command
+    command: [git, show, --check, --format=, HEAD]
+    timeout: 60
+    optional: true
+
+  - name: review
+    prompt: >
+      Review the last commit with git show. Read {{whitespace.capture}} for the
+      whitespace errors git found; an empty file means none. List what is wrong,
+      one line each with file:line.
+    tools: [Read, Grep, Glob, "Bash(git show *)"]
+
+  - name: report
+    always: true
+    prompt: >
+      Write five lines for the author of the last commit. The run is
+      {{run.status}}. What went wrong in it, if anything: {{run.error}}. The review:
+      {{review.output}}
+    tools: []

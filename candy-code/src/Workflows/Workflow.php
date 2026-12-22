@@ -73,6 +73,8 @@ final readonly class Workflow
      * @param int                   $maxAgents           Run-wide agent-dispatch ceiling (P0-3, `config.maxAgents`).
      * @param ?int                  $maxTokens           Hard run-wide token ceiling (P1-7, `config.maxTokens`); null = none.
      * @param ?float                $maxCost             Hard run-wide USD ceiling (P1-7, `config.maxCost`); null = none.
+     * @param int                   $finalTokens         What a stage with `always: true` may still spend when a ceiling is
+     *                                                    reached (`config.finalTokens`); 0 = its agents do not start then.
      */
     public function __construct(
         public string         $name,
@@ -85,6 +87,7 @@ final readonly class Workflow
         public int            $maxAgents = self::DEFAULT_MAX_AGENTS,
         public ?int           $maxTokens = null,
         public ?float         $maxCost = null,
+        public int            $finalTokens = ClosingStages::TOKENS,
     ) {}
 
     /**
@@ -106,6 +109,12 @@ final readonly class Workflow
     public function withStages(array $stages): self
     {
         return $this->mutate(stages: $stages);
+    }
+
+    /** A copy whose stages have at most $seconds each. */
+    public function withTimeoutAtMost(int $seconds): self
+    {
+        return $this->mutate(timeout: min($this->timeout ?? $seconds, $seconds));
     }
 
     /**
@@ -140,18 +149,20 @@ final readonly class Workflow
         ?array $stages = null,
         ?bool $stopOnFirstFailure = null,
         bool $stopOnFirstFailureSet = false,
+        ?int $timeout = null,
     ): self {
         return new self(
             name: $this->name,
             description: $this->description,
             stages: $stages ?? $this->stages,
             maxConcurrent: $this->maxConcurrent,
-            timeout: $this->timeout,
+            timeout: $timeout ?? $this->timeout,
             workflowStatus: $workflowStatus ?? $this->workflowStatus,
             stopOnFirstFailure: $stopOnFirstFailureSet ? $stopOnFirstFailure : $this->stopOnFirstFailure,
             maxAgents: $this->maxAgents,
             maxTokens: $this->maxTokens,
             maxCost: $this->maxCost,
+            finalTokens: $this->finalTokens,
         );
     }
 }

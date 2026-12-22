@@ -525,7 +525,7 @@ final class WorkflowCommand implements HostCommand
     {
         return count(array_filter(
             $result->stageResults,
-            static fn(StageResult $stage): bool => $stage->isSuccess() || $stage->agents !== [],
+            static fn(StageResult $stage): bool => ($stage->isSuccess() && !$stage->tolerated) || $stage->agents !== [],
         ));
     }
 
@@ -581,6 +581,14 @@ final class WorkflowCommand implements HostCommand
         $failure = $result->firstFailure();
         if ($failure !== null && ($failure->error ?? '') !== '') {
             $response .= "\n\n" . Lang::t('host.workflow.report.failure', ['stage' => $failure->stageName, 'error' => $failure->error]);
+        }
+
+        foreach ($result->tolerated() as $stage) {
+            $response .= "\n\n" . Lang::t('host.workflow.report.optional', ['stage' => $stage->stageName, 'error' => (string) $stage->error]);
+        }
+        $closing = array_map(static fn (StageResult $stage): string => $stage->stageName, array_filter($result->stageResults, static fn (StageResult $stage): bool => $stage->closing));
+        if ($closing !== []) {
+            $response .= "\n\n" . Lang::t('host.workflow.report.closing', ['stages' => implode(', ', $closing)]);
         }
 
         // P2-2: the run's announcements — `announce:` lines and the
