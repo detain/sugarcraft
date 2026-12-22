@@ -17,6 +17,7 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\Log;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
@@ -120,7 +121,7 @@ final class WorkspaceHostClient
         );
         $pipes = [];
         $process = @\proc_open(
-            ProcessContainment::spawnSpec([\PHP_BINARY, '-d', 'display_errors=stderr', '-r', $code]),
+            ProcessContainment::spawnSpec([\PHP_BINARY, ...OpcacheFlags::forChild(), '-d', 'display_errors=stderr', '-r', $code]),
             [['pipe', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
             $pipes,
             $root,

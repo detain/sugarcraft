@@ -14,7 +14,9 @@ use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Server\Workspace\WorkspaceHostClient;
 use SugarCraft\Code\Server\Workspace\WorkspaceHostProcess;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
 /**
  * Roadmap O-7: multi-root `serve` — one workspace-host CHILD PROCESS per
@@ -32,6 +34,8 @@ use SugarCraft\Code\Tests\Server\Support\WireClient;
  */
 final class WorkspaceHostTest extends TestCase
 {
+    use HomeSandboxTrait;
+
     private ProtocolFixture $fixture;
 
     private Gateway $gateway;
@@ -124,6 +128,28 @@ final class WorkspaceHostTest extends TestCase
 
         $listing = \array_column($this->call($client, 'workspace.list')['items'], 'root');
         self::assertSame([(string) \realpath($this->fixture->root), $this->other], $listing);
+    }
+
+    /** The host is a PHP process of its own: it need not compile everything again. */
+    public function testAWorkspaceHostRunsWithTheCompiledFileCache(): void
+    {
+        $home = $this->useHomeSandbox($this->fixture->dir . '/home-opcache');
+        $saved = \getenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV);
+        \putenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV);
+        try {
+            $flags = OpcacheFlags::forChild();
+            if ($flags === [] || !\is_readable('/proc/self/cmdline')) {
+                self::markTestSkipped('no opcache, or no /proc, on this host');
+            }
+            $opened = $this->call($this->client(), 'workspace.open', ['root' => $this->other]);
+            $line = \str_replace("\0", ' ', (string) \file_get_contents('/proc/' . $opened['pid'] . '/cmdline'));
+        } finally {
+            \putenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV . ($saved === false ? '' : '=' . $saved));
+            $this->restoreHomeSandbox();
+        }
+
+        self::assertStringContainsString($home, \implode(' ', $flags));
+        self::assertStringContainsString(\implode(' ', $flags) . ' -d display_errors=stderr -r ', $line);
     }
 
     public function testASecondSubscriberDoesNotReplayTheFirstOnesEventsToIt(): void

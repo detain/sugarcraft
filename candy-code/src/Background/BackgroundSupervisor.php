@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Background;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\Daemonize;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ProcessTree;
@@ -1095,6 +1096,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         // bought nothing and cost the process tree.
         $cmd = [
             PHP_BINARY,
+            ...OpcacheFlags::forChild(),
             '-r',
             $this->buildSessionDaemonCode(
                 $socketPath,

@@ -286,6 +286,7 @@ use SugarCraft\Code\Cli\Subcommands;
 use SugarCraft\Code\Diagnostics\TuiErrorLog;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Support\SessionRelaunch;
 use SugarCraft\Code\Tui\FatalExit;
 use SugarCraft\Code\Tui\ProgramExceptionGuard;
@@ -299,6 +300,11 @@ use SugarCraft\Image\Detect;
 // notices are mechanism strings, deliberately not Lang-ised; the app's own
 // display name has no locale.
 LegacyMigration::run(STDERR);
+
+// Start over once with PHP's compiled-file cache on, which only the command
+// line can do. After the migration above, because it creates a directory under
+// the state directory's new name, and before everything worth caching.
+OpcacheFlags::relaunch();
 
 // The locale comes first: everything below — the parser's refusals included —
 // may print user-facing text, and it reads the locale when it does. LC_ALL /

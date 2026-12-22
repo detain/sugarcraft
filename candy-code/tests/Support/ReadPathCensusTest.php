@@ -1493,6 +1493,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'to unlink its regular files and rmdir it when empty; links are unlinked, never '
                 . 'followed, and no file content is ever read',
         ],
+        'Support/OpcacheFlags.php|file_get_contents' => [
+            'PROCESS_DERIVED — /proc/self/cmdline: this process\'s own command line, a fixed path, compared with '
+                . '$argv before any of it is used',
+        ],
         'Support/PrivateRetainedDir.php|fopen' => [
             'SELF_LOCATED — the `wb` open of a partial in a store directory verified() created 0700 and checked ours, after lstat refused a stranded partial; write-only, nothing is read',
         ],

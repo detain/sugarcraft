@@ -815,6 +815,7 @@ candy-code/tests/Support/TimedFileLockTest.php	0.508	7
 candy-code/tests/Renderer/StatusBarModelAndReadOnlyTest.php	0.508	10
 candy-code/tests/App/SlashMenuTabCompletionTest.php	0.503	16
 candy-code/tests/MCP/SseMcpServerTest.php	0.501	32
+candy-code/tests/Support/OpcacheFlagsTest.php	0.500	6
 candy-code/tests/Tools/Edit/BomPreservationTest.php	0.500	10
 candy-code/tests/Chat/ChatCancelKeepsLoopLiveTest.php	0.500	2
 candy-code/tests/App/HoverMotionTest.php	0.500	8

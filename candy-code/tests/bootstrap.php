@@ -211,6 +211,14 @@ putenv('CANDY_CODE_DISABLE_MODEL_METADATA=1');
 putenv('CANDY_CODE_DISABLE_SYMBOL_MAP=1');
 
 /*
+ * And for the compiled-file cache (Support\OpcacheFlags), which lives under
+ * HOME: every test with a home of its own would fill some 40 MB there and then
+ * fail to remove a directory it did not expect. OpcacheFlagsTest and the
+ * spawn-site tests unset it.
+ */
+putenv('CANDY_CODE_NO_OPCACHE=1');
+
+/*
  * A temp directory for the suite's own throwaway files, and the two things that
  * keep `vendor/bin/phpunit` from garbage-collecting the developer's real /tmp.
  *

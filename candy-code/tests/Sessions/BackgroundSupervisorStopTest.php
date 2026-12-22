@@ -12,6 +12,7 @@ use SugarCraft\Code\Background\BackgroundStopOutcome;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\SessionNotificationInterface;
 use SugarCraft\Code\Background\SessionStopNotificationInterface;
+use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
@@ -107,6 +108,28 @@ final class BackgroundSupervisorStopTest extends TestCase
         $this->assertSame(['stopped'], $listener->events);
 
         $this->assertSame(BackgroundStopOutcome::AlreadyFinished, $supervisor->stopSession($id));
+    }
+
+    /** The daemon is a PHP process of its own: it need not compile everything again. */
+    public function testTheDaemonRunsWithTheCompiledFileCache(): void
+    {
+        $saved = getenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV);
+        putenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV);
+        try {
+            $flags = OpcacheFlags::forChild();
+            if ($flags === []) {
+                $this->markTestSkipped('no opcache on this host');
+            }
+            $supervisor = new BackgroundSupervisor();
+            $spawned = $this->spawnSleepingDaemon($supervisor);
+        } finally {
+            putenv(OpcacheFlags::OPCACHE_OPT_OUT_ENV . ($saved === false ? '' : '=' . $saved));
+        }
+
+        $line = explode("\0", (string) file_get_contents('/proc/' . $spawned['ipc']['pid'] . '/cmdline'));
+        $this->assertSame($flags, \array_slice($line, 1, \count($flags)));
+        $this->assertStringContainsString($this->fixtureHome, implode(' ', $flags));
+        $this->assertSame(BackgroundStopOutcome::StoppedViaIpc, $supervisor->stopSession($spawned['session']->id));
     }
 
     public function testStopSessionSignalsTheVerifiedDaemonWhenItsSocketIsGone(): void
