@@ -40,6 +40,19 @@ final class ProviderCredentials
     ];
 
     /**
+     * The setting that gives a type access, where that is not a key provider's
+     * `apiKey` or a server's `baseUrl`. Bedrock has none: a region is no
+     * credential.
+     *
+     * @var array<string, string>
+     */
+    private const ACCESS_SETTINGS = [
+        'claude-code' => 'claudePath',
+        'codex' => 'codexPath',
+        'vertex' => 'projectId',
+    ];
+
+    /**
      * What gives the remaining types access. Variables that only configure
      * them (a region, say) are left out: finding one means nothing.
      *
@@ -87,36 +100,57 @@ final class ProviderCredentials
     }
 
     /**
-     * What this machine already has for the type — `$OPENAI_API_KEY`, `claude`,
-     * `config.json` — or null. It names a source and never returns a value.
+     * What this machine already has for the provider $name: `$OPENAI_API_KEY`,
+     * `claude`, `config.json`; or null. It names a source and never returns a
+     * value. The setup wizard's "found" and the palette's "not set up" are
+     * both this answer.
      *
      * A hit means "worth trying first", not "works": a key may be revoked and
      * a CLI may be logged out. Credentials the cloud SDKs keep in files are not
      * looked for.
      *
-     * @param array<string, mixed>           $stored the user config's `providers` map
+     * The user's block is read as a launch reads it
+     * ({@see \SugarCraft\Code\Cli\Bootstrap::providerConfigFor()}): one without a
+     * `type` is not read at all, and a setting it has, also an empty one,
+     * replaces the environment's.
+     *
+     * @param array<array-key, mixed>        $stored the user config's `providers` map
      * @param (\Closure(string): bool)|null  $envSet whether a variable is set and not empty
      * @param (\Closure(string): bool)|null  $onPath whether a program is on PATH
      */
-    public static function detected(string $type, array $stored = [], ?\Closure $envSet = null, ?\Closure $onPath = null): ?string
+    public static function detected(string $name, array $stored = [], ?\Closure $envSet = null, ?\Closure $onPath = null): ?string
     {
-        $envSet ??= static fn (string $name): bool => \trim((string) \getenv($name)) !== '';
+        $envSet ??= static fn (string $variable): bool => \trim((string) \getenv($variable)) !== '';
         $onPath ??= static fn (string $binary): bool => ProcessContainment::locateOnPath($binary) !== '';
+
+        $block = $stored[$name] ?? null;
+        if (!\is_array($block) || !\is_string($block['type'] ?? null) || $block['type'] === '') {
+            $block = [];
+        }
+        $type = $block['type'] ?? $name;
+        $setting = match (self::kind($type)) {
+            ProviderCredentialKind::ApiKey => 'apiKey',
+            ProviderCredentialKind::Endpoint => 'baseUrl',
+            default => self::ACCESS_SETTINGS[$type] ?? null,
+        };
+        $has = $setting !== null && \array_key_exists($setting, $block);
+        $value = $has && \is_string($block[$setting]) ? \trim($block[$setting]) : '';
 
         $binary = self::LOGIN_COMMANDS[$type][0] ?? null;
         if ($binary !== null) {
-            return $onPath($binary) ? $binary : null;
+            $program = $has ? $value : $binary;
+            $found = $program !== '' && (\strpbrk($program, '/\\') !== false ? \is_executable($program) : $onPath($program));
+
+            return $found ? $program : null;
         }
 
-        $block = $stored[$type] ?? null;
-        $slot = self::kind($type) === ProviderCredentialKind::Endpoint ? 'baseUrl' : 'apiKey';
-        if (\is_array($block) && \is_string($block[$slot] ?? null) && $block[$slot] !== '') {
-            return 'config.json';
+        if ($has) {
+            return $value === '' ? null : 'config.json';
         }
 
-        foreach (self::environment($type) as $name) {
-            if ($envSet($name)) {
-                return '$' . $name;
+        foreach (self::environment($type) as $variable) {
+            if ($envSet($variable)) {
+                return '$' . $variable;
             }
         }
 

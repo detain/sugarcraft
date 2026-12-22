@@ -17513,7 +17513,7 @@ final class Chat implements Model
         return match ($this->palette?->mode) {
             'providers' => $this->palette->choices ?? PaletteChoices::providers(
                 \SugarCraft\Code\Cli\Bootstrap::availableProviders(),
-                array_map('strval', array_keys((array) (\SugarCraft\Code\Cli\Bootstrap::readUserConfig()['providers'] ?? []))),
+                \SugarCraft\Code\Cli\Bootstrap::providerOverrides(),
                 $this->backend instanceof Backend\EngineBackend ? $this->backend->providerName() : null,
             ),
             'models' => PaletteChoices::of(

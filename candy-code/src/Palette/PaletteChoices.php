@@ -5,9 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Palette;
 
 use SugarCraft\Code\Lang;
-use SugarCraft\Code\Providers\ProviderCredentialKind;
 use SugarCraft\Code\Providers\ProviderCredentials;
-use SugarCraft\Code\Support\ProcessContainment;
 
 /**
  * The rows of the palette's second-level pickers: the values one setting can
@@ -17,9 +15,6 @@ use SugarCraft\Code\Support\ProcessContainment;
  */
 final class PaletteChoices
 {
-    /** The setting that names the program, for the provider types that are one. */
-    private const PROGRAMS = ['claude-code' => 'claudePath', 'codex' => 'codexPath'];
-
     private function __construct()
     {
     }
@@ -39,19 +34,23 @@ final class PaletteChoices
     /**
      * The provider list: what can be switched to now first, in the given
      * order, then the rest muted. The rest stay selectable, because "not set
-     * up" is a reading of the settings, not a test of the provider.
+     * up" is a reading of the settings, not a test of the provider
+     * ({@see ProviderCredentials::detected()}).
      *
      * @param array<string, array<string, mixed>> $providers name => its config
-     * @param list<string> $declared names the user's own settings declare
+     * @param array<string, array<string, mixed>> $stored the blocks of the user's config that a launch reads
      * @return list<PaletteEntry>
      */
-    public static function providers(array $providers, array $declared, ?string $current): array
+    public static function providers(array $providers, array $stored, ?string $current): array
     {
+        // A name that is no provider type and not the user's is one the
+        // project declares: its config is its block.
+        $stored += array_filter($providers, static fn(array $config, int|string $name): bool => ($config['type'] ?? $name) !== $name, ARRAY_FILTER_USE_BOTH);
         $ready = [];
         $rest = [];
-        foreach ($providers as $name => $config) {
+        foreach (array_keys($providers) as $name) {
             $name = (string) $name;
-            if ($name === $current || self::isSetUp($name, $config, \in_array($name, $declared, true))) {
+            if ($name === $current || ProviderCredentials::detected($name, $stored) !== null) {
                 $ready[] = self::row($name, $name === $current);
             } else {
                 $rest[] = new PaletteEntry(
@@ -65,38 +64,6 @@ final class PaletteChoices
         }
 
         return [...$ready, ...$rest];
-    }
-
-    /**
-     * Whether $config holds what its type needs before it can answer.
-     *
-     * @param array<string, mixed> $config
-     */
-    private static function isSetUp(string $name, array $config, bool $declared): bool
-    {
-        $type = \is_string($config['type'] ?? null) ? $config['type'] : $name;
-        $program = $config[self::PROGRAMS[$type] ?? ''] ?? '';
-
-        return match (ProviderCredentials::kind($type)) {
-            ProviderCredentialKind::ApiKey => ($config['apiKey'] ?? '') !== '',
-            ProviderCredentialKind::VendorLogin => \is_string($program) && $program !== ''
-                && (is_executable($program) || ProcessContainment::locateOnPath($program) !== ''),
-            ProviderCredentialKind::Ambient => $declared || self::environmentHasOneOf($type),
-            // A server the user names. A built-in type without an address of
-            // the user's points at a localhost port nobody chose.
-            ProviderCredentialKind::Endpoint => $declared || $name !== $type || self::environmentHasOneOf($type),
-        };
-    }
-
-    private static function environmentHasOneOf(string $type): bool
-    {
-        foreach (ProviderCredentials::environment($type) as $variable) {
-            if (trim((string) getenv($variable)) !== '') {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static function row(string $value, bool $current): PaletteEntry

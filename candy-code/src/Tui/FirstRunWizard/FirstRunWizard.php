@@ -344,7 +344,8 @@ final class FirstRunWizard
             // A key that is already here need not be typed again.
             'apiKey' => $value === ''
                 && ProviderCredentials::kind($provider) === ProviderCredentialKind::ApiKey
-                && !isset($this->detected[$provider]) ? Lang::t('tui.wizard.key_empty') : null,
+                && !isset($this->detected[$provider])
+                && !isset($this->stored[$provider]['hasKey']) ? Lang::t('tui.wizard.key_empty') : null,
             'baseUrl' => \preg_match('~^(http|https)://[^\s/]+~i', $value) === 1 ? null : Lang::t('tui.wizard.url_invalid'),
             'resource' => \preg_match('/^[A-Za-z0-9][A-Za-z0-9-]*$/', $value) === 1 ? null : Lang::t('tui.wizard.resource_invalid'),
             default => $value === '' ? Lang::t('tui.wizard.value_empty') : null,

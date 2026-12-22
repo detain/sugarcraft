@@ -365,6 +365,15 @@ final class FirstRunWizardTest extends TestCase
         self::assertStringContainsString(\chr(42), $wizard->view(), 'the echo rides the mask character');
     }
 
+    /** The block is not read at launch, but its key is kept when the wizard saves the type beside it. */
+    public function testAStoredKeyInABlockWithoutATypeNeedNotBeTypedAgain(): void
+    {
+        [$wizard] = FirstRunWizard::open(['openai'], [], ['openai' => ['apiKey' => 'sk-stored']])->update(new KeyMsg(KeyType::Enter));
+        [, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNotNull($action);
+    }
+
     public function testEnterWithNothingTypedIsANoticeNotADecision(): void
     {
         [$wizard, $action] = $this->onKeyStep()->update(new KeyMsg(KeyType::Enter));

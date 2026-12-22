@@ -12,7 +12,10 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteChoices;
 use SugarCraft\Code\Palette\PaletteEntry;
 use SugarCraft\Code\Palette\PaletteState;
+use SugarCraft\Code\Providers\ProviderCredentials;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Ansi;
@@ -23,19 +26,28 @@ use SugarCraft\Core\Util\Ansi;
  */
 final class PaletteChoicesTest extends TestCase
 {
+    use HomeSandboxTrait;
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
     /** @var array<string, string|false> */
     private array $env = [];
 
+    private string $sandbox;
+
     protected function setUp(): void
     {
-        foreach (['OPENAI_BASE_URL', 'AWS_ACCESS_KEY_ID', 'AWS_PROFILE', 'GCP_PROJECT_ID', 'GOOGLE_APPLICATION_CREDENTIALS'] as $name) {
+        foreach (['OPENAI_BASE_URL', 'AWS_ACCESS_KEY_ID', 'AWS_PROFILE', 'GCP_PROJECT_ID', 'GOOGLE_APPLICATION_CREDENTIALS', 'OPENAI_API_KEY', 'AZURE_OPENAI_API_KEY'] as $name) {
             $this->env[$name] = getenv($name);
             putenv($name);
         }
+        $this->sandbox = sys_get_temp_dir() . '/cc-choices-' . bin2hex(random_bytes(6));
+        $this->useHomeSandbox($this->sandbox);
     }
 
     protected function tearDown(): void
     {
+        $this->restoreHomeSandbox();
+        self::removeTempTree($this->sandbox);
         foreach ($this->env as $name => $value) {
             putenv($value === false ? $name : "{$name}={$value}");
         }
@@ -49,7 +61,11 @@ final class PaletteChoicesTest extends TestCase
             'sglang' => ['type' => 'sglang', 'baseUrl' => 'http://localhost:30000'],
             'gemini' => ['type' => 'gemini', 'apiKey' => 'k'],
             'work' => ['type' => 'sglang', 'baseUrl' => 'http://work:1'],
-        ], ['work'], 'gemini');
+        ], [
+            'anthropic' => ['type' => 'anthropic', 'apiKey' => 'k'],
+            'gemini' => ['type' => 'gemini', 'apiKey' => 'k'],
+            'work' => ['type' => 'sglang', 'baseUrl' => 'http://work:1'],
+        ], 'gemini');
 
         self::assertSame(['anthropic', 'gemini', 'work', 'openai', 'sglang'], self::labels($rows));
         self::assertSame([false, false, false, true, true], array_map(static fn(PaletteEntry $row): bool => $row->muted, $rows));
@@ -66,36 +82,59 @@ final class PaletteChoicesTest extends TestCase
         self::assertFalse($row->muted);
     }
 
-    /** @return iterable<string, array{string, array<string, mixed>, list<string>, string, bool}> */
+    /** @return iterable<string, array{string, ?array<string, mixed>, string, bool}> */
     public static function setUps(): iterable
     {
-        yield 'a key' => ['azure', ['type' => 'azure', 'apiKey' => 'k'], [], '', true];
-        yield 'no key, though declared' => ['azure', ['type' => 'azure', 'apiKey' => ''], ['azure'], '', false];
-        yield 'a program that exists' => ['codex', ['type' => 'codex', 'codexPath' => \PHP_BINARY], [], '', true];
-        yield 'a program that does not' => ['codex', ['type' => 'codex', 'codexPath' => 'no-such-program-here'], [], '', false];
-        yield 'a cloud without credentials' => ['bedrock', ['type' => 'bedrock'], [], '', false];
-        yield 'a cloud with them' => ['bedrock', ['type' => 'bedrock'], [], 'AWS_PROFILE=x', true];
-        yield 'a cloud the settings declare' => ['vertex', ['type' => 'vertex'], ['vertex'], '', true];
-        yield 'a server nobody named' => ['custom', ['type' => 'custom', 'baseUrl' => 'http://localhost:8080'], [], '', false];
-        yield 'a server from the environment' => ['custom', ['type' => 'custom'], [], 'OPENAI_BASE_URL=http://x', true];
-        yield 'a server from the settings' => ['custom', ['type' => 'custom'], ['custom'], '', true];
-        yield 'a named server entry' => ['dev', ['type' => 'sglang'], [], '', true];
+        yield 'a key' => ['azure', ['type' => 'azure', 'apiKey' => 'k'], '', true];
+        yield 'no key, though declared' => ['azure', ['type' => 'azure'], '', false];
+        yield 'a key in a block without a type, which no launch reads' => ['openai', ['apiKey' => 'k'], '', false];
+        yield 'such a block beside a key in the environment' => ['openai', ['apiKey' => 'k'], 'OPENAI_API_KEY=x', true];
+        yield 'a block that empties the environment\'s key' => ['openai', ['type' => 'openai', 'apiKey' => ''], 'OPENAI_API_KEY=x', false];
+        yield 'a program that exists' => ['codex', ['type' => 'codex', 'codexPath' => \PHP_BINARY], '', true];
+        yield 'a program that does not' => ['codex', ['type' => 'codex', 'codexPath' => 'no-such-program-here'], '', false];
+        yield 'a cloud without credentials' => ['bedrock', null, '', false];
+        yield 'a cloud with them' => ['bedrock', null, 'AWS_PROFILE=x', true];
+        yield 'a cloud the settings only name' => ['bedrock', ['type' => 'bedrock', 'region' => 'us-east-1'], '', false];
+        yield 'a cloud project from the settings' => ['vertex', ['type' => 'vertex', 'projectId' => 'p'], '', true];
+        yield 'a cloud without its project' => ['vertex', ['type' => 'vertex'], '', false];
+        yield 'a server nobody named' => ['custom', null, '', false];
+        yield 'a server from the environment' => ['custom', null, 'OPENAI_BASE_URL=http://x', true];
+        yield 'a server from the settings' => ['custom', ['type' => 'custom', 'baseUrl' => 'http://x'], '', true];
+        yield 'a server declared without its address' => ['sglang', ['type' => 'sglang', 'model' => 'm'], '', false];
+        yield 'a named server entry' => ['dev', ['type' => 'sglang', 'baseUrl' => 'http://x'], '', true];
+        yield 'a named entry of a key provider' => ['work', ['type' => 'openai'], 'OPENAI_API_KEY=x', true];
     }
 
     /**
-     * @param array<string, mixed> $config
-     * @param list<string> $declared
+     * The palette's "not set up" and the setup wizard's "found" are one answer.
+     *
+     * @param ?array<string, mixed> $block
      */
     #[DataProvider('setUps')]
-    public function testWhatCountsAsSetUp(string $name, array $config, array $declared, string $env, bool $ready): void
+    public function testThePaletteAndTheSetupWizardAgreeOnWhatIsSetUp(string $name, ?array $block, string $env, bool $ready): void
     {
         if ($env !== '') {
             putenv($env);
         }
+        @mkdir($this->sandbox . '/.candy-code', 0700, true);
+        file_put_contents($this->sandbox . '/.candy-code/config.json', json_encode(['providers' => $block === null ? [] : [$name => $block]]));
 
-        [$row] = PaletteChoices::providers([$name => $config], $declared, null);
+        $muted = null;
+        foreach (self::enter(self::chat('/model'))->paletteHits() as $hit) {
+            if ($hit->entry->label === $name) {
+                $muted = $hit->entry->muted;
+            }
+        }
 
-        self::assertSame(!$ready, $row->muted);
+        self::assertSame(!$ready, $muted, 'the palette');
+        self::assertSame($ready, ProviderCredentials::detected($name, $block === null ? [] : [$name => $block]) !== null, 'the wizard');
+    }
+
+    public function testAProviderOfTheProjectIsReadFromItsOwnConfig(): void
+    {
+        [$row] = PaletteChoices::providers(['dev' => ['type' => 'sglang', 'baseUrl' => 'http://x']], [], null);
+
+        self::assertFalse($row->muted);
     }
 
     public function testBareModelOpensTheProviderListAndBareThemeTheThemeList(): void

@@ -9,7 +9,7 @@ use SugarCraft\Code\Providers\ProviderCredentialKind;
 use SugarCraft\Code\Providers\ProviderCredentials;
 use SugarCraft\Code\Providers\ProviderFactory;
 
-/** The one table `candy-code login` and the provider setup wizard share. */
+/** The one table `candy-code login`, the provider setup wizard and the palette share. */
 final class ProviderCredentialsTest extends TestCase
 {
     public function testEveryBuiltInTypeHasItsKind(): void
@@ -59,9 +59,10 @@ final class ProviderCredentialsTest extends TestCase
         self::assertNull(ProviderCredentials::detected('gemini', [], $only('OPENAI_API_KEY'), $no));
         self::assertSame('$AWS_PROFILE', ProviderCredentials::detected('bedrock', [], $only('AWS_PROFILE'), $no));
         self::assertNull(ProviderCredentials::detected('bedrock', [], $only('AWS_REGION'), $no), 'a region is not a credential');
-        self::assertSame('config.json', ProviderCredentials::detected('openai', ['openai' => ['apiKey' => 'sk-secret']], $no, $no));
-        self::assertSame('config.json', ProviderCredentials::detected('sglang', ['sglang' => ['baseUrl' => 'http://x']], $no, $no));
-        self::assertNull(ProviderCredentials::detected('sglang', ['sglang' => ['apiKey' => 'sk']], $no, $no), 'a key without an address reaches nothing');
-        self::assertNull(ProviderCredentials::detected('openai', ['openai' => ['apiKey' => '']], $no, $no));
+        self::assertSame('config.json', ProviderCredentials::detected('openai', ['openai' => ['type' => 'openai', 'apiKey' => 'sk-secret']], $no, $no));
+        self::assertSame('config.json', ProviderCredentials::detected('sglang', ['sglang' => ['type' => 'sglang', 'baseUrl' => 'http://x']], $no, $no));
+        self::assertNull(ProviderCredentials::detected('sglang', ['sglang' => ['type' => 'sglang', 'apiKey' => 'sk']], $no, $no), 'a key without an address reaches nothing');
+        self::assertNull(ProviderCredentials::detected('openai', ['openai' => ['type' => 'openai', 'apiKey' => '']], $no, $no));
+        self::assertNull(ProviderCredentials::detected('openai', ['openai' => ['apiKey' => 'sk-secret']], $no, $no), 'a launch does not read a block without a type');
     }
 }
