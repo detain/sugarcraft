@@ -73,6 +73,14 @@ final class SessionWorkflows
         }
         foreach ($byRun as $runId => $at) {
             $runId = (string) $runId;
+            if (!isset($live[$runId]) && !$this->isOwnRow($current[$at], $runId)) {
+                // Told of in a transcript this session was forked from: not its run to open or stop.
+                unset($current[$at]['workflowId']);
+                $background = isset($current[$at]['bgId']);
+                unset($current[$at]['bgId']);
+                $current[$at] = $background ? $this->settled($current[$at], $runId, $reportBytes) : $current[$at];
+                continue;
+            }
             if (isset($live[$runId])) {
                 $current[$at] = [...$current[$at], ...$live[$runId], 'source' => $current[$at]['source'], 'name' => $current[$at]['name'] !== '' ? $current[$at]['name'] : $live[$runId]['name']];
                 unset($current[$at]['report']);
@@ -167,10 +175,6 @@ final class SessionWorkflows
         $directory = $this->directory();
         $daemon = $this->daemons()[$runId] ?? null;
         unset($row['report']);
-        if (!$this->owns($runId)) {
-            // Told of in a transcript this session was forked from: not its run to open or stop.
-            unset($row['workflowId'], $row['bgId']);
-        }
         if ($directory !== null && WorkflowEngine::isDriven($directory, $runId)) {
             return [...$row, 'status' => WorkflowStatus::Running->value, 'running' => true];
         }
@@ -198,6 +202,18 @@ final class SessionWorkflows
                 default => [],
             }),
         ];
+    }
+
+    /**
+     * Whether run $runId, which $row of the transcript tells of, is this
+     * session's: a call that still runs inside the turn is, whatever its run
+     * has written yet, and where no run records are kept there is no other's.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function isOwnRow(array $row, string $runId): bool
+    {
+        return ($row['running'] === true && !isset($row['bgId'])) || $this->directory() === null || $this->owns($runId);
     }
 
     /** Whether this session started run $runId. */

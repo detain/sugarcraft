@@ -167,6 +167,7 @@ final class SessionWorkflowRunsTest extends TestCase
 
     public function testARunThatWasResumedIsListedOnceAsItStands(): void
     {
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
         $this->toolCall("Workflow 'survey' paused: 0 of 1 stage succeeded, 10 tokens, \$0.0000. Run ID {$this->run} (resumeFrom).\nThe run is paused.", 'w0');
         self::assertSame([['paused', $this->run]], array_map(static fn (array $row): array => [$row['status'], $row['workflowId']], $this->runs()));
 
@@ -211,6 +212,20 @@ final class SessionWorkflowRunsTest extends TestCase
 
         self::assertSame(['running', true], [$row['status'], $row['running']]);
         self::assertSame([], array_intersect(['workflowId', 'bgId', 'pausable'], array_keys($row)));
+    }
+
+    /** The same for a run that ended inside the turn that called it. */
+    public function testAnEndedRunOfAnotherSessionTheTranscriptTellsOfIsNotOffered(): void
+    {
+        $journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run);
+        $journal->runStarted($this->run, 'survey', ['look'], 'another');
+        $this->toolCall("Workflow 'survey' paused: 0 of 1 stage succeeded, 10 tokens, \$0.0000. Run ID {$this->run} (resumeFrom).\nThe run is paused.");
+
+        [$row] = $this->runs();
+
+        self::assertSame('paused', $row['status']);
+        self::assertStringEndsWith('The run is paused.', $row['report'], 'what the transcript says of it stays');
+        self::assertArrayNotHasKey('workflowId', $row);
     }
 
     // ── fixtures ────────────────────────────────────────────────────────
