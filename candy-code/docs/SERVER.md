@@ -516,9 +516,10 @@ the server is another one:
 | `generate.submit`, `audio.transcribe`, `shells.*`, `tools.client.*`, `workspace.*`, `server.shutdown` | Belonged to the process and ended with it. |
 
 The web page repeats none of these after a restart. It looks a message up as
-above, also one that a page before it sent (the keys are stored in the browser
-until the conversation has the message), and says of everything else that it is not known whether it was done and
-where that shows. The attached terminal repeats answers to questions only.
+above, also one sent before the page was loaded anew: the browser stores the
+keys until the conversation has the message. Of everything else it says that it
+is not known whether it was done, and where that shows. The attached terminal
+repeats answers to questions only.
 
 ### Methods
 

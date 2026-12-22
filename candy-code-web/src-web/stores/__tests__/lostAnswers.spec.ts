@@ -63,6 +63,21 @@ describe('a message under way when the server restarts', () => {
     expect(session.sendNotice).toBeNull()
   })
 
+  it.each([['another text', 'another text\n\nhello'], ['', 'hello'], ['hello there', 'hello there']])(
+    'is in the box when the server never got it, also when that holds %j by now', async (now, then) => {
+      const session = await follow()
+      const layout = useLayoutStore()
+      layout.setDraft('s1', 'hello')
+      const sending = session.send('hello', 'queue', [], [], 'hello')
+      sending.catch(() => {})
+      layout.setDraft('s1', now)
+      await reconnect('boot-2')
+      wire.answer('session.received', { stored: [], held: [], interrupted: false })
+      await expect(sending).rejects.toMatchObject({ kind: 'not_received' })
+      expect(layout.draft('s1')).toBe(then)
+      expect(wire.sent('session.send')).toHaveLength(0)
+    })
+
   it('is asked for only once the page is connected again, and says so meanwhile', async () => {
     const session = await follow()
     const sending = session.send('hello')

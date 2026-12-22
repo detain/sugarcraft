@@ -72,6 +72,40 @@ test('killed before the message was read: it is still in the box, and goes out o
   expect(await stored(id)).toEqual(['never arrived'])
 })
 
+test('killed before the message was read, with something else in the box by then: both are in there', async ({ page }) => {
+  await openApp(page, server)
+  const id = await newSession(page)
+  server.freeze()
+  await send(page, 'never arrived')
+  await page.getByTestId('composer-input').fill('another text')
+  await back(page)
+  await expect(page.getByTestId('session-error')).toContainText('never got this message')
+  await expect(page.getByTestId('composer-input')).toHaveValue('another text\n\nnever arrived')
+  expect(await stored(id)).toEqual([])
+})
+
+test('sent again by hand with a file added, when it had arrived: the file stays and is said not to be sent', async ({ page }) => {
+  const answers = await swallowing(page)
+  await openApp(page, server)
+  const id = await newSession(page)
+  answers.on = answers.lookUps = true
+  await send(page, WAITS)
+  await expect(page.getByTestId('permission-card')).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('session-view')).toHaveAttribute('data-phase', 'live')
+  await expect(page.getByTestId('composer-input')).toHaveValue(WAITS)
+  await page.getByTestId('composer-file-input').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n') })
+  await expect(page.getByTestId('document-chips')).toContainText('plan.pdf')
+  await page.getByTestId('composer-input').press('Enter')
+  answers.lookUps = false
+  await back(page)
+  await expect(page.getByTestId('session-error')).toContainText('still here')
+  await expect(page.getByTestId('session-busy-notice')).toContainText('already has the message')
+  await expect(page.getByTestId('document-chips')).toContainText('plan.pdf')
+  await expect(page.getByTestId('composer-input')).toHaveValue('')
+  expect(await stored(id)).toEqual([WAITS])
+})
+
 test('killed after it was stored and before the answer left, while its turn runs: it is not sent again', async ({ page }) => {
   const answers = await swallowing(page)
   await openApp(page, server)

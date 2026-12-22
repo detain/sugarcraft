@@ -24,6 +24,8 @@ const LIMIT = 50
 const MAX_CHARS = 16 * 1024
 /** The server forgets a key after seven days, and then knows nothing either way. */
 const ANSWERABLE_MS = 6 * 24 * 60 * 60 * 1000
+/** One of a session nobody opened for this long goes: the session may have been deleted where no page saw it. */
+const KEPT_MS = 5 * ANSWERABLE_MS
 /** How long another tab may take to say that a message is on its way from there. */
 const TABS_ANSWER_MS = 300
 
@@ -32,34 +34,43 @@ const TABS_ANSWER_MS = 300
  * loaded anew finds there what the one before was still waiting to hear about.
  */
 const mine = new Map<string, { message: SentMessage; stored: boolean }>()
+/** The pictures and documents that went with them, as the composer holds them. */
+const rode = new Map<string, readonly object[]>()
 /** The ones whose request is out, and those the code that sent them is asking the server about. */
 const open = new Map<string, 'sending' | 'asking'>()
 
-onKeyErased(KEY, () => mine.clear())
+onKeyErased(KEY, () => {
+  mine.clear()
+  rode.clear()
+})
 
 function stored(): Record<string, SentMessage> {
   const value = readJson<unknown>(KEY, {})
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, SentMessage> : {}
 }
 
-function keep(message: SentMessage): void {
+/** False when this browser stores nothing. */
+function keep(message: SentMessage): boolean {
   const all = stored()
   all[message.key] = { ...message, text: message.text.slice(0, MAX_CHARS), box: message.box?.slice(0, MAX_CHARS) ?? null }
+  for (const [key, { at }] of Object.entries(all)) if (Date.now() - at > KEPT_MS) delete all[key]
   for (const key of Object.keys(all).slice(0, -LIMIT)) delete all[key]
-  mine.set(message.key, { message, stored: writeJson(KEY, all) })
+  const written = writeJson(KEY, all)
+  mine.set(message.key, { message, stored: written })
+  return written
 }
 
 /** The one under $key, unless it is settled by now, here or in another tab. */
-function find(key: string): SentMessage | undefined {
+function find(key: string, all = stored()): SentMessage | undefined {
   const own = mine.get(key)
-  const there = stored()[key]
+  const there = all[key]
   if (own?.stored === true && there === undefined) mine.delete(key)
   return own?.stored === false ? own.message : there === undefined ? undefined : own?.message ?? there
 }
 
 function of(sessionId: string): SentMessage[] {
-  const all = { ...stored(), ...Object.fromEntries([...mine].map(([key, { message }]) => [key, message])) }
-  return Object.keys(all).map(find).filter((message) => message?.sessionId === sessionId) as SentMessage[]
+  const all = stored()
+  return [...new Set([...Object.keys(all), ...mine.keys()])].map((key) => find(key, all)).filter((message) => message?.sessionId === sessionId) as SentMessage[]
 }
 
 let tabs: BroadcastChannel | null | undefined
@@ -81,11 +92,20 @@ function otherTabs(): BroadcastChannel | null {
 }
 
 export const sentMessages = {
-  /** About to go out: stored first, so that a page that goes away meanwhile is not the only one that knew. */
-  begin(message: Omit<SentMessage, 'at' | 'taken'>): void {
+  /**
+   * About to go out: stored first, so that a page that goes away meanwhile is
+   * not the only one that knew. False when this browser stores nothing.
+   */
+  begin(message: Omit<SentMessage, 'at' | 'taken' | 'files'>, files: readonly object[] = []): boolean {
     otherTabs()
     open.set(message.key, 'sending')
-    keep({ ...message, at: Date.now() })
+    if (files.length > 0) rode.set(message.key, files)
+    return keep({ ...message, files: files.length > 0, at: Date.now() })
+  },
+
+  /** The pictures and documents this page sent under $key. */
+  filesOf(key: string): readonly object[] {
+    return rode.get(key) ?? []
   },
 
   /** No answer came, so its sender asks for it. */
@@ -107,6 +127,7 @@ export const sentMessages = {
   /** What became of it is known. */
   drop(key: string): void {
     mine.delete(key)
+    rode.delete(key)
     const all = stored()
     if (all[key] === undefined) return
     delete all[key]

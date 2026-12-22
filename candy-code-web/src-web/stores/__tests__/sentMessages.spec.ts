@@ -230,6 +230,61 @@ describe('a page loaded anew before the look-up', () => {
     expect(sends()).toEqual({})
   })
 
+  it('is not kept from sending by a server too old to be asked, and says once that nobody knows', async () => {
+    await (await open()).send('hello')
+    gone()
+    const after = await open()
+    after.layout.setDraft('s1', 'something else')
+    await asks(after)
+    after.wire.socket.fail(-32601, 'method_not_found', 'unknown method')
+    await flush()
+    expect(after.session.sendNotice).toContain('may or may not have been done')
+    expect(after.layout.draft('s1')).toBe('something else\n\nhello')
+    expect(sends()).toEqual({})
+    const again = after.session.send('hello', 'steer', [], [], 'hello')
+    await flush()
+    expect(after.wire.sent('session.send')).toHaveLength(1)
+    after.wire.answer('session.send', { admitted: 'started' })
+    await again
+    expect(after.asked()).toHaveLength(1)
+  })
+
+  it('does not send at once what it only now learns nobody can tell about', async () => {
+    await (await open()).send('hello')
+    gone()
+    const after = await open()
+    const again = after.session.send('hello', 'steer', [], [], 'hello')
+    again.catch(() => {})
+    await asks(after)
+    after.wire.socket.fail(-32601, 'method_not_found', 'unknown method')
+    await expect(again).rejects.toMatchObject({ kind: 'outcome_unknown' })
+    expect(after.wire.sent('session.send')).toHaveLength(0)
+  })
+
+  it('lets go of what was sent to a session nobody opens any more', async () => {
+    const page = await open()
+    const old = { key: 'k', sessionId: 'deleted', text: 'x', box: 'x', files: false, at: Date.now() - 31 * 24 * 60 * 60 * 1000 }
+    page.storage.writeJson('sends', { k: old, m: { ...old, key: 'm', at: Date.now() } })
+    const { key } = await page.send('hello')
+    expect(Object.keys(sends())).toEqual(['m', key])
+  })
+
+  it('says once that this browser stores nothing', async () => {
+    const page = await open()
+    const real = globalThis.localStorage
+    vi.stubGlobal('localStorage', { getItem: (name: string) => real.getItem(name), setItem: () => { throw new Error('full') }, removeItem: () => {} })
+    try {
+      for (const expected of [true, false]) {
+        const { answer } = await page.send('hello')
+        expect(page.session.sendNotice?.includes('storage is full') === true).toBe(expected)
+        page.wire.answer('session.send', { admitted: 'started' })
+        await answer
+      }
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('says it cannot tell about one the server has forgotten by now', async () => {
     await (await open()).send('hello')
     gone()
@@ -256,6 +311,51 @@ describe('a page loaded anew before the look-up', () => {
     await asks(back)
     back.storage.dropCacheScope()
     expect(sends()).toEqual({})
+  })
+})
+
+describe('a message that arrived, sent again by hand', () => {
+  const picture = { name: 'a.png', mime: 'image/png', data: 'AAAA' } as never
+
+  /** Sent with $files, and nobody could say what became of it. */
+  async function unheard(files: never[]) {
+    const page = await open()
+    const { answer, key } = await page.send('fix this', files)
+    page.wire.socket.fail(-32603, 'host_timeout', 'late')
+    await flush()
+    page.wire.socket.fail(-32603, 'workspace_failed', 'gone')
+    await expect(answer).rejects.toMatchObject({ kind: 'host_timeout' })
+    return { page, key }
+  }
+
+  it('leaves a picture that was added since where it is, and says that it was not sent', async () => {
+    const { page, key } = await unheard([])
+    const again = page.session.send('fix this', 'steer', [picture], [], 'fix this')
+    again.catch(() => {})
+    await asks(page, 2)
+    page.wire.answer('session.received', { ...nothing, stored: [key] })
+    await expect(again).rejects.toMatchObject({ kind: 'files_not_sent', message: expect.stringContaining('still here') })
+    expect(page.session.sendNotice).toContain('It is in the conversation')
+    expect(page.wire.sent('session.send')).toHaveLength(1)
+    expect(page.layout.draft('s1')).toBe('')
+  })
+
+  it('counts a picture as sent that went with it', async () => {
+    const { page, key } = await unheard([picture])
+    const again = page.session.send('fix this', 'steer', [picture], [], 'fix this')
+    await asks(page, 2)
+    page.wire.answer('session.received', { ...nothing, stored: [key] })
+    await expect(again).resolves.toEqual({ admitted: 'pending' })
+  })
+
+  it('says of one that waits behind a turn that it waits', async () => {
+    const { page, key } = await unheard([])
+    const again = page.session.send('fix this', 'steer', [], [], 'fix this')
+    await asks(page, 2)
+    page.wire.answer('session.received', { ...nothing, held: [key] })
+    await again
+    expect(page.session.sendNotice).toContain('It waits for its turn')
+    expect(page.session.sendNotice).not.toContain('in the conversation')
   })
 })
 

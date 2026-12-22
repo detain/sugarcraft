@@ -31,6 +31,9 @@ export type CommandInfo = MethodResult<'command.list'>['items'][number]
 /** How long a session keeps following after its view closes (Appendix O §7.5). */
 export const RELEASE_GRACE_MS = 30_000
 
+/** Whether this page has said that this browser stores nothing. */
+let saidNotKept = false
+
 /** How long to wait for what a killed process left running to let go of its session, try by try. */
 const LOCKED_RETRY_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
 
@@ -181,7 +184,7 @@ function setup(sessionId: string) {
   let releaseTimer: ReturnType<typeof setTimeout> | null = null
   let holders = 0
   /** What became of the messages this page or one before it sent and heard nothing about. */
-  const fates = new Map<string, 'arrived' | 'lost' | 'elsewhere'>()
+  const fates = new Map<string, 'arrived' | 'waits' | 'lost' | 'elsewhere' | 'unknown'>()
   /** The last look at them, which the next one waits for; and whether there was one that got an answer. */
   let settlement: Promise<unknown> = Promise.resolve()
   let settled = false
@@ -529,9 +532,20 @@ function setup(sessionId: string) {
   async function prompt(text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[], box: string | null): Promise<MethodResult<'session.send'>> {
     const doubtful = sentMessages.left(sessionId).filter((message) =>
       message.taken === undefined && (goesOn(text, message.text) || goesOn(text, message.box?.trim() ?? '')))
-    if (doubtful.length > 0 && await arrivedBefore(doubtful)) return { admitted: 'pending' }
+    const files = [...images, ...documents]
+    if (doubtful.length > 0) {
+      const went = new Map(doubtful.map(({ key }) => [key, sentMessages.filesOf(key)]))
+      const arrived = await arrivedBefore(doubtful)
+      if (arrived !== null) {
+        if (files.every((file) => went.get(arrived.key)?.includes(file))) return { admitted: 'pending' }
+        throw new ProtocolError(0, t('web.chrome.connection.files_stay'), 'files_not_sent')
+      }
+    }
     const key = randomKey()
-    sentMessages.begin({ key, sessionId, text, box, files: images.length + documents.length > 0 })
+    if (!sentMessages.begin({ key, sessionId, text, box }, files) && !saidNotKept) {
+      saidNotKept = true
+      say(t('web.chrome.connection.not_kept'))
+    }
     try {
       const result = await withBusyRetry('session.send', {
         ...(busy.value ? { sessionId, text, delivery } : { sessionId, text }),
@@ -549,11 +563,17 @@ function setup(sessionId: string) {
       sentMessages.asking(key)
       const found = await lookUp([key])
       if (found === null) throw failure
+      if (found === 'cannot say') {
+        lost(key, text, box)
+        throw failure
+      }
       if (found.held.includes(key)) {
         sentMessages.taken(key, queuedAs(text))
       } else {
-        sentMessages.drop(key)
-        if (!found.stored.includes(key)) {
+        if (found.stored.includes(key)) {
+          sentMessages.drop(key)
+        } else {
+          lost(key, text, box)
           throw failure.kind === 'outcome_unknown' ? new ProtocolError(0, t('web.chrome.connection.not_received'), 'not_received') : failure
         }
       }
@@ -565,21 +585,30 @@ function setup(sessionId: string) {
   }
 
   /**
-   * Whether the server has one of $again, sent before with the text that is
-   * about to go out now and never answered for.
+   * The one of $again the server has: sent before with the text that is about
+   * to go out now, and never answered for.
    */
-  async function arrivedBefore(again: SentMessage[]): Promise<boolean> {
-    if (!(await settle())) throw outcomeUnknown('session.send')
+  async function arrivedBefore(again: SentMessage[]): Promise<SentMessage | null> {
+    if (!(await settle()) || again.some(({ key }) => fates.get(key) === 'unknown')) {
+      sendNotice.value = null
+      throw outcomeUnknown('session.send')
+    }
     if (again.some(({ key }) => fates.get(key) === 'elsewhere')) {
       throw new ProtocolError(0, t('web.chrome.connection.elsewhere'), 'under_way_elsewhere')
     }
-    const arrived = again.find(({ key }) => fates.get(key) === 'arrived')
+    const arrived = again.find(({ key }) => ['arrived', 'waits'].includes(fates.get(key) ?? ''))
     if (arrived === undefined) {
       sendNotice.value = null
-      return false
+      return null
     }
-    say(t('web.chrome.connection.arrived', { text: oneLine(arrived.text, 60) }))
-    return true
+    sayArrived(arrived)
+    return arrived
+  }
+
+  /** $message is with the server already: in the conversation, or behind the turn that runs. */
+  function sayArrived(message: SentMessage): void {
+    const text = oneLine(message.text, 60)
+    say(fates.get(message.key) === 'waits' ? t('web.chrome.connection.waits', { text }) : t('web.chrome.connection.arrived', { text }))
   }
 
   /** The id the queue has $text under, when it is in there. */
@@ -587,15 +616,20 @@ function setup(sessionId: string) {
     return state.queue.find((entry) => entry.text === text)?.queueId
   }
 
-  /** Which of the messages sent under $keys the server has; null when it could not be asked. */
-  async function lookUp(keys: string[]): Promise<MethodResult<'session.received'> | null> {
+  /**
+   * Which of the messages sent under $keys the server has; null when it could
+   * not be asked, and 'cannot say' when it is too old to know the question.
+   */
+  async function lookUp(keys: string[]): Promise<MethodResult<'session.received'> | 'cannot say' | null> {
     if (!connection.connected) sendNotice.value = t('web.chrome.connection.asking')
     try {
       while (await connection.whenConnected()) {
         try {
           return await connection.request('session.received', { sessionId, keys })
         } catch (failure) {
-          if (!(failure instanceof ProtocolError) || failure.kind !== 'disconnected') return null
+          if (!(failure instanceof ProtocolError)) return null
+          if (failure.kind === 'method_not_found') return 'cannot say'
+          if (failure.kind !== 'disconnected') return null
         }
       }
       return null
@@ -649,30 +683,49 @@ function setup(sessionId: string) {
       return false
     }
     settled = true
+    if (found === 'cannot say') {
+      for (const message of open) leaveOpen(message)
+      return true
+    }
     if (found.interrupted && (worked || found.stored.length > 0)) say(t('web.chrome.connection.cut'))
-    const lost: SentMessage[] = []
+    const never: SentMessage[] = []
     for (const message of open) {
       const held = found.held.includes(message.key)
       if (held || found.stored.includes(message.key)) {
-        fates.set(message.key, 'arrived')
+        fates.set(message.key, held ? 'waits' : 'arrived')
         if (message.taken === undefined) takeOut(message)
         if (!held) sentMessages.drop(message.key)
         else if (message.taken === undefined) sentMessages.taken(message.key, queuedAs(message.text))
       } else if (sentMessages.answerable(message)) {
         fates.set(message.key, 'lost')
         putBack(message)
-        lost.push(message)
+        never.push(message)
         sentMessages.drop(message.key)
       } else {
-        sentMessages.drop(message.key)
-        say(outcomeUnknown('session.send').message)
+        leaveOpen(message)
       }
     }
-    if (lost.some(({ taken }) => taken === undefined)) say(t('web.chrome.connection.not_received'))
-    const waited = lost.filter(({ taken }) => taken !== undefined)
+    if (never.some(({ taken }) => taken === undefined)) say(t('web.chrome.connection.not_received'))
+    const waited = never.filter(({ taken }) => taken !== undefined)
     if (waited.length > 0) say(t('web.chrome.connection.queue_lost', { n: waited.length }))
-    if (lost.some(({ files }) => files)) say(t('web.chrome.connection.files_lost'))
+    if (never.some(({ files }) => files)) say(t('web.chrome.connection.files_lost'))
     return true
+  }
+
+  /** Nobody will ever say what became of $message: it is said once, and its text can be sent again by hand. */
+  function leaveOpen(message: SentMessage): void {
+    fates.set(message.key, 'unknown')
+    if (message.taken === undefined) putBack(message)
+    sentMessages.drop(message.key)
+    say(outcomeUnknown('session.send').message)
+  }
+
+  /** What this page sent under $key from the box is not done, or nobody knows: it is in there again if it was changed meanwhile. */
+  function lost(key: string, text: string, box: string | null): void {
+    // Settled when another account signed in meanwhile, whose box this is now.
+    const stands = sentMessages.stands(key)
+    sentMessages.drop(key)
+    if (stands && box !== null && !useLayoutStore().draft(sessionId).startsWith(box)) putBack({ text, box })
   }
 
   /** $message arrived: leave in the box only what was typed after it. */
@@ -685,12 +738,12 @@ function setup(sessionId: string) {
       layout.persistDrafts()
     } else {
       // Changed since, or typed on without a space: that is not to be told apart.
-      say(t('web.chrome.connection.arrived', { text: oneLine(message.text, 60) }))
+      sayArrived(message)
     }
   }
 
   /** $message never arrived: it stands in the box, whole, whatever was typed since. */
-  function putBack(message: SentMessage): void {
+  function putBack(message: Pick<SentMessage, 'text' | 'box' | 'taken'>): void {
     const layout = useLayoutStore()
     const now = layout.draft(sessionId)
     const there = message.taken === undefined && message.box !== null && now.startsWith(message.box)

@@ -374,7 +374,7 @@ Device preferences survive sign-out.
 | `login-secret` | sign-in secret (a credential) | one | sign-out; a 401 to anything but a sign-in |
 | `promptHistory` | recent SENT prompts, newest first | 50 × 16 Ki chars | the account's own sign-out (all tabs); palette "Clear prompt history" |
 | `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | the account's own sign-out (all tabs); session leaving the index; FIFO eviction |
-| `sends` | messages sent and not answered for yet, or still waiting behind a turn: key, text, what the box held | 50 × 2 × 16 Ki chars | the conversation having the message; the account's own sign-out (all tabs); session leaving the index; FIFO eviction |
+| `sends` | messages sent and not answered for yet, or still waiting behind a turn: key, text, what the box held | 50 × 2 × 16 Ki chars | the conversation having the message; the account's own sign-out (all tabs); session leaving the index; 30 days; FIFO eviction |
 | `tabs` / `mode` / `focused` / `lastSession` | open tab ids / list vs grid / focused session / last opened id | tabs: 12 | sign-out sweeps tabs/focused/lastSession; mode kept (view pref); a vanished session prunes its own rows |
 | `theme` / `notify` / `diffStyle` | UI preferences | enum values | kept |
 | `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions, no permission modes) | 8 | kept |
