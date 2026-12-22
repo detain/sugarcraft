@@ -2507,10 +2507,11 @@ and an optional `resumeFrom` run ID:
   are withheld from it, so a plan cannot recurse, and it does not see the
   conversation that called the tool.
 - **Every run is resumable, and returns a `runId`.** The ID is
-  `plan-<first 8 hex of sha256(plan YAML)>-<n>`: n counts up from 1 to the
-  first number no record or stored plan under that digest has claimed, and
-  the claim is an exclusive create of the stored-plan file, so two concurrent
-  runs of one plan never share an ID. Under the user workflows directory's
+  `plan-<first 8 hex of sha256(plan YAML)>-<n>`: n counts up from 1 and each
+  number is given out once, also after its run was deleted
+  (`.running/.run-numbers.json` holds the count), so an ID from earlier in a
+  conversation never names another run, and two concurrent runs of one plan
+  never share one. Under the user workflows directory's
   `.running/` (the directory `/workflow` reads; files 0600) the run keeps:
   - `<runId>.json` — the same crash-safe per-stage record a `/workflow run`
     writes (stamped with the writer's pid), plus `planRun: true` and a
@@ -2520,10 +2521,13 @@ and an optional `resumeFrom` run ID:
   - `<runId>.plan` — the plan YAML and the seed context, as JSON;
   - `<runId>.stages/<n>-<stage>.txt` — the capture files (below).
 
-  Only the newest **20** plan runs are kept (`WorkflowEngine::PLAN_RUN_RETENTION`,
-  by the stored plan's mtime, which every start and resume refreshes): when
-  a new plan run starts, older runs' record, plan and captures are deleted,
-  except a run whose writer is still live in another process.
+  Old runs, a plan's and a saved workflow's alike, are deleted when a new one
+  starts: record, plan, captures, journal, report, stage transcripts and
+  mailboxes. A run always stays for **7 days** after it last wrote anything,
+  while a process drives it, while the session that started it is open, and,
+  for a saved workflow, while its pause record stands. Of the others the
+  latest stay, up to `workflow.keepRuns` runs (default **100**) and 2 GiB in
+  the whole directory. Resuming a deleted run says it `was pruned`.
   `/workflow status <runId>` and `/workflow resume <runId>` (and the headless
   verb's `status`/`resume`) reach these records too. No SIGINT/SIGTERM
   handler is installed — cancelling the turn stops the run and its agents —
@@ -2585,6 +2589,9 @@ and an optional `resumeFrom` run ID:
   (with its `index`), `step`, `role` (`reviewer 2`, `judge`, `fix`,
   `verifier`), `round` and `attempt`, with the `model` it runs on. An agent
   whose process is killed still gets an end line, written by the engine.
+  The journal, the record and the stored plan also name the `session` that
+  started the run, which stays the first one whoever resumes it; a run from
+  before this was written down has none.
   A stage agent also reads messages sent to it (its mailbox is
   `~/.candy-code/mailboxes/<runId>/<transcript name>/`) at its next step, never
   in the middle of one. It is told who sent each: one from the user has the

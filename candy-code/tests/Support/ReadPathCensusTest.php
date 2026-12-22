@@ -1790,16 +1790,12 @@ final class ReadPathCensusTest extends TestCase
                 . '`.running/<runId>.plan` to claim a Workflow-tool run ID; nothing is read',
         ],
         'Workflows/WorkflowEngine.php|glob' => [
-            'SELF_LOCATED — prunePlanRuns(): its own `.running/plan-*.plan` names, for the '
-                . 'newest-20 retention of Workflow-tool runs',
             'SELF_LOCATED — its own `.running/*.json`. RESIDUAL, stated: the pause directory is '
                 . 'built from the registry\'s CONFIGURED workflowsPath(), not from the anchored '
                 . 'readableUserDir(), so a link on the workflows directory relocates the pause '
                 . 'files with it. What that yields is this engine\'s own JSON, not code',
         ],
         'Workflows/WorkflowEngine.php|scandir' => [
-            'NAMES_ONLY — removeCaptureDir(): a pruned Workflow-tool run\'s own `<runId>.stages/` '
-                . 'capture names, unlinked; no bytes are read through this call',
             'NAMES_ONLY — expandFromGlob(): a from: fan-out lists the environment root to '
                 . 'materialise its wave list; only relative path names are matched and recorded, '
                 . 'no bytes are read through this call. RESIDUAL, stated: is_dir/is_file follow '
@@ -1841,10 +1837,40 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — acquire(): opens (`c+`) the run\'s own lease to flock it; the bytes '
                 . 'written are this process\'s pid and start time',
         ],
+        'Workflows/WorkflowRunCatalog.php|scandir' => [
+            'NAMES_ONLY — runs(): the names in `.running/`, for the run ids they carry',
+        ],
+        'Workflows/WorkflowRunCatalog.php|file_get_contents' => [
+            'SELF_LOCATED — entry(): a run\'s own `.running/<runId>.plan`, for the session it names',
+        ],
+        'Workflows/WorkflowRunCatalog.php|fopen' => [
+            'SELF_LOCATED — head(): the first line of a run\'s own journal, decoded as data',
+        ],
+        'Workflows/WorkflowRunNumbers.php|file_get_contents' => [
+            'SELF_LOCATED — wasPruned(): the count `.running/.run-numbers.json`, of which only positive '
+                . 'whole numbers are taken',
+        ],
+        'Workflows/WorkflowRunNumbers.php|scandir' => [
+            'NAMES_ONLY — evidence(): the names in `.running/`, `subagents/` and `mailboxes/`, for the '
+                . 'run ids they carry',
+        ],
+        'Workflows/WorkflowRunRetention.php|file_get_contents' => [
+            'SELF_LOCATED — standingRecords(): a saved workflow\'s own `.running/<name>.json`, for the '
+                . 'run id it names; the id only ever keeps a run from being deleted',
+        ],
+        'Workflows/WorkflowRunRetention.php|glob' => [
+            'NAMES_ONLY — standingRecords(): the `.running/*.json` names',
+        ],
+        'Workflows/WorkflowRunRetention.php|new RecursiveDirectoryIterator' => [
+            'NAMES_ONLY — bytesOf(): the sizes of a run\'s own captures, transcripts and mailboxes',
+        ],
+        'Workflows/WorkflowRunRetention.php|scandir' => [
+            'NAMES_ONLY — orphanLocks(): the names of the lock files in `.running/`; nothing is read',
+        ],
         'Workflows/WorkflowRunSidecars.php|scandir' => [
-            'NAMES_ONLY — removeTranscripts(): a pruned plan run\'s own transcript directory, '
-                . 'named by a validated run id under the sub-agents root; its files are unlinked, '
-                . 'a link is never followed, and no bytes are read',
+            'NAMES_ONLY — removeDirectory(): a pruned run\'s own captures, transcripts and mailboxes, '
+                . 'named by a validated run id; the files are unlinked, a link is never followed, and '
+                . 'no bytes are read',
         ],
         'Workflows/WorkflowRegistry.php|file_get_contents' => [
             'CONTAINED — sourceDeclaresFileScopeSymbols(): the C16 edited-memo scan reads the very '

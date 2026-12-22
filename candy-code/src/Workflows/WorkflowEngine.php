@@ -425,8 +425,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private array $planRuns = [];
 
-    /** P1-8: how many Workflow-tool run records (and their plans and captures) are kept; older ones are pruned. */
-    public const PLAN_RUN_RETENTION = 20;
+    /** The session this engine starts runs for ({@see setSession()}). */
+    private ?string $session = null;
+
+    /**
+     * The session that started each run, by the key its record is kept under:
+     * a resumed run's is the one it was first started from, whoever resumes it.
+     *
+     * @var array<string, ?string>
+     */
+    private array $startedBy = [];
 
     /** P1-8: the prefix every Workflow-tool run ID starts with: `plan-<sha8 of the plan YAML>-<n>`. */
     public const PLAN_RUN_PREFIX = 'plan-';
@@ -570,7 +578,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * Fired once with the Workflow-tool run ID as soon as the run is claimed,
      * before any stage executes ({@see setRunStartedSink()}).
      *
-     * @var ?\Closure(string, Workflow): void
+     * @var ?\Closure(string, Workflow, ?string): void
      */
     private ?\Closure $runStartedSink = null;
 
@@ -1361,6 +1369,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         self::refuseReservedContextKeys($context);
         $workflow = $this->registry->load($workflowPath);
+        $this->startedBy[$workflowPath] = $this->session;
         $result = $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->underCancellation(
             $cancellation,
             fn(): WorkflowResult => $this->runFromWorkflow($workflow, $context, 0, null, $workflowPath, $workflowPath),
@@ -1587,18 +1596,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * P1-8: run a Workflow-tool (model-authored) plan AS A RESUMABLE RUN.
      *
      * Everything {@see runWorkflow()} does, plus the record a registry run
-     * keeps: the run gets the ID `plan-<sha8 of $planYaml>-<n>` (n = 1, 2, …
-     * — the first number no record or stored plan under that digest has
-     * claimed yet, claimed by exclusive create so two concurrent runs of the
-     * same plan never share one), the plan YAML and the seed context are
+     * keeps: the run gets the ID `plan-<sha8 of $planYaml>-<n>` (n = 1, 2, …,
+     * each given out once, {@see WorkflowRunNumbers}), the plan YAML and the seed context are
      * stored beside the record (`<runId>.plan`, JSON, 0600) so
      * {@see resume()} — `/workflow resume <runId>` — can re-read it, and the
      * crash-safe per-stage record is written under `.running/` exactly as a
      * registry run's is. Unlike a registry run's, the record is KEPT at every
      * terminal, stamped completed/failed/cancelled/paused, so an edited plan
-     * can resume a finished run ({@see resumePlan()}). Only the newest
-     * {@see PLAN_RUN_RETENTION} plan runs are kept: older records, plans and
-     * capture directories are pruned when a new plan run starts.
+     * can resume a finished run ({@see resumePlan()}). Old runs are pruned
+     * when a new one starts ({@see WorkflowRunRetention}).
      *
      * No SIGINT/SIGTERM handlers, for the reason {@see runWorkflow()} gives.
      *
@@ -1617,8 +1623,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Released on every way out, a throw before the run included, so a
         // failed start never leaves this process holding the run.
         try {
-            $this->prunePlanRuns($runId);
-            $this->runStartedSink?->__invoke($runId, $workflow);
+            $this->pruneRuns($runId);
+            $this->runStartedSink?->__invoke($runId, $workflow, $this->startedBy[$runId] ?? null);
 
             return $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $context, 0, [], $cancellation));
         } finally {
@@ -1672,6 +1678,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($data !== null && ($data['planRun'] ?? null) !== true) {
             throw new WorkflowNotRunningException("'{$runId}' is a saved workflow's run, not a Workflow-tool run; resume it with /workflow resume. Nothing was dispatched");
         }
+        $this->refusePruned($runId);
         if ($stored === null || !is_string($stored['plan'] ?? null)) {
             throw new WorkflowNotRunningException("No Workflow-tool run found with ID '{$runId}' (no stored plan under " . \dirname($planFile) . '); nothing was dispatched');
         }
@@ -1707,9 +1714,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
                 : $context;
 
+            $this->startedBy[$runId] = is_string($stored['session'] ?? null) ? $stored['session'] : null;
             $this->storePlan($runId, $planYaml, $context);
             $this->planRuns[$runId] = true;
-            $this->runStartedSink?->__invoke($runId, $workflow);
+            $this->runStartedSink?->__invoke($runId, $workflow, $this->startedBy[$runId] ?? null);
 
             return $this->underBudget(
                 $budgetTokens,
@@ -1878,8 +1886,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * P1-8: claim the next free `plan-<sha8>-<n>` for $planYaml by creating
-     * its stored-plan file exclusively, then fill it.
+     * P1-8: claim the next `plan-<sha8>-<n>` for $planYaml by creating its
+     * stored-plan file exclusively, then fill it.
      *
      * @param array<string, mixed> $context
      */
@@ -1889,19 +1897,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $directory = \dirname($this->getPauseFilePath(self::PLAN_RUN_PREFIX . $digest . '-1'));
         PrivateDir::ensure($directory, 'workflow run records');
 
-        for ($n = 1; ; $n++) {
-            $runId = self::PLAN_RUN_PREFIX . $digest . '-' . $n;
-            if (is_file($this->getPauseFilePath($runId))) {
-                continue;
-            }
+        // An older version beside this one claims by the file alone, so the
+        // number may be taken by the time it is used; the next one is not.
+        for ($attempt = 0; ; $attempt++) {
+            $runId = self::PLAN_RUN_PREFIX . $digest . '-' . WorkflowRunNumbers::in($directory)->next($digest);
             $handle = @fopen($this->planFilePath($runId), 'x');
             if ($handle === false) {
-                if ($n > 100000) {
+                if ($attempt >= 100) {
                     throw new \RuntimeException("could not claim a run ID for this plan under {$directory}");
                 }
                 continue;
             }
             fclose($handle);
+            $this->startedBy[$runId] = $this->session;
             $this->storePlan($runId, $planYaml, $context);
 
             return $runId;
@@ -1922,7 +1930,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     public function claimPlanRun(string $planYaml, array $context = []): string
     {
         $runId = $this->claimPlanRunId($planYaml, $context);
-        $this->prunePlanRuns($runId);
+        $this->pruneRuns($runId);
 
         return $runId;
     }
@@ -1942,48 +1950,28 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 'plan' => $planYaml,
                 'context' => $context,
                 'storedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            ]);
+            ] + (($this->startedBy[$runId] ?? null) === null ? [] : ['session' => $this->startedBy[$runId]]));
     }
 
-    /**
-     * P1-8: keep the newest {@see PLAN_RUN_RETENTION} plan runs (by their
-     * stored plan's mtime, which every start and resume refreshes); an older
-     * run's record, stored plan and capture directory go. A run whose writer
-     * is still live in another process is never pruned, nor is $current.
-     */
-    private function prunePlanRuns(string $current): void
+    /** @throws WorkflowNotRunningException when $runId was a run that has been pruned */
+    private function refusePruned(string $runId): void
     {
-        $directory = \dirname($this->planFilePath($current));
-        $plans = glob($directory . '/' . self::PLAN_RUN_PREFIX . '*.plan') ?: [];
-        if (count($plans) <= self::PLAN_RUN_RETENTION) {
-            return;
+        if (WorkflowRunNumbers::in($this->runRecordDirectory())->wasPruned($runId)) {
+            throw new WorkflowNotRunningException(ucfirst(WorkflowRunRetention::prunedMessage($runId)));
         }
+    }
 
-        $ages = [];
-        foreach ($plans as $plan) {
-            $ages[$plan] = (int) @filemtime($plan);
-        }
-        uksort($ages, static fn (string $a, string $b): int => [$ages[$b], $b] <=> [$ages[$a], $a]);
-
-        foreach (array_slice(array_keys($ages), self::PLAN_RUN_RETENTION) as $plan) {
-            $runId = basename($plan, '.plan');
-            if ($runId === $current) {
-                continue;
-            }
+    /** Delete the old runs that need not be kept ({@see WorkflowRunRetention}), now that run $current starts. */
+    private function pruneRuns(string $current): void
+    {
+        $directory = $this->runRecordDirectory();
+        WorkflowRunRetention::configured($directory, static function (string $runId) use ($directory): bool {
             $record = $directory . '/' . $runId . '.json';
             $data = self::readOwnJson($record);
-            if ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $record)) {
-                continue;
-            }
-            if (WorkflowRunLease::liveHolder($directory, $runId) !== null) {
-                continue;
-            }
-            @unlink($record);
-            @unlink($plan);
-            WorkflowRunSidecars::remove($directory, $runId);
-            self::removeCaptureDir($directory . '/' . $runId . '.stages');
-            self::removeCaptureDir($directory . '/' . $runId . '.items');
-        }
+
+            return ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $record))
+                || WorkflowRunLease::liveHolder($directory, $runId, true) !== null;
+        })->prune($current, $this->session);
     }
 
     /**
@@ -2000,23 +1988,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $data = json_decode((string) @file_get_contents($file), true);
 
         return is_array($data) ? $data : null;
-    }
-
-    private static function removeCaptureDir(string $directory): void
-    {
-        if (!is_dir($directory) || is_link($directory)) {
-            return;
-        }
-        foreach (scandir($directory) ?: [] as $entry) {
-            if ($entry === '.' || $entry === '..') {
-                continue;
-            }
-            $path = $directory . '/' . $entry;
-            if (is_file($path) || is_link($path)) {
-                @unlink($path);
-            }
-        }
-        @rmdir($directory);
     }
 
     /**
@@ -2064,11 +2035,22 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * stored at claim time, so the ID is resumable from this point on. A saved
      * workflow's run is announced too, a resumed one under the ID it had.
      *
-     * @param ?\Closure(string, Workflow): void $sink
+     * @param ?\Closure(string, Workflow, ?string): void $sink the third argument is the session that started the
+     *        run, a resumed one's first; null when it is not known
      */
     public function setRunStartedSink(?\Closure $sink): void
     {
         $this->runStartedSink = $sink;
+    }
+
+    /**
+     * The session the runs started from now on belong to. It is written to
+     * their record, stored plan and journal, and protects them from the
+     * pruning of old runs while the session is open.
+     */
+    public function setSession(?string $sessionId): void
+    {
+        $this->session = $sessionId === '' ? null : $sessionId;
     }
 
     /**
@@ -2185,6 +2167,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $pauseFile = $this->pauseFileFor($workflowId);
 
         if ($pauseFile === null) {
+            $this->refusePruned($workflowId);
             throw new WorkflowNotRunningException(
                 "No paused workflow found with ID '{$workflowId}'"
             );
@@ -2237,6 +2220,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // which for a run ID is not a name load() can resolve.
         $pauseKey = basename($pauseFile, '.json');
 
+        $this->startedBy[$pauseKey] = is_string($data['session'] ?? null) ? $data['session'] : null;
         $pauseRequested = false;
         $runId = is_string($data['workflowId'] ?? null) && $data['workflowId'] !== '' ? $data['workflowId'] : $workflowId;
         // A full closure, not `fn`: $pauseRequested is an OUT parameter, and
@@ -2432,6 +2416,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if ($key !== null) {
                 return $this->resultsByName[$key]->status;
             }
+            $this->refusePruned($workflowId);
 
             throw new WorkflowNotRunningException(
                 "No pause file found for workflow '{$workflowId}', and no run of it on this engine"
@@ -2828,6 +2813,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($currentStage !== null) {
             $data['currentStage'] = $currentStage;
         }
+        if (isset($this->startedBy[$key])) {
+            $data['session'] = $this->startedBy[$key];
+        }
 
         // C13 substrate, purely additive: the identity hashes of every stage
         // this live run has settled. Read from the slot, so every writer —
@@ -3209,7 +3197,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->announceStage = null;
             if ($loadPath !== null && !isset($this->planRuns[$interruptId])) {
                 // A plan run was announced when it was claimed.
-                $this->runStartedSink?->__invoke($resolvedWorkflowId, $workflow);
+                $this->runStartedSink?->__invoke($resolvedWorkflowId, $workflow, $this->startedBy[$interruptId] ?? null);
+                $this->pruneRuns($resolvedWorkflowId);
             }
         }
 

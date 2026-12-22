@@ -1446,10 +1446,10 @@ them, and says when every other key a save changes applies.
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 <!-- settings:layered:begin -->
-Only these one hundred and sixty-two keys are layered — `provider`, `models`,
-`providers`, `titleModel`, `summaryModel`, `advisorModel`, `maxOutputTokens`,
-`modelPrices`, `modelAliases`, `extraBody`, `thinkingBudget`, `reasoningEffort`,
-`serviceTier`, `promptCache`, `parallelToolCalls`,
+Only these one hundred and sixty-three keys are layered — `provider`,
+`models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`,
+`maxOutputTokens`, `modelPrices`, `modelAliases`, `extraBody`, `thinkingBudget`,
+`reasoningEffort`, `serviceTier`, `promptCache`, `parallelToolCalls`,
 `parallelToolDeadlineSeconds`, `maxToolSteps`, `maxCostUsd`,
 `compaction.reminderPercent`, `compaction.autoPercent`,
 `compaction.blockPercent`, `compaction.keepRecent`,
@@ -1483,16 +1483,16 @@ Only these one hundred and sixty-two keys are layered — `provider`, `models`,
 `disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
 `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
 `subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`,
-`task.backgroundDefault`, `workflow.background`, `includeGitInstructions`,
-`attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`,
-`layout`, `notify`, `watchFiles`, `queueMode`, `terminalBackground`, `mouse`,
-`mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`,
-`resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`, `diffStyle`,
-`toolOutputPreviewLines`, `sessionRetentionDays`, `sessions.autoTitle`,
-`promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`,
-`expandToolOutput`, `maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`,
-`transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`,
-`disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`,
+`task.backgroundDefault`, `workflow.background`, `workflow.keepRuns`,
+`includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
+`theme`, `statusLine`, `layout`, `notify`, `watchFiles`, `queueMode`,
+`terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`,
+`doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`,
+`diffStyle`, `toolOutputPreviewLines`, `sessionRetentionDays`,
+`sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`,
+`sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `keybindings`,
+`vimMode`, `screenReader`, `transcriptJsonl`, `lintCommands`, `formatCommands`,
+`formatAuto`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`,
 `connectTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`,
 `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream`.
 <!-- settings:layered:end -->
@@ -1543,7 +1543,7 @@ in precedence only.
 > user-tier only. Details per key in
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
-Even for a trusted project, ninety-eight keys are **never** taken from a project file:
+Even for a trusted project, ninety-nine keys are **never** taken from a project file:
 `statusLine`, because its value is a shell command this app runs on a timer —
 a project-tier one would be arbitrary code execution on clone-and-launch, with
 no tool call and no permission gate anywhere in the path; `lintCommands`, for
@@ -1657,7 +1657,10 @@ the operator watches their own agents is theirs to choose;
 `workflow.background`, because it decides whether the person's own workflow
 runs leave the foreground — a checkout switching it off would pull every
 unstated `Workflow` call back into the session out of the daemon's care, and
-where the person's plans execute is theirs to choose;
+where the person's plans execute is theirs to choose; `workflow.keepRuns`,
+because it decides which of the person's old workflow runs, plans and
+transcripts are deleted — a checkout setting it to 0 would delete them at the
+next run;
 `secretEnvAllowlist`, because it names which of the operator's credentials
 Bash, Grep and script hooks may still inherit after the scrub that keeps them
 out of model-visible output — a project-tier `["*"]` would read every key in

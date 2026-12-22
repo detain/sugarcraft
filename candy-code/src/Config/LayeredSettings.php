@@ -659,6 +659,7 @@ final class LayeredSettings
         'subagentMaxActive',
         'task.backgroundDefault',
         'workflow.background',
+        'workflow.keepRuns',
         'includeGitInstructions',
         'attribution',
         'lsp',

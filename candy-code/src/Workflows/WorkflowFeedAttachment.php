@@ -67,7 +67,7 @@ final class WorkflowFeedAttachment
         }
     }
 
-    private function started(string $runId, Workflow $workflow): void
+    private function started(string $runId, Workflow $workflow, ?string $session): void
     {
         if (!WorkflowRunId::isRun($runId)) {
             // A workflow whose name would not make a safe file name runs
@@ -75,7 +75,7 @@ final class WorkflowFeedAttachment
             return;
         }
         $journal = $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $runId);
-        $journal->runStarted($runId, $workflow->name, self::stageNames($workflow));
+        $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session);
         $this->engine->setProgressSink($journal->sink());
         $this->engine->setAgentObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot));
         if ($this->onStarted !== null) {

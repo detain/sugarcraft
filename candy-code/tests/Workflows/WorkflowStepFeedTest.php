@@ -411,7 +411,7 @@ final class WorkflowStepFeedTest extends TestCase
     public function testRotationKeepsTheRunsHeaderAndEachEndsLabel(): void
     {
         $journal = $this->journal();
-        $journal->runStarted('plan-00000001-1', 'demo', ['s', 't']);
+        $journal->runStarted('plan-00000001-1', 'demo', ['s', 't'], 'session-1');
         $label = new StepLabel('s', item: 'x', index: 0);
         $journal->agentStarted('a', 's', label: $label);
         for ($turn = 0; $turn < 2; $turn++) {
@@ -421,7 +421,7 @@ final class WorkflowStepFeedTest extends TestCase
         $journal->agentSettled('a', 's', 'completed', 5, 0.0, label: $label);
 
         $feed = WorkflowStepFeed::at($journal->path())->drain();
-        self::assertSame(['demo', ['s', 't'], 'plan-00000001-1'], [$feed->name(), $feed->stages(), $feed->runId()], 'two rotations took the first header away');
+        self::assertSame(['demo', ['s', 't'], 'plan-00000001-1', 'session-1'], [$feed->name(), $feed->stages(), $feed->runId(), $feed->session()], 'two rotations took the first header away');
         self::assertEquals($label, $feed->steps()[0]->label);
         self::assertSame('completed', $feed->steps()[0]->status, 'the copied header is not a new leg');
     }

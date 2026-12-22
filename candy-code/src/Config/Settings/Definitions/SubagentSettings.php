@@ -16,6 +16,7 @@ use SugarCraft\Code\Config\Settings\SettingType;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\ToolLimits;
+use SugarCraft\Code\Workflows\WorkflowRunRetention;
 
 /**
  * The "Sub-agents" category's keys. One file per category so a step adding a
@@ -130,6 +131,16 @@ final class SubagentSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.workflow.background.help'))
                 ->withReaderSymbol(ToolLimits::class . '::applyTo')
                 ->withReadBy('`EngineBackend::turnTools()` → `ToolLimits::applyTo()` → `WorkflowTool::withBackgroundDefault()`'),
+            SettingDefinition::new(WorkflowRunRetention::KEEP_RUNS_KEY, SettingType::Int, WorkflowRunRetention::KEEP_RUNS)
+                ->withCategory(SettingCategory::Subagents)
+                ->withRiskClass(RiskClass::Tuning)
+                ->withLayered()
+                ->withApplyMode(ApplyMode::NextTurn)
+                ->withRange(0)
+                ->withLabel(Lang::t('settings.workflow.keepRuns.label'))
+                ->withHelp(Lang::t('settings.workflow.keepRuns.help'))
+                ->withReaderSymbol(WorkflowRunRetention::class . '::configured')
+                ->withReadBy('`WorkflowEngine::pruneRuns()` → `WorkflowRunRetention::configured()`, when a run starts'),
         ];
     }
 }

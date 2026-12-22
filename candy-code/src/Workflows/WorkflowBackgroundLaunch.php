@@ -59,6 +59,9 @@ final class WorkflowBackgroundLaunch
         if (!WorkflowRunId::isValid($runId)) {
             return sprintf("'%s' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched", WorkflowRunId::printable($runId));
         }
+        if (WorkflowRunNumbers::in($recordDirectory)->wasPruned($runId)) {
+            return WorkflowRunRetention::prunedMessage($runId);
+        }
         if (!is_file(rtrim($recordDirectory, '/') . '/' . $runId . '.plan')) {
             return sprintf("no Workflow-tool run found with ID '%s' (no stored plan under %s); nothing was dispatched", $runId, $recordDirectory);
         }

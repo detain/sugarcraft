@@ -11,9 +11,13 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowRunCatalog;
+use SugarCraft\Code\Workflows\WorkflowRunEntry;
+use SugarCraft\Code\Workflows\WorkflowRunRetention;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Tests\Support\HostFs;
 
@@ -188,24 +192,75 @@ final class WorkflowPlanRunRecordTest extends TestCase
         self::assertSame([], $this->prompts);
     }
 
-    public function testOnlyTheNewestPlanRunsAreKept(): void
+    public function testARunBelongsToTheSessionThatStartedItWhoeverResumesIt(): void
     {
-        $ids = [];
-        for ($i = 0; $i < WorkflowEngine::PLAN_RUN_RETENTION + 2; $i++) {
-            $plan = "stages:\n  - name: a\n    prompt: run {$i}\n    capture: true\n";
-            $ids[] = $this->runPlan($plan)->workflowId;
-            // mtime is the recency: make every run strictly older than the next.
-            touch($this->runningDir() . '/' . end($ids) . '.plan', time() - 1000 + $i);
-        }
-        $this->runPlan("stages:\n  - name: a\n    prompt: last\n");
+        $engine = $this->engine();
+        $engine->setSession('first');
+        $run = $engine->runPlan($this->registry->fromYamlString(self::PLAN), self::PLAN);
+        self::assertSame('first', $this->record($run->workflowId)['session']);
 
-        $plans = glob($this->runningDir() . '/plan-*.plan') ?: [];
-        self::assertCount(WorkflowEngine::PLAN_RUN_RETENTION, $plans);
-        foreach (array_slice($ids, 0, 3) as $old) {
-            self::assertFileDoesNotExist($this->runningDir() . '/' . $old . '.json');
-            self::assertDirectoryDoesNotExist($this->runningDir() . '/' . $old . '.stages', 'its captures go with it');
+        $later = $this->engine();
+        $later->setSession('second');
+        $told = [];
+        $later->setRunStartedSink(static function (string $runId, Workflow $workflow, ?string $session) use (&$told): void {
+            $told[] = $session;
+        });
+        $later->resumePlan($run->workflowId);
+
+        self::assertSame(['first'], $told);
+        self::assertSame('first', $this->record($run->workflowId)['session']);
+        self::assertSame([$run->workflowId], array_map(static fn (WorkflowRunEntry $entry): string => $entry->id, WorkflowRunCatalog::in($this->runningDir())->ofSession('first')));
+    }
+
+    /** A run of a version that did not write its session down is nobody's: a guess would file it under the wrong one. */
+    public function testARunWithoutASessionStaysWithoutOne(): void
+    {
+        $run = $this->runPlan(self::PLAN);
+        self::assertArrayNotHasKey('session', $this->record($run->workflowId));
+
+        $engine = $this->engine();
+        $engine->setSession('second');
+        $engine->resumePlan($run->workflowId);
+
+        self::assertArrayNotHasKey('session', $this->record($run->workflowId));
+    }
+
+    /** An id read earlier must never come back as another run's, however many were deleted since. */
+    public function testAPrunedRunsIdIsNeverGivenOutAgain(): void
+    {
+        $plan = "stages:\n  - name: a\n    prompt: do a\n    capture: true\n";
+        $ids = [];
+        for ($i = 0; $i < 25; $i++) {
+            $ids[] = $this->runPlan($plan)->workflowId;
+            // Long enough ago to be deleted by the hundredth newer run.
+            foreach (glob($this->runningDir() . '/' . end($ids) . '.{plan,json}', GLOB_BRACE) ?: [] as $file) {
+                touch($file, time() - 30 * 86_400 + $i);
+            }
+            if ($i === 9) {
+                $this->fillWithNewerRuns(WorkflowRunRetention::KEEP_RUNS);
+            }
         }
-        self::assertFileExists($this->runningDir() . '/' . end($ids) . '.json');
+
+        self::assertCount(25, array_unique($ids));
+        self::assertFileDoesNotExist($this->runningDir() . '/' . $ids[0] . '.json');
+        self::assertDirectoryDoesNotExist($this->runningDir() . '/' . $ids[0] . '.stages', 'its captures go with it');
+        $this->prompts = [];
+        foreach (['resumePlan', 'resume', 'status'] as $verb) {
+            try {
+                $this->engine()->{$verb}($ids[0]);
+                self::fail("{$verb} of a pruned run must be refused");
+            } catch (WorkflowNotRunningException $e) {
+                self::assertStringContainsString("Run {$ids[0]} was pruned", $e->getMessage());
+            }
+        }
+        self::assertSame([], $this->prompts);
+    }
+
+    private function fillWithNewerRuns(int $count): void
+    {
+        for ($i = 1; $i <= $count; $i++) {
+            file_put_contents($this->runningDir() . '/plan-0000ffff-' . $i . '.plan', '{}');
+        }
     }
 
     public function testABudgetPauseIsKeptPausedAndResumesUnderARaisedBudget(): void

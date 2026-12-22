@@ -175,7 +175,7 @@ final class WorkflowJournalFold
     {
         $this->runId = self::text($event, 'run') ?? $this->runId;
         $this->name = self::text($event, 'name') ?? $this->name;
-        $this->session = self::text($event, 'session') ?? $this->session;
+        $this->session = $this->session !== '' ? $this->session : (self::text($event, 'session') ?? '');
         $stages = is_array($event['stages'] ?? null) ? $event['stages'] : [];
         $this->stages = array_values(array_filter($stages, 'is_string'));
         if (($event['carried'] ?? null) === true) {

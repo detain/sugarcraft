@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents\Live;
 
+use SugarCraft\Core\Util\Width;
+
 /**
  * Writes a run's streamed prose and reasoning into its
  * {@see SubAgentTranscriptLog} while the run works.
@@ -128,9 +130,11 @@ final class TranscriptRecorder
             return $open;
         }
         for ($at = 0; $at < \strlen($text); $at += \strlen($part)) {
-            $part = mb_strcut($text, $at, self::ITEM_BYTES, 'UTF-8');
+            $rest = substr($text, $at);
+            $part = Width::clipBytes($rest, self::ITEM_BYTES, '');
             if ($part === '') {
-                break;
+                // Bytes that are no text at all have no boundary to cut at.
+                $part = substr($rest, 0, self::ITEM_BYTES);
             }
             $this->log->append($type, ['text' => $part] + ($open ? ['cont' => true] : []));
             $open = true;

@@ -52,6 +52,7 @@ final class LocalWorkflowRun
         if (!$this->engine instanceof WorkflowEngine) {
             return $run();
         }
+        $this->engine->setSession($this->sessionId);
         $result = null;
         $error = null;
         try {

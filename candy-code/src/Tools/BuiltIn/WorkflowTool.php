@@ -39,6 +39,7 @@ use SugarCraft\Code\Workflows\WorkflowTask;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
+use SugarCraft\Code\Workflows\WorkflowRunRetention;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -87,7 +88,7 @@ use Symfony\Component\Yaml\Yaml;
  * RESUMABLE RUNS (P1-8): every run is a {@see WorkflowEngine::runPlan()} run
  * with the ID `plan-<sha8 of the plan>-<n>`, a crash-safe record under the
  * user workflows directory's `.running/` and the plan stored beside it; the
- * record is kept at every terminal (newest {@see WorkflowEngine::PLAN_RUN_RETENTION}).
+ * record is kept at every terminal ({@see WorkflowRunRetention} says how long).
  * `resumeFrom: <runId>` resumes it with the (possibly edited) plan: the
  * longest unchanged prefix of stages is carried at no cost, the first changed
  * stage and everything after it run live ({@see WorkflowEngine::resumePlan()}).
@@ -500,6 +501,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             // HookManager — an unarmed engine is byte-identical to a pre-C6 one.
             hookDispatcher: $engine->hookDispatcher(),
         );
+        $workflows->setSession($engine->sessionId());
         // P1-6: `preset:` resolves against the session's roster — built only
         // when the plan names one, since it reads preset files from disk.
         $root = $this->root;

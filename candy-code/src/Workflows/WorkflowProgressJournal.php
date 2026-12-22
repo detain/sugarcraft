@@ -118,10 +118,11 @@ final class WorkflowProgressJournal
      * reader can say "stage 2 of 5".
      *
      * @param list<string> $stages
+     * @param ?string $session the session that started the run, not the one that resumed it; null when it is not known
      */
-    public function runStarted(string $runId, string $name, array $stages): bool
+    public function runStarted(string $runId, string $name, array $stages, ?string $session = null): bool
     {
-        return $this->append(self::E_RUN, ['run' => $runId, 'name' => $name, 'stages' => array_values($stages)]);
+        return $this->append(self::E_RUN, ['run' => $runId, 'name' => $name, 'stages' => array_values($stages)] + ($session === null ? [] : ['session' => $session]));
     }
 
     public function stage(string $stage, string $status, int $round = 0, ?string $error = null): bool

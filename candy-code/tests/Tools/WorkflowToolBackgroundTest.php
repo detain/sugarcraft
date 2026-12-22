@@ -10,6 +10,7 @@ use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
@@ -145,6 +146,7 @@ final class WorkflowToolBackgroundTest extends TestCase
         $runId = $named['delegation']['workflowRun'] ?? '';
         self::assertMatchesRegularExpression('/^plan-[0-9a-f]{8}-\d+$/', $runId);
         self::assertFileExists($workflows . '/.running/' . $runId . '.plan', 'the run was claimed before the spawn');
+        self::assertSame('sess-parent', WorkflowRunCatalog::in($workflows . '/.running')->runs()[0]->session, 'the daemon reads whose run it is from the plan');
         self::assertSame([
             'kind' => 'workflow',
             'workflowRun' => $runId,

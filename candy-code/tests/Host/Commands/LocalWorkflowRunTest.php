@@ -21,6 +21,8 @@ use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowRunCatalog;
+use SugarCraft\Code\Workflows\WorkflowRunEntry;
 use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
 /**
@@ -106,6 +108,22 @@ final class LocalWorkflowRunTest extends TestCase
         self::assertStringContainsString('no route to the model', (string) $row->error);
     }
 
+    /** A saved workflow's run is found under the session it was typed in, and a resume from another leaves it there. */
+    public function testTheRunIsWrittenDownUnderItsSession(): void
+    {
+        $engine = $this->engine(static fn (): string => throw new \RuntimeException('down'));
+        $this->save("name: demo\nstages:\n  - {name: one, prompt: go}\n");
+        $first = LocalWorkflowRun::on($engine, $this->context($engine, 'first'))->execute(static fn (): WorkflowResult => $engine->run('demo'));
+        $engine->pause('demo');
+
+        LocalWorkflowRun::on($engine, $this->context($engine, 'second'))->execute(static fn (): WorkflowResult => $engine->resume('demo'));
+
+        $runs = WorkflowRunCatalog::in($engine->runRecordDirectory());
+        self::assertSame([$first->workflowId], array_map(static fn (WorkflowRunEntry $run): string => $run->id, $runs->ofSession('first')));
+        self::assertSame([], $runs->ofSession('second'));
+        self::assertSame('first', WorkflowStepFeed::at($runs->runs()[0]->journal)->drain()->session());
+    }
+
     private function save(string $yaml): void
     {
         $this->h->registry->register($this->h->registry->fromYamlString($yaml));
@@ -119,11 +137,12 @@ final class LocalWorkflowRunTest extends TestCase
         return new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
     }
 
-    private function context(WorkflowEngine $engine): CommandContext
+    private function context(WorkflowEngine $engine, ?string $sessionId = null): CommandContext
     {
         return CommandContext::new(
             workflowEngine: $engine,
             root: $this->h->dir,
+            sessionId: $sessionId,
             workspace: WorkspaceContext::new(root: $this->h->dir)->withService(AgentLiveRegistry::class, $this->registry),
         );
     }

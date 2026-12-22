@@ -706,6 +706,7 @@ candy-code/tests/Renderer/InputWrapTest.php	0.815	6
 candy-code/tests/Tools/BuiltIn/SkillToolForkTest.php	0.808	9
 candy-code/tests/Attachments/MentionIndexTest.php	0.801	23
 candy-code/tests/Runtime/ParallelTaskActivityRelayTest.php	0.800	4
+candy-code/tests/Workflows/WorkflowRunRetentionTest.php	0.800	11
 candy-code/tests/Chat/ContextReminderDedupTest.php	0.798	7
 candy-code/tests/Chat/SettingsToastLayeringTest.php	0.797	2
 candy-code/tests/Backend/BackendContractWideningTest.php	0.794	9
