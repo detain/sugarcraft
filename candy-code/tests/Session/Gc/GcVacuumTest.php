@@ -64,6 +64,21 @@ final class GcVacuumTest extends TestCase
         self::assertSame(GcInventory::AUTO_VACUUM_NONE, $r['auto_vacuum_after']);
     }
 
+    /** The store's file is in WAL mode, and a rewrite goes through the log. */
+    public function testTheReportedSizeIsTheOneTheFileEndsUpWith(): void
+    {
+        $db = $this->dir . '/wal.db';
+        $this->seed($db, GcInventory::AUTO_VACUUM_NONE);
+        (new PDO('sqlite:' . $db))->exec('PRAGMA journal_mode = WAL');
+
+        $r = (new GcVacuum($db))->run(false);
+
+        clearstatcache();
+        self::assertSame(filesize($db), $r['after']['db']);
+        self::assertSame(0, $r['after']['wal']);
+        self::assertLessThan($r['before']['total'], $r['after']['total']);
+    }
+
     /**
      * A live store trusts its interned blob ids across other processes'
      * commits until the blob epoch moves; a rewrite moves it too, so no

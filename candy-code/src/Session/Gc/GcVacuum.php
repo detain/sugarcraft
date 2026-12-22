@@ -64,6 +64,9 @@ final class GcVacuum
 
         $freelistAfter = $this->freelist($connection);
         $this->bumpBlobEpoch($connection);
+        // A rewrite goes through the log, and only a checkpoint cuts the file:
+        // sizes read before it would count the old file and the log.
+        $connection->query('PRAGMA wal_checkpoint(TRUNCATE)')->fetchAll();
 
         return [
             'performed' => true,
