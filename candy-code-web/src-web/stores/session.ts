@@ -591,9 +591,13 @@ function setup(sessionId: string) {
    */
   async function arrivedBefore(again: SentMessage[]): Promise<SentMessage | null> {
     const [first] = again
-    if (first !== undefined && (!(await settle()) || again.some(({ key }) => fates.get(key) === 'unknown'))) {
-      sendNotice.value = null
-      throw unknown(first)
+    if (first !== undefined) {
+      const said = await settle()
+      if (!said || again.some(({ key }) => fates.get(key) === 'unknown')) {
+        sendNotice.value = null
+        // While the server fails to look it up, Enter only asks again.
+        throw said ? unknown(first) : outcomeUnknown('session.send')
+      }
     }
     if (again.some(({ key }) => fates.get(key) === 'elsewhere')) {
       throw new ProtocolError(0, t('web.chrome.connection.elsewhere'), 'under_way_elsewhere')

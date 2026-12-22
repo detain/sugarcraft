@@ -273,6 +273,30 @@ describe('a page loaded anew before the look-up', () => {
     expect(after.wire.sent('session.send')).toHaveLength(0)
   })
 
+  it('does not say that Enter sends it while the server fails to look it up', async () => {
+    await (await open()).send('hello')
+    gone()
+    const after = await open()
+    await asks(after)
+    after.wire.socket.fail(-32603, 'internal', 'it broke')
+    await flush()
+    for (const asked of [2, 3]) {
+      const again = after.session.send('hello', 'steer', [], [], 'hello')
+      again.catch(() => {})
+      await asks(after, asked)
+      after.wire.socket.fail(-32603, 'internal', 'it broke')
+      await expect(again).rejects.toThrow(/may or may not have been done(?!.*Enter sends it)/)
+    }
+    expect(after.wire.sent('session.send')).toHaveLength(0)
+
+    const sent = after.session.send('hello', 'steer', [], [], 'hello')
+    await asks(after, 4)
+    after.wire.answer('session.received', nothing)
+    await vi.waitFor(() => expect(after.wire.sent('session.send')).toHaveLength(1))
+    after.wire.answer('session.send', { admitted: 'started' })
+    await sent
+  })
+
   it('lets go of what was sent to a session nobody opens any more', async () => {
     const page = await open()
     const old = { key: 'k', sessionId: 'deleted', text: 'x', box: 'x', files: false, at: Date.now() - 31 * 24 * 60 * 60 * 1000 }
