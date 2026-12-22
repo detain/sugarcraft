@@ -15,16 +15,17 @@ use SugarCraft\Code\Lang;
  * write of the conversation is refused before it starts.
  *
  * WHY NOT A TRIGGER TOO. One that let nothing newer pass would read the
- * payloads of all of the session's checkpoints on every save, and this build
- * can ask once: while it has a session open, the session's lock keeps other
- * builds out.
+ * payloads of all of the session's checkpoints on every save. This build asks
+ * again only once another connection has written to the file, which it learns
+ * without reading a row: a session left here may have been opened and saved by
+ * a newer build before it is opened here again.
  */
 final class NewerFormatGuard
 {
     /** The newest envelope version this build reads. */
     private const NEWEST = 2;
 
-    /** @var array<string, true> the sessions found to hold nothing newer */
+    /** @var array<string, string> the sessions found to hold nothing newer => `data_version` at that time */
     private array $readable = [];
 
     private function __construct(private readonly PDO $pdo)
@@ -63,18 +64,20 @@ final class NewerFormatGuard
     /**
      * Before a write to $sessionId's conversation.
      *
-     * @param bool $again whether to look even if the session was readable before
-     *
      * @throws \RuntimeException when the write would lose what a newer build saved
      */
-    public function refuse(string $sessionId, bool $again = false): void
+    public function refuse(string $sessionId): void
     {
-        if (!$again && isset($this->readable[$sessionId])) {
+        // Read before the look, so a commit in between is seen the next time.
+        $stmt = $this->pdo->query('PRAGMA data_version');
+        $version = (string) $stmt->fetchColumn();
+        $stmt->closeCursor();
+        if (($this->readable[$sessionId] ?? null) === $version) {
             return;
         }
         if ($this->holds($sessionId)) {
             throw new \RuntimeException(Lang::t('session.saved_by_newer'));
         }
-        $this->readable[$sessionId] = true;
+        $this->readable[$sessionId] = $version;
     }
 }

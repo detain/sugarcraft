@@ -123,6 +123,23 @@ final class NewerFormatGuardTest extends TestCase
         self::assertSame($before, $this->contents());
     }
 
+    /** Left here, saved by a newer build, and opened here again: one store object for both visits. */
+    public function testASessionReopenedAfterANewerBuildSavedItIsHeldForEveryWrite(): void
+    {
+        $this->store->saveTranscript('s', [Message::user('mine', 3)]);
+        self::assertTrue($this->store->saveContextLedger('s', ContextLedger::new()));
+        $this->store->saveCheckpoint('s', ['messages' => [Message::user('mine', 3)]]);
+        $other = new EnhancedSessionStore($this->dbPath);
+        $other->pdo()->exec("UPDATE session_transcripts SET state_data = replace(replace(state_data, '\"__cpv\":2,', '\"__cpv\":3,'), '\"__cpv\":1,', '\"__cpv\":3,')");
+        $before = $this->contents();
+
+        $opened = $this->store->loadTranscriptMessages('s', TranscriptStore::reviveRow(...));
+        self::assertSame([Lang::t('session.saved_by_newer')], array_map(static fn (Message $m): string => $m->content, $opened));
+        self::assertFalse($this->store->saveContextLedger('s', ContextLedger::new()));
+        self::assertSame(Lang::t('session.saved_by_newer'), $this->refusal(fn (): mixed => $this->store->saveCheckpoint('s', ['messages' => $opened])));
+        self::assertSame($before, $this->contents());
+    }
+
     public function testATextThatLooksLikeAVersionIsNone(): void
     {
         $this->store->saveCheckpoint('s', ['inputBuf' => '"__cpv":9,']);

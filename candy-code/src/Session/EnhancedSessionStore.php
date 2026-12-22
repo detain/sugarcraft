@@ -391,7 +391,7 @@ final class EnhancedSessionStore
     {
         try {
             $newId = $this->writeTransaction(function () use ($id, $kind): string {
-                $this->newerFormat->refuse($id, true);
+                $this->newerFormat->refuse($id);
                 $newId = $this->sessionStore->forkSession($id, $kind);
                 $this->copySessionState($id, $newId);
 
@@ -2661,8 +2661,7 @@ final class EnhancedSessionStore
             if ($base !== null && !$this->lastSaveHolds($sessionId, $base)) {
                 $base = null;
             }
-            // Every save with no record of the last one looks again.
-            $this->newerFormat->refuse($sessionId, $base === null);
+            $this->newerFormat->refuse($sessionId);
             $dataVersion = $this->dataVersion();
 
             $next = $this->writeTranscript($sessionId, $messages, $base, $base !== null ? $shared : 0, $dataVersion);
@@ -4523,7 +4522,7 @@ final class EnhancedSessionStore
         // Read and mark under one write lock, so another writer cannot add a
         // checkpoint between the read and the update.
         $state = $this->writeTransaction(function () use ($sessionId, $index, $redoTip, $kept, &$tipIndex): ?array {
-            $this->newerFormat->refuse($sessionId, true);
+            $this->newerFormat->refuse($sessionId);
             $state = $this->checkpoint($sessionId, $index);
             if ($state === null) {
                 return null;
@@ -4604,7 +4603,7 @@ final class EnhancedSessionStore
     {
         try {
             $step = $this->writeTransaction(function () use ($sessionId, $filesLeftAt): ?array {
-                $this->newerFormat->refuse($sessionId, true);
+                $this->newerFormat->refuse($sessionId);
                 $stmt = $this->pdo->prepare('
                     SELECT id, "index", undone, state_data FROM checkpoints
                     WHERE session_id = ? AND undone IN (1, 2) ORDER BY "index" ASC LIMIT 2
