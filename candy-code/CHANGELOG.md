@@ -21,7 +21,54 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second and third part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to fourth part (2026-12-22) |
+
+## Fixed — issue sweep round 6, fourth part, 2026-12-22
+
+Two more lanes, in the same form.
+
+- **Agents and their limits.**
+  - An agent that names no tools of its own runs under the lists of the agent
+    that starts it (`1fba691a82`), and so does one that
+    only denies something (`3f5caa20d1`).
+  - A workflow plan written in the call is held to the lists of the agent that
+    wrote it (`038a843cd4`), and its command stages
+    are judged by the shell line that runs (`6f56f7edce`).
+  - `Task(<agent>)` is a rule on the agent's name (`86d8e1a19b`).
+    A provider switch keeps the primary agent's tools, rules and mode, or is
+    refused (`886255e96a`).
+  - `candy-code import` reads opencode and Claude Code agents with the tools
+    they were written for (`c5f61c35e6`).
+- **Read-only shell lines.** What runs unasked is held closer to what only
+  reads.
+  - A scoped Bash grant covers combinations of its commands and, beside Read,
+    read-only ones (`4c136fa694`).
+  - Such a line takes only listed options and opens only files of the project
+    (`ade55bf719`), also through a link
+    (`95dd674c70`). Quoted words are read as bash reads
+    them (`9935ff717c`).
+  - git asks in a directory that is another repository than the project's
+    (`fa2f0d0ca8`, `a8ef4afd11`), in plan mode too
+    (`15c3398df8`).
+  - A line that sets PATH, defines a function, or names a loop after a variable
+    that programs obey asks (`a14a5f2717`, `c549c8df7a`,
+    `58bcde1017`).
+- **Long sessions.**
+  - A long session shows its end at once and lays out the rest between frames
+    (`dc481837b2`, `1d9414f064`), and a jump far up
+    no longer stops the screen (`ca70641c5f`).
+  - The file snapshot of a turn and the first symbol map are taken in a child
+    process (`a8068955ee`), and a settled turn no longer
+    walks the checkout (`260121d50b`).
+  - Checkpoints no longer repeat what they share (`793ed75534`).
+    `candy-code gc purge --clean-duplicate-blobs` brings a database of older
+    sessions into that form.
+  - A build does not write over a session that a newer one saved: it shows a
+    notice in place of the messages (`175a6c607d`,
+    `26b89da65f`,
+    `5fafd85435`).
+- A stopped background shell is confirmed only once its own process has ended
+  (`421b8aaa83`).
 
 ## Fixed — issue sweep round 6, third part, 2026-12-22
 
