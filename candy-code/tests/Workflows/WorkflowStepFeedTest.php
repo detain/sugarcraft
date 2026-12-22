@@ -23,6 +23,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
+use SugarCraft\Code\Workflows\CommandObservation;
 use SugarCraft\Code\Workflows\StepLabel;
 use SugarCraft\Code\Workflows\StepScope;
 use SugarCraft\Code\Workflows\UnfinishedSteps;
@@ -207,9 +208,37 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertStringContainsString('exited with code 1', (string) $break->error);
         $items = AgentTranscriptTail::readAll((string) $say->transcript);
         self::assertSame(['tool_call', 'tool_result', 'status'], array_column($items, 't'));
-        self::assertSame('echo hello there', $items[0]['args']['command']);
+        self::assertSame("echo 'hello there'", $items[0]['args']['command']);
         self::assertStringContainsString('hello there', $items[1]['content']);
         self::assertSame(0, $feed->progress()->running + $feed->progress()->ok + $feed->progress()->failed, 'a command is not an agent');
+    }
+
+    /** Each run of a command that is retried is an attempt of the one step ({@see CommandObservation}), in the directory it ran in. */
+    public function testARetriedCommandIsOneStepWithEachOfItsAttempts(): void
+    {
+        mkdir($this->h->dir . '/lib');
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1), environmentRoot: $this->h->dir);
+        $feed = $this->runFeed(<<<'YAML'
+            name: again
+            stages:
+              - {name: flaky, type: command, cwd: lib, retries: 3, command: [/bin/sh, -c, 'echo run >> runs; echo "run $(wc -l < runs)"; [ "$(wc -l < runs)" -ge 3 ]']}
+            YAML, engine: $engine);
+
+        self::assertTrue($this->result?->isSuccess(), $feed->progress()->lastError);
+        self::assertCount(1, $feed->steps());
+        [$step] = $feed->steps();
+        self::assertSame([3, 'completed', null], [$step->attempt, $step->status, $step->error]);
+        $lines = array_filter(array_map(static fn (string $line): array => (array) json_decode($line, true), file($feed->path()) ?: []), static fn (array $line): bool => isset($line['agent']));
+        self::assertSame(
+            [[1, 'running'], [1, 'failed'], [2, 'running'], [2, 'failed'], [3, 'running'], [3, 'completed']],
+            array_map(static fn (array $line): array => [$line['attempt'] ?? 1, $line['status']], array_values($lines)),
+        );
+        $items = AgentTranscriptTail::readAll((string) $step->transcript);
+        self::assertSame([...array_fill(0, 3, ['tool_call', 'tool_result']), ['status']], array_chunk(array_column($items, 't'), 2));
+        self::assertStringStartsWith('cd lib && /bin/sh -c ', $items[0]['args']['command']);
+        self::assertStringContainsString("run 1\ncommand exited with code 1", $items[1]['content']);
+        self::assertStringContainsString('run 3', $items[5]['content']);
+        self::assertCount(3, array_unique(array_filter(array_column($items, 'callId'))), 'each call has its own result');
     }
 
     /** The reviewer asked a second time in the same round is a new agent for the same work. */

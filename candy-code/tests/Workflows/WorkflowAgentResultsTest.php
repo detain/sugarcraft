@@ -864,18 +864,17 @@ final class WorkflowAgentResultsTest extends TestCase
                 continue;
             }
 
-            // Five label-derivation surfaces, not dispatched prompts: the
+            // Three label-derivation surfaces, not dispatched prompts: the
             // per-item resource binding resolving a `resource:` name template (it
             // picks a lock name from the item context), the command stage
-            // resolving argv parts (and again, to name the command in the run's
-            // journal) and its `cwd:` against the stage context, and a queue map
+            // resolving its argv parts and its `cwd:` against the stage context
+            // (one closure for both, run and journaled), and a queue map
             // writing a settled row's note back to the plan board — the join
             // belongs to dispatched task prompts, and the command stage's gate
             // consult binds the joined argv string for rule enforcement instead.
             // No per-task prompt line exists at any of them.
             if (str_contains($line, 'interpolateContext($name, $itemContext)')
                 || str_contains($line, 'interpolateContext($part, $context)')
-                || str_contains($line, 'interpolateContext($options->cwd, $context)')
                 || str_contains($line, 'interpolateContext($template, $itemContext)')) {
                 ++$derived;
                 continue;
@@ -895,7 +894,7 @@ final class WorkflowAgentResultsTest extends TestCase
         self::assertSame(8, $joined, 'eight prompt paths resolve the join before interpolating (P1-4 adds the verifier-panel vote, the review-fix reviewer wave the eighth)');
         self::assertSame(1, $carried, 'exactly one surface is join-less by design');
         self::assertSame(1, $announced, 'the announce: template is the one non-prompt interpolation');
-        self::assertSame(5, $derived, 'the resource-name, command-argv (run and journaled), command-cwd and queue-note derivations are the five label-only interpolations');
+        self::assertSame(3, $derived, 'the resource-name, command and queue-note derivations are the three label-only interpolations');
     }
 
     private function removeDirectory(string $dir): void

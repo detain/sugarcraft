@@ -1643,7 +1643,8 @@ plan they belong to.
   because a command may already have pushed or sent something when it failed;
   write it only for one that is safe to run twice. A refused command, one that
   cannot start, a cancelled run and a spent stage budget are never retried.
-  Every retry [announces](#announce-and-the-runs-announcements) why.
+  Every retry [announces](#announce-and-the-runs-announcements) why, and is the
+  next attempt of the same step in the run's progress journal.
 - **The row it publishes.** The child runs in the session's project root, or in
   its `cwd:`. On
   success its stdout becomes the stage's row: when stdout parses as a JSON

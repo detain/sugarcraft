@@ -3723,8 +3723,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
-                            $stageResult = $this->observedCommand($stage, $context, function () use ($stage, $context, &$dispatched, $workflow, $stageStartedAt): StageResult {
-                                return $this->executeCommandStage($stage, $context, $dispatched, $workflow->timeout, $stageStartedAt);
+                            $stageResult = $this->observedCommand($stage, $context, function (?CommandObservation $observed) use ($stage, $context, &$dispatched, $workflow, $stageStartedAt): StageResult {
+                                return $this->executeCommandStage($stage, $context, $dispatched, $workflow->timeout, $stageStartedAt, observed: $observed);
                             });
                         } elseif ($stageType === 'verification') {
                             $stageResult = $this->executeVerificationStage($stage, $context, $dispatched, $workflow->timeout, null, $votes);
@@ -7040,13 +7040,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<array-key, mixed> $context
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      */
-    private function executeCommandStage(array $stage, array $context, array &$dispatched, ?int $timeout, ?\DateTimeImmutable $stageStartedAt = null, ?int $stageClock = null): StageResult
+    private function executeCommandStage(array $stage, array $context, array &$dispatched, ?int $timeout, ?\DateTimeImmutable $stageStartedAt = null, ?int $stageClock = null, ?CommandObservation $observed = null): StageResult
     {
         $name = (string) ($stage['name'] ?? 'command');
-        $argv = array_values(array_map(
-            fn (string $part): string => $this->interpolateContext($part, $context),
-            array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []),
-        ));
+        ['argv' => $argv, 'cwd' => $cwd] = $this->commandOf($stage, $context);
 
         try {
             $options = CommandOptions::fromDeclaration($stage);
@@ -7073,9 +7070,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->runCancellation?->token(),
             $stageStartedAt,
             $options->timeout,
-            $options->cwd === null ? null : $this->interpolateContext($options->cwd, $context),
+            $cwd,
             $options->retries,
-            fn (string $line) => $this->announce($line, 'command-retry', $name),
+            function (string $line, StageResult $failed) use ($name, $observed): void {
+                $this->announce($line, 'command-retry', $name);
+                $observed?->retried((string) ($failed->agents[0] ?? null)?->output, $failed->error);
+            },
         );
 
         foreach ($result->agents as $agent) {
@@ -7090,32 +7090,47 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * Run a command stage or step through $run and tell the run's observer
-     * what was run and how it ended, as an agent's executor does for an agent.
+     * What a command stage or step runs and where, for this $context.
      *
      * @param array<array-key, mixed> $stage
      * @param array<array-key, mixed> $context
-     * @param \Closure(): StageResult $run
+     * @return array{argv: list<string>, cwd: ?string}
+     */
+    private function commandOf(array $stage, array $context): array
+    {
+        $resolve = fn (string $part): string => $this->interpolateContext($part, $context);
+
+        return [
+            'argv' => array_values(array_map($resolve, array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []))),
+            'cwd' => is_string($stage['cwd'] ?? null) ? $resolve($stage['cwd']) : null,
+        ];
+    }
+
+    /**
+     * Run a command stage or step through $run and tell the run's observer
+     * what was run and how each attempt ended, as an agent's executor does for
+     * an agent.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param \Closure(?CommandObservation): StageResult $run handed what to tell about a retry
      */
     private function observedCommand(array $stage, array $context, \Closure $run): StageResult
     {
         if ($this->agentObserver === null) {
-            return $run();
+            return $run(null);
         }
         $name = (string) ($stage['name'] ?? 'command');
-        $argv = array_map(
-            fn (string $part): string => $this->interpolateContext($part, $context),
-            array_map('strval', is_array($stage['command'] ?? null) ? array_values($stage['command']) : []),
-        );
-        $settle = $this->agentObserver->commandStarted($name, $this->stepScope->label($name, 'command'), $argv);
+        ['argv' => $argv, 'cwd' => $cwd] = $this->commandOf($stage, $context);
+        $observed = $this->agentObserver->commandStarted($name, $this->stepScope->label($name, 'command'), $argv, $cwd);
         try {
-            $result = $run();
+            $result = $run($observed);
         } catch (\Throwable $e) {
-            $settle(false, '', $e->getMessage());
+            $observed->ended(false, '', $e->getMessage());
 
             throw $e;
         }
-        $settle($result->isSuccess(), (string) ($result->output ?? ($result->agents[0] ?? null)?->output), $result->error);
+        $observed->ended($result->isSuccess(), (string) ($result->output ?? ($result->agents[0] ?? null)?->output), $result->error);
 
         return $result;
     }
@@ -7723,8 +7738,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $stepType = (string) ($step['type'] ?? '');
                 $result = match ($stepType) {
                     'verification' => $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes),
-                    'command' => $this->observedCommand($step, $itemContext, function () use ($step, $itemContext, &$records, $stageTimeout, $stageClock): StageResult {
-                        return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout, null, $stageClock);
+                    'command' => $this->observedCommand($step, $itemContext, function (?CommandObservation $observed) use ($step, $itemContext, &$records, $stageTimeout, $stageClock): StageResult {
+                        return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout, null, $stageClock, $observed);
                     }),
                     'review-fix' => $this->executeReviewFixStage($step, $itemContext, $records, $stageTimeout, $stageClock, $rounds, $onRound),
                     default => $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock),

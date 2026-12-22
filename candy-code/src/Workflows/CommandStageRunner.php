@@ -103,7 +103,7 @@ final class CommandStageRunner
      * @param ?int $declared the declared timeout $budget is what is left of, for the overrun sentence
      * @param ?int $timeout the command's own seconds per attempt, within $budget
      * @param ?string $cwd the directory to run in, already interpolated; null for the root
-     * @param (\Closure(string): void)|null $onRetry told why the command runs again
+     * @param (\Closure(string, StageResult): void)|null $onRetry told why the command runs again, and the attempt that failed
      */
     public function run(string $name, array $argv, ?float $budget = null, ?int $declared = null, ?CancellationToken $cancellation = null, ?\DateTimeImmutable $startedAt = null, ?int $timeout = null, ?string $cwd = null, int $retries = 0, ?\Closure $onRetry = null): StageResult
     {
@@ -149,7 +149,7 @@ final class CommandStageRunner
                 return $settled;
             }
             if ($onRetry !== null) {
-                $onRetry("Command '{$name}' failed ({$settled->error}); running it again, retry {$attempt} of {$retries}");
+                $onRetry("Command '{$name}' failed ({$settled->error}); running it again, retry {$attempt} of {$retries}", $settled);
             }
         }
     }

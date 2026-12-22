@@ -312,20 +312,14 @@ final class WorkflowAgentObserver
      * A command stage or step runs $argv.
      *
      * @param list<string> $argv
-     * @return \Closure(bool, string, ?string): void what to call when it ended: whether it succeeded, its output, its error
+     * @param ?string $cwd the directory it runs in, when it names one
      */
-    public function commandStarted(string $name, StepLabel $label, array $argv): \Closure
+    public function commandStarted(string $name, StepLabel $label, array $argv, ?string $cwd = null): CommandObservation
     {
         $id = $name . '-command-' . uniqid(getmypid() . '_', true);
-        $log = $this->logFor($id);
-        $log?->toolCall($id, 'Bash', ['command' => implode(' ', $argv)]);
-        $this->journal?->agentStarted($id, $label->name(), $log?->path(), $label, kind: WorkflowStep::KIND_COMMAND);
+        $line = ($cwd === null ? '' : CommandStageRunner::commandLine(['cd', $cwd]) . ' && ') . CommandStageRunner::commandLine($argv);
 
-        return function (bool $ok, string $output, ?string $error) use ($id, $label, $log): void {
-            $log?->toolResult($id, 'Bash', $ok, $ok || $error === null ? $output : trim($output . "\n" . $error));
-            $log?->status($ok ? 'completed' : 'failed', $ok ? 'complete' : 'failed', $error);
-            $this->journal?->agentSettled($id, $label->name(), $ok ? 'completed' : 'failed', 0, 0.0, $error, $log?->path(), $label, kind: WorkflowStep::KIND_COMMAND);
-        };
+        return new CommandObservation($this->journal, $this->logFor($id), $id, $label, $line);
     }
 
     private function journalEnd(SubAgent $agent, AgentResult $result, ?SubAgentTranscriptLog $log, bool $byEngine = false): void
