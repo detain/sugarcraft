@@ -137,7 +137,10 @@ final class CommandStageRunner
             return self::failed($name, 'command could not start: ' . $line . ': ' . $e->getMessage(), $startedAt);
         }
 
-        $out = trim($ran['stdout']);
+        // The row, the stage's JSON document and the run record all hold this
+        // text, and none can hold a byte that is not UTF-8: a Latin-1 file
+        // name, or a character the output cap cut in two.
+        $out = mb_scrub(trim($ran['stdout']), 'UTF-8');
         // Plain text is the stage's output verbatim, so `{{<stage>.output}}`
         // reads the text itself rather than a wrapper object.
         $document = self::isDocument($out) || $ran['stdoutDropped'] === 0
@@ -152,7 +155,7 @@ final class CommandStageRunner
             $ran['exitCode'] !== 0 => 'command exited with code ' . $ran['exitCode'],
             default => null,
         };
-        $tail = $stderrTail !== '' ? $stderrTail : $ran['stderr'];
+        $tail = mb_scrub($stderrTail !== '' ? $stderrTail : $ran['stderr'], 'UTF-8');
         if ($error !== null && !$ran['cancelled'] && !$ran['timedOut'] && trim($tail) !== '') {
             $error .= ': ' . trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $tail));
         }

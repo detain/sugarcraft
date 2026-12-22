@@ -798,6 +798,41 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame([], glob($this->root . '/workflows/.running/*.lease') ?: []);
     }
 
+    /** @return iterable<string, array{string}> what puts the byte there */
+    public static function strayBytes(): iterable
+    {
+        yield 'a command prints it' => ['printf "caf\\351 {{item.id}}"'];
+        yield 'a command is cut inside a character' => ['printf x; yes é | tr -d "\n" | head -c 1200000'];
+        yield 'the board holds it' => ['echo plain'];
+    }
+
+    /**
+     * A byte that is not UTF-8 costs nothing but itself.
+     *
+     * @dataProvider strayBytes
+     */
+    public function testARecordIsKeptWhateverBytesTheRunMeets(string $command): void
+    {
+        $plan = (string) json_encode(['name' => 'bytes', 'stages' => [['name' => 'rows', 'type' => 'map', 'from' => ['queue' => 'board.tsv', 'chunk' => 1], 'steps' => [
+            ['name' => 'say', 'type' => 'command', 'command' => ['sh', '-c', $command]],
+            ['name' => 'work', 'prompt' => 'work {{item.id}}'],
+        ]]]]);
+        $title = $command === 'echo plain' ? "caf\xe9" : 'cafe';
+        file_put_contents($this->root . '/board.tsv', "id\tstatus\ttitle\nB\tpending\t{$title}\nD\tpending\tplain\n");
+        $runId = $this->runKilledAt($plan, 'run work D');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work B', 'work D', 'work D'], $this->prompts());
+        self::assertSame(2, substr_count((string) file_get_contents($this->root . '/board.tsv'), "\tdone"));
+        $record = json_decode((string) file_get_contents(glob($this->root . "/workflows/.running/{$runId}.json")[0]), true);
+        self::assertSame('completed', $record['status']);
+        if ($command !== 'echo plain') {
+            self::assertCount(2, self::itemStatuses($resumed), 'the stage document is whole');
+        }
+    }
+
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {

@@ -3023,9 +3023,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // callers that must survive a lost pause — the signal handler does —
         // already wrap this in their own catch. 0600: the file holds the
         // workflow's accumulated context verbatim.
-        AtomicJsonFile::new($this->getPauseFilePath($key))
-            ->withPermissions(0600)
-            ->write($data);
+        $file = AtomicJsonFile::new($this->getPauseFilePath($key))->withPermissions(0600);
+        try {
+            $file->write($data);
+        } catch (\JsonException) {
+            // One byte that is not UTF-8 (a file name from a glob, a cell of a
+            // plan board) must not cost the run its record: most writers of it
+            // are best effort, so nobody would hear of it.
+            array_walk_recursive($data, static function (mixed &$value): void {
+                $value = is_string($value) ? mb_scrub($value, 'UTF-8') : $value;
+            });
+            $file->write($data);
+        }
     }
 
     /**
