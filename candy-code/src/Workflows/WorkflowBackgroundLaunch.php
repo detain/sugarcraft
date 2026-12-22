@@ -21,7 +21,8 @@ use SugarCraft\Code\Background\WorkflowDaemonRuns;
  * the record, or staged as a {@see WorkflowResumeRequest}; plan bytes never
  * ride the world-readable argv), the budget, the delegating session's
  * permission mode (the daemon clamps to it,
- * {@see \SugarCraft\Code\Background\DelegatedPermissionGate}), the scope, and
+ * {@see \SugarCraft\Code\Background\DelegatedPermissionGate}) and tool lists
+ * ({@see \SugarCraft\Code\Agents\DelegatedGrant}), the scope, and
  * the user workflows directory the record lives under, so the daemon resumes
  * the very record the caller claimed. The tags name the run
  * (`workflow-run:<id>`), its progress journal (`workflow-journal:<path>`) and
@@ -191,6 +192,7 @@ final class WorkflowBackgroundLaunch
                 'workflowsPath' => $workflowsPath,
                 'budget' => $budget === null ? '' : (string) $budget,
                 'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
+                'grant' => \SugarCraft\Code\Agents\DelegatedGrant::pack($engine),
                 'scope' => $sessionId ?? '',
             ], static fn (string $value): bool => $value !== ''),
             // Arm the daemon's ask relay with the same horizon the

@@ -8,11 +8,13 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
+use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Messages\Message as TypedMessage;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
@@ -112,6 +114,25 @@ final class StageArgumentScopedGrantTest extends TestCase
         self::workflows($engine, [$bash])->runFromPhp(self::oneStage(null));
 
         $this->assertSame([['command' => 'make test']], $bash->calls);
+    }
+
+    /** A stage that names no tools has the session's, and the session is held to its primary agent. */
+    public function testAStageWithNoDeclarationRunsUnderThePrimaryAgent(): void
+    {
+        $bash = self::probe('Bash');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [
+                new ToolCall('c1', 'Bash', ['command' => 'make test']),
+                new ToolCall('c2', 'Bash', ['command' => 'git status']),
+            ]),
+            new CompleteResponse(content: 'done'),
+        ]);
+        $manager = new AgentManager($provider, new SkillRegistry(), toolRegistry: [$bash], toolUniverse: [$bash]);
+        [, $engine] = PrimaryAgent::apply(EngineBackend::new($provider, 'm')->withTools([$bash]), $manager, RosterAgent::named('lead', ['Bash(git *)']));
+
+        self::workflows($engine, [$bash])->runFromPhp(self::oneStage(null));
+        $this->assertSame([['command' => 'git status']], $bash->calls);
+        $this->assertStringContainsString('runs only these commands: `git *`', $provider->requests[0]->messages[0]->content());
     }
 
     public function testAMalformedDeclarationFailsTheStageNamingWhy(): void

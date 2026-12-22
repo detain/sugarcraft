@@ -5818,9 +5818,9 @@ final class DocFigureProseDriftTest extends TestCase
     {
         $root = \dirname(__DIR__, 2);
         $flat = self::markdownProse((string) file_get_contents($root . '/docs/AGENTS_AUTHORING.md'));
-        $words = ['six' => 6, 'seven' => 7, 'sixteen' => 16, 'seventeen' => 17, 'eighteen' => 18, 'nineteen' => 19, 'twenty' => 20];
+        $words = ['six' => 6, 'seven' => 7, 'sixteen' => 16, 'seventeen' => 17, 'eighteen' => 18, 'nineteen' => 19, 'twenty' => 20, 'twenty-one' => 21];
 
-        self::assertSame(1, preg_match('/carries (\w+) fields and the path/', $flat, $w1), 'the intro no longer spells what AgentPreset carries');
+        self::assertSame(1, preg_match('/carries ([\w-]+) fields and the path/', $flat, $w1), 'the intro no longer spells what AgentPreset carries');
         self::assertArrayHasKey($w1[1], $words, "spelled count '{$w1[1]}' outside the pinned map — extend it deliberately");
 
         $presetSrc = self::sourceOf('Agents/AgentPreset.php');
@@ -5828,7 +5828,7 @@ final class DocFigureProseDriftTest extends TestCase
         $fields = array_values(array_unique($props[1]));
         self::assertCount($words[$w1[1]], $fields, "the intro still says AgentPreset carries {$w1[1]} fields — the promoted readonly census moved");
 
-        self::assertSame(1, preg_match('/\*\*every one of the (\w+)\*\* `AgentPreset` fields is accounted for — (\w+) carried onto the `Agent` row.*?:(.*?)Native and imported presets/s', $flat, $list), 'the per-field enumeration moved — the roster this arm derives from it has no home');
+        self::assertSame(1, preg_match('/\*\*every one of the ([\w-]+)\*\* `AgentPreset` fields is accounted for — ([\w-]+) carried onto the `Agent` row.*?:(.*?)Native and imported presets/s', $flat, $list), 'the per-field enumeration moved — the roster this arm derives from it has no home');
         self::assertSame($w1[1], $list[1], 'the intro count and the per-field count stopped agreeing with each other');
         preg_match_all('/`([a-z][a-zA-Z]+)`/', $list[3], $cited);
         self::assertEqualsCanonicalizing(

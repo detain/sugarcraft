@@ -834,15 +834,18 @@ final class AgentManager
      * puts an empty roster on the wire as null (`$app->tools ?: null`), so the
      * provider request is the one {@see resolveGrantedTools()} measures.
      *
+     * @param ?list<Tool> $offered the tools to grant from, for a sub-agent that
+     *        inherits its parent's; null is the registry
+     *
      * @return ?list<Tool>
      * @throws \RuntimeException on a grant that does not resolve — the same
      *         refusal a batch gets, so the in-process path cannot be the lax one.
      */
-    public function grantedToolsFor(SubAgent $subAgent): ?array
+    public function grantedToolsFor(SubAgent $subAgent, ?array $offered = null): ?array
     {
         return $this->toolRegistry === null
             ? null
-            : $this->resolveGrantedTools($subAgent->agent, emptiedAsAbsent: false);
+            : $this->resolveGrantedTools($subAgent->agent, emptiedAsAbsent: false, offered: $offered);
     }
 
     /**
@@ -1754,15 +1757,18 @@ final class AgentManager
      * halves: the hook hands in the root the delegated run's tools actually
      * resolve against, which is the one a path grant has to be judged at.
      *
+     * $held is the agent whose lists bind when $subAgent has none of its own
+     * and is held to its parent's ({@see Agent::heldTo()}).
+     *
      * @throws \RuntimeException when either list holds a malformed or
      *         non-string entry — never read as "no rule matched", because a
      *         malformed rule fails INERT ({@see namePatterns()}) — or when the
      *         `mcpServers` allowlist holds a non-string entry and the call is
      *         a bridge ({@see McpRouter::serverAllowed()})
      */
-    public function grantRefusalFor(ToolCall $toolCall, SubAgent $subAgent, ?string $root = null): ?string
+    public function grantRefusalFor(ToolCall $toolCall, SubAgent $subAgent, ?string $root = null, ?Agent $held = null): ?string
     {
-        $agent = $subAgent->agent;
+        $agent = $held ?? $subAgent->agent;
         $declarations = $agent->tools;
         $denied = $agent->disallowedTools;
         $root ??= $this->projectRoot;

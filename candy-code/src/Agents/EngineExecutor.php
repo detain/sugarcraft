@@ -422,6 +422,10 @@ final class EngineExecutor implements ForksAskFreeAgents
         // channel, not a capability.
         $tools = $agent->toolless ? [] : self::runTools($request->tools ?? $this->engine->tools());
 
+        // A stage that names no tools runs under the lists of the session's
+        // primary agent, like a delegated agent that names none.
+        $held = $agent->agent->heldTo($this->engine->agentGrant()?->agent());
+
         // P0-2: the run's own answer channel, minted per run (it holds the
         // accepted answer). A same-named tool from the request is dropped so
         // the model sees exactly one StructuredOutput — ours.
@@ -500,7 +504,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             }
         };
 
-        $messages = self::messages($agent, $request, $structured !== null, ScopedBashGrant::promptNote($agent->agent, $tools));
+        $messages = self::messages($agent, $request, $structured !== null, ScopedBashGrant::promptNote($held, $tools));
 
         // G2 (wf-g2g3): an `isolation: worktree` stage runs in its OWN git
         // worktree, through the same WorktreeIsolation machinery a delegated
@@ -616,6 +620,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             $this->grantManager ?? new AgentManager($this->engine->provider(), new SkillRegistry()),
             $agent,
             $modeGate,
+            $held,
         ));
 
         // Blank-return resume (wf-g4): a child that COMPLETED its turn with a

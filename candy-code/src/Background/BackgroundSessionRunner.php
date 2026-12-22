@@ -363,7 +363,7 @@ final class BackgroundSessionRunner
         }
 
         $clean = [];
-        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'scope', 'affinity', 'kind'] as $key) {
+        foreach (['agent', 'description', 'model', 'resume', 'permissionMode', 'grant', 'scope', 'affinity', 'kind'] as $key) {
             if (\is_string($delegation[$key] ?? null) && $delegation[$key] !== '') {
                 $clean[$key] = $delegation[$key];
             }
@@ -828,6 +828,13 @@ final class BackgroundSessionRunner
             $this->delegation['permissionMode'] ?? '',
             'this background agent',
         );
+        try {
+            $backend = \SugarCraft\Code\Agents\DelegatedGrant::hold($backend, $agents, $this->delegation['grant'] ?? '');
+        } catch (\RuntimeException $e) {
+            $this->log('[session:task:failed] ' . $this->oneLine($e->getMessage()));
+
+            return 1;
+        }
 
         // Its seat (roadmap 4.7-3) is counted against the session that
         // started it, not against this daemon's own id.
@@ -940,6 +947,19 @@ final class BackgroundSessionRunner
             return 1;
         }
         $backend = DelegatedPermissionGate::clamp($backend, $this->delegation['permissionMode'] ?? '', 'this background workflow run');
+        if (($this->delegation['grant'] ?? '') !== '') {
+            try {
+                $backend = \SugarCraft\Code\Agents\DelegatedGrant::hold(
+                    $backend,
+                    Bootstrap::agentManager($this->workingDirectory !== '' ? $this->workingDirectory : null),
+                    $this->delegation['grant'],
+                );
+            } catch (\Throwable $e) {
+                $this->log('[session:task:failed] ' . $this->oneLine($e->getMessage()));
+
+                return 1;
+            }
+        }
 
         $budget = isset($this->delegation['budget']) && \preg_match('/^[1-9][0-9]{0,12}$/', $this->delegation['budget']) === 1
             ? (int) $this->delegation['budget']

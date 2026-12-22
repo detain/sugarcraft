@@ -1354,6 +1354,7 @@ candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	12
 candy-code/tests/Tui/Transcript/FailedShellExcerptTest.php	0.050	9
 candy-code/tests/Tui/Transcript/StepNarrationTest.php	0.050	16
 candy-code/tests/Agents/Live/AgentLingerTest.php	0.050	12
+tests/Agents/DelegatedGrantTest.php	0.05	7
 candy-code/tests/Chat/IdleAutoCompactionTest.php	0.049	20
 candy-code/tests/Hooks/RuntimePostToolUseBlockTest.php	0.049	7
 candy-code/tests/App/VideoPlayerWiringTest.php	0.049	12

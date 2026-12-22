@@ -210,6 +210,73 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
         $this->assertSame(['Read'], $roster(['*'], 3, ['Bash', 'Task']));
     }
 
+    /**
+     * A lead that may read, delegate and look at the log must not have other
+     * commands run by an agent that says nothing about tools.
+     *
+     * @return iterable<string, array{0: bool}>
+     */
+    public static function leads(): iterable
+    {
+        yield 'the lead is itself a delegated agent' => [false];
+        yield 'the lead is the primary agent of the session' => [true];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('leads')]
+    public function testAnAgentWithoutListsRunsUnderItsParents(bool $primary): void
+    {
+        $bash = self::probe('Bash');
+        $commands = ['npm publish', 'git log -1', 'git log -1 && git push', 'git push'];
+        $calls = array_map(static fn (int $i): ToolCall => new ToolCall('b' . $i, 'Bash', ['command' => $commands[$i]]), array_keys($commands));
+        $helper = [new CompleteResponse(content: '', toolCalls: $calls), new CompleteResponse(content: 'done')];
+        $provider = new ScriptedProvider($primary ? $helper : [
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('t1', 'Task', self::call('helper'))]),
+            ...$helper,
+            new CompleteResponse(content: 'reported'),
+        ]);
+        $lead = new Agent(...array_merge(
+            get_object_vars(RosterAgent::named('lead', ['Read', 'Task', 'Bash(git log*)'])),
+            ['disallowedTools' => ['Bash(git push*)'], 'inheritsModel' => true],
+        ));
+        $registry = [self::probe('Read'), self::probe('Write'), $bash];
+        $manager = self::manager($registry, $lead);
+        $manager->register(RosterAgent::named('helper'));
+        $engine = EngineBackend::new($provider, 'm')->withTools($registry);
+        if ($primary) {
+            [, $engine] = \SugarCraft\Code\Agents\PrimaryAgent::apply($engine, $manager, $lead);
+        }
+
+        $result = $this->task($manager, $engine)->execute(self::call($primary ? 'helper' : 'lead'));
+
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertSame([['command' => 'git log -1']], $bash->calls);
+        $opening = $provider->requests[$primary ? 0 : 1];
+        $offered = array_map(static fn (Tool $tool): string => $tool->name(), $opening->tools ?? []);
+        $this->assertContains('Read', $offered);
+        $this->assertNotContains('Write', $offered);
+        $this->assertStringContainsString('runs only these commands: `git log*`', $opening->messages[0]->content(), 'the helper is told the limits it runs under');
+        $refusals = self::toolTurns($provider->requests[$primary ? 1 : 2]);
+        $this->assertStringContainsString('outside the tool grant agent "helper" declares', $refusals[0]);
+        $this->assertStringContainsString('refused by the denylist', $refusals[3]);
+    }
+
+    /** An orchestrator that may only read and delegate still starts a coder. */
+    public function testAnAgentWithListsIsHeldToItsOwn(): void
+    {
+        $bash = self::probe('Bash');
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('b1', 'Bash', ['command' => 'npm test'])]),
+            new CompleteResponse(content: 'done'),
+        ]);
+        $manager = self::manager([self::probe('Read'), $bash], RosterAgent::named('lead', ['Read', 'Task']));
+        $manager->register(RosterAgent::named('coder', ['Bash']));
+        [, $engine] = \SugarCraft\Code\Agents\PrimaryAgent::apply(EngineBackend::new($provider, 'm')->withTools([self::probe('Read'), $bash]), $manager, $manager->get('lead') ?? self::fail('no lead'));
+
+        $this->task($manager, $engine)->execute(self::call('coder'));
+
+        $this->assertSame([['command' => 'npm test']], $bash->calls);
+    }
+
     private function task(AgentManager $manager, EngineBackend $engine): TaskTool
     {
         return (new TaskTool($manager, suspended: new SuspendedDelegations($this->storeDir)))->withEngine($engine);

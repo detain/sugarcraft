@@ -137,6 +137,40 @@ final readonly class Agent
         public bool $bashPatternsOnly = false,
     ) {}
 
+    /** Whether this agent has tool lists of its own; one that has is held to them and to nothing else. */
+    public function declaresTools(): bool
+    {
+        return $this->tools !== [] || $this->disallowedTools !== [];
+    }
+
+    /** Whether any list narrows what this agent may call. */
+    public function restrictsTools(): bool
+    {
+        return $this->declaresTools() || $this->mcpServers !== [];
+    }
+
+    /**
+     * This agent as $parent may start it: unchanged when it has tool lists of
+     * its own, and under $parent's lists (scopes and denials included) when it
+     * has none. Without this, an agent that may only read and delegate could
+     * have any command run by naming an agent that declares nothing.
+     */
+    public function heldTo(?self $parent): self
+    {
+        if ($parent === null || $this->declaresTools() || !$parent->restrictsTools()) {
+            return $this;
+        }
+
+        return $this->mutate([
+            'tools' => $parent->tools,
+            'disallowedTools' => $parent->disallowedTools,
+            'bashPatternsOnly' => $parent->bashPatternsOnly,
+            // Its own server list stays: what it can reach is narrowed from
+            // the parent's tools already.
+            'mcpServers' => $this->mcpServers === [] ? $parent->mcpServers : $this->mcpServers,
+        ]);
+    }
+
     /**
      * The `jailAllow` patterns a run of this agent gets, with a worktree or
      * without: all of them, or from a project the user does not trust only

@@ -1027,6 +1027,11 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — a scope index this store wrote',
             'SELF_LOCATED — an entry this store wrote',
         ],
+        'Permissions/ReadOnlyOptions.php|file_get_contents' => [
+            'CALLER_SUPPLIED — `config` in the git directory of the project root the permission gate judges at, '
+                . 'the file git itself reads for the command being judged; size-capped, and only the names of its '
+                . 'remotes are taken from it',
+        ],
         'Protocol/Methods/FilesMethods.php|file_get_contents' => [
             'PATH_JAIL — `files.read` (roadmap O-3b): a path a server client named, resolved through '
                 . 'PathJail::resolve() against the served project root before it is read, size-capped',

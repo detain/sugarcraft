@@ -5,7 +5,7 @@ delegation target and tunes it. Presets are discovered at launch, merged into a
 roster, and shown by `/agents`.
 
 This page documents what the frontmatter *does* on this checkout, which is
-narrower than what it declares. `AgentPreset` carries twenty fields and the path that puts a preset onto
+narrower than what it declares. `AgentPreset` carries twenty-one fields and the path that puts a preset onto
 the roster reads every one of them onto the `Agent` row except the presenting
 filter `mode`, which stops at the preset itself (see the table below). The per-field
 account is below rather than implied, because a preset whose
@@ -222,13 +222,14 @@ carrying both is asking for the declared one.
 ### Which fields reach the roster
 
 `Bootstrap::agentRoster()` maps each preset through `Agent::fromPreset()`; across
-that path **every one of the twenty** `AgentPreset` fields is accounted for —
-nineteen carried onto the `Agent` row, `mode` read and stopped at the preset
+that path **every one of the twenty-one** `AgentPreset` fields is accounted for —
+twenty carried onto the `Agent` row, `mode` read and stopped at the preset
 (below):
 `name`, `description`, `initialPrompt`, `model` (`inherit`/empty → the
 launch's model), `tools`, `skills`, `disallowedTools`, `maxTurns`, `timeout`,
 `mcpServers`, `memory`, `background`, `effort`, `isolation`, `jailAllow`, `color`,
-`source`, `sourcePath`, `mode`, and — gated on provenance, alone among them —
+`source`, `sourcePath`, `bashPatternsOnly` (set by an import, never by a
+file's own key), `mode`, and — gated on provenance, alone among them —
 `permissionMode`. `mode` sits inside the count but outside the crossing: the
 presenting filter is read and validated by the registry and travels
 on the preset, yet never lands on the row — the Agent is constructed only
@@ -384,8 +385,21 @@ two halves:
 A refused call comes back to the sub-agent as that call's error, naming the
 declaration, and the run continues. The hook runs even when hooks are switched
 off for the turn, and it is a second gate, never a replacement: the session's
-permission mode still judges every call the grant admits. A preset with neither
-list is not narrowed at all.
+permission mode still judges every call the grant admits.
+
+**A preset with neither list inherits.** An agent that declares no `tools` and
+no `disallowedTools` runs under the lists of whoever started it: the agent that
+delegated to it, or the session's primary agent. Scoped entries, denials and a
+stricter permission mode come along, in the foreground, in a background `Task`
+and further down when it delegates in turn. Started by the plain session it is
+not narrowed at all. So a lead with `tools: [Read, Task, Bash(git log*)]` cannot
+have `npm publish` run by an agent that declares nothing.
+
+An agent that declares either list is held to its own declaration instead, and
+that may allow more than its parent has: this is how an orchestrator that may
+only read and delegate starts a coder. To limit which agents an agent may
+start, scope its `Task` tool. A workflow task follows the same rule: without a
+`tools` list it runs under the session's primary agent, when one is chosen.
 
 ### Messages to a running delegation
 
@@ -562,7 +576,7 @@ one":
   wiring. With no session
   `AgentManager` bound it refuses rather than fabricating, and a call can
   never widen what the named agent declared. A sub-agent with no `tools:`
-  list inherits `Task` and can delegate in turn, down to three levels below
+  list inherits `Task` when its parent has it and can delegate in turn, down to three levels below
   the session's agent (`TaskTool::MAX_DELEGATION_DEPTH`, the
   `subagentMaxDepth` setting); one session runs every delegated run it is
   asked for across every level and process unless `subagentMaxActive` names a
@@ -584,6 +598,7 @@ one":
   holds for a plan the model writes too: the `Workflow` tool runs a YAML plan
   through the same engine, so a stage's `agent:` there is a label as well, and
   its `tools:` (argument-scoped entries included) is the stage's whole grant.
+  A stage without `tools:` has the session's, or the primary agent's lists.
   See [`WORKFLOWS.md`](WORKFLOWS.md).
 - **`/bg` and `/fork`** run a task in a background session
   (`src/Background/BackgroundSessionRunner.php`) as the roster's `default`

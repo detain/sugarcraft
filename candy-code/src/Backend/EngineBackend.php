@@ -783,7 +783,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * of a top-level turn the way {@see $subAgentGrant} holds a delegated
          * run's. Its own field because $subAgentGrant also says "this turn is
          * a delegated run" (it ends on `SubagentStop`). A delegated run is
-         * judged by its own declaration instead. @see withPrimaryGrant()
+         * judged by its own declaration instead, or by this one when it has
+         * none ({@see \SugarCraft\Code\Agents\Agent::heldTo()}). @see withPrimaryGrant()
          */
         private readonly ?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $primaryGrant = null,
         /**
@@ -1523,6 +1524,12 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public function withSubAgentGrant(?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook $grant): self
     {
         return $this->mutate(['subAgentGrant' => $grant]);
+    }
+
+    /** What this engine's own calls are held to: the delegated run's lists, or else the primary agent's. */
+    public function agentGrant(): ?\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook
+    {
+        return $this->subAgentGrant ?? $this->primaryGrant;
     }
 
     /** Hold every call of this session's own turns to its primary agent's declaration; null removes it. */

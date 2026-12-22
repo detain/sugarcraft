@@ -602,14 +602,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      *
      * @return array{0: list<Tool>, 1: \SugarCraft\Code\Agents\Board\ActiveBoardSeat}
      */
-    private function joinBoard(array $tools, AgentManager $manager, SubAgent $subAgent): array
+    private function joinBoard(array $tools, AgentManager $manager, SubAgent $subAgent, \SugarCraft\Code\Agents\Agent $held): array
     {
         $board = $this->board;
         if ($board !== null) {
             $joined = [];
             foreach ([BoardReadTool::NAME => BoardReadTool::new()->withBoard($board), BoardPostTool::NAME => BoardPostTool::new()->withBoard($board)] as $name => $tool) {
                 try {
-                    $refused = $manager->grantRefusalFor(new \SugarCraft\Code\ToolCall($name, []), $subAgent);
+                    $refused = $manager->grantRefusalFor(new \SugarCraft\Code\ToolCall($name, []), $subAgent, held: $held);
                 } catch (\RuntimeException) {
                     $refused = 'an unreadable declaration';
                 }
@@ -1463,19 +1463,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             throw new \LogicException('a background run needs the session\'s agent roster, engine and background supervisor');
         }
 
-        $delegation = array_filter([
-            'agent' => $agentName,
-            'description' => $description,
-            'model' => $model,
-            'resume' => $resumeId,
-            'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
-            'scope' => $this->delegationScope ?? $engine->sessionId() ?? '',
-            'affinity' => $affinityKey ?? '',
-            // The call's own bounds ride to the daemon's Task, which resolves
-            // them over the preset's exactly as the foreground does.
-            'maxTurns' => $callMaxTurns === null ? '' : (string) $callMaxTurns,
-            'timeout' => $callTimeout === null ? '' : (string) $callTimeout,
-        ], static fn (string $value): bool => $value !== '');
+        $delegation = $this->delegationBlock($engine, $agentName, $description, $model, $resumeId, $affinityKey, $callMaxTurns, $callTimeout);
 
         // No-fork exception (P4-12 CC-1, verdict cc1-ss). This is the one
         // synchronous spawnSession() caller a loop can reach, and it is kept
@@ -1514,6 +1502,30 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             // bound — an unanswered question settles as a refusal, not a hang.
             permissionAskTimeout: (float) \SugarCraft\Code\Backend\PendingAsk::EXPIRY_SECONDS,
         );
+    }
+
+    /**
+     * What the daemon is told about the run it is started for: its bounds, and
+     * the limits of this session it must not leave (permission mode, tool lists).
+     *
+     * @return array<string, string>
+     */
+    private function delegationBlock(EngineBackend $engine, string $agentName, string $description, string $model, string $resumeId, ?string $affinityKey, ?int $callMaxTurns, ?int $callTimeout): array
+    {
+        return array_filter([
+            'agent' => $agentName,
+            'description' => $description,
+            'model' => $model,
+            'resume' => $resumeId,
+            'permissionMode' => $engine->permissionGate()?->mode()->value ?? '',
+            'grant' => \SugarCraft\Code\Agents\DelegatedGrant::pack($engine),
+            'scope' => $this->delegationScope ?? $engine->sessionId() ?? '',
+            'affinity' => $affinityKey ?? '',
+            // The call's own bounds ride to the daemon's Task, which resolves
+            // them over the preset's exactly as the foreground does.
+            'maxTurns' => $callMaxTurns === null ? '' : (string) $callMaxTurns,
+            'timeout' => $callTimeout === null ? '' : (string) $callTimeout,
+        ], static fn (string $value): bool => $value !== '');
     }
 
     /** The model's instructions for a delegation now running as background session $id. */
@@ -1731,6 +1743,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     ): ToolResult {
         // @region setup
         $agentName = $subAgent->agent->name;
+        // An agent without tool lists of its own runs under those of the run
+        // that delegates it, in place of the session's whole tool set.
+        $parentGrant = $subAgent->agent->declaresTools() ? null : $engine->agentGrant();
+        $held = $subAgent->agent->heldTo($parentGrant?->agent());
 
         // Roadmap 4.1-1: the run's model and reasoning effort. One the
         // session's provider cannot honour is never relabelled or silently
@@ -1781,7 +1797,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             // The manager's registry is built before a launch wires `Task`, so
             // a resolved grant never holds it: added here for an agent that
             // names it, and dropped below at the depth cap.
-            $granted = $manager->grantedToolsFor($subAgent);
+            $granted = $manager->grantedToolsFor($subAgent, $held === $subAgent->agent ? null : $engine->tools());
             if ($granted !== null && $manager->grantsDelegation($subAgent->agent)
                 && array_filter($granted, static fn (Tool $tool): bool => $tool instanceof self) === []) {
                 $granted[] = $this;
@@ -1861,7 +1877,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // `disallowedTools` does not get it back through the side door. A
         // denial scoped with arguments is not a floor here — it gates at the
         // call, exactly as {@see AgentManager::resolveGrantedTools()} leaves it.
-        if ($agentMemory !== null && !self::carriesMemoryTool($tools) && !self::memoryToolDenied($subAgent->agent)) {
+        if ($agentMemory !== null && !self::carriesMemoryTool($tools) && !self::memoryToolDenied($held)) {
             $tools[] = new MemoryTool(MemoryWriter::forAgent($subAgent->agent->name, $agentMemory, $memoryRoot), $memoryRoot);
         }
         // ISS-065 (full fix): the roster above — granted by the manager or
@@ -1938,8 +1954,12 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         $modeGate = $subAgent->permissionGate !== null && $subAgent->permissionGate->mode()->isStricterThan($sessionMode)
             ? $subAgent->permissionGate
             : null;
+        $parentMode = $parentGrant?->modeGate();
+        if ($parentMode !== null && ($modeGate === null || $parentMode->mode()->isStricterThan($modeGate->mode()))) {
+            $modeGate = $parentMode;
+        }
         $engine = $engine->withSubAgentGrant(
-            new \SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook($manager, $subAgent, $modeGate),
+            new \SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook($manager, $subAgent, $modeGate, $held),
         );
 
         // Roadmap 4.4: followups `SendMessage` kept for the conversation's
@@ -2009,7 +2029,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 implode("\n\n", array_filter([$worktree['gone'] ?? '', ...$followups, $subAgent->task], static fn (string $part): bool => $part !== '')),
             )];
         } else {
-            $bashNote = \SugarCraft\Code\Agents\ScopedBashGrant::promptNote($subAgent->agent, $tools);
+            $bashNote = \SugarCraft\Code\Agents\ScopedBashGrant::promptNote($held, $tools);
             $systemPrompt = rtrim($systemPrompt . ($bashNote === null ? '' : "\n\n" . $bashNote));
             $messages = trim($systemPrompt) === '' ? [] : [new SystemMessage($systemPrompt)];
             // A fork's inherited rows sit between the child's system turn
@@ -2573,7 +2593,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // Roadmap 4.5: a member of a parallel batch joins the batch's board.
         // $boardSeat is never read again: it is a local so that the binding
         // lives exactly as long as this run, as $seat does above.
-        [$tools, $boardSeat] = $this->joinBoard($tools, $manager, $subAgent);
+        [$tools, $boardSeat] = $this->joinBoard($tools, $manager, $subAgent, $held);
 
         // Computed once: a run moved to the background hands the same seed to
         // the session that continues it.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Hooks\BuiltIn;
 
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Hooks\HookContext;
@@ -53,6 +54,10 @@ use SugarCraft\Code\ToolCall;
  * channel scope (D6), so what the group bars stays barred across the
  * delegation.
  *
+ * A SUB-AGENT WITHOUT LISTS OF ITS OWN is held to those of the run that
+ * delegated it: `$held` is that sub-agent under its parent's declaration
+ * ({@see Agent::heldTo()}).
+ *
  * AND THE PRESET'S PERMISSION MODE (roadmap 4.1-2), when it is stricter than
  * the session's: `$modeGate` is the sub-agent's own
  * {@see \SugarCraft\Code\Agents\SubAgent::$permissionGate}, built for the
@@ -77,6 +82,8 @@ final readonly class SubAgentGrantHook implements HookInterface
         private AgentManager $manager,
         private SubAgent $subAgent,
         private ?PermissionGate $modeGate = null,
+        /** The agent whose lists bind, when they are not the sub-agent's own ({@see Agent::heldTo()}). */
+        private ?Agent $held = null,
     ) {}
 
     public function name(): string
@@ -98,6 +105,12 @@ final readonly class SubAgentGrantHook implements HookInterface
         return '.*';
     }
 
+    /** The agent whose lists every call is held to; a run it delegates in turn may inherit them. */
+    public function agent(): Agent
+    {
+        return $this->held ?? $this->subAgent->agent;
+    }
+
     /** The run this hook polices — for a caller that reads the chain back. */
     public function subAgent(): SubAgent
     {
@@ -116,7 +129,7 @@ final readonly class SubAgentGrantHook implements HookInterface
         $root = $context->projectRoot === '' ? null : $context->projectRoot;
 
         try {
-            $why = $this->manager->grantRefusalFor($call, $this->subAgent, $root);
+            $why = $this->manager->grantRefusalFor($call, $this->subAgent, $root, $this->agent());
         } catch (\RuntimeException $malformed) {
             return HookResult::deny(sprintf(
                 'Tool call "%s" refused: the declaration of agent "%s" cannot be applied (%s).',
