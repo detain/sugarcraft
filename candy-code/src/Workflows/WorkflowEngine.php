@@ -7886,7 +7886,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $row = $index === null ? null : ParallelAgentLedger::row($resultKeys[$agentResult->agentId]['key'], $index, $asked[$index], $agentResult);
             if ($row !== null) {
                 $agentLedger['items'][$index] = $row;
-                $this->ledgerWriter?->item($index, $row, $this->spentSoFar());
+                $this->ledgerWriter?->item($index, $row, $this->spentSoFar(), atOnce: true);
                 $this->checkpoint('agent-recorded');
             }
         }
@@ -8606,11 +8606,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $claimId = $expansion['queue']['included'] ?? null;
         $including = $claimId === null ? null : array_key_first($this->liveRuns);
         $ledgerWriter = $including === null ? $this->ledgerWriter : $this->includingWriter;
-        $keepItem = function (int $i) use (&$mapProgress, $claimId, $including, $ledgerWriter): void {
+        $keepItem = function (int $i, bool $atOnce = false) use (&$mapProgress, $claimId, $including, $ledgerWriter): void {
             if ($including !== null) {
                 $this->liveRuns[$including]['dynamicWaves'][$claimId]['progress']['items'][$i] = $mapProgress['items'][$i];
             }
-            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar(), (string) $claimId);
+            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar(), (string) $claimId, $atOnce);
         };
         // A queue source writes the board back as items settle: done or
         // blocked per the item's outcome (and `settle:`), compare-and-swap.
@@ -8685,7 +8685,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
             // Before the board is told: a row that reads done must never be
             // ahead of the record a resume carries the item from.
-            $keepItem($i);
+            $keepItem($i, $settleRow !== null);
             $this->checkpoint('item-recorded');
             if ($settleRow !== null) {
                 $settleRow($i, $outcome);

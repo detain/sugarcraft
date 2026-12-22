@@ -29,7 +29,8 @@ namespace SugarCraft\Code\Workflows;
  * wrote it is dead. The journal continues ONE write of the record, named in
  * both (`base` here, `itemJournal` there). Killed between writing the record and
  * dropping the journal it replaces, the two names differ, and what the journal
- * says is already in the record.
+ * says is already in the record. A crash of the machine takes the lines the disk
+ * did not have yet: {@see sync()} waits for it, and {@see LedgerWriter} says when.
  *
  * NOT ALONE. A version that names every record of a saved workflow for the
  * workflow can run beside this one; two runs then share the record and this
@@ -64,9 +65,17 @@ final class ItemJournal
 
     private readonly string $path;
 
-    public function __construct(private readonly string $recordFile)
+    /** @var \Closure(resource): bool */
+    private readonly \Closure $waitForDisk;
+
+    /** Whether the disk knows the file by its name. */
+    private bool $placed = false;
+
+    /** @param ?\Closure(resource): bool $waitForDisk returns once the disk has what was written to a file; null for the system's own */
+    public function __construct(private readonly string $recordFile, ?\Closure $waitForDisk = null)
     {
         $this->path = self::pathFor($recordFile);
+        $this->waitForDisk = $waitForDisk ?? static fn ($file): bool => @fdatasync($file);
     }
 
     public static function pathFor(string $recordFile): string
@@ -147,6 +156,28 @@ final class ItemJournal
     public function spent(array $spent): bool
     {
         return $this->write($spent);
+    }
+
+    /**
+     * Wait until the disk has every line written so far. Best effort: a file
+     * system that cannot say so keeps the lines as safe as it can.
+     */
+    public function sync(): void
+    {
+        if ($this->handle === null) {
+            return;
+        }
+        ($this->waitForDisk)($this->handle);
+        if ($this->placed) {
+            return;
+        }
+        // The first time: a new file is only found again once its directory is there too.
+        $this->placed = true;
+        $directory = @fopen(\dirname($this->path), 'r');
+        if ($directory !== false) {
+            @fsync($directory);
+            fclose($directory);
+        }
     }
 
     /** @param array<string, mixed> $change */
@@ -343,6 +374,7 @@ final class ItemJournal
             return false;
         }
         $this->handle = $handle;
+        $this->placed = false;
         $this->bytes = \strlen($header);
 
         return true;

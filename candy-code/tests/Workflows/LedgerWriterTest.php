@@ -148,11 +148,60 @@ final class LedgerWriterTest extends TestCase
         self::assertSame(1, $this->writes, 'and is owed no more');
     }
 
+    /** @return iterable<string, array{int, bool, int}> how long an item takes, whether it must be safe at once, and the waits of 300 */
+    public static function paces(): iterable
+    {
+        yield 'items that take longer than ten waits' => [40, false, 300];
+        yield 'items of no time' => [1, false, 12];
+        yield 'items of no time on a plan board' => [1, true, 300];
+    }
+
+    /**
+     * The disk is waited for, 3 ms each time, for each finished item where that
+     * is a small part of the time, and for several together where it is not.
+     *
+     * @dataProvider paces
+     */
+    public function testAFinishedItemIsSafeFromACrashOfTheMachineAtASmallPartOfTheTime(int $itemMs, bool $atOnce, int $atMost): void
+    {
+        $waits = 0;
+        $safe = 0;
+        $journal = new ItemJournal($this->record, function ($file) use (&$waits, &$safe): bool {
+            ++$waits;
+            $this->nowMs += 3;
+            $safe = (int) fstat($file)['size'];
+
+            return true;
+        });
+        $writer = $this->writer($journal);
+        $this->put($writer, 0, ['status' => 'completed', 'steps' => []]);
+        $worked = 0;
+        for ($i = 1; $i <= 300; ++$i) {
+            $this->nowMs += $itemMs;
+            $worked += $itemMs;
+            $this->put($writer, $i, ['status' => 'completed', 'steps' => []], $atOnce);
+            if ($atMost === 300) {
+                self::assertSame($this->journalSize(), $safe);
+            }
+        }
+        self::assertLessThanOrEqual($atMost, $waits);
+        self::assertGreaterThan(0, $waits);
+        self::assertTrue($atOnce || $waits * 3 * 10 <= $worked + 30, 'a tenth of the time, and the first wait');
+
+        $this->nowMs += 30;
+        $writer->tick();
+        self::assertSame($this->journalSize(), $safe, 'and the last ones soon after');
+        $before = $waits;
+        $this->nowMs += 1000;
+        $writer->tick();
+        self::assertSame($before, $waits, 'nothing new, nothing to wait for');
+    }
+
     /** @param array<string, mixed> $row */
-    private function put(LedgerWriter $writer, int $index, array $row): void
+    private function put(LedgerWriter $writer, int $index, array $row, bool $atOnce = false): void
     {
         $this->items[$index] = $row;
-        $writer->item($index, $row, ['dispatched' => \count($this->items), 'tokens' => 10 * \count($this->items), 'cost' => 0.5]);
+        $writer->item($index, $row, ['dispatched' => \count($this->items), 'tokens' => 10 * \count($this->items), 'cost' => 0.5], atOnce: $atOnce);
     }
 
     private function writer(?ItemJournal $journal = null): LedgerWriter
