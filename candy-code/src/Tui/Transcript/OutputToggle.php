@@ -20,6 +20,7 @@ use SugarCraft\Code\Renderer;
  * the key press arrives between frames, and it answers what the reader saw.
  *
  * @phpstan-type ToolRow array{key: string, row: int, end: int}
+ * @phpstan-type Painted array{layout: TranscriptLayout, top: int, rows: int, cols: int, height: int}
  */
 final class OutputToggle
 {
@@ -35,7 +36,7 @@ final class OutputToggle
             return self::toggle($chat, self::newestIds($chat));
         }
 
-        $key = self::lastKeyInView($chat, $painted['layout'], $painted['top'], $painted['rows']);
+        $key = self::lastKeyInView($chat, $painted);
 
         return $key === null ? $chat : self::hold($chat, $chat->toggleToolOutput($key), $key);
     }
@@ -48,13 +49,15 @@ final class OutputToggle
      * the view changes nothing in it. At the bottom the view stays there.
      *
      * The scroll offset counts from the newest line, so all of that takes the
-     * height the change makes, which is measured by laying $after out.
+     * height the change makes, which is measured by laying $after out at the
+     * size of the painted frame: under the shell $after itself is as large as
+     * the terminal, and its prose wraps elsewhere.
      */
     public static function hold(Chat $before, Chat $after, string $key): Chat
     {
         $offset = $before->scrollOffset();
         $painted = $offset > 0 && $after !== $before ? Renderer::paintedTranscript() : null;
-        $row = $painted === null ? null : self::rowOf($before, $painted['layout'], $key);
+        $row = $painted === null ? null : self::rowOf($before, $painted, $key);
         if ($painted === null || $row === null || $row['end'] <= $painted['top']) {
             return $after;
         }
@@ -62,12 +65,17 @@ final class OutputToggle
         $top = $painted['top'];
         // Read before the layout is painted over.
         $rows = $painted['layout']->bodyRows;
-        $grown = Renderer::transcriptRowsOf($after) - $rows;
+        $grown = Renderer::transcriptRowsOf($after, $painted['cols'], $painted['height']) - $rows;
         $newTop = $grown < 0 ? min($top, $row['row']) : $top;
         $wanted = $offset + $grown + $top - $newTop;
-        $offset = min(max(0, $wanted), Renderer::maxScrollOffset());
+        $frame = Renderer::publishedFrame();
+        // What stands around the transcript keeps its height, so the furthest
+        // the view can scroll moves by what the transcript grew.
+        $ceiling = max(0, $frame->maxScrollOffset() + $grown);
+        $offset = min(max(0, $wanted), $ceiling);
         // A second press can arrive before the next paint: it asks this frame.
-        Renderer::publishedFrame()->noteTranscriptView($newTop + $wanted - $offset, $painted['rows']);
+        $frame->noteMaxScrollOffset($ceiling);
+        $frame->noteTranscriptView($newTop + $wanted - $offset, $painted['rows'], $painted['cols'], $painted['height']);
 
         return $after->withScrollOffset($offset);
     }
@@ -121,14 +129,19 @@ final class OutputToggle
         return $chat;
     }
 
-    /** The key of the last expandable row with any of its lines in the view, or null. */
-    private static function lastKeyInView(Chat $chat, TranscriptLayout $layout, int $top, int $rows): ?string
+    /**
+     * The key of the last expandable row with any of its lines in the view, or null.
+     *
+     * @param Painted $painted
+     */
+    private static function lastKeyInView(Chat $chat, array $painted): ?string
     {
+        ['layout' => $layout, 'top' => $top, 'rows' => $rows] = $painted;
         $end = array_sum($layout->pieceLines);
         for ($block = $layout->count() - 1; $block >= 0 && $end > $top; $block--) {
             $start = $end - $layout->pieceLines[2 * $block];
             if ($start < $top + $rows) {
-                foreach (array_reverse(self::blockRows($chat, $layout, $block, $start)) as $row) {
+                foreach (array_reverse(self::blockRows($chat, $painted, $block, $start)) as $row) {
                     if ($row['row'] < $top + $rows && $row['end'] > $top) {
                         return $row['key'];
                     }
@@ -141,9 +154,14 @@ final class OutputToggle
         return null;
     }
 
-    /** @return ToolRow|null where the row $key was painted, or null when it was not */
-    private static function rowOf(Chat $chat, TranscriptLayout $layout, string $key): ?array
+    /**
+     * @param Painted $painted
+     *
+     * @return ToolRow|null where the row $key was painted, or null when it was not
+     */
+    private static function rowOf(Chat $chat, array $painted, string $key): ?array
     {
+        $layout = $painted['layout'];
         $head = array_search($key, $layout->headKeys, true);
         if ($head === false) {
             return null;
@@ -154,7 +172,7 @@ final class OutputToggle
             }
         }
         $start = (int) array_sum(\array_slice($layout->pieceLines, 0, 2 * max(0, $block)));
-        foreach (self::blockRows($chat, $layout, max(0, $block), $start) as $row) {
+        foreach (self::blockRows($chat, $painted, max(0, $block), $start) as $row) {
             if ($row['key'] === $key) {
                 return $row;
             }
@@ -167,10 +185,13 @@ final class OutputToggle
      * The expandable rows of one block that starts at body row $start, each
      * with the body row after its last line.
      *
+     * @param Painted $painted
+     *
      * @return list<ToolRow>
      */
-    private static function blockRows(Chat $chat, TranscriptLayout $layout, int $block, int $start): array
+    private static function blockRows(Chat $chat, array $painted, int $block, int $start): array
     {
+        $layout = $painted['layout'];
         $first = $layout->headMarks[$block];
         $count = $layout->headMarks[$block + 1] - $first;
         if ($count < 1) {
@@ -199,7 +220,7 @@ final class OutputToggle
         $msg = $layout->history[$layout->keys[$block]] ?? null;
         if ($rows !== [] && $msg instanceof Message && trim((string) $msg->reasoning) !== ''
             && $rows[0]['key'] === Renderer::messageThoughtKey($msg)) {
-            $height = $chat->isToolOutputExpanded($rows[0]['key']) ? Renderer::thoughtRowCount((string) $msg->reasoning, $chat->cols()) : 1;
+            $height = $chat->isToolOutputExpanded($rows[0]['key']) ? Renderer::thoughtRowCount((string) $msg->reasoning, $painted['cols']) : 1;
             $rows[0]['end'] = min($rows[0]['end'], $rows[0]['row'] + $height);
         }
 

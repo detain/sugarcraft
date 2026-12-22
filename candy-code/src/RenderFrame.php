@@ -72,9 +72,11 @@ final class RenderFrame
     /**
      * Where the viewport stood in the transcript this frame laid out: the
      * body row at its top (negative while the tab strip is above it) and its
-     * height. Null for a frame that kept no layout.
+     * height; then the columns and rows the chat was painted at, which under
+     * the shell are its pane's and not the terminal's. Null for a frame that
+     * kept no layout.
      *
-     * @var array{0: int, 1: int}|null
+     * @var array{0: int, 1: int, 2: int, 3: int}|null
      */
     private ?array $transcriptView = null;
 
@@ -339,12 +341,12 @@ final class RenderFrame
         return $this->toolRowKeys;
     }
 
-    public function noteTranscriptView(int $top, int $rows): void
+    public function noteTranscriptView(int $top, int $rows, int $chatCols, int $chatRows): void
     {
-        $this->transcriptView = [$top, $rows];
+        $this->transcriptView = [$top, $rows, $chatCols, $chatRows];
     }
 
-    /** @return array{0: int, 1: int}|null */
+    /** @return array{0: int, 1: int, 2: int, 3: int}|null */
     public function transcriptView(): ?array
     {
         return $this->transcriptView;

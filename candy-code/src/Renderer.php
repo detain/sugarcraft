@@ -1489,9 +1489,10 @@ final class Renderer
      * viewport stood in it; null when that frame kept no layout (an open
      * Agent View, an empty transcript). For {@see OutputToggle}, which like a
      * click is asked between frames. The layout is the live one: the next
-     * paint writes over it.
+     * paint writes over it. `cols` and `height` are the size the chat was
+     * painted at.
      *
-     * @return array{layout: TranscriptLayout, top: int, rows: int}|null
+     * @return array{layout: TranscriptLayout, top: int, rows: int, cols: int, height: int}|null
      */
     public static function paintedTranscript(): ?array
     {
@@ -1500,19 +1501,30 @@ final class Renderer
 
         return $view === null || $layout === null || !$layout->valid
             ? null
-            : ['layout' => $layout, 'top' => $view[0], 'rows' => $view[1]];
+            : ['layout' => $layout, 'top' => $view[0], 'rows' => $view[1], 'cols' => $view[2], 'height' => $view[3]];
     }
 
     /**
-     * How many rows $chat's transcript takes, found by painting its next
-     * frame early: every block that did not change is taken from the last
-     * one, and the paint that follows takes this one's work in turn.
+     * How many rows $chat's transcript takes at $cols by $rows, found by
+     * painting its next frame early. At the size of the last frame every
+     * block that did not change is taken from it, and the paint that follows
+     * takes this one's work in turn; at another size the whole transcript is
+     * laid out twice.
+     *
+     * Nothing of it is on screen, so the frame and the click zones that are
+     * stay the published ones.
      */
-    public static function transcriptRowsOf(Chat $chat): int
+    public static function transcriptRowsOf(Chat $chat, int $cols, int $rows): int
     {
-        self::paintView($chat, null, [], true);
+        [$frame, $scanner] = [self::publishedFrame(), self::$scanner];
+        self::$scanner = null;
+        try {
+            self::paintView($chat->withSize($cols, $rows), null, [], true);
+        } finally {
+            [self::$frame, self::$scanner] = [$frame, $scanner];
+        }
 
-        return self::paintedTranscript()['layout']->bodyRows ?? 0;
+        return self::$blockCache?->layout()->bodyRows ?? 0;
     }
 
     /** The rows an open thought takes at $width, its head included ({@see renderThought()}). */
@@ -2441,7 +2453,7 @@ final class Renderer
         self::$windowStats['windowLines'] = $bodyLines - $skipped;
         if ($zoned && $zoneMarks !== null) {
             self::commitLayout($layout, $draft, \array_slice($blocks, 0, $settledBlocks), $drawing, $zoneMarks, $bodyLines);
-            $drawing->noteTranscriptView($sliceStart - $aboveRows, $available);
+            $drawing->noteTranscriptView($sliceStart - $aboveRows, $available, $chat->cols(), $chat->rows());
         }
         $drawing->noteMaxScrollOffset($overflow);
         if ($overflow > 0) {
