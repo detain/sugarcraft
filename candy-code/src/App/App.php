@@ -5496,7 +5496,10 @@ final class App implements Model, RevisionCapable
     private function choosePermissionMode(PermissionMode $mode, bool $confirmed = false): array
     {
         $current = $this->chat === null ? null : PermissionModeMenu::gateOf($this->chat)?->mode();
-        if ($current !== null && $mode === PermissionMode::BypassPermissions && $mode !== $current && !$confirmed) {
+        if ($mode === $current) {
+            return [$this, null];
+        }
+        if ($current !== null && $mode === PermissionMode::BypassPermissions && !$confirmed) {
             MenuBar::closeMenu();
 
             return [$this->mutate(['modeMenu' => PermissionModeMenu::confirmBypass($current, ...self::permissionModeMenuAnchor())]), null];

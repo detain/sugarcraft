@@ -203,8 +203,10 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertTrue($app->modeMenu?->confirming, 'bypass asks');
         self::assertSame($mode, $app->chat->currentPermissionMode());
 
+        $rows = count($app->chat->history);
         [$kept] = $app->update(new KeyMsg(KeyType::Enter));
         self::assertNull($kept->modeMenu);
+        self::assertCount($rows, $kept->chat->history);
         self::assertSame($mode, $kept->chat->currentPermissionMode(), 'a second Enter answers no');
 
         [$app] = $app->update(new KeyMsg(KeyType::Up));
@@ -287,6 +289,17 @@ final class PermissionModeBadgeClickTest extends TestCase
 
         self::assertNull($app->modeMenu);
         self::assertSame(PermissionMode::AcceptEdits, $app->chat->currentPermissionMode(), 'Up from plan lands on accept-edits');
+    }
+
+    public function testEnterOnTheCurrentModeOnlyClosesTheList(): void
+    {
+        $app = $this->app(PermissionMode::BypassPermissions);
+        [$open] = $app->update(new OpenPermissionModeMenuMsg());
+        [$next, $cmd] = $open->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($next->modeMenu);
+        self::assertNull($cmd);
+        self::assertSame($app->chat, $next->chat, 'no row, no switch');
     }
 
     public function testDefaultModePaintsNoBadgeAndClicksOffMarkNone(): void

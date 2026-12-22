@@ -15619,6 +15619,10 @@ final class Chat implements Model
         }
 
         $sessionId = $selected['sessionId'];
+        if ($sessionId === $this->currentSessionId) {
+            // Already on screen: loading it again would drop its queue and scroll.
+            return [$this->mutate(['sessionPicker' => null]), null];
+        }
 
         // P-TABS.f: deck-hosted this opens the picked session in a new tab
         // and closes the picker over an untouched foreground; standalone the
@@ -17807,15 +17811,20 @@ final class Chat implements Model
      */
     private function runSelectedPaletteAction(): array
     {
-        $matches = $this->paletteMatches();
-        if ($matches === []) {
+        $hits = $this->paletteHits();
+        if ($hits === []) {
             return [$this->mutate(['palette' => null]), null];
         }
 
-        $label = $matches[$this->palette->clampedSelectedIndex(count($matches))];
+        $chosen = $hits[$this->palette->clampedSelectedIndex(count($hits))]->entry;
+        $label = $chosen->label;
+        if ($chosen->current && $this->palette->mode !== 'providers') {
+            // What is in use stays in use: nothing to write, build or say.
+            return [$this->mutate(['palette' => null]), null];
+        }
 
         return match ($this->palette->mode) {
-            'providers' => $this->pickPaletteProvider($label),
+            'providers' => $this->pickPaletteProvider($label, $chosen->current),
             'models' => $this->selectPaletteProvider((string) $this->palette->provider, $label),
             'themes' => $this->selectPaletteTheme($label),
             // Recorded BEFORE dispatch (§4 E7): several root
@@ -17866,12 +17875,13 @@ final class Chat implements Model
      * provider has more than one model worth offering — reopen the palette on
      * its model list, so Ctrl+P → Switch model reaches a model as `/model
      * <provider> <model>` does. A failed switch closes the palette as before.
+     * The provider in use ($current) is not switched to again; its models open.
      *
      * @return array{0: self, 1: ?\Closure}
      */
-    private function pickPaletteProvider(string $name): array
+    private function pickPaletteProvider(string $name, bool $current): array
     {
-        [$next, $cmd] = $this->selectPaletteProvider($name);
+        [$next, $cmd] = $current ? [$this->mutate(['palette' => null]), null] : $this->selectPaletteProvider($name);
         // PRV-1: warm the catalog tiers BEFORE the reopen decision, so the
         // row count that gates the second level counts the models the user
         // is about to be offered, not just the three install-known ids.
@@ -17887,7 +17897,7 @@ final class Chat implements Model
         if ($warm === null) {
             $next->primeModelCatalog($name);
         }
-        if ($next->backend === $this->backend || \count($next->paletteModelLabels($name)) < 2) {
+        if ((!$current && $next->backend === $this->backend) || \count($next->paletteModelLabels($name)) < 2) {
             return [$next, $warm === null ? $cmd : Cmd::batch($cmd, $warm)];
         }
 

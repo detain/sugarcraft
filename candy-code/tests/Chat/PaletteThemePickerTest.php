@@ -71,6 +71,21 @@ final class PaletteThemePickerTest extends TestCase
         self::assertSame('dracula', $picker->activeThemeName());
     }
 
+    public function testEnterOnTheThemeInUseOnlyClosesTheList(): void
+    {
+        $written = [];
+        $picker = $this->openThemePicker('dracula')->withOnConfigChange(static function (string $key) use (&$written): void {
+            $written[] = $key;
+        });
+        [$next, $cmd] = $picker->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($next->palette());
+        self::assertNull($cmd);
+        self::assertSame([], $written);
+        self::assertSame($picker->history, $next->history);
+        self::assertSame('dracula', $next->activeThemeName());
+    }
+
     public function testAThemeCanBeChosenWhileATurnRuns(): void
     {
         $chat = (new Chat(inFlight: true))->withThemeName('dracula')->withDraft('/theme', 6);

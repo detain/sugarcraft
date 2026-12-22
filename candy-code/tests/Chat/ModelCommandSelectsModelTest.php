@@ -248,6 +248,31 @@ final class ModelCommandSelectsModelTest extends TestCase
         $this->assertSame('gpt-4o', $this->savedModels()['custom'] ?? null);
     }
 
+    /** The provider in use leads to its models without being built again, and the model in use changes nothing. */
+    public function testEnterOnTheProviderAndTheModelInUseChangesNothing(): void
+    {
+        $written = [];
+        $chat = $this->submit($this->chat(), '/model custom session-model')
+            ->withOnConfigChange(static function (string $key) use (&$written): void {
+                $written[] = $key;
+            });
+        Bootstrap::writeUserConfig(['models' => ['custom' => 'saved-model']]);
+
+        $open = $this->submit($chat, '/model');
+        [$models] = $open->update(new KeyMsg(KeyType::Enter));
+        $this->assertSame('models', $models->palette()?->mode, 'the cursor stood on the provider in use');
+        $this->assertSame('custom', $models->palette()?->provider);
+        $this->assertSame('session-model', $models->paletteMatches()[$models->palette()?->selectedIndex]);
+        $this->assertSame($chat->backend(), $models->backend(), 'the running model is not swapped for the saved one');
+
+        [$done] = $models->update(new KeyMsg(KeyType::Enter));
+        $this->assertNull($done->palette());
+        $this->assertSame($chat->backend(), $done->backend());
+        $this->assertSame($chat->history, $done->history);
+        $this->assertSame(['custom' => 'saved-model'], $this->savedModels());
+        $this->assertSame([], $written);
+    }
+
     private function chat(): Chat
     {
         $writer = SettingsWriter::new(

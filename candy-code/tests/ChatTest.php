@@ -1485,9 +1485,11 @@ final class ChatTest extends TestCase
             [$current] = $current->update(new KeyMsg(KeyType::Char, $ch === ' ' ? ' ' : $ch));
         }
         [$inThemes] = $current->update(new KeyMsg(KeyType::Enter, ''));
-        [$inThemes] = $inThemes->update(new KeyMsg(KeyType::Enter, '')); // selects the top match ('dark')
+        [$inThemes] = $inThemes->update(new KeyMsg(KeyType::Down, ''));
+        $next = $inThemes->paletteMatches()[1];
+        $inThemes->update(new KeyMsg(KeyType::Enter, ''));
 
-        $this->assertSame([['theme', 'dark']], $observed);
+        $this->assertSame([['theme', $next]], $observed);
     }
 
     public function testThemeCommandWithUnknownNameFallsBackToTheDefault(): void

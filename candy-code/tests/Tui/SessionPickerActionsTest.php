@@ -190,6 +190,22 @@ final class SessionPickerActionsTest extends TestCase
         $this->assertSame(\SugarCraft\Code\Session\TitleSource::User, $onUser->currentSessionTitleSource());
     }
 
+    public function testEnterOnTheSessionOnScreenOnlyClosesTheList(): void
+    {
+        $chat = $this->press($this->open(), ['down', 'enter']);
+        [$chat] = $chat->runCommand('/theme dracula');
+        $open = $this->open($chat, null);
+        for ($i = 0; $i < 5 && $open->sessionPicker()?->selectedSession()['sessionId'] !== 's2'; $i++) {
+            $open = $this->press($open, ['down']);
+        }
+        $this->assertSame('s2', $open->sessionPicker()?->selectedSession()['sessionId'] ?? null, 'fixture');
+
+        $after = $this->press($open, ['enter']);
+
+        $this->assertNull($after->sessionPicker());
+        $this->assertSame($open->history, $after->history, 'not even loaded again');
+    }
+
     public function testTitlesAreSanitizedBeforeTheyAreStored(): void
     {
         $saved = $this->press($this->open(), ['r', "\u{E000}", 'enter']);
