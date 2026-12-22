@@ -8,8 +8,10 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\ProcessTree;
 
 /**
- * The one-driver lease of a Workflow-tool plan run: `<runId>.lease` beside
- * the run record, naming the process that is executing the run right now.
+ * The one-driver lease of a run that can be resumed: `<runId>.lease` beside
+ * the run record, naming the process that is executing the run right now. Every
+ * Workflow-tool plan run has one; a saved workflow's run has one while it is
+ * being resumed, under the name of its record.
  *
  * WHY A LEASE AND NOT THE RECORD. The run record is first written when a
  * stage settles, so for the whole of the first stage — which can run for

@@ -194,7 +194,7 @@ final class MapItemLedger
      */
     public static function stepsStanding(?array $priorSteps, int $position, string $name, bool $skipped): ?array
     {
-        if ($priorSteps === null || (array_keys($priorSteps)[$position] ?? null) !== $name) {
+        if ($priorSteps === null || (string) (array_keys($priorSteps)[$position] ?? '') !== $name) {
             return null;
         }
 

@@ -763,6 +763,41 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame($dispatched, $this->prompts());
     }
 
+    /** Until the first stage settles the record says nothing of the resume under way. */
+    public function testASavedRunBeingResumedCannotBeResumedByAnotherProcess(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run('release', ['version' => '1']), 'run ship 1 ok');
+        $refusal = null;
+        $this->interfere = function (string $reached) use (&$refusal): void {
+            if ($reached === 'run ship 1 ok' && $refusal === null) {
+                $refusal = '';
+                $pid = $this->forkTracked();
+                if ($pid === 0) {
+                    $this->interfere = null;
+                    try {
+                        $said = 'resumed: ' . $this->engine()->resume('release')->status->value;
+                    } catch (\Throwable $e) {
+                        $said = $e->getMessage();
+                    }
+                    file_put_contents($this->root . '/second', $said);
+                    ForkedChild::exitNow(0);
+                }
+                pcntl_waitpid($pid, $status);
+                $this->forgetForkedChild($pid);
+                $refusal = (string) file_get_contents($this->root . '/second');
+            }
+        };
+        $this->observer = $this->interfere;
+
+        $resumed = $this->engine()->resume('release');
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertStringContainsString('is running in another process (pid ' . getmypid() . ')', $refusal);
+        self::assertSame(['build 1', 'ship 1 ok', 'ship 1 ok'], $this->prompts());
+        self::assertSame([], glob($this->root . '/workflows/.running/*.lease') ?: []);
+    }
+
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {

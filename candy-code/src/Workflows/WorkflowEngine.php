@@ -2283,8 +2283,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @return WorkflowResult The final result after the resumed run completes, fails, or is paused again.
      * @throws WorkflowNotRunningException When no pause file exists for this workflow, or when the
      *                                      only file found is a crash record whose writer process
-     *                                      is still live elsewhere (refused so two processes never
-     *                                      drive one run; an ORPHANED record resumes normally).
+     *                                      is still live elsewhere, or another process is resuming
+     *                                      it (refused so two processes never drive one run; an
+     *                                      ORPHANED record resumes normally).
      * @throws WorkflowNotFoundException   When the workflow definition can no longer be loaded.
      */
     public function resume(string $workflowId, ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
@@ -2307,6 +2308,28 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if (($data['planRun'] ?? null) === true) {
             return $this->resumePlan(basename($pauseFile, '.json'), cancellation: $cancellation, budgetTokens: $budgetTokens);
         }
+
+        // One driver, as for a plan run: until something of this resume has
+        // settled, the record still reads as free to take.
+        $recordKey = basename($pauseFile, '.json');
+        WorkflowRunLease::acquire(\dirname($pauseFile), $recordKey);
+        try {
+            return $this->resumeSaved($workflowId, $pauseFile, $cancellation, $budgetTokens);
+        } finally {
+            WorkflowRunLease::release(\dirname($pauseFile), $recordKey);
+        }
+    }
+
+    /** The body of {@see resume()} for a saved workflow's run, under its lease. */
+    private function resumeSaved(string $workflowId, string $pauseFile, ?CancellationSource $cancellation, ?int $budgetTokens): WorkflowResult
+    {
+        // Read again: whoever held the lease before may have finished the run
+        // and consumed its record, or left a newer one.
+        $data = self::readOwnJson($pauseFile);
+        if ($data === null && !is_file($pauseFile)) {
+            throw new WorkflowNotRunningException("No paused workflow found with ID '{$workflowId}'");
+        }
+        $data ??= [];
 
         $workflowPath = $data['workflowPath'] ?? null;
         if (!is_string($workflowPath) || $workflowPath === '') {
