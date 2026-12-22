@@ -83,8 +83,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * The refusal of a turn whose primary agent is gone added
      * `lostPrimaryAgent` and `primaryAgentProblem` the same way, two more.
      *
-     * `answer()` took a trailing `$byUser` (whether a person refused), so its
-     * two rows differ from the pre-split ones by that parameter.
+     * `answer()` took a trailing `$byUser` (whether a person refused) and a
+     * `$pattern` (the narrower scope an `always` was given for), so its two
+     * rows differ from the pre-split ones by those parameters.
      *
      * A split that COPIES instead of MOVES cannot hide: PHP lets a class
      * method shadow a same-named trait method silently, so the body count
@@ -253,7 +254,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private announceSessionStatus(string \$status): void hidden\n",
             "  private announceSteer(string \$steerId): void hidden\n",
             "  private announceTranscriptRow(SugarCraft\\Code\\Message \$row, array \$facts = []): void hidden\n",
-            "  public answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false): ?SugarCraft\\Code\\Events\\PermissionResolved public\n",
+            "  public answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false, string \$pattern = \"\"): ?SugarCraft\\Code\\Events\\PermissionResolved public\n",
             "  private appendCommandRow(string \$text, bool \$error = false): void hidden\n",
             "  private appendMessageRow(SugarCraft\\Code\\Message \$row, array \$facts = []): void hidden\n",
             "  public appendNotice(string \$text): void public\n",
@@ -358,7 +359,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
             "PUBLIC_SIGNATURES 44\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
-            "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
+            "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false, string \$pattern = \"\"): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
             "  appendNotice(string \$text): void\n",
             "  cancel(?string \$turnId = null): bool\n",
             "  cancelSoft(): bool\n",

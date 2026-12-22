@@ -498,6 +498,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $answeredElsewhere = [];
         /** @var array<string, array<string, mixed>> $frames the questions as the server put them, to be put once more */
         $frames = [];
+        /** @var (\Closure(array<string, mixed>): void)|null $put */
         $put = null;
         $softSent = false;
         $detachEvents = null;
@@ -603,7 +604,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     $onEvent?->__invoke(LateAnswer::refused($resolution, $ask->tool ?? '', $error));
                     // Nothing was decided: the question is still open there, so it comes up here again.
                     if ($error instanceof RpcError && $error->kind === 'scope_refused' && isset($frames[$resolution->askId])) {
-                        $put($frames[$resolution->askId]);
+                        $put?->__invoke($frames[$resolution->askId]);
                     }
                 },
             );
@@ -726,7 +727,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
 
                 case SessionEvent::PERMISSION_REQUESTED:
                     if (!isset($asks[(string) ($data['askId'] ?? '')])) {
-                        $put($data);
+                        $put->__invoke($data);
                     }
 
                     return;

@@ -367,13 +367,13 @@ parameters:
 			path: src/Backend/RemoteBackend.php
 
 		-
-			message: '#^Anonymous function has an unused use \$reply\.$#'
+			message: '#^Anonymous function has an unused use \$put\.$#'
 			identifier: closure.unusedUse
 			count: 1
 			path: src/Backend/RemoteBackend.php
 
 		-
-			message: '#^Anonymous function has an unused use \$settleAsk\.$#'
+			message: '#^Anonymous function has an unused use \$reply\.$#'
 			identifier: closure.unusedUse
 			count: 1
 			path: src/Backend/RemoteBackend.php
