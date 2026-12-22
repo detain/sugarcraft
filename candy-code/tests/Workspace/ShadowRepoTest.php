@@ -136,6 +136,23 @@ final class ShadowRepoTest extends TestCase
         self::assertSame("mine\n", file_get_contents($this->project . '/local.cfg'));
     }
 
+    public function testAnIgnoredDirectoryDeletedSinceIsDeletedAgain(): void
+    {
+        $checkpointer = WorkspaceCheckpointer::new($this->project)->withShadowBase($this->store);
+        mkdir($this->project . '/conf');
+        file_put_contents($this->project . '/conf/a.txt', "a\n");
+        $first = $checkpointer->capture('sess-s', 0);
+        file_put_contents($this->project . '/.gitignore', "conf/\n");
+        unlink($this->project . '/conf/a.txt');
+        rmdir($this->project . '/conf');
+
+        $saved = $checkpointer->capture('sess-s', 1, $first);
+        self::assertSame('restored', $checkpointer->restore($first, $saved)['status']);
+        self::assertSame("a\n", file_get_contents($this->project . '/conf/a.txt'));
+        self::assertSame('restored', $checkpointer->restore($saved, $first)['status']);
+        self::assertFileDoesNotExist($this->project . '/conf/a.txt');
+    }
+
     private function gitDirInit(string $directory): void
     {
         exec('git -C ' . escapeshellarg($directory) . ' init -q 2>&1', $output, $exit);

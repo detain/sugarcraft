@@ -599,7 +599,8 @@ file has to go, up to 1,000 files and 50 MB. If anything in the way cannot be
 saved (more than that, a nested repository, an unfinished merge, a file marked
 `assume-unchanged`), no file moves and the reply names the files or the reason.
 A file the checkpoint does not have but ignores by its own rules is left alone,
-since it may have been there all along.
+since it may have been there all along; a tracked file, or one of the files
+`/redo` puts back, that was deleted by then is deleted again.
 Submodules are left at their commit and not counted. A snapshot
 of another directory's files is never restored, and when the project is a
 directory inside a larger repository, a restore and `/diff` stop at it.

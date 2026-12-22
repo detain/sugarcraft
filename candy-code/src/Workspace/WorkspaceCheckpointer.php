@@ -64,7 +64,9 @@ use SugarCraft\Code\Support\HomeDirectory;
  * `kind` repo|shadow, `layout` stash|head|snapshot, `sha`, `base` (HEAD
  * when it was taken, null for an unborn branch and a shadow), `ref`,
  * `gitDir`, `workTree`, `untracked` (files recorded) and `skipped` (files
- * left out by the limits above).
+ * left out by the limits above); `before` (`sha` and `layout` of another) when
+ * it was taken for a restore of that one, whose files it then holds as far as
+ * they were on disk.
  *
  * S-X06 (2026-11-13): this class's with*() methods hand-carry their constructor
  * inputs (fewer than seven, so exempt from the mutate() sweep); the ruling and
@@ -290,6 +292,9 @@ final class WorkspaceCheckpointer
             self::$disabled[$root] = (string) $outcome['reason'];
         }
         unset($outcome['timedOut']);
+        if ($before !== null && self::isCaptured($outcome)) {
+            $outcome['before'] = ['sha' => $before['sha'], 'layout' => $before['layout'] ?? null];
+        }
 
         return $outcome;
     }
@@ -541,7 +546,7 @@ final class WorkspaceCheckpointer
         if ($changes === null || $since === null) {
             return 'git diff-tree failed';
         }
-        $changes = self::withoutOverlooked($git, $target, $changes);
+        $changes = self::withoutOverlooked($git, $workspace, $target, $changes);
 
         return $changes === null
             ? 'could not read which files the checkpoint ignores'
@@ -552,12 +557,15 @@ final class WorkspaceCheckpointer
      * $changes without the files $target lacks only because it never looked at
      * them: its own ignore rules, or the patterns no snapshot takes, match. They
      * may have been there all along, so a restore must not delete them, except
-     * where it has to write in their place. Null when git could not tell.
+     * where it has to write in their place. One that the checkpoint would have
+     * held whatever the rules say was gone when it was taken, and stays part of
+     * them ({@see goneIn()}). Null when git could not tell.
      *
+     * @param array<string, mixed> $workspace the checkpoint $target is the tree of
      * @param list<array{0: string, 1: string}> $changes
      * @return list<array{0: string, 1: string}>|null
      */
-    private static function withoutOverlooked(GitRunner $git, string $target, array $changes): ?array
+    private static function withoutOverlooked(GitRunner $git, array $workspace, string $target, array $changes): ?array
     {
         $created = [];
         $written = [];
@@ -572,9 +580,42 @@ final class WorkspaceCheckpointer
         if ($ignored === null) {
             return null;
         }
+        $ignored = $ignored === [] ? [] : array_values(array_diff($ignored, self::goneIn($git, $workspace, $target)));
         $overlooked = array_fill_keys(array_diff($ignored, self::standingInTheWay($ignored, $written)), true);
 
         return array_values(array_filter($changes, static fn (array $change): bool => !isset($overlooked[$change[1]])));
+    }
+
+    /**
+     * The files that were not on disk when checkpoint $workspace was taken,
+     * though it would have recorded them: those in its index or its HEAD, since
+     * a snapshot takes every tracked file, and those of the snapshot it was
+     * taken to restore. A commit that is gone by now names none.
+     *
+     * @param array<string, mixed> $workspace
+     * @return list<string>
+     */
+    private static function goneIn(GitRunner $git, array $workspace, string $target): array
+    {
+        $sources = $workspace['layout'] === 'stash' ? [$workspace['sha'] . '^2', $workspace['sha'] . '^1'] : [];
+        $before = $workspace['before'] ?? null;
+        if (\is_array($before) && \is_string($before['sha'] ?? null) && preg_match('/^[0-9a-f]{40,64}$/', $before['sha']) === 1) {
+            $sources[] = $before['sha'];
+            if (($before['layout'] ?? null) === 'stash') {
+                $sources[] = $before['sha'] . '^3';
+            }
+        }
+
+        $gone = [];
+        foreach ($sources as $source) {
+            foreach (self::diffTrees($git, $source, $target) ?? [] as [$status, $path]) {
+                if ($status === 'D') {
+                    $gone[$path] = true;
+                }
+            }
+        }
+
+        return array_map(strval(...), array_keys($gone));
     }
 
     /**

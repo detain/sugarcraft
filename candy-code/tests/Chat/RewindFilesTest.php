@@ -542,6 +542,62 @@ final class RewindFilesTest extends TestCase
         self::assertSame("two\n", $this->file('debug.log'));
     }
 
+    /**
+     * @return iterable<string, array{string, string, string, string}>
+     */
+    public static function deletionsOfTrackedFiles(): iterable
+    {
+        foreach (['/undo', '/rewind 1 --files'] as $command) {
+            yield 'an image, ' . $command => [$command, 'logo.png', 'rm', ''];
+            yield 'staged, ' . $command => [$command, 'logo.png', 'git rm', ''];
+            yield 'renamed, ' . $command => [$command, 'logo.png', 'git mv', ''];
+            yield 'build output, ' . $command => [$command, 'dist/app.js', 'rm', ''];
+            yield 'ignored by the project, ' . $command => [$command, 'local.cfg', 'rm', "*.cfg\n"];
+        }
+    }
+
+    /**
+     * @dataProvider deletionsOfTrackedFiles
+     */
+    public function testRedoDeletesAgainATrackedFileThatAPatternMatches(string $command, string $file, string $how, string $ignore): void
+    {
+        $this->commitTracked($file, $ignore);
+        $chat = $this->oneTurn("edited\n");
+        $this->deleteTracked($file, $how);
+
+        $restored = $this->send($command, $chat);
+        self::assertSame("tracked\n", $this->file($file), self::reply($restored));
+
+        $redone = $this->send('/redo', $restored);
+        self::assertNull($this->file($file), self::reply($redone));
+        self::assertSame("edited\n", $this->file('file.txt'));
+        self::assertSame($how === 'git mv' ? "tracked\n" : null, $this->file('brand.png'));
+    }
+
+    /**
+     * @testWith ["rm"]
+     *           ["git rm"]
+     */
+    public function testRedoToACheckpointDeletesATrackedFileThatWasGoneThen(string $how): void
+    {
+        $this->commitTracked('logo.png', '');
+        $this->turnCheckpoint([], 'first');
+        $this->deleteTracked('logo.png', $how);
+        file_put_contents($this->repo . '/file.txt', "one\n");
+        $this->turnCheckpoint([['role' => 'user', 'content' => 'first'], ['role' => 'assistant', 'content' => 'one']], 'second');
+        file_put_contents($this->repo . '/file.txt', "two\n");
+        $chat = $this->chatAt('', [Message::user('first'), Message::assistant('one'), Message::user('second'), Message::assistant('two')]);
+
+        $first = $this->send('/rewind 2 --both', $chat);
+        self::assertSame("tracked\n", $this->file('logo.png'));
+        $second = $this->send('/redo', $first);
+        self::assertSame("one\n", $this->file('file.txt'));
+        self::assertNull($this->file('logo.png'), self::reply($second));
+        $this->send('/redo', $second);
+        self::assertSame("two\n", $this->file('file.txt'));
+        self::assertNull($this->file('logo.png'));
+    }
+
     public function testAnEditOfAFileTheMiddleCheckpointIgnoresIsNotOverwrittenByRedo(): void
     {
         file_put_contents($this->repo . '/local.cfg', "old\n");
@@ -739,6 +795,26 @@ final class RewindFilesTest extends TestCase
         ksort($counts);
 
         return $counts;
+    }
+
+    private function commitTracked(string $file, string $ignore): void
+    {
+        if (str_contains($file, '/')) {
+            mkdir($this->repo . '/' . \dirname($file));
+        }
+        file_put_contents($this->repo . '/' . $file, "tracked\n");
+        file_put_contents($this->repo . '/.gitignore', $ignore);
+        $this->gitAt('add', '-f', $file, '.gitignore');
+        $this->gitAt('commit', '-q', '-m', 'tracked');
+    }
+
+    private function deleteTracked(string $file, string $how): void
+    {
+        match ($how) {
+            'rm' => unlink($this->repo . '/' . $file),
+            'git rm' => $this->gitAt('rm', '-q', $file),
+            default => $this->gitAt('mv', $file, 'brand.png'),
+        };
     }
 
     private function twoTurnsOnTwoFiles(): Chat
