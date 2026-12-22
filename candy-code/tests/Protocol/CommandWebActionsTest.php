@@ -30,6 +30,8 @@ final class CommandWebActionsTest extends TestCase
 
     private WireClient $client;
 
+    private ?Dispatcher $dispatcher = null;
+
     protected function setUp(): void
     {
         $this->sandbox = \sys_get_temp_dir() . '/crush-cmdweb-' . \bin2hex(\random_bytes(6));
@@ -39,12 +41,14 @@ final class CommandWebActionsTest extends TestCase
         $store->createSession('s', 'p', 'm');
         $hub = SessionHub::new(WorkspaceContext::new(root: $this->sandbox . '/project', sessionStore: $store, backend: new EchoBackend()));
         $context = ServerContext::new($hub, ServerConfig::new($this->sandbox)->withRoot($this->sandbox . '/project'), 'cmd-web', Loop::get());
-        $this->client = WireClient::open(Dispatcher::new($context), 'cmd-web-client');
+        $this->client = WireClient::open($this->dispatcher = Dispatcher::new($context), 'cmd-web-client');
         $this->client->hello();
     }
 
     protected function tearDown(): void
     {
+        // Its timers are on the shared loop.
+        $this->dispatcher?->stop('test over');
         $this->restoreHomeSandbox();
         ProtocolFixture::removeTree($this->sandbox);
     }
