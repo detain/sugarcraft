@@ -76,6 +76,14 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
 
     public const MAX_OPTION_CHARS = 200;
 
+    /** What the result says before the user's own words. */
+    private const ANSWERED = 'The user answered: ';
+
+    /** What it says before the option the user picked, with the option's number. */
+    private const CHOSE = 'The user chose option %d: ';
+
+    private const DECLINED = 'The user declined the question.';
+
     /** The one-line label the modal's call row shows is cut at this many characters. */
     private const LABEL_CHARS = 120;
 
@@ -229,18 +237,38 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
             $picked = self::pickedOption($typed, $options);
 
             return new ToolResult('', $picked === null
-                ? 'The user answered: ' . $typed
-                : sprintf('The user chose option %d: %s', $picked + 1, $options[$picked]));
+                ? self::ANSWERED . $typed
+                : sprintf(self::CHOSE, $picked + 1) . $options[$picked]);
         }
 
         if ($verdict->permits()) {
             return new ToolResult('', $options === []
-                ? 'The user answered: yes'
-                : 'The user chose option 1: ' . $options[0]);
+                ? self::ANSWERED . 'yes'
+                : sprintf(self::CHOSE, 1) . $options[0]);
         }
 
-        return new ToolResult('', 'The user declined the question. Read that as "no" if it was a yes/no question; '
+        return new ToolResult('', self::DECLINED . ' Read that as "no" if it was a yes/no question; '
             . 'otherwise do not ask it again — decide yourself and state the assumption in your reply.');
+    }
+
+    /**
+     * The user's answer in a result {@see answer()} wrote: the option picked,
+     * the words typed, '' for a declined question; null when $result holds no
+     * answer. What the transcript shows, live and after a reload, since the
+     * result's text is all that is kept of it.
+     */
+    public static function answerIn(string $result): ?string
+    {
+        if (str_starts_with($result, self::DECLINED)) {
+            return '';
+        }
+        if (str_starts_with($result, self::ANSWERED)) {
+            return trim(substr($result, \strlen(self::ANSWERED)));
+        }
+        $chose = str_replace('%d', '\d+', preg_quote(self::CHOSE, '/'));
+
+        // An option is one line; a note a hook added follows on its own.
+        return preg_match('/\A' . $chose . '(.*)$/m', $result, $match) === 1 ? trim($match[1]) : null;
     }
 
     /** Why this call cannot be put to anyone, or null when it can. */

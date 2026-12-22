@@ -1270,6 +1270,13 @@ is an answer, which `AskUser` reads as the user's words (a bare number picks
 that choice). A note on `reject` stays feedback on a declined question or a
 refused plan.
 
+The transcript keeps every answered question as a row of its own, `❓ question →
+answer` (`→ declined` for `n`), which is never folded into a group of tool calls
+and is still there after a restart. A long question is cut with `…`, the answer
+never is; opening the row (`Ctrl+O` or a click) shows the whole question and its
+choices. The row reads the stored result, so with `redactToolOutput` on a secret
+you typed is redacted there as well.
+
 Neither is asked where nobody can answer. In a `-p` run
 (`NonInteractive::withoutInteractiveUser()`), under `dont-ask`, or in a turn
 with no approver bound, `AskUser` returns a result telling the model to decide

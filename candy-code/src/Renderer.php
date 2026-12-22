@@ -27,6 +27,7 @@ use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\ToolRowTarget;
 use SugarCraft\Code\Tui\Transcript\ActivityRun;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
+use SugarCraft\Code\Tui\Transcript\AnsweredQuestion;
 use SugarCraft\Code\Tui\Transcript\FailedShellExcerpt;
 use SugarCraft\Code\Tui\Transcript\FittedBlock;
 use SugarCraft\Code\Tui\Transcript\FittedBlockMemo;
@@ -7105,6 +7106,12 @@ final class Renderer
             $head = self::toolRowStyle($theme, self::isFocusedToolRow($key, $frame))
                 ->strikethrough($stopped)
                 ->render($prefix . $name);
+            // A question the user answered reads as question and answer.
+            $answered = AnsweredQuestion::of($result, $width);
+            if ($answered !== null) {
+                $head = self::toolRowStyle($theme, self::isFocusedToolRow($key, $frame))->render($answered->head);
+                $status = Style::new()->foreground($theme->assistantLabel)->bold()->render($answered->answer);
+            }
             $label = $head . ' ' . $status;
             // Recorded for the LAYOUT question, before and regardless of
             // whether this row can also become a click zone: fitToPane() has to
@@ -7112,6 +7119,9 @@ final class Renderer
             // row is wrapped into a lookalike second line. See RenderFrame::$toolRowHeads.
             $frame->recordToolRowHead($head, $key);
             $row = $label . self::toolCallSuffix($result, $theme, $width, Width::of($label), $frame->displayPath());
+            if ($answered !== null) {
+                $row = implode("\n", [$answered->below === [] ? $label : $head, ...array_map(Style::new()->foreground($theme->assistantLabel)->bold()->render(...), $answered->below)]);
+            }
             $rawBody = $result->isError() ? ($result->error ?? '') : $result->result;
             $isExpanded = self::expandedFor($expanded, $key);
             // §8 E5: the same key Ctrl+O toggles, so a click and the keystroke
@@ -7173,7 +7183,7 @@ final class Renderer
             if (!$isExpanded && !$keepWhenCollapsed) {
                 // A hidden body shows only its line count, so the whole
                 // sanitized body is not needed for it (audit 15b-10).
-                $hiddenLines = self::hiddenBodyLineCount($rawBody);
+                $hiddenLines = $answered === null ? self::hiddenBodyLineCount($rawBody) : 0;
                 if ($hiddenLines > 0) {
                     $block .= "\n" . self::hiddenBodyHint($hiddenLines, $theme);
                 }

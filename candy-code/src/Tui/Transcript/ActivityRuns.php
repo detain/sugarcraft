@@ -26,8 +26,8 @@ use SugarCraft\Code\ToolResult;
  * ({@see StepNarration::paintedRows()}) where each row is a tool-result row,
  * a running placeholder, or a thought-only assistant turn. Everything else
  * ends it — user rows, steers, error turns, notices, background-delivery
- * rows, compaction boundaries, compressed-section markers and the model's
- * prose. That includes the prose it writes between tool calls (a turn's step
+ * rows, compaction boundaries, compressed-section markers, a question the
+ * user answered ({@see AnsweredQuestion}) and the model's prose. That includes the prose it writes between tool calls (a turn's step
  * narration, settled or still live): it is always painted in full and never
  * folded, so it splits the run around it. A turn with a thought AND prose
  * keeps its thought inline with its prose.
@@ -189,7 +189,16 @@ final class ActivityRuns
         if (Chat::isCompactionBoundary($msg)) {
             return false;
         }
-        if ($msg->toolResults !== [] || $msg->pendingToolCallId !== null) {
+        if ($msg->toolResults !== []) {
+            foreach ($msg->toolResults as $result) {
+                if (AnsweredQuestion::isOne($result)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        if ($msg->pendingToolCallId !== null) {
             return true;
         }
 
