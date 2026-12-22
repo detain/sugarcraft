@@ -44,9 +44,11 @@ final class PlanPromptLint
     public static function findings(Workflow $workflow, ?string $root = null): array
     {
         $findings = [];
-        $walk = static function (mixed $node, string $label) use (&$walk, &$findings, $root): void {
+        // $place is the stage or map step whose one task $node is: what a
+        // command could stand in for. Null for a lane, a reviewer or a verifier.
+        $walk = static function (mixed $node, string $label, ?array $place = null) use (&$walk, &$findings, $root): void {
             if ($node instanceof WorkflowTask) {
-                foreach (self::judge($node, $root) as $message) {
+                foreach (self::judge($node, $root, $place) as $message) {
                     $findings[] = ['severity' => 'warning', 'stage' => $label, 'message' => $message];
                 }
 
@@ -54,7 +56,9 @@ final class PlanPromptLint
             }
             foreach (is_array($node) ? $node : [] as $key => $child) {
                 $named = ($key !== 'tasks' && is_array($child) && is_string($child['name'] ?? null)) ? $label . '/' . $child['name'] : $label;
-                $walk($child, $named);
+                $whole = is_array($node) && isset($node['tasks']) ? $node : $place;
+                $alone = $whole !== null && ($whole['type'] ?? 'stage') === 'stage' && count($whole['tasks'] ?? []) === 1;
+                $walk($child, $named, $alone ? $whole : null);
             }
         };
         foreach ($workflow->stages as $stage) {
@@ -64,8 +68,11 @@ final class PlanPromptLint
         return $findings;
     }
 
-    /** @return list<string> */
-    private static function judge(WorkflowTask $task, ?string $root): array
+    /**
+     * @param ?array<array-key, mixed> $place
+     * @return list<string>
+     */
+    private static function judge(WorkflowTask $task, ?string $root, ?array $place): array
     {
         if (preg_match_all(self::COMMAND, $task->prompt, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL | PREG_OFFSET_CAPTURE) < 1) {
             return [];
@@ -82,7 +89,7 @@ final class PlanPromptLint
 
         if (count($commands) === 1 && $nothingElse && $task->outputSchema === null && $shell !== [] && count($shell) === count($task->tools)
             && (current($commands) || preg_match('/\b(?:run|execute)\s+(?:exactly\s+)?(?:one|a single)\s+command\b/i', $task->prompt) === 1)) {
-            return [self::needsNoAgent((string) key($commands))];
+            return [self::needsNoAgent((string) key($commands), $task, $place)];
         }
 
         $messages = [];
@@ -111,16 +118,50 @@ final class PlanPromptLint
         return true;
     }
 
-    private static function needsNoAgent(string $command): string
+    /** @param ?array<array-key, mixed> $place */
+    private static function needsNoAgent(string $command, WorkflowTask $task, ?array $place): string
     {
-        $argv = preg_match('/[|&;<>$`"\'\\\\*?()#]/', (string) preg_replace('/\{\{[^{}]*\}\}|<[\w -]+>/', '', $command)) === 1
+        $why = 'the prompt has an agent run one fixed command. An agent can reword it, skip it or report its failure as an answer, and is paid for; a command stage runs it as written and fails when it exits non-zero.';
+        if (preg_match('/<[\w -]+>/', $command, $blank) === 1) {
+            return "{$why} This one cannot be a command stage yet, because no token holds {$blank[0]}: a word of a command can be an earlier stage's whole output ({{name.output}}), a member of its JSON answer ({{name.member}}) or a value of the context ({{key}}). Have the program find it, use a fixed value, or have an earlier stage answer it.";
+        }
+        $argv = preg_match('/[|&;<>$`"\'\\\\*?()#~]/', (string) preg_replace('/\{\{[^{}]*\}\}/', '', $command)) === 1
             ? ['bash', '-c', $command]
-            : (preg_split('/\s+(?![^{}]*\}\}|[^<>]*>)/', $command) ?: [$command]);
-        preg_match('/<[\w -]+>/', $command, $blank);
+            : (preg_split('/\s+(?![^{}]*\}\})/', $command) ?: [$command]);
+        $stage = ['name' => $place['name'] ?? $task->name ?? 'run', 'type' => 'command', 'command' => $argv]
+            + ($task->timeout === null ? [] : ['timeout' => $task->timeout]);
+        $line = json_encode($stage, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+        $lost = self::agentKeys($task, $place ?? []);
 
-        return "the prompt has an agent run one fixed command. An agent can reword it, skip it or report its failure as an answer, and is paid for; a command stage runs it as written and fails when it exits non-zero. In place of prompt: and tools: write `type: command` and `command: "
-            . json_encode($argv, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . '`.'
-            . ($blank === [] ? '' : " Put a {{token}} or a fixed value where {$blank[0]} stands; there is no agent to fill it in.");
+        return $why . ($place === null ? ' A command can only be a stage or a map step of its own, so take it out of this one and write' : ' Write the whole stage as') . " `- {$line}`"
+            . (isset($place['when']) ? ' and keep its when:' : '') . '. A command stage takes none of these keys: ' . implode(', ', $lost) . '.';
+    }
+
+    /**
+     * The keys a task carries that mean nothing without an agent.
+     *
+     * @param array<array-key, mixed> $place
+     * @return list<string>
+     */
+    private static function agentKeys(WorkflowTask $task, array $place): array
+    {
+        $unset = new WorkflowTask('', '');
+        $names = ['agentType' => 'agent', 'toolsSet' => 'tools'];
+        $keys = [];
+        foreach (get_object_vars($task) as $property => $value) {
+            $key = $names[$property] ?? $property;
+            // `agent` has a default that cannot be told from one that was written.
+            if (!in_array($property, ['agentType', 'name', 'timeout'], true) && $value !== $unset->$property) {
+                $keys[$key] = $key;
+            }
+        }
+        foreach (['capture', 'cache', 'loop'] as $key) {
+            if (isset($place[$key])) {
+                $keys[$key] = $key;
+            }
+        }
+
+        return array_values($keys);
     }
 
     /**

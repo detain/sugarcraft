@@ -331,8 +331,8 @@ final class PlanSurroundingsLintTest extends TestCase
 
         $found = $this->findings($plan($sweep));
         self::assertSame(['warning'], array_column($found, 'severity'));
-        self::assertStringContainsString('In place of prompt: and tools: write `type: command` and `command: ["php","/x/board.php","sweep","--run","{{run}}"]`.', $found[0]['message']);
-        self::assertStringContainsString('where <path> stands', $this->findings($plan('Run exactly: php /x/board.php book --from <path> and answer with its stdout.'))[0]['message']);
+        self::assertStringContainsString('Write the whole stage as `- {"name":"sweep","type":"command","command":["php","/x/board.php","sweep","--run","{{run}}"]}`. A command stage takes none of these keys: prompt, tools.', $found[0]['message']);
+        self::assertStringContainsString('no token holds <path>', $this->findings($plan('Run exactly: php /x/board.php book --from <path> and answer with its stdout.'))[0]['message']);
         self::assertStringContainsString('["bash","-c","make test | tail -5"]', $this->findings($plan('Run exactly `make test | tail -5`.'))[0]['message']);
 
         foreach ([
@@ -346,6 +346,21 @@ final class PlanSurroundingsLintTest extends TestCase
         ] as [$prompt, $tools]) {
             self::assertSame([], $this->findings($plan($prompt, $tools)), $prompt);
         }
+    }
+
+    /** The stage as the owner of a real pipeline wrote it: with keys that only an agent takes. */
+    public function testTheCommandStageItProposesCanTakeTheStagesPlace(): void
+    {
+        $plan = "name: p\nstages:\n  - name: sweep\n    effort: low\n    tools: [Bash]\n    timeout: 300\n    capture: true\n    prompt: 'Run exactly: git status and answer with its stdout.'\n";
+        $said = $this->findings($plan)[0]['message'];
+
+        self::assertStringEndsWith('A command stage takes none of these keys: prompt, tools, effort, capture.', $said);
+        self::assertSame(1, preg_match('/`(- \{.*\})`/', $said, $line));
+        self::assertStringContainsString('"timeout":300', $line[1]);
+        self::assertSame([], $this->findings("name: p\nstages:\n  {$line[1]}\n"));
+
+        $lane = $this->findings("name: p\nstages:\n  - {name: all, type: parallel, agents: [{name: one, tools: [Bash], prompt: 'Run exactly: git status'}, {name: two, prompt: look}]}\n");
+        self::assertStringContainsString('take it out of this one and write `- {"name":"one",', implode("\n", array_column($lane, 'message')));
     }
 
     public function testACommandInAPromptIsHeldAgainstTheTasksGrant(): void
