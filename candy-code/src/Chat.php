@@ -9124,7 +9124,7 @@ final class Chat implements Model
                     $message->msgId,
                     // The sent row reads `⚡ interrupt` instead of the plain
                     // `⧗ queued` badge, through the detail slot the row
-                    // already prefers for a failed send (App::agentViewSentRows).
+                    // already prefers for a failed send (Tui\Runs\SentRows).
                     // A message the run cannot tell is the user's says so there.
                     match (true) {
                         !$address->asUser => Lang::t($interrupt ? 'tui.agent_view.sent.interrupt_as_parent' : 'tui.agent_view.sent.as_parent'),

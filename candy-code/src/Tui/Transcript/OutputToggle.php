@@ -14,7 +14,9 @@ use SugarCraft\Code\Renderer;
  *
  * At the bottom the key means the newest call. Scrolled back it means a row
  * the reader can see: the last expandable one in the view, since the newest
- * is somewhere below, where opening it changes nothing on screen.
+ * is somewhere below, where opening it changes nothing on screen. An open
+ * Agent View is always read that way: the newest call is the chat's, and the
+ * chat is not on screen.
  *
  * Which rows are in view is read off the last painted frame, as a click is:
  * the key press arrives between frames, and it answers what the reader saw.
@@ -31,9 +33,11 @@ final class OutputToggle
     /** $chat after one `Ctrl+O`; the same object when there is nothing to toggle. */
     public static function press(Chat $chat): Chat
     {
-        $painted = $chat->scrollOffset() > 0 ? Renderer::paintedTranscript() : null;
+        $view = Renderer::paintsViewOver($chat);
+        $painted = $view || $chat->scrollOffset() > 0 ? Renderer::paintedTranscript() : null;
         if ($painted === null) {
-            return self::toggle($chat, self::newestIds($chat));
+            // The newest output of an open Agent View is not the chat's.
+            return $view ? $chat : self::toggle($chat, self::newestIds($chat));
         }
 
         $key = self::rowsInView($chat, $painted)->current()['key'] ?? null;

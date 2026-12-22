@@ -4,10 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents\Live;
 
-use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Message;
-use SugarCraft\Code\ToolCall;
-use SugarCraft\Code\ToolResult;
 use SugarCraft\Core\Util\Ansi;
 
 /**
@@ -129,112 +126,17 @@ final class AgentTranscriptTail
     /**
      * Transcript rows for $items, in the shapes the existing renderer draws:
      * user and assistant prose, a tool call as its running placeholder that
-     * its result replaces by call id ({@see TranscriptProjector::resultRow()},
+     * its result replaces by call id ({@see \SugarCraft\Code\Host\TranscriptProjector::resultRow()},
      * the finished-row shape both live pipelines write), a thought as the
      * collapsible reasoning of the row that follows it, and the run's end as a
-     * notice.
+     * notice. All at once; a view that follows a run keeps a {@see TranscriptRows}.
      *
      * @param list<array<string, mixed>> $items
      * @return list<Message>
      */
     public static function messages(array $items): array
     {
-        $rows = [];
-        $open = [];
-        $thought = '';
-        foreach (self::joined($items) as $item) {
-            $now = \is_float($item['ts'] ?? null) || \is_int($item['ts'] ?? null) ? (int) $item['ts'] : null;
-            $text = self::clean((string) ($item['text'] ?? ''));
-
-            switch ($item['t']) {
-                case SubAgentTranscriptLog::T_THINKING:
-                    $thought .= ($thought === '' ? '' : "\n") . $text;
-                    break;
-                case SubAgentTranscriptLog::T_USER:
-                case SubAgentTranscriptLog::T_INBOX:
-                    if ($text !== '') {
-                        $rows[] = Message::user($text, $now);
-                    }
-                    break;
-                case SubAgentTranscriptLog::T_ASSISTANT:
-                    if ($text !== '' || $thought !== '') {
-                        $rows[] = Message::assistant($text, $now, $thought === '' ? null : $thought);
-                        $thought = '';
-                    }
-                    break;
-                case SubAgentTranscriptLog::T_TOOL_CALL:
-                    $callId = self::clean((string) ($item['callId'] ?? ''));
-                    $args = \is_array($item['args'] ?? null) ? self::cleanArgs($item['args']) : [];
-                    $placeholder = Message::toolRunning(new ToolCall(self::clean((string) ($item['tool'] ?? '?')), $args, $callId === '' ? null : $callId), $now);
-                    if ($thought !== '') {
-                        $placeholder = $placeholder->withReasoning($thought);
-                        $thought = '';
-                    }
-                    $open[$placeholder->pendingToolCallId] = \count($rows);
-                    $rows[] = $placeholder;
-                    break;
-                case SubAgentTranscriptLog::T_TOOL_RESULT:
-                    $callId = self::clean((string) ($item['callId'] ?? ''));
-                    $tool = self::clean((string) ($item['tool'] ?? '?'));
-                    $content = self::clean((string) ($item['content'] ?? ''));
-                    if (($item['truncated'] ?? false) === true) {
-                        $content .= "\n[… truncated]";
-                    }
-                    $ok = ($item['ok'] ?? false) === true;
-                    $result = new ToolResult($tool, $ok ? $content : '', $ok ? null : $content, $callId === '' ? null : $callId);
-                    $at = $open[$callId === '' ? $tool : $callId] ?? null;
-                    if ($at === null) {
-                        $rows[] = TranscriptProjector::resultRow($result);
-                        break;
-                    }
-                    $placeholder = $rows[$at];
-                    $rows[$at] = TranscriptProjector::resultRow(
-                        $result->withDescription($placeholder->content)->withArguments($placeholder->pendingToolArguments),
-                        $placeholder->reasoning,
-                    );
-                    unset($open[$callId === '' ? $tool : $callId]);
-                    break;
-                case SubAgentTranscriptLog::T_STATUS:
-                    $error = self::clean((string) ($item['error'] ?? ''));
-                    $rows[] = Message::notice(
-                        'Sub-agent ' . self::clean((string) ($item['outcome'] ?? $item['status'] ?? 'finished'))
-                        . ($error === '' ? '' : ': ' . $error),
-                        $now,
-                    );
-                    break;
-            }
-        }
-
-        if ($thought !== '') {
-            $rows[] = Message::assistant('', null, $thought);
-        }
-
-        return $rows;
-    }
-
-    /**
-     * $items with every `cont` item put back into the one it goes on with.
-     * Joined here, on the raw text, and not as finished rows: a role marker
-     * cut in two by a flush would get past {@see clean()} in halves.
-     *
-     * @param list<array<string, mixed>> $items
-     * @return list<array<string, mixed>>
-     */
-    private static function joined(array $items): array
-    {
-        $out = [];
-        $last = [];
-        foreach ($items as $item) {
-            $type = (string) $item['t'];
-            if (($item['cont'] ?? null) === true && isset($last[$type])) {
-                $out[$last[$type]]['text'] = ($out[$last[$type]]['text'] ?? '') . (\is_string($item['text'] ?? null) ? $item['text'] : '');
-                continue;
-            }
-            $last[$type] = \count($out);
-            $out[] = $item;
-        }
-
-        return $out;
+        return TranscriptRows::none()->with($items)->rows();
     }
 
     /**
@@ -259,27 +161,6 @@ final class AgentTranscriptTail
     }
 
     /**
-     * $args with every string key and value {@see clean()}ed, recursively —
-     * the placeholder row renders them into its one-line description.
-     *
-     * @param array<array-key, mixed> $args
-     * @return array<array-key, mixed>
-     */
-    private static function cleanArgs(array $args): array
-    {
-        $clean = [];
-        foreach ($args as $key => $value) {
-            $clean[\is_string($key) ? self::clean($key) : $key] = match (true) {
-                \is_string($value) => self::clean($value),
-                \is_array($value) => self::cleanArgs($value),
-                default => $value,
-            };
-        }
-
-        return $clean;
-    }
-
-    /**
      * $text with terminal escapes ({@see Ansi::strip()} — the full ECMA-48
      * sweep, DCS/SOS/PM/APC included), control bytes (tab and newline kept),
      * DEL, C1 and Private-Use codepoints removed, invalid UTF-8 scrubbed — and
@@ -290,7 +171,7 @@ final class AgentTranscriptTail
      * sanitizer's own output (fullwidth forms, the marker) is already inside
      * what the sweeps keep.
      */
-    private static function clean(string $text): string
+    public static function clean(string $text): string
     {
         $text = mb_scrub($text, 'UTF-8');
         // Line-break-shaped bytes become REAL newlines before the control

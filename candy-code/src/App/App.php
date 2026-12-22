@@ -180,6 +180,8 @@ use DateTimeImmutable;
  * `Chat` is deliberately untouched by this: it remains a standalone `Model`
  * that `bin/candy-code` and ~3,900 tests can drive on its own. Hosting is
  * composition, not absorption.
+ *
+ * @phpstan-import-type OpenView from \SugarCraft\Code\RenderFrame
  */
 final class App implements Model, RevisionCapable
 {
@@ -238,15 +240,6 @@ final class App implements Model, RevisionCapable
         AnimationClock::SUBSCRIPTION,
         AnimationClock::LINGER_SUBSCRIPTION,
     ];
-
-    /**
-     * Log windows read at once when a view opens, so a finished run's whole
-     * transcript (up to 4 MB) is on screen at once instead of over the ticks.
-     */
-    private const AGENT_VIEW_OPEN_READS = 64;
-
-    /** Newest log items the view keeps; a longer run drops its oldest rows. */
-    private const AGENT_VIEW_MAX_ITEMS = 4000;
 
     /** Composer messages remembered for the view's `you → <agent>` rows ({@see $agentMessages}). */
     public const AGENT_MESSAGES_KEPT = 32;
@@ -620,24 +613,15 @@ final class App implements Model, RevisionCapable
          */
         public readonly ?string $agentViewTarget = null,
         /**
-         * Where the view has read the run's JSONL log up to (P-C1's
-         * {@see \SugarCraft\Code\Agents\Live\AgentTranscriptTail}), or null
-         * when the view reads no log — a stored child session, or a worker that
+         * The log the open view follows ({@see \SugarCraft\Code\Agents\Live\RunTranscript}),
+         * or null when it reads none: a stored child session, or a worker that
          * wrote none.
          */
-        public readonly ?\SugarCraft\Code\Agents\Live\AgentTranscriptTail $agentViewTail = null,
+        public readonly ?\SugarCraft\Code\Agents\Live\RunTranscript $agentViewTranscript = null,
         /**
-         * Every log item the view has read, in order — kept so a tool result
-         * that arrives on a later tick still replaces its call's running row.
-         *
-         * @var list<array<string, mixed>>
-         */
-        public readonly array $agentViewItems = [],
-        /**
-         * The rows the view draws: {@see $agentViewItems} projected
-         * ({@see \SugarCraft\Code\Agents\Live\AgentTranscriptTail::messages()}),
-         * or a stored child session's transcript. Projected in update(), never
-         * in view().
+         * The rows the view draws: those of {@see $agentViewTranscript}, or a
+         * stored child session's transcript. Projected in update(), never in
+         * view().
          *
          * @var list<\SugarCraft\Code\Message>
          */
@@ -654,7 +638,7 @@ final class App implements Model, RevisionCapable
          * per run and message, a follow-up's later state replacing its
          * earlier one. The view draws each as a `you → <agent> · …` row
          * until the run's own log shows it delivered
-         * ({@see agentViewSentRows()}).
+         * ({@see agentViewSent()}).
          *
          * @var list<\SugarCraft\Code\App\AgentMessageSentMsg>
          */
@@ -1333,7 +1317,7 @@ final class App implements Model, RevisionCapable
      * WHAT IT READS, in order:
      *  1. the run's JSONL log (P-C1), announced by its `started` frame and
      *     checked to lie under the transcript root before it is opened — read
-     *     up to {@see AGENT_VIEW_OPEN_READS} windows now, then tailed;
+     *     whole now, then tailed;
      *  2. else the `subagent` child session the finished run was stored as
      *     ($childSessionId, the run's own, or the manager's record of it),
      *     read once from the session store;
@@ -1384,8 +1368,7 @@ final class App implements Model, RevisionCapable
             'agentViewMode' => AgentViewMode::Attach,
             'agentStripFocus' => null,
             'agentViewTarget' => $id,
-            'agentViewTail' => null,
-            'agentViewItems' => [],
+            'agentViewTranscript' => null,
             'agentViewRows' => [],
             'agentViewName' => $name,
             'chat' => $chat === null ? null : $chat->withDraft($incoming->draft, $incoming->cursor)->withScrollOffset($incoming->scrollOffset),
@@ -1401,16 +1384,7 @@ final class App implements Model, RevisionCapable
 
         $log = $next->agentViewLog();
         if ($log !== null) {
-            $next = $next->mutate(['agentViewTail' => \SugarCraft\Code\Agents\Live\AgentTranscriptTail::of($log)]);
-            for ($read = 0; $read < self::AGENT_VIEW_OPEN_READS; $read++) {
-                $before = $next->agentViewTail;
-                $next = $next->refreshAgentView();
-                if ($next->agentViewTail?->offset() === $before?->offset()) {
-                    break;
-                }
-            }
-
-            return $next;
+            return $next->showTranscript($next->openTranscript($log));
         }
 
         return $next->readStoredAgentView($childSessionId);
@@ -1419,7 +1393,7 @@ final class App implements Model, RevisionCapable
     /**
      * Read what the open view's log gained since the last read — one window of
      * {@see \SugarCraft\Code\Agents\Live\AgentTranscriptTail::MAX_BYTES_PER_READ}
-     * at most — and re-project the rows. The shell's tail tick
+     * at most — and project what is new. The shell's tail tick
      * ({@see subscriptions()}) calls it through {@see openAgentView()}.
      *
      * A view opened before the run announced its log (a click on a queued
@@ -1432,31 +1406,28 @@ final class App implements Model, RevisionCapable
             return $this;
         }
 
-        $tail = $this->agentViewTail;
-        if ($tail === null) {
-            $log = $this->agentViewLog();
-            if ($log === null) {
-                return $this->agentViewRows === [] ? $this->readStoredAgentView(null) : $this;
-            }
-            $tail = \SugarCraft\Code\Agents\Live\AgentTranscriptTail::of($log);
+        $open = $this->agentViewTranscript;
+        if ($open !== null) {
+            $next = $open->refresh();
+
+            return $next === $open ? $this : $this->showTranscript($next);
+        }
+        $log = $this->agentViewLog();
+        if ($log === null) {
+            return $this->agentViewRows === [] ? $this->readStoredAgentView(null) : $this;
         }
 
-        [$items, $advanced] = $tail->next();
-        if ($items === [] && $advanced->offset() === $tail->offset() && $tail === $this->agentViewTail) {
-            return $this;
-        }
+        return $this->showTranscript($this->openTranscript($log));
+    }
 
-        $all = $this->agentViewItems;
-        array_push($all, ...$items);
-        if (\count($all) > self::AGENT_VIEW_MAX_ITEMS) {
-            $all = \array_slice($all, -self::AGENT_VIEW_MAX_ITEMS);
-        }
+    private function showTranscript(\SugarCraft\Code\Agents\Live\RunTranscript $transcript): self
+    {
+        return $this->mutate(['agentViewTranscript' => $transcript, 'agentViewRows' => $transcript->rows()]);
+    }
 
-        return $this->mutate([
-            'agentViewTail' => $advanced,
-            'agentViewItems' => $all,
-            'agentViewRows' => \SugarCraft\Code\Agents\Live\AgentTranscriptTail::messages($all),
-        ]);
+    private function openTranscript(string $log): \SugarCraft\Code\Agents\Live\RunTranscript
+    {
+        return \SugarCraft\Code\Agents\Live\RunTranscript::open($log, \SugarCraft\Code\Tui\DisplayPath::new((string) $this->chat?->projectRoot())->short($log));
     }
 
     /**
@@ -1479,8 +1450,7 @@ final class App implements Model, RevisionCapable
             return $this->mutate([
                 'agentViewMode' => AgentViewMode::List,
                 'agentViewTarget' => null,
-                'agentViewTail' => null,
-                'agentViewItems' => [],
+                'agentViewTranscript' => null,
                 'agentViewRows' => [],
                 'agentViewName' => null,
                 'agentBroadcast' => false,
@@ -1496,8 +1466,7 @@ final class App implements Model, RevisionCapable
         return $this->mutate([
             'agentViewMode' => AgentViewMode::List,
             'agentViewTarget' => null,
-            'agentViewTail' => null,
-            'agentViewItems' => [],
+            'agentViewTranscript' => null,
             'agentViewRows' => [],
             'agentViewName' => null,
             'agentBroadcast' => false,
@@ -1870,40 +1839,21 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * The `you → <agent> · …` rows the open view draws below the run's own
-     * transcript for run $id: every message the user sent it that its log
-     * does not yet show delivered. A queued message drops out once the run
-     * logs it (the log's own row then stands where it was read); a
-     * follow-up's row stays, carrying how it ended.
+     * The messages the user sent run $id that its log does not show as read
+     * yet, which the open view draws below the run's own transcript
+     * ({@see \SugarCraft\Code\Tui\Runs\SentRows}). A queued message drops
+     * out once the run logs it (the log's own row then stands where it was
+     * read); a follow-up's row stays, carrying how it ended.
      *
-     * @return list<\SugarCraft\Code\Message>
+     * @return list<\SugarCraft\Code\App\AgentMessageSentMsg>
      */
-    private function agentViewSentRows(string $id): array
+    private function agentViewSent(string $id): array
     {
-        $delivered = [];
-        foreach ($this->agentViewItems as $item) {
-            if (($item['t'] ?? null) === \SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::T_INBOX && \is_string($item['msgId'] ?? null)) {
-                $delivered[$item['msgId']] = true;
-            }
-        }
-
-        $rows = [];
-        foreach ($this->agentMessages as $sent) {
-            if ($sent->agentId !== $id || ($sent->msgId !== null && isset($delivered[$sent->msgId]))) {
-                continue;
-            }
-            // P-AGENT.b: an interrupt send rides the QUEUED status with its
-            // detail set to `⚡ interrupt`, so the row tells the two
-            // deliveries apart while both await the log's own line; every
-            // other state keeps badge()'s read.
-            $badge = $sent->status === \SugarCraft\Code\App\AgentMessageSentMsg::QUEUED
-                && $sent->detail !== null && $sent->detail !== ''
-                ? $sent->detail
-                : $sent->badge();
-            $rows[] = \SugarCraft\Code\Message::toAgent(\SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($sent->name), \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($sent->text), $badge);
-        }
-
-        return $rows;
+        return array_values(array_filter(
+            $this->agentMessages,
+            fn (\SugarCraft\Code\App\AgentMessageSentMsg $sent): bool => $sent->agentId === $id
+                && ($sent->msgId === null || $this->agentViewTranscript?->delivered($sent->msgId) !== true),
+        ));
     }
 
     /**
@@ -1911,7 +1861,7 @@ final class App implements Model, RevisionCapable
      * {@see Renderer::setAgentView()} — or null while no view is open. Read in
      * view(): it computes from state and reads nothing from disk.
      *
-     * @return array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<\SugarCraft\Code\Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}|null
+     * @return OpenView|null
      */
     public function agentViewFrame(): ?array
     {
@@ -1921,14 +1871,14 @@ final class App implements Model, RevisionCapable
         }
 
         $state = $this->chat->agentLive()->get($id);
-        $transcript = $this->agentViewTail !== null || $this->agentViewRows !== [];
+        $transcript = $this->agentViewTranscript !== null || $this->agentViewRows !== [];
         $attach = $transcript ? null : \SugarCraft\Code\Tui\Components\AgentDashboardPane::attachEntry($this, $id);
 
         return [
             'id' => $id,
             'name' => $state?->name ?? $this->agentViewName ?? $attach?->name ?? $this->chat->agentManager()?->subAgent($id)?->agent->name ?? $id,
             'state' => $state,
-            'rows' => [...$this->agentViewRows, ...$this->agentViewSentRows($id)],
+            'rows' => \SugarCraft\Code\Tui\Runs\SentRows::below($this->agentViewRows, $this->agentViewSent($id)),
             // P-D3: what the composer's placeholder names — the broadcast's
             // audience, when Ctrl+G turned it on for more than this run.
             'composer' => $this->agentBroadcast && \count($targets = $this->agentComposerTargets()) > 1

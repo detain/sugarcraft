@@ -301,6 +301,8 @@ use SugarCraft\Code\App\ToolResultsMsg;
  * App's deck route switches at — so with two or more tabs the
  * current one is always bracketed and highlighted, satisfying the issue's
  * third bullet; the store listing remains the picker's catalog.
+ *
+ * @phpstan-import-type OpenView from RenderFrame
  */
 final class Renderer
 {
@@ -835,11 +837,12 @@ final class Renderer
     private const TAIL_MAX_LINES = 8000;
 
     /**
-     * What the published frame left out: the chat it painted, the visible row
-     * its transcript starts at, the rows it took to be above that one,
+     * What the published frame left out: the chat it painted, the rows of its
+     * transcript (the chat's own, or an open Agent View's, which `view` says),
+     * the visible row it starts at, the rows it took to be above that one,
      * and whether the last chunk got no further. Null for a whole frame.
      *
-     * @var array{chat: Chat, from: int, above: int, stuck: bool}|null
+     * @var array{chat: Chat, rows: array<int, Message>, view: bool, from: int, above: int, stuck: bool}|null
      */
     private static ?array $leftOut = null;
 
@@ -864,6 +867,12 @@ final class Renderer
 
     /** Rendered settled blocks per message, see {@see servedBlock()}; created on first use. */
     private static ?TranscriptBlockCache $blockCache = null;
+
+    /**
+     * The same for the run an open Agent View shows, and gone with the view.
+     * One of its own, so that a look at a run costs the chat behind it no layout.
+     */
+    private static ?TranscriptBlockCache $viewBlockCache = null;
 
     /**
      * The last {@see historyPlan()} and the inputs it was made from.
@@ -1489,7 +1498,7 @@ final class Renderer
      * the way out, so a standalone Chat render never sees one. Storage:
      * {@see RenderFrame} (its `agentView()` read).
      *
-     * @param array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}|null $view
+     * @param OpenView|null $view
      */
     public static function setAgentView(?array $view): void
     {
@@ -1563,8 +1572,8 @@ final class Renderer
 
     /**
      * The transcript of the last painted frame, as laid out, and where the
-     * viewport stood in it; null when that frame kept no layout (an open
-     * Agent View, an empty transcript). For {@see OutputToggle}, which like a
+     * viewport stood in it, the chat's or an open Agent View's; null when that
+     * frame kept no layout (an empty transcript). For {@see OutputToggle}, which like a
      * click is asked between frames. The layout is the live one: the next
      * paint writes over it. A frame of the transcript's end alone answers with
      * the layout of that end, and `top` counts from its first row. `cols` and
@@ -1575,11 +1584,17 @@ final class Renderer
     public static function paintedTranscript(): ?array
     {
         $view = self::publishedFrame()->transcriptView();
-        $layout = self::publishedFrame()->transcriptEnd()[0] ?? self::$blockCache?->layout();
+        $layout = self::publishedFrame()->transcriptEnd()[0] ?? self::cacheOf(self::publishedFrame()->paintedView() !== null)?->layout();
 
         return $view === null || $layout === null || !$layout->valid
             ? null
             : ['layout' => $layout, 'top' => $view[0], 'rows' => $view[1], 'cols' => $view[2], 'height' => $view[3]];
+    }
+
+    /** Whether the last painted frame shows an Agent View open over $chat, and not $chat's transcript. */
+    public static function paintsViewOver(Chat $chat): bool
+    {
+        return self::publishedFrame()->paintedView($chat->agentLive()) !== null;
     }
 
     /**
@@ -1600,18 +1615,21 @@ final class Renderer
         [$leftOut, $endPainted] = [self::$leftOut, self::$endPainted];
         self::$scanner = null;
         $end = null;
+        $view = $frame->paintedView();
+        $frame->noteAgentView($view);
         try {
             self::paintView($chat->withSize($cols, $rows), null, [], true, $frame->transcriptEnd()[1] ?? 0);
             $end = self::publishedFrame()->transcriptEnd();
         } finally {
             [self::$frame, self::$scanner] = [$frame, $scanner];
             [self::$leftOut, self::$endPainted] = [$leftOut, $endPainted];
+            $frame->noteAgentView(null);
         }
         if ($end !== null) {
             $frame->noteTranscriptEnd(...$end);
         }
 
-        return ($end[0] ?? self::$blockCache?->layout())->bodyRows ?? 0;
+        return ($end[0] ?? self::cacheOf($view !== null)?->layout())->bodyRows ?? 0;
     }
 
     /** The rows an open thought takes at $width, its head included ({@see renderThought()}). */
@@ -1664,12 +1682,14 @@ final class Renderer
      * have the whole: what its scroll offset asks for, but no more than some
      * screens above what the last frame showed. The frame then stops short
      * of the offset, says so ({@see wantsRepaint()}), and the next one goes on.
+     *
+     * @param array<int, Message> $history the rows the frame paints
      */
-    private static function linesFromTheEnd(Chat $chat, int $scrollTo): int
+    private static function linesFromTheEnd(Chat $chat, array $history, int $scrollTo): int
     {
         $needed = 3 * $chat->rows() + $scrollTo;
         $last = self::$endPainted;
-        $goesOn = $last !== null && $last['cols'] === $chat->cols() && $last['first'] === ($chat->history[0] ?? null);
+        $goesOn = $last !== null && $last['cols'] === $chat->cols() && $last['first'] === ($history[0] ?? null);
         if ($goesOn && (self::$leftOut['stuck'] ?? false)) {
             // Nobody else is going to lay these rows out.
             return $needed;
@@ -2256,7 +2276,6 @@ final class Renderer
         $asked = $chat->pendingPermission();
         // A background run's question names a call of that run, not one of this transcript's.
         $drawing->noteWaitingCall($asked === null || $chat->permissionRelayed() ? null : $asked->pendingAsk->toolCallId ?? $asked->toolCall->id);
-        $drawing->noteCtrlOThoughtKey($chat->latestThoughtKey());
         $drawing->noteDisplayPath(DisplayPath::new($chat->projectRoot()));
         // One number, named once. Every producer that writes into $blocks below
         // is held to it, and fitToPane() is the backstop for the ones whose
@@ -2282,20 +2301,30 @@ final class Renderer
         // exactly as in the parent's. The parent's in-flight extras below (its
         // live thought, its streaming reply) are the parent's, and stay out.
         $openView = $drawing->agentView();
+        // In a view Ctrl+O opens what is in sight (OutputToggle), so no one
+        // thought is announced as its target.
+        $drawing->noteCtrlOThoughtKey($openView === null ? $chat->latestThoughtKey() : null);
+        $history = $openView === null ? $chat->history : $openView['rows'];
         // The windowed transcript ({@see windowTranscript()}) serves the
-        // parent's settled blocks from the block cache. An Agent View's rows
-        // are projected afresh each frame, so no record would ever match.
-        $cache = $window && $openView === null ? (self::$blockCache ??= new TranscriptBlockCache()) : null;
+        // settled blocks from the block cache: the chat's, or the open view's.
+        if ($openView === null) {
+            self::$viewBlockCache = null;
+        }
+        $cache = match (true) {
+            !$window => null,
+            $openView === null => self::$blockCache ??= new TranscriptBlockCache(),
+            default => self::$viewBlockCache ??= new TranscriptBlockCache(),
+        };
         self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
         $zoneMarks = null;
         $draft = null;
         $scrollTo = max(0, self::heldOffset() ?? $chat->scrollOffset());
         // Scrolled back, the end has to start that much further up.
         $pass = self::$rowsLeftTo !== null && $cache !== null
-            ? ($from === null ? TranscriptPass::tail(self::linesFromTheEnd($chat, $scrollTo)) : TranscriptPass::from($from))
+            ? ($from === null ? TranscriptPass::tail(self::linesFromTheEnd($chat, $history, $scrollTo)) : TranscriptPass::from($from))
             : null;
         $blocks = self::renderHistory(
-            $openView === null ? $chat->history : $openView['rows'],
+            $history,
             $theme,
             $contentWidth,
             $chat->expanded(),
@@ -2891,15 +2920,16 @@ final class Renderer
             ));
         }
 
+        $drawing->notePaintedView($openView, $chat->agentLive());
         // The frame is complete: it becomes the published one in one swap.
         // A render that threw midway never publishes its half-filled frame -
         // readers keep seeing the last COMPLETED one (today's statics would
         // have half-reset; see the lane report).
         self::$frame = $drawing;
         if ($leftOut) {
-            self::$endPainted = ['cols' => $chat->cols(), 'first' => $chat->history[0] ?? null, 'lines' => (int) $pass->rows];
+            self::$endPainted = ['cols' => $chat->cols(), 'first' => $history[0] ?? null, 'lines' => (int) $pass->rows];
         }
-        self::noteLeftOut($leftOut ? ['chat' => $chat, 'from' => $pass->from, 'above' => $skipped, 'stuck' => false] : null);
+        self::noteLeftOut($leftOut ? ['chat' => $chat, 'rows' => $history, 'view' => $openView !== null, 'from' => $pass->from, 'above' => $skipped, 'stuck' => false] : null);
 
         return new View($frame, images: $images->placements());
     }
@@ -6685,7 +6715,7 @@ final class Renderer
     /**
      * Keep what the frame just published left out, and have it filled.
      *
-     * @param array{chat: Chat, from: int, above: int, stuck: bool}|null $leftOut
+     * @param array{chat: Chat, rows: array<int, Message>, view: bool, from: int, above: int, stuck: bool}|null $leftOut
      */
     private static function noteLeftOut(?array $leftOut): void
     {
@@ -6698,12 +6728,12 @@ final class Renderer
             return;
         }
         if (self::$filling !== null && !self::$filling['pass']->writing
-            && (self::$filling['pass']->layout !== self::$blockCache?->layout() || self::$filling['first'] !== ($leftOut['chat']->history[0] ?? null))) {
+            && (self::$filling['pass']->layout !== self::cacheOf($leftOut['view'])?->layout() || self::$filling['first'] !== ($leftOut['rows'][0] ?? null))) {
             // Another width or another session: what the chunk rendered is
             // cached for a way back, and the layout has not been touched.
             self::$filling = null;
         }
-        if ($before !== null && $before['stuck'] && $before['chat']->history === $leftOut['chat']->history) {
+        if ($before !== null && $before['stuck'] && $before['rows'] === $leftOut['rows']) {
             // The same rows stopped the last chunk: do not try every frame.
             self::$leftOut['stuck'] = true;
 
@@ -6721,18 +6751,16 @@ final class Renderer
      */
     public static function fillTranscript(?int $budgetNs = null): bool
     {
-        while (self::$leftOut !== null && self::$blockCache !== null) {
+        while (self::$leftOut !== null && ($cache = self::cacheOf(self::$leftOut['view'])) !== null) {
             if (self::$filling === null) {
                 // Asked for all of it, one chunk takes the rest; it is also
                 // the only one that gets past a row still running.
                 $pass = TranscriptPass::chunk($budgetNs === null ? PHP_INT_MAX : self::FILL_CHUNK_ROWS);
-                $chat = self::$leftOut['chat'];
-                $from = self::$leftOut['from'];
-                $cache = self::$blockCache;
+                $leftOut = self::$leftOut;
                 self::$filling = [
-                    'fiber' => new \Fiber(static fn() => self::fillChunk($chat, $from, $cache, $pass)),
+                    'fiber' => new \Fiber(static fn() => self::fillChunk($leftOut['chat'], $leftOut['rows'], $leftOut['view'], $leftOut['from'], $cache, $pass)),
                     'pass' => $pass,
-                    'first' => $chat->history[0] ?? null,
+                    'first' => $leftOut['rows'][0] ?? null,
                 ];
             }
             if (!self::continueFilling($budgetNs)) {
@@ -6770,21 +6798,29 @@ final class Renderer
         return true;
     }
 
+    /** The block cache of the chat's transcript, or of the open Agent View's. */
+    private static function cacheOf(bool $view): ?TranscriptBlockCache
+    {
+        return $view ? self::$viewBlockCache : self::$blockCache;
+    }
+
     /**
      * One chunk of {@see fillTranscript()}: the steps of a frame that take
      * the layout further, on a frame nobody sees.
+     *
+     * @param array<int, Message> $rows the transcript: $chat's own, or with $view an open Agent View's
      */
-    private static function fillChunk(Chat $chat, int $from, TranscriptBlockCache $cache, TranscriptPass $pass): void
+    private static function fillChunk(Chat $chat, array $rows, bool $view, int $from, TranscriptBlockCache $cache, TranscriptPass $pass): void
     {
         $width = max(1, $chat->cols() - self::SHELL_CHROME_COLS);
         $frame = self::publishedFrame()->beginNext();
-        $frame->noteCtrlOThoughtKey($chat->latestThoughtKey());
+        $frame->noteCtrlOThoughtKey($view ? null : $chat->latestThoughtKey());
         $frame->noteDisplayPath(DisplayPath::new($chat->projectRoot()));
         $pass->from = $from;
         $zoneMarks = null;
         $draft = null;
         $blocks = self::renderHistory(
-            $chat->history,
+            $rows,
             $chat->theme(),
             $width,
             $chat->expanded(),
@@ -6792,8 +6828,8 @@ final class Renderer
             $chat->mosaic(),
             max(1, $chat->rows()),
             $chat->agentLive(),
-            $chat->contextLedgerView(),
-            $chat,
+            $view ? null : $chat->contextLedgerView(),
+            $view ? null : $chat,
             $frame,
             $cache,
             $zoneMarks,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code;
 
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Tui\DisplayPath;
 use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
 
@@ -35,6 +36,10 @@ use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
  * The class is mutable by design — it accumulates during a serial paint — and
  * it is public only as {@see Renderer}'s internal storage: nothing outside
  * `Renderer` should construct or fill one.
+ *
+ * What the shell hands the renderer of an open Agent View ({@see \SugarCraft\Code\App\App::agentViewFrame()}):
+ *
+ * @phpstan-type OpenView array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}
  */
 final class RenderFrame
 {
@@ -204,9 +209,21 @@ final class RenderFrame
      * the parent transcript. The view's state is the SHELL's, so it reaches
      * this frame the same way {@see $paletteAbandoned} does.
      *
-     * @var array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}|null
+     * @var OpenView|null
      */
     private ?array $agentView = null;
+
+    /**
+     * The Agent View this frame was painted with. Unlike {@see $agentView} it
+     * stays after the paint: a key pressed between frames is answered from the
+     * transcript that is on screen.
+     *
+     * @var OpenView|null
+     */
+    private ?array $paintedView = null;
+
+    /** @var \WeakReference<AgentLiveRegistry>|null the runs of the chat this frame was painted for */
+    private ?\WeakReference $paintedOver = null;
 
     /**
      * Where this frame's top-left cell sits on the TERMINAL, as 0-based
@@ -614,17 +631,34 @@ final class RenderFrame
     }
 
     /**
-     * @param array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}|null $view
+     * @param OpenView|null $view
      */
     public function noteAgentView(?array $view): void
     {
         $this->agentView = $view;
     }
 
-    /** @return array{id: string, name: string, state: ?\SugarCraft\Code\Agents\Live\AgentLiveState, rows: list<Message>, composer: ?string, attach: ?\SugarCraft\Code\Tui\AgentOutputState, siblings: list<string>, transcript: bool}|null */
+    /** @return OpenView|null */
     public function agentView(): ?array
     {
         return $this->agentView;
+    }
+
+    /** @param OpenView|null $view */
+    public function notePaintedView(?array $view, AgentLiveRegistry $over): void
+    {
+        $this->paintedView = $view;
+        $this->paintedOver = \WeakReference::create($over);
+    }
+
+    /**
+     * @param ?AgentLiveRegistry $over the chat's registry; null for whichever chat was painted
+     *
+     * @return OpenView|null
+     */
+    public function paintedView(?AgentLiveRegistry $over = null): ?array
+    {
+        return $over === null || $this->paintedOver?->get() === $over ? $this->paintedView : null;
     }
 
     /**
