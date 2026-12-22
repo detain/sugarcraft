@@ -356,6 +356,56 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertStringContainsString('"leave the lock file"', (string) $this->result?->stageResults[0]->output);
     }
 
+    /**
+     * A run killed in the middle of a step goes on with a new agent, which has
+     * a mailbox of its own. What the killed one was sent is the new one's to
+     * read, whether it had been read or not.
+     */
+    public function testAResumedRunsAgentTakesOverTheMessagesOfTheOneThatWasKilled(): void
+    {
+        $runId = 'plan-00000001-1';
+        $root = $this->h->dir . '/subagents';
+        $yaml = "name: killed\nstages:\n  - {name: one, prompt: go}\n  - {name: two, prompt: next}\n";
+        $workflow = $this->h->registry->fromYamlString($yaml);
+        $look = new CompleteResponse(content: 'looking', toolCalls: [new \SugarCraft\Code\Tools\ToolCall('c1', 'Todo', ['action' => 'list'])]);
+        $provider = new ScriptedProvider([$look, new CompleteResponse(content: 'first done'), $look, new CompleteResponse(content: 'second done')]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+        $runId = $engine->claimPlanRun($yaml);
+        $directory = $engine->runRecordDirectory();
+        // What the first process left: an agent of stage one that never ended, and one that did.
+        $killed = WorkflowProgressJournal::forRun($directory, $runId);
+        $killed->runStarted($runId, 'killed', ['one', 'two']);
+        foreach (['one-killed' => 'one', 'two-ended' => 'two'] as $id => $stage) {
+            $killed->agentStarted($id, $stage, $root . '/' . $runId . '/' . $id . '.jsonl', new StepLabel(stage: $stage));
+        }
+        $killed->agentSettled('two-ended', 'two', 'completed', 0, 0.0, null, $root . '/' . $runId . '/two-ended.jsonl', new StepLabel(stage: 'two'));
+        $mail = WorkflowAgentObserver::mailboxes($runId, $root);
+        self::assertNotNull($mail);
+        $mail->send('one-killed', AgentMessage::new(AgentMessage::FROM_PARENT, 'skip the docs'));
+        self::assertCount(1, $mail->drain('one-killed'), 'the killed agent had read this one');
+        $mail->send('one-killed', AgentMessage::new(AgentMessage::FROM_USER, 'leave the lock file'));
+        $mail->send('two-ended', AgentMessage::new(AgentMessage::FROM_USER, 'for an agent that is done'));
+        $other = AgentInbox::forSession($runId, 'the key of a terminal that is gone', \dirname($root) . '/mailboxes');
+        $other?->send('one-killed', AgentMessage::new(AgentMessage::FROM_USER, 'said in another terminal'));
+
+        $result = WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $engine->resumePlan($runId), null, $root);
+
+        self::assertTrue($result->isSuccess());
+        $sent = array_map(static fn (CompleteRequest $request): string => implode("\n", array_map(static fn ($m): string => $m->content(), $request->messages)), $provider->requests);
+        self::assertStringContainsString('skip the docs', $sent[0]);
+        self::assertStringContainsString("<user-message via=\"agent-view\">\nleave the lock file\n</user-message>", $sent[0]);
+        self::assertSame(1, substr_count($sent[1], 'leave the lock file'), 'once');
+        self::assertStringNotContainsString('for an agent that is done', implode("\n", $sent));
+        self::assertStringNotContainsString('said in another terminal', implode("\n", $sent), 'nobody can tell that the user said it');
+        $steps = WorkflowStepFeed::forRun($directory, $runId)->drain()->steps();
+        $taken = array_values(array_filter($steps, static fn (WorkflowStep $step): bool => $step->label->stage === 'one' && $step->id !== 'one-killed'));
+        self::assertCount(1, $taken);
+        $transcript = (string) file_get_contents((string) $taken[0]->transcript);
+        self::assertStringContainsString('dropped a message', $transcript);
+        self::assertStringContainsString('it was sent before the run was resumed, so send it again if it still holds', $transcript);
+        self::assertSame([], $mail->drain('one-killed'), 'nothing waits for an agent that is gone');
+    }
+
     /** A mailbox name has an end, and a stage's name need not: two agents must not share one. */
     public function testAgentsOfAVeryLongStageNameEachHaveTheirOwnTranscriptAndMailbox(): void
     {

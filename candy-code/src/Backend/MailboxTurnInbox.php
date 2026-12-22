@@ -74,12 +74,14 @@ final class MailboxTurnInbox implements TurnInbox
 
     private bool $probed = false;
 
+    /** @param list<string> $before {@see new()} */
     private function __construct(
         private readonly AgentInbox $inbox,
         private readonly string $agentId,
         private readonly ?SubAgentTranscriptLog $log,
         private readonly ?string $parent,
         private bool $again,
+        private array $before,
     ) {
     }
 
@@ -93,13 +95,18 @@ final class MailboxTurnInbox implements TurnInbox
      * @param bool $again whether $agentId begins again with an empty
      *        conversation: what it was sent before is then delivered once
      *        more, in the frame, and with the checks, of the first time
+     * @param list<string> $before ids of agents whose unfinished work $agentId
+     *        begins again: what each was sent, read or not, is delivered first.
+     *        It is checked against the mailbox it was sent to, and one from the
+     *        user only verifies in the launch that sent it; one that does not
+     *        is refused, and $log says so
      * @throws \InvalidArgumentException for an id that cannot name a mailbox
      */
-    public static function new(AgentInbox $inbox, string $agentId, ?SubAgentTranscriptLog $log = null, ?string $parent = null, bool $again = false): self
+    public static function new(AgentInbox $inbox, string $agentId, ?SubAgentTranscriptLog $log = null, ?string $parent = null, bool $again = false, array $before = []): self
     {
         $inbox->size($agentId);
 
-        return new self($inbox, $agentId, $log, $parent, $again);
+        return new self($inbox, $agentId, $log, $parent, $again, $before);
     }
 
     /**
@@ -116,17 +123,25 @@ final class MailboxTurnInbox implements TurnInbox
     {
         $log = $this->log;
         $messages = [];
-        // Read before the drain marks anything new as handed out.
-        $before = $this->again ? $this->inbox->handedOut($this->agentId) : [];
-        $this->again = false;
-        $waiting = $this->inbox->drain($this->agentId, static function (string $msgId, string $from, string $reason) use ($log): void {
+        $dropped = static fn (string $note): \Closure => static function (string $msgId, string $from, string $reason) use ($log, $note): void {
             $log?->append(SubAgentTranscriptLog::T_STATUS, [
                 'status' => 'inbox',
                 'outcome' => 'dropped a message',
-                'error' => sprintf('%s (id %s, claimed sender %s)', $reason, $msgId, $from),
+                'error' => sprintf('%s (id %s, claimed sender %s)%s', $reason, $msgId, $from, $note),
             ]);
-        });
-        foreach ([...$before, ...$waiting] as $message) {
+        };
+        $due = [];
+        foreach ($this->before as $agentId) {
+            // Read ones first: the drain marks what it hands out as read.
+            $refused = $dropped('; it was sent before the run was resumed, so send it again if it still holds');
+            $due = [...$due, ...$this->inbox->handedOut($agentId, $refused), ...$this->inbox->drain($agentId, $refused)];
+        }
+        if ($this->again) {
+            $due = [...$due, ...$this->inbox->handedOut($this->agentId)];
+        }
+        $this->before = [];
+        $this->again = false;
+        foreach ([...$due, ...$this->inbox->drain($this->agentId, $dropped(''))] as $message) {
             $this->delivered[] = ['msgId' => $message->msgId, 'from' => $message->from, 'text' => $message->text, 'step' => $step];
             $log?->append(SubAgentTranscriptLog::T_INBOX, [
                 'msgId' => $message->msgId,

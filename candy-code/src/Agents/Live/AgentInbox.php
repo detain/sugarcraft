@@ -202,15 +202,22 @@ final class AgentInbox
     /**
      * What {@see drain()} handed out before, oldest first, for an agent that
      * begins again with an empty conversation (a retried attempt). Each is
-     * checked as it was then, so what was refused is refused again.
+     * checked as it was then, so what was refused is refused again;
+     * `$onRejected` is told of it as {@see drain()} tells it.
+     *
+     * @param (\Closure(string $msgId, string $from, string $reason): void)|null $onRejected
      *
      * @return list<AgentMessage>
      */
-    public function handedOut(string $agentId): array
+    public function handedOut(string $agentId, ?\Closure $onRejected = null): array
     {
         $messages = [];
-        foreach ($this->rows($agentId, read: true) as [$message, $rejection]) {
-            if ($message !== null && $rejection === null && $message->mode->deliveredMidRun()) {
+        foreach ($this->rows($agentId, read: true) as [$message, $rejection, $team]) {
+            if ($message === null || $rejection !== null) {
+                if ($onRejected !== null) {
+                    $onRejected($team->id, $team->fromTeammateId, $rejection ?? 'the message was malformed');
+                }
+            } elseif ($message->mode->deliveredMidRun()) {
                 $messages[] = $message;
             }
         }

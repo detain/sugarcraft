@@ -82,6 +82,7 @@ final class WorkflowFeedAttachment
             return;
         }
         $journal = $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $runId);
+        $unfinished = WorkflowAgentObserver::unfinishedSteps($journal->path());
         $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session);
         if (!WorkflowRunId::isValid($runId)) {
             // After the first line, which makes the directory on the first run.
@@ -95,7 +96,7 @@ final class WorkflowFeedAttachment
             }
         }
         $this->engine->setProgressSink($journal->sink());
-        $this->engine->setAgentObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot));
+        $this->engine->setAgentObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot, $unfinished));
         if ($this->onStarted !== null) {
             ($this->onStarted)($runId, $workflow, $journal->path());
         }

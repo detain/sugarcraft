@@ -74,12 +74,46 @@ final class WorkflowAgentObserver
      * @param ?string $transcriptScope the directory segment the transcripts are kept under (the run id);
      *        null keeps none
      * @param ?string $transcriptRoot  where transcripts live; null is {@see SubAgentTranscriptLog::defaultRoot()}
+     * @param array<string, list<string>> $unfinished {@see unfinishedSteps()}, for a run that is resumed
      */
     public function __construct(
         private readonly ?WorkflowProgressJournal $journal = null,
         private readonly ?string $transcriptScope = null,
         private readonly ?string $transcriptRoot = null,
+        private readonly array $unfinished = [],
     ) {
+    }
+
+    /**
+     * The agents an earlier leg of the run whose journal is at $path started
+     * and did not see complete, for the agent that does the same piece of the
+     * plan in the next leg: it takes over the messages they were sent.
+     * Asked before the next leg writes its first line.
+     *
+     * @return array<string, list<string>> step ids, the oldest first, by {@see place()}
+     */
+    public static function unfinishedSteps(string $path): array
+    {
+        $unfinished = [];
+        foreach (is_file($path) ? WorkflowStepFeed::at($path)->drain()->steps() : [] as $step) {
+            // A line from before steps were labelled does not say what it did.
+            if ($step->kind !== WorkflowStep::KIND_AGENT || $step->transcript === null || $step->label->stage === '') {
+                continue;
+            }
+            $place = self::place($step->label, $step->name);
+            if ($step->status === WorkflowStep::COMPLETED) {
+                unset($unfinished[$place]);
+            } else {
+                $unfinished[$place][] = $step->id;
+            }
+        }
+
+        return $unfinished;
+    }
+
+    private static function place(StepLabel $label, string $name): string
+    {
+        return (string) json_encode([$name, $label->toArray()], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function journal(): ?WorkflowProgressJournal
@@ -97,7 +131,14 @@ final class WorkflowAgentObserver
             $this->recorders[$agent->id] = TranscriptRecorder::to($log);
             $mailboxes = self::mailboxes((string) $this->transcriptScope, $this->transcriptRoot);
             if ($mailboxes !== null) {
-                $this->inboxes[$agent->id] = MailboxTurnInbox::new($mailboxes, basename($log->path(), '.jsonl'), $log, AgentRunCards::MAIN, again: $agent->attempt > 1);
+                $this->inboxes[$agent->id] = MailboxTurnInbox::new(
+                    $mailboxes,
+                    basename($log->path(), '.jsonl'),
+                    $log,
+                    AgentRunCards::MAIN,
+                    again: $agent->attempt > 1,
+                    before: $agent->step === null ? [] : $this->unfinished[self::place($agent->step, $agent->step->name())] ?? [],
+                );
             }
             $log->user($agent->task);
         }
