@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -12,12 +13,16 @@ use SugarCraft\Code\Commands\InitCommand;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Context\Compaction\HistoryFingerprint;
+use SugarCraft\Code\Context\Pruning\PruningMode;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandEffectKind;
+use SugarCraft\Code\Host\Commands\CompressHostCommand;
 use SugarCraft\Code\Host\Commands\GoalHostCommand;
 use SugarCraft\Code\Host\Commands\GrindHostCommand;
 use SugarCraft\Code\Host\Commands\InitHostCommand;
 use SugarCraft\Code\Host\Commands\ModelHostCommand;
+use SugarCraft\Code\Host\Commands\NewRuleHostCommand;
+use SugarCraft\Code\Host\Commands\NewRulePrompt;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\WorkspaceContext;
@@ -28,8 +33,10 @@ use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\EmbeddingsResponse;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Providers\RebindsModel;
+use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\Compress;
 use SugarCraft\Code\Usage;
 
 /**
@@ -374,6 +381,41 @@ final class WebTwoHostCommandsTest extends TestCase
         self::assertFalse($host->isBusy());
     }
 
+    /** @return iterable<string, array{string, string, string}> */
+    public static function promptedCommands(): iterable
+    {
+        yield 'compress' => ['compress', 'the failed attempts', Compress::triggerPrompt('the failed attempts')];
+        yield 'newrule' => ['newrule', 'how we name tests', NewRulePrompt::prompt('how we name tests')];
+    }
+
+    #[DataProvider('promptedCommands')]
+    public function testACommandThatStartsATurnSendsTheTerminalsPrompt(string $name, string $focus, string $prompt): void
+    {
+        $host = $this->host();
+
+        $result = $host->runCommand($name, $focus);
+        self::assertFalse($result->isRefused(), (string) $result->error);
+        $this->drain($host);
+
+        $rows = array_values(array_filter($host->history(), static fn (Message $m): bool => $m->role === Role::User));
+        self::assertSame(["/{$name} {$focus}", $prompt], array_map(static fn (Message $m): string => $m->content, $rows));
+        self::assertTrue($rows[0]->uiOnly, 'the echo is not sent to the model');
+        self::assertFalse($rows[1]->uiOnly);
+        self::assertFalse($host->isBusy());
+    }
+
+    public function testCompressSaysWhyInAModeThatCannotAndStartsNoTurn(): void
+    {
+        $host = $this->host();
+        $host->runCommand('pruning', 'off');
+
+        $result = $host->runCommand('compress');
+
+        self::assertFalse($host->isBusy());
+        self::assertSame(Compress::refusalFor(PruningMode::Off), $result->rows[1]->content);
+        self::assertNull($result->effect(CommandEffectKind::SubmitPrompt));
+    }
+
     public function testGoalSetsMarksAndKicksOffWithoutATitleModelRefusal(): void
     {
         $host = $this->host(title: true);
@@ -441,6 +483,8 @@ final class WebTwoHostCommandsTest extends TestCase
         self::assertTrue((new GoalHostCommand())->run($context, '/goal aim')->isRefused());
         self::assertTrue((new InitHostCommand())->run($context, '/init')->isRefused());
         self::assertTrue((new GrindHostCommand())->run($context, '/grind aim')->isRefused());
+        self::assertTrue((new CompressHostCommand())->run($context, '/compress')->isRefused());
+        self::assertTrue((new NewRuleHostCommand())->run($context, '/newrule')->isRefused());
 
         $listing = (new ModelHostCommand())->run($context, '/model');
         self::assertFalse($listing->isRefused(), 'a bare listing writes nothing and stays answerable');

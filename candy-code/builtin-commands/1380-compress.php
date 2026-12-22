@@ -10,8 +10,8 @@ use SugarCraft\Code\Palette\PaletteAction;
 // Roadmap 3.B-4 (DCP `/dcp-compress`). Next to `/sweep` and `/pruning`: the
 // other way to take context out of what the model is sent. It STARTS A TURN —
 // the manual trigger the model's Compress tool is offered on, Compress being
-// manual by default — so, like /init, it has no headless host command. See
-// Chat::handleCompressCommand().
+// manual by default. See Chat::handleCompressCommand(); a served session sends
+// the same trigger through CompressHostCommand.
 return BuiltInCommand::new(CommandSpec::new(
     'compress',
     Lang::t('cmd.compress.description'),
@@ -19,4 +19,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::CompressNow,
     argumentHint: Lang::t('cmd.compress.hint'),
     paletteLabel: Lang::t('cmd.compress.label'),
-))->withHandler('handleCompressCommand');
+))->withHandler('handleCompressCommand')
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\CompressHostCommand::class);
