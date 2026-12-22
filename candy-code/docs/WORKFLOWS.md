@@ -1646,7 +1646,7 @@ Beside the author's lines, the engine makes five **mandatory** announcements
 | casualties | a `minSuccess` stage lost agents or items — met or not | `Stage 'fan': 1 of 3 agents failed, minSuccess 2 met; failed: two (failed)` (at most 10 names, then `, +N more`; `items` for a map) |
 | budget | a run budget refused a dispatch or a retry (once per run) | `Stage 'c': budget exhausted (spent 800 of 700 tokens); the run is paused before this dispatch` / `…; a retry was not started and the run is paused` |
 | ceiling | `config.maxAgents` refused a dispatch (once per run) | `Stage 'b': agent ceiling reached (1): 1 agent dispatched and a stage needed 2 more` |
-| messages | a stage is over and nobody took over a message to an agent whose work was lost | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` |
+| messages | a stage is over (or the run, for a stage an edited plan dropped) and nobody took over a message to an agent whose work was lost, or one came after its agent's last step | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` / `Stage 'fix': messages sent to fix came after the agent's last step, so nobody acted on them; its transcript names them` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or
 failed result) in the order made. A host can stream them as they happen:
@@ -2617,10 +2617,13 @@ and an optional `resumeFrom` run ID:
   agent that does a step over: after a resume every agent of the unfinished
   stage is told what the agent before it at the same place in the plan was,
   also when that one had completed. A message goes to one agent at a time and
-  never to another step, item or round. When the stage ends without anybody
-  doing the step over (a loop that now needs fewer rounds), the run announces
-  that the message was lost, and the transcript of the agent it was sent to
-  quotes it. Only the candy-code that sent it can vouch for a message from the
+  never to another step, item or round; of two items with one name, each keeps
+  its own by its position. When the stage ends without anybody doing the step
+  over (a loop that now needs fewer rounds), or the run completes under an
+  edited plan that has the stage no more, the run announces that the message
+  was lost, and the transcript of the agent it was sent to quotes it. The same
+  is said of a message that came while the agent was already writing its
+  answer. Only the candy-code that sent it can vouch for a message from the
   user, so one sent before a restart is not passed on as the user's: the new
   agent's transcript says that it was dropped, and to send it again. Command stages read none, and a
   finished step cannot be continued. The transcripts are kept as long as the run's record:

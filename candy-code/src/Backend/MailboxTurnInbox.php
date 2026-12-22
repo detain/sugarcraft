@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Backend;
 
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentMessage;
+use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\MessageMode;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Context\PromptFence;
@@ -63,7 +64,12 @@ final class MailboxTurnInbox implements TurnInbox
     /** {@see new()}'s `$parent` for an agent nobody launched — the session's own. */
     private const NO_PARENT = '';
 
-    /** At most this many bytes of a message are quoted in {@see snippet()}. */
+    /** Why {@see undelivered()} notes a message: its reader's work was thrown away, or was done. */
+    private const LOST_WITH_WORK = 'no agent did this work again after it was cut short, so send the message again if it still holds';
+
+    private const LOST_TOO_LATE = "it came after the agent's last step, so nobody acted on it";
+
+    /** At most this many bytes of a message are quoted in {@see quoted()}. */
     private const TRAILER_SNIPPET_BYTES = 200;
 
     /** @var list<array{msgId: string, from: string, text: string, step: int}> */
@@ -111,10 +117,11 @@ final class MailboxTurnInbox implements TurnInbox
 
     /**
      * Note in $log each message to agent $agentId that nobody will act on: the
-     * agent is gone and none does its work over.
+     * agent is gone and none does its work over. What $log names already is
+     * not named again.
      *
-     * @param bool $read whether those it had read are lost too
-     * @return int how many there were
+     * @param bool $read whether those it had read are lost too, its work being thrown away
+     * @return int how many it noted
      */
     public static function undelivered(AgentInbox $inbox, string $agentId, ?SubAgentTranscriptLog $log, bool $read): int
     {
@@ -123,16 +130,35 @@ final class MailboxTurnInbox implements TurnInbox
             $refused[] = [$msgId, $from, ''];
         };
         $messages = [...($read ? $inbox->handedOut($agentId, $onRefused) : []), ...$inbox->drain($agentId, $onRefused)];
-        $lost = [...array_map(static fn (AgentMessage $message): array => [$message->msgId, $message->from, ': "' . self::snippet($message->text) . '"'], $messages), ...$refused];
+        $lost = [...array_map(static fn (AgentMessage $message): array => [$message->msgId, $message->from, ': ' . self::quoted($message->text)], $messages), ...$refused];
+        $noted = $lost === [] || $log === null ? [] : self::noted($log);
+        $lost = array_filter($lost, static fn (array $row): bool => !isset($noted[$row[0]]));
         foreach ($lost as [$msgId, $from, $text]) {
             $log?->append(SubAgentTranscriptLog::T_STATUS, [
                 'status' => 'inbox',
                 'outcome' => 'dropped a message',
-                'error' => sprintf('no agent did this work again after it was cut short, so send the message again if it still holds (id %s, claimed sender %s)%s', $msgId, $from, $text),
+                'error' => sprintf('%s (id %s, claimed sender %s)%s', $read ? self::LOST_WITH_WORK : self::LOST_TOO_LATE, $msgId, $from, $text),
             ]);
         }
 
         return \count($lost);
+    }
+
+    /** @return array<string, true> the ids of the messages {@see undelivered()} noted in $log before, as a leg of a run may have */
+    private static function noted(SubAgentTranscriptLog $log): array
+    {
+        $ids = [];
+        foreach (AgentTranscriptTail::readAll($log->path()) as $item) {
+            $error = $item['t'] === SubAgentTranscriptLog::T_STATUS && \is_string($item['error'] ?? null) ? $item['error'] : '';
+            foreach ([self::LOST_WITH_WORK, self::LOST_TOO_LATE] as $why) {
+                // Only the id right behind our own words: what follows quotes the sender.
+                if (str_starts_with($error, $why . ' (id ')) {
+                    $ids[explode(',', substr($error, \strlen($why) + 5), 2)[0]] = true;
+                }
+            }
+        }
+
+        return $ids;
     }
 
     /**
@@ -250,21 +276,21 @@ final class MailboxTurnInbox implements TurnInbox
             \count($fromUser) === 1 ? '' : 's',
         )];
         foreach ($fromUser as $row) {
-            $lines[] = sprintf('  - "%s" (delivered at step %d)', self::snippet($row['text']), $row['step']);
+            $lines[] = sprintf('  - %s (delivered at step %d)', self::quoted($row['text']), $row['step']);
         }
 
         return implode("\n", $lines);
     }
 
-    /** The beginning of $text on one line, fit to be quoted. */
-    private static function snippet(string $text): string
+    /** The beginning of $text on one line and in quotes, which no quote in it can end. */
+    private static function quoted(string $text): string
     {
         $text = preg_replace('/\s+/', ' ', trim($text)) ?? '';
         if (\strlen($text) > self::TRAILER_SNIPPET_BYTES) {
             $text = rtrim(mb_strcut($text, 0, self::TRAILER_SNIPPET_BYTES, 'UTF-8')) . '…';
         }
 
-        return self::neutralise(PromptFence::escape($text));
+        return (string) json_encode(self::neutralise(PromptFence::escape($text)), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     /** This class's own fence tags, defanged the way {@see PromptFence::escape()} defangs the roster's. */

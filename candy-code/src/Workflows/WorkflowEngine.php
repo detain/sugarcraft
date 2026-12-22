@@ -3824,6 +3824,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
             }
 
+            // Before the result is taken: it carries the announcements. An
+            // included run is only a part of the run whose messages these are.
+            $lost = $this->usesChain !== [] ? [] : $this->agentObserver?->runCompleted(array_map(static fn (StageResult $settled): string => $settled->stageName, $stageResults)) ?? [];
+            foreach ($lost as $line) {
+                $this->announce($line, 'messages', null);
+            }
+
             // A pause requested during the LAST stage has nothing left to stop:
             // the run completed. The file pause() wrote at request time is
             // withdrawn, or status would report a paused run with nothing to
@@ -7266,6 +7273,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $settle($i, $outcome);
         };
 
+        $this->agentObserver?->fanningOut($this->stepScope->within(), $stageName, array_map(StepLabel::itemName(...), $items, $keys));
         $previousBatch = $this->batchDispatch;
         $this->batchDispatch = true;
         try {
@@ -9937,9 +9945,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function announceStageComplete(string $workflowId, string $stageName, string $status, int $round): void
     {
         // A paused stage is repeated, and its messages with it.
-        $lost = $status === WorkflowStatus::Paused->value ? null : $this->agentObserver?->stageSettled($this->stepScope->within(), $stageName);
-        if ($lost !== null) {
-            $this->announce($lost, 'messages', $stageName);
+        $lost = $status === WorkflowStatus::Paused->value ? [] : $this->agentObserver?->stageSettled($this->stepScope->within(), $stageName) ?? [];
+        foreach ($lost as $line) {
+            $this->announce($line, 'messages', $stageName);
         }
         $this->progressSink?->__invoke($stageName, $status, $round, null);
         if ($this->hookDispatcher === null) {

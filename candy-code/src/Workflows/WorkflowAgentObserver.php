@@ -164,6 +164,18 @@ final class WorkflowAgentObserver
     }
 
     /**
+     * The fan-out of stage $stage, inside the `uses:` stages $within, is about
+     * to start its first item.
+     *
+     * @param list<array{stage: string, round: int}> $within
+     * @param list<?string> $names of all its items ({@see StepLabel::itemName()}), those that will not run too
+     */
+    public function fanningOut(array $within, string $stage, array $names): void
+    {
+        $this->unfinished->items($within, $stage, $names);
+    }
+
+    /**
      * The engine is about to hand $agents to its pool.
      *
      * @param list<SubAgent> $agents
@@ -196,14 +208,15 @@ final class WorkflowAgentObserver
         unset($this->dispatched[$result->agentId], $this->settledHere[$result->agentId]);
         $this->unfinished->ended($result->agentId, $result->isSuccess());
         // Attempt 0 never ran: there is no start for an end to answer.
-        if ($agent === null || $result->isSuccess() || $agent->attempt === 0) {
+        if ($agent === null || $agent->attempt === 0) {
             return;
         }
         $log = $this->logFor($agent->id);
         if ($agent->step !== null && $log !== null) {
-            $this->unfinished->add($agent->step, $agent->step->name(), basename($log->path(), '.jsonl'));
+            $step = [$agent->step, $agent->step->name(), basename($log->path(), '.jsonl')];
+            $result->isSuccess() ? $this->unfinished->done(...$step) : $this->unfinished->add(...$step);
         }
-        if ($here === $agent->attempt) {
+        if ($result->isSuccess() || $here === $agent->attempt) {
             return;
         }
         if ($log !== null && !$log->endsWithStatus()) {
@@ -234,17 +247,40 @@ final class WorkflowAgentObserver
 
     /**
      * Stage $stage, inside the `uses:` stages $within, is over and the run
-     * goes on: whatever its agents were sent and nobody took over is lost. The
-     * transcript of the agent it was sent to says so for each message.
+     * goes on: whatever its agents were sent and nobody read or took over is
+     * lost. The transcript of the agent it was sent to says so for each message.
      *
      * @param list<array{stage: string, round: int}> $within
-     * @return ?string what to tell whoever follows the run, or null when nothing was lost
+     * @return list<string> what to tell whoever follows the run
      */
-    public function stageSettled(array $within, string $stage): ?string
+    public function stageSettled(array $within, string $stage): array
+    {
+        return $this->lost($this->unfinished->leftOf($within, $stage), \count($within));
+    }
+
+    /**
+     * The run completed with the stages $stages. A stage that an edited plan
+     * renamed or removed was never over, so what its agents were sent is lost
+     * only now.
+     *
+     * @param list<string> $stages
+     * @return list<string> what to tell whoever follows the run
+     */
+    public function runCompleted(array $stages): array
+    {
+        return $this->lost($this->unfinished->left($stages), 0);
+    }
+
+    /**
+     * @param array<string, array{label: StepLabel, name: string, discarded: bool}> $left {@see UnfinishedSteps::leftOf()}
+     * @param int $depth how many `uses:` stages are around the stage to name
+     * @return list<string>
+     */
+    private function lost(array $left, int $depth): array
     {
         $mailboxes = $this->transcriptScope === null || $this->transcriptScope === '' ? null : self::mailboxes($this->transcriptScope, $this->transcriptRoot);
         $lost = [];
-        foreach ($this->unfinished->leftOf($within, $stage) as $id => $step) {
+        foreach ($left as $id => $step) {
             if ($mailboxes === null || $mailboxes->size((string) $id) === 0) {
                 continue;
             }
@@ -252,15 +288,24 @@ final class WorkflowAgentObserver
             if ($count > 0) {
                 $label = $step['label'];
                 $which = array_filter([$label->item, $label->role, $label->round > 1 ? "round {$label->round}" : ''], static fn (?string $part): bool => (string) $part !== '');
-                $lost[] = $step['name'] . ($which === [] ? '' : ' (' . implode(', ', $which) . ')');
+                $lost[$label->within[$depth]['stage'] ?? $label->stage][$step['discarded'] ? 'discarded' : 'late'][] = $step['name'] . ($which === [] ? '' : ' (' . implode(', ', $which) . ')');
             }
         }
 
-        return $lost === [] ? null : sprintf(
-            "Stage '%s': messages sent to %s were lost with the work of an earlier agent, which nobody repeated; its transcript names them, so send again what still holds",
-            $stage,
-            implode(', ', $lost),
-        );
+        $lines = [];
+        foreach ($lost as $stage => $kinds) {
+            foreach ($kinds as $kind => $names) {
+                $lines[] = sprintf(
+                    $kind === 'discarded'
+                        ? "Stage '%s': messages sent to %s were lost with the work of an earlier agent, which nobody repeated; its transcript names them, so send again what still holds"
+                        : "Stage '%s': messages sent to %s came after the agent's last step, so nobody acted on them; its transcript names them",
+                    $stage,
+                    implode(', ', $names),
+                );
+            }
+        }
+
+        return $lines;
     }
 
     /**

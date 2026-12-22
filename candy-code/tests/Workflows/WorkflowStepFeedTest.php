@@ -426,8 +426,10 @@ final class WorkflowStepFeedTest extends TestCase
 
                 throw new \LogicException('the provider broke');
             },
+            result: $result,
         );
 
+        self::assertSame([], $result?->announcements, 'the first leg said that the two before it had been told too late');
         self::assertSame(['check code' => ['only for check code']], $told, 'the two before it had their own, and are not repeated');
         self::assertSame(
             [
@@ -509,6 +511,84 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertSame(['inbox', 'dropped a message'], [$note['status'] ?? null, $note['outcome'] ?? null]);
         self::assertStringContainsString('send the message again if it still holds', $note['error']);
         self::assertStringEndsWith(': "leave the lock file"', $note['error']);
+    }
+
+    /** Two findings in one file, and the run ends before the second one's agent has started. */
+    public function testAMessageForOneItemStaysWithItWhenALaterOneHasItsName(): void
+    {
+        $result = null;
+        [$told] = $this->toldAfterResume(
+            "name: findings\nconfig: {maxConcurrent: 1, stopOnFirstFailure: true}\nstages:\n  - name: fix\n    type: map\n    from: {context: xs}\n    steps: [{name: impl, prompt: 'fix {{item.file}} {{item.line}}'}]\n",
+            static function (string $prompt, \Closure $send): CompleteResponse {
+                $send('only for ' . $prompt);
+                if ($prompt === 'fix a.php 3') {
+                    return new CompleteResponse(content: 'done');
+                }
+
+                throw new \LogicException('the provider broke');
+            },
+            null,
+            $result,
+            ['xs' => [['file' => 'a.php', 'line' => 3], ['file' => 'b.php', 'line' => 5], ['file' => 'a.php', 'line' => 90]]],
+        );
+
+        self::assertSame(['fix b.php 5' => ['only for fix b.php 5'], 'fix a.php 90' => []], $told);
+        self::assertSame(["Stage 'fix': messages sent to impl (a.php) came after the agent's last step, so nobody acted on them; its transcript names them"], $result?->announcements);
+    }
+
+    /** The agent was writing its answer already: the message is not acted on, and that is said. */
+    public function testAMessageThatCameAfterTheLastStepIsReported(): void
+    {
+        $runId = '';
+        $root = $this->h->dir . '/subagents';
+        $provider = new ScriptedProvider([
+            static function () use (&$runId, $root): CompleteResponse {
+                $step = basename((string) (glob($root . '/' . $runId . '/*.jsonl') ?: [''])[0], '.jsonl');
+                WorkflowAgentObserver::mailboxes($runId, $root)?->send($step, AgentMessage::new(AgentMessage::FROM_USER, 'use tabs'));
+
+                return new CompleteResponse(content: 'done with spaces');
+            },
+            new CompleteResponse(content: 'next done'),
+        ]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed("name: late\nstages:\n  - {name: one, prompt: go}\n  - {name: two, prompt: next}\n", engine: $engine, runId: $runId);
+
+        self::assertSame(["Stage 'one': messages sent to one came after the agent's last step, so nobody acted on them; its transcript names them"], $this->result?->announcements);
+        $items = AgentTranscriptTail::readAll((string) $feed->steps()[0]->transcript);
+        $note = end($items);
+        self::assertSame(['inbox', 'dropped a message'], [$note['status'] ?? null, $note['outcome'] ?? null]);
+        self::assertStringStartsWith("it came after the agent's last step, so nobody acted on it (id ", $note['error']);
+        self::assertStringEndsWith(', claimed sender user): "use tabs"', $note['error']);
+    }
+
+    /** No stage of the edited plan is the one the message was sent in, so none can report it when it is over. */
+    public function testWhatWasSentInAStageThatIsNoLongerInThePlanIsReportedWhenTheRunIsOver(): void
+    {
+        $plan = "name: renamed\nstages:\n  - {name: one, prompt: go}\n  - {name: %s, prompt: next}\n";
+        $result = null;
+        [$told, $feed] = $this->toldAfterResume(
+            sprintf($plan, 'old'),
+            static function (string $prompt, \Closure $send): CompleteResponse {
+                if ($prompt === 'go') {
+                    return new CompleteResponse(content: 'done');
+                }
+                $send('leave the lock file');
+
+                throw new \LogicException('the provider broke');
+            },
+            null,
+            $result,
+            edited: sprintf($plan, 'new'),
+        );
+
+        self::assertSame(['next' => []], $told);
+        self::assertSame(["Stage 'old': messages sent to old were lost with the work of an earlier agent, which nobody repeated; its transcript names them, so send again what still holds"], $result?->announcements);
+        $lost = $feed->steps()[1];
+        self::assertSame('old', $lost->label->stage);
+        $runId = basename(\dirname((string) $lost->transcript));
+        $again = new WorkflowAgentObserver(null, $runId, $this->h->dir . '/subagents', UnfinishedSteps::of((new WorkflowEngine($this->h->registry))->runRecordDirectory() . "/{$runId}.progress.jsonl"));
+        self::assertSame([], $again->runCompleted(['one', 'new']), 'once, however often the run is resumed');
     }
 
     /** Who takes over from whom, where the plan alone does not settle it. */
@@ -602,6 +682,39 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertSame(['round-1' => false, 'round-3' => true, 'item' => false], $left([], 's'));
         self::assertSame([], $left([], 's'), 'said once');
         self::assertSame(['inner' => true, 'other' => false], $left([], 'outer'), 'with the stages it included');
+
+        $steps->done(new StepLabel(stage: 's', within: $within), 'work', 'now');
+        self::assertSame([], $left($within, 's'), 'a resume that includes the workflow again repeats it');
+        self::assertSame(['now' => false], $left([], 'outer'));
+    }
+
+    /** The agent that did a killed one's work was told what that one was, so nothing is lost when a later leg does not do it again. */
+    public function testWhatALaterAgentTookOverAndFinishedIsNotLost(): void
+    {
+        $journal = $this->journal();
+        $item = static fn (string $name, int $index): StepLabel => new StepLabel(stage: 'fix', item: $name, index: $index);
+        $inner = new StepLabel(stage: 's', within: [['stage' => 'outer', 'round' => 1]]);
+        foreach ([
+            [['a-killed', $item('a', 0), false], ['b-killed', $item('b', 1), false], ['inner', $inner, true]],
+            [['a-done', $item('a', 0), true], ['b-again', $item('b', 1), false]],
+        ] as $leg) {
+            $journal->runStarted('plan-00000001-1', 'x', ['fix']);
+            foreach ($leg as [$id, $label, $completed]) {
+                $journal->agentStarted($id, 'work', "/t/{$id}.jsonl", $label);
+                if ($completed) {
+                    $journal->agentSettled($id, 'work', 'completed', 0, 0.0, null, "/t/{$id}.jsonl", $label);
+                }
+            }
+        }
+        $discarded = static fn (array $left): array => array_map(static fn (array $step): bool => $step['discarded'], $left);
+
+        self::assertSame(['a-killed', 'a-done'], UnfinishedSteps::of($journal->path())->before($item('a', 0), 'work'), 'who does it once more is still told');
+        self::assertSame(
+            ['a-killed' => false, 'a-done' => false, 'b-killed' => true, 'b-again' => true],
+            $discarded(UnfinishedSteps::of($journal->path())->leftOf([], 'fix')),
+        );
+        self::assertFalse($discarded(UnfinishedSteps::of($journal->path())->left(['fix', 'outer']))['inner'], 'a stage that was carried over');
+        self::assertTrue($discarded(UnfinishedSteps::of($journal->path())->left(['fix']))['inner'], 'a stage that is gone');
     }
 
     /** A mailbox name has an end, and a stage's name need not: two agents must not share one. */
@@ -992,9 +1105,11 @@ final class WorkflowStepFeedTest extends TestCase
      * @param \Closure(string, \Closure(string): void): CompleteResponse $first answers a prompt of the first leg; its
      *        second argument sends the asking agent a message from the user
      * @param ?\Closure(string): CompleteResponse $second answers a prompt of the second leg
+     * @param array<string, mixed> $context
+     * @param ?string $edited the plan to resume with, when it is not $yaml
      * @return array{0: array<string, list<string>>, 1: WorkflowStepFeed} the messages by prompt, and the feed
      */
-    private function toldAfterResume(string $yaml, \Closure $first, ?\Closure $second = null, ?WorkflowResult &$result = null): array
+    private function toldAfterResume(string $yaml, \Closure $first, ?\Closure $second = null, ?WorkflowResult &$result = null, array $context = [], ?string $edited = null): array
     {
         $root = $this->h->dir . '/subagents';
         $resumed = false;
@@ -1015,11 +1130,17 @@ final class WorkflowStepFeedTest extends TestCase
             });
         }]);
         $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
-        $runId = $engine->claimPlanRun($yaml);
-        $leg = static fn (): WorkflowResult => WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $engine->resumePlan($runId), null, $root);
+        $runId = $engine->claimPlanRun($yaml, $context);
+        $registry = $this->h->registry;
+        $leg = static fn (?string $plan = null): WorkflowResult => WorkflowFeedAttachment::around(
+            $engine,
+            static fn (): WorkflowResult => $engine->resumePlan($runId, $plan === null ? null : $registry->fromYamlString($plan), $plan),
+            null,
+            $root,
+        );
         self::assertFalse($leg()->isSuccess());
         $resumed = true;
-        $result = $leg();
+        $result = $leg($edited);
         self::assertTrue($result->isSuccess(), (string) $result->firstFailure()?->error);
 
         $told = [];
