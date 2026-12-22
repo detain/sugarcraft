@@ -105,6 +105,7 @@ candy-code/tests/Memory/ForeignMemoryImporterTest.php	7.972	42
 candy-code/tests/Support/InterpolationOpenerTokenTest.php	7.884	6
 candy-code/tests/Cli/BootstrapHookFileTest.php	7.831	57
 candy-code/tests/Host/SessionHostTest.php	7.820	18
+candy-code/tests/Workflows/IncludedResumeTest.php	7.700	34
 candy-code/tests/SessionTabClickTest.php	7.695	13
 candy-code/tests/Config/DocFigureProseDriftTest.php	7.692	108
 candy-code/tests/Cli/SessionSubcommandsTest.php	7.663	17
@@ -117,7 +118,6 @@ candy-code/tests/Workflows/WorkflowMapItemResumeTest.php	7.588	11
 candy-code/tests/Host/SessionHostIdleAutoTest.php	7.578	17
 candy-code/tests/Sessions/BackgroundSessionRunnerTest.php	7.562	41
 candy-code/tests/MCP/GitCommandHandlersProcessTest.php	7.509	15
-candy-code/tests/Workflows/IncludedResumeTest.php	7.500	33
 candy-code/tests/Renderer/SessionTabStripClipTest.php	7.257	29
 candy-code/tests/Tools/WorkflowToolForkTest.php	7.256	8
 candy-code/tests/Server/SessionExportPagingTest.php	7.237	10
@@ -853,7 +853,7 @@ candy-code/tests/Chat/InitialPromptTest.php	0.563	5
 candy-code/tests/Host/Commands/SkillsHistoryUndoTest.php	0.562	7
 candy-code/tests/MCP/McpFrameCapTest.php	0.562	3
 candy-code/tests/Support/StartupSummaryTest.php	0.562	18
-candy-code/tests/Workflows/LedgerWriterTest.php	0.562	10
+candy-code/tests/Workflows/LedgerWriterTest.php	0.562	11
 candy-code/tests/Cli/NonInteractiveErrorLabelTest.php	0.558	5
 candy-code/tests/Providers/RetrySettingsTest.php	0.556	22
 candy-code/tests/Tui/Components/SidePaneWidthContractTest.php	0.554	55

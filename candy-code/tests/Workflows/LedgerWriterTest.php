@@ -204,6 +204,20 @@ final class LedgerWriterTest extends TestCase
         $writer->item($index, $row, ['dispatched' => \count($this->items), 'tokens' => 10 * \count($this->items), 'cost' => 0.5], atOnce: $atOnce);
     }
 
+    /** Not through the seam: what the system itself is asked for. */
+    public function testTheDiskItselfIsWaitedFor(): void
+    {
+        $journal = new ItemJournal($this->record);
+        $of = static fn (string $property): mixed => (new \ReflectionProperty(ItemJournal::class, $property))->getValue($journal);
+        $writer = $this->writer($journal);
+        $this->put($writer, 0, ['status' => 'running', 'steps' => []]);
+        $this->put($writer, 1, ['status' => 'completed', 'steps' => []], atOnce: true);
+
+        self::assertTrue($of('placed'), 'the file, and the directory that names it');
+        self::assertTrue($of('waitForDisk')($of('handle')), 'the system can do it for such a file');
+        self::assertSame($this->items, $this->read()['mapProgress']['items']);
+    }
+
     private function writer(?ItemJournal $journal = null): LedgerWriter
     {
         $journal ??= new ItemJournal($this->record);

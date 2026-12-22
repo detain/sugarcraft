@@ -1150,17 +1150,23 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * The stages of $workflow as a run hashes them for its record, with what
      * their presets add; as they are written when a preset cannot be resolved,
-     * which the run itself will refuse.
+     * which the run itself will refuse. The presets a run in progress gave its
+     * agents stay what they were: this only looks.
      *
      * @return list<mixed>
      */
     private function stagesAsRun(Workflow $workflow): array
     {
+        $ofTheRun = $this->stagePresets;
         if ($this->usesChain === []) {
             // As at the start of a run: a preset edited since is another one.
             $this->stagePresets = [];
         }
-        $merged = $this->applyPresets($workflow);
+        try {
+            $merged = $this->applyPresets($workflow);
+        } finally {
+            $this->stagePresets = $ofTheRun;
+        }
 
         return array_values((is_array($merged) ? $workflow : $merged)->stages);
     }
@@ -4414,13 +4420,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // of the outermost one.
             $refresh = function () use ($interruptId, $snapshot, $loadPath, $within): void {
                 if ($loadPath === null) {
-                    $within === null ?: $this->includingWriter?->now();
+                    if ($within !== null) {
+                        $this->includingWriter?->now();
+                    }
 
                     return;
                 }
                 try {
                     $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false);
                 } catch (\Throwable) {
+                    // The next write tries again.
                 }
             };
             // The record's item ledger, spent by the first map or parallel dispatch.
@@ -5020,7 +5029,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         } finally {
             if ($within !== null && isset($this->liveRuns[$within['token']])) {
                 // It stays there when this run did not finish: what is done is done.
-                $this->liveRuns[$within['token']]['included'] = $this->includedProgress($within['token']);
+                try {
+                    $this->liveRuns[$within['token']]['included'] = $this->includedProgress($within['token']);
+                } catch (\Throwable) {
+                    // The run ends as it ended; a resume does the stage again.
+                }
             }
             unset($this->liveRuns[$liveToken]);
             $this->giveBack($reserve);

@@ -263,7 +263,6 @@ final class IncludedResumeTest extends TestCase
         self::assertSame('1 of 3 stages carried; `all` resumes with 2 of 3 stages of "inner" finished; first live stage: `all`', $this->engine()->resumePreview($runId)?->line());
     }
 
-    /** A file that a finished stage left for a later one is still there. */
     /** @return iterable<string, array{array<string, string>, string, list<int>, list<string>}> what changes in the included file and the plan, what the preview says of it, the stages carried inside, and what is asked */
     public static function changedInside(): iterable
     {
@@ -346,6 +345,7 @@ final class IncludedResumeTest extends TestCase
         }
     }
 
+    /** A file that a finished stage left for a later one is still there. */
     public function testACaptureOfAFinishedStageInsideIsStillRead(): void
     {
         $this->included("  - {name: one, agent: coder, prompt: 'one', capture: true}\n  - {name: two, type: command, command: ['cat', '{{one.capture}}']}\n  - {name: three, agent: coder, prompt: 'three {{two.output}}'}\n");
@@ -378,6 +378,19 @@ final class IncludedResumeTest extends TestCase
         self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
         self::assertSame(range(0, 59), $settled, 'every finished item is on the disk when the next one starts');
         self::assertLessThanOrEqual(4, \count($bases));
+    }
+
+    /** Counting what an included workflow has done reads its presets, and the run keeps its own. */
+    public function testAStageAfterItKeepsWhatItsPresetGives(): void
+    {
+        $agent = static fn (string $name): Agent => new Agent(name: $name, description: 'reads', prompt: "You are the {$name}.", model: 'sonnet', provider: 'x', tools: [], skillNames: [], hooks: [], isActive: false, disallowedTools: ['Bash']);
+        $this->roster = [$agent('reviewer'), $agent('writer')];
+        $this->included("  - {name: one, preset: writer, prompt: 'one'}\n  - {name: two, preset: writer, prompt: 'two'}\n");
+        $runId = $this->killedAt($this->plan("  - {name: all, uses: inner}\n  - {name: after, preset: reviewer, prompt: 'after'}\n"), 'run two');
+        self::assertSame(WorkflowStatus::Completed, $this->resumePlan($runId)->status);
+
+        self::assertSame(['You are the writer.', ['Bash']], [$this->agents['two']->prompt, $this->agents['two']->disallowedTools]);
+        self::assertSame(['You are the reviewer.', ['Bash']], [$this->agents['after']->prompt, $this->agents['after']->disallowedTools]);
     }
 
     /** What a preset adds to a stage is no change of the stage. */

@@ -38,7 +38,7 @@ final class IncludedCommandLintTest extends TestCase
         $quiet = "  - {name: ask, agent: coder, prompt: 'hello'}\n";
         yield 'in the one it includes' => ["  - {name: all, uses: inner}\n", ['inner' => $quiet . self::REFUSED], ['error all workflows/inner.yaml build']];
         yield 'a step of a map there' => ["  - {name: all, uses: inner}\n", ['inner' => "  - {name: each, type: map, from: {glob: '*.md'}, steps: [{name: make, type: command, command: [make, '{{path}}']}]}\n"], ['warning all workflows/inner.yaml each/make']];
-        yield 'two levels down' => ["  - {name: all, uses: mid}\n", ['mid' => $quiet . "  - {name: deeper, uses: inner}\n", 'inner' => self::REFUSED], ['error all workflows/inner.yaml build']];
+        yield 'two levels down' => ["  - {name: all, uses: mid}\n", ['mid' => $quiet . "  - {name: deeper, uses: inner}\n", 'inner' => self::REFUSED], ['error all workflows/inner.yaml, included by stage "deeper" of workflows/mid.yaml build']];
         yield 'below a condition' => ["  - {name: ask, agent: coder, prompt: hello}\n  - {name: all, uses: inner, when: {stage: ask, contains: yes}}\n", ['inner' => self::REFUSED], ['warning all workflows/inner.yaml build']];
         yield 'reached twice' => ["  - {name: a, uses: inner}\n  - {name: b, uses: inner}\n", ['inner' => self::REFUSED], ['error a workflows/inner.yaml build', 'error b workflows/inner.yaml build']];
         yield 'nothing to refuse' => ["  - {name: all, uses: inner}\n", ['inner' => $quiet], []];
@@ -127,7 +127,7 @@ final class IncludedCommandLintTest extends TestCase
     {
         $found = [];
         foreach ($this->lint($plan) as $finding) {
-            if (preg_match('/^(\w+) \[(.*?)\] in stage "(.*?)" of (\S+): (?:command refused|the permission gate would refuse)/', $finding, $m) === 1) {
+            if (preg_match('/^(\w+) \[(.*?)\] in stage "(.*?)" of ([^:]+): (?:command refused|the permission gate would refuse)/', $finding, $m) === 1) {
                 $found[] = "{$m[1]} {$m[2]} {$m[4]} {$m[3]}";
             }
         }

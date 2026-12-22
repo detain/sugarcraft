@@ -51,6 +51,9 @@ trait DrivesPlansTrait
     /** @var list<Agent> what a `preset:` may name */
     protected array $roster = [];
 
+    /** @var array<string, Agent> prompt => who was asked last in this process, with what a preset gave him */
+    protected array $agents = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -76,6 +79,7 @@ trait DrivesPlansTrait
     public function answerOf(SubAgent $agent): AgentResult
     {
         file_put_contents($this->root . '/prompts', json_encode($agent->task) . "\n", \FILE_APPEND);
+        $this->agents[$agent->task] = $agent->agent;
         $this->observer?->__invoke('run ' . $agent->task);
         $answer = 'ok';
         $longest = -1;

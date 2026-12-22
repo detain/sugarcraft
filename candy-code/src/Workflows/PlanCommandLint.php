@@ -66,7 +66,7 @@ final class PlanCommandLint
     /**
      * The findings on the commands of the workflows that $workflow includes, at
      * any depth, each at the stage of $workflow that leads there; the message
-     * names the file and the stage in it. An include that cannot be loaded, that
+     * names the stage it is in, its file, and those that include it. An include that cannot be loaded, that
      * comes round to itself or lies too deep is the linter's to report.
      *
      * @param callable(string): ?Workflow $resolver
@@ -75,9 +75,10 @@ final class PlanCommandLint
      * @param bool $now whether that stage starts at once, with the files as they are
      * @param ?\Closure(string): ?string $fileOf the file of a workflow
      * @param list<string> $chain the workflows around $workflow
+     * @param ?string $around the file of $workflow and those that include it, null for the plan itself
      * @return list<array{severity: string, stage: string, message: string}>
      */
-    public function includedFindings(Workflow $workflow, callable $resolver, int $from = 0, array $inside = [], bool $now = true, ?\Closure $fileOf = null, bool $reached = true, bool $written = false, array $chain = []): array
+    public function includedFindings(Workflow $workflow, callable $resolver, int $from = 0, array $inside = [], bool $now = true, ?\Closure $fileOf = null, bool $reached = true, bool $written = false, array $chain = [], ?string $around = null): array
     {
         $chain[] = $workflow->name;
         $findings = [];
@@ -99,10 +100,11 @@ final class PlanCommandLint
                 $lint = new self($this->gate, $this->hooks, $this->root, $this->limits?->inside($inner, is_array($stage['with'] ?? null) ? $stage['with'] : [], $label));
                 $start = $first ? $inside[0] ?? 0 : 0;
                 $file = $this->shown($fileOf === null ? null : $fileOf($name)) ?? "workflow \"{$name}\"";
+                $file .= $around === null ? '' : ", included by stage \"{$label}\" of {$around}";
                 foreach ($lint->findings($inner, $start, $now && $first, $comes, $written) as $finding) {
                     $findings[] = ['severity' => $finding['severity'], 'stage' => $label, 'message' => "in stage \"{$finding['stage']}\" of {$file}: {$finding['message']}"];
                 }
-                foreach ($lint->includedFindings($inner, $resolver, $start, $first ? array_slice($inside, 1) : [], $now && $first, $fileOf, $comes, $written, $chain) as $finding) {
+                foreach ($lint->includedFindings($inner, $resolver, $start, $first ? array_slice($inside, 1) : [], $now && $first, $fileOf, $comes, $written, $chain, $file) as $finding) {
                     $findings[] = ['stage' => $label] + $finding;
                 }
             }
