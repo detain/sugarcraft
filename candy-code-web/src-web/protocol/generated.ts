@@ -2223,10 +2223,14 @@ export interface Events {
     after: number
     savedPct?: number
   }
-  /** What this session's context is built from has moved (a settle, a compaction, a rules/memory/init command); live-only, and the client re-reads context.sources. */
+  /** What this session's context is built from has moved (a settle, a compaction, a rules/memory/init command, a model switch with its context window); live-only, and the client re-reads context.sources. */
   "context.changed": {
-    /** What moved it: settle, compaction, or the name of the context-changing command (rules, memory, init). */
+    /** What moved it: settle, compaction, model, or the name of the context-changing command (rules, memory, init). */
     reason: string
+    /** With reason "model": the context window of the model the session now runs, in tokens. */
+    contextWindow?: number
+    /** True when the provider reports no window and contextWindow is a guess. */
+    contextWindowAssumed?: boolean
   }
   /** A transcript row was added: the prompt, a notice, a summary. */
   "message.created": {
@@ -2526,6 +2530,10 @@ export interface Events {
     name: string
     arguments?: Record<string, unknown>
   }
+  /** A command (/clear, /rewind, /undo, /redo, /compact) replaced transcript rows; what a client holds is out of date, and it subscribes again without afterSeq for a snapshot. */
+  "transcript.rewritten": {
+    reason: "clear" | "rewind" | "compact"
+  }
   /** A turn ended, with its stopReason. */
   "turn.completed": {
     stopReason: "end_turn" | "max_steps" | "length" | "cancelled" | "spend_cap" | "loop_guard" | "error"
@@ -2614,6 +2622,7 @@ export const EVENT_KINDS: { readonly [E in EventName]: { readonly durable: boole
   "tool.finished": { durable: true, scope: "session" },
   "tool.progress": { durable: false, scope: "session" },
   "tool.started": { durable: true, scope: "session" },
+  "transcript.rewritten": { durable: true, scope: "session" },
   "turn.completed": { durable: true, scope: "session" },
   "turn.dequeued": { durable: true, scope: "session" },
   "turn.queued": { durable: true, scope: "session" },

@@ -63,6 +63,12 @@ final class SessionEvent
     public const TURN_STEERED = 'turn.steered';
     public const COMPACTION_COMPLETED = 'compaction.completed';
     public const TODO_UPDATED = 'todo.updated';
+    /**
+     * A command replaced rows a client already holds (`data.reason` is one of
+     * the REWRITE_* values), so what it holds is no longer the transcript.
+     * Durable: a client that was away replays it and learns the same.
+     */
+    public const TRANSCRIPT_REWRITTEN = 'transcript.rewritten';
     // C-CTX-2.d: the live-only pair a served session adds. `prompt.suggested`
     // carries the one-line follow-up a settled turn prompts the title model
     // for; `context.changed` says what the session's context was built from
@@ -101,7 +107,13 @@ final class SessionEvent
         self::TURN_STEERED,
         self::COMPACTION_COMPLETED,
         self::TODO_UPDATED,
+        self::TRANSCRIPT_REWRITTEN,
     ];
+
+    /** `transcript.rewritten`'s `reason` values. */
+    public const REWRITE_CLEAR = 'clear';
+    public const REWRITE_REWIND = 'rewind';
+    public const REWRITE_COMPACT = 'compact';
 
     /** `turn.completed`'s `stopReason` values (Appendix O §6.5). */
     public const STOP_END_TURN = 'end_turn';

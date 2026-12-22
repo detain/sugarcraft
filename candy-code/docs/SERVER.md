@@ -652,7 +652,7 @@ TUI alone drains.
 | `bg.started` | server | live | A background session started, or one an earlier server or TUI left running was re-adopted. |
 | `bg.status` | server | live | A background session's status changed (running, stalled, …). |
 | `compaction.completed` | session | durable | The history was compacted before a turn. |
-| `context.changed` | session | live | What this session's context is built from has moved (a settle, a compaction, a rules/memory/init command); live-only, and the client re-reads context.sources. |
+| `context.changed` | session | live | What this session's context is built from has moved (a settle, a compaction, a rules/memory/init command, a model switch with its context window); live-only, and the client re-reads context.sources. |
 | `message.created` | session | durable | A transcript row was added: the prompt, a notice, a summary. |
 | `permission.asked` | server | live | A question was put for a client to answer: permission.requested with its sessionId, for every client, following the session or not — and a background session's relayed question, named by its background id and answered the same way. A third shape joins the arm: a project-trust prompt (kind "trust") discovered by a context.sources measurement, answered by `context.trust` and not by `permission.respond`. |
 | `permission.requested` | session | durable | A tool call is waiting for an answer (permission.respond). |
@@ -676,6 +676,7 @@ TUI alone drains.
 | `tool.finished` | session | durable | A tool call finished (content capped; tool.output has the rest). |
 | `tool.progress` | session | live | Live tail of a running tool call, frame-rate capped; ephemeral — tool.finished is the contract, so a late joiner replays nothing and still sees the whole output. |
 | `tool.started` | session | durable | A tool call started. |
+| `transcript.rewritten` | session | durable | A command (/clear, /rewind, /undo, /redo, /compact) replaced transcript rows; what a client holds is out of date, and it subscribes again without afterSeq for a snapshot. |
 | `turn.completed` | session | durable | A turn ended, with its stopReason. |
 | `turn.dequeued` | session | durable | A queued prompt left the queue (sent or removed). |
 | `turn.queued` | session | durable | A prompt was queued behind the running turn. |
@@ -762,6 +763,12 @@ answers the `rows` it appended to the transcript and the `effects` it applied.
 `switch-session` (`/branch`), and `draft`, the prompt a rewind took out, with
 `restore-checkpoint`. `/handoff` answers before its session exists; the row
 that reports it later carries `createdSessionId`.
+A command that replaces rows (`/clear`, `/rewind`, `/undo`, `/redo`,
+`/compact`) also announces `transcript.rewritten` to every follower, after its
+own rows: subscribe again without `afterSeq` for the transcript as it is now.
+What a client shows beside the transcript follows the same way: a name, model,
+agent or permission mode changed by a command comes as `session.updated`, and a
+model switch carries the new context window in `context.changed`.
 A `message.created` for such a row carries `uiOnly: true` (the model never
 reads it) and, when it reports a failure, `error: true`. A prompt that a
 rewind can go back to carries `checkpoint: true`, there and in a snapshot's

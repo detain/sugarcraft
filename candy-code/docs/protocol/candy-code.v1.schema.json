@@ -7370,7 +7370,7 @@
             }
         },
         "context.changed": {
-            "description": "What this session's context is built from has moved (a settle, a compaction, a rules/memory/init command); live-only, and the client re-reads context.sources.",
+            "description": "What this session's context is built from has moved (a settle, a compaction, a rules/memory/init command, a model switch with its context window); live-only, and the client re-reads context.sources.",
             "durable": false,
             "scope": "session",
             "data": {
@@ -7378,7 +7378,16 @@
                 "properties": {
                     "reason": {
                         "type": "string",
-                        "description": "What moved it: settle, compaction, or the name of the context-changing command (rules, memory, init)."
+                        "description": "What moved it: settle, compaction, model, or the name of the context-changing command (rules, memory, init)."
+                    },
+                    "contextWindow": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "description": "With reason \"model\": the context window of the model the session now runs, in tokens."
+                    },
+                    "contextWindowAssumed": {
+                        "type": "boolean",
+                        "description": "True when the provider reports no window and contextWindow is a guess."
                     }
                 },
                 "required": [
@@ -8590,6 +8599,26 @@
                 "required": [
                     "toolCallId",
                     "name"
+                ]
+            }
+        },
+        "transcript.rewritten": {
+            "description": "A command (/clear, /rewind, /undo, /redo, /compact) replaced transcript rows; what a client holds is out of date, and it subscribes again without afterSeq for a snapshot.",
+            "durable": true,
+            "scope": "session",
+            "data": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "enum": [
+                            "clear",
+                            "rewind",
+                            "compact"
+                        ]
+                    }
+                },
+                "required": [
+                    "reason"
                 ]
             }
         },

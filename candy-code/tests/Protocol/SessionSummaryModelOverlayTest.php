@@ -16,6 +16,9 @@ use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Host\TurnRunner;
 use SugarCraft\Code\Host\WorkspaceContext;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\Schema\EventSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
@@ -97,6 +100,7 @@ final class SessionSummaryModelOverlayTest extends TestCase
         $workspace = WorkspaceContext::new(
             root: $this->root,
             sessionStore: $this->store,
+            permissionGate: new PermissionGate(PermissionMode::Default, [], new SafetyClassifier()),
             backend: $this->backend,
             backendFactory: static fn (string $provider): Backend => EngineBackend::new(new ScriptedProvider([]), 'stale-' . $provider),
             // C-AGT-4.c: the same workspace also carries the agent roster the
@@ -164,6 +168,37 @@ final class SessionSummaryModelOverlayTest extends TestCase
         // state read at serve time, and the durable ledger keeps its pair.
         self::assertSame('p', $this->store->session('s')['provider']);
         self::assertSame('m', $this->store->session('s')['model']);
+    }
+
+    public function testAModelSwitchTellsFollowersTheNewContextWindow(): void
+    {
+        $client = $this->client();
+        $client->call('session.subscribe', ['sessionId' => 's']);
+        $client->clear();
+
+        $client->call('command.exec', ['sessionId' => 's', 'name' => 'model', 'args' => 'openai gpt-x']);
+        $this->tickLoop();
+
+        $changed = $client->events('context.changed');
+        self::assertCount(1, $changed);
+        self::assertSame('model', $changed[0]['data']['reason']);
+        self::assertSame($client->call('session.get', ['sessionId' => 's'])['contextWindow'], $changed[0]['data']['contextWindow'], 'the window a reload would show');
+        self::assertSame([], self::schemaErrors('context.changed', $changed[0]['data']));
+    }
+
+    public function testAPermissionModeCommandAnnouncesTheModeAndCanGoBack(): void
+    {
+        $client = $this->client();
+        $this->openHost($client);
+        $client->clear();
+
+        $client->call('command.exec', ['sessionId' => 's', 'name' => 'permissions', 'args' => 'mode accept-edits']);
+        $client->call('command.exec', ['sessionId' => 's', 'name' => 'permissions', 'args' => 'mode accept-edits']);
+        self::assertSame(['accept-edits'], \array_column(\array_column($this->updatesFor($client), 'data'), 'permissionMode'), 'a switch to the mode it is in changes nothing');
+
+        $client->call('session.send', ['sessionId' => 's', 'text' => '/permissions mode default']);
+        self::assertSame(['accept-edits', 'default'], \array_column(\array_column($this->updatesFor($client), 'data'), 'permissionMode'));
+        self::assertSame('default', $this->context->summaryOf('s')['permissionMode']);
     }
 
     public function testATypedModelSwitchAnnouncesTheSameWithoutATurn(): void

@@ -32,6 +32,12 @@ final class CommandRowsReachDriversTest extends TestCase
         $this->fixture->tearDown();
     }
 
+    /** The last durable event $client heard. */
+    private function lastSeq(WireClient $client): int
+    {
+        return \max(\array_map(static fn (array $event): int => (int) ($event['seq'] ?? 0), $client->events()));
+    }
+
     /** @return array{WireClient, string} a subscribed client and its session id */
     private function subscribed(): array
     {
@@ -187,6 +193,47 @@ final class CommandRowsReachDriversTest extends TestCase
         $announced = \array_column(\array_column($client->events('session.created'), 'data'), 'id');
         self::assertContains($branched, $announced, 'every client\'s list hears of the new session');
         self::assertContains($landed[0], $announced);
+    }
+
+    public function testEveryClientHearsThatACommandReplacedTheRowsItHolds(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+        $other = $this->fixture->client('other');
+        $other->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->turn($client, $sessionId, 'first', 'one');
+        $this->turn($client, $sessionId, 'second', 'two');
+        $since = $this->lastSeq($other);
+        $client->clear();
+        $other->clear();
+
+        foreach (['undo', 'redo', 'rewind', 'compact', 'clear'] as $name) {
+            $client->call('command.exec', ['sessionId' => $sessionId, 'name' => $name]);
+        }
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'notices']);
+
+        $expected = ['rewind', 'rewind', 'rewind', 'compact', 'clear'];
+        foreach ([$client, $other] as $follower) {
+            self::assertSame($expected, \array_column(\array_column($follower->events(SessionEvent::TRANSCRIPT_REWRITTEN), 'data'), 'reason'));
+        }
+        // One that was away replays the same from where it stopped.
+        $away = $this->fixture->client('away');
+        $away->call('session.subscribe', ['sessionId' => $sessionId, 'afterSeq' => $since]);
+        $this->fixture->run();
+        self::assertCount(5, $away->events(SessionEvent::TRANSCRIPT_REWRITTEN));
+    }
+
+    public function testARewriteIsAnnouncedAfterTheRowsOfTheCommandThatDidIt(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+        $this->turn($client, $sessionId, 'first', 'one');
+        $client->clear();
+
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'undo']);
+
+        $types = \array_column($client->events(), 'type');
+        $rewritten = \array_search(SessionEvent::TRANSCRIPT_REWRITTEN, $types, true);
+        self::assertIsInt($rewritten);
+        self::assertNotContains(SessionEvent::MESSAGE_CREATED, \array_slice($types, $rewritten), 'a snapshot taken on hearing it has every row');
     }
 
     public function testARewindHandsBackThePromptItTookAway(): void

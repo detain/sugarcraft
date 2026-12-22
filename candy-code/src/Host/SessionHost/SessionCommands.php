@@ -41,6 +41,7 @@ use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Context\Compaction\HistoryFingerprint;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\ContextCompactor;
+use SugarCraft\Code\Context\ContextWindow;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
 use SugarCraft\Code\Context\KeepWarmPolicy;
 use SugarCraft\Code\Diagnostics\NoticeSink;
@@ -276,6 +277,8 @@ trait SessionCommands
         // never announces it; this flag carries the one announcement the
         // bound hook owes.
         $summaryChanged = false;
+        $rewrite = null;
+        $switchedTo = null;
         foreach ($result->effects as $effect) {
             switch ($effect->kind) {
                 case CommandEffectKind::ClearTranscript:
@@ -285,10 +288,12 @@ trait SessionCommands
                     // A shell-send answer still waiting on its relay belongs to
                     // the transcript this clear emptied (P4-12 CC-1).
                     $this->transcriptEpoch++;
+                    $rewrite = SessionEvent::REWRITE_CLEAR;
                     break;
 
                 case CommandEffectKind::RestoreCheckpoint:
                     $this->history = $effect->messages();
+                    $rewrite = SessionEvent::REWRITE_REWIND;
                     break;
 
                 case CommandEffectKind::Async:
@@ -314,6 +319,7 @@ trait SessionCommands
 
                 case CommandEffectKind::SetPermissionMode:
                     $this->setPermissionMode($effect->permissionMode());
+                    $summaryChanged = true;
                     break;
 
                 case CommandEffectKind::SetModel:
@@ -330,6 +336,7 @@ trait SessionCommands
                             $named = $built->model();
                         }
                         $this->modelOverride = ['provider' => $effect->modelProvider(), 'model' => $named];
+                        $switchedTo = $built;
                         $summaryChanged = true;
                     }
                     break;
@@ -376,6 +383,9 @@ trait SessionCommands
         foreach ($result->rows as $row) {
             $this->announceTranscriptRow($row);
         }
+        if ($rewrite !== null) {
+            $this->announceRewrite($rewrite);
+        }
 
         // C-WEB-1.a: announced AFTER the command's own transcript rows — the
         // stream a client reads stays in the order the transcript settled —
@@ -383,6 +393,16 @@ trait SessionCommands
         // carried.
         if ($summaryChanged && $this->onSummaryChanged !== null) {
             ($this->onSummaryChanged)();
+        }
+        if ($switchedTo !== null) {
+            // The occupancy a client shows is a share of the model's window,
+            // which the summary does not carry.
+            $window = ContextWindow::describeBackend($switchedTo);
+            $this->announce(SessionEvent::new(SessionEvent::CONTEXT_CHANGED, [
+                'reason' => 'model',
+                'contextWindow' => $window->tokens,
+                'contextWindowAssumed' => $window->assumed,
+            ], $this->sessionId));
         }
 
         // C-CTX-2.d: the handful of built-ins whose answer rewrites what the
@@ -455,6 +475,7 @@ trait SessionCommands
         foreach (array_slice($this->history, $before) as $row) {
             $this->announceTranscriptRow($row);
         }
+        $this->announceRewrite(SessionEvent::REWRITE_COMPACT);
 
         // C-CTX-2.d: the fold rewrote the history the token breakdown and the
         // spliced sources ride on — but only past the safeguard-hold door,
@@ -548,6 +569,30 @@ trait SessionCommands
         $this->appendMessageRow(Message::assistant($text)->withUiOnly()->withError($error));
     }
 
+    /**
+     * Announced after the command's own rows, so that the snapshot a client
+     * takes on hearing it has them.
+     */
+    private function announceRewrite(string $reason): void
+    {
+        $this->announce(SessionEvent::new(SessionEvent::TRANSCRIPT_REWRITTEN, ['reason' => $reason], $this->sessionId));
+    }
+
+    /**
+     * The workspace's gate in the mode this session runs in. A command that
+     * read the workspace's own would report that mode as current, and call
+     * the way back to it "unchanged". {@see PermissionGate::withMode()} keeps
+     * the launch mode, which decides whether `dont-ask` may be picked.
+     */
+    private function commandGate(): ?PermissionGate
+    {
+        $gate = $this->workspace->permissionGate;
+
+        return $gate === null || $this->permissionMode === null || $gate->mode() === $this->permissionMode
+            ? $gate
+            : $gate->withMode($this->permissionMode, 'session');
+    }
+
     /** The session as a host command reads it ({@see CommandContext}). */
     private function commandContext(): CommandContext
     {
@@ -561,7 +606,7 @@ trait SessionCommands
             sessionId: $this->sessionId,
             transcriptEpoch: $this->transcriptEpoch,
             root: $this->workspace->root,
-            permissionGate: $this->workspace->permissionGate,
+            permissionGate: $this->commandGate(),
             backend: $backend,
             titleBackend: $this->workspace->titleBackend,
             agentManager: $this->workspace->agentManager,

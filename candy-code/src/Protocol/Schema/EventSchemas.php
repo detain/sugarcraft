@@ -195,6 +195,9 @@ final class EventSchemas
                 'after' => Schema::integer(0),
                 'savedPct' => Schema::number(0),
             ], ['kind', 'before', 'after']),
+            E::TRANSCRIPT_REWRITTEN => Schema::object([
+                'reason' => Schema::enum([E::REWRITE_CLEAR, E::REWRITE_REWIND, E::REWRITE_COMPACT]),
+            ], ['reason']),
             E::TODO_UPDATED => Schema::object([
                 'toolCallId' => Schema::string(),
                 'items' => Schema::arrayOf(Schema::object([
@@ -211,7 +214,9 @@ final class EventSchemas
                 'generation' => Schema::integer(0),
             ], ['text', 'generation']),
             E::CONTEXT_CHANGED => Schema::object([
-                'reason' => Schema::string()->describe('What moved it: settle, compaction, or the name of the context-changing command (rules, memory, init).'),
+                'reason' => Schema::string()->describe('What moved it: settle, compaction, model, or the name of the context-changing command (rules, memory, init).'),
+                'contextWindow' => Schema::integer(1)->describe('With reason "model": the context window of the model the session now runs, in tokens.'),
+                'contextWindowAssumed' => Schema::boolean()->describe('True when the provider reports no window and contextWindow is a guess.'),
             ], ['reason']),
             BackgroundEvents::STARTED => Schema::ref(D::BACKGROUND_SESSION),
             BackgroundEvents::STATUS => Schema::object([

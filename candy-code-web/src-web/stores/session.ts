@@ -160,6 +160,9 @@ function setup(sessionId: string) {
   const createdSession = ref<string | null>(null)
   /** A `/handoff` sent from this page is still writing its summary. */
   let awaitsHandoff = false
+  /** How often the server said the transcript was rewritten, and the snapshot being fetched for the last one. */
+  let rewrites = 0
+  let rewriteFetch: Promise<void> | null = null
   let olderOrdinal = 0
   /** G4-C contract: the drop the pending fresh resubscribe must report — the
    *  notice is re-appended after a snapshot replaces the transcript.
@@ -190,6 +193,7 @@ function setup(sessionId: string) {
     }
     if (typeof envelope.seq !== 'number') {
       applyEvent(state, envelope)
+      refetchRewritten(envelope)
       return
     }
     const now = Date.now()
@@ -202,6 +206,7 @@ function setup(sessionId: string) {
       try {
         applyEvent(state, ready)
         landHandoff(ready)
+        refetchRewritten(ready)
       } catch {
         void subscribe(true)
         return
@@ -452,11 +457,12 @@ function setup(sessionId: string) {
           throw new ProtocolError(-32602, 'documents ride a prose prompt; a /command or !bang takes none', 'documents_with_command')
         }
         const args = (slash[2] ?? '').trim()
+        const seen = rewrites
         const result = await withBusyRetry('command.exec', args === '' ? { sessionId, name } : { sessionId, name, args }, (body) => connection.request('command.exec', body))
         // One sent mid-turn whose policy is to wait (`/compact`, `/model`)
         // answers `admitted: "queued"` with no effects: its `turn.queued` event
         // puts it in the queue strip, and it runs when the turn settles.
-        if (rewritesTranscript(result)) await subscribe(true)
+        await showRewritten(result, seen)
         followCreated(name, args, result)
         return result
       }
@@ -487,6 +493,22 @@ function setup(sessionId: string) {
   }
 
   /**
+   * A command, sent from here or by another client, replaced rows this page
+   * holds. Only a fresh snapshot shows the transcript as it is now.
+   */
+  function refetchRewritten(envelope: EventEnvelope): void {
+    if (envelope.type !== 'transcript.rewritten') return
+    rewrites++
+    rewriteFetch = subscribe(true)
+  }
+
+  /** The answer to a command sent here: fetch what it rewrote, unless its event already did ($seen: the count before it was sent). */
+  async function showRewritten(result: MethodResult<'command.exec'>, seen: number): Promise<void> {
+    if (rewrites !== seen) await rewriteFetch
+    else if (rewritesTranscript(result)) await subscribe(true)
+  }
+
+  /**
    * C-TUI-3.b: rewinds the conversation, the files or both to just
    * before the prompt $messageId names. Named rather than counted: the
    * transcript holds user rows no checkpoint was taken for (a `!cmd` result)
@@ -496,8 +518,9 @@ function setup(sessionId: string) {
    * `send()`'s built-in path does.
    */
   async function rewindTo(messageId: string, scope: RewindScope = 'chat'): Promise<MethodResult<'command.exec'>> {
+    const seen = rewrites
     const result = await connection.request('command.exec', { sessionId, name: 'rewind', args: `--to ${messageId} --${scope}` })
-    if (rewritesTranscript(result)) await subscribe(true)
+    await showRewritten(result, seen)
     return result
   }
 
@@ -679,7 +702,7 @@ function setup(sessionId: string) {
   }
 }
 
-/** The effects that replace rows already on screen, which no event reports. */
+/** The effects that replace rows already on screen. */
 const REWRITES = ['clear-transcript', 'restore-checkpoint', 'compact-transcript']
 
 /**

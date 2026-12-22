@@ -876,6 +876,16 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       break
     }
 
+    case 'context.changed': {
+      // A model switch: the occupancy is a share of the new model's window.
+      const { data } = envelope
+      if (data.contextWindow !== undefined) {
+        state.contextWindow = data.contextWindow
+        state.contextWindowAssumed = data.contextWindowAssumed === true
+      }
+      break
+    }
+
     case 'compaction.completed': {
       const { data } = envelope
       upsert(state, {
@@ -925,12 +935,11 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     // is owned by another store (approvals/contextSources for the ask and
     // context lanes, the agents stores for bg.*/todo.updated, the sessions
     // store for session.created/deleted, connection for server.*, clientTools
-    // for tool.client.call). Listed explicitly so the default arm can witness
+    // for tool.client.call, the session store for transcript.rewritten). Listed explicitly so the default arm can witness
     // exhaustiveness instead of swallowing a new name silently.
     case 'bg.completed':
     case 'bg.started':
     case 'bg.status':
-    case 'context.changed':
     case 'permission.asked':
     case 'permission.settled':
     case 'server.overflow':
@@ -938,6 +947,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     case 'server.tick':
     case 'session.created':
     case 'session.deleted':
+    case 'transcript.rewritten':
     case 'todo.updated':
     case 'tool.client.call':
       break
