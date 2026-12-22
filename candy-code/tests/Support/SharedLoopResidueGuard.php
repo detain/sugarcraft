@@ -90,6 +90,7 @@ final class SharedLoopResidueGuard
             return;
         }
         self::$offenders[$testId] = SharedLoopResidue::describe();
+        SuiteGuardReport::add("shared loop: {$testId}: " . self::$offenders[$testId]);
         Loop::set(new StreamSelectLoop());
     }
 

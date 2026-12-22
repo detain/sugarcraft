@@ -462,6 +462,13 @@ $_SERVER['HOME'] = $homeSandbox;
 // at all, which is the vacuity rule 15 exists to kill.
 $GLOBALS['__candyCodeHomeSandbox'] = $homeSandbox;
 
+// Fail the run (naming the test) when a test leaves HOME changed, or when
+// anything appears under a launch home made for this run.
+\SugarCraft\Code\Tests\Support\SuiteHomeSandboxGuard::install(
+    $homeSandbox,
+    \is_string($GLOBALS['__candyCodeLaunchHomeEnv']) ? $GLOBALS['__candyCodeLaunchHomeEnv'] : null,
+);
+
 
 /*
  * ...and the built-in audit hook writes into the sandbox too (E351).

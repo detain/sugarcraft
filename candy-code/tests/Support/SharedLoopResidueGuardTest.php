@@ -22,7 +22,11 @@ final class SharedLoopResidueGuardTest extends TestCase
         Loop::addTimer(60.0, static function (): void {});
         $this->assertSame(1, SharedLoopResidue::census()['timers']);
 
+        // The probe is no finding of the real run.
+        $report = \getenv('CANDY_CODE_SUITE_GUARD_REPORT');
+        \putenv('CANDY_CODE_SUITE_GUARD_REPORT');
         SharedLoopResidueGuard::check('probe::leak');
+        $report === false ?: \putenv('CANDY_CODE_SUITE_GUARD_REPORT=' . $report);
         $recorded = SharedLoopResidueGuard::offenders();
         $this->assertArrayHasKey('probe::leak', $recorded);
         $this->assertStringContainsString('1 timer(s)', $recorded['probe::leak']);

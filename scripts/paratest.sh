@@ -72,9 +72,12 @@
 #    E737 reason scripts/parallel-tests.sh gives (only candy-code reads it),
 #    LINES/COLUMNS are dropped so terminal size cannot leak in, stdin is
 #    /dev/null, and colors are off.
+#  * Home. HOME is <out>/launch-home, never the caller's. A file that appears
+#    under its .candy-code was written past the suite's own pin and fails the
+#    run, and so does a finding of the suite's guards (<out>/guard-findings).
 #
 # Exit status is paratest's (124 when --timeout fires), or 1 when paratest
-# passed and the --against-json check did not.
+# passed and the guards or the --against-json check did not.
 set -u
 
 usage() {
@@ -237,10 +240,20 @@ if [ "$PRELUDE" = 1 ]; then
 	PASSTHRU=("--passthru-php='-d' 'auto_prepend_file=$REPO/scripts/paratest-worker-prelude.php'")
 fi
 
+# The suite pins a HOME of its own; the one it is launched with is made for this
+# run, so whatever appears in it was written past the pin. The guards of the
+# suite put their findings in GUARDS, a worker's exit code being lost.
+LAUNCH_HOME="$OUT/launch-home"
+GUARDS="$OUT/guard-findings"
+mkdir -p "$LAUNCH_HOME/.candy-code" || exit 1
+find "$LAUNCH_HOME/.candy-code" ! -type d | sort >"$OUT/launch-home.before"
+: >"$GUARDS"
+
 START=$(date +%s.%N)
 (
 	cd "$LIBDIR" &&
-		CANDY_CODE_MCP_DISABLE=1 env -u LINES -u COLUMNS timeout "$RUN_TIMEOUT" \
+		CANDY_CODE_MCP_DISABLE=1 env -u LINES -u COLUMNS -u CANDY_CODE_SUITE_LAUNCH_HOME \
+			HOME="$LAUNCH_HOME" CANDY_CODE_SUITE_GUARD_REPORT="$GUARDS" timeout "$RUN_TIMEOUT" \
 			vendor/bin/paratest -c "$CONFIG" -p "$K" --colors=never --verbose \
 			--cache-directory "$OUT/cache" --log-junit "$OUT/junit.xml" \
 			"${PASSTHRU[@]}" "${EXTRA[@]}" </dev/null >"$OUT/paratest.log" 2>&1
@@ -261,6 +274,14 @@ if [ "$STATUS" -ne 0 ] && [ "$PRINT_FAILURES" = 1 ]; then
 		# A run that broke off lists no failures; what stopped it is at the end.
 		tail -n 200 "$OUT/paratest.log"
 	fi
+fi
+
+find "$LAUNCH_HOME/.candy-code" ! -type d | sort | comm -13 "$OUT/launch-home.before" - |
+	sed 's/^/launch home: /' >>"$GUARDS"
+if [ -s "$GUARDS" ]; then
+	echo "== the suite's guards: a test left something behind, or wrote past the pinned HOME =="
+	sort -u "$GUARDS"
+	[ "$STATUS" -ne 0 ] || STATUS=1
 fi
 
 if [ -n "$AGAINST_JSON" ]; then
