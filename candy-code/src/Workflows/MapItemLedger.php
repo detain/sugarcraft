@@ -68,6 +68,60 @@ final class MapItemLedger
      */
     public static function seed(mixed $stored, string $stageName, int $stageIndex, int $round, string $fanOutHash, array $items): array
     {
+        return self::matched($stored, $stageName, $stageIndex, $round, $fanOutHash, $items)[0];
+    }
+
+    /**
+     * The items that start over because they were changed: each stands where one
+     * was that the stopped run had begun, known by its key or else by its place,
+     * and is not the same any more. The parameters are those of {@see seed()}.
+     *
+     * @param list<mixed> $items
+     * @param list<?string> $keys the items' keys
+     * @return array<int, list<string>> by index, the steps that had been done for the old one
+     */
+    public static function startedOver(mixed $stored, string $stageName, int $stageIndex, int $round, string $fanOutHash, array $items, array $keys): array
+    {
+        if (!is_array($stored) || !is_array($stored['items'] ?? null) || $stored['items'] === []) {
+            return [];
+        }
+        [$ledger, $left] = self::matched($stored, $stageName, $stageIndex, $round, $fanOutHash, $items);
+        $over = [];
+        foreach ($left as $rows) {
+            foreach ($rows as $at => $row) {
+                $steps = self::stepsBegun($row);
+                $index = is_string($row['key'] ?? null) ? array_search($row['key'], $keys, true) : $at;
+                if ($steps !== [] && is_int($index) && array_key_exists($index, $items) && !isset($ledger['items'][$index])) {
+                    $over[$index] = $steps;
+                }
+            }
+        }
+        ksort($over);
+
+        return $over;
+    }
+
+    /**
+     * The steps of an unfinished item that were done, whole or in part, so that
+     * it goes on instead of starting over.
+     *
+     * @return list<string> their names
+     */
+    public static function stepsBegun(mixed $row): array
+    {
+        return array_map('strval', array_keys(array_filter(
+            self::priorSteps($row) ?? [],
+            static fn (mixed $step): bool => is_array($step) && (($step['status'] ?? null) === 'completed' || is_array($step['rounds'] ?? null) || ($step['agentRows'] ?? []) !== []),
+        )));
+    }
+
+    /**
+     * @param list<mixed> $items
+     * @return array{0: array{stage: string, stageIndex: int, round: int, hash: string, items: array<int, array<string, mixed>>}, 1: array<array-key, array<int, array<string, mixed>>>}
+     *         the ledger of {@see seed()}, and by item and old index the stored rows that none of $items took
+     */
+    private static function matched(mixed $stored, string $stageName, int $stageIndex, int $round, string $fanOutHash, array $items): array
+    {
         $ledger = ['stage' => $stageName, 'stageIndex' => $stageIndex, 'round' => $round, 'hash' => $fanOutHash, 'items' => []];
         if (!is_array($stored)
             || ($stored['stage'] ?? null) !== $stageName
@@ -76,7 +130,7 @@ final class MapItemLedger
             || ($stored['hash'] ?? null) !== $fanOutHash
             || !is_array($stored['items'] ?? null)
         ) {
-            return $ledger;
+            return [$ledger, []];
         }
 
         $rows = [];
@@ -108,14 +162,15 @@ final class MapItemLedger
         foreach ($moved as $index) {
             $left = $rows[$identities[$index]] ?? [];
             if ($left !== []) {
-                $row = array_shift($left);
-                $rows[$identities[$index]] = $left;
+                $at = array_key_first($left);
+                $row = $left[$at];
+                unset($rows[$identities[$index]][$at]);
                 $ledger['items'][$index] = array_key_exists('index', $row) ? array_replace($row, ['index' => $index]) : $row;
             }
         }
         ksort($ledger['items']);
 
-        return $ledger;
+        return [$ledger, $rows];
     }
 
     /**

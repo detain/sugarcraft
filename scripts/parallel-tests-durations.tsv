@@ -570,6 +570,7 @@ candy-code/tests/Protocol/ProtocolSchemaDriftTest.php	1.577	8
 candy-code/tests/Permissions/TaskGrantMemoHookOriginTest.php	1.564	8
 candy-code/tests/Permissions/GitRepositoriesTest.php	1.560	56
 candy-code/tests/Tools/BuiltIn/ReadBinaryScanTest.php	1.558	20
+candy-code/tests/Workflows/EditedItemStartsOverTest.php	1.550	8
 candy-code/tests/Session/ExplicitResumeCrossProjectTest.php	1.536	5
 candy-code/tests/Tools/TaskToolArgumentScopedGrantTest.php	1.522	6
 candy-code/tests/Tui/ScreenReaderPaletteTailTest.php	1.519	6

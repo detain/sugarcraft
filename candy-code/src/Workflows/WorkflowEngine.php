@@ -2890,7 +2890,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * P2-2: stream every announcement as it is made — `$sink($line, $meta)`
-     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round|optional|closing,
+     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round|optional|closing|started-over,
      * 'stage' => ?string, 'workflowId' => string]`. Called synchronously on
      * the run's own path; a sink that throws is the caller's bug and is
      * swallowed so it can never break the run. Null (the default) streams
@@ -7233,6 +7233,36 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * A resumed item goes on at the step it was in, but not one that was
+     * changed since: what was done for the old one says nothing of it.
+     *
+     * @param array<int, list<string>> $over {@see MapItemLedger::startedOver()}
+     * @param list<?string> $keys
+     * @return array<int, string> the note for the row of each
+     */
+    private function announceStartedOver(string $stageName, array $over, array $keys): array
+    {
+        if ($over === []) {
+            return [];
+        }
+        $names = [];
+        foreach (array_slice($over, 0, 10, true) as $i => $steps) {
+            $names[] = ($keys[$i] ?? $stageName . '_' . ($i + 1)) . ' (' . implode(', ', $steps) . ')';
+        }
+        $this->announce(sprintf(
+            "Stage '%s': %d unfinished item%s changed since the run stopped and start%s over; the steps done before run again: %s%s",
+            $stageName,
+            count($over),
+            count($over) === 1 ? ' was' : 's were',
+            count($over) === 1 ? 's' : '',
+            self::flatLine(implode('; ', $names)),
+            count($over) > count($names) ? '; +' . (count($over) - count($names)) . ' more' : '',
+        ), 'started-over', $stageName);
+
+        return array_map(static fn (array $steps): string => 'started over: the item was changed after the run had stopped in it; done for the old one: ' . implode(', ', $steps), $over);
+    }
+
+    /**
      * An item goes on when an `optional` step of it fails, or some agents of a
      * step with `minSuccess`; the run says so.
      *
@@ -8595,7 +8625,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // pause or crash mid-map carries the credit a later resume replays.
         // Settled items carry whole; partial rows stay in the ledger for the
         // item's chain to carry its unchanged settled steps.
-        $mapProgress = MapItemLedger::seed(FanOutIdentity::adopt($mapProgress ?? $expansion['queue']['progress'] ?? null, $stage), $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items);
+        $stored = FanOutIdentity::adopt($mapProgress ?? $expansion['queue']['progress'] ?? null, $stage);
+        $mapProgress = MapItemLedger::seed($stored, $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items);
+        $notes = $this->announceStartedOver($stageName, MapItemLedger::startedOver($stored, $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items, $keys), $keys)
+            // An item that did so in the call before, and was stopped again.
+            + array_filter(array_map(static fn (array $row): ?string => MapItemLedger::isSettled($row) ? null : $row['note'] ?? null, $mapProgress['items']), is_string(...));
         foreach ($mapProgress['items'] as $idx => $stored) {
             if (MapItemLedger::isSettled($stored) && in_array($idx, $expansion['queue']['reopened'] ?? [], true)) {
                 // The board says this row is to be done, so somebody reset it
@@ -8685,7 +8719,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // A configuration refusal (an undeclared or denied tool) fails every
         // item the same way, so the first one stops admitting items: one
         // preset typo must not land N items' earlier steps first.
-        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $keepItem, $settleRow): void {
+        $settle = function (int $i, array $outcome) use (&$outcomes, &$halt, &$ceiling, &$configRefusal, $failFast, &$mapProgress, $itemIdentities, $keepItem, $settleRow, $notes): void {
+            if (isset($notes[$i])) {
+                $outcome['row']['note'] = $notes[$i];
+                if (isset($outcome['ledger'])) {
+                    $outcome['ledger']['note'] = $notes[$i];
+                }
+            }
             $outcomes[$i] = $outcome;
             $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
             // Before the board is told: a row that reads done must never be
@@ -8806,8 +8846,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $priorSteps = MapItemLedger::priorSteps($mapProgress['items'][$i] ?? null);
                     // Per-step credit: the item's settled prefix reaches the
                     // ledger as each step, or review-fix round, settles.
-                    $onStep = function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $keepItem): void {
-                        $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps];
+                    $onStep = function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $keepItem, $notes): void {
+                        $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps] + (isset($notes[$i]) ? ['note' => $notes[$i]] : []);
                         $keepItem($i);
                     };
                     // A full closure: the chain must see $halt flip while it runs.

@@ -113,10 +113,7 @@ final class PlanResumeInside
             }
         }
         $settled = \count(array_filter($ledger['items'], MapItemLedger::isSettled(...)));
-        $begun = \count(array_filter($ledger['items'], static fn (mixed $row): bool => array_filter(
-            MapItemLedger::priorSteps($row) ?? [],
-            static fn (mixed $step): bool => \is_array($step) && (($step['status'] ?? null) === 'completed' || \is_array($step['rounds'] ?? null)),
-        ) !== []));
+        $begun = \count(array_filter($ledger['items'], static fn (mixed $row): bool => MapItemLedger::stepsBegun($row) !== []));
         if ($settled === 0 && $begun === 0) {
             return null;
         }
