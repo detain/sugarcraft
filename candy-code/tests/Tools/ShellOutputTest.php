@@ -296,4 +296,21 @@ final class ShellOutputTest extends TestCase
         self::assertStringContainsString('finished (exit 3)', $plainResult->content());
         self::assertStringNotContainsString('output limit exceeded', $plainResult->content());
     }
+
+    /** A finished shell whose output never closes says what is holding it. */
+    public function testAFinishedShellNamesTheProcessThatStillHoldsItsOutput(): void
+    {
+        $registry = $this->registry();
+        $held = (string) $registry->start('sleep 120 & exit 0', 'left a process')['shell']['id'];
+        $clean = (string) $registry->start('exit 0', 'left nothing')['shell']['id'];
+        try {
+            $this->settle($registry, $held);
+            $this->settle($registry, $clean);
+
+            self::assertStringContainsString('still running and holds the output open', $this->tool($registry)->execute(['shell_id' => $held])->content());
+            self::assertStringNotContainsString('holds the output open', $this->tool($registry)->execute(['shell_id' => $clean])->content());
+        } finally {
+            $registry->teardown();
+        }
+    }
 }

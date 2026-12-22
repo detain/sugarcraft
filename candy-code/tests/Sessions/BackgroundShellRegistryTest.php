@@ -1322,4 +1322,159 @@ final class BackgroundShellRegistryTest extends TestCase
         @\unlink($dir . '/sh-cafe1234.out');
         @\rmdir($dir);
     }
+
+    /**
+     * A launch that dies without its teardown leaves its shells running. The
+     * next sweep past the retention ends them before it deletes the files,
+     * which are the only record of whose they were.
+     */
+    public function testTheDeadLaunchSweepKillsTheShellsThatLaunchLeft(): void
+    {
+        [$launch, $shell] = $this->launchThatDies(static fn (BackgroundShellRegistry $r): ?string => null);
+        $live = $this->registry();
+        $own = $live->start('sleep 120', 'mine');
+        $ownPid = (int) $own['shell']['pid'];
+
+        try {
+            self::assertTrue(@posix_kill($shell, 0), 'the fixture shell must outlive its launch');
+            $this->sweepAsIfOld($live);
+            self::assertTrue($this->groupGone($live, $shell), 'a dead launch\'s shell survived the sweep');
+            self::assertDirectoryDoesNotExist($this->root . '/launch-' . $launch, 'and its directory went after it, lease included');
+            self::assertSame('running', $live->status((string) $own['shell']['id'])['state'], 'the sweeping launch keeps its own');
+            self::assertTrue(@posix_kill($ownPid, 0));
+        } finally {
+            $this->killOwnGroup($shell);
+            $live->teardown();
+        }
+    }
+
+    /**
+     * The case that must never go wrong: the launch's pid is dead, but a run
+     * forked from it is still alive and still uses its table. Its shells and
+     * its directory are in use, however dead the pid in the name is.
+     */
+    public function testTheDeadLaunchSweepSparesShellsOfARunThatOutlivedTheLaunch(): void
+    {
+        $survivorFile = $this->root . '/survivor-' . bin2hex(random_bytes(3));
+        [$launch, $shell] = $this->launchThatDies(function (BackgroundShellRegistry $registry) use ($survivorFile): void {
+            // Forked with nothing started yet, so it inherits no lease and
+            // has to take its own with its first shell.
+            if (\pcntl_fork() !== 0) {
+                return;
+            }
+            $started = $registry->start('sleep 120', 'of the surviving run');
+            file_put_contents($survivorFile . '.tmp', json_encode([getmypid(), $started['shell']['pid'] ?? 0]));
+            rename($survivorFile . '.tmp', $survivorFile);
+            $this->waitFor($registry, static fn (): bool => false, 50.0);
+            ForkedChild::exitNow();
+        });
+        $live = $this->registry();
+        $ready = $this->waitFor($live, static fn (): bool => is_file($survivorFile));
+        [$survivor, $survivorShell] = $ready ? json_decode((string) file_get_contents($survivorFile), true) : [0, 0];
+
+        try {
+            self::assertTrue($ready, 'the surviving run never started its shell');
+            self::assertFalse(@posix_kill($launch, 0), 'the launch itself is dead');
+            $live->start('exit 0', 'gives the sweeper a directory');
+            $this->sweepAsIfOld($live);
+
+            self::assertTrue(@posix_kill($survivorShell, 0), 'the sweep killed a shell of a run that is still alive');
+            self::assertTrue(@posix_kill($shell, 0), 'and nothing else in a directory still in use');
+            self::assertDirectoryExists($this->root . '/launch-' . $launch);
+
+            posix_kill($survivor, 9);
+            $swept = $this->waitFor($live, function (BackgroundShellRegistry $r) use ($launch): bool {
+                $this->sweepAsIfOld($r);
+
+                return !is_dir($this->root . '/launch-' . $launch);
+            });
+            self::assertTrue($swept, 'with its last user gone the directory is reclaimed');
+            self::assertTrue($this->groupGone($live, $survivorShell));
+            self::assertTrue($this->groupGone($live, $shell));
+        } finally {
+            if ($survivor > 0) {
+                @posix_kill($survivor, 9);
+            }
+            $this->killOwnGroup($survivorShell);
+            $this->killOwnGroup($shell);
+            @unlink($survivorFile);
+            $live->teardown();
+        }
+    }
+
+    /** Rows dropped at the cap take their last process with them. */
+    public function testEvictingASettledRowKillsWhatItsCommandLeftRunning(): void
+    {
+        $registry = $this->registry();
+        $started = $registry->start('sleep 120 & exit 0', 'left a member');
+        $id = (string) $started['shell']['id'];
+        $pid = (int) $started['shell']['pid'];
+        self::assertTrue($this->waitFor($registry, static fn (BackgroundShellRegistry $r): bool => $r->status($id)['state'] === 'finished'));
+        self::assertTrue($registry->status($id)['outputHeldOpen'], 'the row says why its output has not closed');
+        // Not groupGone(): the wrapper is this process's own unreaped child,
+        // and signal 0 to the group finds that zombie.
+        $memberAlive = new \ReflectionMethod(BackgroundShellRegistry::class, 'groupMemberAlive');
+        self::assertTrue($memberAlive->invoke(null, $pid), 'the fixture needs a member that outlived the wrapper');
+
+        $other = $registry->start('sleep 120', 'still running');
+        $row = $registry->toArray()[$id];
+        $dir = $registry->directoryPath();
+        $flood = [];
+        for ($i = 0; $i < BackgroundShellRegistry::MAX_SHELLS; ++$i) {
+            $fake = sprintf('sh-%08x', $i);
+            $flood[$fake] = ['exitCode' => null, 'stdoutPath' => "$dir/$fake.out", 'stderrPath' => "$dir/$fake.err", 'exitPath' => "$dir/$fake.exit"] + $row;
+        }
+        try {
+            $registry->merge($flood);
+            self::assertNotContains($id, $registry->ids(), 'the settled row is the one evicted');
+            self::assertTrue($this->waitFor($registry, static fn (): bool => !$memberAlive->invoke(null, $pid)), 'its member outlived the row that could find it');
+            self::assertSame('running', $registry->status((string) $other['shell']['id'])['state']);
+        } finally {
+            $registry->stop((string) $other['shell']['id']);
+            $this->killOwnGroup($pid);
+        }
+    }
+
+    /**
+     * Fork a launch that starts one shell and is then killed without its
+     * teardown, with $before run in it first.
+     *
+     * @return array{0: int, 1: int} the launch pid and its shell's group
+     */
+    private function launchThatDies(\Closure $before): array
+    {
+        if (!\function_exists('pcntl_fork') || !\SugarCraft\Code\Background\ShellProcessLedger::supported()) {
+            self::markTestSkipped('needs ext-pcntl, ext-posix and /proc');
+        }
+        $report = $this->root . '/launch-report-' . bin2hex(random_bytes(3));
+        $pid = $this->forkTracked();
+        if ($pid === 0) {
+            $registry = BackgroundShellRegistry::forSession('launch-' . getmypid(), $this->root);
+            $before($registry);
+            $started = $registry->start('sleep 120', 'left behind');
+            file_put_contents($report, (string) ($started['shell']['pid'] ?? 0));
+            ForkedChild::exitNow();
+        }
+        self::assertSame($pid, pcntl_waitpid($pid, $status));
+        $this->forgetForkedChild($pid);
+        $shell = (int) @file_get_contents($report);
+        @unlink($report);
+        self::assertGreaterThan(1, $shell, 'the launch never started its shell');
+
+        return [$pid, $shell];
+    }
+
+    /** Run the dead-launch sweep with every file counting as past the retention. */
+    private function sweepAsIfOld(BackgroundShellRegistry $registry): void
+    {
+        (new \ReflectionMethod(BackgroundShellRegistry::class, 'sweepDeadLaunchDirs'))->invoke($registry, microtime(true) + 60.0);
+    }
+
+    /** Clean-up for a red run: $pid is a group this test's own fixture made. */
+    private function killOwnGroup(int $pid): void
+    {
+        if ($pid > 1) {
+            @posix_kill(-$pid, 9);
+        }
+    }
 }

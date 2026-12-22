@@ -345,6 +345,18 @@ final class BackgroundShellRegistry
      */
     private array $endsListenedFor = [];
 
+    /** Which processes this directory's shells are, for when the table is gone. */
+    private readonly ShellProcessLedger $ledger;
+
+    /**
+     * The forked agent run this copy of the table works for, and the ids it
+     * held when that run began ({@see beginAgentScope()}).
+     */
+    private ?string $agentScope = null;
+
+    /** @var list<string> */
+    private array $idsBeforeScope = [];
+
     /**
      * @param (callable(float): void)|null $sleeper poll-sleep seam for the stop ladder (tests inject a no-op)
      * @param int $ownerPid the pid whose process performed the spawns the
@@ -360,6 +372,7 @@ final class BackgroundShellRegistry
         private int $ownerPid = 0,
     ) {
         $this->bornAt = \microtime(true);
+        $this->ledger = new ShellProcessLedger($directory);
     }
 
     /**
@@ -454,6 +467,7 @@ final class BackgroundShellRegistry
         // of start(): its filemtime() checks leave entries in PHP's stat
         // cache, and a sink this launch is about to serve reads from must
         // never be among the files it stats.
+        $this->ledger->hold();
         $wrapped = self::buildWrapper($command, $lifetime);
         // Stdin sink: the null device of the KERNEL the spawn lands on, read
         // from the path separator, NOT from the family — a Windows-family
@@ -517,6 +531,7 @@ final class BackgroundShellRegistry
             'stopped' => false,
             'expired' => false,
         ];
+        $this->ledger->record($id, $pid, $paths['exit'], $this->agentScope);
         // Last act of a successful start, and only now: sweepCorpseFiles()
         // stats name-shaped files it finds, and a filemtime() stat leaves the
         // observed size in PHP's stat cache — for the shell being started
@@ -592,6 +607,7 @@ final class BackgroundShellRegistry
         if ($failure !== null) {
             return ['ok' => false, 'error' => $failure];
         }
+        $this->ledger->hold();
         if (!@\posix_mkfifo($paths['in'], 0600)) {
             return ['ok' => false, 'error' => 'the input FIFO could not be created; the interactive shell was refused and never started'];
         }
@@ -616,7 +632,9 @@ final class BackgroundShellRegistry
             // argv[5] is the test-only output cap seam; '0' keeps the production cap.
             '--', $this->directory, $id, (string) $cols, (string) $rows, '0', (string) $lifetime,
         ]);
-        $env = ProcessContainment::scrubbedEnv($envOverrides);
+        // The relay takes its paths from argv; the variable is here so the
+        // relay and its shell can be recognized as this shell's processes.
+        $env = ProcessContainment::scrubbedEnv($envOverrides + [self::EXIT_CODE_FILE_ENV => $paths['exit']]);
         $descriptors = [
             0 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'],
             // The relay has no stdout contract; the transcript rides <id>.out.
@@ -671,6 +689,7 @@ final class BackgroundShellRegistry
             'lastInputAt' => null,
             'humanInputs' => 0,
         ];
+        $this->ledger->record($id, $pid, $paths['exit'], $this->agentScope);
         // Same last-act stat-cache law as plain start().
         $this->sweepCorpseFiles();
 
@@ -909,7 +928,7 @@ final class BackgroundShellRegistry
         }
         $ceiling = \microtime(true) - self::CORPSE_RETENTION_SECONDS;
         foreach ($entries as $entry) {
-            if (!\is_string($entry) || preg_match('/^(sh-[0-9a-f]{8})\.(?:out|err|exit|outd|errd|in|cmd|pid|stopped)$/', $entry, $matches) !== 1) {
+            if (!\is_string($entry) || preg_match('/^(sh-[0-9a-f]{8})\.(?:out|err|exit|outd|errd|in|cmd|pid|stopped|proc)$/', $entry, $matches) !== 1) {
                 continue; // not shell files this tree owns the names of
             }
             if (isset($this->rows[$matches[1]])) {
@@ -940,6 +959,12 @@ final class BackgroundShellRegistry
      * retention ceiling as the file sweep applies, file by file; the
      * directory itself goes only once emptied (rmdir refuses non-empty,
      * which is the honest outcome when one fresh file spared the clock).
+     *
+     * A dead pid is not yet a dead launch: a process forked from it may still
+     * run on its table, so a directory whose lease is held is kept too. Once
+     * nobody holds it, the shells it records are orphans nobody can stop, and
+     * they are killed BEFORE their files go, since the files are the only
+     * record of them ({@see ShellProcessLedger}).
      */
     private function sweepDeadLaunchDirs(float $ceiling): void
     {
@@ -971,6 +996,11 @@ final class BackgroundShellRegistry
             if ($dirMtime === false || (float) $dirMtime >= $ceiling) {
                 continue; // recently touched: not yet dead weight
             }
+            $ledger = ShellProcessLedger::claimAbandoned($path);
+            if ($ledger === null) {
+                continue; // a fork of that launch outlived it and still uses this
+            }
+            $ledger->reapAll();
             foreach ((array) @scandir($path) as $inner) {
                 if (!\is_string($inner) || \str_starts_with($inner, '.')) {
                     continue;
@@ -983,6 +1013,9 @@ final class BackgroundShellRegistry
                     }
                 }
             }
+            // The lease file goes last, and only from an otherwise empty
+            // directory: what is left still needs it.
+            $ledger->release(delete: \count(@scandir($path) ?: []) <= 3);
             @rmdir($path);
         }
     }
@@ -1046,10 +1079,30 @@ final class BackgroundShellRegistry
             ? self::outputLimitNote()
             : null;
         $row['ageSeconds'] = \max(0.0, \microtime(true) - (float) $row['spawnedAt']);
+        $row['outputHeldOpen'] = $this->outputHeldOpen($shellId, $row);
         $row['lifetimeRemainingSeconds'] = (int) \max(0.0, self::lifetimeOf($row) - $row['ageSeconds']);
         $this->rows[$shellId] = $row;
 
         return $row;
+    }
+
+    /**
+     * Whether a finished shell's output is still held open by a process its
+     * command left running. The recorders drop their done markers when the
+     * last writer closes the pipe; the trailer stops waiting for them after
+     * {@see SINK_DRAIN_SECONDS}, so a finished row without the markers and
+     * with a living group is exactly that case.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function outputHeldOpen(string $id, array $row): bool
+    {
+        if ($row['state'] !== 'finished' || $row['exitCode'] === null || ($row['interactive'] ?? false) === true) {
+            return false;
+        }
+        $base = $this->directory . '/' . $id;
+
+        return (!\is_file($base . '.outd') || !\is_file($base . '.errd')) && self::groupMemberAlive((int) $row['pid']);
     }
 
     /**
@@ -1193,13 +1246,93 @@ final class BackgroundShellRegistry
     public function teardown(): void
     {
         $this->dropForkInheritedHandles();
-        foreach (array_keys($this->rows) as $id) {
-            $this->stop((string) $id);
-        }
+        $this->endShells(array_map('strval', array_keys($this->rows)));
         foreach ($this->handles as $process) {
             if (\is_resource($process)) {
                 @proc_terminate($process);
             }
+        }
+        // Drop the map; each resource closes with its last reference. NOT
+        // proc_close(): reaping belongs to the launch's wait machinery, and a
+        // blocking close here would couple teardown to a child's schedule.
+        $this->handles = [];
+        $this->reapShellsWithoutRows();
+        // A launch that started shells also reclaims its dead siblings on the
+        // way out, not only when a later launch starts its next shell: lane
+        // daemons start a shell or two and exit, so waiting for "the next
+        // start" let their directories pile up. Only a launch that owns a
+        // directory here sweeps, so a teardown with nothing started touches
+        // no disk.
+        if (\is_dir($this->directory)) {
+            $this->sweepDeadLaunchDirs(\microtime(true) - self::DEAD_LAUNCH_RETENTION_SECONDS);
+        }
+    }
+
+    /**
+     * Work for forked agent run $scope from here on. Called in the fork,
+     * whose copy of this table came with the parent's rows: those are the
+     * parent's shells, and {@see endAgentScope()} leaves them alone.
+     *
+     * A run forked from inside another run is recorded under both, so ending
+     * the outer one finds the inner one's shells as well.
+     */
+    public function beginAgentScope(string $scope): void
+    {
+        $this->agentScope = $this->agentScope === null ? $scope : $this->agentScope . '/' . $scope;
+        $this->idsBeforeScope = $this->ids();
+    }
+
+    /**
+     * End every shell this agent run started, itself or through a tool child
+     * whose rows were merged back. The rows of a forked agent never reach its
+     * parent, so nobody could read or stop these shells afterwards.
+     */
+    public function endAgentScope(): void
+    {
+        if ($this->agentScope === null) {
+            return;
+        }
+        $this->dropForkInheritedHandles();
+        $this->endShells(\array_values(\array_diff($this->ids(), $this->idsBeforeScope)));
+        $this->agentScope = null;
+    }
+
+    /**
+     * The parent's half, for an agent that was killed before it could run
+     * {@see endAgentScope()}: kill what the directory records for $scope.
+     * Costs one directory read when the agent left nothing.
+     */
+    public function reapAgentScope(string $scope): void
+    {
+        $this->ledger->reapScope($this->agentScope === null ? $scope : $this->agentScope . '/' . $scope);
+    }
+
+    /**
+     * Kill the shells this launch's directory records but its table never
+     * learned of: a forked turn that was killed mid-run took its rows with
+     * it. Skipped while a fork of this launch is still using the directory.
+     */
+    private function reapShellsWithoutRows(): void
+    {
+        if ($this->ownerPid !== \getmypid()) {
+            return;
+        }
+        // Released first: this process's own share would block the claim.
+        $this->ledger->release();
+        $claim = ShellProcessLedger::claimAbandoned($this->directory);
+        $claim?->reapAll();
+        $claim?->release();
+    }
+
+    /**
+     * Stop $ids and leave no member of their groups alive.
+     *
+     * @param list<string> $ids
+     */
+    private function endShells(array $ids): void
+    {
+        foreach ($ids as $id) {
+            $this->stop($id);
         }
         // Final group sweep: a row can look settled (leader reaped, even an
         // exit file written by a `cmd & exit 0` shape) while members of its
@@ -1210,24 +1343,11 @@ final class BackgroundShellRegistry
         // signalShellGroup() so a CORPSE leader — fully reaped, invisible to
         // posix_getpgid() — cannot route it into ESRCH and strand the
         // members the census just proved alive (MAJOR-2).
-        foreach ($this->rows as $row) {
-            $pid = (int) ($row['pid'] ?? 0);
+        foreach ($ids as $id) {
+            $pid = (int) ($this->rows[$id]['pid'] ?? 0);
             if ($pid > 0 && self::groupMemberAlive($pid)) {
                 self::signalShellGroup($pid, 9);
             }
-        }
-        // Drop the map; each resource closes with its last reference. NOT
-        // proc_close(): reaping belongs to the launch's wait machinery, and a
-        // blocking close here would couple teardown to a child's schedule.
-        $this->handles = [];
-        // A launch that started shells also reclaims its dead siblings on the
-        // way out, not only when a later launch starts its next shell: lane
-        // daemons start a shell or two and exit, so waiting for "the next
-        // start" let their directories pile up. Only a launch that owns a
-        // directory here sweeps, so a teardown with nothing started touches
-        // no disk.
-        if (\is_dir($this->directory)) {
-            $this->sweepDeadLaunchDirs(\microtime(true) - self::DEAD_LAUNCH_RETENTION_SECONDS);
         }
     }
 
@@ -1452,6 +1572,11 @@ final class BackgroundShellRegistry
                 continue;
             }
             $this->rows[$id] = $clean;
+        }
+        // Adopting a row makes this process a user of the directory: the
+        // child that started the shell is about to exit with its share.
+        if ($this->rows !== [] && \is_dir($this->directory)) {
+            $this->ledger->hold();
         }
         // Two children each at the cap could merge past it; trim the oldest
         // SETTLED rows, and stop rather than evicting a live shell.
@@ -1998,6 +2123,10 @@ final class BackgroundShellRegistry
                     continue;
                 }
                 if ($row['exitCode'] !== null || $row['stopped'] === true || $row['expired'] === true) {
+                    // Settled says the wrapper ended, not the group: a member
+                    // may be left, and with the row goes the last thing
+                    // teardown() could have found it by.
+                    $this->ledger->reap((string) $id);
                     unset($this->rows[$id]);
 
                     return true;

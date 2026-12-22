@@ -240,6 +240,9 @@ final class ShellOutput implements Tool, AcceptsShellOwner, BuildsFromCatalog, T
         if ($interactive) {
             $notes[] = sprintf('interactive pty %dx%d, display text ANSI-stripped', (int) ($row['cols'] ?? 0), (int) ($row['rows'] ?? 0));
         }
+        if (($row['outputHeldOpen'] ?? false) === true) {
+            $notes[] = 'a process the command started is still running and holds the output open; it is killed when this session ends';
+        }
         // The wall is the one thing a running shell's reader cannot otherwise
         // see coming: a `lifetime_seconds` figure the caller chose, or the
         // default, counted down from the spawn.

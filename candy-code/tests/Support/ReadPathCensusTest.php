@@ -1255,6 +1255,25 @@ final class ReadPathCensusTest extends TestCase
                 . 'capture names (out|err|exit|outd|errd|in|cmd|pid|stopped) for an mtime check and an '
                 . 'unlink (an aged input FIFO is unlinked like a regular file); no content '
                 . 'read follows the listing',
+            'NAMES_ONLY — the same descend counts what is left, to tell whether only the lease '
+                . 'file still keeps the directory from being removed',
+        ],
+        'Background/ShellProcessLedger.php|file_get_contents' => [
+            'PROCESS_DERIVED — verified() reads /proc/<pid>/environ of a process of this uid, only '
+                . 'to compare it with the exit-file path a record names before a signal',
+            'SELF_LOCATED — read() decodes the `<id>.proc` record this class wrote into the '
+                . 'registry\'s own 0700 directory; a record that does not describe a shell of that '
+                . 'directory is refused, and a pid it names is signalled only once verified()',
+            'SELF_LOCATED — read() takes the pty child\'s pid from the file the relay wrote beside it',
+        ],
+        'Background/ShellProcessLedger.php|fopen' => [
+            'SELF_LOCATED — hold() opens the lease file in the registry\'s own 0700 directory for '
+                . 'its lock; nothing is read from it',
+            'SELF_LOCATED — claimAbandoned() opens the same file for the exclusive lock',
+        ],
+        'Background/ShellProcessLedger.php|scandir' => [
+            'NAMES_ONLY — records() lists the registry\'s own 0700 directory for `sh-<hex>.proc` '
+                . 'names, each read by read() above',
         ],
         'Background/LaneTail.php|glob' => [
             'NAMES_ONLY — lists one background session\'s directory under ~/.candy-code/subagents for its run\'s '

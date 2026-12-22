@@ -1005,6 +1005,48 @@ final class LaunchContext
     }
 
     /**
+     * In a freshly forked agent: mark every inherited shell table as working
+     * for run $scope, so the shells the agent starts can be told from the
+     * ones its parent owns.
+     */
+    public static function beginAgentShells(string $scope): void
+    {
+        foreach (self::serviceMemos()->shellRegistries() as $registry) {
+            $registry->beginAgentScope($scope);
+        }
+    }
+
+    /**
+     * In that agent, once its result is stored: end the shells it started.
+     * Never throws, because the agent's result must not depend on it.
+     */
+    public static function endAgentShells(): void
+    {
+        foreach (self::serviceMemos()->shellRegistries() as $registry) {
+            try {
+                $registry->endAgentScope();
+            } catch (\Throwable) {
+                // The parent's reapAgentShells() still covers these shells.
+            }
+        }
+    }
+
+    /**
+     * In the parent, once the agent is gone: kill what it left, which is
+     * something only when it was killed before {@see endAgentShells()}.
+     */
+    public static function reapAgentShells(string $scope): void
+    {
+        foreach (self::serviceMemos()->shellRegistries() as $registry) {
+            try {
+                $registry->reapAgentScope($scope);
+            } catch (\Throwable) {
+                // The sweep of dead launch directories is the last resort.
+            }
+        }
+    }
+
+    /**
      * The launch's egress proxy — the {@see ServiceMemoShelf::$egressProxy} shelf read
      * . {@see \SugarCraft\Code\Cli\Bootstrap::egressProxy} owns
      * starting it; consumers (the jail builder in

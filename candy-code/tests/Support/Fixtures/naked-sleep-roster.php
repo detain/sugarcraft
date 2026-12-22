@@ -8,7 +8,7 @@ declare(strict_types=1);
  * count; a file absent from this map must have none.
  */
 return [
-    'Agents/AgentWorkerPoolCancelTreeTest.php' => 3,
+    'Agents/AgentWorkerPoolCancelTreeTest.php' => 5,
     'Agents/AgentWorkerPoolInjectedForkTest.php' => 1,
     'Agents/AgentWorkerPoolInlineBudgetTest.php' => 1,
     'Agents/AgentWorkerPoolRetryTest.php' => 2,

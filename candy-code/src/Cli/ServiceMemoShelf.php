@@ -364,6 +364,17 @@ final class ServiceMemoShelf
     }
 
     /**
+     * Every shell registry on the shelf, whichever pid it was built under: a
+     * forked agent works on the copy it inherited in its parent's bucket.
+     *
+     * @return list<BackgroundShellRegistry>
+     */
+    public function shellRegistries(): array
+    {
+        return \array_merge([], ...\array_map('array_values', \array_values($this->shellRegistries)));
+    }
+
+    /**
      * This pid's ONE ledger for $root; $mint runs only on a miss (the
      * ??= semantics live here so the store stays behind the shelf).
      */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 use React\EventLoop\Loop;
+use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ProcessTree;
@@ -55,6 +56,14 @@ final class AgentWorkerPool
      * {@see waitForCompletion()}.
      */
     private array $activePids = [];
+
+    /**
+     * The name under which each forked worker's background shells are
+     * recorded, by worker pid, until {@see reapWorkerShells()} has run.
+     *
+     * @var array<int, string>
+     */
+    private array $shellScopes = [];
 
     /**
      * @var array<string, array{0: int, 1: float, 2: bool}> agent id =>
@@ -467,6 +476,7 @@ final class AgentWorkerPool
         $this->resultDir = self::makeResultDirPath();
         $this->resultDirOwnerPid = (int) getmypid();
         $this->activePids = [];
+        $this->shellScopes = [];
         $this->unreapedChildren = [];
         // The original's in-flight kills and its loop probe are the
         // original's: the clone neither forked those children nor is it the
@@ -1564,6 +1574,7 @@ final class AgentWorkerPool
         }
 
         // Fork for true parallelism.
+        $shellScope = \bin2hex(\random_bytes(8));
         $pid = $this->forkProcess();
         if ($pid === -1) {
             // Fork failed — execute synchronously. Same reasoning as above:
@@ -1576,8 +1587,9 @@ final class AgentWorkerPool
         }
 
         if ($pid === 0) {
-            $this->runForkedChild($agent, $request, $executor);
+            $this->runForkedChild($agent, $request, $executor, $shellScope);
         }
+        $this->shellScopes[$pid] = $shellScope;
 
         $this->trackForkedChild($agent, $pid);
         $askFree?->recordDispatch($agent, true, null);
@@ -1586,7 +1598,7 @@ final class AgentWorkerPool
     /**
      * The forked child's whole life: run the agent, store its result, leave.
      */
-    private function runForkedChild(SubAgent $agent, CompleteRequest $request, ExecutorInterface $executor): never
+    private function runForkedChild(SubAgent $agent, CompleteRequest $request, ExecutorInterface $executor, string $shellScope): never
     {
         // Child process: execute, store the result, and leave. Three
         // things bear on HOW it leaves.
@@ -1623,13 +1635,35 @@ final class AgentWorkerPool
         // hang waitForCompletion() now closes by settling on the reap:
         // whatever the child fails to say for itself, the parent reports
         // from the exit status.
-        $this->storeResult($agent->id, $this->runStreaming($executor, $agent, $request));
+        LaunchContext::beginAgentShells($shellScope);
+        try {
+            $this->storeResult($agent->id, $this->runStreaming($executor, $agent, $request));
+        } finally {
+            // After the result, so a slow stop can never cost it: this child
+            // may be at its deadline. Its shells end with it because their
+            // rows do: nothing carries them to the parent.
+            LaunchContext::endAgentShells();
+        }
 
         while (\ob_get_level() > 0) {
             \ob_end_clean();
         }
 
         exit(0);
+    }
+
+    /**
+     * Kill the background shells a finished or killed worker left. They run
+     * in sessions of their own and may already have been orphaned, so
+     * killTree() cannot be relied on to have reached them.
+     */
+    private function reapWorkerShells(int $pid): void
+    {
+        $scope = $this->shellScopes[$pid] ?? null;
+        unset($this->shellScopes[$pid]);
+        if ($scope !== null) {
+            LaunchContext::reapAgentShells($scope);
+        }
     }
 
     /**
@@ -1753,6 +1787,7 @@ final class AgentWorkerPool
                 // to remove it — the precise shape of permanent hang this waiter
                 // exists to rule out — so it settles the agent too, with a
                 // result that admits the exit status is unknowable.
+                $this->reapWorkerShells($pid);
                 $agent = $this->active[$agentId] ?? null;
                 $wasCancelled = isset($this->cancelled[$agentId]);
                 unset(
@@ -2057,6 +2092,7 @@ final class AgentWorkerPool
             $this->killOnLoop($pid, 0.0, reapAfter: true);
         } else {
             ProcessContainment::killTree($pid);
+            $this->reapWorkerShells($pid);
 
             $status = 0;
             $reaped = 0;
@@ -2214,6 +2250,7 @@ final class AgentWorkerPool
         }
 
         ProcessContainment::killTree($pid, self::TERMINATE_GRACE_SECONDS);
+        $this->reapWorkerShells($pid);
     }
 
     /**
@@ -2239,6 +2276,7 @@ final class AgentWorkerPool
             function () use ($pid, $loop): void {
                 $reap = $this->killsInFlight[$pid] ?? false;
                 unset($this->killsInFlight[$pid]);
+                $this->reapWorkerShells($pid);
                 if (!$reap) {
                     return;
                 }

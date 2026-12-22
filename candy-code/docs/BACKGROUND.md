@@ -111,6 +111,17 @@ depend on the parent process staying alive: the wrapper runs the command under
 `timeout -s KILL` where the host supports it, so the kernel enforces the lifetime
 even after a hard kill of candy-code itself.
 
+A sub-agent or workflow agent that runs in its own process takes its shells with it:
+they are killed when that agent finishes, times out or is cancelled, because nobody
+could read or stop them afterwards. Shells the launch itself started are not affected.
+
+If candy-code dies without running that teardown, a later launch cleans up after it.
+It does so once the dead launch's directory has been quiet for an hour, before it
+deletes the files. On Linux it then kills the processes recorded there, but only those
+whose own environment names that directory, whose start time fits the record, and that
+are still in the shell's session. While any process forked from the dead launch is still
+running, nothing in its directory is touched. Other systems delete only the files.
+
 A shell started where a process group cannot be created (no `setsid`, and no
 `ext-posix` with `ext-pcntl`, or on Windows) is recorded as not grouped. A stop then
 signals only the wrapper's own process, and the stop answer says so. Child processes
