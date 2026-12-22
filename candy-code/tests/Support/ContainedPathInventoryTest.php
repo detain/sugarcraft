@@ -361,7 +361,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-EIGHT call sites in FORTY-TWO files", per file — the sum and the key
+     * "SEVENTY-NINE call sites in FORTY-THREE files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -455,7 +455,7 @@ final class ContainedPathInventoryTest extends TestCase
             'SIXTY' => 60, 'SIXTY-ONE' => 61, 'SIXTY-FOUR' => 64, 'SIXTY-FIVE' => 65, 'SIXTY-SEVEN' => 67,
             'SIXTY-EIGHT' => 68, 'SIXTY-NINE' => 69,
             'SEVENTY' => 70, 'SEVENTY-ONE' => 71, 'SEVENTY-TWO' => 72, 'SEVENTY-THREE' => 73, 'SEVENTY-FOUR' => 74, 'SEVENTY-FIVE' => 75,
-            'SEVENTY-SIX' => 76, 'SEVENTY-SEVEN' => 77,
+            'SEVENTY-SIX' => 76, 'SEVENTY-SEVEN' => 77, 'SEVENTY-EIGHT' => 78, 'SEVENTY-NINE' => 79,
         ];
 
         $source = (string) file_get_contents(__FILE__);
