@@ -82,7 +82,7 @@ async function send(text: string, mode?: MessageMode): Promise<PendingMessage> {
     if (sent.status !== 'failed') return null
     // Said here; a second copy waiting in the run's own view would only be in the way.
     agents.dismissFailed(props.sessionId, run.id, text)
-    return sent.error ?? 'could not send'
+    return sent.error ?? t('web.agents.send_failed')
   })
   // Kept in the box when nobody got it, so that it can be sent again.
   if (reasons.length === runs.length) return { text, status: 'failed', error: t('web.agents.group_none_got_it') }

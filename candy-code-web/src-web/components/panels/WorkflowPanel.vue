@@ -137,7 +137,7 @@ function resumable(run: WorkflowRun): boolean {
 }
 
 function label(run: WorkflowRun): string {
-  return run.name || (run.source === 'tool' ? 'model plan' : 'workflow')
+  return run.name || t(run.source === 'tool' ? 'web.panels.wf_unnamed_plan' : 'web.panels.wf_unnamed')
 }
 </script>
 
@@ -160,7 +160,7 @@ function label(run: WorkflowRun): string {
         <button type="button" class="head" :aria-expanded="opened === rowKey(run, i)" @click="opened = opened === rowKey(run, i) ? null : rowKey(run, i)">
           <span class="status" :class="run.status">{{ run.status }}</span>
           <span class="name">{{ label(run) }}</span>
-          <span class="source">{{ run.source === 'tool' ? 'Workflow tool' : '/workflow' }}</span>
+          <span class="source">{{ run.source === 'tool' ? t('web.panels.wf_source_tool') : '/workflow' }}</span>
         </button>
         <WorkflowProgressLine v-if="run.running && run.workflowId" :session-id="sessionId" :run-id="run.workflowId" />
         <div v-if="opened === rowKey(run, i)" class="body">

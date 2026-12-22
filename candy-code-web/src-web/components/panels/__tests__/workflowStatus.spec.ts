@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Wire } from '../../../stores/agents/__tests__/harness'
 import { useWorkflowsStore } from '../../../stores/agents/workflows'
+import { resetWebStrings, setWebStrings } from '../../../lib/i18n'
 import WorkflowPanel from '../WorkflowPanel.vue'
 
 /**
@@ -141,6 +142,16 @@ describe('WorkflowPanel and a run of the background', () => {
   const BG = { source: 'tool', name: 'survey', status: 'running', running: true, toolCallId: 't1', workflowId: 'plan-1', bgId: 'sess_1', pausable: true }
   const session = (parent: string, tags = ['workflow', 'workflow-run:plan-1']) => ({ bgId: 'sess_1', name: 'survey', task: '', status: 'running', createdAt: '', outputBytes: 0, adopted: false, tags: [...tags, `parent:${parent}`] })
   const SCOPES = { principal: { kind: 'owner', scopes: ['read', 'write'] } }
+
+  it('has every word of a row in the reader\'s language', async () => {
+    setWebStrings({ 'web.panels.wf_unnamed_plan': 'Plan des Modells', 'web.panels.wf_unnamed': 'Ablauf', 'web.panels.wf_source_tool': 'Workflow-Tool' })
+    await wire.connect(() => useWorkflowsStore(), SCOPES)
+    const wrapper = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+    await flushPromises()
+    await wire.answer('workflow.runs', { items: [{ ...BG, name: '' }, { source: 'command', name: '', status: 'completed', running: false }] })
+    expect(wrapper.findAll('[data-testid="workflow-runitem"] .head').map((head) => head.text())).toEqual(['completedAblauf/workflow', 'runningPlan des ModellsWorkflow-Tool'])
+    resetWebStrings()
+  })
 
   it('is paused once however often it is asked for, in the list and in its own view', async () => {
     await wire.connect(() => useWorkflowsStore(), SCOPES)

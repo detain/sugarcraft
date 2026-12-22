@@ -49,7 +49,6 @@ const KNOWN_RAWS = [
   "src-web/components/panels/MemoryPanel.vue|script|Undo the memory store to (\" \")? The home store's notes are replaced by that commit's state.",
   "src-web/components/panels/ProcessesSection.vue|script|No output yet.",
   "src-web/components/panels/UsagePanel.vue|text|Sessions kept day",
-  "src-web/components/panels/WorkflowPanel.vue|interp|Workflow tool",
   "src-web/components/settings/SettingsView.vue|script|Saved setting to",
   "src-web/lib/dictation.ts|ts|Dictation is already running.",
   "src-web/lib/dictation.ts|ts|Dictation needs the microphone — allow it in the browser, then try again.",
@@ -168,8 +167,8 @@ describe('raw-copy census (MA-17)', () => {
     // (CanvasCard, attention.ts and the Composer/StatusBar/Banner copy all moved
     // behind web.* keys). The floor is the MEASURED figure, re-derived — the
     // set-equality leg above stays exact, so this tightens the ratchet, never loosens it.
-    // 2026-12-22: 57, the refusal of a terminal-only command is worded by the server.
-    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(57)
+    // 2026-12-22: 56, the refusal of a terminal-only command is worded by the server, and the workflow panel's badge is translated.
+    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(56)
   })
 
   test('the shipped tree matches the frozen offender roster exactly', () => {

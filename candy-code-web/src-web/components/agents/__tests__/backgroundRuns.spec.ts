@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_POLL_MS, useAgentsStore } from '../../../stores/agents/agents'
 import { usePanelsStore } from '../../../stores/agents/panels'
 import { Wire } from '../../../stores/agents/__tests__/harness'
+import { resetWebStrings, setWebStrings } from '../../../lib/i18n'
 import AgentsPanel from '../AgentsPanel.vue'
 import { READS_AFTER_END } from '../useFollowedTranscript'
 
@@ -188,6 +189,10 @@ describe('a message nobody read', () => {
     await wire.answer('agents.transcript', { ...page([]), finished: false })
     await wrapper.find('[data-testid="agent-input"]').setValue('skip the changelog')
     await wrapper.find('[data-testid="agent-send"]').trigger('click')
+    setWebStrings({ 'web.agents.pending_sending': 'wird gesendet' })
+    await flushPromises()
+    expect(badge(wrapper)).toBe('wird gesendet')
+    resetWebStrings()
     await wire.answer('agents.message', { agentId: 'sess_a', status: 'queued', msgId: 'm1', from: 'user' })
     expect(badge(wrapper)).toBe('⧗ waiting for its next step')
     await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS)
