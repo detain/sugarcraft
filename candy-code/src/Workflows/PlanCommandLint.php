@@ -14,7 +14,8 @@ use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
 /**
- * Whether this session's permission gate will let a plan's commands run.
+ * Whether this session's permission gate will let a plan's commands run, and
+ * whether they start at all ({@see CommandStart}).
  *
  * A command stage puts no question to anybody: a line the gate would ask about
  * is refused, and by then the stages before it have been paid for. The line of
@@ -22,7 +23,8 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  *
  * An error is a stage that is sure to be refused. A step that may not be
  * reached, a line that is filled in at run time and a session whose own hooks
- * could still rewrite the call warn.
+ * could still rewrite the call warn. So does a command that will not start: its
+ * program may be there by the time the run gets to it.
  */
 final class PlanCommandLint
 {
@@ -39,10 +41,12 @@ final class PlanCommandLint
     public function findings(Workflow $workflow, int $from = 0): array
     {
         $findings = [];
-        foreach (array_slice($workflow->stages, $from) as $stage) {
-            if (is_array($stage)) {
-                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), !is_array($stage['when'] ?? null), $findings);
+        $written = false;
+        foreach (array_values($workflow->stages) as $i => $stage) {
+            if ($i >= $from && is_array($stage)) {
+                $this->walk($stage, (string) ($stage['name'] ?? 'unknown'), !is_array($stage['when'] ?? null), $written, $findings);
             }
+            $written = $written || PlanDataLint::mayWrite($stage);
         }
 
         return $findings;
@@ -66,12 +70,13 @@ final class PlanCommandLint
 
     /**
      * @param array<array-key, mixed> $node
+     * @param bool $written whether a stage or step before $node may have left files behind
      * @param list<array{severity: string, stage: string, message: string}> $findings
      */
-    private function walk(array $node, string $label, bool $reached, array &$findings): void
+    private function walk(array $node, string $label, bool $reached, bool $written, array &$findings): void
     {
         if (($node['type'] ?? null) === 'command') {
-            $finding = $this->judge($node, $reached);
+            $finding = $this->judge($node, $reached, $written);
             if ($finding !== null) {
                 $findings[] = ['severity' => $finding[0], 'stage' => $label, 'message' => $finding[1]];
             }
@@ -80,7 +85,8 @@ final class PlanCommandLint
         }
         foreach (is_array($node['steps'] ?? null) ? $node['steps'] : [] as $step) {
             if (is_array($step)) {
-                $this->walk($step, $label . '/' . ($step['name'] ?? 'step'), false, $findings);
+                $this->walk($step, $label . '/' . ($step['name'] ?? 'step'), false, $written, $findings);
+                $written = $written || PlanDataLint::mayWrite($step);
             }
         }
     }
@@ -89,8 +95,9 @@ final class PlanCommandLint
      * @param array<array-key, mixed> $command
      * @return array{0: string, 1: string}|null
      */
-    private function judge(array $command, bool $reached): ?array
+    private function judge(array $command, bool $reached, bool $written): ?array
     {
+        $start = CommandStart::problem($command, $this->root, $written);
         $line = CommandStageRunner::literalLine($command, $this->root);
         $filled = $line === null;
         if ($filled) {
@@ -104,7 +111,7 @@ final class PlanCommandLint
         }
         $verdict = $line === null ? null : $this->verdict($line);
         if ($verdict === null || $line === '') {
-            return null;
+            return $start === null ? null : ['warning', $start];
         }
 
         $argv = array_values(array_map('strval', is_array($command['command'] ?? null) ? $command['command'] : []));
@@ -114,6 +121,10 @@ final class PlanCommandLint
         $refused = $filled
             ? "the permission gate would refuse this command ({$verdict->value}), judged without the values its tokens get at run time: {$shown}."
             : "command refused by the permission gate ({$verdict->value}): {$shown}.";
+        if ($start !== null) {
+            // A rule for a line that does not do what it says helps nobody.
+            return [$severity, "{$refused} And {$start}"];
+        }
         if ($verdict === PermissionDecision::Deny) {
             return [$severity, $refused . ' Use a command this session\'s permissions allow, or change the rule or mode that denies it.'];
         }

@@ -251,7 +251,7 @@ final class CommandStageRunner
      *
      * @return array{0: string, 1: string}|null
      */
-    private static function directoryInside(string $root, string $cwd): ?array
+    public static function directoryInside(string $root, string $cwd): ?array
     {
         // An earlier step may have replaced a directory by a link since PHP
         // last looked.
@@ -402,7 +402,7 @@ final class CommandStageRunner
      * the detach wrapper starts either way: a missing binary would come back as
      * the wrapper's own exit 127, indistinguishable from the command's.
      */
-    private static function startable(string $binary, ?string $cwd): bool
+    public static function startable(string $binary, ?string $cwd): bool
     {
         if ($binary === '') {
             return false;

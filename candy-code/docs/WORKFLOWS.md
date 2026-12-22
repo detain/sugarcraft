@@ -2125,6 +2125,7 @@ the run is handed. Each finding says what to write instead:
 | `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
 | Braces that no rule fills in: `{{ find.output }}`, `{{find}}`, `{{stages.find.output}}`, `${find.output}`, `{{item.a.b}}` for `{{item.a/b}}`, `{{find.summary}}` where `find` has no `outputSchema`; in prompts, commands, `cwd:` and `with:` | warning |
 | A command stage the permission gate would refuse or ask about, with the narrowest rule that would allow it (none is offered when the program or its code is filled in at run time) | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
+| A command that would not start or not do what it says: a whole line in one word, `|`, `>`, `&&`, `~/` or `$HOME` among the words (no shell reads them), a program that is not on the `PATH`, a file that is not executable, a `cwd:` that is not there | warning; silent for a program or directory an earlier stage could make |
 | An agent with no tool but Bash whose prompt says to run exactly one command: it should be a `type: command` stage | warning |
 | A prompt that says to run a command which the task's own `tools:` does not allow | warning |
 

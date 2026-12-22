@@ -359,7 +359,7 @@ final class PlanDataLint
      * Whether $node could leave a file behind: a command, an included
      * workflow, or an agent that is not held to tools that only read.
      */
-    private static function mayWrite(mixed $node): bool
+    public static function mayWrite(mixed $node): bool
     {
         if ($node instanceof WorkflowTask) {
             return WorkflowLinter::canWrite($node);

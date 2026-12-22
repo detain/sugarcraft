@@ -19,7 +19,8 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
  * What the lint says once it is told what the run will meet: the data it is
  * handed, the boards under its root and the gate on its commands
  * ({@see \SugarCraft\Code\Workflows\PlanDataLint}, {@see \SugarCraft\Code\Workflows\PlanCommandLint},
- * {@see \SugarCraft\Code\Workflows\CommandRule}, {@see \SugarCraft\Code\Workflows\PlanPromptLint},
+ * {@see \SugarCraft\Code\Workflows\CommandRule}, {@see \SugarCraft\Code\Workflows\CommandStart},
+ * {@see \SugarCraft\Code\Workflows\PlanPromptLint},
  * {@see \SugarCraft\Code\Workflows\PlanTokenLint}, {@see \SugarCraft\Code\Workflows\FanOutSource}).
  */
 final class PlanSurroundingsLintTest extends TestCase
@@ -273,6 +274,53 @@ final class PlanSurroundingsLintTest extends TestCase
         $row = json_decode($offered[1], true);
         self::assertSame(['pattern' => $rule, 'action' => 'allow'], $row);
         self::assertSame([], $this->findings($plan, $around([new PermissionRule($row['pattern'], PermissionAction::from($row['action']))])));
+    }
+
+    /** @return iterable<string, array{string, ?string, ?string}> a command stage's keys, what is said, the corrected keys */
+    public static function starts(): iterable
+    {
+        yield 'a line in one word' => ['command: ["git status --short"]', 'is one word', 'command: ["git","status","--short"]'];
+        yield 'a line in one word with a token' => ['command: ["git show {{run}}"]', 'is one word', 'command: ["git","show","{{run}}"]'];
+        yield 'a shell line in one word' => ['command: ["git status | wc -l"]', 'is one word', 'command: ["bash","-c","git status | wc -l"]'];
+        yield 'a pipe between words' => ['command: [git, status, "|", wc, -l]', '"|" would be an argument', 'command: ["bash","-c","git status | wc -l"]'];
+        yield 'a redirect' => ['command: [git, status, ">", "a file"]', '">" would be an argument', 'command: ["bash","-c","git status > \'a file\'"]'];
+        yield 'two commands' => ['command: [git, status, "&&", git, log]', '"&&" would be an argument', 'command: ["bash","-c","git status && git log"]'];
+        yield 'a home' => ['command: [ls, "~/x"]', '"~/x" would be passed on as it is written', 'command: ["bash","-c","ls ~/x"]'];
+        yield 'a variable' => ['command: [ls, "$HOME/x"]', 'would be passed on', 'command: ["bash","-c","ls $HOME/x"]'];
+        yield 'an assignment' => ['command: ["A=1", git, status]', 'sets a variable only in a shell', 'command: ["env","A=1","git","status"]'];
+        yield 'a word of the shell' => ['command: [cd, libs]', 'is a word of the shell', null];
+        yield 'no such program' => ['command: [no-such-program-x, a]', 'there is no program "no-such-program-x" on the PATH', null];
+        yield 'no such file' => ['command: [./tools/go]', 'there is no program "./tools/go" at ', null];
+        yield 'a file that is not executable' => ['command: [./run.sh, a]', 'is not executable', 'command: ["sh","./run.sh","a"]'];
+        yield 'no such directory' => ["command: [git, status]\n    cwd: nowhere", 'cwd "nowhere" is no directory inside the project root', null];
+        yield 'words that are meant' => ['command: [find, ., -name, "*.php", -exec, ls, "{}", ";"]', null, null];
+        yield 'a pattern' => ['command: [grep, -r, "$HOMES", .]', null, null];
+        yield 'a program known later' => ['command: ["{{run}}", a]', null, null];
+    }
+
+    /** @dataProvider starts */
+    public function testACommandThatWillNotStartIsToldHow(string $keys, ?string $says, ?string $right): void
+    {
+        file_put_contents($this->root . '/run.sh', 'true');
+        $plan = static fn (string $keys, string $before = ''): string => "name: c\nstages:\n{$before}  - name: go\n    type: command\n    {$keys}\n";
+        foreach ([null, new PermissionGate(PermissionMode::BypassPermissions)] as $gate) {
+            $found = $this->findings($plan($keys), new PlanSurroundings(root: $this->root, gate: $gate));
+            self::assertSame($says === null ? [] : ['warning'], array_column($found, 'severity'), print_r($found, true));
+        }
+        if ($says === null) {
+            return;
+        }
+        self::assertStringContainsString($says, $found[0]['message']);
+        if ($right !== null) {
+            self::assertStringContainsString("Write {$right}", $found[0]['message']);
+            self::assertSame([], $this->findings($plan($right), new PlanSurroundings(root: $this->root, gate: $gate)), 'what it says to write starts');
+        }
+
+        $asked = $this->findings($plan($keys), new PlanSurroundings(root: $this->root, gate: new PermissionGate(PermissionMode::DontAsk)));
+        self::assertCount(1, $asked);
+        self::assertStringNotContainsString('"pattern"', $asked[0]['message'], 'no rule for a line that has to change');
+        $made = $this->findings($plan($keys, "  - {name: make, prompt: write it}\n"), new PlanSurroundings(root: $this->root));
+        self::assertCount(str_contains($says, 'no program "') || str_contains($says, 'no directory') ? 0 : 1, $made, 'an earlier stage may still make it');
     }
 
     /** Reduced from a real pipeline: an agent paid to run one line and to report its failure as an answer. */
