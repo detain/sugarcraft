@@ -5486,7 +5486,7 @@ final class App implements Model, RevisionCapable
 
     /**
      * Switch the session's permission mode by running `/permissions mode`,
-     * so a click is the typed command: refused mid-turn, `dont-ask` only for
+     * so a click is the typed command: mid-turn it waits, `dont-ask` only for
      * a session launched in it, and the bypass warning printed beside the
      * confirmation. Bypass chosen from a list asks first; $confirmed says the
      * choice is the answer.
@@ -5502,7 +5502,9 @@ final class App implements Model, RevisionCapable
             return [$this->mutate(['modeMenu' => PermissionModeMenu::confirmBypass($current, ...self::permissionModeMenuAnchor())]), null];
         }
 
-        return $this->runBoundCommand('permissions mode ' . $mode->value);
+        return $this->chat === null
+            ? $this->runBoundCommand('permissions')
+            : $this->adoptCommandResult($this->chat->runOrQueueCommand('/permissions mode ' . $mode->value));
     }
 
     /**
@@ -6541,7 +6543,17 @@ final class App implements Model, RevisionCapable
             return [$this->withStatus(Lang::t('tui.app.no_chat', ['name' => $name])), null];
         }
 
-        [$next, $cmd] = $this->chat->runCommand('/' . $name);
+        return $this->adoptCommandResult($this->chat->runCommand('/' . $name));
+    }
+
+    /**
+     * @param array{0: Chat, 1: ?\Closure} $ran
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function adoptCommandResult(array $ran): array
+    {
+        [$next, $cmd] = $ran;
 
         // The same rules runRegistryCommand applies at a command's return:
         // a Chat transition crosses the auto-dock choke, and its Cmd takes

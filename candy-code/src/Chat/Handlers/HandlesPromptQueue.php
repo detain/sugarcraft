@@ -190,6 +190,22 @@ trait HandlesPromptQueue
     }
 
     /**
+     * Run the command line $text, chosen from a list rather than typed, or
+     * hold it until the running turn settles, as typing a command of the Queue
+     * policy does. The draft is the user's own and stays.
+     *
+     * @return array{0:self,1:?\Closure}
+     */
+    public function runOrQueueCommand(string $text): array
+    {
+        if (!$this->inFlight) {
+            return $this->runCommand($text);
+        }
+
+        return [$this->enqueuePrompt($text, kind: QueuedPrompt::COMMAND)[0]->mutate(['input' => $this->input]), null];
+    }
+
+    /**
      * $entry appended to the queue, with $notice as its transcript record,
      * and the box consumed.
      *

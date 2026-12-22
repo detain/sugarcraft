@@ -495,8 +495,8 @@ clicking a palette/picker row selects it, clicking the menu bar opens a
 menu (and clicking a `▸` row opens its submenu; with a menu open, moving the
 pointer over another title switches to that menu), clicking the status bar's
 permission-mode badge (`plan mode`, `bypass-permissions mode`, …) opens a list
-of the modes above it — choosing a row runs `/permissions mode <mode>`, so it
-is refused mid-turn and switching to bypass prints the same warning, after the
+of the modes above it — choosing a row runs `/permissions mode <mode>`, so mid-turn
+it waits for the turn to end, and switching to bypass prints the same warning, after the
 list has asked once more; the same list is **App ▸ Permission mode ▸**, the mouse's way in from `default` mode,
 which paints no badge — and in the settings view a click on a category tab switches to it, a
 click on a row highlights it and the wheel moves the highlight. Click-vs-drag is

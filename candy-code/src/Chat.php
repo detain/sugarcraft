@@ -17666,13 +17666,11 @@ final class Chat implements Model
      * process, so there is nothing left to corrupt. `View settings` is the
      * other: it opens a read-only view the shell holds and writes no turn state.
      *
-     * The two submenu transitions (Switch Model, Switch Theme) are refused too,
-     * even though transitioning the palette's own mode is harmless: refusing the
-     * LEAF and allowing the branch would walk the user into a list whose every
-     * row then says no. `Switch Theme` is the one row that would be safe end to
-     * end (it writes `themeName` and appends a line, and touches no turn state);
-     * allowing it is a deliberate follow-up rather than part of this landing,
-     * because the value is cosmetic and the rule's worth is that it is ONE rule.
+     * Switch Model is refused too, even though transitioning the palette's own
+     * mode is harmless: refusing the LEAF and allowing the branch would walk
+     * the user into a list whose every row then says no. Switch Theme and its
+     * list run, as a typed `/theme` does mid-turn: a theme writes `themeName`
+     * and appends a line, and touches no turn state.
      *
      * @return array{0:self,1:?\Closure}
      */
@@ -17683,9 +17681,14 @@ final class Chat implements Model
             return [$this->mutate(['palette' => null]), null];
         }
 
+        if ($this->palette->mode === 'themes') {
+            return $this->runSelectedPaletteAction();
+        }
+
         $label = $matches[$this->palette->clampedSelectedIndex(count($matches))];
 
         return match (PaletteAction::byLabel($label)) {
+            PaletteAction::SwitchTheme => $this->runSelectedPaletteAction(),
             PaletteAction::Exit => [$this->mutate(['palette' => null]), Cmd::quit()],
             // N-P1: the settings view only reads, and it is shell state, so a
             // running turn has nothing it could corrupt.

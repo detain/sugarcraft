@@ -230,18 +230,23 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertSame(PermissionMode::Default, $app->chat->currentPermissionMode());
     }
 
-    public function testMidTurnTheChoiceIsRefusedAndTheModeStays(): void
+    public function testMidTurnTheChoiceWaitsAsTheTypedCommandDoes(): void
     {
         $app = $this->clickBadge($this->app(PermissionMode::Plan));
         $row = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'default');
-        $app = $app->withChat($this->chat(PermissionMode::Plan, inFlight: true));
+        $app = $app->withChat($this->chat(PermissionMode::Plan, inFlight: true)->withDraft('half a thought', 4));
         $this->paintFrame($app);
 
         $app = $this->click($app, $row->startCol, $row->startRow);
 
         self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode(), 'a running turn keeps its mode');
-        self::assertNull($app->modeMenu, 'the refused choice still closes the list');
-        self::assertSame(Message::notice('')->role, $app->chat->history[count($app->chat->history) - 1]->role, 'the refusal is said, not swallowed');
+        self::assertNull($app->modeMenu, 'the choice closes the list');
+        self::assertSame(
+            ['/permissions mode default'],
+            array_map(static fn ($entry): string => $entry instanceof \SugarCraft\Code\Chat\QueuedPrompt ? $entry->text : $entry, $app->chat->queuedPrompts()),
+        );
+        self::assertStringContainsString('/permissions mode default', $app->chat->history[count($app->chat->history) - 1]->content, 'and says that it waits');
+        self::assertSame('half a thought', $app->chat->inputBuf, 'the draft stays');
     }
 
     public function testDontAskIsListedOnlyForASessionLaunchedInIt(): void
