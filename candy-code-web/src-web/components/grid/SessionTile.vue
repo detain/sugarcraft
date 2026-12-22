@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
+import LiveReply from '../LiveReply.vue'
 import PermissionCard, { type Reply } from '../PermissionCard.vue'
 import { sessionLabel } from '../../lib/format'
 import { keyArgument, oneLine, spendLabel } from '../../lib/format'
@@ -44,10 +45,7 @@ const statusText = computed(() => {
   return state.value.queue.length > 0 ? `queued (${state.value.queue.length})` : 'idle'
 })
 const spent = computed(() => state.value.spentUsd + (state.value.turnId !== null ? state.value.turnUsage?.costUsd ?? 0 : 0))
-const live = computed(() => {
-  const value = state.value.live?.text ?? ''
-  return value.length > TAIL_CHARS ? `…${value.slice(-TAIL_CHARS)}` : value
-})
+const live = computed(() => state.value.live?.text ?? '')
 
 function line(item: TranscriptItem): string {
   switch (item.kind) {
@@ -141,7 +139,9 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note = '', 
            delta spams a screen reader, so only what the user is watching is
            announced. A tile no one has focused is background noise — its
            narrated tail stays visible but silent. -->
-      <p v-if="live" class="live" data-testid="tile-live" :aria-live="focused ? 'polite' : 'off'">{{ live }}</p>
+      <div v-if="live" class="live" data-testid="tile-live" :aria-live="focused ? 'polite' : 'off'">
+        <LiveReply :text="live" :tail="TAIL_CHARS" />
+      </div>
       <PermissionCard
         v-for="ask in state.asks"
         :key="ask.askId"
@@ -260,9 +260,12 @@ header {
   font-size: 0.75rem;
 }
 .live {
+  /* Its end is what is new, so a tail taller than this loses its beginning. */
+  display: flex;
+  flex-direction: column-reverse;
+  max-height: 16rem;
   margin: 0 0 0.4rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow: hidden;
 }
 .empty {
   margin: 0;

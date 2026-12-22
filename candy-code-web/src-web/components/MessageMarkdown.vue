@@ -1,86 +1,33 @@
 <script setup lang="ts">
-import { computed, onMounted, onUpdated, ref } from 'vue'
+import { computed } from 'vue'
+import { LiveMarkdown, type LiveBlock } from '../lib/liveMarkdown'
 import { renderMarkdown } from '../lib/markdown'
-import { highlightIn } from '../lib/highlight'
-import { t } from '../lib/i18n'
-
-const props = defineProps<{ text: string }>()
-// Sanitised by renderMarkdown (DOMPurify) before it reaches v-html.
-const html = computed(() => renderMarkdown(props.text))
-const root = ref<HTMLElement | null>(null)
-
-// The coloring module rides the eager chunk (DiffView pulls it in at load),
-// so this is a synchronous walk that no-ops when nothing matches. The old
-// dynamic import() was vite-flagged INEFFECTIVE_DYNAMIC_IMPORT: it never
-// moved the module into its own chunk (B-78).
-function color(): void {
-  const element = root.value
-  if (element === null) return
-  highlightIn(element)
-}
+import MarkdownHtml from './MarkdownHtml.vue'
 
 /**
- * C-TUI-3.b: one copy button per fenced block. The buttons cannot ride the
- * sanitised HTML — DOMPurify's FORBID_TAGS drops `button` (the injection
- * surface is exactly the point of that list) — so this pass appends real DOM
- * nodes after each v-html render, skipping blocks that already carry one.
- * The clipboard needs a secure context (the notifications precedent,
- * `stores/settings.ts`), so outside one no buttons appear at all. The text
- * is read from the code element at click time: a tokenised block's
- * textContent is unchanged by the coloring pass, and an edit that lands
- * between paint and click copies what is on screen.
- *
- * The walk keys on each `pre`, not on the `.code-block` wrapper: sanitising
- * a fragment whose first element is the wrapper drops the wrapper but keeps
- * its children under some DOM implementations (happy-dom under vitest,
- * reproducibly), so a wrapper-keyed pass would silently decorate nothing in
- * those tests. In a browser the wrapper survives and `closest()` returns it,
- * so the button lands on the block box — which (CW-UX-23) lays it out as a
- * flex column member BELOW the horizontally scrollable `pre`, never floated
- * over its code.
+ * Markdown text. With `live` it is still growing: its finished blocks stay in
+ * the page as they are, with what the reader selected or scrolled in them.
+ * `tail` then draws the last blocks only, as many as hold that many characters.
  */
-function decorate(): void {
-  const element = root.value
-  if (element === null) return
-  if (typeof window !== 'undefined' && window.isSecureContext === false) return
-  for (const pre of Array.from(element.querySelectorAll<HTMLElement>('pre'))) {
-    const code = pre.querySelector('code')
-    if (code === null) continue
-    const block = pre.closest<HTMLElement>('.code-block') ?? pre
-    if (block.querySelector('.code-copy') !== null) continue
-    const button = document.createElement('button')
-    button.type = 'button'
-    button.className = 'code-copy'
-    button.setAttribute('data-testid', 'copy-code-block')
-    button.textContent = t('web.transcript.copy_idle')
-    button.title = t('web.transcript.copy_code_title')
-    button.addEventListener('click', () => {
-      const text = (code.textContent ?? '').replace(/\n$/, '')
-      if (typeof navigator === 'undefined' || !navigator.clipboard) {
-        button.textContent = t('web.transcript.copy_failed')
-        return
-      }
-      navigator.clipboard.writeText(text).then(
-        () => { button.textContent = t('web.transcript.copy_copied') },
-        () => { button.textContent = t('web.transcript.copy_failed') },
-      )
-    })
-    block.appendChild(button)
-  }
-}
+const props = defineProps<{ text: string; live?: boolean; tail?: number }>()
 
-function paint(): void {
-  color()
-  decorate()
-}
+const html = computed(() => props.live ? '' : renderMarkdown(props.text))
+const renderer = new LiveMarkdown()
+const blocks = computed(() => props.live ? last(renderer.update(props.text), props.tail) : [])
 
-onMounted(paint)
-onUpdated(paint)
+function last(all: LiveBlock[], chars: number | undefined): LiveBlock[] {
+  if (chars === undefined) return all
+  let from = all.length
+  for (let held = 0; from > 0 && held < chars; from--) held += all[from - 1]?.chars ?? 0
+  return all.slice(from)
+}
 </script>
 
 <template>
-  <!-- eslint-disable-next-line vue/no-v-html -->
-  <div ref="root" class="markdown" v-html="html" />
+  <div v-if="live" class="markdown">
+    <MarkdownHtml v-for="block in blocks" :key="block.id" class="block" :html="block.html" />
+  </div>
+  <MarkdownHtml v-else class="markdown" :html="html" />
 </template>
 
 <style scoped>
@@ -93,6 +40,13 @@ onUpdated(paint)
 }
 .markdown :deep(p:last-child) {
   margin-bottom: 0;
+}
+/* A live reply's blocks are laid out as if they had no element of their own. */
+.block {
+  display: contents;
+}
+.block:not(:last-child) > :deep(p:last-child) {
+  margin-bottom: 0.6rem;
 }
 .markdown :deep(blockquote) {
   margin: 0 0 0.6rem;

@@ -130,4 +130,49 @@ test.describe('a session', () => {
     await expect(page.locator('[data-kind="assistant"] blockquote')).toHaveCount(0)
     await expect(page.getByTestId('session-error')).toHaveCount(0)
   })
+
+  test('a reply being written looks as it will when it lands, and keeps what is selected in it', async ({ page, server }) => {
+    // The echo provider sends no deltas, so they are put into the page's own feed.
+    let envelope: Record<string, unknown> | null = null
+    let feed: (type: string, data: Record<string, unknown>) => void = () => {}
+    await page.routeWebSocket(/\/ws(\?|$)/, (ws) => {
+      const upstream = ws.connectToServer()
+      ws.onMessage((message) => upstream.send(message))
+      upstream.onMessage((message) => {
+        const frame = JSON.parse(String(message)) as { method?: string, params?: { type?: string } }
+        if (frame.params?.type === 'turn.started') envelope = frame as Record<string, unknown>
+        ws.send(message)
+      })
+      feed = (type, data) => {
+        const params: Record<string, unknown> = { ...(envelope?.params as object), type, data }
+        delete params.seq
+        ws.send(JSON.stringify({ ...envelope, params }))
+      }
+    })
+    await openApp(page, server)
+    await newSession(page)
+    // The question keeps the turn running.
+    await send(page, '::tool Bash {"command":"echo waits"}')
+    await expect(page.getByTestId('permission-card')).toBeVisible()
+
+    const text = 'Two **things**:\n\n1. one\n2. two\n\n```js\nconst a = 1\n```\n\n> quoted\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\nSee [the docs][d].\n\n[d]: https://example.com/\n'
+    const live = page.getByTestId('live-reply')
+    for (let at = 0; at < text.length; at += 9) feed('assistant.delta', { partId: 'p:text', kind: 'text', text: text.slice(at, at + 9), offset: at })
+    await expect(live.getByRole('link', { name: 'the docs' })).toBeVisible()
+
+    feed('message.created', { messageId: 'landed', role: 'assistant', kind: 'assistant', content: text })
+    const landed = page.locator('.markdown').filter({ hasText: 'the docs' }).first()
+    await expect(landed.locator('.block')).toHaveCount(0)
+    const look = (root: Element): unknown => {
+      const blocks = root.querySelectorAll('.block')
+      const box = root.getBoundingClientRect()
+      return { html: (blocks.length > 0 ? [...blocks] : [root]).map((part) => part.innerHTML).join(''), height: Math.round(box.height) }
+    }
+    expect(await live.locator('.markdown').evaluate(look)).toEqual(await landed.evaluate(look))
+
+    await live.locator('pre code').selectText()
+    feed('assistant.delta', { partId: 'p:text', kind: 'text', text: '\nAnd so on.', offset: text.length })
+    await expect(live).toContainText('And so on.')
+    expect(await page.evaluate(() => window.getSelection()?.toString().trim())).toBe('const a = 1')
+  })
 })

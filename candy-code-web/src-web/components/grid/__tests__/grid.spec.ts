@@ -172,6 +172,19 @@ describe('grid', () => {
     expect(tileLive('b').attributes('aria-live')).toBe('polite')
   })
 
+  it('draws the reply being written as Markdown', async () => {
+    const { wire, wrapper } = await setUp()
+    await wrapper.find('[data-testid="layout-grid"]').trigger('click')
+    await flushPromises()
+    subscribe(wire, 'a', 'busy')
+    await flushPromises()
+    wire.event('a', 'assistant.delta', { partId: 'ta:text', kind: 'text', text: 'Two **things**:\n\n- one\n- two', offset: 0 }, false)
+    await flushPromises()
+    const live = wrapper.find('[data-testid="grid-tile"][data-session-id="a"] [data-testid="tile-live"]')
+    expect(live.find('strong').text()).toBe('things')
+    expect(live.findAll('li').map((item) => item.text())).toEqual(['one', 'two'])
+  })
+
   it('answers a tile’s question in place and steers a busy tile', async () => {
     const { wire, wrapper } = await setUp()
     await wrapper.find('[data-testid="layout-grid"]').trigger('click')

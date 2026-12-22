@@ -12,7 +12,7 @@ import MarkdownIt from 'markdown-it'
  * command's report (`/status`, `/usage`, `/tasks`) is one fact per line, and
  * CommonMark's own rule would run them together into one paragraph.
  */
-const md = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: false })
+export const md = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: false })
 
 const fence = md.renderer.rules.fence
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
@@ -36,7 +36,11 @@ export function markdownToHtml(text: string): string {
 }
 
 export function renderMarkdown(text: string): string {
-  return DOMPurify.sanitize(markdownToHtml(text), {
+  return sanitizeHtml(markdownToHtml(text))
+}
+
+export function sanitizeHtml(html: string): string {
+  return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     FORBID_TAGS: ['style', 'form', 'input', 'button'],
     ADD_ATTR: ['target'],
