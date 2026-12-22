@@ -78,6 +78,8 @@ final class PendingAsk
 
     private ?PermissionResolved $resolution = null;
 
+    private ?\SugarCraft\Code\Permissions\AskOrigin $attributed = null;
+
     /**
      * @param array<string, mixed>                  $arguments   the call's arguments AFTER any
      *                                                           hook rewrite — what will run
@@ -532,6 +534,23 @@ final class PendingAsk
     public function cancel(string $reason = ''): bool
     {
         return $this->settleWith(PermissionResolved::cancelled($this->askId, ChildChannel::clipNote($reason)));
+    }
+
+    /**
+     * Say which delegated run asked, for a question whose frame could not:
+     * a lone Task asks through its turn's own channel, so only whoever holds
+     * the turn can tell ({@see \SugarCraft\Code\Permissions\AskOrigin::locate()}).
+     * What the frame names itself stands.
+     */
+    public function attribute(\SugarCraft\Code\Permissions\AskOrigin $origin): void
+    {
+        $this->attributed = $this->origin ?? $origin;
+    }
+
+    /** The delegated run that asked, by the frame or by {@see attribute()}; null for the main turn's own question. */
+    public function askedBy(): ?\SugarCraft\Code\Permissions\AskOrigin
+    {
+        return $this->origin ?? $this->attributed;
     }
 
     public function isSettled(): bool

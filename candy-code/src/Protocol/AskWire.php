@@ -31,6 +31,7 @@ final class AskWire
     {
         $choices = $ask->choices();
         $askedAt = $ask->askedAt();
+        $origin = $ask->askedBy();
 
         return [
             'askId' => $ask->askId,
@@ -42,7 +43,7 @@ final class AskWire
             'mode' => $ask->mode,
             'options' => $ask->suggestions,
             'alwaysScope' => $ask->alwaysScope,
-        ] + ($ask->origin === null ? [] : ['origin' => $ask->origin->toArray()])
+        ] + ($origin === null ? [] : ['origin' => $origin->toArray()])
             // The diff the server computed against the real files.
             + ($ask->diff === null ? [] : ['diff' => $ask->diff])
             // AskUser's own choices, read off the typed accessor, so a hook's

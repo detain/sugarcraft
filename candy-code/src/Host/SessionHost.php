@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host;
 use React\EventLoop\Loop;
 use React\EventLoop\TimerInterface;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\SessionMailbox;
 use SugarCraft\Code\Agents\AgentGrantRefused;
 use SugarCraft\Code\Agents\PrimaryAgent;
@@ -41,6 +42,7 @@ use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Goal\GoalJudge;
@@ -75,6 +77,7 @@ use SugarCraft\Code\Memory\AutoMemoryConsolidator;
 use SugarCraft\Code\Memory\DreamPass;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Permissions\AskOrigin;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionReply;
@@ -1861,6 +1864,11 @@ final class SessionHost
             return;
         }
 
+        if ($event instanceof SubAgentActivity) {
+            // Which runs are going, to say whose question comes up below.
+            AgentLiveRegistry::of($this)->apply($event);
+        }
+
         if ($event instanceof PermissionAsked) {
             // An "always" given earlier answers it without asking — the same
             // rule the TUI's pump applies (Chat::pumpLiveToolEvents()): the
@@ -1882,6 +1890,7 @@ final class SessionHost
 
                 return;
             }
+            AskOrigin::name($ask, $this->history, AgentLiveRegistry::of($this));
             $this->pendingAsks[$ask->askId] = $ask;
         } elseif ($event instanceof PermissionResolved) {
             unset($this->pendingAsks[$event->askId]);

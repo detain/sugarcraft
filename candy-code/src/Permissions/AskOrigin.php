@@ -144,6 +144,21 @@ final class AskOrigin
     }
 
     /**
+     * Name the run on $ask itself when only the turn it belongs to can tell
+     * which it is ({@see locate()}), so that every client of a server is told
+     * what the terminal works out for its own prompt.
+     *
+     * @param list<Message> $history
+     */
+    public static function name(PendingAsk $ask, array $history, AgentLiveRegistry $registry): void
+    {
+        $state = $ask->origin === null ? self::locate($ask, $history, $registry) : null;
+        if ($state !== null) {
+            $ask->attribute(self::fromArray(['agentId' => $state->id, 'agentName' => $state->name, 'parentCallId' => $state->parentCallId]) ?? new self($state->id));
+        }
+    }
+
+    /**
      * The modal's line naming the run — `Asked by sub-agent explore (find
      * the login handler)` — for {@see \SugarCraft\Code\Chat}'s prompt.
      */
