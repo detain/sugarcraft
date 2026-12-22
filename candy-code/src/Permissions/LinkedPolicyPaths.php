@@ -17,17 +17,14 @@ use SugarCraft\Code\Support\HomeDirectory;
  */
 final readonly class LinkedPolicyPaths
 {
-    /** Every path below a dot directory that the hook's patterns name, and the directories themselves. */
+    /** What the hook's patterns name in each dot directory; the directory itself may be the link too. */
     private const NAMES = [
-        '.mcp.json',
-        '.candy-code', '.candy-code/config.json', '.candy-code/hooks.yaml',
-        '.candy-code/settings.json', '.candy-code/settings.local.json',
-        '.candy-code/skills', '.candy-code/commands', '.candy-code/rules', '.candy-code/agents',
-        '.candy-code/workflows', '.candy-code/skills-proposed',
-        '.claude', '.claude/settings.json', '.claude/settings.local.json',
-        '.claude/skills', '.claude/agents', '.claude/commands',
-        '.opencode', '.opencode/skills', '.opencode/agents', '.opencode/agent',
-        '.opencode/commands', '.opencode/command',
+        '.candy-code' => [
+            'config.json', 'hooks.yaml', 'settings.json', 'settings.local.json',
+            'skills', 'commands', 'rules', 'agents', 'workflows', 'skills-proposed',
+        ],
+        '.claude' => ['settings.json', 'settings.local.json', 'skills', 'agents', 'commands'],
+        '.opencode' => ['skills', 'agents', 'agent', 'commands', 'command'],
     ];
 
     /** @param array<string, string> $places where a link leads => the policy path that leads there */
@@ -44,7 +41,7 @@ final readonly class LinkedPolicyPaths
             if ($real === false) {
                 continue;
             }
-            foreach (self::NAMES as $name) {
+            foreach (self::names() as $name) {
                 $path = rtrim($real, '/') . '/' . $name;
                 $leads = is_link($path) && !file_exists($path)
                     ? self::target($path) // nothing is there yet, and what is made there counts
@@ -92,6 +89,20 @@ final readonly class LinkedPolicyPaths
         }
 
         return [...$paths, ...array_values(array_unique(array_filter(array_map($this->nameOf(...), $paths))))];
+    }
+
+    /** @return list<string> */
+    private static function names(): array
+    {
+        $names = ['.mcp.json'];
+        foreach (self::NAMES as $directory => $entries) {
+            $names[] = $directory;
+            foreach ($entries as $entry) {
+                $names[] = $directory . '/' . $entry;
+            }
+        }
+
+        return $names;
     }
 
     private static function target(string $link): ?string
