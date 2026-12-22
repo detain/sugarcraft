@@ -1345,8 +1345,8 @@ final class WorktreeManager
             $this->removeTree($agentId, $aside);
             $gone = true;
         } finally {
-            if (!$gone) {
-                $this->putBack($agentId);
+            if (!$gone && !$this->putBack($agentId)) {
+                throw new \RuntimeException(sprintf('it is held aside at %s and could not be put back', $aside));
             }
         }
         if ($spare && $found->tip !== null) {

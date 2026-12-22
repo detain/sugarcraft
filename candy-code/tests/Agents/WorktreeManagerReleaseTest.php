@@ -597,6 +597,23 @@ final class WorktreeManagerReleaseTest extends TestCase
         }
     }
 
+    /** Two versions of one file cannot both have its name, so neither is touched and the note says where they are. */
+    public function testATreeThatCannotGoBackIsSaidToBeWhereItIs(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        [$worktree] = WorktreeIsolation::enter($manager, 'coder', 'busy', null);
+        self::assertNotNull($worktree);
+        $path = $worktree['path'];
+        $aside = $manager->basePath() . '/.leaving/busy';
+
+        $note = $this->duringGit('worktree move', sprintf('mkdir %1$s; echo late > %1$s/a.txt', escapeshellarg($path)), static fn (): string => WorktreeIsolation::leave($manager, $worktree, 'coder', WorktreeRunEnd::Finished)[0]);
+
+        $this->assertStringEqualsFile($path . '/a.txt', "late\n");
+        $this->assertStringEqualsFile($aside . '/a.txt', "one\n");
+        $this->assertStringContainsString($aside, $note);
+        $this->assertStringContainsString($aside, WorktreeIsolation::enter($manager, 'coder', 'other', 'busy')[1]);
+    }
+
     /** What appears after the sweep set the other files aside is somebody's work. */
     public function testAFileWrittenWhileAStaleTreeIsSweptKeepsItWithEverythingInIt(): void
     {
