@@ -132,7 +132,14 @@ function pickMode(event: Event): void {
 /** Bare `/model` and `/permissions` mean the controls here: open the one meant. */
 const modeSelect = ref<HTMLSelectElement | null>(null)
 
+/** Why the controls that change the session are not offered, for one who asked for them by name. */
+function refuseReader(): void {
+  if (!canSetMode.value) throw new Error(t('web.actions.needs_write'))
+  if (props.state.readOnly !== null) throw new Error(t('web.views.session.read_only'))
+}
+
 function openSelect(select: HTMLSelectElement | null): void {
+  refuseReader()
   if (select === null || select.disabled) throw new Error(t('web.actions.not_here'))
   select.focus()
   try {
@@ -142,7 +149,7 @@ function openSelect(select: HTMLSelectElement | null): void {
   }
 }
 provideClientAction('pick-model', () => {
-  if (!canDial.value) throw new Error(t('web.actions.not_here'))
+  refuseReader()
   picking.value = true
 })
 provideClientAction('pick-mode', () => openSelect(modeSelect.value))

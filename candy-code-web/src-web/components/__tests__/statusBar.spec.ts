@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { runClientAction } from '../../lib/clientActions'
 import StatusBar from '../StatusBar.vue'
 import { summary as sessionSummary, Wire } from '../grid/__tests__/harness'
 import type { SessionSummary } from '../../protocol/generated'
@@ -126,6 +127,16 @@ describe('StatusBar (WEB-2)', { retry: 0 }, () => {
     expect(wrapper.find('.item.model').text()).toBe('openai · gpt-5')
     expect(wrapper.find('[data-testid="effort-state"]').text()).toBe('effort: high')
     expect(wrapper.find('[data-testid="fast-state"]').exists()).toBe(true)
+  })
+
+  it('tells a reader who asks for a control by name why there is none', async () => {
+    wire = await Wire.connect({ principal: { kind: 'viewer', scopes: ['read'] } })
+    const wrapper = mountBar({ effort: 'high' })
+    await flushPromises()
+    for (const action of ['pick-model', 'pick-mode'] as const) {
+      await expect(runClientAction(action, { args: '', sessionId: 's1' }), action).rejects.toThrow('Changing this needs write access.')
+    }
+    wrapper.unmount()
   })
 
   it('the compact button runs /compact, also mid-turn, where the server queues it', async () => {
