@@ -266,7 +266,10 @@ describe('leaving the instruction editor', () => {
     expect(wire.sent('context.instructionWrite')).toHaveLength(0)
   })
 
-  it('changed text is not lost to Escape without a question, nor to a click beside it', async () => {
+  it.each([
+    ['Escape', (wrapper: Panel) => wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })],
+    ['Cancel', (wrapper: Panel) => wrapper.find(CANCEL).trigger('click')],
+  ])('changed text is not lost to %s without a question, nor to a click beside it', async (_, act) => {
     const confirm = vi.fn(() => false)
     vi.stubGlobal('confirm', confirm)
     const wrapper = await openPanel()
@@ -274,12 +277,12 @@ describe('leaving the instruction editor', () => {
     await wrapper.find(TEXT).setValue('mine')
     await wrapper.find(BACKDROP).trigger('click')
     expect(confirm).not.toHaveBeenCalled()
-    await wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })
+    await act(wrapper)
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(value(wrapper)).toBe('mine')
 
     confirm.mockReturnValue(true)
-    await wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })
+    await act(wrapper)
     expect(wrapper.find(MODAL).exists()).toBe(false)
   })
 
@@ -335,6 +338,7 @@ describe('leaving the instruction editor', () => {
     await wrapper.find(TEXT).setValue('mine')
     expect(useDraftsStore().unsaved).toBe(true)
     expect(leave()).toBe(true)
+    vi.stubGlobal('confirm', () => true)
     await wrapper.find(CANCEL).trigger('click')
     expect(leave()).toBe(false)
   })

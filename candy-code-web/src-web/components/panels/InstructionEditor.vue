@@ -18,7 +18,7 @@ import { describe } from '../../stores/session'
  * sends a path. The session is the one the row was listed for, also when the
  * page shows another one by the time of the save.
  *
- * The text is somebody's work: only Save, Cancel or a confirmed question lets
+ * The text is somebody's work: only Save or a confirmed question lets
  * go of it, never a click beside the dialog, and leaving the page asks first.
  */
 const props = defineProps<{ sessionId: string; entry: string; path: string; tier: 'project' | 'personal' }>()
@@ -134,7 +134,7 @@ onMounted(() => void read())
       <p v-if="error" class="error" role="alert" data-testid="instruction-edit-error">{{ error }}</p>
       <div class="actions">
         <button v-if="changed || (opened === null && !reading)" type="button" class="link" :disabled="reading || saving" data-testid="instruction-edit-again" @click="readAgain">{{ t('web.panels.ctx_edit_load_again') }}</button>
-        <button type="button" data-testid="instruction-edit-cancel" @click="emit('close')">{{ t('web.panels.cancel') }}</button>
+        <button type="button" data-testid="instruction-edit-cancel" @click="leave">{{ t('web.panels.cancel') }}</button>
         <button type="button" class="primary" data-testid="instruction-edit-save" :disabled="!dirty || saving || reading" @click="save">{{ t('web.panels.save') }}</button>
       </div>
     </div>
