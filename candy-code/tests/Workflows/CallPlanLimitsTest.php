@@ -190,11 +190,16 @@ final class CallPlanLimitsTest extends TestCase
         yield 'the code' => [$command('[sh, -c, "{{code}}"]'), ['code' => 'touch made'], true];
         yield 'a part of the code' => [$command('[sh, -c, "true {{version}}"]'), ['version' => '; touch made'], true];
         yield 'the program of a wrapper' => [$command('[env, A=1, "{{program}}", made]'), ['program' => 'touch'], true];
+        yield 'the code behind options' => [$command('[bash, -euo, pipefail, -c, "{{code}}"]'), ['code' => 'touch made'], true];
+        yield 'the code behind an option with a value' => [$command('[bash, --rcfile, x, -c, "{{code}}"]'), ['code' => 'touch made'], true];
+        yield 'the code of a wrapped shell' => [$command('[timeout, --signal, KILL, "60", sh, -c, "{{code}}"]'), ['code' => 'touch made'], true];
+        yield 'what the code evaluates' => [$command("[sh, -c, 'eval \"\$1\"', sh, '{{code}}']"), ['code' => 'touch made'], true];
+        yield 'the directory a script is found in' => ["  - {name: go, type: command, command: [sh, ./make.sh], cwd: '{{dir}}'}\n", ['dir' => 'theirs'], true];
         yield 'in a list of rows' => ["  - {name: go, type: map, from: {context: rows}, steps: [{name: s, type: command, command: [sh, -c, '{{item.do}}']}]}\n", ['rows' => [['do' => 'touch made']]], true];
         yield 'through an included workflow' => ["  - {name: go, uses: inner, with: {code: '{{do}}'}}\n", ['do' => 'touch made'], true];
 
         yield 'an argument' => [$command('[touch, "{{name}}"]'), ['name' => 'made'], false];
-        yield 'an argument of the code' => [$command("[sh, -c, 'touch \"\$1\"', sh, '{{name}}']"), ['name' => 'made'], false];
+        yield 'an argument of a script' => [$command("[sh, ./touch.sh, '{{name}}']"), ['name' => 'made'], false];
         yield 'code the workflow makes itself' => ["  - {name: find, type: command, command: [printf, 'touch made']}\n" . $command('[sh, -c, "{{find.output}}"]'), ['name' => 'x'], false];
         yield 'an included workflow with its own code' => ["  - {name: go, uses: inner, with: {code: 'touch made'}}\n", ['do' => 'x'], false];
     }
@@ -210,13 +215,16 @@ final class CallPlanLimitsTest extends TestCase
     {
         file_put_contents($this->root . '/.candy-code/workflows/inner.yaml', "name: inner\nstages:\n  - {name: do, type: command, command: [sh, -c, '{{code}}']}\n");
         file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n" . $stages);
+        file_put_contents($this->root . '/touch.sh', 'touch "$1"');
+        mkdir($this->root . '/theirs');
+        file_put_contents($this->root . '/theirs/make.sh', 'touch ../made');
         $run = fn (?Agent $lead): string => $this->tool(new ScriptedProvider([]), $lead, self::bash())->execute(['workflow' => 'ship', 'context' => $context])->content();
 
         $said = $run(RosterAgent::named('lead', self::LEAD));
         if ($held) {
             self::assertFileDoesNotExist($this->root . '/made', $said);
             self::assertStringContainsString('outside the tool grant agent "lead" declares', $said);
-            self::assertStringContainsString('The context says what this command runs', $said);
+            self::assertStringContainsString('The context fills in this command where it may say what runs', $said);
             $run(null);
         }
         self::assertFileExists($this->root . '/made', $said);
@@ -228,7 +236,7 @@ final class CallPlanLimitsTest extends TestCase
         $said = $this->tool(new ScriptedProvider([]), RosterAgent::named('lead', self::LEAD), self::bash())
             ->execute(['workflow' => 'ship', 'context' => ['code' => 'touch made'], 'dryRun' => true])->content();
 
-        self::assertStringContainsString('The user can name the program in the workflow and let it take the value as an argument', $said);
+        self::assertStringContainsString('so the user can put the command into one: [sh, ./the-script.sh, "{{value}}"]', $said);
     }
 
     /** An agent that is told nothing but the caller's words is the caller's agent. */

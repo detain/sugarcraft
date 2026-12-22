@@ -26,9 +26,9 @@ use SugarCraft\Code\Tools\BuiltIn\TaskTool;
  * when the author may not start it.
  *
  * A workflow the user saved keeps its lists. Only where the caller's own words
- * are the command, or all an agent is told, does the caller's list bind there
- * too ({@see CallerWords}): else `{cmd: "make publish"}` in the context would
- * be a way around it.
+ * could say what a command runs, or are all an agent is told, does the caller's
+ * list bind there too ({@see CallerWords}): else `{cmd: "make publish"}` in the
+ * context would be a way around it.
  */
 final readonly class CallPlanLimits
 {
@@ -42,10 +42,11 @@ final readonly class CallPlanLimits
      * Whether the command $argv of $stage is held to the author's lists.
      *
      * @param list<string> $argv as the plan has it, `{{tokens}}` and all
+     * @param ?string $cwd as the plan has it
      */
-    public function bind(array $argv, string $stage): bool
+    public function bind(array $argv, string $stage, ?string $cwd = null): bool
     {
-        return $this->words === null || $this->words->command($argv, $stage);
+        return $this->words === null || $this->words->command($argv, $stage, $cwd);
     }
 
     /** Whether the plan is a workflow the user saved. */
@@ -75,7 +76,7 @@ final readonly class CallPlanLimits
     {
         $why = $this->author->refusalOf(new ToolCall('Bash', ['command' => $line]), $root);
 
-        return $why === null || $this->words === null ? $why : $why . '. The context says what this command runs, so it is held to the lists of the agent that starts the workflow';
+        return $why === null || $this->words === null ? $why : $why . '. The context fills in this command where it may say what runs, so it is held to the lists of the agent that starts the workflow';
     }
 
     /** @return list<string> what the author's `tools:` allows, as it is written there */

@@ -14,12 +14,12 @@ final class ListsAreFilledInTest extends TestCase
     use DrivesPlansTrait;
 
     private const FIND = "  - {name: find, prompt: find, outputSchema: {type: object, properties: {rows: {type: array}, by: {type: object}}, required: [rows]}}\n";
-    private const ANSWER = '{"rows":["a b","it\'s \"c\" {{find.output}}"],"by":{"x":1}}';
+    private const ROWS_WITH_QUOTES = '{"rows":["a b","it\'s \"c\" {{find.output}}"],"by":{"x":1}}';
 
     #[Before]
     protected function answerWithLists(): void
     {
-        $this->answers = ['find' => self::ANSWER];
+        $this->answers = ['find' => self::ROWS_WITH_QUOTES];
     }
 
     /** What the list holds is data: a token in it is not filled in. */

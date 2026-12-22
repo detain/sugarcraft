@@ -71,14 +71,20 @@ final readonly class CallerWords
     }
 
     /**
-     * Whether the caller's words are the program $argv runs, or the code or the
-     * script it is given. As a further argument they are data.
+     * Whether the caller's words say anything of what $argv runs, as far as can
+     * be told: they do unless each stands where {@see CommandData} knows a
+     * word for data. The directory is his as well when a script is looked up in it.
      *
      * @param list<string> $argv as the file has it
+     * @param ?string $cwd as the file has it
      */
-    public function command(array $argv, string $stage): bool
+    public function command(array $argv, string $stage, ?string $cwd = null): bool
     {
-        foreach (CommandRule::codeWords($argv) as $word) {
+        if ($cwd !== null && $this->fill($cwd, $stage) && !CommandData::anywhere($argv[0] ?? '')) {
+            return true;
+        }
+        $data = CommandData::from($argv) ?? \count($argv);
+        foreach (\array_slice($argv, 0, $data) as $word) {
             if ($this->fill($word, $stage)) {
                 return true;
             }

@@ -196,13 +196,24 @@ template) and on PHP's `->tools([...])`:
   that writes `tools: [Bash]` still gets `git log` only. This covers a plan file
   given by path, unless it is a file of the two workflow directories, and a
   resume of such a plan. A saved workflow keeps the lists its file declares,
-  also when a written plan includes it with `uses:`, with one exception: where
-  the file takes the command itself from the context, that command is held to the
-  lists of the agent that hands it over. That is a token of the context (or of an
-  item from it) as the program, as the script or in the code of an interpreter
-  (`[sh, -c, "{{code}}"]`), and a prompt that is nothing but such tokens. As a
-  further argument the value is data and stays free: write `[sh, -c, 'deploy "$1"',
-  sh, "{{version}}"]`, not `[sh, -c, "deploy {{version}}"]`. A stage that takes
+  also when a written plan includes it with `uses:`, with one exception: what the
+  calling agent hands over must not say what runs. So a command that is filled in
+  from the context (or from an item of it) is held to that agent's lists, as the
+  line it becomes, unless the value stands where it can only be data:
+  - after a script file run by its interpreter, `[php, tools/board.php,
+    "{{row}}"]` or `[bash, -euo, pipefail, ./deploy.sh, "{{version}}"]` (`sh`,
+    `bash`, `dash`, `zsh`, `ksh`, `php`, `python`, `node`, `ruby`, `perl`);
+  - after a script of the project run by its path, `[./deploy.sh, "{{version}}"]`;
+  - as an argument of `echo`, `printf`, `cat`, `head`, `tail`, `wc`, `cut`, `tr`,
+    `grep`, `jq`, `ls`, `stat`, `basename`, `dirname`, `realpath`, `test`, `touch`,
+    `mkdir`, `date` or `sleep`, which run nothing else.
+
+  Every other shape counts as one that could run the value: another program
+  (`git`, `make`, `find`), a wrapper (`env`, `timeout`), code after `-c`, `-e` or
+  `-r` with whatever stands behind it, an option not known here, and a `cwd:` from
+  the context for a script. Put such a command into a script file and hand the
+  value to that. An agent's prompt that is nothing but tokens of the context is
+  held too; `Fix {{task}}` is not. A stage that takes
   its tools from the preset of a user's agent file keeps them too, unless the caller's
   `Task(...)` rules refuse that agent. A built-in preset does when the caller
   may start that agent with `Task`.
