@@ -20,6 +20,7 @@ use SugarCraft\Core\Msg\SuspendMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\ColorProfile;
+use SugarCraft\Core\Util\Proc\ExecSurvivors;
 use SugarCraft\Core\Util\Proc\WindowsPipes;
 use SugarCraft\Core\Util\Tty;
 use React\EventLoop\Loop;
@@ -64,6 +65,9 @@ final class Program
      * reader is suspended during exec).
      */
     public const EXEC_WAIT_DEADLINE_SECONDS = 120.0;
+
+    /** The ceiling in force. A property so a test need not wait two minutes. */
+    private float $execWaitSeconds = self::EXEC_WAIT_DEADLINE_SECONDS;
 
     /**
      * Re-check interval, in seconds, while host-enabled async delivery stands
@@ -1987,7 +1991,9 @@ final class Program
             }
         }
 
-        foreach ([$stdoutPipe, $stderrPipe] as $pipe) {
+        // After a timeout the pipes stay open for the caller: they are how the
+        // processes that still hold them are found.
+        foreach ($timedOut ? [] : [$stdoutPipe, $stderrPipe] as $pipe) {
             if (is_resource($pipe)) {
                 fclose($pipe);
             }
@@ -2202,22 +2208,28 @@ final class Program
                 [$stdout, $stderr, $timedOut] = self::drainCapturedPipes(
                     $pipes[1] ?? null,
                     $pipes[2] ?? null,
+                    $this->execWaitSeconds,
                     running: WindowsPipes::runningProbe($proc),
                 );
                 if ($timedOut) {
                     // sugar-core-002: the capture window expired with pipes
                     // still open (a grandchild holding the write ends is the
-                    // classic shape). Kill it, reap inside a bounded window,
+                    // classic shape). Kill both, reap inside a bounded window,
                     // and surface a structured failure — the old flow fell
                     // through to an unconditional blocking proc_close() that
                     // froze the TUI with the input reader suspended.
                     $bytes = strlen($stdout) + strlen($stderr);
-                    self::terminateAndReap($proc, 2.0);
+                    self::terminateAndReap($proc, 2.0, $pipes);
+                    foreach ($pipes as $pipe) {
+                        if (is_resource($pipe)) {
+                            fclose($pipe);
+                        }
+                    }
                     // sugar-core-038: redacted label, same law as the
                     // proc_open_failed arm above.
                     throw new \RuntimeException(Lang::t('program.exec_deadline_exceeded', [
                         'cmd'     => self::execFailureLabel($cmd),
-                        'seconds' => self::EXEC_WAIT_DEADLINE_SECONDS,
+                        'seconds' => $this->execWaitSeconds,
                         'bytes'   => $bytes,
                     ]));
                 }
@@ -2265,21 +2277,33 @@ final class Program
      * is strictly better than freezing the live TUI on someone else's
      * grandchild.
      *
-     * @param resource $proc
+     * What the child started ends the same way, where {@see ExecSurvivors} can
+     * find it: a signal to a shell never reaches the command it runs.
+     *
+     * @param resource                $proc
+     * @param array<array-key, mixed> $pipes the child's capture pipes, still open
      */
-    private static function terminateAndReap($proc, float $boundSeconds): bool
+    private static function terminateAndReap($proc, float $boundSeconds, array $pipes = []): bool
     {
+        $status = proc_get_status($proc);
+        $survivors = new ExecSurvivors($status['pid'], $pipes);
+        // Before the child: once it is gone, its children no longer point to it.
+        $survivors->signal(15, childReaped: !$status['running']);
         proc_terminate($proc);
         $start = hrtime(true);
         while (true) {
-            if (!proc_get_status($proc)['running']) {
+            $reaped = !proc_get_status($proc)['running'];
+            if ($reaped && $survivors->find(childReaped: true) === []) {
                 proc_close($proc);
                 return true;
             }
             if ((hrtime(true) - $start) / 1e9 >= $boundSeconds) {
-                if (defined('SIGKILL')) {
+                $survivors->signal(9, childReaped: $reaped);
+                if (!$reaped && defined('SIGKILL')) {
                     proc_terminate($proc, SIGKILL);
                 }
+                // Again for a process started while the first pass looked.
+                $survivors->signal(9, childReaped: $reaped);
                 return self::graceReap($proc);
             }
             usleep(5000);

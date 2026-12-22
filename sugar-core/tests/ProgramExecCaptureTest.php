@@ -209,6 +209,93 @@ final class ProgramExecCaptureTest extends TestCase
         $this->assertLessThan(5.0, microtime(true) - $t0);
     }
 
+    /** @return iterable<string, array{string}> shell lines that print the pid of a process they start */
+    public static function commandsThatLeaveAProcessBehind(): iterable
+    {
+        yield 'a shell waiting for its command' => ['sleep 300 & echo $!; wait'];
+        yield 'one whose shell is gone' => ['sleep 300 & echo $!'];
+        yield 'one that writes elsewhere' => ['sleep 300 >/dev/null 2>&1 & echo $!; wait'];
+        yield 'one two shells down' => ['sh -c "sleep 300 & echo \\$!; wait"; :'];
+        yield 'one that ignores the polite signal' => ['trap "" TERM; sleep 300 & echo $!; wait'];
+    }
+
+    /** @dataProvider commandsThatLeaveAProcessBehind */
+    public function testATimeoutEndsEverythingTheExecStarted(string $line): void
+    {
+        self::requireProc();
+        [$exit, $stdout, , $error] = $this->execCaptured($line, 0.5);
+        $pid = (int) $stdout;
+        $this->assertGreaterThan(1, $pid, 'the line prints the pid of what it started');
+        try {
+            $this->assertSame(-1, $exit);
+            $this->assertInstanceOf(\RuntimeException::class, $error);
+            $this->assertTrue(self::ends($pid), 'a process the exec started outlived its timeout');
+        } finally {
+            if (!self::ended($pid)) {
+                posix_kill($pid, 9);
+            }
+        }
+    }
+
+    /** It may ask on the terminal (fzf, a password prompt), which only the foreground group can read. */
+    public function testACapturedChildStaysInTheGroupThatHasTheTerminal(): void
+    {
+        self::requireProc();
+        [$exit, $stdout] = $this->execCaptured('exec cat /proc/self/stat', 30.0);
+
+        $this->assertSame(0, $exit);
+        $fields = explode(' ', substr($stdout, (int) strrpos($stdout, ')') + 2));
+        $this->assertSame([posix_getpgrp(), posix_getsid(0)], [(int) $fields[2], (int) $fields[3]]);
+    }
+
+    /** @return array{0: int, 1: string, 2: string, 3: ?\Throwable} exit, stdout, stderr, error */
+    private function execCaptured(string $line, float $seconds): array
+    {
+        $program = new Program(new ExecCaptureNullModel(), new ProgramOptions(
+            useAltScreen: false,
+            catchInterrupts: false,
+            hideCursor: false,
+            input: fopen('/dev/null', 'r'),
+            output: fopen('php://memory', 'w+'),
+            loop: new StreamSelectLoop(),
+        ));
+        (new \ReflectionProperty($program, 'execWaitSeconds'))->setValue($program, $seconds);
+        $result = null;
+        $request = Cmd::execShell($line, true, static function (int $exit, string $stdout, string $stderr, ?\Throwable $error) use (&$result): ?Msg {
+            $result = [$exit, $stdout, $stderr, $error];
+
+            return null;
+        })();
+        (new \ReflectionMethod($program, 'runExec'))->invoke($program, $request);
+        $this->assertIsArray($result);
+
+        return $result;
+    }
+
+    private static function requireProc(): void
+    {
+        if (!is_dir('/proc/self/fd') || !function_exists('posix_kill')) {
+            self::markTestSkipped('needs /proc and ext-posix');
+        }
+    }
+
+    /** Whether $pid ends; bounded, because a killed process takes a moment to go. */
+    private static function ends(int $pid): bool
+    {
+        for ($i = 0; $i < 1000 && !self::ended($pid); $i++) {
+            usleep(5000);
+        }
+
+        return self::ended($pid);
+    }
+
+    private static function ended(int $pid): bool
+    {
+        $stat = (string) @file_get_contents("/proc/{$pid}/stat");
+
+        return $stat === '' || $stat[(int) strrpos($stat, ')') + 2] === 'Z';
+    }
+
     // ─── 002 leg: select-false is transient, not "abandon the drain" ──────
 
     public function testDrainSelectFalseArmRetriesInsideTheDeadline(): void
