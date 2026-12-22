@@ -335,6 +335,52 @@ final class PermissionModeBadgeClickTest extends TestCase
         }
     }
 
+    /** @return iterable<string, array{0: list<KeyMsg|OpenPermissionModeMenuMsg>}> what opens the list */
+    public static function openLists(): iterable
+    {
+        $type = static fn (string $text): array => array_map(static fn (string $c): KeyMsg => new KeyMsg(KeyType::Char, $c), str_split($text));
+        $palette = new KeyMsg(KeyType::Char, 'p', ctrl: true);
+        yield 'the palette' => [[$palette]];
+        yield 'the palette, filtered' => [[$palette, ...$type('mod')]];
+        yield 'the theme list' => [[...$type('/theme'), new KeyMsg(KeyType::Enter)]];
+        yield 'the mode list' => [[new OpenPermissionModeMenuMsg()]];
+        yield 'the question before bypass' => [[new OpenPermissionModeMenuMsg(), new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter)]];
+        yield 'the command popup' => [$type('/mod')];
+        yield 'the filter of the key reference' => [$type('?/ed')];
+    }
+
+    /**
+     * @param list<KeyMsg|OpenPermissionModeMenuMsg> $open
+     *
+     * @dataProvider openLists
+     */
+    public function testAKeyMeantForAnOpenListNeverAnswersAPromptThatArrives(array $open): void
+    {
+        if (!method_exists(Chat::class, 'withPromptDisarmed')) {
+            self::markTestSkipped('needs the rule that a prompt arriving over a list waits for Enter');
+        }
+
+        foreach (['a', 'y', 'n'] as $key) {
+            MenuBar::closeMenu();
+            [$chat, $ask, $inbox] = $this->waitingChat();
+            TuiRenderer::setSize(self::FRAME_COLS, self::FRAME_ROWS);
+            [$app] = App::new($this->provider, 'test-model')
+                ->withChat($chat)
+                ->update(new WindowSizeMsg(self::FRAME_COLS, self::FRAME_ROWS));
+            foreach ($open as $msg) {
+                [$app] = $app->update($msg);
+            }
+            $inbox[] = [7, new PermissionAsked($ask)];
+            [$app] = $app->update(new ToolEventPumpMsg());
+            self::assertSame($ask, $app->chat->pendingPermission()?->pendingAsk, 'fixture: the prompt arrived');
+
+            [$app] = $app->update(new KeyMsg(KeyType::Char, $key));
+
+            self::assertNull($ask->resolution(), "{$key} was typed for the list");
+            self::assertNotNull($app->chat->pendingPermission());
+        }
+    }
+
     public function testTheAppMenuCarriesTheSameRowsAndRunsTheSameSwitch(): void
     {
         $app = $this->app(PermissionMode::Default);
@@ -483,6 +529,17 @@ final class PermissionModeBadgeClickTest extends TestCase
 
     private function askingChat(): array
     {
+        [$chat, $ask, $inbox] = $this->waitingChat();
+        $inbox[] = [7, new PermissionAsked($ask)];
+        [$asking] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame($ask, $asking->pendingPermission()?->pendingAsk, 'fixture: the modal is up');
+
+        return [$asking, $ask];
+    }
+
+    /** @return array{0: Chat, 1: PendingAsk, 2: \ArrayObject<int, mixed>} a Chat mid-turn, a question, and where the engine puts it */
+    private function waitingChat(): array
+    {
         $inbox = new \ArrayObject();
         $hooks = new HookManager(new HookRegistry());
         $hooks->register(new PermissionGateHook(new PermissionGate(PermissionMode::Plan)));
@@ -508,11 +565,8 @@ final class PermissionModeBadgeClickTest extends TestCase
             static function (): void {
             },
         );
-        $inbox[] = [7, new PermissionAsked($ask)];
-        [$asking] = $chat->update(new ToolEventPumpMsg());
-        self::assertSame($ask, $asking->pendingPermission()?->pendingAsk, 'fixture: the modal is up');
 
-        return [$asking, $ask];
+        return [$chat, $ask, $inbox];
     }
 
     private function chat(PermissionMode $mode, bool $inFlight = false): Chat
