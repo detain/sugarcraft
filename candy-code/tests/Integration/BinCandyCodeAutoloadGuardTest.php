@@ -33,7 +33,7 @@ use SugarCraft\Code\Tests\Support\SlicesDeclaredMethodsTrait;
  * was re-examined against `Bootstrap::warnPermissionConfigInTranscript()`".
  * WHAT IS TRUE NOW, and what round 42's review measured: that was false. Only
  * `Bootstrap`'s writes and this one had been looked at. The real census of raw
- * `fwrite(STDERR, …)` call sites across `src/` and `bin/` is SIXTY-THREE (2026-12-21: +2 in `bin/candy-code` — the exception guard's exit report and the resume line; 2026-12-18: +2 in the `candy-code workflow` not-found refusal — the two 'workflow tiers:' lines naming a tier the launch never constructed or one it refused after construction, stderr-alone like the funnel they follow; W-1 cc-eval-1106 wf/w1 2026-11-09: +2 in the `candy-code workflow` refusal funnel and signal-pause mirror):
+ * `fwrite(STDERR, …)` call sites across `src/` and `bin/` is SIXTY-FOUR (2026-12-21: +2 in `bin/candy-code` — the exception guard's exit report and the resume line; 2026-12-18: +2 in the `candy-code workflow` not-found refusal — the two 'workflow tiers:' lines naming a tier the launch never constructed or one it refused after construction, stderr-alone like the funnel they follow; W-1 cc-eval-1106 wf/w1 2026-11-09: +2 in the `candy-code workflow` refusal funnel and signal-pause mirror):
  *
  *  - {@see \SugarCraft\Code\Cli\NonInteractive}, twenty — (BM-1 RS-DRIVER 2026-11-07: four of them are the `--batch` continuation loop's per-row mirrors of the single-run failure arms)
  *    `run()` four times (a thrown backend error, an answer that would not encode

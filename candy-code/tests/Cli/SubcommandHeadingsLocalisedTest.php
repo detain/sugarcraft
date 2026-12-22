@@ -23,7 +23,7 @@ final class SubcommandHeadingsLocalisedTest extends TestCase
         self::assertSame('candy-code gc vacuum [--incremental]', Lang::t('cli.gc.vacuum_heading', ['flags' => ' [--incremental]']));
         self::assertSame('candy-code gc purge', Lang::t('cli.gc.purge_heading', ['flags' => '']));
         self::assertSame('candy-code workflow status: w — done', Lang::t('cli.workflow.status_heading', ['name' => 'w', 'status' => 'done']));
-        self::assertSame('candy-code workflow run: w — done (3 stages)', Lang::t('cli.workflow.report_heading', ['action' => 'run', 'name' => 'w', 'status' => 'done', 'stages' => 3]));
+        self::assertSame('candy-code workflow run: w — done (3 stages, w-1a2b3c4d)', Lang::t('cli.workflow.report_heading', ['action' => 'run', 'name' => 'w', 'status' => 'done', 'stages' => 3, 'id' => 'w-1a2b3c4d']));
     }
 
     public function testGermanFramingIsTranslatedAroundTheCommandToken(): void

@@ -58,7 +58,7 @@ use SugarCraft\Code\Tests\Support\SplitsTopLevelArgumentsTrait;
  * It is also answering a narrower question than its readers have been taking
  * it to answer, and the gap is a matter of ALPHABET rather than of arithmetic:
  *
- *  1. `fwrite(STDERR, …)` — sixty-three sites (2026-12-21: +2 in `bin/candy-code` — the exception guard's exit report and the resume line; 2026-12-18: +2 in the `candy-code workflow` not-found refusal — the two 'workflow tiers:' lines naming a tier the launch never constructed or one it refused after construction, stderr-alone by the same one-shot detached-verb decision as the funnel's own writer; W-1 cc-eval-1106 2026-11-09: +2 in the `candy-code workflow` refusal funnel + signal-pause mirror, stderr alone; BM-1 RS-DRIVER 2026-11-07: +4 in the `NonInteractive::run()` --batch continuation loop — per-row mirrors of the single-run failure arms, stderr alone; gc-cli-1106 2026-11-06: +4 in
+ *  1. `fwrite(STDERR, …)` — sixty-four sites (2026-12-22: +1 in `candy-code workflow` — the run named as it starts, under `--format json`; 2026-12-21: +2 in `bin/candy-code` — the exception guard's exit report and the resume line; 2026-12-18: +2 in the `candy-code workflow` not-found refusal — the two 'workflow tiers:' lines naming a tier the launch never constructed or one it refused after construction, stderr-alone by the same one-shot detached-verb decision as the funnel's own writer; W-1 cc-eval-1106 2026-11-09: +2 in the `candy-code workflow` refusal funnel + signal-pause mirror, stderr alone; BM-1 RS-DRIVER 2026-11-07: +4 in the `NonInteractive::run()` --batch continuation loop — per-row mirrors of the single-run failure arms, stderr alone; gc-cli-1106 2026-11-06: +4 in
  *     `Subcommands` — the gc verb family writers: the vacuum headroom notice, the
  *     live-seat lock-refusal pair and the corrupt-store funnel, each a one-shot
  *     notice printed by a detached CLI verb and Stderr alone by the same
@@ -454,7 +454,7 @@ final class StderrEmitterCensusTest extends TestCase
         // CC-QA-1 2026-11-04: +1 — sessionStoreForVerbs()' funnel notice for
         // a session.db that will not open at all; the six session verbs share
         // the one door, so the file gains one site, not six.
-        'src/Cli/Subcommands.php' => 17, // 2026-12-18: +2 raw writers — the workflow not-found refusal's two 'workflow tiers:' lines (tier skipped / tier refused after construction), stderr-alone by the same one-shot detached-verb decision as the refusal funnel above | W-1 (cc-eval-1106 wf/w1) 2026-11-09: +2 raw writers — the workflow verb's refusal funnel and signal-pause mirror, stderr alone, the same detached-process decision as every sibling subcommand writer | gc-cli-1106 closeout 2026-11-06: +4 raw writers in the
+        'src/Cli/Subcommands.php' => 18, // 2026-12-22: +1 raw writer — the workflow verb's line naming the run as it starts, under --format json only, where stdout is one document | 2026-12-18: +2 raw writers — the workflow not-found refusal's two 'workflow tiers:' lines (tier skipped / tier refused after construction), stderr-alone by the same one-shot detached-verb decision as the refusal funnel above | W-1 (cc-eval-1106 wf/w1) 2026-11-09: +2 raw writers — the workflow verb's refusal funnel and signal-pause mirror, stderr alone, the same detached-process decision as every sibling subcommand writer | gc-cli-1106 closeout 2026-11-06: +4 raw writers in the
             // gc verb family — the vacuum headroom notice, the two live-seat
             // lock-refusal doors (held-seat refusal and the orphan-sweep
             // announcement), and the corrupt-store funnel — each a one-shot
@@ -1224,7 +1224,7 @@ final class StderrEmitterCensusTest extends TestCase
         'thirty-seven' => 37, 'thirty-eight' => 38, 'thirty-nine' => 39, 'forty' => 40,
         'forty-one' => 41, 'forty-two' => 42, 'forty-three' => 43, 'forty-four' => 44, 'forty-five' => 45,
         'forty-six' => 46, 'forty-seven' => 47, 'forty-eight' => 48, 'forty-nine' => 49,
-        'fifty' => 50, 'fifty-one' => 51, 'fifty-two' => 52, 'fifty-three' => 53, 'fifty-four' => 54, 'fifty-five' => 55, 'fifty-six' => 56, 'fifty-seven' => 57, 'fifty-eight' => 58, 'fifty-nine' => 59, 'sixty' => 60, 'sixty-one' => 61, 'sixty-two' => 62, 'sixty-three' => 63,
+        'fifty' => 50, 'fifty-one' => 51, 'fifty-two' => 52, 'fifty-three' => 53, 'fifty-four' => 54, 'fifty-five' => 55, 'fifty-six' => 56, 'fifty-seven' => 57, 'fifty-eight' => 58, 'fifty-nine' => 59, 'sixty' => 60, 'sixty-one' => 61, 'sixty-two' => 62, 'sixty-three' => 63, 'sixty-four' => 64,
     ];
 
     public function testTheDirectFwriteStderrRosterIsUnchanged(): void

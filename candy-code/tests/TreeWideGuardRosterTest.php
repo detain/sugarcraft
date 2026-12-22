@@ -749,6 +749,8 @@ final class TreeWideGuardRosterTest extends TestCase
         // and the .running pause records the legs produce. scandir($dir) is
         // that listing walk and it never leaves the test's own sandbox.
         'Cli/WorkflowSubcommandTest.php' => ['scandir($dir)'],
+        // The same, for the home the resume tests of the real command make.
+        'Cli/WorkflowResumeVerbTest.php' => ['scandir($directory)'],
         // tearDown() empties the sys_get_temp_dir() cc-uc-* directory setUp() made;
         // the root is named only to hand a child process this package's autoloader.
         'Cli/UpdateCheckTest.php' => ['scandir($this->dir)'],

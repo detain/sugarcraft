@@ -7637,7 +7637,12 @@ final class Subcommands
     private static function workflowStarted(bool $asJson, string $action): \Closure
     {
         return static function (string $runId, \SugarCraft\Code\Workflows\Workflow $workflow) use ($asJson, $action): void {
-            fwrite($asJson ? \STDERR : \STDOUT, Lang::t('cli.workflow.started', ['action' => $action, 'name' => $workflow->name, 'id' => $runId]) . \PHP_EOL);
+            $line = Lang::t('cli.workflow.started', ['action' => $action, 'name' => $workflow->name, 'id' => $runId]) . \PHP_EOL;
+            if ($asJson) {
+                fwrite(\STDERR, $line);
+            } else {
+                echo $line;
+            }
         };
     }
 
