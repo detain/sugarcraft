@@ -54,9 +54,9 @@ use SugarCraft\Code\ToolCall;
  * channel scope (D6), so what the group bars stays barred across the
  * delegation.
  *
- * A SUB-AGENT WITHOUT LISTS OF ITS OWN is held to those of the run that
- * delegated it: `$held` is that sub-agent under its parent's declaration
- * ({@see Agent::heldTo()}).
+ * A SUB-AGENT WITHOUT A `tools` LIST is held to that of the run that delegated
+ * it, and to the denials of both: `$held` is that sub-agent under its parent's
+ * declaration ({@see Agent::heldTo()}).
  *
  * AND THE PRESET'S PERMISSION MODE (roadmap 4.1-2), when it is stricter than
  * the session's: `$modeGate` is the sub-agent's own

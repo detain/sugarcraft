@@ -399,20 +399,22 @@ declaration, and the run continues. The hook runs even when hooks are switched
 off for the turn, and it is a second gate, never a replacement: the session's
 permission mode still judges every call the grant admits.
 
-**A preset with neither list inherits.** An agent that declares no `tools` and
-no `disallowedTools` runs under the lists of whoever started it: the agent that
-delegated to it, or the session's primary agent. Scoped entries, denials and a
-stricter permission mode come along, in the foreground, in a background `Task`
-and further down when it delegates in turn. Started by the plain session it is
-not narrowed at all. So a lead with `tools: [Read, Task, Bash(git log*)]` cannot
-have `npm publish` run by an agent that declares nothing.
+**A preset without a `tools` list inherits.** An agent that declares no `tools`
+runs under the lists of whoever started it: the agent that delegated to it, or
+the session's primary agent. Scoped entries, denials and a stricter permission
+mode come along, in the foreground, in a background `Task` and further down when
+it delegates in turn, and its own `disallowedTools` are added to those of its
+parent. Started by the plain session it is narrowed by its own denials only. So
+a lead with `tools: [Read, Task, Bash(git log*)]` cannot have `npm publish` run
+by an agent that declares nothing, or only what it does not want.
 
-An agent that declares either list is held to its own declaration instead, and
-that may allow more than its parent has: this is how an orchestrator that may
-only read and delegate starts a coder. To limit which agents an agent may
-start, scope its `Task` tool: `tools: [Read, Task(reviewer), Task(test-*)]`. A
-Claude file's `Agent(reviewer, tester)` is read as such rules. A workflow task follows the same rule: without a
-`tools` list it runs under the session's primary agent, when one is chosen.
+An agent that declares `tools` is held to its own two lists instead, and that
+may allow more than its parent has: this is how an orchestrator that may only
+read and delegate starts a coder. To limit which agents an agent may start, scope
+its `Task` tool: `tools: [Read, Task(reviewer), Task(test-*)]`. A Claude file's
+`Agent(reviewer, tester)` is read as such rules. A workflow task follows the
+same rule: without a `tools` list it runs under the session's primary agent, when
+one is chosen.
 
 ### Messages to a running delegation
 

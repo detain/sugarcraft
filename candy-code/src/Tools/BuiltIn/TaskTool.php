@@ -1778,8 +1778,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     ): ToolResult {
         // @region setup
         $agentName = $subAgent->agent->name;
-        // An agent without tool lists of its own runs under those of the run
-        // that delegates it, in place of the session's whole tool set.
+        // An agent that does not say which tools it may use runs under the lists
+        // of the run that delegates it, in place of the session's whole tool set.
         $parentGrant = $subAgent->agent->declaresTools() ? null : $engine->agentGrant();
         $held = $subAgent->agent->heldTo($parentGrant?->agent());
 

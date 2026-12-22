@@ -137,23 +137,23 @@ final readonly class Agent
         public bool $bashPatternsOnly = false,
     ) {}
 
-    /** Whether this agent has tool lists of its own; one that has is held to them and to nothing else. */
+    /** Whether this agent says which tools it may use; one that does is held to its own lists and to nothing else. */
     public function declaresTools(): bool
     {
-        return $this->tools !== [] || $this->disallowedTools !== [];
+        return $this->tools !== [];
     }
 
     /** Whether any list narrows what this agent may call. */
     public function restrictsTools(): bool
     {
-        return $this->declaresTools() || $this->mcpServers !== [];
+        return $this->declaresTools() || $this->disallowedTools !== [] || $this->mcpServers !== [];
     }
 
     /**
-     * This agent as $parent may start it: unchanged when it has tool lists of
-     * its own, and under $parent's lists (scopes and denials included) when it
-     * has none. Without this, an agent that may only read and delegate could
-     * have any command run by naming an agent that declares nothing.
+     * This agent as $parent may start it: unchanged when it says which tools it
+     * may use, and else under $parent's lists (scopes included), with the
+     * denials of both. Without this, an agent that may only read and delegate
+     * could have any command run by naming an agent that declares nothing.
      */
     public function heldTo(?self $parent): self
     {
@@ -163,8 +163,8 @@ final readonly class Agent
 
         return $this->mutate([
             'tools' => $parent->tools,
-            'disallowedTools' => $parent->disallowedTools,
-            'bashPatternsOnly' => $parent->bashPatternsOnly,
+            'disallowedTools' => array_values(array_unique([...$this->disallowedTools, ...$parent->disallowedTools])),
+            'bashPatternsOnly' => $this->bashPatternsOnly || $parent->bashPatternsOnly,
             // Its own server list stays: what it can reach is narrowed from
             // the parent's tools already.
             'mcpServers' => $this->mcpServers === [] ? $parent->mcpServers : $this->mcpServers,

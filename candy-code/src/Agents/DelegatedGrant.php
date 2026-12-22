@@ -11,7 +11,7 @@ use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
  * The tool lists a delegating run is held to, carried to the daemon that runs
  * the delegated work in the background.
  *
- * An agent without lists of its own inherits its parent's
+ * An agent without a `tools` list of its own inherits its parent's lists
  * ({@see Agent::heldTo()}). In the foreground the parent's engine is at hand;
  * a daemon builds its own from the launch settings, which know nothing of the
  * agent that delegated, so the lists travel with the spawn like the permission

@@ -230,21 +230,24 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
 
     /**
      * A lead that may read, delegate and look at the log must not have other
-     * commands run by an agent that says nothing about tools.
+     * commands run by an agent that does not say which tools it may use.
      *
-     * @return iterable<string, array{0: bool}>
+     * @return iterable<string, array{0: bool, 1?: list<string>}>
      */
     public static function leads(): iterable
     {
         yield 'the lead is itself a delegated agent' => [false];
         yield 'the lead is the primary agent of the session' => [true];
+        yield 'a delegated lead, and the agent only denies something' => [false, ['WebFetch', 'Bash(git log --all*)']];
+        yield 'a primary lead, and the agent only denies something' => [true, ['WebFetch', 'Bash(git log --all*)']];
     }
 
+    /** @param list<string> $denied */
     #[\PHPUnit\Framework\Attributes\DataProvider('leads')]
-    public function testAnAgentWithoutListsRunsUnderItsParents(bool $primary): void
+    public function testAnAgentWithoutToolsRunsUnderItsParents(bool $primary, array $denied = []): void
     {
         $bash = self::probe('Bash');
-        $commands = ['npm publish', 'git log -1', 'git log -1 && git push', 'git push'];
+        $commands = ['npm publish', 'git log -1', 'git log -1 && git push', 'git push', ...($denied === [] ? [] : ['git log --all'])];
         $calls = array_map(static fn (int $i): ToolCall => new ToolCall('b' . $i, 'Bash', ['command' => $commands[$i]]), array_keys($commands));
         $helper = [new CompleteResponse(content: '', toolCalls: $calls), new CompleteResponse(content: 'done')];
         $provider = new ScriptedProvider($primary ? $helper : [
@@ -258,7 +261,7 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
         ));
         $registry = [self::probe('Read'), self::probe('Write'), $bash];
         $manager = self::manager($registry, $lead);
-        $manager->register(RosterAgent::named('helper'));
+        $manager->register(new Agent(...array_merge(get_object_vars(RosterAgent::named('helper')), ['disallowedTools' => $denied])));
         $engine = EngineBackend::new($provider, 'm')->withTools($registry);
         if ($primary) {
             [, $engine] = \SugarCraft\Code\Agents\PrimaryAgent::apply($engine, $manager, $lead);
@@ -276,6 +279,9 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
         $refusals = self::toolTurns($provider->requests[$primary ? 1 : 2]);
         $this->assertStringContainsString('outside the tool grant agent "helper" declares', $refusals[0]);
         $this->assertStringContainsString('refused by the denylist', $refusals[3]);
+        if ($denied !== []) {
+            $this->assertStringContainsString('refused by the denylist', $refusals[4], 'its own denials stay');
+        }
     }
 
     /** An orchestrator that may only read and delegate still starts a coder. */
