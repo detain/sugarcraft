@@ -87,6 +87,7 @@ final class ParatestConservationTest extends TestCase
         ] as $total => $figure) {
             [$code, $out] = $this->check($junit, $figure);
             $this->assertSame(1, $code, "a {$total} miss must fail: {$out}");
+            $this->assertSame($total === 'skipped' ? 1 : 0, \substr_count($out, "\nskipped: "), 'the skipped tests are named when their number is off');
         }
     }
 

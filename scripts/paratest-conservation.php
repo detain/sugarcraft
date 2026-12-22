@@ -132,6 +132,14 @@ if ($assertionDelta !== 0 && $assertionsWithinBand) {
     );
 }
 
+// A skip depends on the host, so a different total says nothing until the
+// tests are named; the junit log itself does not outlive a CI job.
+if ($run['skipped'] !== $figure['skipped']) {
+    foreach ((new \DOMXPath($doc))->query('//testcase[skipped]') as $case) {
+        \printf("skipped: %s::%s\n", $case->getAttribute('class'), $case->getAttribute('name'));
+    }
+}
+
 $ok = $run['tests'] === $figure['tests']
     && $assertionsWithinBand
     && $run['failures'] === $figure['failures']
