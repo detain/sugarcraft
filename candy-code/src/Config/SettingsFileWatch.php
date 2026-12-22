@@ -202,16 +202,29 @@ final class SettingsFileWatch
      * Take the current value of `$keys` into the baseline: this process has
      * just written them ({@see settledKeys()} picks them).
      *
-     * @param list<string> $keys
+     * The value is read back, because the layers decide what a written key
+     * amounts to. An editor does not take the writer's lock, so its save can
+     * land before that read: a key that no longer holds what was written keeps
+     * the written value as its baseline, and the edit is reported.
+     *
+     * @param list<string>              $keys
+     * @param string|null               $path    the file written; null when it was not a file
+     * @param array<array-key, mixed>   $written everything the file was given
      */
-    public static function acknowledge(array $keys): void
+    public static function acknowledge(array $keys, ?string $path = null, array $written = []): void
     {
         if ($keys === [] || self::$fingerprint === []) {
             return;
         }
 
         $view = self::mergeView();
+        // After the view, so that an edit the view already holds is seen here.
+        $found = $path === null ? $written : \json_decode((string) @\file_get_contents($path), true);
+        $found = \is_array($found) ? $found : [];
         foreach ($keys as $key) {
+            if (\array_key_exists($key, $written) !== \array_key_exists($key, $found) || ($written[$key] ?? null) != ($found[$key] ?? null)) {
+                $view = [...\array_diff_key($view, [$key => true]), ...\array_intersect_key($written, [$key => true])];
+            }
             if (\array_key_exists($key, $view)) {
                 self::$mergedSnapshot[$key] = $view[$key];
             } else {

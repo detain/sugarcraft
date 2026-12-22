@@ -634,6 +634,9 @@ final class ReadPathCensusTest extends TestCase
                 . 'gated by \SugarCraft\Core\Util\PathJail::below()/within() on a root with a trust grant. '
                 . 'The bytes are hashed for comparison and dropped — never decoded or merged '
                 . 'here; the merge re-derives through Bootstrap::readUserConfig()',
+            'CALLER_SUPPLIED — acknowledge() looks back at the settings file its caller has just '
+                . 'written, under that writer\'s lock, to see whether another process changed it since; '
+                . 'the values are only compared with the written ones',
         ],
         'Config/StatusLineCommand.php|file_get_contents' => [
             'SELF_LOCATED — collect(): the status-line child\'s result payload, the name '

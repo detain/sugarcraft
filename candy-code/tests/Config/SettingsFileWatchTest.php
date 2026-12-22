@@ -82,6 +82,22 @@ final class SettingsFileWatchTest extends TestCase
         self::assertSame(['theme'], SettingsFileWatch::changedKeys(), 'the other process wrote right after the save');
     }
 
+    /** An editor takes no lock, so its save can land between ours and the look back at the file. */
+    public function testAnEditThatLandsRightBehindAnOwnSaveIsReported(): void
+    {
+        $this->writeWatched(['theme' => 'dark', 'scrollWheelLines' => 4]);
+        SettingsFileWatch::seedAtLaunch();
+        $path = Bootstrap::userConfigPath();
+        $saved = ['theme' => 'light'];
+        $keys = SettingsFileWatch::settledKeys(['theme', 'scrollWheelLines']);
+
+        // Back to what it was before the save: the session runs with the saved value all the same.
+        $this->writeWatched(['theme' => 'dark', 'scrollWheelLines' => 9]);
+        SettingsFileWatch::acknowledge($keys, $path, $saved);
+
+        self::assertSame(['theme', 'scrollWheelLines'], SettingsFileWatch::changedKeys());
+    }
+
     /** The save adds its entry to the other process's, which nobody has heard of yet. */
     public function testAnUnreportedEntryInAListTheAppSavesIsStillReported(): void
     {

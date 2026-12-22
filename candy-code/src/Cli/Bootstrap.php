@@ -5234,7 +5234,7 @@ public static function useMaxCost(?string $maxCost): void
             // tempnam()'s 0600 is kept deliberately, whatever the replaced file had: this
             // file carries the launch's permission policy, so it is nobody else's business.
             @chmod($target, 0600);
-            SettingsFileWatch::acknowledge($ownKeys);
+            SettingsFileWatch::acknowledge($ownKeys, $target, $merged);
 
             // S-H10: tell the policy-freshness record this edit was ours.
             try {

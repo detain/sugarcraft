@@ -398,7 +398,7 @@ final class SettingsWriter
         $ownKeys = SettingsFileWatch::settledKeys([...array_keys($set), ...$unset]);
         try {
             AtomicJsonFile::new($path)->write($next);
-            SettingsFileWatch::acknowledge($ownKeys);
+            SettingsFileWatch::acknowledge($ownKeys, $path, $next);
         } catch (\Throwable $e) {
             throw new \RuntimeException("{$path} could not be written (" . $e->getMessage() . ')', 0, $e);
         } finally {
@@ -505,8 +505,9 @@ final class SettingsWriter
             }
             $ownKeys = SettingsFileWatch::settledKeys([...array_keys($decided[0]), ...$decided[1]]);
             try {
-                AtomicJsonFile::new($path)->write(self::patched($this->current($tier), $decided[0], $decided[1]));
-                SettingsFileWatch::acknowledge($ownKeys);
+                $next = self::patched($this->current($tier), $decided[0], $decided[1]);
+                AtomicJsonFile::new($path)->write($next);
+                SettingsFileWatch::acknowledge($ownKeys, $path, $next);
             } catch (\Throwable $e) {
                 throw new \RuntimeException("{$path} could not be written (" . $e->getMessage() . ')', 0, $e);
             } finally {
