@@ -75,7 +75,7 @@ stages:
           with its file and line, and a severity: critical or major for
           anything that must change, minor or nit otherwise. Already fixed
           in earlier rounds: {{history}}
-        tools: [Read, Grep, Glob, Bash]
+        tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
         retries: 1
       - name: regression_review
         agent: reviewer
@@ -83,7 +83,7 @@ stages:
           Review round {{round}}. Look for regressions the change for the
           spec at {{specfile}} introduced in code it did not mean to touch.
           Same finding format and severities. Last fix: {{lastFix}}
-        tools: [Read, Grep, Glob, Bash]
+        tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
         retries: 1
     fixer:
       name: address
@@ -102,7 +102,7 @@ stages:
         Summarize the change made in this checkout for the spec at
         {{specfile}}: every file created or changed, and for each spec
         requirement, where it is met. Edit nothing.
-      tools: [Read, Grep, Glob, Bash]
+      tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
     verifier:
       name: final_review
       agent: reviewer
@@ -115,7 +115,7 @@ stages:
         "ESCALATE: <your question>" instead of a verdict. Otherwise list
         any remaining findings with file:line and end with exactly one
         line, "VERDICT: APPROVE" or "VERDICT: NEEDS-FIX".
-      tools: [Read, Grep, Glob, Bash]
+      tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
       retries: 1
       votes: 3
       lenses: [spec-coverage, correctness, regressions]

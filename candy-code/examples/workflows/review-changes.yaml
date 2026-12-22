@@ -16,8 +16,9 @@
 #
 # How it works:
 #   - "find" runs two finders in parallel, each with a narrow read grant
-#     (Read, Grep, and git only through "Bash(git *)"). Their answers are
-#     enforced through outputSchema ($ref: findings), so every finding is a
+#     (Read, Grep, and of git only diff, log and show: "Bash(git *)" would also
+#     let them commit or check out, beside each other in one checkout). Their
+#     answers are enforced through outputSchema ($ref: findings), so every finding is a
 #     typed object with a stable id.
 #   - loop.accumulate keeps ONE deduped set across rounds (identity = /id,
 #     deduped against everything SEEN, so a finding never comes back), and
@@ -91,7 +92,7 @@ stages:
           id of the form <file>:<line>:<short-slug>. These ids are already
           known; do not report them again: {{seen}}. Report an empty list
           when you find nothing new.
-        tools: [Read, Grep, "Bash(git *)"]
+        tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
         outputSchema: {$ref: findings}
         retries: 1
       - name: f_edge_cases
@@ -101,7 +102,7 @@ stages:
           null input, unicode, boundaries, concurrency, partial failure and
           resume. Same output contract and id form. Skip these known ids:
           {{seen}}. Report an empty list when you find nothing new.
-        tools: [Read, Grep, "Bash(git *)"]
+        tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
         outputSchema: {$ref: findings}
         retries: 1
     loop:
@@ -126,7 +127,7 @@ stages:
             through it. holds=true only if the defect is real and reachable;
             put the decisive evidence (code quoted with file:line) in
             evidence.
-          tools: [Read, Grep, "Bash(git *)"]
+          tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
           outputSchema: {$ref: verdict}
           retries: 1
         verifier:
@@ -138,7 +139,7 @@ stages:
             <why>". If it is right, end with "UPHOLD". If the finding cannot
             be judged without a decision from a person, start a line with
             "ESCALATE: <question>".
-          tools: [Read, Grep, "Bash(git *)"]
+          tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
           reject: '/^REJECT\b/m'
           votes: 3
           lenses: [correctness, reachability, reproduction]

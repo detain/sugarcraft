@@ -204,7 +204,7 @@ final class CorrectedPlanTest extends TestCase
         yield 'a ceiling in thousands' => [$loop . ", budget: {tokens: 500k}}\n", 'tokens: 500k', 'tokens: 500000', [], 'Write tokens: 500000, or delete the key "budget" for no limit'];
         yield 'cost in dollars' => ["  - {name: a, prompt: p}\nconfig: {maxCost: $2.50}\n", 'maxCost: $2.50', 'maxCost: 2.5'];
         yield 'negative width' => ["  - {name: a, prompt: p}\nconfig: {maxConcurrent: -1}\n", 'maxConcurrent: -1', 'maxConcurrent: 4'];
-        yield 'negative retries' => ["  - {name: a, prompt: p, retries: -1}\n", 'retries: -1', 'retries: 2'];
+        yield 'negative retries' => ["  - {name: a, prompt: p, tools: [Read], retries: -1}\n", 'retries: -1', 'retries: 2'];
         yield 'empty batch' => [$each('context: rows, batch: 0', '{{item}}'), 'batch: 0', 'batch: 5', $rows];
         $vote = static fn (string $keys, string $agents = '{name: x, prompt: p, tools: []}, {name: y, prompt: p, tools: []}'): string => "  - {name: a, type: map, from: {context: rows}, steps: [{name: s, type: parallel, {$keys}agents: [{$agents}]}]}\n";
         yield 'more than there are' => [$vote('minSuccess: 3, '), 'minSuccess: 3', 'minSuccess: 2', ['rows' => ['x']], 'Write minSuccess: 2, or delete the key'];

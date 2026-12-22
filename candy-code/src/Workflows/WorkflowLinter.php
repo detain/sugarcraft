@@ -11,6 +11,7 @@ use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\ScopedBashGrant;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 
@@ -1453,7 +1454,8 @@ final class WorkflowLinter
      * is ABSENT (the session's tools, presets unresolved at lint included) or
      * declares a Write-class tool ({@see ToolPermissionClass::Write}: Bash,
      * Edit, Write, ApplyPatch, …) or a name the catalog does not know (an MCP
-     * bridge or a glob — it cannot be vouched for). `tools: []` (no tools)
+     * bridge or a glob — it cannot be vouched for). A Bash pattern whose
+     * command only reads (`Bash(git log *)`) is no such tool. `tools: []` (no tools)
      * and Read/Ask/NoAsk-class tools (Read, Grep, WebFetch, Todo, …) never
      * touch the checkout. Writers in their own worktree do not clash.
      *
@@ -1498,12 +1500,36 @@ final class WorkflowLinter
         }
         foreach ($task->tools as $declaration) {
             $name = is_string($declaration) ? (string) preg_replace('/\(.*$/s', '', $declaration) : '';
-            if (!isset($known[$name])) {
+            if (!isset($known[$name]) && !self::onlyReads($declaration)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** Whether $declaration is a Bash pattern for a command that only reads. */
+    private static function onlyReads(mixed $declaration): bool
+    {
+        return is_string($declaration)
+            && preg_match('/^Bash\((.+?)[ ]?\*?\)$/s', $declaration, $pattern) === 1
+            && ReadOnlyCommands::planAllows($pattern[1]);
+    }
+
+    /**
+     * Whether a task can edit the files a second attempt would find: it can
+     * write by more than Bash patterns, which name what they run (a test
+     * runner is safe to run twice), and has no tree of its own. What a preset
+     * brings along is not known here, so one that writes no `tools:` passes.
+     */
+    private static function mayEdit(WorkflowTask $task): bool
+    {
+        if ($task->isolation === Isolation::Worktree || ($task->preset !== null && !$task->toolsSet && $task->tools === [])) {
+            return false;
+        }
+        $others = array_values(array_filter($task->tools, static fn (mixed $tool): bool => !is_string($tool) || !str_starts_with($tool, 'Bash(')));
+
+        return $task->tools === [] ? self::canWrite($task) : $others !== [] && self::canWrite($task->with(['tools' => $others]));
     }
 
     /**
@@ -1622,6 +1648,10 @@ final class WorkflowLinter
                 self::add($findings, 'error', $where, 'Retries ' . var_export($retries, true) . ' is negative or not an integer; the pool takes maxRetries as-is.');
             } elseif ($retries > self::RETRIES_WARN_ABOVE) {
                 self::add($findings, 'warning', $where, "Retries {$retries} is unusually high; every retry re-dispatches and re-bills the attempt.");
+            }
+            // A review-fix loop has its own sentence for its fixer.
+            if ($retries > 0 && $slot !== 'fixer' && !str_ends_with($slot, '/fixer') && self::mayEdit($task)) {
+                self::add($findings, 'warning', $where, 'This task has retries and can change files. A retry starts from the beginning in a tree the failed attempt may already have changed, so a change can be made twice. Leave retries out, or give the task tools that only read (Bash with patterns: "Bash(git diff *)"), or isolation: worktree, where each attempt has a tree of its own.');
             }
         }
 

@@ -270,14 +270,14 @@ verification `task:`/`verifier:`.
 | `agent` (`type` in `agents:`) | Display **label only** (default `coder`); it loads nothing |
 | `preset` | Run as an agent preset from the session's roster (built-ins `coder`, `reviewer`, `debugger`, `architect`, `tester`, `devops`, plus `.candy-code/agents/*.md`): its system prompt, tools, `disallowedTools`, model, effort, isolation and `maxTurns`. The task's own keys win (its `tools` whenever written, so `tools: []` runs the preset with none). The preset's permission mode applies only if **stricter** than the session's. Preset `skills` are not carried. An unknown name is a lint error, so the run is refused before anything is dispatched |
 | `prompt` | The **entire** instruction; must be self-contained (§9) |
-| `tools` | Allowed tools, argument-scoping allowed: `[Read, Grep, "Bash(git *)", "Bash(vendor/bin/phpunit *)"]`. **Omitted means the session's tools; `[]` means no tools at all** (a schema'd agent still answers through StructuredOutput; any other call is refused). An explicit `[]` also overrides a preset's tools. Give read-only stages an explicit narrow list such as `[Read]`, and a pure judge that reads only its prompt `[]`. `Task` and `Workflow` are always withheld |
+| `tools` | Allowed tools, argument-scoping allowed: `[Read, Grep, "Bash(git diff *)", "Bash(vendor/bin/phpunit *)"]` (`"Bash(git *)"` also allows a commit). **Omitted means the session's tools; `[]` means no tools at all** (a schema'd agent still answers through StructuredOutput; any other call is refused). An explicit `[]` also overrides a preset's tools. Give read-only stages an explicit narrow list such as `[Read]`, and a pure judge that reads only its prompt `[]`. `Task` and `Workflow` are always withheld |
 | `outputSchema` | A JSON Schema (inline map, a `{…}` string, a file path, or `{$ref: name}`). **Enforced**: the agent must end with a `StructuredOutput` call whose arguments validate; a mismatch is sent back for correction; ending without it gets one re-prompt, then the agent fails. Enforced keywords: `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `oneOf`, `$ref` into `$defs`, `maxItems`, `maxLength`, `minimum`, `maximum` (not `minItems`, `minLength`, `pattern`, `const`, `anyOf`, `allOf`, `format`). The output is the validated compact JSON, and the stage records a typed row |
 | `model` | Run this task on a named model. One the session cannot serve runs on the session's model, with a notice. Usually leave it unset |
 | `effort` | `low` · `medium` · `high` · `xhigh` · `max`. `low` for mechanical stages (collect, format, summarise); high tiers only for the hardest judges. Usually leave it unset |
 | `isolation` | `worktree`: its own fresh git worktree and branch (under `.candy-code/worktrees/`). Kept if dirty, **never auto-merged**; fails if the directory isn't a checkout. Every isolated task gets a NEW tree; no later step can enter an earlier one, so the agent that edits the tree must also run its checks there |
 | `timeout` | This task's own seconds; the smaller of it and the stage budget wins |
 | `maxTurns` | This task's step cap. Unset: the preset's, then the user's setting, then none |
-| `retries` | Re-run after `failed`/`timed_out`. **Only on agents that are safe to run twice** (readers, judges), never on file-editing fixers |
+| `retries` | Re-run after `failed`/`timed_out`. **Only on agents that are safe to run twice** (readers, judges), never on one that edits files outside a worktree of its own (lint warns) |
 | `stallTimeout` / `restarts` | Expire a worker silent for N s; `restarts` is its own re-dispatch budget, separate from `retries` |
 | `resource` / `lockWaitSeconds` | Exclusive host lock (GPU, display, benchmark) held for the whole stage; contention waits (default 60 s), then fails loudly |
 | `input` | `{from: [stageA, stageB], as: file-list\|first\|all\|results}` joins prior stages into `{{input}}` (§9) |
@@ -483,7 +483,7 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
 - **Retries** re-run from scratch on a tree the failed attempt may have changed. Idempotent
   agents only.
 - **Permissions** are checked on declarations before anything runs; a `Deny` refuses the whole
-  run. Scope `Bash` (`"Bash(git *)"`); every call is then held to the declaration.
+  run. Scope `Bash` (`"Bash(git log *)"`); every call is then held to the declaration.
 - **Tool-path parallelism.** On the Workflow tool, a parallel-stage agent (or a map step agent)
   runs in a forked child only when none of its tools could ask permission under the session's
   mode and rules (read-only tools, or tools the session allows outright). Anything that might ask
@@ -521,8 +521,8 @@ stages:
   - name: find
     parallel: true
     agents:
-      - {type: finder, name: f_correct, prompt: "List correctness bugs introduced by `git diff {{base}}...HEAD`, one per real defect, with file, line, claim and a concrete failure scenario; id = <file>:<line>:<slug>. Skip known ids: {{seen}}", tools: [Read, Grep, "Bash(git *)"], outputSchema: {$ref: findings}}
-      - {type: finder, name: f_edge,    prompt: "Same diff; edge cases only (empty, null, unicode, concurrency, resume). Same contract. Skip: {{seen}}", tools: [Read, Grep, "Bash(git *)"], outputSchema: {$ref: findings}}
+      - {type: finder, name: f_correct, prompt: "List correctness bugs introduced by `git diff {{base}}...HEAD`, one per real defect, with file, line, claim and a concrete failure scenario; id = <file>:<line>:<slug>. Skip known ids: {{seen}}", tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)"], outputSchema: {$ref: findings}}
+      - {type: finder, name: f_edge,    prompt: "Same diff; edge cases only (empty, null, unicode, concurrency, resume). Same contract. Skip: {{seen}}", tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)"], outputSchema: {$ref: findings}}
     loop: {max: 4, accumulate: {pointer: /findings, key: /id}, until: {dry: 2}}
     capture: true
   - name: verify
@@ -534,11 +534,11 @@ stages:
         type: verification
         task:
           prompt: "Decide whether this finding holds, with quoted evidence: {{item}}"
-          tools: [Read, Grep, "Bash(git *)"]
+          tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)"]
           outputSchema: {$ref: verdict}
         verifier:
           prompt: "Via the {{lens}} lens, prove this verdict WRONG: {{prevResult}} (finding: {{item.claim}} at {{item.file}}:{{item.line}}). End with REJECT: <why> or UPHOLD."
-          tools: [Read, Grep, "Bash(git *)"]
+          tools: [Read, Grep, "Bash(git diff *)", "Bash(git log *)"]
           reject: '/^REJECT\b/m'
           votes: 3
           lenses: [correctness, reachability, reproduction]
@@ -728,7 +728,9 @@ only failures at `high` behind a `when:`) compose from the same keys.
   `stopOnFirstFailure: 'yes'`) · `equals: true` unquoted · an unknown top-level or `config:` key.
 - The shared-checkout lint warning fires when two or more agents of one parallel stage can
   write (tools omitted, or a write-class tool such as `Edit`/`Write`/`Bash`) outside
-  `isolation: worktree`. Read-only and `tools: []` agents never trigger it.
+  `isolation: worktree`. Read-only and `tools: []` agents never trigger it, and neither do
+  patterns that only read (`Bash(git diff *)`). It does not look at a map, whose items run beside
+  each other too: there `maxConcurrent: 1`, disjoint files or a worktree is up to you.
 
 ## 14. Anti-patterns
 

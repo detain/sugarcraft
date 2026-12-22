@@ -282,6 +282,37 @@ final class WorkflowLinterTest extends TestCase
         self::assertStringContainsString('2 agents in this parallel stage can write', $lint([new WorkflowTask('coder', 'p'), $task(['mcp__x__y'])]), 'silence and an uncatalogued name both count');
     }
 
+    public function testAPatternThatOnlyReadsIsNoWriter(): void
+    {
+        $lint = static fn (string $tool): string => WorkflowLinter::lint(new Workflow('w', 'd', [['name' => 'fan', 'type' => 'parallel', 'tasks' => array_fill(0, 2, new WorkflowTask('finder', 'p', ['Read', $tool]))]]), [], self::UNIVERSE)->renderFindings();
+
+        foreach (['Bash(git log *)', 'Bash(git diff *)', 'Bash(git show *)', 'Bash(ls *)'] as $reads) {
+            self::assertStringNotContainsString('shared checkout', $lint($reads), $reads);
+        }
+        foreach (['Bash', 'Bash(git *)', 'Bash(git commit *)', 'Bash(sed *)', 'Bash(*)'] as $writes) {
+            self::assertStringContainsString('shared checkout', $lint($writes), $writes);
+        }
+    }
+
+    public function testRetriesOfATaskThatEditsFilesWarn(): void
+    {
+        $warns = static function (?array $tools, mixed ...$more): bool {
+            $plan = new Workflow('w', 'd', [self::linterStage('act', [new WorkflowTask('coder', 'p', $tools ?? [], ...['retries' => 1, 'toolsSet' => $tools !== null, ...$more])])]);
+
+            return str_contains(WorkflowLinter::lint($plan, [], self::UNIVERSE)->renderFindings(), 'has retries and can change files');
+        };
+
+        self::assertTrue($warns(['Read', 'Edit']));
+        self::assertTrue($warns(['Read', 'Bash']));
+        self::assertTrue($warns(null), 'the tools of the session');
+        self::assertFalse($warns(['Read', 'Edit'], retries: 0));
+        self::assertFalse($warns(['Read', 'Edit'], isolation: Isolation::Worktree), 'each attempt has its own tree');
+        self::assertFalse($warns(['Read', 'Grep']));
+        self::assertFalse($warns(['Read', 'Bash(vendor/bin/phpunit *)']), 'a test runner is safe to run twice');
+        self::assertFalse($warns([]), 'no tools at all');
+        self::assertFalse($warns(null, preset: 'reviewer'), 'the tools of a preset are not known here');
+    }
+
     // ---- C11: the include-compose (uses: chain) leg -----------------------
 
     public function testSelfIncludeCyclesAndNamesTheChain(): void

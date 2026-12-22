@@ -49,7 +49,7 @@ stages:
       the form "category | file:line | finding", where category is one
       of style, correctness, or simplification. Report nothing else on a
       line that starts with a category word.
-    tools: [Read, Grep, Glob, Bash]
+    tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
     retries: 1
 
   - name: fix

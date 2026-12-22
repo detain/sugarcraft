@@ -65,7 +65,7 @@ stages:
       "api-doc | file:line | correction needed". Use only those three
       category tags. Report nothing that is not actual drift between doc
       and code.
-    tools: [Read, Grep, Glob, Bash]
+    tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
     retries: 1
 
   - name: fix
@@ -118,7 +118,7 @@ stages:
       drift findings remain in any category; otherwise list every leftover
       finding in "remaining", one per line, in the same tagged form.
       {{input}}
-    tools: [Read, Grep, Glob, Bash]
+    tools: [Read, Grep, Glob, "Bash(git diff *)", "Bash(git log *)", "Bash(git show *)"]
     retries: 1
     outputSchema:
       type: object
