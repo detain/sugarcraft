@@ -16,6 +16,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Background\ActiveSubagentsBlock;
+use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
@@ -120,6 +121,24 @@ final class TurnRunnerActiveSubagentsTest extends TestCase
             ->withTools([(new TaskTool())->withBackgroundSupervisor($supervisor, $this->dir)]);
         $this->assertSame($owned, TurnRunner::new()->activeSubagents($backend));
         $this->assertSame([], TurnRunner::new()->activeSubagents(EngineBackend::new(new ScriptedProvider([]), 'm')), 'no Task tool, no list');
+
+        // One process serves many conversations: what another one started is not in this one's list.
+        $this->record($index, 'sess_20261004130000_dddddddd', $me, [BackgroundSession::PARENT_TAG_PREFIX . 'mine'], 'my run', 200);
+        $this->record($index, 'sess_20261004130001_eeeeeeee', $me, [BackgroundSession::PARENT_TAG_PREFIX . 'theirs'], 'their run', 201);
+        $this->assertSame(['run the suite', 'audit src/Parser', 'my run'], array_column(TurnRunner::new()->activeSubagents($backend, 'mine'), 'task'));
+        $this->assertCount(4, $supervisor->ownedActiveSummaries(), 'without a conversation, all of them');
+
+        // The turn runs in a child process, so the answer says what the model read.
+        $asked = EngineBackend::new(new ScriptedProvider([
+            static function (CompleteRequest $request): CompleteResponse {
+                $wire = serialize($request->messages);
+
+                return new CompleteResponse(content: implode(', ', array_filter(['my run', 'their run'], static fn (string $task): bool => str_contains($wire, $task))));
+            },
+        ], contextWindow: 1_000_000), 'm')->withoutHooks()->withRoot($this->dir)
+            ->withTools([(new TaskTool())->withBackgroundSupervisor($supervisor, $this->dir)]);
+        $told = $this->settle(TurnRunner::new()->start($asked, [Message::user('hello there')], new \ArrayObject(), 1, new CancellationSource(), false, sessionId: 'mine')());
+        $this->assertSame('my run', $told->message->content);
     }
 
     // ── harness ─────────────────────────────────────────────────────────

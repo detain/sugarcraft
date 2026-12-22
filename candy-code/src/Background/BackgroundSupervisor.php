@@ -3317,9 +3317,12 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * answer. A settled session's record, kept only until its result is
      * announced ({@see SettledRecord}), is not listed.
      *
+     * One process serves many conversations: given $sessionId, a run that
+     * another one started is left out, and one that names none is kept.
+     *
      * @return list<array{id: string, name: string, agent: string, task: string, createdAt: int, background: bool}>
      */
-    public function ownedActiveSummaries(): array
+    public function ownedActiveSummaries(?string $sessionId = null): array
     {
         $dir = $this->indexDir(false);
         if ($dir === null) {
@@ -3339,11 +3342,16 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
                 continue;
             }
             $tags = is_array($record['tags'] ?? null) ? $record['tags'] : [];
-            $agent = '';
+            $agent = $parent = '';
             foreach ($tags as $tag) {
                 if (is_string($tag) && str_starts_with($tag, self::AGENT_TAG_PREFIX)) {
                     $agent = substr($tag, strlen(self::AGENT_TAG_PREFIX));
+                } elseif (is_string($tag) && str_starts_with($tag, BackgroundSession::PARENT_TAG_PREFIX)) {
+                    $parent = substr($tag, strlen(BackgroundSession::PARENT_TAG_PREFIX));
                 }
+            }
+            if ($sessionId !== null && $parent !== '' && $parent !== $sessionId) {
+                continue;
             }
             $owned[] = [
                 'id' => $id,

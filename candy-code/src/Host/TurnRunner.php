@@ -222,11 +222,12 @@ final class TurnRunner
      * The background sessions still running for the host that dispatches
      * through $backend, as {@see BackgroundSupervisor::ownedActiveSummaries()}
      * reports them: from the bound source, else from the supervisor the
-     * engine's `Task` tool spawns through. A backend with neither has none.
+     * engine's `Task` tool spawns through, without what a conversation other
+     * than $sessionId started. A backend with neither has none.
      *
      * @return list<array{id: string, name: string, agent: string, task: string, createdAt: int, background: bool}>
      */
-    public function activeSubagents(Backend $backend): array
+    public function activeSubagents(Backend $backend, ?string $sessionId = null): array
     {
         if ($this->activeSubagentSource !== null) {
             return ($this->activeSubagentSource)();
@@ -236,7 +237,7 @@ final class TurnRunner
         }
         foreach ($backend->tools() as $tool) {
             if ($tool instanceof \SugarCraft\Code\Tools\BuiltIn\TaskTool && ($supervisor = $tool->backgroundSupervisor()) !== null) {
-                return $supervisor->ownedActiveSummaries();
+                return $supervisor->ownedActiveSummaries($sessionId);
             }
         }
 
@@ -538,7 +539,7 @@ final class TurnRunner
             // only, sent when its bytes changed, persisted where it was read.
             $activeRow = null;
             if ($carriesLedger) {
-                $active = $runner->activeSubagents($backend);
+                $active = $runner->activeSubagents($backend, $sessionId);
                 if (ActiveSubagentsBlock::due($active, $history)) {
                     $activeRow = ActiveSubagentsBlock::row($active);
                     if ($activeRow !== null) {
