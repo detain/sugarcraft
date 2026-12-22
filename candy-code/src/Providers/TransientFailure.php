@@ -736,7 +736,7 @@ final class TransientFailure
      * class check on the latter pair so this does not hard-require either SDK's
      * class to be loadable in order to classify the other's exception.
      */
-    private static function statusCode(\Throwable $error): ?int
+    public static function statusCode(\Throwable $error): ?int
     {
         if ($error instanceof RequestException) {
             $response = $error->getResponse();

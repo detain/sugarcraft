@@ -990,6 +990,7 @@ candy-code/tests/Workspace/CheckpointDiffTest.php	0.252	3
 candy-code/tests/Chat/PolicyGrantEnginePumpTest.php	0.252	2
 candy-code/tests/Chat/MentionFilePopupTest.php	0.251	12
 candy-code/tests/Tui/HoverOverlayTest.php	0.250	8
+candy-code/tests/Providers/ProviderFailureTest.php	0.250	38
 candy-code/tests/Chat/DirPickerMouseSelectTest.php	0.248	11
 candy-code/tests/MCP/McpRedirectRefusalTest.php	0.248	10
 candy-code/tests/App/AgentsPaneDockedFooterTest.php	0.247	3

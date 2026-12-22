@@ -364,22 +364,10 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
             // rawPredict) never see a second dial.
             return $this->parseAnthropicResponse($data, $model, $body);
         } catch (\Throwable $e) {
-            return new CompleteResponse(
-                content: '',
-                isError: true,
-                // 2.7-1a: classified while the exception (status, body) still
-                // exists, and carried in the text — see ContextOverflow::describe().
-                errorMessage: ContextOverflow::matches($e) ? ContextOverflow::describe($e->getMessage()) : $e->getMessage(),
-                // 2.7-1b: the same verdict as a field, so the turn loop's
-                // overflow recovery reads it rather than the prose.
-                errorContextOverflow: ContextOverflow::matches($e),
-                // Classified here, where the exception still exists: this
-                // provider reports a failure as a response rather than by
-                // throwing, so the verdict has to be carried rather than
-                // re-derived from the message downstream. See
-                // CompleteResponse::$errorTransient.
-                errorTransient: TransientFailure::isTransient($e),
-            );
+            // This provider reports a failure as a response rather than by
+            // throwing, so every verdict is taken here, where the exception
+            // still exists, and carried in the response's fields.
+            return ProviderFailure::of($e)->toResponse();
         }
     }
 
@@ -457,17 +445,10 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
                 yield self::prematureEndChunk($this->anthropicWireStreamLabel() . ': ');
             }
         } catch (\Throwable $e) {
-            yield new CompleteResponse(
-                content: '',
-                isError: true,
-                errorMessage: ContextOverflow::matches($e) ? ContextOverflow::describe($e->getMessage()) : $e->getMessage(),
-                errorContextOverflow: ContextOverflow::matches($e),
-                // This catch sits OUTSIDE the chunk loop, so it can fire
-                // after real deltas have already been yielded - which is
-                // precisely the case Runtime::runStreaming() must not blindly
-                // retry.
-                errorTransient: TransientFailure::isTransient($e),
-            );
+            // This catch sits OUTSIDE the chunk loop, so it can fire after
+            // real deltas have already been yielded - which is precisely the
+            // case Runtime::runStreaming() must not blindly retry.
+            yield ProviderFailure::of($e)->toResponse();
         }
     }
 

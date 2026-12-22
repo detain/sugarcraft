@@ -419,6 +419,7 @@ final class CompactionHidesNotDeletesTest extends TestCase
             'thinkingBlocks' => [['text' => 'first thought', 'stoppedAt' => 12]],
             'recallTitles' => ['Remembered: launch checklist'],
             'origin' => \SugarCraft\Code\Context\RowOrigin::Notice,
+            'errorKind' => \SugarCraft\Code\Providers\ProviderFailureKind::Busy,
             'rowKey' => new \stdClass(),
         ];
         $parameters = array_map(

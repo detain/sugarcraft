@@ -16,6 +16,8 @@ use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\ProviderFailureKind;
+use SugarCraft\Code\Providers\WorkerFailureException;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\SessionStore;
@@ -158,6 +160,16 @@ final class UiOnlyHistoryTest extends TestCase
         $this->enter($chat, 'second');
 
         $this->assertSame([['user', 'first'], ['user', 'second']], self::shape($backend->calls[1]));
+    }
+
+    public function testAFailedTurnsRowKeepsTheFailureKindAndNoKey(): void
+    {
+        $key = 'sk-proj-' . str_repeat('aB3', 10);
+        $chat = $this->enter(new Chat(backend: self::recorder(failFirst: true, failure: "HTTP 401: Incorrect API key {$key}.")), 'first');
+
+        $last = $chat->history[count($chat->history) - 1];
+        $this->assertSame('_[error: HTTP 401: Incorrect API key [REDACTED].]_', $last->content);
+        $this->assertSame(ProviderFailureKind::Access, $last->errorKind);
     }
 
     public function testLaunchNoticesAreShownButNeverSent(): void
@@ -316,9 +328,9 @@ final class UiOnlyHistoryTest extends TestCase
      * A backend that records every history it is handed. $manual holds each
      * turn open on a Deferred; $failFirst rejects the first call.
      */
-    private static function recorder(string $reply = 'ok', bool $manual = false, bool $failFirst = false): Backend
+    private static function recorder(string $reply = 'ok', bool $manual = false, bool $failFirst = false, string $failure = 'provider down'): Backend
     {
-        return new class ($reply, $manual, $failFirst) implements Backend {
+        return new class ($reply, $manual, $failFirst, $failure) implements Backend {
             /** @var list<array<int, Message>> */
             public array $calls = [];
 
@@ -329,6 +341,7 @@ final class UiOnlyHistoryTest extends TestCase
                 private readonly string $reply,
                 private readonly bool $manual,
                 private bool $failFirst,
+                private readonly string $failure,
             ) {}
 
             public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
@@ -348,7 +361,7 @@ final class UiOnlyHistoryTest extends TestCase
                 if ($this->failFirst) {
                     $this->failFirst = false;
 
-                    return \React\Promise\reject(new \RuntimeException('provider down'));
+                    return \React\Promise\reject(new WorkerFailureException($this->failure, ProviderFailureKind::Access));
                 }
                 if ($this->manual) {
                     $deferred = new Deferred();

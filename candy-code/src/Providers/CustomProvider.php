@@ -478,44 +478,11 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             $data = json_decode($response->getBody()->getContents(), true);
             return $this->parseResponse($data);
         } catch (GuzzleException $e) {
-            return new CompleteResponse(
-                content: '',
-                isError: true,
-                errorMessage: self::failureText($e),
-                // Classified here, where the exception still exists: this
-                // provider reports a failure as a response rather than by
-                // throwing, so the verdict has to be carried rather than
-                // re-derived from the message downstream. See
-                // CompleteResponse::$errorTransient.
-                errorTransient: TransientFailure::isTransient($e),
-                // Roadmap 2.7-1b: the overflow verdict rides as a field too
-                // not only in the text (CompleteResponse::$errorContextOverflow).
-                errorContextOverflow: ContextOverflow::matches($e),
-            );
+            // This provider reports a failure as a response rather than by
+            // throwing, so every verdict is taken here, where the exception
+            // still exists, and carried in the response's fields.
+            return ProviderFailure::of($e)->toResponse();
         }
-    }
-
-    /**
-     * The text of a transport failure's error response, and — roadmap 2.7-1a —
-     * the overflow verdict inside it.
-     *
-     * This provider reports a failure as an `isError` {@see CompleteResponse},
-     * which has no field for "the prompt did not fit"; the verdict is decided
-     * here, while the exception still carries its status and whole body
-     * ({@see ContextOverflow::matches()}), and rides in the text via
-     * {@see ContextOverflow::describe()} so it is still recognisable once the
-     * exception is gone. For an overflow the server's own message is used
-     * rather than Guzzle's status-line-plus-clipped-body dump (the reading
-     * SglangProvider settled on); every other failure keeps
-     * `$e->getMessage()` byte for byte.
-     */
-    private static function failureText(GuzzleException $e): string
-    {
-        if (!ContextOverflow::matches($e)) {
-            return $e->getMessage();
-        }
-
-        return ContextOverflow::describe(SglangProvider::errorBodyMessage($e) ?? $e->getMessage());
     }
 
     /**
@@ -659,6 +626,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                                     : $streamError->getMessage(),
                                 errorTransient: TransientFailure::isTransient($streamError),
                                 errorContextOverflow: $streamError->contextOverflow,
+                                errorKind: ProviderFailureKind::of($streamError),
                             );
 
                             return;
@@ -775,17 +743,10 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
                 );
             }
         } catch (GuzzleException $e) {
-            yield new CompleteResponse(
-                content: '',
-                isError: true,
-                errorMessage: self::failureText($e),
-                // See complete()'s catch: same reason, and this one can fire
-                // after real content chunks have already been yielded, which is
-                // what makes the retry decision at the consumer conditional
-                // rather than automatic.
-                errorTransient: TransientFailure::isTransient($e),
-                errorContextOverflow: ContextOverflow::matches($e),
-            );
+            // See complete()'s catch. This one can fire after real content
+            // chunks have already been yielded, which is what makes the retry
+            // decision at the consumer conditional rather than automatic.
+            yield ProviderFailure::of($e)->toResponse();
         }
     }
 

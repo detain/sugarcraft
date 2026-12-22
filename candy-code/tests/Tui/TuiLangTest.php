@@ -222,7 +222,8 @@ final class TuiLangTest extends TestCase
         // an unlisted file would strand its keys as "dead" here.
         // The App's foreground detach answers its status line from its own
         // class, so its tui.app.detach_* keys are named there, not in App.php.
-        $files = [$src . '/Renderer.php', $src . '/App/App.php', $src . '/App/DetachForegroundAgents.php', $src . '/Chat.php', $src . '/Support/StartupSummary.php'];
+        // The hint under an error row is named by the kind of the failure.
+        $files = [$src . '/Renderer.php', $src . '/App/App.php', $src . '/App/DetachForegroundAgents.php', $src . '/Chat.php', $src . '/Support/StartupSummary.php', $src . '/Providers/ProviderFailureKind.php'];
         foreach (['/Tui', '/Palette'] as $dir) {
             $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src . $dir, \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS));
             foreach ($iterator as $file) {

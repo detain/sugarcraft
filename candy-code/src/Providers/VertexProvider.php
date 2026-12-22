@@ -495,6 +495,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
                 // 2.7-1b: the same verdict as a field, so the turn loop's
                 // overflow recovery reads it rather than the prose.
                 errorContextOverflow: ContextOverflow::matches($e),
+                errorKind: ProviderFailureKind::of($e),
                 // Classified here, where the exception still exists: this
                 // provider reports a failure as a response rather than by
                 // throwing, so the verdict has to be carried rather than
@@ -607,6 +608,7 @@ final readonly class VertexProvider implements ProviderInterface, MarksPromptCac
                 // 2.7-1b: the same verdict as a field, so the turn loop's
                 // overflow recovery reads it rather than the prose.
                 errorContextOverflow: ContextOverflow::matches($e),
+                errorKind: ProviderFailureKind::of($e),
                 // See complete()'s catch. This catch sits OUTSIDE the chunk
                 // loop, so it can fire after real deltas have already been
                 // yielded - which is precisely the case

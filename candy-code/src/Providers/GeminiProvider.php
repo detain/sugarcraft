@@ -323,6 +323,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
                     ? ContextOverflow::describe($e->getMessage())
                     : (self::vertexJsonHttpErrorBody($e) ?? $e->getMessage()),
                 errorContextOverflow: ContextOverflow::matches($e),
+                errorKind: ProviderFailureKind::of($e),
                 // Same verdict as a field, so the turn loop's overflow
                 // recovery reads it rather than the prose. See
                 // CompleteResponse::$errorTransient.

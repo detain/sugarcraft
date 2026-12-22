@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Renderer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Renderer;
 
 /**
@@ -149,6 +151,28 @@ final class UiOnlyNoticeStyleTest extends TestCase
         $this->assertNotNull($unflagged);
         $block = implode("\n", array_map(self::withoutSgr(...), array_slice($rows, 0, (int) array_search($unflagged, $rows, true) + 1)));
         $this->assertStringContainsString("assistant\nan answer that merely mentions an error", $block, 'text alone never earns the error paint');
+    }
+
+    /** @return iterable<string, array{ProviderFailureKind, string}> */
+    public static function failureHints(): iterable
+    {
+        yield 'access' => [ProviderFailureKind::Access, 'no access: Ctrl+P → Set up a provider, or candy-code login <provider>'];
+        yield 'overflow' => [ProviderFailureKind::Overflow, 'too long for the model: /compact, then ↑ and Enter'];
+        yield 'busy' => [ProviderFailureKind::Busy, 'wait a moment, then retry: ↑ then Enter'];
+        yield 'request' => [ProviderFailureKind::Request, 'the provider refused this request: check the model with /model'];
+    }
+
+    /** A 401 is not cured by sending the prompt again: the hint follows the kind of the failure. */
+    #[DataProvider('failureHints')]
+    public function testAProviderFailureClosesWithTheHintForItsKind(ProviderFailureKind $kind, string $hint): void
+    {
+        $rows = self::rows(new Chat(history: [
+            Message::user('go'),
+            Message::assistant('_[error: HTTP 400: no]_')->withUiOnly()->withError(kind: $kind),
+        ]));
+
+        $this->assertNotNull(self::rowContaining($rows, $hint));
+        $this->assertNull(self::rowContaining($rows, $kind === ProviderFailureKind::Busy ? 'no access' : 'retry: ↑'));
     }
 
     /**

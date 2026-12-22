@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Messages;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
@@ -150,6 +151,17 @@ final class UiOnlyFieldTest extends TestCase
         $back = Message::fromArray(json_decode((string) json_encode($row), true));
         $this->assertTrue($back->error);
         $this->assertTrue($back->uiOnly);
+    }
+
+    public function testTheFailureKindLivesAndRoundTripsWithTheErrorFlag(): void
+    {
+        $failed = Message::assistant('_[error: HTTP 401: no]_')->withError(kind: ProviderFailureKind::Access);
+
+        $this->assertSame(ProviderFailureKind::Access, $failed->withUiOnly()->errorKind);
+        $this->assertNull($failed->withError(false)->errorKind, 'a row that is no error has no kind');
+        $this->assertSame(ProviderFailureKind::Access, Message::fromArray(json_decode((string) json_encode($failed), true))->errorKind);
+        $this->assertArrayNotHasKey('errorKind', Message::assistant('x')->withError()->jsonSerialize());
+        $this->assertNull(Message::fromArray(['role' => 'assistant', 'content' => 'x', 'errorKind' => 'nonsense'])->errorKind);
     }
 
     public function testAnUnflaggedRowSerialisesWithoutTheErrorKey(): void

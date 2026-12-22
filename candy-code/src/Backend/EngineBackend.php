@@ -5679,7 +5679,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 'lengthStopped' => $reply->lengthStopped,
             ];
         } catch (\Throwable $e) {
-            $payload = ['kind' => 'result', 'ok' => false, 'error' => $e->getMessage()];
+            $payload = ['kind' => 'result', 'ok' => false, 'error' => $e->getMessage(), 'errorKind' => \SugarCraft\Code\Providers\ProviderFailureKind::of($e)?->value];
         }
         $payload['servedModel'] = $this->servedModel();
         $payload['cacheHealth'] = $this->cacheHealth->state();
@@ -6191,7 +6191,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 'contextLedger' => $message->contextLedger?->toArray(),
             ];
         } catch (\Throwable $e) {
-            $payload = ['kind' => 'result', 'ok' => false, 'error' => $e->getMessage()];
+            $payload = ['kind' => 'result', 'ok' => false, 'error' => $e->getMessage(), 'errorKind' => \SugarCraft\Code\Providers\ProviderFailureKind::of($e)?->value];
         }
         // Audit 15b-35: the served model this child's provider discovered
         // while it ran the turn, on success AND failure (a failed turn still
@@ -6464,7 +6464,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         }
 
         if (($data['ok'] ?? false) !== true) {
-            $deferred->reject(new \RuntimeException((string) ($data['error'] ?? 'Provider worker process failed')));
+            $kind = $data['errorKind'] ?? null;
+            $deferred->reject(new \SugarCraft\Code\Providers\WorkerFailureException(
+                (string) ($data['error'] ?? 'Provider worker process failed'),
+                \is_string($kind) ? \SugarCraft\Code\Providers\ProviderFailureKind::tryFrom($kind) : null,
+            ));
 
             return;
         }

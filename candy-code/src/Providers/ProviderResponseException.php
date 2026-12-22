@@ -38,7 +38,7 @@ namespace SugarCraft\Code\Providers;
  * and answers false. That is the point: by the time it is thrown, either the
  * response was not transient or the retries were exhausted.
  */
-final class ProviderResponseException extends \RuntimeException
+final class ProviderResponseException extends \RuntimeException implements CarriesFailureKind
 {
     /** Used when the provider flagged an error but supplied no text for it. */
     public const FALLBACK_MESSAGE = 'The provider returned an error response without a message.';
@@ -58,6 +58,12 @@ final class ProviderResponseException extends \RuntimeException
     ) {
         parent::__construct($message);
         $this->contextOverflow = ContextOverflow::matches($response);
+    }
+
+    /** The response's own verdict; an overflow is one also when only its text says so. */
+    public function failureKind(): ?ProviderFailureKind
+    {
+        return $this->response->errorKind ?? ($this->contextOverflow ? ProviderFailureKind::Overflow : null);
     }
 
     /**

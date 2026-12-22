@@ -6509,7 +6509,9 @@ final class Renderer
     /**
      * An error row (ISS-097): the producer's `error` flag decides, painted
      * with the theme's error colour instead of any `assistant` label, and
-     * closed by a muted retry hint - the prompt that produced the failure is
+     * closed by a muted hint for the next step. The kind of a provider failure
+     * picks it ({@see \SugarCraft\Code\Providers\ProviderFailureKind}); any
+     * other row gets the retry hint - the prompt that produced the failure is
      * one `↑` and `Enter` away ({@see Chat::$inputHistory}).
      *
      * The body rides the same Markdown pipeline as any assistant turn: error
@@ -6522,7 +6524,7 @@ final class Renderer
     private static function renderErrorTurn(Message $msg, Theme $theme, Markdown $md, int $width, string $label, array $expanded): string
     {
         $body = self::settledMarkdown($md, $theme, $width, Sanitize::stripZoneSentinels($msg->content));
-        $hint = Style::new()->foreground($theme->shellError)->italic()->render(Lang::t(self::ERROR_RETRY_HINT));
+        $hint = Style::new()->foreground($theme->shellError)->italic()->render(Lang::t($msg->errorKind?->hintKey() ?? self::ERROR_RETRY_HINT));
 
         return $label . "\n" . $body . "\n" . $hint;
     }
@@ -8210,7 +8212,7 @@ final class Renderer
     /** The label an error-flagged row (Message::$error) opens with (ISS-097). */
     private const ERROR_ROW_LABEL = 'tui.chat.error_label';
 
-    /** The recall hint closed under every error row (ISS-097). */
+    /** The recall hint under an error row no provider failure kind has a better one for (ISS-097). */
     private const ERROR_RETRY_HINT = 'tui.chat.error_retry_hint';
 
     /**

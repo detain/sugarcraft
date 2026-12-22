@@ -18,6 +18,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\ContextOverflow;
 use SugarCraft\Code\Providers\EffortBudget;
 use SugarCraft\Code\Providers\ProviderException;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Providers\ProviderStreamException;
 use SugarCraft\Code\Providers\SseData;
 use SugarCraft\Code\Providers\ThinkingCapability;
@@ -1320,6 +1321,7 @@ trait AnthropicMessagesWire
             // TransientFailure::TRANSIENT_ANTHROPIC_ERROR_TYPES.
             errorTransient: TransientFailure::anthropicErrorIsTransient($data['error']),
             errorContextOverflow: ContextOverflow::errorObjectOverflows($data['error']),
+            errorKind: ProviderFailureKind::ofAnthropicError($data['error']),
         );
     }
 
@@ -2072,6 +2074,7 @@ trait AnthropicMessagesWire
                 // most common transient failure unretried.
                 errorTransient: TransientFailure::anthropicErrorIsTransient($event['error'] ?? null),
                 errorContextOverflow: ContextOverflow::errorObjectOverflows($event['error'] ?? null),
+                errorKind: ProviderFailureKind::ofAnthropicError($event['error'] ?? null),
             );
         }
 

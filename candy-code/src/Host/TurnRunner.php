@@ -37,12 +37,14 @@ use SugarCraft\Code\Events\UsageUpdated;
 use SugarCraft\Code\Host\ClientTools\ClientToolRegistry;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Providers\EffortBudget;
 use SugarCraft\Code\Providers\EffortGate;
 use SugarCraft\Code\Providers\EffortKeyword;
 use SugarCraft\Code\Providers\FallbackProvider;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Background\ActiveSubagentsBlock;
@@ -695,7 +697,9 @@ final class TurnRunner
                 // those tools did — otherwise the placeholders queued for
                 // them would be the only trace and they never even render.
                 static fn (\Throwable $e): Msg => $settle(
-                    Message::assistant('_[error: ' . $e->getMessage() . ']_')->withUiOnly()->withError(),
+                    Message::assistant('_[error: ' . SecretRedactor::new()->redact($e->getMessage()) . ']_')
+                        ->withUiOnly()
+                        ->withError(kind: ProviderFailureKind::of($e)),
                     true,
                 ),
             );

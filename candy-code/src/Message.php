@@ -328,6 +328,12 @@ final class Message implements \JsonSerializable
          */
         public readonly ?\SugarCraft\Code\Context\RowOrigin $origin = null,
         /**
+         * What the failure of an {@see $error} row asks of the user, when a
+         * provider call was behind it: it picks the hint that closes the row.
+         * Persisted only when set, never part of {@see toWire()}.
+         */
+        public readonly ?\SugarCraft\Code\Providers\ProviderFailureKind $errorKind = null,
+        /**
          * The row-identity token {@see rowKey()} returns. Never pass one:
          * null mints a fresh token, which is what a new row is, and
          * {@see mutate()} passes the original's on so a wither's copy stays
@@ -862,9 +868,9 @@ final class Message implements \JsonSerializable
      * the two axes stay orthogonal so a future agent-visible error notice
      * need not leak its styling into the model's history.
      */
-    public function withError(bool $error = true): self
+    public function withError(bool $error = true, ?\SugarCraft\Code\Providers\ProviderFailureKind $kind = null): self
     {
-        return $this->mutate(['error' => $error]);
+        return $this->mutate(['error' => $error, 'errorKind' => $error ? $kind : null]);
     }
 
     /**
@@ -1119,6 +1125,7 @@ final class Message implements \JsonSerializable
             'turnTranscript' => $this->turnTranscript,
             'contextLedger' => $this->contextLedger,
             'error' => $this->error,
+            'errorKind' => $this->errorKind,
             'thinkingBlocks' => $this->thinkingBlocks,
             'recallTitles' => $this->recallTitles,
             'origin' => $this->origin,
@@ -1256,6 +1263,7 @@ final class Message implements \JsonSerializable
             // pre-flag transcript holds - serialises byte-for-byte as before.
             ...($this->uiOnly ? ['uiOnly' => true] : []),
             ...($this->error ? ['error' => true] : []),
+            ...($this->errorKind !== null ? ['errorKind' => $this->errorKind->value] : []),
             ...($this->thinkingBlocks !== [] ? ['thinkingBlocks' => $this->thinkingBlocks] : []),
             ...($this->recallTitles !== [] ? ['recallTitles' => $this->recallTitles] : []),
             ...($this->origin !== null ? ['origin' => $this->origin->value] : []),
@@ -1374,6 +1382,7 @@ final class Message implements \JsonSerializable
             pendingToolName: $string($row['pendingToolName'] ?? null),
             uiOnly: ($row['uiOnly'] ?? false) === true,
             error: ($row['error'] ?? false) === true,
+            errorKind: \SugarCraft\Code\Providers\ProviderFailureKind::tryFrom($string($row['errorKind'] ?? null) ?? ''),
             // CTX-1: tolerant like every additive column — a row written
             // before it existed, or a hostile blob whose value is not a
             // list, reads back the no-blocks default, never a crash.

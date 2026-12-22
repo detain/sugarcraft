@@ -183,6 +183,12 @@ final readonly class CompleteResponse
          * @var list<string>
          */
         public array $toolCallsBegun = [],
+        /**
+         * What the failure behind {@see $isError} asks of the user, recorded
+         * where it was seen like {@see $errorTransient}. Null means nobody
+         * classified it.
+         */
+        public ?ProviderFailureKind $errorKind = null,
     ) {}
 
     /**

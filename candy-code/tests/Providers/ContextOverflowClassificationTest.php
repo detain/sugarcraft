@@ -240,7 +240,7 @@ final class ContextOverflowClassificationTest extends TestCase
         self::assertTrue(ContextOverflow::matches(ProviderResponseException::fromResponse($response)));
     }
 
-    public function testCustomKeepsGuzzlesWordingForEveryOtherFailure(): void
+    public function testCustomDoesNotCallAnyOtherFailureAnOverflow(): void
     {
         $provider = new CustomProvider('custom', 'http://provider.invalid', 'm', null, self::client(new Response(
             401,
@@ -251,7 +251,7 @@ final class ContextOverflowClassificationTest extends TestCase
         $response = $provider->complete(self::bareRequest());
 
         self::assertTrue($response->isError);
-        self::assertStringContainsString('401 Unauthorized', (string) $response->errorMessage);
+        self::assertSame('HTTP 401: Incorrect API key provided', $response->errorMessage);
         self::assertFalse($response->errorContextOverflow);
         self::assertFalse(ContextOverflow::matches($response));
         self::assertFalse(ProviderResponseException::fromResponse($response)->contextOverflow);
