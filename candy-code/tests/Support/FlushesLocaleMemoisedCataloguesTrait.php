@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Config\Settings\SettingsSchema;
 
@@ -46,6 +47,7 @@ trait FlushesLocaleMemoisedCataloguesTrait
         self::clearStaticMemo(BuiltInCommands::class, 'all');
         self::clearStaticMemo(BuiltInCommands::class, 'bySpelling');
         self::clearStaticMemo(BuiltInCommands::class, 'byPaletteAction');
+        KeyBindingRegistry::resetDerived();
     }
 
     private static function clearStaticMemo(string $class, string $property): void

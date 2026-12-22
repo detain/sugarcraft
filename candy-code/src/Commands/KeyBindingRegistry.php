@@ -110,13 +110,66 @@ final class KeyBindingRegistry
     /** Mouse gestures, when the terminal reports them. */
     public const CONTEXT_MOUSE = 'Mouse';
 
+    /** @var array{locale: string, rows: list<KeyBinding>, byId: array<string, KeyBinding>}|null */
+    private static ?array $tableMemo = null;
+
+    /** Test seam, see {@see observeBuildsForTesting()}. */
+    private static ?\Closure $buildObserver = null;
+
     /**
      * Every binding, grouped by context in the order the reference screen
      * shows them.
      *
+     * Kept until the locale changes or {@see resetDerived()} runs: a
+     * keystroke asks about up to nine bindings, and building the table, with
+     * every description looked up and translated, for each of them cost 4 ms
+     * a key.
+     *
      * @return list<KeyBinding>
      */
     public static function all(): array
+    {
+        return self::table()['rows'];
+    }
+
+    /**
+     * The rows of {@see all()} and the same rows by id. The locale is part of
+     * what they were built from: a description is stored translated.
+     *
+     * @return array{locale: string, rows: list<KeyBinding>, byId: array<string, KeyBinding>}
+     */
+    private static function table(): array
+    {
+        $locale = T::locale();
+        if (self::$tableMemo !== null && self::$tableMemo['locale'] === $locale) {
+            return self::$tableMemo;
+        }
+
+        if (self::$buildObserver !== null) {
+            (self::$buildObserver)();
+        }
+        $rows = self::build();
+        $byId = [];
+        foreach ($rows as $binding) {
+            $byId[$binding->id] ??= $binding;
+        }
+
+        return self::$tableMemo = ['locale' => $locale, 'rows' => $rows, 'byId' => $byId];
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer fired each time the
+     * table is built. Tests only.
+     *
+     * @param (\Closure(): void)|null $observer
+     */
+    public static function observeBuildsForTesting(?\Closure $observer): void
+    {
+        self::$buildObserver = $observer;
+    }
+
+    /** @return list<KeyBinding> */
+    private static function build(): array
     {
         return [
             ...self::chat(),
@@ -215,13 +268,7 @@ final class KeyBindingRegistry
     /** The row with this id, or null. */
     public static function byId(string $id): ?KeyBinding
     {
-        foreach (self::all() as $binding) {
-            if ($binding->id === $id) {
-                return $binding;
-            }
-        }
-
-        return null;
+        return self::table()['byId'][$id] ?? null;
     }
 
     /** Every declared binding id, in declaration order — the ids the `keybindings` setting may name. */
@@ -325,6 +372,7 @@ final class KeyBindingRegistry
      */
     public static function resetDerived(): void
     {
+        self::$tableMemo = null;
         self::$aliasMemo = null;
         self::$chordAliasMemo = null;
         self::$inertChordMemo = null;

@@ -8,8 +8,10 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\KeyBinding;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Tests\Commands\ResetsDerivedRuneSets;
 use SugarCraft\Code\Tui\Keys\KeyReference;
 
@@ -35,6 +37,7 @@ final class KeyReferenceTest extends TestCase
 
     protected function tearDown(): void
     {
+        KeyBindingRegistry::observeBuildsForTesting(null);
         KeyBindingRegistry::useOverrides([]);
         KeyBindingRegistry::resetDerived();
         KeyReference::reset();
@@ -145,5 +148,41 @@ final class KeyReferenceTest extends TestCase
         $rewritten = KeyBindingRegistry::aliasPress($pressed);
         self::assertNotNull($rewritten, 'the rune lane must alias Ctrl+J back to the shipped Ctrl+P');
         self::assertTrue(KeyReference::presses($rewritten, 'chat.palette'));
+    }
+
+    /**
+     * A key asks {@see KeyReference::binds()} about nine actions, and each
+     * miss used to build and translate the whole table: 4 ms a key, 75 ms for
+     * a burst of 17.
+     */
+    public function testTypingBuildsTheBindingTableOnce(): void
+    {
+        $builds = 0;
+        KeyBindingRegistry::observeBuildsForTesting(static function () use (&$builds): void {
+            $builds++;
+        });
+        $chat = new Chat();
+        for ($i = 0; $i < 20; $i++) {
+            [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
+        }
+
+        self::assertSame(str_repeat('a', 20), $chat->inputBuf);
+        self::assertSame(1, $builds);
+    }
+
+    /** What the table is built from still reaches the next key. */
+    public function testAChangedSettingAndAChangedLocaleReachTheNextLookup(): void
+    {
+        self::assertSame('Ctrl+P', KeyBindingRegistry::chordFor('chat.palette'));
+        self::assertNull(KeyBindingRegistry::aliasPress(new KeyMsg(KeyType::Char, 'j', ctrl: true)));
+        KeyBindingRegistry::useOverrides(['chat.palette' => 'Ctrl+J']);
+        self::assertSame('Ctrl+J', KeyBindingRegistry::chordFor('chat.palette'));
+        self::assertSame('p', KeyBindingRegistry::aliasPress(new KeyMsg(KeyType::Char, 'j', ctrl: true))?->rune);
+
+        $english = KeyBindingRegistry::byId('chat.palette')?->description;
+        $german = Lang::inLocale('de', static fn (): ?string => KeyBindingRegistry::byId('chat.palette')?->description);
+        self::assertSame(Lang::inLocale('de', static fn (): string => Lang::t('keys.chat.palette')), $german);
+        self::assertNotSame($english, $german);
+        self::assertSame($english, KeyBindingRegistry::byId('chat.palette')?->description, 'and back');
     }
 }
