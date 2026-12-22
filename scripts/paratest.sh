@@ -49,8 +49,9 @@
 #                 miss turns an exit 0 into 1. CI passes
 #                 candy-code/tests/Config/Support/suite-figure.json.
 #   --print-failures  on a non-zero exit, print paratest.log from its first
-#                 "There was/were N ..." line (at most 4000 lines). CI keeps
-#                 no --out directory, so this is the only copy it shows.
+#                 "There was/were N ..." line (at most 4000 lines), or its
+#                 last 200 lines when the run broke off before listing any. CI
+#                 keeps no --out directory, so this is the only copy it shows.
 #   --config-only write <out>/phpunit-lpt.xml and print the K advice; run nothing
 #   --            everything after it goes to paratest verbatim
 #                 (e.g. -- --max-batch-size 1, -- --order-by=random --random-order-seed 7)
@@ -254,7 +255,12 @@ awk -v s="$START" -v e="$END" -v st="$STATUS" -v f="$OUT/paratest.log" \
 
 if [ "$STATUS" -ne 0 ] && [ "$PRINT_FAILURES" = 1 ]; then
 	echo "== failure details (from $OUT/paratest.log) =="
-	sed -n '/^There \(was\|were\) [0-9]/,$p' "$OUT/paratest.log" | head -n 4000
+	if grep -qE '^There (was|were) [0-9]' "$OUT/paratest.log"; then
+		sed -n '/^There \(was\|were\) [0-9]/,$p' "$OUT/paratest.log" | head -n 4000
+	else
+		# A run that broke off lists no failures; what stopped it is at the end.
+		tail -n 200 "$OUT/paratest.log"
+	fi
 fi
 
 if [ -n "$AGAINST_JSON" ]; then
