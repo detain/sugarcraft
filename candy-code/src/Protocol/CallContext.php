@@ -23,11 +23,18 @@ final class CallContext
     /**
      * The open host of $sessionId (opened on demand), with its feed attached.
      *
-     * @throws RpcError not_found / session_locked
+     * @throws RpcError not_found / session_root_missing / session_elsewhere / session_locked
      */
     public function host(string $sessionId): SessionHost
     {
-        $host = $this->server->host($sessionId);
+        try {
+            $host = $this->server->host($sessionId);
+        } catch (RpcError $e) {
+            // A viewer token does not learn the owner's paths, refused or not.
+            throw $this->client->principal() === 'viewer' && isset($e->data['root'])
+                ? RpcError::of($e->errorCode, $e->getMessage(), $e->kind, \array_diff_key($e->data, ['root' => true]))
+                : $e;
+        }
         $this->server->feedFor($host);
 
         return $host;

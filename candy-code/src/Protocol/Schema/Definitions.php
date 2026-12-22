@@ -56,6 +56,7 @@ final class Definitions
                 'agent' => Schema::string()->nullable(),
                 'kind' => Schema::string()->nullable(),
                 'parentId' => Schema::string()->nullable(),
+                'cwd' => Schema::string()->nullable()->describe('The directory the session was started in, which is where it runs; null when none was recorded, and for a viewer token.'),
                 'createdAt' => Schema::string()->nullable(),
                 'updatedAt' => Schema::string()->nullable(),
                 'turns' => Schema::integer(0)->nullable(),

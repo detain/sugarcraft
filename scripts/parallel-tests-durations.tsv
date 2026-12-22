@@ -129,6 +129,7 @@ candy-code/tests/Host/TranscriptStoreTest.php	6.562	12
 candy-code/tests/Commands/KeyBindingDriftTest.php	6.532	245
 candy-code/tests/Agents/TeamManagerTest.php	6.526	36
 candy-code/tests/FrameCapFamilyTest.php	6.511	8
+candy-code/tests/Server/WorkspaceSharedStoreTest.php	6.500	8
 candy-code/tests/Renderer/FrameWidthClipTest.php	6.474	328
 candy-code/tests/Backend/EngineBackendPermissionGateTest.php	6.378	20
 candy-code/tests/Backend/ReasoningProgressTest.php	6.362	16
@@ -2054,6 +2055,7 @@ candy-code/tests/Agents/SubAgentChannelScopeTest.php	0.003	4
 candy-code/tests/Context/Pruning/ContextProjectorTest.php	0.003	6
 candy-code/tests/Host/Commands/BudgetHostCommandTest.php	0.003	9
 candy-code/tests/Renderer/PermissionModalHeightTest.php	0.003	12
+candy-code/tests/Host/SessionDirectoryTest.php	0.002	3
 candy-code/tests/Observability/OtelConfigTest.php	0.002	10
 candy-code/tests/Chat/BackgroundJobCountTest.php	0.002	2
 candy-code/tests/Agents/BlankReturnResumeTest.php	0.002	7

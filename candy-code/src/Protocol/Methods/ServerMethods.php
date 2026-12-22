@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Protocol\Methods;
 
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionSnapshot;
 use SugarCraft\Code\Media\Capability\MediaAffordance;
 use SugarCraft\Code\Backend\QueueMode;
@@ -104,7 +105,8 @@ final class ServerMethods
             'server' => [
                 'version' => $call->server->version(),
                 'connectionId' => $call->client->id(),
-                'root' => $config->root ?? $workspace->root,
+                // Resolved, as a session's `cwd` is, so a client can compare the two.
+                'root' => SessionDirectory::of(['cwd' => $config->root ?? $workspace->root])->path ?? $config->root ?? $workspace->root,
                 'pid' => \getmypid(),
             ],
             'features' => [

@@ -104,6 +104,12 @@ final class InProcessEventSink implements RelayTarget
         return null;
     }
 
+    /** An in-process client is an owner. */
+    public function readsPaths(): bool
+    {
+        return true;
+    }
+
     public function deliver(?array $message, string $text, ?string $coalesceKey, bool $ephemeral, ?int $seq, ?string $sessionId): void
     {
         $params = $message['params'] ?? null;

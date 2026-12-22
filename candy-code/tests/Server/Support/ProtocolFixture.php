@@ -49,12 +49,15 @@ final class ProtocolFixture
 
     public readonly Dispatcher $dispatcher;
 
-    private function __construct(?ServerConfig $config, int $retain, ?BackgroundSupervisor $supervisor, ?WorkflowEngineInterface $workflows, ?MemoryStore $memoryStore, ?\Closure $log, ?AgentManager $agentManager, ?PermissionGate $permissionGate, ?\Closure $clock, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null)
+    private function __construct(?ServerConfig $config, int $retain, ?BackgroundSupervisor $supervisor, ?WorkflowEngineInterface $workflows, ?MemoryStore $memoryStore, ?\Closure $log, ?AgentManager $agentManager, ?PermissionGate $permissionGate, ?\Closure $clock, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db')
     {
         $this->dir = \sys_get_temp_dir() . '/crush-protocol-' . \bin2hex(\random_bytes(6));
         $this->root = $this->dir . '/project';
         \mkdir($this->root, 0o700, true);
-        $this->store = new EnhancedSessionStore($this->dir . '/session.db');
+        if (!\is_dir(\dirname($this->dir . '/' . $database))) {
+            \mkdir(\dirname($this->dir . '/' . $database), 0o700, true);
+        }
+        $this->store = new EnhancedSessionStore($this->dir . '/' . $database);
         $this->backend = new ScriptedTurnBackend();
 
         $transcripts = TranscriptStore::new($this->store, null, EventLog::new($this->store, $retain));
@@ -105,10 +108,12 @@ final class ProtocolFixture
      *        (the G4-G addendum pins inject one)
      * @param \React\EventLoop\LoopInterface|null $loop the server context's loop; null is the
      *        shared one (the S-O04 pins hand in a {@see FaultableLoop})
+     * @param string $database the session database, inside {@see $dir}: a workspace host whose HOME
+     *        holds it as `.candy-code/session.db` shares it, as every process of one user does
      */
-    public static function new(?ServerConfig $config = null, int $retain = EventLog::DEFAULT_RETAIN, ?BackgroundSupervisor $supervisor = null, ?WorkflowEngineInterface $workflows = null, ?MemoryStore $memoryStore = null, ?\Closure $log = null, ?AgentManager $agentManager = null, ?PermissionGate $permissionGate = null, ?\Closure $clock = null, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null): self
+    public static function new(?ServerConfig $config = null, int $retain = EventLog::DEFAULT_RETAIN, ?BackgroundSupervisor $supervisor = null, ?WorkflowEngineInterface $workflows = null, ?MemoryStore $memoryStore = null, ?\Closure $log = null, ?AgentManager $agentManager = null, ?PermissionGate $permissionGate = null, ?\Closure $clock = null, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db'): self
     {
-        return new self($config, $retain, $supervisor, $workflows, $memoryStore, $log, $agentManager, $permissionGate, $clock, $viewerTokens, $loop);
+        return new self($config, $retain, $supervisor, $workflows, $memoryStore, $log, $agentManager, $permissionGate, $clock, $viewerTokens, $loop, $database);
     }
 
     /** A client that has said hello. */

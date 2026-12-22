@@ -1227,12 +1227,75 @@ final class EnhancedSessionStore
         $stmt->execute([$limit]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(function ($row) {
-            $row['tasks'] = $row['tasks'] ? json_decode($row['tasks'], true) : [];
-            $row['modified_files'] = $row['modified_files'] ? json_decode($row['modified_files'], true) : [];
-            $row['agent_states'] = $row['agent_states'] ? json_decode($row['agent_states'], true) : [];
-            return $row;
-        }, $rows);
+        return array_map(self::decodedMeta(...), $rows);
+    }
+
+    /**
+     * One page of {@see listSessionsWithMeta()}'s rows and order, kept to
+     * $query's filters and `limit` in SQL, so a page costs a page however
+     * many sessions there are.
+     *
+     * $afterId is the last id of the page before: the answer continues below
+     * it in the same order (rows of one second are ordered newest row first).
+     * An id that is gone answers no rows, since there is no place to continue
+     * from. Body search is ranked, not ordered by activity, so it stays with
+     * {@see listSessionsFiltered()}.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function listByActivity(SessionQuery $query, ?string $afterId = null): array
+    {
+        [$where, $params] = SessionStore::queryConditions($query);
+        $activity = 'COALESCE(sm.last_activity, s.updated_at)';
+        if ($afterId !== null) {
+            $stmt = $this->pdo->prepare("
+                SELECT {$activity}, s.rowid FROM sessions s
+                LEFT JOIN session_meta sm ON s.id = sm.session_id
+                WHERE s.id = ?
+            ");
+            $stmt->execute([$afterId]);
+            $at = $stmt->fetch(PDO::FETCH_NUM);
+            $stmt->closeCursor();
+            if ($at === false) {
+                return [];
+            }
+            $where[] = "({$activity}, s.rowid) < (?, ?)";
+            array_push($params, $at[0], (int) $at[1]);
+        }
+
+        $stmt = $this->pdo->prepare("
+            SELECT s.*, sm.summary, sm.tasks, sm.modified_files, sm.agent_states, sm.last_activity
+            FROM sessions s
+            LEFT JOIN session_meta sm ON s.id = sm.session_id
+            " . ($where === [] ? '' : 'WHERE ' . implode(' AND ', $where)) . "
+            ORDER BY {$activity} DESC, s.rowid DESC
+            LIMIT ?
+        ");
+        foreach ([...$params, $query->limit] as $i => $value) {
+            // The row-value comparison needs the rowid bound as a number.
+            $stmt->bindValue($i + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->execute();
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return array_map(self::decodedMeta(...), $rows);
+    }
+
+    /**
+     * A row joined with its `session_meta`, the JSON columns decoded.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private static function decodedMeta(array $row): array
+    {
+        foreach (['tasks', 'modified_files', 'agent_states'] as $column) {
+            $row[$column] = $row[$column] ? json_decode($row[$column], true) : [];
+        }
+
+        return $row;
     }
 
     // =======================================================================

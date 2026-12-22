@@ -661,11 +661,15 @@ final class SessionStore
     }
 
     /**
-     * The WHERE terms and bound values for $query.
+     * The WHERE terms and bound values for $query, over the `sessions`
+     * columns unqualified ({@see EnhancedSessionStore::listByActivity()}
+     * reads them beside a join whose columns do not collide).
+     *
+     * @internal
      *
      * @return array{0: list<string>, 1: list<mixed>}
      */
-    private static function queryConditions(SessionQuery $query): array
+    public static function queryConditions(SessionQuery $query): array
     {
         $where = [];
         $params = [];
@@ -683,6 +687,10 @@ final class SessionStore
         if ($query->parentId !== null) {
             $where[] = 'parent_id = ?';
             $params[] = $query->parentId;
+        }
+        if ($query->cwd !== null) {
+            $where[] = 'cwd = ?';
+            $params[] = $query->cwd;
         }
         if ($query->search !== null) {
             $like = '%' . addcslashes($query->search, '%_\\') . '%';

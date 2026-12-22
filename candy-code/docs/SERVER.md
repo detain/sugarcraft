@@ -478,8 +478,8 @@ which is returned exactly as sent (string or integer).
 | `-32001` | unauthorized — reserved: a socket authenticates at the upgrade, so no request meets it today |
 | `-32002` | not initialized — `server.hello` first |
 | `-32003` | forbidden (scope, or a write the server does not allow remotely) |
-| `-32004` | not found (`session_not_found`, `ask_not_found`, …) |
-| `-32009` | conflict (`already_resolved`, `ask_reissued`, `session_locked`, `refused`, `command_refused`, `trust_write_failed`, …) |
+| `-32004` | not found (`session_not_found`, `session_root_missing`, `ask_not_found`, …) |
+| `-32009` | conflict (`already_resolved`, `ask_reissued`, `session_locked`, `session_elsewhere`, `refused`, `command_refused`, `trust_write_failed`, …) |
 | `-32010` | busy, retryable (`too_many_turns`, `turn_running`, `draining`, …) |
 | `-32011` | rate limited, retryable |
 | `-32020` | permission mode refused |
@@ -1152,9 +1152,24 @@ lists, the MCP clients started once per launch). So a second root runs in a
   (`too_many_workspaces`).
 - **Routing.** A request whose params name another `root` goes to that
   root's host — `session.create {root}`, `session.list {root}` — and so does
-  any request naming a `sessionId` a host answered for. Everything else is the
+  any request naming a `sessionId` that belongs to one. Everything else is the
   server's own. The `root` param is the gateway's; the hosts never see it.
   Answers and events relayed from a host carry `root`.
+- **A session runs in the directory it was started in**, under that project's
+  settings, trust and permissions, whoever opens it and however often the
+  server restarts. Its summary names the directory as `cwd` (null when none
+  was recorded, and always null for a viewer token), and the gateway starts
+  that directory's host when a request needs one. When the host cannot start,
+  the request fails with the reason (`workspace_failed`,
+  `too_many_workspaces`); a directory that no longer exists is `-32004`
+  `session_root_missing {root}`. Neither falls back to the server's own
+  project, and naming the server's `root` for such a session is refused too
+  (`-32009` `session_elsewhere`). Renaming, archiving, forking, sharing,
+  exporting and deleting need only the stored row, so they start no host and
+  still work when the directory is gone. A session that recorded no directory
+  runs in the server's own.
+- **Listing.** `session.list` without a `root` covers every directory;
+  `session.list {root}` for a hosted root answers that root's sessions alone.
 - **Following a session** works as on the server's own root: the gateway is
   the host's one client and fans its events out to the clients that
   subscribed through it, keeping a cursor per client, so a second subscriber's

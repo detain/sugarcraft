@@ -1281,6 +1281,13 @@
                         "null"
                     ]
                 },
+                "cwd": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "The directory the session was started in, which is where it runs; null when none was recorded, and for a viewer token."
+                },
                 "createdAt": {
                     "type": [
                         "string",

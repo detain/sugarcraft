@@ -202,6 +202,76 @@ final class SessionHubTest extends TestCase
     }
 
     /**
+     * The ordinary listing is the user's own conversations: what a session
+     * delegated is reached through it, or a busy agent run would push every
+     * conversation off the first page. Which rows, in which order and with
+     * which fields is otherwise listSessionsWithMeta()'s.
+     */
+    public function testListLeavesOutDelegatedRowsAndKeepsTheOrderAndFieldsOfTheRest(): void
+    {
+        foreach (['old', 'mid', 'new', 'shelved'] as $id) {
+            $this->store->createSession($id, 'p', 'm', name: $id, cwd: '/' . $id);
+        }
+        $branch = $this->store->forkSession('old');
+        $child = $this->store->createChildSession('new', \SugarCraft\Code\Session\SessionKind::Subagent, 'explore', null, 'p', 'm', 'delegated');
+        $daemon = $this->store->createChildSession('new', \SugarCraft\Code\Session\SessionKind::Background, null, null, 'p', 'm', 'daemon');
+        $this->store->archive('shelved');
+        // Activity decides the order, and not the way the rows were made.
+        $pdo = new \PDO('sqlite:' . $this->store->path());
+        foreach (['mid' => 5, 'old' => 4, $branch => 3, 'new' => 2, $child => 9, $daemon => 8, 'shelved' => 7] as $id => $hour) {
+            $pdo->prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')->execute(["2026-01-01 0{$hour}:00:00", $id]);
+        }
+        $this->store->saveSessionMeta(new \SugarCraft\Code\Session\SessionMeta(sessionId: 'new', summary: 's', tasks: ['t'], modifiedFiles: ['f'], agentStates: [], lastActivity: new \DateTimeImmutable('2026-01-01 06:00:00 UTC')));
+        $hub = SessionHub::new(WorkspaceContext::new(sessionStore: $this->store));
+
+        $listed = $hub->list(20)['sessions'];
+
+        self::assertSame(['new', 'mid', 'old', $branch], array_column($listed, 'id'));
+        $before = array_values(array_filter(
+            $this->store->listSessionsWithMeta(PHP_INT_MAX),
+            static fn (array $row): bool => in_array($row['kind'], ['main', 'branch'], true) && $row['archived_at'] === null,
+        ));
+        self::assertSame($before, array_map(static fn (array $row): array => array_diff_key($row, ['open' => true]), $listed));
+        self::assertSame(['shelved'], array_column($hub->list(20, archived: true)['sessions'], 'id'));
+        self::assertSame([], $hub->list(20, search: 'delegated')['sessions'], 'a search keeps to the same kinds');
+    }
+
+    public function testListPagesInTheSameOrderThroughRowsOfOneInstant(): void
+    {
+        foreach (['a', 'b', 'c', 'd', 'e'] as $id) {
+            $this->store->createSession($id, 'p', 'm');
+        }
+        (new \PDO('sqlite:' . $this->store->path()))->exec("UPDATE sessions SET updated_at = '2026-01-01 00:00:00' WHERE id <> 'c'");
+        $hub = SessionHub::new(WorkspaceContext::new(sessionStore: $this->store));
+
+        $seen = [];
+        $cursor = null;
+        do {
+            $page = $hub->list(2, $cursor);
+            self::assertLessThanOrEqual(2, count($page['sessions']));
+            array_push($seen, ...array_column($page['sessions'], 'id'));
+            $cursor = $page['nextCursor'];
+        } while ($cursor !== null);
+
+        self::assertSame(['c', 'e', 'd', 'b', 'a'], $seen);
+        self::assertSame(['sessions' => [], 'nextCursor' => null], $hub->list(2, 'no such session'), 'a cursor that is gone continues nowhere');
+    }
+
+    public function testAWorkspaceHostListsOnlyItsOwnDirectoryOnEveryPath(): void
+    {
+        foreach (['here' => '/one', 'there' => '/two', 'nowhere' => null] as $id => $cwd) {
+            $this->store->createSession($id, 'p', 'm', name: $id . ' talk', cwd: $cwd);
+            $this->store->saveTranscript($id, [['role' => 'user', 'content' => 'the octopus arrived']]);
+        }
+        $hub = SessionHub::new(WorkspaceContext::new(root: '/one', sessionStore: $this->store), ownDirectoryOnly: true);
+
+        self::assertSame(['here'], array_column($hub->list(20)['sessions'], 'id'));
+        self::assertSame(['here'], array_column($hub->list(20, query: 'octopus')['sessions'], 'id'));
+        self::assertSame(['here'], array_column($hub->list(20, search: 'talk')['sessions'], 'id'));
+        self::assertCount(3, SessionHub::new(WorkspaceContext::new(root: '/one', sessionStore: $this->store))->list(20)['sessions']);
+    }
+
+    /**
      * C-SES-2.c: the hub's query arm answers from the FTS path — ranked
      * SessionRow objects converted at this array boundary, snippets kept,
      * the open marks and the cursor law identical to the plain page.

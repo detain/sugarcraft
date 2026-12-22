@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Methods;
 
+use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Share\ShareSession;
 use SugarCraft\Code\Share\ShareStore;
@@ -20,6 +21,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Server\ServerConfig;
@@ -153,7 +155,7 @@ final class SessionMethods
      */
     public static function summary(CallContext $call, array $row): array
     {
-        return $call->server->summary($row);
+        return ServerContext::summaryFor($call->client, $call->server->summary($row));
     }
 
     /** @return array<string, mixed> */
@@ -591,7 +593,7 @@ final class SessionMethods
         try {
             $imported = SessionImporter::new()
                 ->withBounds(null, self::IMPORT_MAX_CONTENT_BYTES)
-                ->importString($store, $content, $format, $importName, $sourceKey);
+                ->importString($store, $content, $format, $importName, $sourceKey, SessionDirectory::of(['cwd' => $call->server->hub()->workspace()->root])->path);
         } catch (ImportRefusedException $refused) {
             throw RpcError::invalidParams($refused->getMessage(), 'import_refused');
         }
@@ -764,6 +766,6 @@ final class SessionMethods
         $summary = $call->server->summaryOf($sessionId);
         $call->server->broadcast(EventEnvelope::server($type, $summary));
 
-        return $summary;
+        return ServerContext::summaryFor($call->client, $summary);
     }
 }

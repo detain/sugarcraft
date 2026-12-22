@@ -98,6 +98,7 @@ final class SessionImporter
     /**
      * Import an in-memory transcript. $sourceKey is the ledger identity a
      * re-import is compared against; for files it is the resolved path.
+     * $cwd is the project directory a session created here belongs to.
      *
      * @throws ImportRefusedException when the bytes, shape, or size of the
      *                                transcript cannot be imported
@@ -108,6 +109,7 @@ final class SessionImporter
         ?ImportFormat $format = null,
         ?string $name = null,
         string $sourceKey = 'string:import',
+        ?string $cwd = null,
     ): ImportedTranscript {
         if (strlen($raw) > $this->maxBytes) {
             throw ImportRefusedException::tooLarge(strlen($raw), $this->maxBytes);
@@ -122,7 +124,7 @@ final class SessionImporter
             throw ImportRefusedException::shape('the transcript carries no conversation rows');
         }
 
-        return $this->persist($store, $format, $messages, $title, $name, $sourceKey, $raw);
+        return $this->persist($store, $format, $messages, $title, $name, $sourceKey, $raw, $cwd);
     }
 
     /**
@@ -136,6 +138,7 @@ final class SessionImporter
         ?string $name,
         string $sourceKey,
         string $raw,
+        ?string $cwd,
     ): ImportedTranscript {
         $digest = hash('sha256', $raw);
         $ledger = SessionImportLedger::atPath($store->path());
@@ -173,7 +176,7 @@ final class SessionImporter
         }
 
         $sessionId = bin2hex(random_bytes(16));
-        $store->createSession($sessionId, 'import:' . $format->value, 'unknown', null, $label);
+        $store->createSession($sessionId, 'import:' . $format->value, 'unknown', null, $label, $cwd);
         $notice = Message::notice(Lang::t('session.import.notice', ['format' => $format->label()]));
         $store->saveTranscript($sessionId, [$notice, ...$messages]);
         $ledger->remember($sourceKey, $sessionId, count($messages), $digest);

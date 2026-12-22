@@ -421,6 +421,11 @@ final class GatewayEventSinkTest extends TestCase
                 return null;
             }
 
+            public function readsPaths(): bool
+            {
+                return true;
+            }
+
             public function deliver(?array $message, string $text, ?string $coalesceKey, bool $ephemeral, ?int $seq, ?string $sessionId): void
             {
                 $this->log[] = $seq;

@@ -179,7 +179,7 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.chrome.sidebar.capped": "Showing the newest {n} sessions — search finds more.",
     "web.chrome.sidebar.close": "Close",
     "web.chrome.sidebar.close_host": "Close {dir}/ host",
-    "web.chrome.sidebar.close_host_confirm": "Close the host for {root}? Its sessions stay on disk; the rows leave the list.",
+    "web.chrome.sidebar.close_host_confirm": "Close the host for {root}? Its sessions stay on disk; opening one starts the host again.",
     "web.chrome.sidebar.close_host_turn_confirm": "A turn is running in that workspace. Stop the host anyway?",
     "web.chrome.sidebar.delete": "Delete",
     "web.chrome.sidebar.delete_confirm": "Delete session \"{name}\"? Its transcript goes with it.",
@@ -639,5 +639,6 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.views.session.rewind_busy": "Rewind waits for the running turn to finish.",
     "web.views.session.rewind_confirm": "Rewind the conversation to just before \"{preview}\"? The prompt and everything after it drop off the transcript.",
     "web.views.session.rewind_confirm_draft": " Your unsent draft in the composer will be replaced.",
-    "web.views.session.rewind_gone": "That prompt is no longer in the transcript; nothing was rewound."
+    "web.views.session.rewind_gone": "That prompt is no longer in the transcript; nothing was rewound.",
+    "web.views.session.root_missing": "This session belongs to {root}, which no longer exists, so it can't run. Restore the directory to continue it, or export it from the session list."
 };

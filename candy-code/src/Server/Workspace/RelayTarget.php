@@ -25,6 +25,9 @@ interface RelayTarget
     /** The sessions a viewer grant is pinned to, or null for an owner (no pin). */
     public function viewerSessions(): ?array;
 
+    /** Whether the target may read the owner's paths: anyone but a viewer grant. */
+    public function readsPaths(): bool;
+
     /**
      * One relayed event. $message is the whole JSON-RPC notification (null when it
      * could not be decoded); $text is its encoded form. $ephemeral marks a live-only

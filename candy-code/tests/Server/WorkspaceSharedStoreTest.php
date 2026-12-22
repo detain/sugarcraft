@@ -1,0 +1,249 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Server;
+
+use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
+use SugarCraft\Code\Protocol\ErrorCode;
+use SugarCraft\Code\Server\ServerConfig;
+use SugarCraft\Code\Server\Workspace\Gateway;
+use SugarCraft\Code\Session\SessionKind;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Server\Support\WireClient;
+
+/**
+ * Two project directories behind one {@see Gateway}, whose processes share one
+ * session database — as every candy-code of one user does. The other multi-root
+ * tests give the workspace host a HOME of its own, so the two sides never see
+ * each other's rows and nothing there can tell "this process listed it" from
+ * "this process's project owns it".
+ *
+ * The law here: a session runs in the process of the directory its row names,
+ * whoever listed it, before and after a restart; and when it cannot run there,
+ * the caller is told and it runs nowhere.
+ */
+final class WorkspaceSharedStoreTest extends TestCase
+{
+    private ProtocolFixture $fixture;
+
+    private Gateway $gateway;
+
+    private string $alpha;
+
+    private string $beta;
+
+    protected function setUp(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
+            self::markTestSkipped('workspace hosts run forked turns: needs ext-pcntl and ext-posix');
+        }
+        $this->fixture = ProtocolFixture::new(database: 'home/.candy-code/session.db');
+        $this->alpha = (string) \realpath($this->fixture->root);
+        \mkdir($this->fixture->dir . '/beta', 0o700);
+        $this->beta = (string) \realpath($this->fixture->dir . '/beta');
+        $this->gateway = $this->gateway();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->gateway->stop('test over');
+        $this->fixture->tearDown();
+    }
+
+    public function testListingAnotherDirectoryNeitherClaimsNorAnswersTheServersOwnSessions(): void
+    {
+        $client = $this->client();
+        $alpha = (string) $client->call('session.create')['id'];
+        $child = $this->fixture->store->createChildSession($alpha, SessionKind::Subagent, 'explore', null, 'p', 'm', 'alpha child');
+        $beta = (string) $this->call($client, 'session.create', ['root' => $this->beta])['id'];
+
+        $listed = $this->call($client, 'session.list', ['root' => $this->beta])['items'];
+
+        self::assertSame([[$beta, $this->beta, $this->beta]], \array_map(static fn (array $row): array => [$row['id'], $row['cwd'], $row['root']], $listed));
+        self::assertNull($this->gateway->rootOf($alpha));
+        self::assertNull($this->gateway->rootOf($child));
+        self::assertSame($alpha, $this->call($client, 'session.get', ['sessionId' => $alpha])['sessionId']);
+
+        $everything = \array_column($this->call($client, 'session.list')['items'], 'cwd', 'id');
+        self::assertSame($this->alpha, \realpath((string) $everything[$alpha]));
+        self::assertSame($this->beta, $everything[$beta], 'the server\'s own listing covers every directory, and says which');
+    }
+
+    public function testAfterARestartASessionOpensInItsOwnDirectorysProcess(): void
+    {
+        $beta = (string) $this->call($this->client(), 'session.create', ['root' => $this->beta])['id'];
+        $this->gateway->stop('restart');
+        $this->gateway = $this->gateway();
+        $client = $this->client('after');
+
+        $snapshot = $this->call($client, 'session.get', ['sessionId' => $beta]);
+
+        self::assertSame($this->beta, $snapshot['root']);
+        self::assertSame([$this->beta], $this->gateway->hostRoots());
+        self::assertFalse($this->fixture->hub->isOpen($beta), 'the server\'s own process never opened it');
+
+        // The process that has it is the one a turn runs in, too.
+        $this->call($client, 'session.subscribe', ['sessionId' => $beta]);
+        $this->call($client, 'session.send', ['sessionId' => $beta, 'text' => 'hello']);
+        self::assertTrue($this->runUntil(static fn (): bool => $client->events('turn.completed') !== [], 30.0));
+        self::assertSame($this->beta, $client->events('turn.completed')[0]['root']);
+        self::assertSame([], $this->fixture->backend->sent, 'no turn reached the server\'s own project');
+    }
+
+    public function testASessionWhoseDirectoryIsGoneIsRefusedAndRunsNowhere(): void
+    {
+        $gone = $this->fixture->dir . '/gone';
+        $this->fixture->store->createSession('orphan', 'p', 'm', name: 'orphan', cwd: $gone);
+        $client = $this->client();
+
+        foreach (['session.get' => [], 'session.subscribe' => [], 'session.send' => ['text' => 'edit the project']] as $method => $params) {
+            $error = $client->request($method, ['sessionId' => 'orphan', ...$params])['error'];
+            self::assertSame(ErrorCode::NotFound->value, $error['code'], $method);
+            self::assertSame(['kind' => 'session_root_missing', 'root' => $gone], $error['data'], $method);
+        }
+        // Naming the server's own directory does not talk it round either.
+        $forced = $client->request('session.get', ['sessionId' => 'orphan', 'root' => $this->alpha])['error'];
+        self::assertSame('session_root_missing', $forced['data']['kind']);
+        self::assertFalse($this->fixture->hub->isOpen('orphan'));
+        self::assertSame([], $this->gateway->hostRoots());
+
+        // What needs only the row still works, so it can be kept or cleared away.
+        self::assertSame('kept', $client->call('session.rename', ['sessionId' => 'orphan', 'name' => 'kept'])['name']);
+        self::assertSame('markdown', $client->call('session.export', ['sessionId' => 'orphan'])['format']);
+        self::assertContains('orphan', $client->call('session.delete', ['sessionId' => 'orphan'])['deleted']);
+    }
+
+    public function testAnotherDirectorysSessionIsNeverRunByTheServersOwnProcess(): void
+    {
+        $this->fixture->store->createSession('b1', 'p', 'm', cwd: $this->beta);
+
+        $error = $this->client()->request('session.get', ['sessionId' => 'b1', 'root' => $this->alpha])['error'];
+
+        self::assertSame(ErrorCode::Conflict->value, $error['code']);
+        self::assertSame(['kind' => 'session_elsewhere', 'root' => $this->beta], $error['data']);
+        self::assertFalse($this->fixture->hub->isOpen('b1'));
+    }
+
+    public function testAProcessThatCannotStartIsReportedAndNothingRunsInstead(): void
+    {
+        $this->fixture->store->createSession('b1', 'p', 'm', cwd: $this->beta);
+        $this->gateway->stop();
+        // A file where the hosts' run directory belongs: no host can start.
+        \file_put_contents($this->fixture->dir . '/blocked', '');
+        $this->gateway = $this->gateway('blocked/run');
+        $client = $this->client();
+
+        $client->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => 'q', 'method' => 'session.send', 'params' => ['sessionId' => 'b1', 'text' => 'hi']]));
+        self::assertTrue($this->runUntil(static fn (): bool => $client->response('q') !== null, 40.0));
+
+        $error = $client->response('q')['error'] ?? null;
+        self::assertSame('workspace_failed', $error['data']['kind'] ?? null, (string) \json_encode($error));
+        self::assertStringContainsString($this->beta, $error['message']);
+        self::assertFalse($this->fixture->hub->isOpen('b1'));
+        self::assertSame([], $this->fixture->backend->sent);
+    }
+
+    public function testMethodsThatNeedOnlyTheRowDoNotStartAProcess(): void
+    {
+        $this->fixture->store->createSession('b1', 'p', 'm', name: 'old', cwd: $this->beta);
+        $client = $this->client();
+
+        self::assertTrue($client->call('session.archive', ['sessionId' => 'b1'])['archived']);
+        $fork = $client->call('session.fork', ['sessionId' => 'b1']);
+        self::assertSame($this->beta, $fork['cwd'], 'a branch belongs where its source does');
+
+        self::assertSame([], $this->gateway->hostRoots());
+    }
+
+    public function testASessionImportedIntoADirectoryBelongsToIt(): void
+    {
+        $line = (string) \json_encode(['type' => 'user', 'message' => ['role' => 'user', 'content' => 'imported']]);
+
+        $imported = $this->client()->call('session.import', ['content' => $line . "\n"]);
+
+        self::assertSame($this->alpha, \realpath((string) $imported['cwd']));
+    }
+
+    public function testAViewerNeitherStartsADirectorysProcessNorLearnsItsPath(): void
+    {
+        $this->fixture->store->createSession('b1', 'p', 'm', cwd: $this->beta);
+        $this->fixture->store->createSession('orphan', 'p', 'm', cwd: $this->fixture->dir . '/gone');
+        $viewer = WireClient::open($this->gateway, 'v', 'viewer', ['read', 'write'], 'tok-v');
+        $viewer->hello();
+
+        $refused = $viewer->request('session.get', ['sessionId' => 'b1'])['error'];
+        self::assertSame(ErrorCode::Forbidden->value, $refused['code']);
+        self::assertSame([], $this->gateway->hostRoots());
+
+        $viewer->clear();
+        self::assertSame([null], \array_values(\array_unique(\array_column($viewer->call('session.list')['items'], 'cwd'))));
+        self::assertNull($viewer->call('session.rename', ['sessionId' => 'b1', 'name' => 'seen'])['cwd']);
+        self::assertSame(['kind' => 'session_root_missing'], $viewer->request('session.get', ['sessionId' => 'orphan'])['error']['data']);
+        self::assertNotSame([], $viewer->events('session.updated'));
+
+        // Relayed by a running host, which answers its gateway as the owner.
+        $this->call($this->client('owner'), 'workspace.open', ['root' => $this->beta]);
+        self::assertNull($this->call($viewer, 'session.rename', ['sessionId' => 'b1', 'name' => 'again'])['cwd']);
+        foreach ($viewer->events('session.updated') as $event) {
+            self::assertNull($event['data']['cwd']);
+        }
+    }
+
+    // ── helpers ──────────────────────────────────────────────────────────
+
+    /** A gateway over the fixture's server; a second one is what a restart leaves: no memory of any session. */
+    private function gateway(string $runDir = 'run'): Gateway
+    {
+        $gateway = Gateway::new(
+            $this->fixture->dispatcher,
+            ServerConfig::new($this->fixture->dir)->withRoot($this->fixture->root),
+            'test',
+            Loop::get(),
+            $this->fixture->dir . '/' . $runDir,
+            ['HOME' => $this->fixture->dir . '/home', 'CANDY_CODE_PROVIDER' => 'echo'],
+        );
+        $gateway->start();
+
+        return $gateway;
+    }
+
+    private function client(string $id = 'c1'): WireClient
+    {
+        $client = WireClient::open($this->gateway, $id);
+        $client->hello();
+
+        return $client;
+    }
+
+    /**
+     * A call that may wait on a child process: run the loop until it answers.
+     *
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function call(WireClient $client, string $method, array $params = []): array
+    {
+        $client->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => $id = 'w' . \bin2hex(\random_bytes(4)), 'method' => $method, 'params' => $params === [] ? new \stdClass() : $params]));
+        self::assertTrue($this->runUntil(static fn (): bool => $client->response($id) !== null, 40.0), $method . ' was never answered');
+        $response = (array) $client->response($id);
+        self::assertArrayHasKey('result', $response, $method . ' failed: ' . \json_encode($response));
+
+        return (array) $response['result'];
+    }
+
+    private function runUntil(\Closure $condition, float $timeout): bool
+    {
+        $deadline = \microtime(true) + $timeout;
+        while (!$condition()) {
+            if (\microtime(true) >= $deadline) {
+                return false;
+            }
+            $this->fixture->run(0.02);
+        }
+
+        return true;
+    }
+}

@@ -10,10 +10,10 @@ import SessionSidebar from '../SessionSidebar.vue'
 
 /**
  * C-WEB-3.d: `workspace.close {root, force?}` gets its first caller. Rows
- * whose root is not the server's own (`elsewhere()` shape) carry a "Close
+ * another directory's host answered for (`hosted()`) carry a "Close
  * <root>/ host" menu item; it confirms first, retries with force when the
- * server refuses with `turn_running`, and the store drops the root's rows
- * and reloads the index after.
+ * server refuses with `turn_running`, and the store reloads the index
+ * after: the sessions stay listed under their directory, without the item.
  */
 
 const SERVER_ROOT = '/repo'
@@ -33,6 +33,13 @@ function row(id: string, root: string): SessionSummary {
     permissionMode: 'default',
     root,
   }
+}
+
+/** A row as the server's own listing gives it: the directory, and no host's `root` tag. */
+function stopped(id: string, cwd: string): SessionSummary {
+  const summary = { ...row(id, cwd), cwd, open: false, status: 'closed' as const }
+  delete summary.root
+  return summary
 }
 
 async function settle(): Promise<void> {
@@ -117,17 +124,21 @@ describe('close a non-primary root host from the sidebar (C-WEB-3.d)', () => {
     if (!closeFrame) throw new Error('no forced workspace.close sent')
     wire.socket.answer({ closed: true }, closeFrame.id)
     await settle()
-    expect(useSessionsStore().byId.s2).toBeUndefined()
 
-    // The reload re-reads the index; the closed root's rows stay gone.
+    // The reload re-reads the index: the session is still the user's and
+    // stays listed, with no host left to close.
     expect(wire.sent('session.list').length).toBeGreaterThan(1)
-    wire.answer('session.list', { items: [row('s1', SERVER_ROOT)], nextCursor: null })
+    wire.answer('session.list', { items: [row('s1', SERVER_ROOT), stopped('s2', OTHER_ROOT)], nextCursor: null })
     await settle()
-    expect(Object.keys(useSessionsStore().byId)).toEqual(['s1'])
+    expect(Object.keys(useSessionsStore().byId)).toEqual(['s1', 's2'])
+    await wrapper.find('[data-testid="row-menu-s2"]').trigger('click')
+    expect(wrapper.find('[data-testid="row-menu-s2"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="row-close-host-s2"]').exists()).toBe(false)
+    expect(wrapper.findAll('[data-testid="session-root"]').map((label) => label.text())).toEqual(['other/'])
     expect(wrapper.find('[data-testid="session-link"]').exists()).toBe(true)
   })
 
-  it('stays silent on a plain success: one confirm, no force, rows gone, index reloaded', async () => {
+  it('stays silent on a plain success: one confirm, no force, index reloaded', async () => {
     const { wire, wrapper } = await mountSidebar()
     const confirmSpy = vi.fn(() => true)
     vi.stubGlobal('confirm', confirmSpy)
@@ -141,11 +152,10 @@ describe('close a non-primary root host from the sidebar (C-WEB-3.d)', () => {
     wire.socket.answer({ closed: true }, closeFrame.id)
     await settle()
     expect(confirmSpy).toHaveBeenCalledTimes(1)
-    expect(useSessionsStore().byId.s2).toBeUndefined()
 
-    wire.answer('session.list', { items: [row('s1', SERVER_ROOT)], nextCursor: null })
+    wire.answer('session.list', { items: [row('s1', SERVER_ROOT), stopped('s2', OTHER_ROOT)], nextCursor: null })
     await settle()
-    expect(Object.keys(useSessionsStore().byId)).toEqual(['s1'])
+    expect(useSessionsStore().byId.s2?.root).toBeUndefined()
     expect(wire.sent('workspace.close').filter((frame) => (frame.params as Record<string, unknown>)?.force === true)).toHaveLength(0)
   })
 })

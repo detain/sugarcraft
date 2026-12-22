@@ -8,6 +8,7 @@ use React\EventLoop\Loop;
 use React\EventLoop\LoopInterface;
 use SugarCraft\Code\Backend\PendingClientCall;
 use SugarCraft\Code\Host\BackgroundEvents;
+use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\SessionHub;
@@ -376,11 +377,12 @@ final class ServerContext
      */
     public function broadcast(EventEnvelope $event, bool $mustArrive = true): void
     {
+        $summary = \in_array($event->type, [EventType::SESSION_CREATED, EventType::SESSION_UPDATED], true);
         foreach ($this->clients as $client) {
             if (!$client->isInitialized()) {
                 continue;
             }
-            $client->emit($event, $mustArrive);
+            $client->emit($summary ? $event->withData(self::summaryFor($client, $event->data)) : $event, $mustArrive);
         }
     }
 
@@ -390,8 +392,16 @@ final class ServerContext
      * The open host of $sessionId, opening it (and taking its lock) when the
      * hub does not hold it yet.
      *
-     * @throws RpcError not_found for a session the store has never seen;
-     *                  conflict / session_locked when another process has it open
+     * A session started in another directory is refused rather than run here:
+     * this process holds the settings, trust answers and permission rules of
+     * its own root alone. The serve gateway routes such a session to its own
+     * directory's process first, so the refusal is what a caller that came
+     * round the gateway sees.
+     *
+     * @throws RpcError not_found for a session the store has never seen, or
+     *                  one whose directory is gone (session_root_missing);
+     *                  conflict / session_elsewhere for another directory's,
+     *                  session_locked when another process has it open
      */
     public function host(string $sessionId): SessionHost
     {
@@ -401,8 +411,15 @@ final class ServerContext
         }
 
         $store = $this->hub->workspace()->sessionStore;
-        if ($store !== null && $store->session($sessionId) === null) {
+        $row = $store?->session($sessionId);
+        if ($store !== null && $row === null) {
             throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
+        }
+        $directory = SessionDirectory::of($row);
+        if (!$directory->belongsTo($this->hub->workspace()->root)) {
+            throw $directory->isMissing()
+                ? RpcError::of(ErrorCode::NotFound, 'the directory this session was started in no longer exists', 'session_root_missing', ['root' => $directory->recorded])
+                : RpcError::of(ErrorCode::Conflict, 'this session belongs to another directory and runs in that directory\'s own process', 'session_elsewhere', ['root' => $directory->recorded]);
         }
 
         try {
@@ -599,6 +616,7 @@ final class ServerContext
             'agent' => $host?->primaryAgentOverride(),
             'kind' => $row['kind'] ?? null,
             'parentId' => $row['parent_id'] ?? null,
+            'cwd' => $row['cwd'] ?? null,
             'createdAt' => $row['created_at'] ?? null,
             'updatedAt' => $row['last_activity'] ?? ($row['updated_at'] ?? null),
             'turns' => isset($row['turns']) ? (int) $row['turns'] : null,
@@ -613,7 +631,8 @@ final class ServerContext
             // happens on this path, per the step's non-blocking law.
             'pr' => PrStatusCache::observe(
                 $row['git_branch'] ?? null,
-                $this->hub->workspace()->root,
+                // The branch is the row's, so the checkout asked about is too.
+                $row['cwd'] ?? $this->hub->workspace()->root,
                 $this->loop,
             ),
             'open' => $host !== null,
@@ -635,6 +654,19 @@ final class ServerContext
             // SessionRow::toArray(), the raw store paths the int column.
             'pinned' => (int) ($row['pinned'] ?? 0) !== 0,
         ];
+    }
+
+    /**
+     * $summary as $client may read it: a viewer token follows conversations,
+     * it does not learn where on the owner's disk they live.
+     *
+     * @param array<string, mixed> $summary
+     *
+     * @return array<string, mixed>
+     */
+    public static function summaryFor(Client $client, array $summary): array
+    {
+        return $client->principal() === 'viewer' ? [...$summary, 'cwd' => null] : $summary;
     }
 
     /**

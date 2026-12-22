@@ -328,6 +328,8 @@ export interface SessionSummary {
   agent?: string | null
   kind?: string | null
   parentId?: string | null
+  /** The directory the session was started in, which is where it runs; null when none was recorded, and for a viewer token. */
+  cwd?: string | null
   createdAt?: string | null
   updatedAt?: string | null
   turns?: number | null

@@ -643,7 +643,14 @@ function setup(sessionId: string) {
 }
 
 export function describe(failure: unknown): string {
-  if (failure instanceof ProtocolError) return failure.message
+  if (failure instanceof ProtocolError) {
+    // The one refusal a reload cannot cure and the server cannot word in the
+    // reader's language: it says which directory has to come back.
+    if (failure.kind === 'session_root_missing' && typeof failure.data.root === 'string') {
+      return t('web.views.session.root_missing', { root: failure.data.root })
+    }
+    return failure.message
+  }
   if (failure instanceof Error) return failure.message
   return String(failure)
 }

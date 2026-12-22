@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { test as base, expect, openApp, send, CandyCodeServer } from './fixtures/server'
+import { test as base, expect, openApp, send, signIn, CandyCodeServer } from './fixtures/server'
 
 /**
  * `serve --allow-dir-browse`: "New session" opens a directory picker over the
@@ -84,6 +84,23 @@ test('browse up and down, then start a session in the picked directory', async (
   expect(existsSync(join(beta, 'picked.txt'))).toBe(true)
   expect(readFileSync(join(beta, 'picked.txt'), 'utf8')).toBe('from the picker\n')
   expect(existsSync(join(server.repo, 'picked.txt'))).toBe(false)
+
+  // A reload lists it under the same directory and follows it again.
+  await page.reload()
+  await expect(view).toHaveAttribute('data-phase', 'live')
+  await expect(page.locator(`[data-testid="session-link"][data-session-id="${id}"] [data-testid="session-root"]`)).toHaveText('beta/')
+
+  // A restarted server has never heard of the session. It still runs in beta,
+  // and a session of the server's own directory still runs in that one.
+  await server.restart()
+  await signIn(page.context(), server)
+  await page.reload()
+  await expect(view).toHaveAttribute('data-phase', 'live')
+  await send(page, '::tool Write {"file_path":"restarted.txt","content":"after the restart\\n"}')
+  await page.getByTestId('permission-card').getByTestId('ask-once').click()
+  await expect(page.getByTestId('tool-card').filter({ hasText: 'restarted.txt' })).toHaveAttribute('data-status', 'done')
+  expect(existsSync(join(beta, 'restarted.txt'))).toBe(true)
+  expect(existsSync(join(server.repo, 'restarted.txt'))).toBe(false)
 })
 
 test('Escape cancels the picker and starts nothing', async ({ page, browseServer: server }) => {

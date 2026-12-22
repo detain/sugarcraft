@@ -9,6 +9,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\Dispatcher;
@@ -33,9 +34,21 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  * WHAT GOES WHERE. Everything about the server's own root — the one it was
  * started on — goes to the inner dispatcher untouched. A request goes to a
  * workspace host when its params name another `root`, or name a `sessionId`
- * the gateway learnt belongs to one (from a `session.create`, `session.list`
- * or `session.fork` it relayed, or an event it heard). The `root` param is
- * taken off before either sees the request: it is the gateway's.
+ * that belongs to one. The `root` param is taken off before either sees the
+ * request: it is the gateway's.
+ *
+ * WHOSE A SESSION IS comes from the directory its stored row names, never from
+ * which process answered for it: all of them read one database, so any of
+ * them can list any session. The gateway remembers the answer per session
+ * (`sessionRoots`, also fed by what a host creates and announces) and reads
+ * the row for one it has not met — a session of before a restart, or one a
+ * terminal started. A session of another directory is run by that directory's
+ * host, started when needed; when the host cannot start, the caller is told,
+ * and the session is NOT run by the server's own process instead, whose
+ * settings, trust and permissions are another project's
+ * ({@see \SugarCraft\Code\Protocol\ServerContext::host()} refuses it too). The
+ * {@see STORED_ONLY} methods need the row and no project, so they do not
+ * start a host.
  *
  * Three methods are the gateway's own, answered here:
  *
@@ -66,7 +79,7 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  * memory growth Appendix O §9.4 asks for.
  *
  * `sessionRoots` IS BOUNDED, NOT PRUNED ON CRASH. A session id with no `root`
- * param is routed only through that map, and crash recovery depends on it:
+ * param is routed through that map first, and crash recovery depends on it:
  * after {@see lost()} the client gets `server.overflow {action:"host-lost"}`
  * and resubscribes naming just the sessionId, so the surviving row is what
  * lets the gateway start a fresh host for the right root. Dropping rows in
@@ -74,8 +87,8 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  * {@see MAX_SESSION_ROOTS} with least-recently-used eviction (PHP arrays keep
  * insertion order; every use re-inserts the row at the young end). A row is
  * NEVER evicted while its session has a live subscriber or its root has a
- * running host, so the cap can only forget idle sessions of dead hosts - the
- * client of such a session must name its `root` again, as any fresh client does.
+ * running host, so the cap can only forget idle sessions of dead hosts, and
+ * those are found again through their stored row.
  *
  * MUTABLE ON PURPOSE: the live routing state of one server.
  */
@@ -105,6 +118,17 @@ final class Gateway implements MessageHandler
 
     /** The methods whose answer names sessions the gateway should route. */
     private const LEARNS_SESSIONS = ['session.create', 'session.fork', 'session.list'];
+
+    /**
+     * The session methods answered from the stored row: with no host running
+     * for the session's directory, the server's own process answers them
+     * rather than start one to archive or delete an old conversation - which
+     * must also work when the directory is gone.
+     */
+    private const STORED_ONLY = [
+        'session.rename', 'session.fork', 'session.close', 'session.delete', 'session.export',
+        'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
+    ];
 
     /** @var array<string, WorkspaceHostClient> root => its running host */
     private array $hosts = [];
@@ -250,13 +274,14 @@ final class Gateway implements MessageHandler
 
     /**
      * The root a request goes to, or null for the server's own dispatcher: the seam an
-     * in-process caller shares with the wire (PL-5c-A design, section 2.1).
+     * in-process caller shares with the wire (PL-5c-A design, section 2.1). Naming the
+     * $method lets one that needs only the stored row stay with the server's own.
      *
      * @throws RpcError when `root` is not a directory, or is not a string
      */
-    public function rootFor(\stdClass $params): ?string
+    public function rootFor(\stdClass $params, ?string $method = null): ?string
     {
-        return $this->routeOf($params);
+        return $this->routeOf($params, $method);
     }
 
     /** The generation of the latest session.subscribe forwarded for $sessionId (0 when none). */
@@ -368,7 +393,7 @@ final class Gateway implements MessageHandler
 
         $root = null;
         try {
-            $root = $this->routeOf($params);
+            $root = $this->routeOf($params, $method);
         } catch (RpcError $e) {
             $this->send($connection, JsonRpc::error($id, $e->toLibrary()));
 
@@ -473,7 +498,7 @@ final class Gateway implements MessageHandler
      *
      * @throws RpcError when `root` is not a directory
      */
-    private function routeOf(\stdClass $params): ?string
+    private function routeOf(\stdClass $params, ?string $method): ?string
     {
         if (\property_exists($params, 'root') && $params->root !== null) {
             $root = $this->canonicalRoot($params->root);
@@ -482,7 +507,43 @@ final class Gateway implements MessageHandler
         }
         $sessionId = $params->sessionId ?? null;
 
-        return \is_string($sessionId) ? $this->touchSession($sessionId) : null;
+        return \is_string($sessionId) ? $this->rootOfSession($sessionId, $method) : null;
+    }
+
+    /**
+     * The other root $sessionId runs in, or null for the server's own
+     * dispatcher — which also answers for a session with no row, and for one
+     * whose directory is gone, with the refusal that says so.
+     */
+    private function rootOfSession(string $sessionId, ?string $method): ?string
+    {
+        $hub = $this->primary->context()->hub();
+        if ($hub->isOpen($sessionId)) {
+            return null;
+        }
+        $root = $this->touchSession($sessionId);
+        $learnt = $root !== null;
+        if ($root === null) {
+            $directory = SessionDirectory::of($hub->workspace()->sessionStore?->session($sessionId));
+            $root = $directory->belongsTo($this->primaryRoot) ? null : $directory->path;
+        }
+        if ($root === null) {
+            return null;
+        }
+        if (\in_array($method, self::STORED_ONLY, true) && !isset($this->hosts[$root]) && !isset($this->starting[$root])) {
+            if ($method === 'session.delete') {
+                unset($this->sessionRoots[$sessionId]);
+            }
+
+            return null;
+        }
+        if (!$learnt) {
+            // Remembered because the host about to serve it is kept alive, and
+            // unsubscribed from, through this row.
+            $this->bindSession($sessionId, $root);
+        }
+
+        return $root;
     }
 
     /** @throws RpcError */
@@ -544,6 +605,9 @@ final class Gateway implements MessageHandler
 
         $this->callRoot($root, $method, $params)->then(
             function (mixed $result) use ($connection, $id, $method, $params, $sessionId, $target): void {
+                if (!$target->readsPaths()) {
+                    self::hideDirectories($result);
+                }
                 if ($method === 'session.subscribe' && $sessionId !== null) {
                     $this->subscribers[$sessionId][$connection->id()] = $target;
                     $this->cursors[$connection->id()][$sessionId] = \is_int($params->afterSeq ?? null)
@@ -732,19 +796,36 @@ final class Gateway implements MessageHandler
         }
     }
 
-    /** Note the sessions an answer names as $root's. */
+    /**
+     * Note the sessions an answer names as $root's — those whose own row says
+     * so. An answer alone proves nothing: the hosts share one database, and a
+     * session the server's own process has open is that process's.
+     */
     private function learn(string $root, string $method, mixed $result): void
     {
         if (!\in_array($method, self::LEARNS_SESSIONS, true) || !$result instanceof \stdClass) {
             return;
         }
-        if (\is_string($result->id ?? null)) {
-            $this->bindSession($result->id, $root);
+        $hub = $this->primary->context()->hub();
+        foreach ([$result, ...(\is_array($result->items ?? null) ? $result->items : [])] as $item) {
+            if (!$item instanceof \stdClass || !\is_string($item->id ?? null) || $hub->isOpen($item->id)
+                || !SessionDirectory::of(['cwd' => $item->cwd ?? null])->belongsTo($root)) {
+                continue;
+            }
+            $this->bindSession($item->id, $root);
+            $item->root = $root;
         }
-        foreach (\is_array($result->items ?? null) ? $result->items : [] as $item) {
-            if ($item instanceof \stdClass && \is_string($item->id ?? null)) {
-                $this->bindSession($item->id, $root);
-                $item->root = $root;
+    }
+
+    /** Blank the directories in an answer a viewer is about to read (a host answers its gateway as the owner). */
+    private static function hideDirectories(mixed $result): void
+    {
+        if (!$result instanceof \stdClass) {
+            return;
+        }
+        foreach ([$result, ...(\is_array($result->items ?? null) ? $result->items : [])] as $item) {
+            if ($item instanceof \stdClass && \property_exists($item, 'cwd')) {
+                $item->cwd = null;
             }
         }
     }
@@ -895,6 +976,15 @@ final class Gateway implements MessageHandler
         $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);
         $message = \is_array($message) ? $message : null;
 
+        $blind = null;
+        if (isset($notification->params->data->cwd) && $message !== null) {
+            $notification->params->data->cwd = null;
+            $blind = [
+                (string) \json_encode($notification, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE),
+                \array_replace_recursive($message, ['params' => ['data' => ['cwd' => null]]]),
+            ];
+        }
+
         $targets = $sessionId === null ? ($this->rootClients[$root] ?? []) : ($this->subscribers[$sessionId] ?? []);
         $durable = ($envelope['durable'] ?? false) === true;
         $seq = $durable && \is_int($envelope['seq'] ?? null) ? $envelope['seq'] : null;
@@ -921,7 +1011,8 @@ final class Gateway implements MessageHandler
             if ($sessionId === null && $target->viewerSessions() !== null) {
                 continue;
             }
-            $target->deliver($message, $text, $coalesceKey, $ephemeral, $seq, $sessionId);
+            [$itsText, $itsMessage] = $blind !== null && !$target->readsPaths() ? $blind : [$text, $message];
+            $target->deliver($itsMessage, $itsText, $coalesceKey, $ephemeral, $seq, $sessionId);
         }
     }
 

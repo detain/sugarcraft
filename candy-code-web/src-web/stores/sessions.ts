@@ -24,6 +24,12 @@ type ExportPage = MethodResult<'session.export'> & {
 /** One live share page, as `session.shares` lists it (C-WEB-3.e). */
 export type SessionShareRow = MethodResult<'session.shares'>['items'][number]
 
+/** Where $summary's session runs, when that is not $own (the server's root). */
+export function directoryOf(summary: SessionSummary | undefined, own: string | null | undefined): string | undefined {
+  const directory = summary?.root ?? summary?.cwd
+  return directory === undefined || directory === null || directory === own ? undefined : directory
+}
+
 function stamp(summary: SessionSummary): string {
   return summary.updatedAt ?? summary.createdAt ?? ''
 }
@@ -77,7 +83,6 @@ export const useSessionsStore = defineStore('sessions', () => {
       const next: Record<string, SessionSummary> = {}
       await loadPages(next, {})
       if (showArchived.value) await loadPages(next, { archived: true })
-      await loadOtherRoots(next)
       // CW-DBA-2: the walk took as long as it took; anything the events put
       // into the index in the meantime must not vanish under the page. Same
       // before-keys law as the approvals shelf: rows that appeared while the
@@ -95,6 +100,9 @@ export const useSessionsStore = defineStore('sessions', () => {
       }
       byId.value = merged
       loaded.value = true
+      // Not awaited: the listing is complete without it, and must not wait on
+      // another process to be painted.
+      void refreshRunningRoots()
     } catch (failure) {
       error.value = failure instanceof Error ? failure.message : String(failure)
     } finally {
@@ -133,30 +141,39 @@ export const useSessionsStore = defineStore('sessions', () => {
   }
 
   /**
-   * On a server that lets clients pick a session's directory, the sessions of
-   * the other project roots it has open (its running workspace hosts) too —
-   * so a session started in a picked directory is still listed after a
-   * reload. Best effort: a root that cannot answer lists nothing.
+   * Bring the rows of every other directory with a running workspace host up
+   * to date. The server's own listing covers every directory, but only a
+   * session's own process knows whether it is open and what its turn is doing
+   * — and asking that process is also what subscribes this tab to its session
+   * events. Best effort: a host that cannot answer leaves the row as listed.
    */
-  async function loadOtherRoots(into: Record<string, SessionSummary>): Promise<void> {
-    if (connection.hello?.features.dirBrowse?.enabled !== true) return
+  async function refreshRunningRoots(): Promise<void> {
     try {
       const workspaces = await connection.request('workspace.list', {})
       const others = workspaces.items.filter((workspace) => !workspace.primary && workspace.running)
       // CW-DBA-11: the roots are independent reads, not a chain — one
-      // flight instead of N+1 round trips behind every handshake, each
-      // answer still merged into the same index.
+      // flight instead of N+1 round trips behind every handshake.
       await Promise.all(others.map(async (workspace) => {
         try {
           const result = await connection.request('session.list', { limit: PAGE, root: workspace.root })
-          for (const summary of result.items) into[summary.id] = { ...summary, root: summary.root ?? workspace.root }
+          for (const summary of result.items) put({ ...summary, root: summary.root ?? workspace.root })
         } catch {
-          // Best effort: a root that cannot answer simply lists nothing.
+          // Best effort: see above.
         }
       }))
     } catch {
-      // The server's own sessions are listed either way.
+      // A viewer may not list workspaces; the server's own listing stands.
     }
+  }
+
+  /**
+   * The directory a session belongs to, when it is not the server's own —
+   * undefined otherwise, so it can be sent as an optional `root` as it is.
+   * `root` is the gateway's word (a workspace host answered for the row);
+   * `cwd` is the row's own, known before any host runs.
+   */
+  function rootOf(sessionId: string): string | undefined {
+    return directoryOf(byId.value[sessionId], connection.hello?.server.root)
   }
 
   /**
@@ -334,24 +351,19 @@ export const useSessionsStore = defineStore('sessions', () => {
   }
 
   /**
-   * C-WEB-3.d: stop a non-primary root's workspace host (`workspace.close`),
-   * drop that root's rows from the index, and reload it. While one of the
-   * host's turns runs the server refuses with `turn_running` — that throws
-   * here before the drop, so a host that stays up keeps its rows; the
-   * sidebar's second confirm retries with `force`.
+   * C-WEB-3.d: stop a non-primary root's workspace host (`workspace.close`)
+   * and reload the index. Its sessions stay listed — the server's own listing
+   * covers every directory — and keep their drafts; their tabs close, because
+   * an open one would follow its session again and start the host right back
+   * up. While one of the host's turns runs the server refuses with
+   * `turn_running` — that throws here before anything changes; the sidebar's
+   * second confirm retries with `force`.
    */
   async function closeRoot(root: string, force = false): Promise<void> {
     await connection.request('workspace.close', force ? { root, force: true } : { root })
-    const next = { ...byId.value }
-    const gone: string[] = []
-    for (const [id, summary] of Object.entries(next)) {
-      if (summary.root === root) {
-        delete next[id]
-        gone.push(id)
-      }
+    for (const [id, summary] of Object.entries(byId.value)) {
+      if (summary.root === root) useLayoutStore().closeTab(id)
     }
-    byId.value = next
-    for (const id of gone) forgetSessionRecords(id)
     await load()
   }
 
@@ -465,7 +477,9 @@ export const useSessionsStore = defineStore('sessions', () => {
     switch (envelope.type) {
       case 'session.created':
       case 'session.updated': {
-        const summary = envelope.data as unknown as Events['session.created']
+        const data = envelope.data as unknown as Events['session.created']
+        // The gateway names the relaying host on the envelope, not on the row.
+        const summary = envelope.root === undefined ? data : { ...data, root: data.root ?? envelope.root }
         // C-SES-7.e: another client's incognito session rides no server row,
         // so this index must not grow one either — it would vanish on reload.
         // An archived row follows the tray law (applied below).
@@ -525,5 +539,6 @@ export const useSessionsStore = defineStore('sessions', () => {
     unshare,
     closeRoot,
     clearIndex,
+    rootOf,
   }
 })

@@ -42,6 +42,11 @@ final class ConnectionTarget implements RelayTarget
         return $this->connection->viewerSessions();
     }
 
+    public function readsPaths(): bool
+    {
+        return $this->connection->principal() !== 'viewer';
+    }
+
     public function deliver(?array $message, string $text, ?string $coalesceKey, bool $ephemeral, ?int $seq, ?string $sessionId): void
     {
         $outbox = $this->primary->outboxFor($this->connection);

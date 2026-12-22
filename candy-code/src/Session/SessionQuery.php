@@ -42,12 +42,13 @@ final class SessionQuery
         public readonly int $offset,
         public readonly ?string $search,
         public readonly ?string $bodySearch,
+        public readonly ?string $cwd,
     ) {
     }
 
     public static function new(): self
     {
-        return new self(SessionKind::visibleByDefault(), false, false, null, false, 20, 0, null, null);
+        return new self(SessionKind::visibleByDefault(), false, false, null, false, 20, 0, null, null, null);
     }
 
     /** Restrict to these kinds; no argument means every kind. */
@@ -112,6 +113,15 @@ final class SessionQuery
     }
 
     /**
+     * Only sessions started in $cwd, compared with the stored text as it is;
+     * null or blank lifts the filter.
+     */
+    public function withCwd(?string $cwd): self
+    {
+        return $this->mutate(['cwd' => $cwd === '' ? null : $cwd]);
+    }
+
+    /**
      * @param array<string, mixed> $changes
      */
     private function mutate(array $changes): self
@@ -128,6 +138,7 @@ final class SessionQuery
             $field('offset'),
             $field('search'),
             $field('bodySearch'),
+            $field('cwd'),
         );
     }
 }

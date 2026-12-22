@@ -43,11 +43,17 @@ final class SessionHub
         private readonly WorkspaceContext $workspace,
         private readonly int $maxOpen,
         private readonly ?CompactorConfig $compactorConfig,
+        private readonly bool $ownDirectoryOnly,
     ) {
     }
 
     /**
      * A hub over $workspace keeping at most $maxOpen sessions open.
+     *
+     * $ownDirectoryOnly makes {@see list()} answer only the sessions started
+     * in the workspace's root: a workspace host reads the same database as
+     * every other candy-code of this user, and speaks for its own project
+     * alone.
      *
      * @throws \InvalidArgumentException for a cap below one
      */
@@ -55,12 +61,13 @@ final class SessionHub
         WorkspaceContext $workspace,
         int $maxOpen = self::DEFAULT_MAX_OPEN,
         ?CompactorConfig $compactorConfig = null,
+        bool $ownDirectoryOnly = false,
     ): self {
         if ($maxOpen < 1) {
             throw new \InvalidArgumentException(sprintf('A session hub must allow at least one open session; got %d.', $maxOpen));
         }
 
-        return new self($workspace, $maxOpen, $compactorConfig);
+        return new self($workspace, $maxOpen, $compactorConfig, $ownDirectoryOnly);
     }
 
     public function workspace(): WorkspaceContext
@@ -129,7 +136,7 @@ final class SessionHub
         if (!$ephemeral) {
             $store = $this->workspace->sessionStore;
             if ($store !== null && $store->session($sessionId) === null) {
-                $store->createSession($sessionId, $provider, $model, name: $name, cwd: $this->workspace->root);
+                $store->createSession($sessionId, $provider, $model, name: $name, cwd: $this->directory());
             }
 
             return $this->open($sessionId);
@@ -233,37 +240,32 @@ final class SessionHub
         // C-SES-7.e: $archived selects which archive state to show. null
         // (default) means the ordinary live listing (archived rows hidden);
         // true means the archived tray; false is the same as null today but
-        // spelled. Both store paths honour it identically so the cursor law
-        // stays one law. (The meta path gained this filter here: it reads
-        // `SELECT s.*` and carried archived rows unfiltered before.)
+        // spelled. Every path reads one SessionQuery, so the archive law, the
+        // directory law and the kind law (a sub-agent or background child is
+        // reached through its parent, never listed beside the user's own
+        // conversations) cannot differ between them.
         //
-        // One row beyond the page tells whether another page exists; a cursor
-        // means reading past everything up to it. The filtered path returns
-        // SessionRow OBJECTS (rank order, snippet attached); it is converted
-        // through toArray() here, at the hub's array boundary, so callers
-        // downstream keep seeing the storage-shaped rows they always did.
-        $rows = $query !== null
-            ? array_map(
+        // One row beyond the page tells whether another page exists.
+        $filter = $this->listQuery($archived);
+        if ($query !== null || $search !== null) {
+            // The searched path returns SessionRow OBJECTS (rank order,
+            // snippet attached); it is converted through toArray() here, at
+            // the hub's array boundary, so callers downstream keep seeing the
+            // storage-shaped rows they always did. $search alone is §7
+            // closeout's name/preview/id LIKE leg: it answers whether or not
+            // the body index is up. A cursor means reading past everything up
+            // to it, because a rank has no key to continue from.
+            $rows = array_map(
                 static fn (SessionRow $row): array => [...$row->toArray(), 'bodySnippet' => $row->bodySnippet],
-                $store->listSessionsFiltered(self::archiveQuery($archived)->withBodySearch($query)->withSearch($search)->withLimit(PHP_INT_MAX)),
-            )
-            : ($search !== null
-                // §7 closeout: the name/preview/id LIKE leg, spelled. It
-                // answers through the same filtered path the FTS degrade
-                // uses, so an attach that resolves by id or name works
-                // whether or not the body index is up.
-                ? array_map(
-                    static fn (SessionRow $row): array => [...$row->toArray(), 'bodySnippet' => $row->bodySnippet],
-                    $store->listSessionsFiltered(self::archiveQuery($archived)->withSearch($search)->withLimit(PHP_INT_MAX)),
-                )
-                : \array_values(\array_filter(
-                    $store->listSessionsWithMeta(PHP_INT_MAX),
-                    static fn (array $row): bool => self::archivedMatches($row, $archived),
-                )));
-        if ($cursor !== null) {
-            $ids = array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $rows);
-            $at = array_search($cursor, $ids, true);
-            $rows = $at === false ? [] : \array_slice($rows, (int) $at + 1);
+                $store->listSessionsFiltered($filter->withBodySearch($query)->withSearch($search)->withLimit(PHP_INT_MAX)),
+            );
+            if ($cursor !== null) {
+                $ids = array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $rows);
+                $at = array_search($cursor, $ids, true);
+                $rows = $at === false ? [] : \array_slice($rows, (int) $at + 1);
+            }
+        } else {
+            $rows = $store->listByActivity($filter->withLimit($limit + 1), $cursor);
         }
 
         $page = \array_slice($rows, 0, $limit);
@@ -280,23 +282,27 @@ final class SessionHub
     }
 
     /**
-     * The FTS-shaped query for one archive view: null/false read the live
-     * listing (the SessionQuery default already excludes archived rows),
-     * true reads the archived tray.
+     * The filters every listing starts from: the user's own conversations
+     * (the {@see SessionQuery} default), live or archived, and this
+     * workspace's directory alone when the hub speaks for it alone.
      */
-    private static function archiveQuery(?bool $archived): SessionQuery
+    private function listQuery(?bool $archived): SessionQuery
     {
-        return $archived === true
-            ? SessionQuery::new()->withArchivedOnly(true)
-            : SessionQuery::new();
+        return SessionQuery::new()
+            ->withArchivedOnly($archived === true)
+            ->withCwd($this->ownDirectoryOnly ? $this->directory() : null);
     }
 
-    /** The meta path's same law, applied to the storage-shaped row. */
-    private static function archivedMatches(array $row, ?bool $archived): bool
+    /**
+     * The workspace's root as a session row records it: resolved, the way a
+     * terminal's getcwd() is, so `--root` through a symlink and a launch from
+     * inside the directory name one project alike.
+     */
+    private function directory(): ?string
     {
-        $isArchived = ($row['archived_at'] ?? null) !== null;
+        $root = $this->workspace->root;
 
-        return $archived === true ? $isArchived : !$isArchived;
+        return $root === null || $root === '' ? $root : (\realpath($root) ?: $root);
     }
 
     /** Move $sessionId to the most-recently-used end and return its host. */

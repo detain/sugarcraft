@@ -11,7 +11,7 @@ import { useApprovalsStore } from '../stores/approvals'
 import { useConnectionStore } from '../stores/connection'
 import { useLayoutStore } from '../stores/layout'
 import { useNewSessionStore } from '../stores/newSession'
-import { useSessionsStore, type SessionShareRow } from '../stores/sessions'
+import { directoryOf, useSessionsStore, type SessionShareRow } from '../stores/sessions'
 
 const props = defineProps<{ activeId: string | null }>()
 
@@ -148,8 +148,13 @@ function title(summary: SessionSummary): string {
 
 /** The directory a session runs in, when it is not the server's own root. */
 function elsewhere(summary: SessionSummary): string | null {
-  if (!summary.root || summary.root === connection.hello?.server.root) return null
-  return summary.root.split('/').filter((part) => part !== '').pop() ?? summary.root
+  const directory = directoryOf(summary, connection.hello?.server.root)
+  return directory === undefined ? null : directory.split('/').filter((part) => part !== '').pop() ?? directory
+}
+
+/** Whether another directory's workspace host answered for the row: only then is there a host to close. */
+function hosted(summary: SessionSummary): boolean {
+  return summary.root !== undefined && elsewhere(summary) !== null
 }
 
 function open(id: string): void {
@@ -457,7 +462,7 @@ function onKey(event: KeyboardEvent): void {
           <span class="name">{{ title(summary) }}</span>
           <span v-if="approvals.countFor(summary.id) > 0" class="badge" :title="t('web.chrome.sidebar.badge_title', { n: approvals.countFor(summary.id) })" data-testid="ask-badge">{{ approvals.countFor(summary.id) }}</span>
           <span v-if="summary.snippet" class="snippet" data-testid="session-snippet">{{ oneLine(summary.snippet, 90) }}</span>
-          <span class="meta">{{ summary.status === 'closed' ? '' : summary.status.replace('_', ' ') }}<template v-if="summary.updatedAt"> · {{ ago(summary.updatedAt) }}</template><template v-if="spendFor(summary)"> · <span data-testid="session-spend">{{ spendFor(summary) }}</span></template><template v-if="summary.branch"> · <span :title="t('web.chrome.sidebar.branch_title', { branch: summary.branch })" data-testid="session-branch">⎇ {{ summary.branch }}</span></template><template v-if="summary.pr"> · <span :title="t('web.chrome.sidebar.pr_title', { number: summary.pr.number, state: summary.pr.state, checks: summary.pr.checks })" data-testid="session-pr">#{{ summary.pr.number }}<span class="pr-dot" :class="'is-' + summary.pr.checks" aria-hidden="true" /></span></template><template v-if="elsewhere(summary)"> · <span :title="summary.root" data-testid="session-root">{{ elsewhere(summary) }}/</span></template><template v-if="summary.ephemeral === true"> · <span data-testid="session-incognito">{{ t('web.chrome.sidebar.incognito_label') }}</span></template><template v-if="summary.archived === true"> · <span data-testid="session-archived">{{ t('web.chrome.sidebar.archived_label') }}</span></template><template v-if="summary.pinned === true"> · <span :title="t('web.chrome.sidebar.pinned_title')" data-testid="session-pinned">★</span></template></span>
+          <span class="meta">{{ summary.status === 'closed' ? '' : summary.status.replace('_', ' ') }}<template v-if="summary.updatedAt"> · {{ ago(summary.updatedAt) }}</template><template v-if="spendFor(summary)"> · <span data-testid="session-spend">{{ spendFor(summary) }}</span></template><template v-if="summary.branch"> · <span :title="t('web.chrome.sidebar.branch_title', { branch: summary.branch })" data-testid="session-branch">⎇ {{ summary.branch }}</span></template><template v-if="summary.pr"> · <span :title="t('web.chrome.sidebar.pr_title', { number: summary.pr.number, state: summary.pr.state, checks: summary.pr.checks })" data-testid="session-pr">#{{ summary.pr.number }}<span class="pr-dot" :class="'is-' + summary.pr.checks" aria-hidden="true" /></span></template><template v-if="elsewhere(summary)"> · <span :title="summary.root ?? summary.cwd ?? undefined" data-testid="session-root">{{ elsewhere(summary) }}/</span></template><template v-if="summary.ephemeral === true"> · <span data-testid="session-incognito">{{ t('web.chrome.sidebar.incognito_label') }}</span></template><template v-if="summary.archived === true"> · <span data-testid="session-archived">{{ t('web.chrome.sidebar.archived_label') }}</span></template><template v-if="summary.pinned === true"> · <span :title="t('web.chrome.sidebar.pinned_title')" data-testid="session-pinned">★</span></template></span>
         </a>
         <button
           type="button"
@@ -481,7 +486,7 @@ function onKey(event: KeyboardEvent): void {
           <li v-if="canWrite && summary.archived === true"><button type="button" role="menuitem" :data-testid="`row-restore-${summary.id}`" @click="restoreRow(summary)">{{ t('web.chrome.sidebar.restore') }}</button></li>
           <li v-if="summary.status !== 'closed'"><button type="button" role="menuitem" :data-testid="`row-close-${summary.id}`" @click="closeRow(summary)">{{ t('web.chrome.sidebar.close') }}</button></li>
           <li v-if="summary.ephemeral !== true"><button type="button" role="menuitem" class="danger" :data-testid="`row-delete-${summary.id}`" @click="removeRow(summary)">{{ t('web.chrome.sidebar.delete') }}</button></li>
-          <li v-if="elsewhere(summary)"><button type="button" role="menuitem" :data-testid="`row-close-host-${summary.id}`" @click="closeHost(summary)">{{ t('web.chrome.sidebar.close_host', { dir: elsewhere(summary) ?? '' }) }}</button></li>
+          <li v-if="hosted(summary)"><button type="button" role="menuitem" :data-testid="`row-close-host-${summary.id}`" @click="closeHost(summary)">{{ t('web.chrome.sidebar.close_host', { dir: elsewhere(summary) ?? '' }) }}</button></li>
         </ul>
       </li>
     </ul>

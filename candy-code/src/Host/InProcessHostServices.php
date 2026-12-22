@@ -511,9 +511,9 @@ final class InProcessHostServices implements HostServices, RootedHostServices
      *
      * @param array<string, mixed> $key
      */
-    private function routeOf(array $key): ?string
+    private function routeOf(array $key, ?string $method = null): ?string
     {
-        return $this->gateway?->rootFor((object) $key);
+        return $this->gateway?->rootFor((object) $key, $method);
     }
 
     /**
@@ -525,7 +525,7 @@ final class InProcessHostServices implements HostServices, RootedHostServices
     private function bySession(string $method, string $sessionId, array $params): PromiseInterface|array
     {
         $client = $this->connected();
-        $root = $this->routeOf(['sessionId' => $sessionId]);
+        $root = $this->routeOf(['sessionId' => $sessionId], $method);
         if ($root === null) {
             return $this->dispatcher->invoke($client, $method, $params);
         }
