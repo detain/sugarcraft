@@ -26,7 +26,7 @@ use SugarCraft\Code\Tools\ToolResult;
  * tells the truth about the code.
  *
  * The one behavioural test in this file, {@see
- * testGrepReallyIsBasicRegularExpressionSyntaxAsItsDescriptionClaims()}, is
+ * testEveryCharacterGrepCallsAnOperatorIsOneAndMatchesItselfEscaped()}, is
  * what keeps the regex-dialect clause honest: it exercises `Grep::execute()`
  * itself, so the claim and the command it describes cannot drift apart.
  *
@@ -217,15 +217,10 @@ final class ToolDescriptionGuidanceTest extends TestCase
         $this->assertFalse($silent->isError());
         $this->assertSame('errmsg', $silent->content());
 
-        // Branch 3 — succeeded with both: the stderr TEXT is not in the answer.
+        // Branch 3 — succeeded with both: the end of stderr, under its own label.
         $ok = $run('echo out; echo errmsg >&2');
         $this->assertFalse($ok->isError());
-        $this->assertStringStartsWith('out', $ok->content());
-        $this->assertStringNotContainsString(
-            'errmsg',
-            $ok->content(),
-            'a successful command\'s stderr is NOT merged into the result',
-        );
+        $this->assertSame("out\n[stderr]\nerrmsg", $ok->content());
 
         // And the redirect the description tells the model to use has to work.
         $this->assertSame("out\nerrmsg", $run('{ echo out; echo errmsg >&2; } 2>&1')->content());
@@ -259,9 +254,8 @@ final class ToolDescriptionGuidanceTest extends TestCase
                 'stdout and stderr are merged' => static fn (string $c): bool => str_contains($c, 'errmsg'),
                 'stderr is appended after it only when the command exits non-zero'
                     => static fn (string $c): bool => !str_contains($c, 'errmsg'),
-                'replaced by a one-line marker'
-                    => static fn (string $c): bool => !str_contains($c, 'errmsg')
-                        && str_contains($c, 'stderr suppressed'),
+                'its last 1 KB under a `[stderr]` line when the command succeeds'
+                    => static fn (string $c): bool => $c === "out\n[stderr]\nerrmsg",
             ],
         );
     }
@@ -479,18 +473,16 @@ final class ToolDescriptionGuidanceTest extends TestCase
     // -------------------------------------------------------------------------
 
     /**
-     * The regex dialect is the clause section 12 got wrong (it
-     * says ERE). {@see Grep::execute()} passes neither `-E` nor `-P`, so it is
-     * BASIC regular expression syntax, and the difference decides whether
-     * `a|b` is alternation or three literal characters.
+     * One dialect on every host: `rg` reads extended syntax and `grep` is
+     * given `-E`, so `a|b` is alternation whichever engine runs.
      */
     public function testGrepDescriptionNamesTheRegexDialectAndTheNoMatchRule(): void
     {
         $description = (new Grep())->description();
 
-        $this->assertStringContainsString('GNU basic', $description);
+        $this->assertStringContainsString('extended regular expression', $description);
         $this->assertStringContainsString('not PCRE', $description);
-        $this->assertStringContainsString('backslash-escaped', $description);
+        $this->assertStringContainsString('backslash-escape them to match themselves', $description);
         $this->assertStringContainsString('include', $description);
         $this->assertStringContainsString('Finding nothing is a normal result', $description);
     }
@@ -510,138 +502,51 @@ final class ToolDescriptionGuidanceTest extends TestCase
     }
 
     /**
-     * The behavioural half of the dialect claim. `alpha|beta` must match ONLY
-     * the line containing those literal characters; under ERE it would also
-     * match the `alpha`-only and `beta`-only lines. The escaped form `\|` must
-     * match all three, which is BRE's alternation spelling.
-     *
-     * This is what stops the description from drifting: adding `-E` to
-     * `execute()` reds this test, not just a prose review.
+     * The behavioral half of the dialect claim, on both engines: EVERY
+     * character the description calls an operator is probed, read out of the
+     * description itself. As written it must do its operator's work, and
+     * backslash-escaped it must match only the line that holds it.
      */
-    public function testGrepReallyIsBasicRegularExpressionSyntaxAsItsDescriptionClaims(): void
+    public function testEveryCharacterGrepCallsAnOperatorIsOneAndMatchesItselfEscaped(): void
     {
-        $dir = $this->scratchDir();
-        file_put_contents($dir . '/subject.txt', "alpha\nbeta\nalpha|beta\n");
-
-        $grep = new Grep($dir);
-        $hits = static fn (string $pattern): array => array_values(array_filter(
-            explode("\n", trim($grep->execute(['pattern' => $pattern, 'path' => $dir, 'description' => 'probe'])->content())),
-        ));
-
-        $this->assertCount(1, $hits('alpha|beta'), '`|` must be a literal, i.e. BRE not ERE');
-        $this->assertCount(3, $hits('alpha\\|beta'), '`\\|` is BRE alternation');
-        $this->assertCount(0, $hits('a+lpha'), '`+` must be a literal under BRE');
-        $this->assertCount(0, $hits('alph(a)'), '`(` `)` must be literals under BRE');
-    }
-
-    /**
-     * EVERY character the description lists as self-matching, probed against
-     * the live `grep -rn` — one for one, read out of the description itself.
-     *
-     * The list used to be trusted. An adversarial round added `*` and `.` to
-     * it, which are the two most consequential BRE OPERATORS there are, and
-     * nothing went red: the assertion above spot-checks four fixed characters
-     * and every other assertion only asked whether the sentence existed. A
-     * model handed `*` as a literal writes `foo*bar` expecting to find that
-     * string and silently gets zero-or-more-`o` matches instead.
-     *
-     * So the claimed set is PARSED, and the fixture is built from it: for each
-     * claimed character `c`, a line `x<c>y` exists, and the pattern `x<c>y`
-     * must match exactly that one line. Under a literal reading it does. Under
-     * an operator reading it cannot — `x*y` matches every line with a `y` in
-     * it, and `x.y` matches every `x<anything>y` line — so a character added to
-     * the list that is really an operator lands as a failure with the count in
-     * the message.
-     */
-    public function testEveryCharacterGrepCallsSelfMatchingReallyMatchesItself(): void
-    {
-        $grep = new Grep();
-        $description = $grep->description();
-
-        // The claim's own sentence, so backtick spans elsewhere in the
-        // description (`grep -rn`, `*.php`) cannot be mistaken for members of
-        // the list. Single-character spans only, which is what the list is
-        // made of.
-        $upToClaim = strstr($description, 'match themselves', true);
-        $this->assertIsString($upToClaim, 'the description no longer states which characters match themselves');
+        $upToClaim = strstr((new Grep())->description(), 'are operators as written', true);
+        $this->assertIsString($upToClaim, 'the description no longer states which characters are operators');
         preg_match_all('/`(.)`/u', $upToClaim, $spans);
-        $claimed = array_values(array_unique($spans[1]));
-        $this->assertGreaterThanOrEqual(
-            2,
-            count($claimed),
-            'the self-matching list parsed to fewer than two characters; the parse is probably stale',
-        );
+
+        // For each operator, a pattern and the lines of the fixture it matches.
+        $probes = [
+            '|' => ['^(alpha|beta)$', ['alpha', 'beta']],
+            '+' => ['^p+q$', ['pq', 'ppq']],
+            '?' => ['^us?t$', ['ut', 'ust']],
+            '(' => ['^(ab)+$', ['ab', 'abab']],
+            ')' => ['^(ab)+$', ['ab', 'abab']],
+            '{' => ['^p{2}q$', ['ppq']],
+            '}' => ['^p{2}q$', ['ppq']],
+        ];
+        $this->assertEqualsCanonicalizing(array_keys($probes), array_values(array_unique($spans[1])));
 
         $dir = $this->scratchDir();
-        // The three lines the repetition operators need in order to be
-        // distinguishable from literals: `x+y`-as-operator matches "xy" and
-        // "xxy", `x?y`-as-operator matches "y" and "xy".
-        $lines = ['y', 'xy', 'xxy'];
-        foreach ($claimed as $char) {
+        $lines = ['alpha', 'beta', 'pq', 'ppq', 'ut', 'ust', 'ab', 'abab'];
+        foreach (array_keys($probes) as $char) {
             $lines[] = 'x' . $char . 'y';
         }
         file_put_contents($dir . '/subject.txt', implode("\n", $lines) . "\n");
 
-        foreach ($claimed as $char) {
-            $result = $grep->execute([
-                'pattern' => 'x' . $char . 'y',
-                'path' => $dir,
-                'description' => 'probe',
-            ]);
-            $hits = array_values(array_filter(
-                explode("\n", trim($result->content())),
-                static fn (string $line): bool => str_contains($line, ':'),
-            ));
+        foreach ([false, true] as $rg) {
+            if ($rg && !\SugarCraft\Code\Cli\Bootstrap::capabilityPresent('rg')) {
+                continue;
+            }
+            $grep = new Grep($dir, rgAvailable: $rg);
+            $hits = static fn (string $pattern): array => array_map(
+                static fn (string $line): string => (string) preg_replace('/^.*?:\d+:/', '', $line),
+                array_values(array_filter(explode("\n", $grep->execute(['pattern' => $pattern, 'description' => 'probe'])->content()))),
+            );
 
-            $this->assertCount(
-                1,
-                $hits,
-                sprintf(
-                    'the description says `%s` matches itself, but the pattern "x%sy" matched %d '
-                    . 'line(s) of %s — it is being read as an operator, not a literal. Hits: %s',
-                    $char,
-                    $char,
-                    count($hits),
-                    var_export($lines, true),
-                    implode(' | ', $hits),
-                ),
-            );
-            $this->assertStringEndsWith(
-                'x' . $char . 'y',
-                $hits[0],
-                sprintf('`%s` matched one line, but not the one containing it literally', $char),
-            );
+            foreach ($probes as $char => [$pattern, $expected]) {
+                $this->assertSame($expected, $hits($pattern), "`$char` as an operator" . ($rg ? ' (rg)' : ' (grep)'));
+                $this->assertSame(['x' . $char . 'y'], $hits('x\\' . $char . 'y'), "`$char` escaped" . ($rg ? ' (rg)' : ' (grep)'));
+            }
         }
-    }
-
-    /**
-     * The other half of the same sentence: the ESCAPED spellings really do
-     * reach the operators. This is why the dialect is named "GNU basic" and not
-     * "POSIX basic" — `\|`, `\+` and `\?` are GNU extensions, and strict POSIX
-     * BRE has no alternation operator at all, so "POSIX basic" plus an
-     * instruction to escape your way to alternation describes a dialect that
-     * does not exist.
-     */
-    public function testGrepsEscapedOperatorsAreTheGnuExtensionsTheDescriptionRecommends(): void
-    {
-        $dir = $this->scratchDir();
-        // Disjoint fixtures per operator, so one probe's expected count cannot
-        // be perturbed by a line another probe needed.
-        file_put_contents($dir . '/subject.txt', "alpha\nbeta\npq\nppq\nut\nust\n");
-
-        $grep = new Grep($dir);
-        $count = static fn (string $pattern): int => count(array_filter(
-            explode("\n", trim($grep->execute(['pattern' => $pattern, 'path' => $dir, 'description' => 'probe'])->content())),
-            static fn (string $line): bool => str_contains($line, ':'),
-        ));
-
-        $this->assertSame(2, $count('alpha\\|beta'), '\\| must be alternation');
-        $this->assertSame(2, $count('p\\+q'), '\\+ must be one-or-more');
-        $this->assertSame(2, $count('us\\?t'), '\\? must be zero-or-one');
-        // The control: unescaped, the same three are literals and match nothing.
-        $this->assertSame(0, $count('alpha|beta'));
-        $this->assertSame(0, $count('p+q'));
-        $this->assertSame(0, $count('us?t'));
     }
 
     /** And the scoring rule: exit 1 (no matches) is a result, not a failure. */
@@ -669,7 +574,7 @@ final class ToolDescriptionGuidanceTest extends TestCase
     {
         $schema = (new Grep())->inputSchema();
 
-        $this->assertStringContainsString('GNU basic regular expression', $schema['properties']['pattern']['description']);
+        $this->assertStringContainsString('extended regular expression', $schema['properties']['pattern']['description']);
         $this->assertStringContainsString('glob', $schema['properties']['include']['description']);
     }
 

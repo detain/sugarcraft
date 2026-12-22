@@ -224,12 +224,34 @@ final class PermissionRulePatternTest extends TestCase
                 array_keys($schema['properties'] ?? []),
                 "{$toolName}'s subject '{$argument}' is not a property of its inputSchema()",
             );
+            if (\in_array($toolName, ['Glob', 'Grep', 'Ls'], true)) {
+                // Optional, and read as the root when absent: the test below.
+                continue;
+            }
             self::assertContains(
                 $argument,
                 $schema['required'] ?? [],
                 "{$toolName}'s subject '{$argument}' is not required, so a real call may omit it",
             );
         }
+    }
+
+    /** A search without a path covers the root, and every rule judges it as `path: "."`. */
+    public function testASearchWithoutAPathIsJudgedAsOneOfTheRoot(): void
+    {
+        foreach (['Glob', 'Grep', 'Ls'] as $tool) {
+            foreach (['.', '/repo', '/repo/*', '/repo/secrets/*', 'secrets/*', '*', '/elsewhere/*'] as $pattern) {
+                foreach ([PermissionAction::Allow, PermissionAction::Deny] as $action) {
+                    $rule = new PermissionRule("$tool($pattern)", $action);
+                    $named = $rule->matches(new ToolCall($tool, ['path' => '.']), projectRoot: '/repo');
+                    self::assertSame($named, $rule->matches(new ToolCall($tool, []), projectRoot: '/repo'), "$tool($pattern) {$action->name}");
+                    self::assertSame($named, $rule->matches(new ToolCall($tool, ['path' => '']), projectRoot: '/repo'), "$tool($pattern) {$action->name}");
+                }
+            }
+        }
+        self::assertFalse((new PermissionRule('Grep(/elsewhere/*)', PermissionAction::Deny))->matches(new ToolCall('Grep', []), projectRoot: '/repo'));
+        // A path that is not a string is still unknowable, so a deny holds.
+        self::assertTrue((new PermissionRule('Grep(/elsewhere/*)', PermissionAction::Deny))->matches(new ToolCall('Grep', ['path' => ['x']]), projectRoot: '/repo'));
     }
 
     /**

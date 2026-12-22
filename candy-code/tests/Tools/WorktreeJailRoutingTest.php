@@ -745,6 +745,24 @@ final class WorktreeJailRoutingTest extends TestCase
         }
     }
 
+    /** Without a path a search starts at the tool's own root: the worktree for an isolated agent. */
+    public function testASearchWithoutAPathCoversTheToolsOwnRoot(): void
+    {
+        file_put_contents($this->worktreeRoot . '/here.txt', "x\n");
+        $jail = new PathJail($this->worktreeRoot, new PathJailConfig());
+
+        foreach ([[Grep::class, ['pattern' => 'x']], [Glob::class, ['pattern' => '*.txt']], [Ls::class, []]] as [$class, $arguments]) {
+            self::assertNotContains('path', (new $class())->inputSchema()['required']);
+            foreach ([new $class(root: $this->worktreeRoot), new $class(root: $this->outsideRoot, worktreeJail: $jail)] as $tool) {
+                foreach ([$arguments, $arguments + ['path' => '']] as $call) {
+                    $result = $tool->execute($call + ['id' => 'a', 'description' => 'probe']);
+                    self::assertFalse($result->isError(), $result->content());
+                    self::assertStringContainsString('here.txt', $result->content());
+                }
+            }
+        }
+    }
+
     public function testManyNamesAreCutToTheClosestAndAReadOfADirectoryNamesTheRightTools(): void
     {
         foreach (range(10, 40) as $n) {

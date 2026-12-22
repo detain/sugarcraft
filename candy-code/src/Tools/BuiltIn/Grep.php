@@ -29,6 +29,8 @@ use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
+use SugarCraft\Code\Tools\Search\GrepMode;
+use SugarCraft\Code\Tools\Search\GrepOutput;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
 use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
@@ -55,6 +57,9 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * `Bootstrap::tools()`.
      */
     public const DEFAULT_TIMEOUT_SECONDS = 60;
+
+    /** The most lines `context` shows on each side of a match. */
+    public const MAX_CONTEXT_LINES = 10;
 
     /**
      * $maxOutputBytes bounds the hit list. `grep -rn` and `rg` over a real tree
@@ -248,23 +253,10 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * that was never searched is indistinguishable from "no hits".
      *
      * The regex dialect is stated for the same reason and is the one clause a
-     * model is most likely to get wrong unprompted — and since SHL-4 the
-     * dialect DEPENDS on the engine: an instance built with the `rg`
-     * capability runs `rg` (extended regex, where `|` and `(` are operators
-     * as written); one without it builds `grep -rn` with NO `-E` and NO `-P`,
-     * so there the pattern is GNU basic regular expression (BRE) syntax and
-     * `a|b` matches the literal three characters. section 12
-     * once asserted ERE for the grep branch; that was wrong then, and the
-     * difference was not cosmetic — which is exactly why the sentence now
-     * splits per engine instead of claiming one dialect for both.
-     *
-     * GNU, not "POSIX", and the qualifier stays load-bearing on the grep
-     * branch: the escaped operators that text recommends — `\|`, `\+`, `\?` —
-     * are GNU EXTENSIONS. Strict POSIX BRE has no alternation operator at all,
-     * so saying "POSIX basic" and then instructing the model to escape its way
-     * to alternation describes a dialect that does not exist. The host binary
-     * there is GNU grep 3.11, and the escaped forms are proven against it in
-     * `ToolDescriptionGuidanceTest`.
+     * model is most likely to get wrong unprompted. Both engines are asked for
+     * extended syntax (`rg` has no other, `grep` gets `-E`), so there is one
+     * sentence and it holds on every host. It once differed per engine, and a
+     * pattern written for one host failed on the next with `Unmatched (`.
      *
      * The no-matches clause names the scoring rule `execute()` actually
      * applies (`isError: exitCode > 1`, with a run killed at the deadline
@@ -272,50 +264,25 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * the model cannot otherwise distinguish from a failed search. The
      * 0/1/2 convention holds on both engines, measured.
      *
-     * The `rg` clause is claimed only by an instance built with the capability
-     * true, on {@see Read::description()}'s rule that a tool may advertise
-     * nothing it does not hold. Before SHL-4 it offered `rg` as a SHELL
-     * command the model could run itself while saying in the next breath that
-     * the tool still ran `grep` — the whole truth then. It now claims the
-     * engine it uses and keeps the other half of that truth explicitly: the
-     * fallback is named, with its dialect delta, so a pattern written against
-     * this description reads correctly on a host WITHOUT rg too, where the
-     * tool silently changes engines under the same call.
+     * `multiline` is the one thing only `rg` can do, so only an instance that
+     * runs it offers the parameter ({@see inputSchema()}).
      */
     public function description(): string
     {
-        // SHL-4: the middle sentence states the REGEX DIALECT, and the dialect
-        // is a property of the engine, not of the tool. The grep branch below
-        // is byte-frozen by `CapabilityAwareDescriptionTest::GREP_ABSENT` —
-        // an absent-rg host must see exactly the prompt it saw before this
-        // change, down to the byte.
-        $lead = $this->rgAvailable
-            ? 'Search for a pattern in files, recursively. The pattern is an '
-                . 'extended regular expression — this runs `rg`, the ripgrep engine, not PCRE — so `|`, `+`, `?`, `(` and `)` '
-                . 'are operators as written; backslash-escape them to match themselves. Use include to '
-                . 'scope by filename glob (e.g. "*.php"). Finding nothing is a normal result, '
-                . 'not an error; only rg itself failing is reported as one. Skips '
-            : 'Search for a pattern in files, recursively. The pattern is a GNU basic '
-                . 'regular expression — this runs `grep -rn`, not PCRE — so `|`, `+`, `?`, `(`, '
-                . '`)`, `{` and `}` match themselves unless backslash-escaped. Use include to '
-                . 'scope by filename glob (e.g. "*.php"). Finding nothing is a normal result, '
-                . 'not an error; only grep itself failing is reported as one. Skips ';
+        // The same words on every host: pinned by CapabilityAwareDescriptionTest.
+        $lead = 'Search for a pattern in files, recursively. The pattern is an extended regular expression, not PCRE: '
+            . '`|`, `+`, `?`, `(`, `)`, `{` and `}` are operators as written; backslash-escape them to match themselves. '
+            . 'Use include to scope by filename glob (e.g. "*.php"), context to see the lines around each match, and '
+            . 'output_mode "files" or "count" when the lines themselves are not needed. Finding nothing is a normal '
+            . 'result, not an error; only the search itself failing is reported as one. Skips ';
 
-        $description = $lead
+        return $lead
             . implode(', ', IgnoreRules::DEFAULT_EXCLUDED_DIRS)
             . ' and anything the project\'s .gitignore excludes; pass include_ignored: true to search those too, '
             . 'except that a walk never enters .git and never opens .env, .env.* or .envrc files (the '
             . '.env.example-style templates included; Read those directly) or private-key files '
             . '(*.pem, *.key, id_rsa-style SSH keys; the .pub halves are searched). path may also name a '
             . 'saved tool-output file a truncated result pointed you to.';
-
-        if ($this->rgAvailable) {
-            $description .= ' `rg` is on PATH on this host and this tool runs it natively; on a host '
-                . 'without rg the same call falls back to `grep -rn`, where the pattern is a GNU basic '
-                . 'regular expression and an unescaped `|` or `(` matches itself.';
-        }
-
-        return $description;
     }
 
     public function inputSchema(): array
@@ -330,18 +297,23 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             default => ' Must be inside the workspace root or a read-only reference listed in the environment.',
         };
 
+        $multiline = $this->rgAvailable ? [
+            'multiline' => ['type' => 'boolean', 'description' => 'Let the pattern match across line ends, written \n. Off by default: each line is searched on its own.'],
+        ] : [];
+
         return [
         'type' => 'object',
         'properties' => [
             // Reconciled with description(): the schema used to say only
             // "regex pattern", which a model reasonably reads as PCRE. It is
             // the engine's own dialect, and the two strings must not disagree
-            // about that — including when the engine differs per host (SHL-4).
-            'pattern' => ['type' => 'string', 'description' => $this->rgAvailable
-                ? 'The pattern to search for, as an extended regular expression (this host runs `rg`). `|`, +, ?, ( and ) are operators as written; backslash-escape them to match themselves literally.'
-                : 'The pattern to search for, as a GNU basic regular expression (BRE). Escape |, +, ?, ( and ) to use them as operators rather than literals.'],
-            'path' => ['type' => 'string', 'description' => 'Directory path to search in.' . $pathScope],
+            // about that.
+            'pattern' => ['type' => 'string', 'description' => 'The pattern to search for, as an extended regular expression. Backslash-escape |, +, ?, (, ), { and } to match them literally.'],
+            'path' => ['type' => 'string', 'description' => 'Directory or file to search. Defaults to the workspace root.' . $pathScope],
             'include' => ['type' => 'string', 'description' => 'Filename glob limiting which files are searched (e.g., *.php). Defaults to every file.'],
+            'output_mode' => ['type' => 'string', 'enum' => array_column(GrepMode::cases(), 'value'), 'description' => '"content" (the default) lists matching lines, "files" only the files holding a match, "count" the number of matching lines in each.'],
+            'context' => ['type' => 'integer', 'minimum' => 0, 'maximum' => self::MAX_CONTEXT_LINES, 'description' => 'Lines to show before and after each match, for output_mode "content". Default 0.'],
+            ...$multiline,
             'description' => [
                 'type' => 'string',
                 'description' => 'Clear, concise 5-10 word description in active voice of what this search looks for (e.g. "Locate callers of describeToolCall", not "greps a regex").',
@@ -351,7 +323,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
                 'description' => 'Search files the project\'s .gitignore excludes, plus vendor/node_modules-style directories. Off by default; the result says when something was hidden. Even when true, .git, .env/.env.*/.envrc files and private-key files (*.pem, *.key, id_rsa-style SSH keys) are never searched.',
             ],
         ],
-        'required' => ['pattern', 'path', 'description'],
+        'required' => ['pattern', 'description'],
         ];
     }
 
@@ -376,7 +348,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
     private function search(array $args, ?\Closure $heartbeat): ToolResult
     {
         $pattern = $args['pattern'] ?? '';
-        $path = $args['path'] ?? '';
+        $path = FileToolConfinement::searchPath($args['path'] ?? null);
         $include = $args['include'] ?? '*';
 
         // Every one of these becomes a grep argv token below, and a JSON array
@@ -409,6 +381,18 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             return new ToolResult(
                 toolCallId: $args['id'] ?? '',
                 content: 'Error: path contains a NUL byte',
+                isError: true,
+            );
+        }
+
+        $mode = GrepMode::fromArgument($args['output_mode'] ?? null);
+        $multiline = self::flag($args['multiline'] ?? null);
+        if ($mode === null || ($multiline && !$this->rgAvailable)) {
+            return new ToolResult(
+                toolCallId: $args['id'] ?? '',
+                content: $mode === null
+                    ? 'Error: output_mode must be one of: ' . implode(', ', array_column(GrepMode::cases(), 'value'))
+                    : 'Error: multiline needs ripgrep (rg), which is not installed on this host. Search for one line of the text instead, with context to see the lines around it.',
                 isError: true,
             );
         }
@@ -450,7 +434,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
 
         $rules = $this->rulesFor($path, self::flag($args['include_ignored'] ?? null), $referenceAnchor);
 
-        $cmd = $this->buildCommand($rules, $include, $pattern, $path);
+        $cmd = $this->buildCommand($rules, $include, $pattern, $path, self::outputFlags($mode, $args['context'] ?? null, $multiline));
         // See Bash::execute() -- exec() leaks the child's stderr onto the
         // terminal underneath the TUI. grep exits 1 for "no matches", which
         // is a normal outcome rather than an error.
@@ -502,8 +486,8 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
                 : $this->runCaptured($argv, null, $this->captureBound($this->maxOutputBytes), $timeout, ['RIPGREP_CONFIG_PATH' => ''], $heartbeat);
         }
 
-        $filtered = self::withoutIgnoredHits($run, $rules, $path);
-        $filtered['run'] = $this->withoutHiddenHits($filtered['run']);
+        $filtered = self::withoutIgnoredHits($run, $rules, $path, $mode);
+        $filtered['run'] = $this->withoutHiddenHits($filtered['run'], $mode);
 
         $merged = $this->mergeCapturedOutput($filtered['run']);
 
@@ -556,7 +540,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         // that cannot hold one body. An uncapped Grep passes null and gets the
         // class's own ceiling.
         $nudge = $this->skillNudge?->forPaths(
-            self::hitFiles($filtered['run']['stdout'], $path),
+            self::hitFiles($filtered['run']['stdout'], $path, $mode),
             $this->maxOutputBytes > 0
                 ? intdiv($this->maxOutputBytes, SkillPathNudge::CALLER_BUDGET_DIVISOR)
                 : null,
@@ -565,7 +549,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         // P6.S5b: the rule channel, over the same hit-file list, on the same
         // eighth, computed before the body is clipped for the same reason.
         $ruleNudge = $this->ruleNudge?->forPaths(
-            self::hitFiles($filtered['run']['stdout'], $path),
+            self::hitFiles($filtered['run']['stdout'], $path, $mode),
             $this->maxOutputBytes > 0
                 ? intdiv($this->maxOutputBytes, RulePathNudge::CALLER_BUDGET_DIVISOR)
                 : null,
@@ -636,7 +620,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
 
         $section = '';
         if ($this->instructionLoader !== null) {
-            $hitFiles = self::hitFiles($probe, $path);
+            $hitFiles = self::hitFiles($probe, $path, $mode);
 
             // LABELLED, where Read emits the body raw. Read puts it where
             // position alone explains it — at the top of the one file being
@@ -684,6 +668,8 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         // against that default here, as it is against a positive cap above;
         // otherwise a zero cap returns the body at the full ceiling plus them.
         $finalCap = $section === '' ? $bodyCap : $floor;
+        // Same length, so the cut lands where the probe's did.
+        $merged['head'] = GrepOutput::shown($merged['head']);
         $content = $this->truncateMerged(
             $merged,
             $finalCap > 0 ? $finalCap : max(1, self::DEFAULT_RETAINED_BYTES - $nudgeCost),
@@ -705,9 +691,10 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             // nowhere" is a confident wrong answer when the file holding it was
             // simply never shown.
             $content .= sprintf(
-                "... [gitignored: hid %d hit(s) in files the project's .gitignore excludes. "
+                "... [gitignored: hid %d %s the project's .gitignore excludes. "
                 . "Pass include_ignored: true to see them.]",
                 $filtered['hidden'],
+                $mode === GrepMode::Content ? 'hit(s) in files' : 'file(s)',
             );
         }
 
@@ -820,6 +807,12 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         // A run killed at the deadline is a partial answer, not a failure:
         // whatever it found before the kill is real, and exit 124 is the
         // killer's code rather than grep's verdict on the pattern (ISS-061).
+        if ($run['exitCode'] > 1 && !$multiline && str_contains($run['stderr'], '--multiline')) {
+            // The engine's own advice names a flag this tool spells differently.
+            $content = self::separated($content);
+            $content .= '... [pass multiline: true to match across line ends]';
+        }
+
         if (($run['timedOut'] ?? false) === true) {
             $content = self::separated($content);
             $content .= sprintf(
@@ -857,8 +850,8 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * are appended, and the capture never had them — but the parse is immune
      * to them either way, which is what lets the two call sites move without
      * being re-audited: {@see hitPath()} recognises a hit only by the
-     * search-root prefix (or by grep's exact `Binary file X matches`
-     * wording), and every note opens with `... [`.
+     * search-root prefix (or by an engine's own note about a binary file),
+     * and every note opens with `... [`.
      *
      * `strval` over the keys for the reason
      * {@see \SugarCraft\Code\Context\InstructionFileLoader::emittedPaths()}
@@ -868,7 +861,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      *
      * @return list<string>
      */
-    private static function hitFiles(string $content, string $searchRoot): array
+    private static function hitFiles(string $content, string $searchRoot, GrepMode $mode): array
     {
         if ($content === '') {
             return [];
@@ -878,7 +871,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         $files = [];
 
         foreach (explode("\n", $content) as $line) {
-            $file = self::hitPath($line, $prefix);
+            $file = self::hitPath($line, $prefix, $mode);
             if ($file !== null) {
                 $files[$file] = true;
             }
@@ -928,6 +921,22 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
     ];
 
     
+    /**
+     * What the output should carry, in flags both engines spell the same way.
+     * `--null` marks where a path ends ({@see GrepOutput}); a list of files
+     * needs no mark, and there it would replace the line ends.
+     */
+    private static function outputFlags(GrepMode $mode, mixed $context, bool $multiline): string
+    {
+        $lines = is_numeric($context) ? max(0, min(self::MAX_CONTEXT_LINES, (int) $context)) : 0;
+
+        return match ($mode) {
+            GrepMode::Files => ' -l',
+            GrepMode::Count => ' --null -c',
+            GrepMode::Content => ' --null' . ($lines > 0 ? ' -C' . $lines : ''),
+        } . ($multiline ? ' --multiline' : '');
+    }
+
     /**
      * The deadline of one search: the honoured setting when one is set, the
      * tool's own bound otherwise. Read at the moment the run is armed, the
@@ -1001,9 +1010,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      *
      * Two engines, chosen by the boot-time capability flag, each carrying the
      * full weight of the GNU specifics the other one was audited for (SHL-4).
-     * The grep branch is byte-identical to the command `search()` built inline
-     * through the whole pre-SHL-4 history; everything below is stated once
-     * here so both branches inherit it:
+     * Everything below is stated once here so both branches inherit it:
      *
      *  - F-J1 option injection: shell quoting stops SHELL injection only;
      *    it does nothing about OPTION injection, and a bare pattern operand
@@ -1056,7 +1063,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * `GrepEngineDifferentialTest::testIncludeOverlappingSecretKeepsBothEnginesOnTheSaferSide()`
      * and the include-visibility legs.
      */
-    private function buildCommand(IgnoreRules $rules, string $include, string $pattern, string $path): ?string
+    private function buildCommand(IgnoreRules $rules, string $include, string $pattern, string $path, string $outputFlags = ''): ?string
     {
         if ($this->rgAvailable) {
             // rg prints no path prefix for a bare FILE operand unless told to
@@ -1088,7 +1095,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             // --no-config leads the line so nothing an
             // operator's RIPGREP_CONFIG_PATH file can prepend — a `--follow`
             // walk hatch, engine-breaking parity flags — is even parsed.
-            $cmd = 'rg --no-config --no-heading --line-number --with-filename --color never --binary --hidden --no-ignore';
+            $cmd = 'rg --no-config --no-heading --line-number --with-filename --color never --binary --hidden --no-ignore' . $outputFlags;
             foreach ($rules->excludedDirs as $dir) {
                 $cmd .= ' --glob=' . PosixShellQuote::quote('!' . $dir);
             }
@@ -1112,7 +1119,8 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             return $cmd;
         }
 
-        $cmd = 'grep -rnH';
+        // -E: the one dialect both engines read, so the tool can state it once.
+        $cmd = 'grep -rnHE' . $outputFlags;
         // -H (SHL-4, measured): plain `grep -rn` on a single explicit FILE
         // operand prints `1:needle gamma` with NO path prefix — while rg
         // prefixes every line. The divergence is not cosmetic: an unprefixed
@@ -1323,7 +1331,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      *
      * @return array{run: array{stdout: string, stderr: string, exitCode: int, truncatedBytes?: int, stdoutDropped?: int, stderrDropped?: int, stdoutMidLine?: bool, stderrMidLine?: bool}, hidden: int}
      */
-    private static function withoutIgnoredHits(array $run, IgnoreRules $rules, string $searchRoot): array
+    private static function withoutIgnoredHits(array $run, IgnoreRules $rules, string $searchRoot, GrepMode $mode): array
     {
         if ($run['stdout'] === '') {
             return ['run' => $run, 'hidden' => 0];
@@ -1333,23 +1341,20 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         $kept = [];
         $hidden = 0;
 
-        foreach (explode("\n", $run['stdout']) as $line) {
-            $file = self::hitPath($line, $prefix);
+        $lines = explode("\n", $run['stdout']);
+        foreach (GrepOutput::tidied($lines, $mode) as $line) {
+            $file = self::hitPath($line, $prefix, $mode);
             // A line whose path cannot be recovered is kept: grep's own
             // diagnostics look like this, and dropping text nobody can
             // attribute is how a result loses the sentence explaining itself.
             if ($file !== null && ($rules->ignores($file, false) || $rules->excludedDirectoryIn($file) !== null)) {
-                $hidden++;
+                $hidden += GrepOutput::isMatch($line) ? 1 : 0;
                 continue;
             }
             $kept[] = $line;
         }
 
-        if ($hidden === 0) {
-            return ['run' => $run, 'hidden' => 0];
-        }
-
-        $run['stdout'] = implode("\n", $kept);
+        $run['stdout'] = implode("\n", GrepOutput::tidied($kept, $mode));
 
         return ['run' => $run, 'hidden' => $hidden];
     }
@@ -1358,15 +1363,13 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * Drop every output line about a file under a root the worktree jail
      * hides — another run's worktree or scratch directory, reached by a
      * search of the parent checkout ({@see FileToolConfinement::hidden()}).
-     * Hits, context lines and file-name-only lines all start with the file's
-     * path, so the prefix decides; nothing is counted, since the agent is
-     * not to learn those files exist.
+     * Nothing is counted, since the agent is not to learn those files exist.
      *
      * @param array{stdout: string, stderr: string, exitCode: int, truncatedBytes?: int, stdoutDropped?: int, stderrDropped?: int, stdoutMidLine?: bool, stderrMidLine?: bool} $run
      *
      * @return array{stdout: string, stderr: string, exitCode: int, truncatedBytes?: int, stdoutDropped?: int, stderrDropped?: int, stdoutMidLine?: bool, stderrMidLine?: bool}
      */
-    private function withoutHiddenHits(array $run): array
+    private function withoutHiddenHits(array $run, GrepMode $mode): array
     {
         $hidden = $this->worktreeJail?->config()->hiddenRoots ?? [];
         if ($hidden === [] || $run['stdout'] === '') {
@@ -1383,10 +1386,8 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
         }
         $kept = [];
         foreach (explode("\n", $run['stdout']) as $line) {
-            $subject = \DIRECTORY_SEPARATOR === '\\' ? \strtr($line, '\\', '/') : $line;
-            if (preg_match('/^Binary file (.*) matches$/', $subject, $m) === 1) {
-                $subject = $m[1];
-            }
+            $file = GrepOutput::pathOf($line, $mode) ?? $line;
+            $subject = \DIRECTORY_SEPARATOR === '\\' ? \strtr($file, '\\', '/') : $file;
             foreach ($hidden as $root) {
                 $root = \DIRECTORY_SEPARATOR === '\\' ? \strtr($root, '\\', '/') : $root;
                 if ($subject === $root || str_starts_with($subject, rtrim($root, '/') . '/')) {
@@ -1401,37 +1402,26 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             }
             $kept[] = $line;
         }
-        $run['stdout'] = implode("\n", $kept);
+        $run['stdout'] = implode("\n", GrepOutput::tidied($kept, $mode));
 
         return $run;
     }
 
     /**
-     * The file a grep hit refers to, or null when the line is not a hit.
-     *
-     * Splitting on the FIRST `:` is wrong — a path may contain one — so the
-     * search starts past the search root, which every `-r` hit is prefixed
-     * with. `Binary file X matches` is recognised separately because grep
-     * writes it instead of a hit for a matching binary, and an ignored blob is
-     * exactly the sort of file that produces it.
+     * The file a line of the raw output refers to, or null when it is not one
+     * of the searched files' lines. A line must name a file UNDER the search
+     * root: for a search of one named file nothing is, so the ignore rules do
+     * not hide the very file the caller named. A binary file's note is taken
+     * as it stands — an ignored blob is exactly what produces one.
      */
-    private static function hitPath(string $line, string $prefix): ?string
+    private static function hitPath(string $line, string $prefix, GrepMode $mode): ?string
     {
-        if (preg_match('/^Binary file (.*) matches$/', $line, $m) === 1) {
-            return $m[1];
+        $path = GrepOutput::pathOf($line, $mode);
+        if ($path === null || ($mode !== GrepMode::Files && !str_contains($line, "\0"))) {
+            return $path;
         }
 
-        // Windows: the root arrives `\`-joined from the jail and rg joins its
-        // hits with `\`, while grep under Git Bash echoes whatever it was
-        // given. The prefix is compared `/`-spelled; strtr keeps the offsets.
-        $subject = \DIRECTORY_SEPARATOR === '\\' ? \strtr($line, '\\', '/') : $line;
-        if (!str_starts_with($subject, $prefix)) {
-            return null;
-        }
-
-        $colon = strpos($line, ':', strlen($prefix));
-
-        return $colon === false ? null : substr($line, 0, $colon);
+        return str_starts_with(\DIRECTORY_SEPARATOR === '\\' ? \strtr($path, '\\', '/') : $path, $prefix) ? $path : null;
     }
 
     /**

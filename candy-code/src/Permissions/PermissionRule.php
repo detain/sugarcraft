@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Permissions;
 
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\Edit\PatchParser;
+use SugarCraft\Code\Tools\FileToolConfinement;
 
 /**
  * A rule that matches a tool call and specifies what action to take.
@@ -276,6 +277,9 @@ final class PermissionRule
      */
     private const PATH_SUBJECT_TOOLS = ['Read', 'Edit', 'Write', 'NotebookEdit', 'Glob', 'Grep', 'Lsp', 'Ls'];
 
+    /** The path tools whose `path` may be left out, meaning the root. */
+    private const DEFAULT_PATH_TOOLS = ['Glob', 'Grep', 'Ls'];
+
     /**
      * How many symlinks {@see resolveOnDisk()} follows by hand before it stops —
      * Linux's `MAXSYMLINKS`, so a link loop ends where the kernel would end it.
@@ -484,6 +488,10 @@ final class PermissionRule
 
         $subjectName = self::subjectArgumentName($call->name);
         $subject = $subjectName === null ? null : ($call->arguments[$subjectName] ?? null);
+        if (in_array($call->name, self::DEFAULT_PATH_TOOLS, true)) {
+            // A call without a path searches the root, and is judged as that.
+            $subject = FileToolConfinement::searchPath($subject);
+        }
 
         if (!is_string($subject)) {
             // UNKNOWABLE SUBJECT — an unmapped tool (`doctor`, any `mcp__*`), or

@@ -180,7 +180,7 @@ final readonly class Ls implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail,
             'properties' => [
                 'path' => [
                     'type' => 'string',
-                    'description' => 'The directory to list, as an absolute path or one relative to the workspace root. A symlinked directory named as path is listed through its target when the target lies inside the jail; entries that resolve outside are hidden and announced.',
+                    'description' => 'The directory to list, as an absolute path or one relative to the workspace root, which is the default. A symlinked directory named as path is listed through its target when the target lies inside the jail; entries that resolve outside are hidden and announced.',
                 ],
                 'description' => [
                     'type' => 'string',
@@ -195,7 +195,7 @@ final readonly class Ls implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail,
                     'description' => 'Show entries the project\'s .gitignore excludes (build output, caches, local config). Off by default; the result says when .gitignore hid something.',
                 ],
             ],
-            'required' => ['path', 'description'],
+            'required' => ['description'],
         ];
     }
 
@@ -204,7 +204,7 @@ final readonly class Ls implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail,
      */
     public function execute(array $args): ToolResult
     {
-        $path = $args['path'] ?? '';
+        $path = FileToolConfinement::searchPath($args['path'] ?? null);
 
         if (!is_string($path)) {
             return new ToolResult(

@@ -100,14 +100,13 @@ use SugarCraft\Core\Util\Proc\BoundedShutdown;
 trait CapturesProcessOutput
 {
     /**
-     * Stands in for a successful command's discarded stderr.
-     *
-     * A constant rather than an inline string because {@see Bash::description()}
-     * has to tell the model the same thing this marker says, and two
-     * hand-maintained spellings of one fact drift.
+     * How much of a SUCCESSFUL command's stderr its result shows. Enough for
+     * the warnings a build ends with, and too little for a progress log to
+     * crowd out the answer.
      */
-    private const SUPPRESSED_STDERR_MARKER =
-        '... [stderr suppressed: the command succeeded and also wrote to stderr; re-run with 2>&1 to see it]';
+    private const SUCCESS_STDERR_BYTES = 1024;
+
+    private const CUT_STDERR_LABEL = '[stderr, only its end; re-run with 2>&1 to see all of it]';
 
     /**
      * Bytes RETAINED per captured stream when the caller names no bound (null,
@@ -773,12 +772,10 @@ trait CapturesProcessOutput
      * Decide which captured streams belong in the result, and hand the
      * presentation layer everything it needs to bound them honestly.
      *
-     * stderr is surfaced when the command FAILED (that is where the reason
-     * lives) or when it succeeded silently on stdout but said something on
-     * stderr. A successful command with real stdout keeps its output clean --
-     * but not silently: that branch now carries a byte-count marker in place
-     * of the text, because a dropped stream nobody mentions is the same
-     * failure as a truncation nobody mentions.
+     * stderr is surfaced whole when the command FAILED (that is where the
+     * reason lives) or when it succeeded silently on stdout but said something
+     * on stderr. A successful command with real stdout shows only the end of
+     * its stderr, under a label ({@see successStderr()}).
      *
      * The return is a two-part shape rather than one joined string because
      * the two parts have different claims on a limited budget. `head` is the
@@ -845,30 +842,35 @@ trait CapturesProcessOutput
             ];
         }
 
-        // A succeeding command's stderr still does not join the answer -- that
-        // is the whole point of keeping the streams apart -- but its EXISTENCE
-        // now does. Dropping it in total silence is how a green `phpunit`,
-        // `composer` or compiler run reads as warning-free to a model that
-        // never saw the warnings; the marker costs one line and names the
-        // redirect that recovers them.
-        //
-        // Deliberately WITHOUT a byte count. The only figure available here is
-        // `strlen($run['stderr']) + $stderrDropped`, and it is not stable
-        // across the cap: `runCaptured()` rtrims the retained text, so a capture
-        // that stayed under DEFAULT_RETAINED_BYTES loses its trailing newline
-        // while one that reached the cap -- whose retained slice ends mid-line --
-        // does not. The same command
-        // would then report two different totals depending on $maxOutputBytes,
-        // which is a number travelling without its domain and would also break
-        // the cap-invariance the two OutputTruncationTest chatty-stderr cases
-        // pin. Presence plus the recovery instruction is the part that is true
-        // at every cap.
+        // A succeeding command's stderr is shown, but only its end. It used to
+        // be replaced by a line saying so, and the usual next call was the same
+        // command again with 2>&1. The label says when it was cut, without a
+        // byte count: how much was RETAINED depends on the caller's cap, so a
+        // count would make one command report two totals. It is not counted in
+        // `dropped` either — the answer on stdout is whole.
         return [
             'head' => $run['stdout'],
-            'tail' => self::SUPPRESSED_STDERR_MARKER,
+            'tail' => self::successStderr($run['stderr'], $stderrDropped > 0),
             'dropped' => $stdoutDropped,
             'headMidLine' => $stdoutMidLine,
             'tailMidLine' => false,
         ];
+    }
+
+    /** The end of a successful command's stderr under a `[stderr]` label, from a whole line on where one starts in reach. */
+    private static function successStderr(string $stderr, bool $cut): string
+    {
+        if (strlen($stderr) <= self::SUCCESS_STDERR_BYTES) {
+            return ($cut ? self::CUT_STDERR_LABEL : '[stderr]') . "\n" . $stderr;
+        }
+
+        $end = substr($stderr, -self::SUCCESS_STDERR_BYTES);
+        $newline = strpos($end, "\n");
+        $end = $newline === false || $newline === strlen($end) - 1
+            // One long line: drop the half of a UTF-8 character the cut may have left.
+            ? (string) preg_replace('/^[\x80-\xBF]{1,3}/', '', $end)
+            : substr($end, $newline + 1);
+
+        return self::CUT_STDERR_LABEL . "\n" . $end;
     }
 }

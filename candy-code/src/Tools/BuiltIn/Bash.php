@@ -326,7 +326,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
      * {@see CapturesProcessOutput::mergeCapturedOutput()} decides per branch,
      * and the three branches disagree: stderr is appended when the command
      * FAILED, stands in for the whole answer when stdout was empty, and is
-     * replaced by a marker when a SUCCEEDING command wrote to both. An earlier
+     * cut to its end when a SUCCEEDING command wrote to both. An earlier
      * draft of this description said "stdout and stderr are merged"
      * unconditionally, which reads a green `phpunit` or compiler run as
      * warning-free when the warnings went to stderr and were dropped — a
@@ -360,11 +360,10 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
         return 'Execute a bash command. Each call is a fresh `bash -c`, so nothing carries '
             . 'over from the previous one — not the working directory (a `cd` here has no '
             . 'effect on the next call), not environment variables, not shell functions. '
-            . 'Output is captured, not written to the terminal. You get stdout; stderr is '
-            . 'appended after it only when the command exits non-zero, and is returned on '
-            . 'its own when the command wrote nothing to stdout. A command that SUCCEEDS '
-            . 'while writing to stderr has that stderr replaced by a one-line marker, not '
-            . 'included — so append 2>&1 yourself when the warnings are what you are after. '
+            . 'Output is captured, not written to the terminal. You get stdout with stderr '
+            . 'after it: all of it when the command exits non-zero, its last 1 KB under a '
+            . '`[stderr]` line when the command succeeds, and stderr on its own when there '
+            . 'was no stdout. Append 2>&1 when you need all the warnings of a successful run. '
             . $bound . ' '
             . $this->startsIn() . ' '
             . 'Use this for build, test and git work and for what no other tool can do; use '

@@ -37,14 +37,11 @@ use SugarCraft\Code\Tools\IgnoreRules;
  *
  * THE ONE DECLARED NON-PARITY: binary files, pinned rather than smoothed.
  * grep's walk emits `grep: <path>: binary file matches` on stdout (the
- * diagnostic form, which `Grep::hitPath()` does not recognise and the
- * post-filter therefore KEEPS as unattributable; its exact-wording regex
- * `^Binary file (.*) matches$` stays load-bearing for the older/historical
- * shape). rg's walk SILENTLY SKIPS binary files by default (measured: exit 1,
+ * diagnostic form; an older grep writes `Binary file <path> matches`). rg's walk SILENTLY SKIPS binary files by default (measured: exit 1,
  * nothing on either stream) — the argv carries `--binary` to restore the
  * verdict (`<path>: binary file matches (found "\0" byte around offset N)`,
- * attributed through the path-prefix colon branch, emitted as literal text
- * with no NUL in the payload). The two verdicts name the same file but are
+ * emitted as literal text with no NUL in the payload). `GrepOutput::pathOf()`
+ * reads the path out of all three. The two verdicts name the same file but are
  * not the same bytes, so the binary fixture
  * rides the equality sweep's exclusion list and gets its own leg below,
  * pinning each engine's real wording — an honest delta, not a test bent until
@@ -149,6 +146,12 @@ final class GrepEngineDifferentialTest extends TestCase
 
         return [
             'whole tree' => [['pattern' => 'needle', 'path' => '.']],
+            'no path means the root' => [['pattern' => 'needle']],
+            'extended operators' => [['pattern' => 'needle (alpha|bet+a)$']],
+            'files' => [['pattern' => 'needle', 'output_mode' => 'files']],
+            'count' => [['pattern' => 'needle', 'output_mode' => 'count']],
+            'context' => [['pattern' => 'needle second', 'context' => 1]],
+            'context around an ignored hit' => [['pattern' => 'needle g', 'context' => 2]],
             'php include' => [['pattern' => 'needle', 'path' => '.', 'include' => '*.php']],
             'ignored included too' => [['pattern' => 'needle', 'path' => '.', 'include_ignored' => true]],
             'explicit file operand' => [['pattern' => 'needle', 'path' => 'sub/c.php']],
@@ -177,6 +180,66 @@ final class GrepEngineDifferentialTest extends TestCase
             $this->assertStringNotContainsString('s3cr3t', $content);
             $this->assertStringNotContainsString('gitconf', $content);
         }
+    }
+
+    /** The shapes the model reads, on the fallback engine every host has (the parity legs carry them to rg). */
+    public function testTheOutputModesAndContextLines(): void
+    {
+        $search = fn (array $args): string => (new Grep($this->root))->execute($args + ['id' => 'x', 'description' => 'probe'])->content();
+        $file = $this->root . '/sub/c.php';
+        file_put_contents($file, "one\ntwo:x\nneedle gamma\nfour\nfive\nsix\nneedle second\neight\n");
+
+        self::assertSame($file, $search(['pattern' => 'gamma', 'output_mode' => 'files', 'path' => 'sub']));
+        self::assertSame($file, $search(['pattern' => 'gamma', 'output_mode' => 'files_with_matches', 'path' => 'sub']));
+        // One line, so the files grep opened without a match are not listed at 0.
+        self::assertSame($file . ':2', $search(['pattern' => 'needle (gamma|second)', 'output_mode' => 'count', 'path' => 'sub']));
+        self::assertSame(
+            "$file-2-two:x\n$file:3:needle gamma\n$file-4-four\n--\n$file-6-six\n$file:7:needle second\n$file-8-eight",
+            $search(['pattern' => 'needle', 'path' => 'sub', 'context' => 1]),
+        );
+        self::assertSame($search(['pattern' => 'gamma', 'context' => 10]), $search(['pattern' => 'gamma', 'context' => 999]));
+
+        $refused = (new Grep($this->root))->execute(['id' => 'x', 'pattern' => 'a', 'output_mode' => 'json', 'description' => 'probe']);
+        self::assertTrue($refused->isError());
+        self::assertStringContainsString('content, files, count', $refused->content());
+    }
+
+    /**
+     * A context line is `path-12-text`, which the old split on `:` read as a
+     * path of its own, so the ignore rules did not see it.
+     */
+    public function testALineShownAroundAnIgnoredHitIsHiddenWithIt(): void
+    {
+        file_put_contents($this->root . '/ignored.dat', "SENTINEL: before\nneedle only-here\nSENTINEL: after\n");
+        foreach (Bootstrap::capabilityPresent('rg') ? [false, true] : [false] as $rg) {
+            $content = $this->search(['pattern' => 'only-here', 'path' => '.', 'context' => 2], $rg)['content'];
+            self::assertStringNotContainsString('SENTINEL', $content);
+            self::assertStringContainsString("hid 1 hit(s) in files the project's .gitignore excludes", $content);
+
+            $files = $this->search(['pattern' => 'only-here', 'path' => '.', 'output_mode' => 'files'], $rg)['content'];
+            self::assertStringNotContainsString('ignored.dat', $files);
+            self::assertStringContainsString("hid 1 file(s) the project's .gitignore excludes", $files);
+        }
+    }
+
+    public function testMultilineRunsOnRgAndIsRefusedByNameWithoutIt(): void
+    {
+        $args = ['pattern' => 'gamma\nneedle', 'path' => 'sub', 'id' => 'x', 'description' => 'probe'];
+
+        $refused = (new Grep($this->root))->execute($args + ['multiline' => true]);
+        self::assertTrue($refused->isError());
+        self::assertStringContainsString('multiline needs ripgrep', $refused->content());
+
+        if (!Bootstrap::capabilityPresent('rg')) {
+            return;
+        }
+        $rg = new Grep($this->root, rgAvailable: true);
+        $file = $this->root . '/sub/c.php';
+        self::assertSame("$file:1:needle gamma\n$file:2:needle second", $rg->execute($args + ['multiline' => true])->content());
+
+        $hint = $rg->execute($args);
+        self::assertTrue($hint->isError());
+        self::assertStringContainsString('pass multiline: true', $hint->content());
     }
 
     /** @param array<string, mixed> $args */

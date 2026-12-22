@@ -37,10 +37,8 @@ use SugarCraft\Code\Tools\Tool;
  * warning, and `phpunit.xml` sets `failOnWarning`, so the suite would go red on
  * every container that has no `rg` — which is the CI image today. A false claim
  * in a description is the other failure mode this file is aimed at, so every
- * clause checked here says what the code does: `Grep::buildCommand()` compiles
- * a `grep -rn` line for the capability-absent instance and the SHL-4 rg line —
- * engine-conditional prose, both halves true of the branch that renders them —
- * while `Glob::match()` still walks with PHP iterators even when the model is
+ * clause checked here says what the code does: Grep reads one dialect on both
+ * of its engines and says so in one text, and `Glob::match()` still walks with PHP iterators even when the model is
  * being told the shell tools exist.
  *
  * No tree walk: the roster in the last test comes from {@see Bootstrap::tools()},
@@ -48,9 +46,9 @@ use SugarCraft\Code\Tools\Tool;
  */
 final class CapabilityAwareDescriptionTest extends TestCase
 {
-    private const GREP_ABSENT = <<<'GREP'
-        Search for a pattern in files, recursively. The pattern is a GNU basic regular expression — this runs `grep -rn`, not PCRE — so `|`, `+`, `?`, `(`, `)`, `{` and `}` match themselves unless backslash-escaped. Use include to scope by filename glob (e.g. "*.php"). Finding nothing is a normal result, not an error; only grep itself failing is reported as one. Skips .git, vendor, node_modules, .phpunit.cache and anything the project's .gitignore excludes; pass include_ignored: true to search those too, except that a walk never enters .git and never opens .env, .env.* or .envrc files (the .env.example-style templates included; Read those directly) or private-key files (*.pem, *.key, id_rsa-style SSH keys; the .pub halves are searched). path may also name a saved tool-output file a truncated result pointed you to.
-        GREP;
+    private const GREP = <<<'TEXT'
+        Search for a pattern in files, recursively. The pattern is an extended regular expression, not PCRE: `|`, `+`, `?`, `(`, `)`, `{` and `}` are operators as written; backslash-escape them to match themselves. Use include to scope by filename glob (e.g. "*.php"), context to see the lines around each match, and output_mode "files" or "count" when the lines themselves are not needed. Finding nothing is a normal result, not an error; only the search itself failing is reported as one. Skips .git, vendor, node_modules, .phpunit.cache and anything the project's .gitignore excludes; pass include_ignored: true to search those too, except that a walk never enters .git and never opens .env, .env.* or .envrc files (the .env.example-style templates included; Read those directly) or private-key files (*.pem, *.key, id_rsa-style SSH keys; the .pub halves are searched). path may also name a saved tool-output file a truncated result pointed you to.
+        TEXT;
 
     private const GLOB_ABSENT = <<<'GLOB'
         Find files matching a glob pattern (e.g. "**/*.php") under a base directory. Reach for this instead of a shell `find`/`ls` when you know how the files are named but not where they live: `**` matches across directory levels, and matches come back one path per line, followed by notes naming anything pruned, gitignored, not followed or clipped. A recursive `**` walk skips .git, vendor, node_modules, .phpunit.cache by default; naming one of those directories in the pattern (e.g. "vendor/**/*.php") or pointing path inside it searches there instead.
@@ -79,13 +77,17 @@ final class CapabilityAwareDescriptionTest extends TestCase
         $this->sandbox = [];
     }
 
-    public function testGrepConstructedBareRendersTheFrozenAbsentText(): void
+    public function testGrepReadsTheSameWhicheverEngineItRuns(): void
     {
-        $this->assertSame(self::GREP_ABSENT, (new Grep())->description());
-        // R-B: absent is the CONSTRUCTOR's default, not a flag some harness
-        // flips, so saying it out loud renders the identical bytes.
-        $this->assertSame(self::GREP_ABSENT, (new Grep(rgAvailable: false))->description());
-        $this->assertStringNotContainsString('`rg`', (new Grep())->description());
+        $this->assertSame(self::GREP, (new Grep())->description());
+        $this->assertSame(self::GREP, (new Grep(rgAvailable: true))->description());
+
+        // The one difference is what only rg can do.
+        $grep = (new Grep(rgAvailable: false))->inputSchema()['properties'];
+        $rg = (new Grep(rgAvailable: true))->inputSchema()['properties'];
+        $this->assertSame(['multiline'], array_keys(array_diff_key($rg, $grep)));
+        unset($rg['multiline']);
+        $this->assertSame($grep, $rg);
     }
 
     public function testGlobConstructedBareRendersTheFrozenAbsentText(): void
@@ -93,39 +95,6 @@ final class CapabilityAwareDescriptionTest extends TestCase
         $this->assertSame(self::GLOB_ABSENT, (new Glob())->description());
         $this->assertSame(self::GLOB_ABSENT, (new Glob(fdAvailable: false))->description());
         $this->assertStringNotContainsString('`fd`', (new Glob())->description());
-    }
-
-    public function testGrepNamesRgOnlyWhenToldTheHostHasItAndKeepsEveryOtherFact(): void
-    {
-        $present = (new Grep(rgAvailable: true))->description();
-
-        $this->assertStringContainsString('`rg` is on PATH on this host', $present);
-        $this->assertStringContainsString('this tool runs it natively', $present);
-        // SHL-4 REVERSED the polarity of the old prefix pin: the dialect
-        // sentence is now a property of the engine, so the absent text is no
-        // longer a strict prefix of the present text — the lead clause, the
-        // skips/secret tail and the spill clause are what stay byte-stable
-        // across both renderings, and they are asserted in both.
-        $this->assertStringStartsWith('Search for a pattern in files, recursively. The pattern is ', $present);
-        $this->assertStringContainsString('extended regular expression', $present);
-        $this->assertStringContainsString('the ripgrep engine, not PCRE', $present);
-        $this->assertStringContainsString('are operators as written', $present);
-        $this->assertStringContainsString('GNU basic', $present);
-        $this->assertStringContainsString('Finding nothing is a normal result', $present);
-        $this->assertStringContainsString('include_ignored: true', $present);
-        $this->assertStringContainsString('never opens .env', $present);
-        $this->assertStringContainsString('path may also name a saved tool-output file', $present);
-        // The honest half of the claim changed shape with the engine switch:
-        // the tool names the engine IT uses AND names the other-dialect
-        // fallback, so a pattern written against this text reads correctly on
-        // a host without rg too.
-        $this->assertStringContainsString('falls back to `grep -rn`', $present);
-        $this->assertStringNotContainsString('This tool still runs `grep`', $present);
-        // The pre-SHL-4 advisory sent the model to run rg itself through Bash;
-        // with the tool AS the rg engine that advice would mislead.
-        $this->assertStringNotContainsString('you can run `rg` yourself through Bash', $present);
-        // Each tool advertises only its own capability.
-        $this->assertStringNotContainsString('`fd`', $present);
     }
 
     public function testGlobNamesFdOnlyWhenToldTheHostHasItAndKeepsEveryOtherFact(): void
@@ -254,16 +223,14 @@ final class CapabilityAwareDescriptionTest extends TestCase
         $root = $this->sandbox('wiring');
 
         $both = $this->descriptions(Bootstrap::tools($root, null, null, null, true, true));
-        $this->assertStringContainsString('`rg` is on PATH', $both['Grep']);
+        $this->assertSame(self::GREP, $both['Grep']);
         $this->assertStringContainsString('`fd` is on PATH', $both['Glob']);
 
         $neither = $this->descriptions(Bootstrap::tools($root));
-        $this->assertStringNotContainsString('`rg`', $neither['Grep']);
         $this->assertStringNotContainsString('`fd`', $neither['Glob']);
-        $this->assertSame(self::GREP_ABSENT, $neither['Grep']);
+        $this->assertSame(self::GREP, $neither['Grep']);
 
         $onlyRg = $this->descriptions(Bootstrap::tools($root, null, null, null, true, false));
-        $this->assertStringContainsString('`rg` is on PATH', $onlyRg['Grep']);
         $this->assertStringNotContainsString('`fd`', $onlyRg['Glob']);
     }
 

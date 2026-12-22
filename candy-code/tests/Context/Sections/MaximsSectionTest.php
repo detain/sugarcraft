@@ -277,7 +277,7 @@ final class MaximsSectionTest extends TestCase
         // the same cwd trap BaseSystemPromptTest's inPackageRoot() exists for,
         // here defused by not depending on cwd at all.
         $result = (new Grep())->execute([
-            'pattern' => 'function fence(): string',
+            'pattern' => 'function fence\(\): string',
             'path' => \dirname(__DIR__, 3) . '/src/Context',
             'output_mode' => 'content',
         ]);

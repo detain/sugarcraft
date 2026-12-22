@@ -109,6 +109,16 @@ final class FileToolConfinement
         return $granted === null ? null : [$granted, $granted];
     }
 
+    /**
+     * Where a Grep, Glob or Ls call starts: its `path`, or the tool's own root
+     * when it gives none, which is what a call without one means.
+     * {@see \SugarCraft\Code\Permissions\PermissionRule} reads it the same way.
+     */
+    public static function searchPath(mixed $path): mixed
+    {
+        return $path === null || $path === '' ? '.' : $path;
+    }
+
     /** The most names {@see missing()} offers from the nearest directory. */
     private const CLOSE_NAMES = 10;
 

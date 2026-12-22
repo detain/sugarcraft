@@ -302,7 +302,7 @@ final class BuiltInToolTest extends TestCase
         $this->assertArrayHasKey('path', $schema['properties']);
         $this->assertArrayHasKey('include', $schema['properties']);
         $this->assertContains('pattern', $schema['required']);
-        $this->assertContains('path', $schema['required']);
+        $this->assertNotContains('path', $schema['required']);
     }
 
     public function testGlobToolInputSchemaHasRequiredFields(): void
@@ -313,7 +313,7 @@ final class BuiltInToolTest extends TestCase
         $this->assertArrayHasKey('pattern', $schema['properties']);
         $this->assertArrayHasKey('path', $schema['properties']);
         $this->assertContains('pattern', $schema['required']);
-        $this->assertContains('path', $schema['required']);
+        $this->assertNotContains('path', $schema['required']);
     }
 
     public function testWebFetchToolInputSchemaHasRequiredFields(): void

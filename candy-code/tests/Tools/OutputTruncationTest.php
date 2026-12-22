@@ -131,15 +131,15 @@ final class OutputTruncationTest extends TestCase
      * turn re-running the command.
      *
      * The bug was an accounting one. The capture bounds both streams and
-     * counts every byte it discards, but the merge then drops stderr entirely
-     * when the command SUCCEEDED with real stdout. Folding the discarded
+     * counts every byte it discards, but the merge shows only the end of
+     * stderr when the command SUCCEEDED with real stdout. Folding the discarded
      * stderr into the reported loss charged the result for bytes that were
      * never going to appear at any cap. `bash -x`, `curl -v`, `rsync -v`, npm
      * and most compilers all hit this on a perfectly successful run.
      *
-     * The dropped stderr is now ANNOUNCED (one fixed marker, no byte count --
-     * see the merge for why a count here would not be stable across the cap).
-     * That is a different statement from "this answer is partial", which is
+     * The label says that stderr was cut (without a byte count -- see the
+     * merge for why a count here would not be stable across the cap). That is
+     * a different statement from "this answer is partial", which is
      * what the two negative assertions below still hold the line on.
      */
     public function testAChattyStderrOnASuccessfulCommandIsNotReportedAsTruncation(): void
@@ -151,14 +151,13 @@ final class OutputTruncationTest extends TestCase
 
         $this->assertFalse($result->isError());
         $this->assertSame(
-            "BUILD OK\n... [stderr suppressed: the command succeeded and also wrote to stderr; "
-            . "re-run with 2>&1 to see it]",
+            "BUILD OK\n[stderr, only its end; re-run with 2>&1 to see all of it]\n"
+            . implode("\n", array_map(static fn (int $i): string => "+ set -x trace line $i", range(2961, 3000))),
             $result->content(),
         );
+        $this->assertLessThan(1200, strlen($result->content()), '73 KB of trace lines, and only the end of them in the answer');
         $this->assertStringNotContainsString('truncated:', $result->content());
         $this->assertStringNotContainsString('PARTIAL', $result->content());
-        // 73 KB of trace lines, and not one of them in the answer.
-        $this->assertStringNotContainsString('set -x trace line', $result->content());
     }
 
     /** The same command with a zero bound is the control: identical content. */
@@ -381,7 +380,7 @@ final class OutputTruncationTest extends TestCase
         $hit = $this->root . '/src/App.php';
         $result = $this->withStandInGrep(
             "#!/bin/sh\n"
-            . "printf '%s\\n' '" . $hit . ":1:needle'\n"
+            . "printf '%s\\0%s\\n' '" . $hit . "' '1:needle'\n"
             . "yes 0123456789abcdef 2>/dev/null | head -c 9437184\n"
             . "yes fedcba9876543210 2>/dev/null | head -c 9437184 1>&2\n"
             . "exit 2\n",

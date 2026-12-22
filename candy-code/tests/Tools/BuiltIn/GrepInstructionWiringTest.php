@@ -897,9 +897,10 @@ final class GrepInstructionWiringTest extends TestCase
 
         $bin = $this->dir . '-bin';
         mkdir($bin, 0o777, true);
-        $hit = $this->dir . '/scoped/a.php:1:needle' . "\n";
-        $late = $this->dir . '/late/b.php:1:needle' . "\n";
-        $noise = $this->dir . '/big/noise.txt:1:' . str_repeat('x', 59) . "\n";
+        // As rg prints them under --null: a NUL after the path.
+        $hit = $this->dir . "/scoped/a.php\0" . "1:needle\n";
+        $late = $this->dir . "/late/b.php\0" . "1:needle\n";
+        $noise = $this->dir . "/big/noise.txt\0" . '1:' . str_repeat('x', 59) . "\n";
         $fill = intdiv($ceiling - 1024 - strlen($hit) - strlen($late), strlen($noise));
         file_put_contents($bin . '/out.txt', $hit . str_repeat($noise, $fill) . $late);
         file_put_contents($bin . '/err.txt', str_repeat("warn\n", 400));

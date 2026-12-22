@@ -326,7 +326,7 @@ final readonly class Glob implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             ],
             'path' => [
                 'type' => 'string',
-                'description' => 'Base directory path.' . $pathHint,
+                'description' => 'Base directory path. Defaults to the workspace root.' . $pathHint,
             ],
             'description' => [
                 'type' => 'string',
@@ -337,14 +337,14 @@ final readonly class Glob implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
                 'description' => 'Search files the project\'s .gitignore excludes (build output, caches, local config). Off by default; the result says when .gitignore hid something.',
             ],
         ],
-        'required' => ['pattern', 'path', 'description'],
+        'required' => ['pattern', 'description'],
         ];
     }
 
     public function execute(array $args): ToolResult
     {
         $pattern = $args['pattern'] ?? '';
-        $path = $args['path'] ?? '';
+        $path = FileToolConfinement::searchPath($args['path'] ?? null);
 
         if ($pattern === '') {
             return new ToolResult(
