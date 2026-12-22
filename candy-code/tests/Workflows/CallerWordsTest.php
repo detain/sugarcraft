@@ -108,8 +108,34 @@ final class CallerWordsTest extends TestCase
         self::assertFalse($held(['./tool', '{{x}}'], ['./tool', '- a line of a list']));
         self::assertFalse($held(['./tool', '{{x}}'], ['./tool', '-5']));
         self::assertFalse($held(['./tool', '{{x}}'], ['./tool', 'run']));
-        self::assertFalse($held(['./tool', 'add', '{{x}}', '{{x.b}}'], ['./tool', 'add', 'run', 'the tests']));
+        self::assertTrue($held(['./tool', 'build', '{{x}}', '{{x.b}}'], ['./tool', 'build', 'eval', 'print(1)']), 'wherever it stands');
+        self::assertTrue($held(['./tool', 'build', '{{x}}', 'a', '{{x.b}}'], ['./tool', 'build', 'shell', 'a', 'print(1)']));
+        self::assertTrue($held(['./tool', '--env', '{{x}}', '{{x.b}}'], ['./tool', '--env', 'bash', 'touch made']));
+        self::assertFalse($held(['./tool', 'add', '{{x}}', '{{x.b}}'], ['./tool', 'add', 'run the tests', 'and shell out']));
         self::assertFalse($held(['./tool', '{{x}}', '{{x.b}}'], ['./tool', 'live', '1.2']));
+    }
+
+    /** The name alone makes no test tool of a script. */
+    public function testATestToolIsKnownByWhereItIsInstalled(): void
+    {
+        $words = $this->words("  - {name: go, prompt: p}\n");
+        $held = static fn (string $tool, string ...$first): array => [
+            $words->command([$tool, ...$first, '{{x}}'], 'go', null, __DIR__, [$tool, ...$first, 'touch made']),
+            $words->command(['php', $tool, ...$first, '{{x}}'], 'go', null, __DIR__, ['php', $tool, ...$first, 'touch made']),
+        ];
+
+        foreach (['vendor/bin/phpunit', './node_modules/.bin/vitest', '.venv/bin/pytest', '/usr/bin/phpunit', '/usr/local/bin/phpunit'] as $tool) {
+            self::assertSame([false, false], $held($tool, 'run'), $tool);
+        }
+        foreach (['./phpunit', 'tools/phpunit.php', 'vendor/../phpunit', './vitest', './pytest'] as $script) {
+            self::assertSame([true, true], $held($script, 'run'), $script);
+            self::assertSame([false, false], $held($script, 'tests'), 'a script like any other');
+        }
+        foreach (['/tmp/phpunit', '/usr/bin/../../tmp/phpunit', '/usr/bin/sub/phpunit', '~/vendor/bin/phpunit', '/usr/bin/tool'] as $away) {
+            self::assertSame([true, true], $held($away), $away);
+        }
+        self::assertTrue($words->command(['php', 'phpunit.phar', 'eval', '{{x}}'], 'go'));
+        self::assertTrue($words->command(['phpunit', '{{x}}'], 'go'), 'a bare name may be any program');
     }
 
     /** A script is one of the project's files, wherever the path to it leads. */

@@ -48,13 +48,19 @@ final class CommandData
     /** Where the system keeps its programs: such a path names a program, no script of the project. */
     private const SYSTEM = '#^/(?:usr/)?(?:local/)?s?bin/#';
 
+    /** The same, as the directory a program lies in. */
+    private const SYSTEM_DIRECTORY = '#^/(?:usr/)?(?:local/)?s?bin$#D';
+
     /** Programs that run or fetch what they are told to, also from a directory of the project. */
     private const RUNNERS = '#(?:^|/)(?:npx|pnpx|bunx|find|xargs|tsx|ts-node|psysh|cross-env|concurrently)$#D';
 
     /** Where packages are installed: what lies there is somebody else's program. */
     private const INSTALLED = '#(?:^|/)(?:vendor|node_modules|\.?venv)/#';
 
-    /** Programs that take files and filters, and whose `run` runs the tests of the project. */
+    /**
+     * Programs that take files and filters, and whose `run` runs the tests of
+     * the project: where they are installed. A script of that name is a script.
+     */
     private const TOOLS = '#(?:^|/)(?:phpunit|paratest|pest|phpstan|psalm|php-cs-fixer|phpcs|phpcbf|rector|eslint|prettier|stylelint|jest|vitest|mocha|playwright|tsc|pytest|ruff|mypy|black|rspec|rubocop)(?:\.(?:phar|php|js|mjs|cjs))?$#D';
 
     /** Letters of short options that commonly take code, a command or a file to load. */
@@ -85,7 +91,7 @@ final class CommandData
             return false;
         }
 
-        return self::anywhere($argv[0]) || !self::isToldToRun($argv, $from, $at, $filled ?? [], preg_match(self::TOOLS, $argv[$from - 1]) === 1);
+        return self::anywhere($argv[0]) || !self::isToldToRun($argv, $from, $at, $filled ?? [], self::isTool($argv[$from - 1], $root, $cwd));
     }
 
     /**
@@ -152,17 +158,16 @@ final class CommandData
 
     /**
      * Whether the words before it, or its own beginning, tell a script to run
-     * the word at $at. A filled word counts as what it was filled with where
-     * that is an option, or stands where the name of a command does.
+     * the word at $at. A filled word counts as what it was filled with, since
+     * that is what the script reads.
      *
      * @param list<string> $argv
      * @param int $from where the arguments of the script begin
      * @param list<string> $filled
-     * @param bool $tool whether the script is one of {@see TOOLS}
+     * @param bool $tool {@see isTool()}
      */
     private static function isToldToRun(array $argv, int $from, int $at, array $filled, bool $tool): bool
     {
-        $named = false; // whether a word stood where the name of a command does
         for ($i = $from; $i < $at; $i++) {
             $word = $argv[$i];
             $isFilled = self::filled($word);
@@ -181,11 +186,9 @@ final class CommandData
 
                 continue;
             }
-            if (!$tool && self::isRunCommand($isFilled ? ($named ? '' : $filled[$i] ?? '') : $word)) {
+            if (!$tool && self::isRunCommand($isFilled ? $filled[$i] ?? '' : $word)) {
                 return true;
             }
-            // `--env prod` may be an option with its value.
-            $named = $named || $i === $from || !str_starts_with($argv[$i - 1], '-');
         }
 
         return self::startRuns($argv[$at], $filled[$at] ?? '', $tool);
@@ -228,24 +231,49 @@ final class CommandData
      */
     private static function isOfTheProject(string $path, ?string $root, ?string $cwd): bool
     {
-        if (str_starts_with($path, '~') || str_contains($path, "\0") || preg_match(self::RUNNERS, $path) === 1) {
+        if (preg_match(self::RUNNERS, $path) === 1) {
             return false;
+        }
+        $place = self::place($path, $root, $cwd);
+
+        return ($place !== null && preg_match(self::INSTALLED, $place) !== 1) || self::isTool($path, $root, $cwd);
+    }
+
+    /**
+     * Whether $path is one of {@see TOOLS} where packages are installed, or
+     * where the system keeps its programs.
+     */
+    private static function isTool(string $path, ?string $root, ?string $cwd): bool
+    {
+        if (preg_match(self::TOOLS, $path) !== 1) {
+            return false;
+        }
+
+        return preg_match(self::INSTALLED, self::place($path, $root, $cwd) ?? '') === 1
+            || preg_match(self::SYSTEM_DIRECTORY, \dirname(self::straight($path))) === 1;
+    }
+
+    /** The path below the project that $path leads to, links and all; null when it leads out of it. */
+    private static function place(string $path, ?string $root, ?string $cwd): ?string
+    {
+        if (str_starts_with($path, '~') || str_contains($path, "\0")) {
+            return null;
         }
         $absolute = preg_match('#^(?:[/\\\\]|[A-Za-z]:)#', $path) === 1;
         $inside = $absolute || $cwd === null || self::filled($cwd) ? $path : "{$cwd}/{$path}";
         if ($root === null) {
             if ($absolute || \in_array('..', explode('/', $path), true)) {
-                return false;
+                return null;
             }
         } else {
             $real = PathJail::resolveForCreate($root, $inside);
             if ($real === null) {
-                return false;
+                return null;
             }
             $inside = substr($real, \strlen((string) realpath($root)));
         }
 
-        return preg_match(self::INSTALLED, str_replace('\\', '/', self::straight($inside))) !== 1 || preg_match(self::TOOLS, $path) === 1;
+        return str_replace('\\', '/', self::straight($inside));
     }
 
     /** $path without the detours that change nothing: `/usr//bin/./find`. */
