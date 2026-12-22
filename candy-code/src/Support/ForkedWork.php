@@ -52,6 +52,7 @@ final class ForkedWork
     private const FRAME_PID = 'P';
     private const FRAME_RESULT = 'R';
     private const FRAME_ERROR = 'E';
+    private const FRAME_PROGRESS = 'S';
 
     /** @var array<int, int> child pid => pid of the process that forked it */
     private static array $live = [];
@@ -89,6 +90,8 @@ final class ForkedWork
      * @param float $deadlineSeconds the same, with {@see TimeoutException}
      * @param (\Closure(mixed): void)|null $undelivered runs IN THE CHILD with a
      *        finished result nobody is left to receive, to undo its effects
+     * @param (\Closure(mixed): void)|null $progress told what the work reports on its way, each report as a
+     *        result would cross; $work is then called with the `\Closure(mixed): void` that reports
      * @return PromiseInterface<mixed>
      */
     public static function run(
@@ -96,12 +99,13 @@ final class ForkedWork
         ?CancellationSource $cancellation = null,
         float $deadlineSeconds = self::DEFAULT_DEADLINE_SECONDS,
         ?\Closure $undelivered = null,
+        ?\Closure $progress = null,
     ): PromiseInterface {
         if ($cancellation?->isCancelled() === true) {
             return reject(new OperationCancelledException('cancelled before it started'));
         }
         if (self::$inlineForTesting || !self::available()) {
-            return self::inline($work);
+            return self::inline($work, $progress);
         }
 
         $loop = Loop::get();
@@ -138,7 +142,7 @@ final class ForkedWork
             }
         };
 
-        $collect = static function (string $frame) use (&$pid, &$why, &$error, &$settled, $signal, $deferred): void {
+        $collect = static function (string $frame) use (&$pid, &$why, &$error, &$settled, $signal, $deferred, $progress): void {
             $body = substr($frame, 1);
             switch ($frame[0] ?? '') {
                 case self::FRAME_PID:
@@ -155,6 +159,11 @@ final class ForkedWork
                     $settled = true;
                     $deferred->resolve(unserialize($body, ['allowed_classes' => false]));
                     break;
+                case self::FRAME_PROGRESS:
+                    if ($why === null && $progress !== null) {
+                        $progress(unserialize($body, ['allowed_classes' => false]));
+                    }
+                    break;
                 case self::FRAME_ERROR:
                     $error = $body;
                     break;
@@ -163,8 +172,8 @@ final class ForkedWork
 
         try {
             $task = ForkedTask::run(
-                static function (ForkChannel $channel) use ($work, $undelivered, $sink): void {
-                    self::child($channel, $work, $undelivered, $sink);
+                static function (ForkChannel $channel) use ($work, $undelivered, $sink, $progress): void {
+                    self::child($channel, $work, $undelivered, $sink, $progress !== null);
                 },
                 $collect,
                 $loop,
@@ -172,7 +181,7 @@ final class ForkedWork
                 deadline: $deadlineSeconds + 3 * self::STOP_GRACE_SECONDS,
             );
         } catch (\RuntimeException) {
-            return self::inline($work);
+            return self::inline($work, $progress);
         }
 
         ++self::$started;
@@ -254,19 +263,20 @@ final class ForkedWork
 
     /**
      * @param \Closure(): mixed $work
+     * @param (\Closure(mixed): void)|null $progress
      * @return PromiseInterface<mixed>
      */
-    private static function inline(\Closure $work): PromiseInterface
+    private static function inline(\Closure $work, ?\Closure $progress): PromiseInterface
     {
         try {
-            return resolve($work());
+            return resolve($progress === null ? $work() : $work($progress));
         } catch (\Throwable $e) {
             return reject($e);
         }
     }
 
     /** The child's whole life. */
-    private static function child(ForkChannel $channel, \Closure $work, ?\Closure $undelivered, \SugarCraft\Code\Diagnostics\NoticeSink $sink): never
+    private static function child(ForkChannel $channel, \Closure $work, ?\Closure $undelivered, \SugarCraft\Code\Diagnostics\NoticeSink $sink, bool $reports): never
     {
         try {
             ForkedChild::enter();
@@ -284,7 +294,9 @@ final class ForkedWork
             pcntl_async_signals(true);
             $channel->send(self::FRAME_PID . \getmypid());
 
-            $result = $work();
+            $result = !$reports ? $work() : $work(static function (mixed $report) use ($channel): void {
+                $channel->send(self::FRAME_PROGRESS . serialize($report));
+            });
             // From here the answer is either delivered or undone, never cut
             // short halfway.
             pcntl_async_signals(false);

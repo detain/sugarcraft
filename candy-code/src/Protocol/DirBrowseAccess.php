@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol;
 
+use React\Promise\PromiseInterface;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Server\Ws\Peer;
 use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
+use SugarCraft\Code\Support\Directories\DirectoryReads;
 
 /**
  * Who may use the new-session directory picker: the one gate in front of
@@ -60,27 +62,47 @@ final class DirBrowseAccess
     }
 
     /**
-     * The browser $peer's call runs under, confined to the browse root.
+     * What $look finds at $path, asked in a child process ({@see DirectoryReads})
+     * through a browser confined to the browse root.
+     *
+     * @param \Closure(DirectoryBrowser): mixed $look its answer must be scalars and arrays
+     * @return PromiseInterface<mixed> rejects with the {@see RpcError} the client gets
      *
      * @throws RpcError when $peer may not browse
      */
-    public static function browser(ServerConfig $config, Peer $peer): DirectoryBrowser
+    public static function look(ServerConfig $config, Peer $peer, string $path, \Closure $look): PromiseInterface
     {
-        if (!self::allows($config, $peer)) {
+        $root = self::root($config, $peer);
+
+        return DirectoryReads::one(
+            $path === '' ? $root : $path,
+            static fn (): mixed => $look(DirectoryBrowser::new($root)),
+        )->catch(static function (DirectoryBrowserException $e): never {
+            throw self::refusal($e);
+        });
+    }
+
+    /**
+     * The browse root $peer's calls are confined to.
+     *
+     * @throws RpcError when $peer may not browse
+     */
+    public static function root(ServerConfig $config, Peer $peer): string
+    {
+        if (!self::allows($config, $peer) || $config->browseRoot === null) {
             throw RpcError::of(ErrorCode::Forbidden, Lang::t('serve.dir_browse.disabled'), 'dir_browse_disabled');
         }
-        try {
-            return DirectoryBrowser::new($config->browseRoot);
-        } catch (DirectoryBrowserException $e) {
-            throw self::refusal($e);
-        }
+
+        return $config->browseRoot;
     }
 
     /** A {@see DirectoryBrowserException} as the RPC error a client branches on. */
     public static function refusal(DirectoryBrowserException $e): RpcError
     {
-        return $e->reason === DirectoryBrowserException::REASON_OUTSIDE_ROOT
-            ? RpcError::of(ErrorCode::Forbidden, $e->getMessage(), $e->reason)
-            : RpcError::notFound($e->getMessage(), $e->reason);
+        return match ($e->reason) {
+            DirectoryBrowserException::REASON_OUTSIDE_ROOT => RpcError::of(ErrorCode::Forbidden, $e->getMessage(), $e->reason),
+            DirectoryBrowserException::REASON_SLOW => RpcError::of(ErrorCode::Busy, $e->getMessage(), $e->reason),
+            default => RpcError::notFound($e->getMessage(), $e->reason),
+        };
     }
 }

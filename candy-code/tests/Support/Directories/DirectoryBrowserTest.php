@@ -77,6 +77,25 @@ final class DirectoryBrowserTest extends TestCase
         self::assertTrue(DirectoryBrowser::isProjectRoot($this->root . '/app'));
     }
 
+    /** Asked about, a share whose server is gone never answers, and the whole listing would wait with it. */
+    public function testANetworkShareIsListedWithoutAskingAboutIt(): void
+    {
+        $asked = [];
+        $browser = DirectoryBrowser::new($this->root, mounts: static function (string $directory) use (&$asked): array {
+            $asked[] = $directory;
+
+            // Nothing here can hang, so asking shows as the mark `.git` would earn it.
+            return ['app' => true];
+        });
+        foreach ($browser->list('')->entries as $entry) {
+            if ($entry->name === 'app') {
+                self::assertSame([$this->root . '/app', false, true], [$entry->path, $entry->project, $entry->readable]);
+            }
+        }
+        self::assertContains('app', self::names($browser->list('')->entries));
+        self::assertSame([$this->root, $this->root], $asked);
+    }
+
     public function testHiddenDirectoriesOnRequest(): void
     {
         self::assertContains('.hidden', self::names(DirectoryBrowser::new($this->root)->list('', true)->entries));

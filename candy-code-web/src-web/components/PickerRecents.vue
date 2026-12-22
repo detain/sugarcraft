@@ -17,8 +17,14 @@ const focused = ref(0)
 const rows = ref<HTMLButtonElement[]>([])
 const stop = computed(() => Math.min(focused.value, props.items.length - 1))
 
+/** What is wrong with $item's directory; null when it is there. One that did not answer (`exists` null) can be tried again. */
+function trouble(item: RecentDirectory): string | null {
+  if (item.exists === null) return t('web.composer.picker_slow')
+  return item.exists ? null : t('web.composer.picker_missing')
+}
+
 function choose(item: RecentDirectory): void {
-  if (item.exists) emit('go', item.root)
+  if (item.exists !== false) emit('go', item.root)
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -39,16 +45,16 @@ function onKey(event: KeyboardEvent): void {
           ref="rows"
           type="button"
           :tabindex="i === stop ? 0 : -1"
-          :aria-disabled="item.exists ? undefined : 'true'"
+          :aria-disabled="item.exists === false ? 'true' : undefined"
           :aria-current="item.root === current ? 'location' : undefined"
-          :title="item.exists ? item.root : t('web.composer.picker_missing')"
+          :title="trouble(item) === null ? item.root : `${item.root}: ${trouble(item)}`"
           data-testid="picker-recent"
           :data-root="item.root"
           @focus="focused = i"
           @click="choose(item)"
         >
           <span class="name">{{ item.name }}</span>
-          <span class="full">{{ item.exists ? item.root : t('web.composer.picker_missing') }}</span>
+          <span class="full">{{ trouble(item) ?? item.root }}</span>
           <span class="when">{{ ago(item.lastUsedAt) }}</span>
         </button>
       </li>

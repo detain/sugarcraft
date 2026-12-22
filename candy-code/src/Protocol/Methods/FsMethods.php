@@ -16,7 +16,6 @@ use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Support\Directories\DirectoryBrowser;
-use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
 
 /**
  * `fs.listDirs` — the directory listing behind the web UI's new-session
@@ -66,17 +65,19 @@ final class FsMethods
         $registry->add(MethodSpec::new('fs.search', Scope::Read, 'Workspace file names ranked against a partial (the web composer @-mention popup); jailed to the project root.', self::search(...)));
     }
 
-    /** @return array<string, mixed> */
-    private static function listDirs(CallContext $call, Params $params): array
+    /** @return PromiseInterface<array<string, mixed>> */
+    private static function listDirs(CallContext $call, Params $params): PromiseInterface
     {
-        $browser = DirBrowseAccess::browser($call->server->config(), $call->client->connection());
-        try {
-            $listing = $browser->list($params->optionalString('path', 4096) ?? '', $params->bool('showHidden'), filter: \trim($params->optionalString('filter', DirectoryBrowser::MAX_FILTER_LENGTH) ?? ''));
-        } catch (DirectoryBrowserException $e) {
-            throw DirBrowseAccess::refusal($e);
-        }
+        $path = \trim($params->optionalString('path', 4096) ?? '');
+        $showHidden = $params->bool('showHidden');
+        $filter = \trim($params->optionalString('filter', DirectoryBrowser::MAX_FILTER_LENGTH) ?? '');
 
-        return ['root' => $browser->root(), ...$listing->toArray()];
+        return DirBrowseAccess::look(
+            $call->server->config(),
+            $call->client->connection(),
+            $path,
+            static fn (DirectoryBrowser $browser): array => ['root' => $browser->root(), ...$browser->list($path, $showHidden, filter: $filter)->toArray()],
+        );
     }
 
     /**

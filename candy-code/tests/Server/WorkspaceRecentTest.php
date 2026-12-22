@@ -13,8 +13,10 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Server\Workspace\RecentDirectories;
 use SugarCraft\Code\Session\SessionKind;
+use SugarCraft\Code\Support\Directories\DirectoryReads;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 
 /**
  * `workspace.recent`: where the web UI's directory picker opens, read from the
@@ -22,6 +24,8 @@ use SugarCraft\Code\Tests\Server\Support\WireClient;
  */
 final class WorkspaceRecentTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
+
     private ProtocolFixture $fixture;
 
     private string $base;
@@ -39,6 +43,7 @@ final class WorkspaceRecentTest extends TestCase
 
     protected function tearDown(): void
     {
+        DirectoryReads::beforeLookForTesting(null);
         $this->gateway?->stop('test over');
         $this->fixture->tearDown();
     }
@@ -82,6 +87,67 @@ final class WorkspaceRecentTest extends TestCase
         $items = $this->client($this->base)->call('workspace.recent')['items'];
 
         self::assertSame([$this->base . '/work/deleted' => false, $this->base . '/work/alpha' => true], \array_column($items, 'exists', 'root'));
+    }
+
+    /** A project on a network share whose server is gone: nothing about it is answered, ever. */
+    public function testADirectoryThatDoesNotAnswerKeepsNobodyWaiting(): void
+    {
+        $dead = $this->base . '/work/beta';
+        DirectoryReads::beforeLookForTesting(static function (string $path) use ($dead): void {
+            while ($path === $dead) {
+                \sleep(60);
+            }
+        });
+        $this->session('a', '/work/alpha', '2026-12-05 08:00:00');
+        $this->session('b', '/work/beta', '2026-12-04 08:00:00');
+        $this->session('c', '/work/gamma', '2026-12-03 08:00:00');
+        $client = $this->client($this->base);
+
+        $others = 0;
+        $recent = $client->withTick(function () use ($client, &$others): void {
+            $others += isset($client->request('server.health')['result']) ? 1 : 0;
+        })->call('workspace.recent');
+
+        self::assertSame(
+            [$this->base . '/work/alpha' => true, $dead => null, $this->base . '/work/gamma' => true],
+            \array_column($recent['items'], 'exists', 'root'),
+        );
+        self::awaitForkedWork();
+        self::assertGreaterThan(0, $others, 'other requests are answered while the directory is waited for');
+        $schema = MethodSchemas::result('workspace.recent');
+        self::assertNotNull($schema);
+        self::assertSame([], ProtocolSchema::errors($recent, $schema, 'workspace.recent'));
+    }
+
+    /** The same for what looks at one directory: opening it, naming it as a request's root or through a session. */
+    public function testARequestThatNeedsADirectoryThatDoesNotAnswerIsRefusedAsSlow(): void
+    {
+        $dead = $this->base . '/work/beta';
+        $this->session('b', '/work/beta', '2026-12-04 08:00:00');
+        DirectoryReads::beforeLookForTesting(static function (string $path) use ($dead): void {
+            while ($path === $dead) {
+                \sleep(60);
+            }
+        });
+        $client = $this->client($this->base);
+        $requests = [
+            ['workspace.open', ['root' => $dead, 'browse' => true]],
+            ['workspace.open', ['root' => $dead]],
+            ['session.list', ['root' => $dead]],
+            ['session.get', ['sessionId' => 'b']],
+        ];
+        $kinds = \array_map(static fn (array $request): ?string => $client->request(...$request)['error']['data']['kind'] ?? null, $requests);
+        self::assertSame(\array_fill(0, \count($requests), null), $kinds, 'none is answered yet, and none is waited for');
+        self::assertArrayHasKey('result', $client->request('server.health'));
+        // The stored row answers for itself, once the directory is given up on.
+        $client->call('session.rename', ['sessionId' => 'b', 'name' => 'still there']);
+
+        $kinds = [];
+        foreach ($client->received() as $message) {
+            $kinds[] = $message['error']['data']['kind'] ?? null;
+        }
+        self::assertCount(\count($requests), \array_keys($kinds, 'dir_slow', true));
+        self::awaitForkedWork();
     }
 
     public function testNothingOutsideTheBrowseRootIsNamed(): void

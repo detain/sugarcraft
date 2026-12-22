@@ -16,6 +16,9 @@ final class DirectoryBrowserException extends \RuntimeException
 
     public const REASON_OUTSIDE_ROOT = 'outside_browse_root';
 
+    /** Its disk or network share did not answer in time; it may be there all the same. */
+    public const REASON_SLOW = 'dir_slow';
+
     public function __construct(public readonly string $reason, string $message)
     {
         parent::__construct($message);

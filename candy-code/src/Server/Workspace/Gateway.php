@@ -24,6 +24,7 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Server\Ws\MessageHandler;
 use SugarCraft\Code\Server\Ws\Outbox;
+use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
 use SugarCraft\McpClient\Protocol\JsonRpc;
 
@@ -137,6 +138,8 @@ final class Gateway implements MessageHandler
         'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
     ];
 
+    private readonly AnsweringDirectories $answering;
+
     /** @var array<string, WorkspaceHostClient> root => its running host */
     private array $hosts = [];
 
@@ -198,6 +201,7 @@ final class Gateway implements MessageHandler
         private readonly LoopInterface $loop,
         private readonly array $childEnv,
     ) {
+        $this->answering = AnsweringDirectories::new();
     }
 
     /**
@@ -411,6 +415,39 @@ final class Gateway implements MessageHandler
             return;
         }
 
+        $directory = $this->unansweredDirectory($params, $method);
+        if ($directory === null) {
+            $this->route($connection, $id, $message, $method, $params, $payload);
+
+            return;
+        }
+        $directory->then(
+            function () use ($connection, $id, $message, $method, $params, $payload): void {
+                if ($connection->isOpen()) {
+                    $this->route($connection, $id, $message, $method, $params, $payload);
+                }
+            },
+            function (\Throwable $e) use ($connection, $id, $method, $params, $payload): void {
+                if (!$connection->isOpen()) {
+                    return;
+                }
+                if (($params->root ?? null) === null && \in_array($method, self::STORED_ONLY, true)) {
+                    // Answered from the stored row, as for a directory that is gone.
+                    $this->primary->onMessage($connection, $payload);
+
+                    return;
+                }
+                $this->send($connection, JsonRpc::error($id, self::refusalOf($e)->toLibrary()));
+            },
+        );
+    }
+
+    /**
+     * Send one request where its `root` or its session belongs. The directory
+     * that decides it answers ({@see unansweredDirectory()}).
+     */
+    private function route(Connection $connection, string|int|null $id, \stdClass $message, string $method, \stdClass $params, string $payload): void
+    {
         $root = null;
         try {
             $root = $this->routeOf($params, $method);
@@ -515,6 +552,39 @@ final class Gateway implements MessageHandler
     // ── routing ─────────────────────────────────────────────────────────
 
     /**
+     * Null when routing a request will not wait for a disk; else a promise
+     * that the directory it names answers ({@see AnsweringDirectories}).
+     *
+     * @return PromiseInterface<null>|null
+     */
+    private function unansweredDirectory(\stdClass $params, string $method): ?PromiseInterface
+    {
+        $directory = $params->root ?? null;
+        $sessionId = $params->sessionId ?? null;
+        if ($directory === null && \is_string($sessionId)) {
+            $hub = $this->primary->context()->hub();
+            $directory = $hub->isOpen($sessionId) ? null
+                : $this->sessionRoots[$sessionId] ?? $hub->workspace()->sessionStore?->session($sessionId)['cwd'] ?? null;
+        }
+        if (!\is_string($directory) || \trim($directory) === '' || \strlen($directory) > 4096
+            || $directory === $this->primaryRoot || isset($this->hosts[$directory]) || isset($this->starting[$directory])) {
+            return null;
+        }
+
+        return $this->answering->ask($directory);
+    }
+
+    /** What a client gets for $e, thrown while the gateway did its own work. */
+    private static function refusalOf(\Throwable $e): RpcError
+    {
+        return match (true) {
+            $e instanceof RpcError => $e,
+            $e instanceof DirectoryBrowserException => DirBrowseAccess::refusal($e),
+            default => RpcError::of(ErrorCode::Internal, \substr($e->getMessage(), 0, 300), 'workspace_failed'),
+        };
+    }
+
+    /**
      * The root a request goes to, or null for the server's own dispatcher.
      *
      * @throws RpcError when `root` is not a directory
@@ -588,23 +658,29 @@ final class Gateway implements MessageHandler
     }
 
     /**
-     * A root picked through `fs.listDirs` (`workspace.open {root, browse:
-     * true}`): only while directory browsing is on, and only inside the
-     * browse root — the picker's own confinement, enforced here too rather
-     * than trusted to the client.
+     * The real directory `workspace.open` or `workspace.close` names. One
+     * picked through `fs.listDirs` (`workspace.open {root, browse: true}`) is
+     * taken only while directory browsing is on, and only inside the browse
+     * root: the picker's own confinement, enforced here too rather than
+     * trusted to the client.
+     *
+     * @return PromiseInterface<string>
      *
      * @throws RpcError
      */
-    private function browsedRoot(Connection $connection, mixed $root): string
+    private function namedRoot(Connection $connection, mixed $root, bool $browsed): PromiseInterface
     {
         if (!\is_string($root) || \trim($root) === '' || \strlen($root) > 4096) {
             throw RpcError::invalidParams('root must be a directory path');
         }
-        try {
-            return DirBrowseAccess::browser($this->config, $connection)->resolve($root);
-        } catch (DirectoryBrowserException $e) {
-            throw DirBrowseAccess::refusal($e);
+        if ($browsed) {
+            return DirBrowseAccess::look($this->config, $connection, $root, static fn (DirectoryBrowser $browser): string => $browser->resolve($root));
         }
+        if ($root === $this->primaryRoot || isset($this->hosts[$root])) {
+            return \React\Promise\resolve($root);
+        }
+
+        return ($this->answering->ask($root) ?? \React\Promise\resolve(null))->then(fn (): string => $this->canonicalRoot($root));
     }
 
     /**
@@ -860,66 +936,78 @@ final class Gateway implements MessageHandler
             }
 
             if ($method === 'workspace.recent') {
-                $this->send($connection, JsonRpc::result($id, ['items' => $this->recentDirectories($connection, $params)]));
-
-                return;
-            }
-
-            $root = $method === 'workspace.open' && ($params->browse ?? false) === true
-                ? $this->browsedRoot($connection, $params->root ?? null)
-                : $this->canonicalRoot($params->root ?? null);
-            if ($method === 'workspace.open') {
-                if ($root === $this->primaryRoot) {
-                    $this->send($connection, JsonRpc::result($id, ['root' => $root, 'primary' => true, 'running' => true, 'pid' => \getmypid()]));
-
-                    return;
-                }
-                $this->useRoot($root, $this->targetFor($connection));
-                $this->hostFor($root)->then(
-                    function (WorkspaceHostClient $host) use ($connection, $id, $root): void {
-                        $this->send($connection, JsonRpc::result($id, ['root' => $root, 'primary' => false, 'running' => true, 'pid' => $host->pid()]));
-                    },
-                    function (\Throwable $e) use ($connection, $id): void {
-                        $this->send($connection, JsonRpc::error($id, ($e instanceof RpcError ? $e : RpcError::of(ErrorCode::Internal, \substr($e->getMessage(), 0, 300), 'workspace_failed'))->toLibrary()));
-                    },
+                $answer = $this->recentDirectories($connection, $params)->then(static fn (array $items): array => ['items' => $items]);
+            } else {
+                $browsed = $method === 'workspace.open' && ($params->browse ?? false) === true;
+                $answer = $this->namedRoot($connection, $params->root ?? null, $browsed)->then(
+                    fn (string $root): PromiseInterface|array => $method === 'workspace.open'
+                        ? $this->openWorkspace($connection, $root)
+                        : $this->closeWorkspace($root, ($params->force ?? false) === true),
                 );
-
-                return;
             }
-
-            // workspace.close
-            if ($root === $this->primaryRoot) {
-                throw RpcError::of(ErrorCode::Forbidden, 'the server\'s own root closes with the server', 'primary_root');
-            }
-            $host = $this->hosts[$root] ?? null;
-            if ($host === null) {
-                $this->send($connection, JsonRpc::result($id, ['closed' => false]));
-
-                return;
-            }
-            if (($params->force ?? false) === true) {
-                $this->retire($root, 'closed by a client');
-                $this->send($connection, JsonRpc::result($id, ['closed' => true]));
-
-                return;
-            }
-            $host->rpc()->call('server.health')->then(
-                function (array $health) use ($connection, $id, $root): void {
-                    if ((int) ($health['turnsRunning'] ?? 0) > 0) {
-                        $this->send($connection, JsonRpc::error($id, RpcError::of(ErrorCode::Busy, 'a turn is running in that workspace; cancel it or close with force', 'turn_running')->toLibrary()));
-
-                        return;
-                    }
-                    $this->retire($root, 'closed by a client');
-                    $this->send($connection, JsonRpc::result($id, ['closed' => true]));
-                },
-                function (\Throwable $e) use ($connection, $id): void {
-                    $this->send($connection, JsonRpc::error($id, RpcError::of(ErrorCode::Internal, \substr($e->getMessage(), 0, 300), 'workspace_failed')->toLibrary()));
-                },
-            );
         } catch (RpcError $e) {
             $this->send($connection, JsonRpc::error($id, $e->toLibrary()));
+
+            return;
         }
+        $answer->then(
+            function (array $result) use ($connection, $id): void {
+                if ($connection->isOpen()) {
+                    $this->send($connection, JsonRpc::result($id, $result));
+                }
+            },
+            function (\Throwable $e) use ($connection, $id): void {
+                if ($connection->isOpen()) {
+                    $this->send($connection, JsonRpc::error($id, self::refusalOf($e)->toLibrary()));
+                }
+            },
+        );
+    }
+
+    /** @return PromiseInterface<array<string, mixed>>|array<string, mixed> */
+    private function openWorkspace(Connection $connection, string $root): PromiseInterface|array
+    {
+        if ($root === $this->primaryRoot) {
+            return ['root' => $root, 'primary' => true, 'running' => true, 'pid' => \getmypid()];
+        }
+        if (!$connection->isOpen()) {
+            throw RpcError::of(ErrorCode::Busy, 'the client left');
+        }
+        $this->useRoot($root, $this->targetFor($connection));
+
+        return $this->hostFor($root)->then(
+            static fn (WorkspaceHostClient $host): array => ['root' => $root, 'primary' => false, 'running' => true, 'pid' => $host->pid()],
+        );
+    }
+
+    /**
+     * @return PromiseInterface<array{closed: bool}>|array{closed: bool}
+     *
+     * @throws RpcError
+     */
+    private function closeWorkspace(string $root, bool $force): PromiseInterface|array
+    {
+        if ($root === $this->primaryRoot) {
+            throw RpcError::of(ErrorCode::Forbidden, 'the server\'s own root closes with the server', 'primary_root');
+        }
+        $host = $this->hosts[$root] ?? null;
+        if ($host === null) {
+            return ['closed' => false];
+        }
+        if ($force) {
+            $this->retire($root, 'closed by a client');
+
+            return ['closed' => true];
+        }
+
+        return $host->rpc()->call('server.health')->then(function (array $health) use ($root): array {
+            if ((int) ($health['turnsRunning'] ?? 0) > 0) {
+                throw RpcError::of(ErrorCode::Busy, 'a turn is running in that workspace; cancel it or close with force', 'turn_running');
+            }
+            $this->retire($root, 'closed by a client');
+
+            return ['closed' => true];
+        });
     }
 
     /** @return list<array<string, mixed>> */
@@ -934,17 +1022,17 @@ final class Gateway implements MessageHandler
     }
 
     /**
-     * @return list<array<string, mixed>>
+     * @return PromiseInterface<list<array<string, mixed>>>
      *
      * @throws RpcError when $connection may not browse directories
      */
-    private function recentDirectories(Connection $connection, \stdClass $params): array
+    private function recentDirectories(Connection $connection, \stdClass $params): PromiseInterface
     {
-        $browser = DirBrowseAccess::browser($this->config, $connection);
+        $browseRoot = DirBrowseAccess::root($this->config, $connection);
         $limit = Params::of(\get_object_vars($params))->int('limit', RecentDirectories::DEFAULT_LIMIT, 1, RecentDirectories::MAX_LIMIT);
         $used = $this->primary->context()->hub()->workspace()->sessionStore?->usedDirectories() ?? [];
 
-        return RecentDirectories::of($used, $browser, [$this->primaryRoot => true, ...\array_map(static fn (): bool => false, $this->hosts)], $limit);
+        return RecentDirectories::of($used, $browseRoot, [$this->primaryRoot => true, ...\array_map(static fn (): bool => false, $this->hosts)], $limit);
     }
 
     // ── hosts ───────────────────────────────────────────────────────────

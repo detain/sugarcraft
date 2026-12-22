@@ -883,7 +883,7 @@ final class MethodSchemas
                     'name' => Schema::string()->describe('The last part of the path.'),
                     'lastUsedAt' => Schema::string()->describe('When a session there was last active, UTC.'),
                     'sessions' => Schema::integer(0),
-                    'exists' => Schema::boolean()->describe('False when the directory is gone.'),
+                    'exists' => Schema::boolean()->nullable()->describe('False when the directory is gone; null when its disk or network share does not answer.'),
                     'primary' => Schema::boolean()->describe('The server\'s own root.'),
                     'running' => Schema::boolean()->describe('This server serves it now.'),
                 ], ['root', 'name', 'lastUsedAt', 'sessions', 'exists', 'primary', 'running'], false)),

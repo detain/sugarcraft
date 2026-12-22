@@ -17,8 +17,11 @@ use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Server\Ws\ProtocolPendingHandler;
 use SugarCraft\Code\Support\Directories\DirectoryBrowser;
+use SugarCraft\Code\Support\Directories\DirectoryReads;
+use SugarCraft\Code\Support\ForkedWork;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\HostProc;
 
@@ -31,6 +34,8 @@ use SugarCraft\Code\Tests\Support\HostProc;
  */
 final class DirBrowseTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
+
     private ?ProtocolFixture $fixture = null;
 
     private ?Gateway $gateway = null;
@@ -50,6 +55,8 @@ final class DirBrowseTest extends TestCase
 
     private function serve(bool $browse): WireClient
     {
+        // Answers are read in the next statement, but where a test waits for a child.
+        ForkedWork::inlineForTesting(true);
         // The browse root is the temp directory, so it holds both the picker's
         // tree and the fixture's own project root.
         $this->tmp = (string) \realpath(\sys_get_temp_dir());
@@ -125,6 +132,32 @@ final class DirBrowseTest extends TestCase
         self::assertFalse(DirBrowseAccess::allows($config->withAllowedHosts(['dev.example.com']), $peer(true)));
         self::assertTrue(DirBrowseAccess::allows($config->withDirBrowse(true), $peer(false)), 'asked for, it is for every owner client');
         self::assertFalse(DirBrowseAccess::allows($config->withDirBrowse(false), $peer(true)));
+    }
+
+    /** One on a network share whose server is gone, say. */
+    public function testADirectoryThatDoesNotAnswerIsRefusedAsSlowWhileOthersAreListed(): void
+    {
+        $client = $this->serve(true);
+        $dead = $this->base . '/projects/app';
+        ForkedWork::inlineForTesting(false);
+        DirectoryReads::beforeLookForTesting(static function (string $path) use ($dead): void {
+            while ($path === $dead) {
+                \sleep(60);
+            }
+        });
+        try {
+            self::assertSame(['missing' => true], $client->request('fs.listDirs', ['path' => $dead]), 'not waited for');
+            self::assertSame(['app', 'notes'], \array_column($client->call('fs.listDirs', ['path' => $this->base . '/projects'])['entries'], 'name'));
+            try {
+                $client->call('fs.listDirs', ['path' => $dead]);
+                self::fail('it was listed');
+            } catch (\LogicException $e) {
+                self::assertStringContainsString('dir_slow', $e->getMessage());
+            }
+            self::awaitForkedWork();
+        } finally {
+            DirectoryReads::beforeLookForTesting(null);
+        }
     }
 
     public function testItListsDirectoryNamesUnderTheBrowseRoot(): void

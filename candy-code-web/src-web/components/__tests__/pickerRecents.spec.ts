@@ -22,7 +22,7 @@ function dir(path: string): Record<string, unknown> {
   return { root: '/home/me', path, parent: '/home/me', entries: [], truncated: false, readable: true, project: false }
 }
 
-function used(root: string, exists = true): Record<string, unknown> {
+function used(root: string, exists: boolean | null = true): Record<string, unknown> {
   return { root, name: root.split('/').pop(), lastUsedAt: '2026-12-01 08:00:00', sessions: 1, exists, primary: root === OWN, running: false }
 }
 
@@ -136,6 +136,21 @@ describe('recent directories', () => {
     await flushPromises()
     expect(shown()).toBe('/home/me/other')
     expect(wire.sent('workspace.open')).toHaveLength(0)
+  })
+
+  it('says which one does not answer, does not open there by itself, and tries it when asked', async () => {
+    await open()
+    await answerRecent(used('/home/me/share', null), used('/home/me/last'))
+    expect(asked()).toEqual(['/home/me/last'])
+    const row = wrapper.findAll('[data-testid="picker-recent"]')[0]!
+    expect(row.text()).toContain('Not answering')
+    expect(row.attributes('aria-disabled')).toBeUndefined()
+
+    await row.trigger('click')
+    expect(asked()).toEqual(['/home/me/last', '/home/me/share'])
+    await wire.fail('fs.listDirs', -32010, 'dir_slow', '/home/me/share does not answer')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="picker-error"]').text()).toContain('does not answer')
   })
 
   it('is one tab stop, and the arrows move inside it', async () => {

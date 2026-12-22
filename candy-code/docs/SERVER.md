@@ -1296,7 +1296,7 @@ lists, the MCP clients started once per launch). So a second root runs in a
 - **Its own methods.** `workspace.list` → `{items: [{root, primary, running,
   pid}]}`; `workspace.recent {limit?}` → the directories sessions were started
   in, most recent first (12, at most 50), each with `lastUsedAt`, how many
-  `sessions`, and whether it still `exists` - only for a client that may browse
+  `sessions`, and whether it still `exists` (null: its disk does not answer) - only for a client that may browse
   directories, and only directories inside the browse root; `workspace.open {root}` starts that root's host (or finds it
   running); `workspace.close {root, force?}` stops it, refused (`-32010`,
   `turn_running`) while one of its turns runs unless `force`. The server's own
@@ -1425,6 +1425,14 @@ candy-code serve --allow-dir-browse --browse-root ~/src
   holding `.git`, `composer.json`, `package.json` or `.candy-code`. A
   directory this process cannot read is reported (`readable: false`), not an
   error.
+- **A disk that does not answer**, such as a network share whose server is gone,
+  keeps nobody else waiting: directories are read in a child process, and one
+  that has not answered after four seconds is `-32010` `dir_slow`. In
+  `workspace.recent` it has `exists: null`, and the others are still answered. A
+  share mounted right in the listed directory is named without asking about it,
+  so it is never marked `project`. The same goes for any request whose `root` or
+  session names a directory this server has not seen lately. Where PHP has no
+  `pcntl` (Windows) the server reads directories itself, and does wait.
 - **Containment.** Every path is resolved (`..` collapsed, links followed) and
   must stay inside the browse root: anything else is `-32003`
   `outside_browse_root` — the same answer whether or not the path exists — and

@@ -23,12 +23,18 @@ use SugarCraft\Core\Util\WindowsPath;
  * this process cannot read is listed but marked unreadable, and listing an
  * unreadable directory reports it rather than failing.
  *
- * BOUNDED, because the server lists on its one event loop, where every other
- * session waits for it: reading names and looking at what was found each stop
- * after {@see TIME_LIMIT_SECONDS}, and names are read in the order the disk
- * has them, so in a huge directory the ones left out are arbitrary. That is
- * what a filter is for: it is matched on the bare name before anything is
- * asked of the disk, so it reaches names a plain listing never gets to.
+ * BOUNDED, because somebody waits for the answer: reading names and looking at
+ * what was found each stop after {@see TIME_LIMIT_SECONDS}, and names are read
+ * in the order the disk has them, so in a huge directory the ones left out are
+ * arbitrary. That is what a filter is for: it is matched on the bare name
+ * before anything is asked of the disk, so it reaches names a plain listing
+ * never gets to.
+ *
+ * A DISK THAT DOES NOT ANSWER is outside that bound: the clock is looked at
+ * between two questions, and one question about a dead network share may never
+ * end. So a share mounted right in the listed directory is named without
+ * asking about it ({@see NetworkMounts}), and the server lists in a child
+ * process that it does not wait for ({@see DirectoryReads}).
  *
  * ROOTED OR NOT. With a root (the server's `--browse-root`) every path is
  * resolved and must stay inside it: `..` is collapsed first, a path outside
@@ -57,11 +63,15 @@ final class DirectoryBrowser
     /** A child holding one of these looks like a project root. */
     public const PROJECT_MARKERS = ['.git', 'composer.json', 'package.json', '.candy-code'];
 
-    /** @param \Closure(): float $clock monotonic seconds */
+    /**
+     * @param \Closure(): float $clock monotonic seconds
+     * @param \Closure(string): array<string, true> $mounts {@see NetworkMounts::in()}
+     */
     private function __construct(
         private readonly ?string $root,
         private readonly int $maxEntries,
         private readonly \Closure $clock,
+        private readonly \Closure $mounts,
     ) {
     }
 
@@ -69,18 +79,20 @@ final class DirectoryBrowser
      * A browser confined to $root (resolved now), or unconfined when null.
      *
      * @param (\Closure(): float)|null $clock monotonic seconds; the system's when null
+     * @param (\Closure(string): array<string, true>)|null $mounts the network shares mounted right in a directory, by name; the system's when null
      *
      * @throws DirectoryBrowserException when $root is not a directory
      */
-    public static function new(?string $root = null, int $maxEntries = self::MAX_ENTRIES, ?\Closure $clock = null): self
+    public static function new(?string $root = null, int $maxEntries = self::MAX_ENTRIES, ?\Closure $clock = null, ?\Closure $mounts = null): self
     {
         $clock ??= static fn (): float => \hrtime(true) / 1e9;
+        $mounts ??= static fn (string $directory): array => NetworkMounts::in($directory);
         if ($root === null) {
-            return new self(null, \max(1, $maxEntries), $clock);
+            return new self(null, \max(1, $maxEntries), $clock, $mounts);
         }
         $real = self::realDirectory(self::expandHome($root));
 
-        return new self($real, \max(1, $maxEntries), $clock);
+        return new self($real, \max(1, $maxEntries), $clock, $mounts);
     }
 
     /** The resolved browse root, or null when unconfined. */
@@ -147,6 +159,7 @@ final class DirectoryBrowser
         $names = [];
         $scanned = 0;
         $cut = false;
+        $mounts = ($this->mounts)($real);
         $matches = self::matcher($filter);
         $most = $filter === '' ? self::MAX_SCANNED : self::MAX_SCANNED_FILTERED;
         $deadline = ($this->clock)() + self::TIME_LIMIT_SECONDS;
@@ -159,7 +172,7 @@ final class DirectoryBrowser
                 continue;
             }
             $full = self::child($real, $name);
-            if (!\is_dir($full)) {
+            if (!isset($mounts[$name]) && !\is_dir($full)) {
                 continue;
             }
             $names[] = $name;
@@ -175,6 +188,10 @@ final class DirectoryBrowser
                 break;
             }
             $full = self::child($real, $name);
+            if (isset($mounts[$name])) {
+                $entries[] = new DirectoryEntry($name, $full, false, true);
+                continue;
+            }
             $target = \realpath($full);
             if ($target === false || ($this->root !== null && !\SugarCraft\Core\Util\PathJail::within($target, $this->root))) {
                 // A dangling link, or one that leads out of the browse root.
@@ -277,6 +294,12 @@ final class DirectoryBrowser
         }
 
         return '/' . \implode('/', $parts);
+    }
+
+    /** Whether $path, an absolute one, is inside $root as it is spelled; asks nothing of the disk. */
+    public static function isSpelledWithin(string $path, string $root): bool
+    {
+        return self::isAbsolute($path) && self::lexicallyWithin(self::collapse($path), $root);
     }
 
     private static function lexicallyWithin(string $path, string $root): bool
