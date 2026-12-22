@@ -619,6 +619,19 @@ export interface Methods {
       outcome: string
     }
   }
+  /** How many of the project's files a rewind to one prompt would overwrite and delete. */
+  "checkpoints.changes": {
+    params: {
+      sessionId: SessionId
+      messageId: string
+    }
+    result: {
+      /** Files that would be written over or brought back; null, like `deleted`, when it cannot be known. */
+      overwritten: number | null
+      /** Files created since that would be deleted. */
+      deleted: number | null
+    }
+  }
   /** The prompts a session can be rewound to, newest first. */
   "checkpoints.list": {
     params: {
@@ -632,7 +645,7 @@ export interface Methods {
         /** The start of that prompt. */
         prompt: string
         createdAt: string
-        /** Whether the project's files were captured too, so `--files` and `--both` have something to restore. */
+        /** Whether the checkpoint holds a snapshot of this project's files, so `--files` and `--both` have something to restore. */
         files: boolean
       }[]
     }
@@ -2033,6 +2046,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "bg.output": "read",
   "bg.spawn": "write",
   "bg.stop": "write",
+  "checkpoints.changes": "read",
   "checkpoints.list": "read",
   "client.viewing": "read",
   "command.exec": "write",

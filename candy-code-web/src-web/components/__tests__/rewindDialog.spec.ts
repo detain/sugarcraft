@@ -66,7 +66,13 @@ describe('rewind dialog', () => {
 
     expect((document.activeElement as HTMLInputElement).value, 'arrow keys pick a prompt at once').toBe('r3')
 
+    expect(wrapper.find(at('rewind-files-warning')).exists(), 'the conversation alone overwrites nothing').toBe(false)
     await wrapper.find(at('rewind-scope-both')).trigger('change')
+    expect(wrapper.find(at('rewind-files-warning')).text(), 'before the count is known').toContain('files created since are deleted')
+    expect(wire.sent('checkpoints.changes').at(-1)?.params).toEqual({ sessionId: 's1', messageId: 'r3' })
+    wire.answer('checkpoints.changes', { overwritten: 12, deleted: 3 })
+    await flushPromises()
+    expect(wrapper.find(at('rewind-files-warning')).text()).toContain('12 to overwrite, 3 to delete')
     await wrapper.find(at('rewind-confirm')).trigger('click')
     expect(wire.sent('command.exec').at(-1)?.params).toMatchObject({ name: 'rewind', args: '--to r3 --both' })
     await settle({ effects: ['restore-checkpoint'], effectData: { draft: 'second prompt' } })
@@ -95,6 +101,9 @@ describe('rewind dialog', () => {
     await listed()
     expect(wrapper.find(at('rewind-draft')).exists()).toBe(true)
     await wrapper.find(at('rewind-scope-files')).trigger('change')
+    wire.answer('checkpoints.changes', { overwritten: null, deleted: null })
+    await flushPromises()
+    expect(wrapper.find(at('rewind-files-warning')).text()).not.toContain('to overwrite')
     expect(wrapper.find(at('rewind-draft')).exists()).toBe(false)
     await wrapper.find(at('rewind-confirm')).trigger('click')
     expect(wire.sent('command.exec').at(-1)?.params).toMatchObject({ args: '--to r3 --files' })

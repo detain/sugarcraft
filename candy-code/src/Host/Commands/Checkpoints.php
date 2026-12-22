@@ -124,6 +124,17 @@ final class Checkpoints
                 }
             }
 
+            // A first rewind keeps the files it leaves as the redo stack's top.
+            // A further one keeps nothing more, so edits made since the last
+            // would be gone for good.
+            $at = $restoreFiles ? ($store->redoStack($sessionId)[0]['workspace'] ?? null) : null;
+            if ($at !== null && \is_array($workspace) && $checkpointer->changes($at) !== []) {
+                $unsaved = self::keepFiles($context, $workspace);
+                if ($unsaved !== null) {
+                    return CommandResult::reply($text, $unsaved);
+                }
+            }
+
             $state = $store->restoreCheckpoint($sessionId, $targetIndex, self::redoTipState($context), $context->root);
             if ($state === null) {
                 return CommandResult::reply($text, Lang::t('host.checkpoint.not_found', ['index' => $targetIndex]));
@@ -182,13 +193,21 @@ final class Checkpoints
                 );
             }
 
-            $result = $store->workspaceCheckpointer($context->projectRoot())->restore($target['workspace']);
+            $checkpointer = $store->workspaceCheckpointer($context->projectRoot());
+            $changes = $checkpointer->changes($target['workspace']);
+            if (\is_array($changes) && $changes !== []) {
+                $unsaved = self::keepFiles($context, $target['workspace']);
+                if ($unsaved !== null) {
+                    return CommandResult::reply($text, $unsaved);
+                }
+            }
+            $result = $checkpointer->restore($target['workspace']);
             $response = match ($result['status']) {
                 'restored' => Lang::t('host.checkpoint.files_restored_to', [
                     'index' => $target['index'],
                     'written' => $result['written'],
                     'deleted' => $result['deleted'],
-                ]),
+                ]) . Lang::t('host.checkpoint.files_redo_hint'),
                 'unchanged' => Lang::t('host.checkpoint.files_already_match', ['index' => $target['index']]),
                 default => Lang::t('host.checkpoint.nothing_restored', ['reason' => $result['reason']]),
             };
@@ -197,6 +216,22 @@ final class Checkpoints
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.checkpoint.error', ['error' => $e->getMessage()]));
         }
+    }
+
+    /**
+     * Save the files as they are now, for `/redo`, before they are restored to
+     * $restoreTo: they may hold edits no turn made, which nothing else keeps.
+     * Null when saved, else why the restore must not go ahead.
+     *
+     * @param array<string, mixed> $restoreTo
+     */
+    private static function keepFiles(CommandContext $context, array $restoreTo): ?string
+    {
+        $kept = self::store($context)->keepFiles((string) $context->sessionId, self::redoTipState($context), $context->projectRoot(), $restoreTo);
+
+        return WorkspaceCheckpointer::isCaptured($kept)
+            ? null
+            : Lang::t('host.checkpoint.files_unsaved', ['reason' => (string) ($kept['reason'] ?? '')]);
     }
 
     /**
@@ -216,11 +251,8 @@ final class Checkpoints
             $positions[] = ['index' => $stack[0]['index'], 'workspace' => $stack[0]['workspace']];
         }
         if (\count($positions) < $limit) {
-            foreach ($store->listCheckpoints($sessionId, $limit - \count($positions)) as $checkpoint) {
-                $positions[] = [
-                    'index' => (int) $checkpoint['index'],
-                    'workspace' => self::checkpointWorkspace($checkpoint['state_data']),
-                ];
+            foreach ($store->checkpointWorkspaces($sessionId, $limit - \count($positions)) as $index => $workspace) {
+                $positions[] = ['index' => $index, 'workspace' => $workspace];
             }
         }
 

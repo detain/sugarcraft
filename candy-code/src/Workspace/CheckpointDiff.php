@@ -76,8 +76,8 @@ final class CheckpointDiff
      * Returns the reason there is none to give: a side whose snapshot was
      * refused or lost, or two snapshots that do not live in the same
      * repository — tree ids only mean something inside the object store that
-     * holds them, and one checkpointer happily builds runners from whatever
-     * root each workspace names.
+     * holds them, and a project that became a repository of its own has some
+     * in its shadow and some in itself.
      *
      * @param array<string, mixed> $older the checkpoint on the left
      * @param array<string, mixed> $newer the checkpoint on the right
@@ -96,23 +96,23 @@ final class CheckpointDiff
             return 'the two checkpoints do not share a repository';
         }
 
-        return self::fromTrees($left[0], $left[1], $right[1]);
+        return self::fromTrees($left[0], $left[1], $right[1], $left[3]);
     }
 
     /**
      * @return self|string the diff, or why git could not answer
      */
-    private static function fromTrees(GitRunner $git, string $left, string $right): self|string
+    private static function fromTrees(GitRunner $git, string $left, string $right, string $scope): self|string
     {
         if ($left === $right) {
             return new self([], '', 0);
         }
 
-        $changes = WorkspaceCheckpointer::diffTrees($git, $left, $right);
+        $changes = WorkspaceCheckpointer::diffTrees($git, $left, $right, $scope);
         if ($changes === null) {
             return 'git diff-tree failed';
         }
-        $patch = $git->run('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', $left, $right);
+        $patch = $git->run('diff', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', $left, $right, ...WorkspaceCheckpointer::pathspec($scope));
         if (!$patch['ok']) {
             return $patch['timedOut'] ? 'git diff timed out' : 'git diff failed';
         }

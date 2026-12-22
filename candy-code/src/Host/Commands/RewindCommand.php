@@ -24,7 +24,8 @@ use SugarCraft\Code\Lang;
  * A CONVERSATION REWIND CAN BE UNDONE: the rows it steps over go onto the redo
  * stack instead of being deleted (`EnhancedSessionStore::restoreCheckpoint()`),
  * and {@see RedoCommand} walks back up it until the next prompt is sent.
- * `--files` alone touches no row.
+ * `--files` alone touches no row of it, but saves the files it is about to
+ * overwrite, which {@see RedoCommand} puts back first.
  */
 final class RewindCommand implements HostCommand
 {

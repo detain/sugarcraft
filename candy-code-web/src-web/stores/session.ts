@@ -506,6 +506,11 @@ function setup(sessionId: string) {
     return (await connection.request('checkpoints.list', { sessionId })).items
   }
 
+  /** What restoring the files of that prompt's checkpoint would do to them now. */
+  function checkpointChanges(messageId: string): Promise<MethodResult<'checkpoints.changes'>> {
+    return connection.request('checkpoints.changes', { sessionId, messageId })
+  }
+
   /**
    * `fs.search` for the composer's @-mention popup (WEB-5b): workspace file
    * names ranked against the partial, jailed server-side to the project root.
@@ -654,6 +659,7 @@ function setup(sessionId: string) {
     send,
     rewindTo,
     checkpoints,
+    checkpointChanges,
     createdSession,
     searchFiles,
     cancel,

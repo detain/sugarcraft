@@ -590,6 +590,11 @@ deleting them, so `/redo` can step forward over them again; the next prompt
 discards them. `--files` counts from the checkpoint the conversation is at, so
 right after `/rewind`, `/rewind --files` restores that checkpoint's files —
 which is what the rewind's reply offers when, and only when, the files differ.
+It saves the files it is about to overwrite, so `/redo` brings back edits made
+since the checkpoint and files created since; it does that before it steps the
+conversation, and only while nothing has changed since the restore. A snapshot
+of another directory's files is never restored, and when the project is a
+directory inside a larger repository, a restore and `/diff` stop at it.
 With `--both`, a file restore that would be refused (HEAD has moved since the
 checkpoint, or its repository is gone) refuses the whole command. `/undo` is
 `/rewind 1 --both`. `/diff [n]` counts like `--files` and shows exactly what

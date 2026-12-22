@@ -152,9 +152,19 @@ final class CheckpointDiffFilesTest extends TestCase
         file_put_contents($repo2 . '/other.txt', "there\n");
         $other = WorkspaceCheckpointer::new($repo2)->capture('s', 0);
 
+        self::assertStringEndsWith('not of this project', (string) CheckpointDiff::between($checkpointer, $captured, $other));
+
+        // One directory, before and after it became a repository.
+        $plain = $this->tmp . '/plain';
+        mkdir($plain, 0o700, true);
+        file_put_contents($plain . '/a.txt', "a\n");
+        $grown = WorkspaceCheckpointer::new($plain)->withShadowBase($this->tmp . '/shadow');
+        $shadow = $grown->capture('s', 0);
+        self::assertSame('shadow', $shadow['kind']);
+        $this->gitIn($plain, 'init', '-q');
         self::assertSame(
             'the two checkpoints do not share a repository',
-            CheckpointDiff::between($checkpointer, $captured, $other),
+            CheckpointDiff::between($grown, $shadow, $grown->capture('s', 1)),
         );
     }
 

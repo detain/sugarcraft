@@ -134,9 +134,9 @@ files that are too large, too many, or match the excluded patterns are never
 snapshotted, so a restore does not touch them either
 (`src/Workspace/WorkspaceCheckpointer.php:34-40`). Your home directory and the
 Desktop, Documents and Downloads folders directly inside it are refused outright
-(`:42-46`, `:176-202`). When a capture is
+(`:42-46`, `:193-219`). When a capture is
 refused or fails, the checkpoint row records why, and `/rewind --files` reports
-it (`:48-53`).
+it (`:55-60`).
 
 ## 6. Run your own commands
 

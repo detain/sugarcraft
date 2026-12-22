@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ago, oneLine } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useDialog } from '../lib/useDialog'
@@ -31,6 +31,18 @@ const running = ref(false)
 const chosen = computed(() => items.value?.find((item) => item.messageId === picked.value))
 /** A checkpoint without files offers only the conversation. */
 const effective = computed<RewindScope>(() => (chosen.value?.files === true ? scope.value : 'chat'))
+
+/**
+ * How many files a restore would touch now, for the prompt it was asked about.
+ * Only a number to weigh: without one the warning beside it still stands.
+ */
+const changes = ref<MethodResult<'checkpoints.changes'> | null>(null)
+watch(() => (effective.value === 'chat' ? '' : picked.value), async (messageId) => {
+  changes.value = null
+  if (messageId === '') return
+  const answer = await session.checkpointChanges(messageId).catch(() => null)
+  if (picked.value === messageId) changes.value = answer
+})
 
 const panel = ref<HTMLElement | null>(null)
 const dialog = useDialog({ panel, open: () => true, onClose: () => emit('close') })
@@ -95,6 +107,10 @@ async function rewind(): Promise<void> {
           </label>
         </fieldset>
         <p v-if="chosen !== undefined && !chosen.files" class="muted" data-testid="rewind-no-files">{{ t('web.rewind.no_files') }}</p>
+        <p v-if="effective !== 'chat'" class="warning" role="status" data-testid="rewind-files-warning">
+          {{ t('web.rewind.files_warning') }}
+          <template v-if="changes && changes.overwritten !== null && changes.deleted !== null">{{ t('web.rewind.files_count', { written: changes.overwritten, deleted: changes.deleted }) }}</template>
+        </p>
         <p v-if="replacesDraft && effective !== 'files'" class="muted" data-testid="rewind-draft">{{ t('web.views.session.rewind_confirm_draft') }}</p>
       </template>
       <div class="actions">
@@ -175,6 +191,11 @@ label {
 }
 .error {
   color: var(--error);
+}
+.warning {
+  margin: 0;
+  color: var(--warn);
+  font-size: 0.8125rem;
 }
 .actions {
   display: flex;

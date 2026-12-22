@@ -2324,6 +2324,51 @@
                 ]
             }
         },
+        "checkpoints.changes": {
+            "description": "How many of the project's files a rewind to one prompt would overwrite and delete.",
+            "scope": "read",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "messageId": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "messageId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "overwritten": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Files that would be written over or brought back; null, like `deleted`, when it cannot be known."
+                    },
+                    "deleted": {
+                        "type": [
+                            "integer",
+                            "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Files created since that would be deleted."
+                    }
+                },
+                "required": [
+                    "overwritten",
+                    "deleted"
+                ]
+            }
+        },
         "checkpoints.list": {
             "description": "The prompts a session can be rewound to, newest first.",
             "scope": "read",
@@ -2364,7 +2409,7 @@
                                 },
                                 "files": {
                                     "type": "boolean",
-                                    "description": "Whether the project's files were captured too, so `--files` and `--both` have something to restore."
+                                    "description": "Whether the checkpoint holds a snapshot of this project's files, so `--files` and `--both` have something to restore."
                                 }
                             },
                             "required": [

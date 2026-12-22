@@ -106,7 +106,8 @@ final class FilesMethods
         if ($store === null) {
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'this server has no session store', 'no_store');
         }
-        $bases = self::checkpointBases($store, SessionMethods::sessionId($params));
+        $checkpointer = $store->workspaceCheckpointer(self::root($call));
+        $bases = self::checkpointBases($store, SessionMethods::sessionId($params), $checkpointer);
         if ($bases === []) {
             throw RpcError::of(ErrorCode::Conflict, 'this session has no workspace checkpoints', 'no_checkpoints');
         }
@@ -120,7 +121,6 @@ final class FilesMethods
         $position = \min($checkpoint, \count($bases) - ($turnOnly ? 1 : 0)) - 1;
         $target = $bases[$position];
         $older = $turnOnly ? $bases[$position + 1] : null;
-        $checkpointer = $store->workspaceCheckpointer(self::root($call));
         $diff = $older === null
             ? CheckpointDiff::of($checkpointer, $target['workspace'])
             : CheckpointDiff::between($checkpointer, $older['workspace'], $target['workspace']);
@@ -146,18 +146,18 @@ final class FilesMethods
     }
 
     /**
-     * The session's checkpoint positions that actually carry a captured
-     * workspace, newest first — the same `isCaptured` filter the TUI review
-     * loop applies, so the RPC and the terminal agree on what a base is.
+     * The session's checkpoint positions that actually carry a snapshot of
+     * this project, newest first — the same filter the TUI review loop
+     * applies, so the RPC and the terminal agree on what a base is.
      *
      * @return list<array{index: int, workspace: array<array-key, mixed>}>
      */
-    private static function checkpointBases(EnhancedSessionStore $store, string $sessionId): array
+    private static function checkpointBases(EnhancedSessionStore $store, string $sessionId, WorkspaceCheckpointer $checkpointer): array
     {
         $bases = [];
         foreach (Checkpoints::fileCheckpointPositions($store, $sessionId, self::CHECKPOINT_SCAN) as $position) {
             $workspace = $position['workspace'];
-            if (\is_array($workspace) && WorkspaceCheckpointer::isCaptured($workspace)) {
+            if (\is_array($workspace) && WorkspaceCheckpointer::isCaptured($workspace) && $checkpointer->refusalOf($workspace) === null) {
                 $bases[] = ['index' => (int) $position['index'], 'workspace' => $workspace];
             }
         }
@@ -180,7 +180,7 @@ final class FilesMethods
             return 0;
         }
 
-        return \count(self::checkpointBases($store, SessionMethods::sessionId($params)));
+        return \count(self::checkpointBases($store, SessionMethods::sessionId($params), $store->workspaceCheckpointer(self::root($call))));
     }
 
     /** @return array<string, mixed> */

@@ -433,14 +433,14 @@ final class EnhancedSessionStore
         }
 
         $stmt = $this->pdo->prepare('
-            SELECT "index", state_data, created_at, undone, context_ledger FROM checkpoints WHERE session_id = ? ORDER BY "index" ASC
+            SELECT "index", state_data, created_at, undone, context_ledger, prompt_id FROM checkpoints WHERE session_id = ? ORDER BY "index" ASC
         ');
         $stmt->execute([$fromId]);
         // The redo stack comes along (item 3.A-2): a branch taken right after
         // a rewind can still /redo, from its own copies of the rows — each
         // with the ledger it was taken with (roadmap 2.2-2).
         $insert = $this->pdo->prepare('
-            INSERT INTO checkpoints (session_id, "index", state_data, created_at, undone, context_ledger) VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO checkpoints (session_id, "index", state_data, created_at, undone, context_ledger, prompt_id) VALUES (?, ?, ?, ?, ?, ?, ?)
         ');
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $stateData = $this->remapEnvelope((string) $row['state_data'], $idMap);
@@ -462,6 +462,7 @@ final class EnhancedSessionStore
                 $row['created_at'],
                 (int) $row['undone'],
                 $row['context_ledger'],
+                $row['prompt_id'],
             ]);
         }
 
@@ -783,6 +784,12 @@ final class EnhancedSessionStore
         // current ledger, which the next turn syncs against the rows.
         if (!\in_array('context_ledger', $checkpointColumns, true)) {
             $this->pdo->exec('ALTER TABLE checkpoints ADD COLUMN context_ledger TEXT');
+        }
+        // The prompt a checkpoint was taken for, so a snapshot can say which
+        // prompts a rewind reaches without reading any state. NULL on every
+        // row written before it existed: checkpointPrompts() reads those.
+        if (!\in_array('prompt_id', $checkpointColumns, true)) {
+            $this->pdo->exec('ALTER TABLE checkpoints ADD COLUMN prompt_id TEXT');
         }
 
         $this->migrateCheckpointIndexUnique();
@@ -1339,10 +1346,28 @@ final class EnhancedSessionStore
      * reader but the redo surface sees LIVE rows only, so to `/rewind`,
      * `listCheckpoints()` and a resume a marked row is gone exactly as a
      * deleted one was. The next checkpoint saved deletes them for real.
+     *
+     * A FILES_KEPT row is no step of that stack: it holds the files a restore
+     * was about to overwrite when no stack row does ({@see keepFiles()}).
      */
     private const CHECKPOINT_LIVE = 0;
     private const CHECKPOINT_UNDONE = 1;
     private const CHECKPOINT_REDO_TIP = 2;
+    private const CHECKPOINT_FILES_KEPT = 3;
+
+    /** In a checkpoint's state: the `[id, ref]` of the prompt it was taken for. */
+    public const CHECKPOINT_PROMPT_KEY = 'promptRow';
+
+    /**
+     * What {@see checkpointPrompts()} read of the rows that carry no
+     * `prompt_id`, by row id, which is never used again.
+     *
+     * @var array<int, array{0: string|null, 1: string}>
+     */
+    private array $unnamedPrompts = [];
+
+    /** In a FILES_KEPT row: the snapshot the files were then restored to. */
+    private const FILES_RESTORED_TO_KEY = 'filesRestoredTo';
 
     /** @var array<string, true> root + reason pairs already announced */
     private static array $announcedMissingSnapshots = [];
@@ -1785,8 +1810,8 @@ final class EnhancedSessionStore
         // stands (roadmap 2.2-2) — copied inside the same write, so the
         // snapshot is the ledger the checkpointed conversation was sent with.
         $insertStmt = $this->pdo->prepare('
-            INSERT INTO checkpoints (session_id, "index", state_data, created_at, undone, context_ledger)
-            VALUES (?, ?, ?, ?, ?, (SELECT ledger_json FROM context_ledgers WHERE session_id = ?))
+            INSERT INTO checkpoints (session_id, "index", state_data, created_at, undone, prompt_id, context_ledger)
+            VALUES (?, ?, ?, ?, ?, ?, (SELECT ledger_json FROM context_ledgers WHERE session_id = ?))
         ');
         $insertStmt->execute([
             $sessionId,
@@ -1796,6 +1821,7 @@ final class EnhancedSessionStore
             // process's local time (audit SES-5).
             gmdate('Y-m-d H:i:s'),
             $undone,
+            self::promptIdOf($chatState),
             $sessionId,
         ]);
 
@@ -4097,30 +4123,71 @@ final class EnhancedSessionStore
     }
 
     /**
-     * {@see listCheckpoints()} without the messages: each live checkpoint's
-     * state as it is written in its own row, so naming a hundred of them loads
-     * no message body.
+     * Which prompt each live checkpoint was taken for, newest first: the id it
+     * was saved with or, for one saved before checkpoints named their prompt,
+     * the draft it kept. A snapshot asks this of every session it is taken of,
+     * so a named row's state is not even read, and an older one's (which may
+     * hold a whole conversation) once per process: the draft never changes.
      *
-     * @return list<array{index: int, created_at: string, state: array<string, mixed>}> newest first
+     * @return list<array{index: int, createdAt: string, promptId: string|null, draft: string}>
      */
-    public function checkpointHeads(string $sessionId, int $limit = 100): array
+    public function checkpointPrompts(string $sessionId, int $limit = 100): array
     {
         $stmt = $this->pdo->prepare('
-            SELECT "index", created_at, state_data FROM checkpoints
+            SELECT id, "index", created_at, prompt_id FROM checkpoints
             WHERE session_id = ? AND undone = 0 ORDER BY "index" DESC LIMIT ?
         ');
         $stmt->execute([$sessionId, max(1, $limit)]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(static function (array $row): array {
-            $decoded = json_decode((string) $row['state_data'], true);
-            $state = \is_array($decoded) && ($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) === 1
-                ? ($decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null)
-                : $decoded;
-            $state = \is_array($state) ? $state : [];
-            unset($state['messages']);
+        $prompts = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            [$promptId, $draft] = $row['prompt_id'] !== null ? [(string) $row['prompt_id'], ''] : $this->unnamedPrompts[$id] ??= $this->readPrompt($id);
+            $prompts[] = ['index' => (int) $row['index'], 'createdAt' => (string) $row['created_at'], 'promptId' => $promptId, 'draft' => $draft];
+        }
 
-            return ['index' => (int) $row['index'], 'created_at' => (string) $row['created_at'], 'state' => $state];
-        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return $prompts;
+    }
+
+    /** @return array{0: string|null, 1: string} the prompt id and the draft checkpoint row $id says itself */
+    private function readPrompt(int $id): array
+    {
+        $stmt = $this->pdo->prepare('SELECT state_data FROM checkpoints WHERE id = ?');
+        $stmt->execute([$id]);
+        $state = self::ownState((string) $stmt->fetchColumn());
+        $stmt->closeCursor();
+
+        return [self::promptIdOf($state), \is_string($state['inputBuf'] ?? null) ? $state['inputBuf'] : ''];
+    }
+
+    /** @param array<string, mixed> $state */
+    private static function promptIdOf(array $state): ?string
+    {
+        $id = $state[self::CHECKPOINT_PROMPT_KEY][0] ?? null;
+
+        return \is_string($id) && $id !== '' ? $id : null;
+    }
+
+    /**
+     * The workspace outcome of each live checkpoint, by index, newest first;
+     * null where none was recorded. No message body is loaded.
+     *
+     * @return array<int, array<string, mixed>|null>
+     */
+    public function checkpointWorkspaces(string $sessionId, int $limit = 100): array
+    {
+        $stmt = $this->pdo->prepare('
+            SELECT "index", state_data FROM checkpoints
+            WHERE session_id = ? AND undone = 0 ORDER BY "index" DESC LIMIT ?
+        ');
+        $stmt->execute([$sessionId, max(1, $limit)]);
+        $workspaces = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $workspaces[(int) $row['index']] = $this->workspaceOf((string) $row['state_data']);
+        }
+
+        return $workspaces;
     }
 
     /**
@@ -4157,7 +4224,7 @@ final class EnhancedSessionStore
                 return null;
             }
 
-            $hadStack = $this->redoStackSize($sessionId) > 0;
+            $hadStack = $this->redoStack($sessionId) !== [];
             $this->pdo->prepare('
                 UPDATE checkpoints SET undone = ? WHERE session_id = ? AND "index" >= ? AND undone = ?
             ')->execute([self::CHECKPOINT_UNDONE, $sessionId, $index, self::CHECKPOINT_LIVE]);
@@ -4198,7 +4265,7 @@ final class EnhancedSessionStore
     {
         $stmt = $this->pdo->prepare('
             SELECT "index", undone, state_data FROM checkpoints
-            WHERE session_id = ? AND undone > 0 ORDER BY "index" ASC
+            WHERE session_id = ? AND undone IN (1, 2) ORDER BY "index" ASC
         ');
         $stmt->execute([$sessionId]);
 
@@ -4226,7 +4293,7 @@ final class EnhancedSessionStore
             $step = $this->writeTransaction(function () use ($sessionId): ?array {
                 $stmt = $this->pdo->prepare('
                     SELECT id, "index", undone, state_data FROM checkpoints
-                    WHERE session_id = ? AND undone > 0 ORDER BY "index" ASC LIMIT 2
+                    WHERE session_id = ? AND undone IN (1, 2) ORDER BY "index" ASC LIMIT 2
                 ');
                 $stmt->execute([$sessionId]);
                 $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -4263,6 +4330,79 @@ final class EnhancedSessionStore
     }
 
     /**
+     * Snapshot the files at $root before a restore overwrites them with
+     * $restoreTo, for `/redo` to put back: {@see keptFiles()}. For a restore no
+     * redo-stack row remembers the files before. Kept until the next
+     * {@see saveCheckpoint()}, like the stack. An outcome other than `captured`
+     * kept nothing.
+     *
+     * @param array<string, mixed> $state the conversation as it stands, in a checkpoint's shape
+     * @param array<string, mixed> $restoreTo the snapshot about to be restored
+     * @return array<string, mixed> the capture's outcome
+     */
+    public function keepFiles(string $sessionId, array $state, string $root, array $restoreTo): array
+    {
+        $index = $this->writeTransaction(fn (): int => $this->insertCheckpointRow(
+            $sessionId,
+            [self::FILES_RESTORED_TO_KEY => $restoreTo] + $state,
+            self::CHECKPOINT_FILES_KEPT,
+        ));
+        try {
+            $workspace = $this->captureWorkspace($sessionId, $index, $root);
+        } catch (\Throwable $e) {
+            $this->dropKeptFiles($sessionId, $index);
+            throw $e;
+        }
+        if (!WorkspaceCheckpointer::isCaptured($workspace)) {
+            $this->dropKeptFiles($sessionId, $index);
+        }
+
+        return $workspace;
+    }
+
+    /**
+     * The files the latest {@see keepFiles()} saved, and the snapshot they were
+     * then restored to: only while the files still match that one does putting
+     * these back overwrite nothing.
+     *
+     * @return array{index: int, workspace: array<string, mixed>, restoredTo: array<string, mixed>}|null
+     */
+    public function keptFiles(string $sessionId): ?array
+    {
+        $stmt = $this->pdo->prepare('
+            SELECT "index", state_data FROM checkpoints
+            WHERE session_id = ? AND undone = ? ORDER BY "index" DESC LIMIT 1
+        ');
+        $stmt->execute([$sessionId, self::CHECKPOINT_FILES_KEPT]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        $state = \is_array($row) ? self::ownState((string) $row['state_data']) : [];
+        $workspace = $state[self::CHECKPOINT_WORKSPACE_KEY] ?? null;
+        $restoredTo = $state[self::FILES_RESTORED_TO_KEY] ?? null;
+
+        return \is_array($row) && \is_array($workspace) && \is_array($restoredTo)
+            ? ['index' => (int) $row['index'], 'workspace' => $workspace, 'restoredTo' => $restoredTo]
+            : null;
+    }
+
+    /** Forget what {@see keepFiles()} saved as $index, its ref included. */
+    public function dropKeptFiles(string $sessionId, int $index): void
+    {
+        try {
+            $this->writeTransaction(function () use ($sessionId, $index): void {
+                $row = [$sessionId, $index, self::CHECKPOINT_FILES_KEPT];
+                $this->queueWorkspaceRefDrops('session_id = ? AND "index" = ? AND undone = ?', $row);
+                $this->pdo->prepare('DELETE FROM checkpoints WHERE session_id = ? AND "index" = ? AND undone = ?')->execute($row);
+                $this->collectCheckpointBlobs($sessionId);
+            });
+        } catch (\Throwable $e) {
+            $this->discardWorkspaceRefOps();
+            throw $e;
+        }
+        $this->flushWorkspaceRefOps();
+    }
+
+    /**
      * Delete the redo stack of $sessionId outright — what the next
      * {@see saveCheckpoint()} does on its own.
      */
@@ -4285,7 +4425,7 @@ final class EnhancedSessionStore
      */
     private function discardRedoStackRows(string $sessionId): void
     {
-        if ($this->redoStackSize($sessionId) === 0) {
+        if ($this->setAsideCount($sessionId) === 0) {
             return;
         }
         $this->queueWorkspaceRefDrops('session_id = ? AND undone > 0', [$sessionId]);
@@ -4295,7 +4435,8 @@ final class EnhancedSessionStore
         $this->collectCheckpointBlobs($sessionId);
     }
 
-    private function redoStackSize(string $sessionId): int
+    /** The redo stack's rows and the files kept beside it. */
+    private function setAsideCount(string $sessionId): int
     {
         $stmt = $this->pdo->prepare('SELECT COUNT(*) FROM checkpoints WHERE session_id = ? AND undone > 0');
         $stmt->execute([$sessionId]);
@@ -4498,16 +4639,25 @@ final class EnhancedSessionStore
         if (!str_contains($stateData, '"' . self::CHECKPOINT_WORKSPACE_KEY . '"')) {
             return null;
         }
-        $decoded = json_decode($stateData, true);
-        if (!\is_array($decoded)) {
-            return null;
-        }
-        $state = ($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) === 1
-            ? ($decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null)
-            : $decoded;
-        $workspace = \is_array($state) ? ($state[self::CHECKPOINT_WORKSPACE_KEY] ?? null) : null;
+        $workspace = self::ownState($stateData)[self::CHECKPOINT_WORKSPACE_KEY] ?? null;
 
         return \is_array($workspace) ? $workspace : null;
+    }
+
+    /**
+     * What a raw `state_data` payload, envelope or inline, says itself: every
+     * key but the message bodies it only refers to.
+     *
+     * @return array<string, mixed>
+     */
+    private static function ownState(string $stateData): array
+    {
+        $decoded = json_decode($stateData, true);
+        $state = \is_array($decoded) && ($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) === 1
+            ? ($decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null)
+            : $decoded;
+
+        return \is_array($state) ? $state : [];
     }
 
     /**

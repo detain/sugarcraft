@@ -155,9 +155,9 @@ snapshotted into a shadow repository beside `session.db`
 a point to restore. Two cases have none. Your home directory and its Desktop,
 Documents and Downloads folders are refused (`src/Workspace/WorkspaceCheckpointer.php:42-46`,
 `:176-202`), and a session store kept only in memory keeps no shadow repository
-(`src/Session/EnhancedSessionStore.php:1361-1363`, `src/Workspace/WorkspaceCheckpointer.php:539-541`).
+(`src/Session/EnhancedSessionStore.php:1386-1388`, `src/Workspace/WorkspaceCheckpointer.php:625-627`).
 `/rewind --files` says why there is nothing to restore in either case
-(`src/Workspace/WorkspaceCheckpointer.php:48-53`). The agent's edits are written
+(`src/Workspace/WorkspaceCheckpointer.php:55-60`). The agent's edits are written
 to disk either way.
 
 ### How do I find an old session?

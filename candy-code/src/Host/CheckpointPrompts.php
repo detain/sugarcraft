@@ -26,7 +26,7 @@ use SugarCraft\Code\Session\EnhancedSessionStore;
 final class CheckpointPrompts
 {
     /** The `[id, ref]` of the prompt a checkpoint was taken for. */
-    public const PROMPT_KEY = 'promptRow';
+    public const PROMPT_KEY = EnhancedSessionStore::CHECKPOINT_PROMPT_KEY;
 
     /** The `[id, ref]` of each prompt inside a checkpoint's messages, by position. */
     public const EARLIER_KEY = 'promptRows';
@@ -90,7 +90,7 @@ final class CheckpointPrompts
      * before it was sent) is left out: `/rewind n` still reaches it.
      *
      * @param list<Message> $history
-     * @return list<array{index: int, steps: int, messageId: string, prompt: string, createdAt: string, state: array<string, mixed>}>
+     * @return list<array{index: int, steps: int, messageId: string, prompt: string, createdAt: string}>
      */
     public static function of(EnhancedSessionStore $store, string $sessionId, array $history): array
     {
@@ -104,19 +104,18 @@ final class CheckpointPrompts
 
         $found = [];
         $before = \count($prompts);
-        foreach ($store->checkpointHeads($sessionId) as $steps => $head) {
-            $named = $head['state'][self::PROMPT_KEY][0] ?? null;
-            $draft = \is_string($head['state']['inputBuf'] ?? null) ? trim($head['state']['inputBuf']) : '';
+        foreach ($store->checkpointPrompts($sessionId) as $steps => $checkpoint) {
+            $named = $checkpoint['promptId'];
+            $draft = trim($checkpoint['draft']);
             for ($i = $before - 1; $i >= 0; $i--) {
                 [$id, $text] = $prompts[$i];
                 if ($named !== null ? $id === $named : $draft !== '' && trim($text) === $draft) {
                     $found[] = [
-                        'index' => $head['index'],
+                        'index' => $checkpoint['index'],
                         'steps' => $steps + 1,
                         'messageId' => $id,
                         'prompt' => $text,
-                        'createdAt' => $head['created_at'],
-                        'state' => $head['state'],
+                        'createdAt' => $checkpoint['createdAt'],
                     ];
                     $before = $i;
                     break;
@@ -147,7 +146,7 @@ final class CheckpointPrompts
     /** Whether the newest checkpoint of $sessionId was taken for the row $messageId. */
     public static function isNewest(EnhancedSessionStore $store, string $sessionId, string $messageId): bool
     {
-        return ($store->checkpointHeads($sessionId, 1)[0]['state'][self::PROMPT_KEY][0] ?? null) === $messageId;
+        return ($store->checkpointPrompts($sessionId, 1)[0]['promptId'] ?? null) === $messageId;
     }
 
     /** The prompt among the rows a dispatch commits: the last one the user wrote. */

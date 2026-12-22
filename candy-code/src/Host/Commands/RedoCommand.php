@@ -18,6 +18,10 @@ use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
  * went back) or once they have been edited since. Moving them in any other
  * case would overwrite work the redo knows nothing about, so they are left
  * alone and the reply says why.
+ *
+ * FILES A RESTORE OVERWROTE COME BACK FIRST, with the conversation left as it
+ * is, under the same rule: only while they still are what that restore made
+ * them. If they are not, a step of the conversation is still taken.
  */
 final class RedoCommand implements HostCommand
 {
@@ -33,6 +37,13 @@ final class RedoCommand implements HostCommand
 
         try {
             $stack = $store->redoStack($sessionId);
+            $kept = $store->keptFiles($sessionId);
+            if ($kept !== null) {
+                $reply = self::putFilesBack($context, $kept, \count($stack) >= 2);
+                if ($reply !== null) {
+                    return CommandResult::reply($text, $reply);
+                }
+            }
             if (\count($stack) < 2) {
                 return CommandResult::reply($text, Lang::t('host.redo.nothing'));
             }
@@ -78,5 +89,33 @@ final class RedoCommand implements HostCommand
         } catch (\Throwable $e) {
             return CommandResult::errorReply($text, Lang::t('host.redo.error', ['error' => $e->getMessage()]));
         }
+    }
+
+    /**
+     * The files as they were before the last restore, put back; null when they
+     * must stay and the conversation still has a step to take ($further).
+     *
+     * @param array{index: int, workspace: array<string, mixed>, restoredTo: array<string, mixed>} $kept
+     */
+    private static function putFilesBack(CommandContext $context, array $kept, bool $further): ?string
+    {
+        $store = Checkpoints::store($context);
+        $checkpointer = $store->workspaceCheckpointer($context->projectRoot());
+        $since = $checkpointer->changes($kept['restoredTo']);
+        if ($since !== []) {
+            return match (true) {
+                $further => null,
+                \is_string($since) => Lang::t('host.checkpoint.nothing_restored', ['reason' => $since]),
+                default => Lang::t('host.redo.files_changed'),
+            };
+        }
+        $result = $checkpointer->restore($kept['workspace']);
+        if (!\in_array($result['status'], ['restored', 'unchanged'], true)) {
+            return Lang::t('host.checkpoint.nothing_restored', ['reason' => $result['reason']]);
+        }
+        $store->dropKeptFiles((string) $context->sessionId, $kept['index']);
+
+        return Lang::t('host.redo.files', ['written' => $result['written'], 'deleted' => $result['deleted']])
+            . ($further || $store->keptFiles((string) $context->sessionId) !== null ? Lang::t('host.redo.again') : '');
     }
 }

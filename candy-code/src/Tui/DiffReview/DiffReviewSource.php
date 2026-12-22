@@ -41,15 +41,16 @@ final class DiffReviewSource
 
     /**
      * The reviewable bases, newest first: stored index and captured workspace.
+     * With $checkpointer, only the ones its project can be compared with.
      *
      * @return list<array{index: int, workspace: array<string, mixed>}>
      */
-    public static function bases(EnhancedSessionStore $store, string $sessionId): array
+    public static function bases(EnhancedSessionStore $store, string $sessionId, ?WorkspaceCheckpointer $checkpointer = null): array
     {
         $bases = [];
         foreach (Checkpoints::fileCheckpointPositions($store, $sessionId, self::MAX_BASES) as $position) {
             $workspace = $position['workspace'];
-            if ($workspace !== null && WorkspaceCheckpointer::isCaptured($workspace)) {
+            if ($workspace !== null && WorkspaceCheckpointer::isCaptured($workspace) && $checkpointer?->refusalOf($workspace) === null) {
                 $bases[] = ['index' => $position['index'], 'workspace' => $workspace];
             }
         }
@@ -74,7 +75,8 @@ final class DiffReviewSource
         int $stepsBack,
         bool $turnOnly = false,
     ): DiffReview|string {
-        $positions = self::bases($store, $sessionId);
+        $checkpointer = $store->workspaceCheckpointer($root);
+        $positions = self::bases($store, $sessionId, $checkpointer);
         if ($positions === []) {
             return 'this session has no file checkpoints to review';
         }
@@ -85,7 +87,6 @@ final class DiffReviewSource
         $bound = max(1, $turnOnly ? count($positions) - 1 : count($positions));
         $stepsBack = min(max(1, $stepsBack), $bound);
         $target = $positions[$stepsBack - 1];
-        $checkpointer = $store->workspaceCheckpointer($root);
         $diff = $turnOnly
             ? CheckpointDiff::between($checkpointer, $positions[$stepsBack]['workspace'], $target['workspace'])
             : CheckpointDiff::of($checkpointer, $target['workspace']);

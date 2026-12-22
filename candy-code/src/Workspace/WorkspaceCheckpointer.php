@@ -45,6 +45,13 @@ use SugarCraft\Code\Support\HomeDirectory;
  * is a disaster. A work tree rooted there (a dotfiles repository) is
  * refused the same way.
  *
+ * WHOSE FILES. A snapshot is only ever put back, or compared, for the project
+ * it was taken of: {@see refusalOf()} refuses one whose work tree is not the
+ * one this root would capture now, however its session came to hold it. The
+ * snapshot of a root that is a directory inside a larger repository is of the
+ * whole repository, but a restore and a diff there stop at the root: the files
+ * beside it are somebody else's.
+ *
  * A FAILURE NEVER FAILS THE TURN. Every outcome is an array the session
  * store keeps in the checkpoint row (`status` captured, refused or failed,
  * with a `reason`), so `/rewind --files` can say why there is nothing to
@@ -123,6 +130,16 @@ final class WorkspaceCheckpointer
 
     /** @var array<string, string> work tree => why checkpoints are off there */
     private static array $disabled = [];
+
+    /**
+     * What this root would capture, once asked: its work tree and the root's
+     * own path inside it ('' at the top, else `sub/dir/`), or why neither is
+     * known. A checkpointer lives for one command, so it is not asked again
+     * for each checkpoint of a list.
+     *
+     * @var array{0: string, 1: string}|string|null
+     */
+    private array|string|null $located = null;
 
     private function __construct(
         private readonly string $root,
@@ -275,26 +292,25 @@ final class WorkspaceCheckpointer
         if (\is_string($prepared)) {
             return ['status' => self::STATUS_REFUSED, 'written' => 0, 'deleted' => 0, 'reason' => $prepared];
         }
-        [$git, $target, $current] = $prepared;
+        [$git, $target, $current, $scope] = $prepared;
 
-        if ($target === $current) {
-            return ['status' => 'unchanged', 'written' => 0, 'deleted' => 0, 'reason' => 'the files already match the checkpoint'];
-        }
-
-        $changes = self::diffTrees($git, $target, $current);
+        $changes = $target === $current ? [] : self::diffTrees($git, $target, $current, $scope);
         if ($changes === null) {
             return self::restoreFailure('git diff-tree failed');
+        }
+        if ($changes === []) {
+            return ['status' => 'unchanged', 'written' => 0, 'deleted' => 0, 'reason' => 'the files already match the checkpoint'];
         }
 
         $workTree = (string) $workspace['workTree'];
         $write = [];
         $deleted = 0;
         foreach ($changes as [$status, $path]) {
-            if (!self::safeRelativePath($path)) {
+            if (!self::safeRelativePath($path) || !str_starts_with($path, $scope)) {
                 return self::restoreFailure('refusing an unsafe path from git: ' . $path);
             }
             if ($status === 'A') {
-                $deleted += self::removeFile($workTree, $path) ? 1 : 0;
+                $deleted += self::removeFile($workTree . '/' . $scope, substr($path, \strlen($scope))) ? 1 : 0;
             } else {
                 $write[] = $path;
             }
@@ -328,9 +344,13 @@ final class WorkspaceCheckpointer
             default => $workspace['kind'] === 'shadow' ? $target : null,
         };
         if ($index !== null && $index !== '') {
-            $reset = $git->run('read-tree', $index);
+            // Below the top, only the root's own entries: what is staged
+            // beside it stays staged.
+            $reset = $scope === ''
+                ? $git->run('read-tree', $index)
+                : $git->run('reset', '-q', $index, ...self::pathspec($scope));
             if (!$reset['ok']) {
-                return self::restoreFailure('git read-tree of the checkpoint index failed: ' . self::why($reset));
+                return self::restoreFailure('putting the checkpoint index back failed: ' . self::why($reset));
             }
             $git->run('update-index', '-q', '--refresh');
         }
@@ -353,23 +373,89 @@ final class WorkspaceCheckpointer
         if (\is_string($prepared)) {
             return $prepared;
         }
-        [$git, $target, $current] = $prepared;
+        [$git, $target, $current, $scope] = $prepared;
         if ($target === $current) {
             return [];
         }
 
-        return self::diffTrees($git, $target, $current) ?? 'git diff-tree failed';
+        return self::diffTrees($git, $target, $current, $scope) ?? 'git diff-tree failed';
     }
 
     /**
-     * The runner, the snapshot's tree and the tree the workspace would
-     * snapshot to now — what {@see CheckpointDiff} compares — or the reason
-     * no answer is possible. Unlike {@see restore()} and {@see changes()}, a
+     * Why $workspace is not a snapshot of this project's files, or null when it
+     * is one. Paths are compared resolved, so another spelling of the same
+     * directory is the same project; a shape that does not say what it is a
+     * snapshot of is refused rather than guessed at.
+     */
+    public function refusalOf(mixed $workspace): ?string
+    {
+        if (!self::isCaptured($workspace)) {
+            $reason = \is_array($workspace) && \is_string($workspace['reason'] ?? null) ? $workspace['reason'] : 'no workspace snapshot was taken';
+
+            return 'this checkpoint has no workspace snapshot: ' . $reason;
+        }
+        $recorded = $workspace['workTree'] ?? null;
+        if (!\is_string($recorded) || $recorded === '' || !\in_array($workspace['kind'] ?? null, ['repo', 'shadow'], true)) {
+            return 'this checkpoint does not say which directory its snapshot is of';
+        }
+        $located = $this->locate();
+        if (\is_string($located)) {
+            return $located;
+        }
+        // A shadow is always of the root itself, which may have become part of
+        // a repository since.
+        $own = $workspace['kind'] === 'shadow' ? realpath($this->root) : $located[0];
+
+        return realpath($recorded) === $own
+            ? null
+            : 'this checkpoint is a snapshot of ' . $recorded . ', not of this project';
+    }
+
+    /**
+     * The work tree a capture of this root records, resolved, and the root's
+     * path inside it, or why there is none to name.
+     *
+     * @return array{0: string, 1: string}|string
+     */
+    private function locate(): array|string
+    {
+        return $this->located ??= (function (): array|string {
+            $refusal = self::refusalFor($this->root);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+            if (!GitRunner::available()) {
+                return 'git is not installed';
+            }
+            $root = (string) realpath($this->root);
+            $probe = GitRunner::new($root)->run('rev-parse', '--show-toplevel');
+            if ($probe['timedOut']) {
+                return 'git rev-parse timed out';
+            }
+            $top = $probe['ok'] ? realpath(rtrim($probe['stdout'], "\r\n")) : $root;
+            if ($top === $root) {
+                return [$root, ''];
+            }
+            $above = $top === false ? null : rtrim($top, \DIRECTORY_SEPARATOR) . \DIRECTORY_SEPARATOR;
+            if ($top === false || !str_starts_with($root, (string) $above)) {
+                return 'git did not report a work tree';
+            }
+
+            // Git spells a path inside the work tree with `/` everywhere.
+            return [$top, str_replace(\DIRECTORY_SEPARATOR, '/', substr($root, \strlen((string) $above))) . '/'];
+        })();
+    }
+
+    /**
+     * The runner, the snapshot's tree, the tree the workspace would snapshot
+     * to now, and the part of both that is this project's ('' for all of it,
+     * else a directory ending in `/`) — what {@see CheckpointDiff} compares —
+     * or the reason no answer is possible. Unlike {@see restore()} and {@see changes()}, a
      * HEAD that has moved since the checkpoint is not a refusal here: a diff
      * changes nothing, and the commits since are part of what it shows.
      *
      * @param array<string, mixed> $workspace
-     * @return array{0: GitRunner, 1: string, 2: string}|string
+     * @return array{0: GitRunner, 1: string, 2: string, 3: string}|string
      */
     public function trees(array $workspace): array|string
     {
@@ -714,20 +800,19 @@ final class WorkspaceCheckpointer
     }
 
     /**
-     * The runner, target tree and current tree a restore or diff works from,
-     * or the reason it cannot.
+     * The runner, target tree, current tree and scope a restore or diff works
+     * from, or the reason it cannot.
      *
      * @param array<string, mixed> $workspace
-     * @return array{0: GitRunner, 1: string, 2: string}|string
+     * @return array{0: GitRunner, 1: string, 2: string, 3: string}|string
      */
     private function prepare(array $workspace, bool $guardHead = true): array|string
     {
-        if (!self::isCaptured($workspace)) {
-            $reason = \is_string($workspace['reason'] ?? null) ? $workspace['reason'] : 'no workspace snapshot was taken';
-
-            return 'this checkpoint has no workspace snapshot: ' . $reason;
+        $refusal = $this->refusalOf($workspace);
+        if ($refusal !== null) {
+            return $refusal;
         }
-        $workTree = (string) ($workspace['workTree'] ?? '');
+        $workTree = (string) $workspace['workTree'];
         $gitDir = (string) $workspace['gitDir'];
         $refusal = self::refusalFor($workTree);
         if ($refusal !== null) {
@@ -736,9 +821,8 @@ final class WorkspaceCheckpointer
         if (!is_dir($gitDir)) {
             return 'the repository that held this snapshot is gone: ' . $gitDir;
         }
-        if (!GitRunner::available()) {
-            return 'git is not installed';
-        }
+        $located = $this->locate();
+        $scope = \is_array($located) && $workspace['kind'] === 'repo' ? $located[1] : '';
 
         $git = GitRunner::new($workTree)
             ->withGitDir($gitDir, $workTree)
@@ -766,7 +850,7 @@ final class WorkspaceCheckpointer
             return (string) $current['reason'];
         }
 
-        return [$git, $target, $current];
+        return [$git, $target, $current, $scope];
     }
 
     /**
@@ -834,14 +918,14 @@ final class WorkspaceCheckpointer
     }
 
     /**
-     * `[status, path]` pairs of `git diff-tree --name-status <from> <to>`,
-     * or null when git failed.
+     * `[status, path]` pairs of `git diff-tree --name-status <from> <to>`
+     * under $scope, or null when git failed.
      *
      * @return list<array{0: string, 1: string}>|null
      */
-    public static function diffTrees(GitRunner $git, string $from, string $to): ?array
+    public static function diffTrees(GitRunner $git, string $from, string $to, string $scope = ''): ?array
     {
-        $diff = $git->run('diff-tree', '-r', '-z', '--no-renames', '--name-status', $from, $to);
+        $diff = $git->run('diff-tree', '-r', '-z', '--no-renames', '--name-status', $from, $to, ...self::pathspec($scope));
         if (!$diff['ok']) {
             return null;
         }
@@ -855,6 +939,18 @@ final class WorkspaceCheckpointer
         }
 
         return $changes;
+    }
+
+    /**
+     * The arguments that keep a git command to $scope, a directory of the work
+     * tree ending in `/`; none for all of it. Literal, since a project's name
+     * may hold what a pathspec reads as a pattern.
+     *
+     * @return list<string>
+     */
+    public static function pathspec(string $scope): array
+    {
+        return $scope === '' ? [] : ['--', ':(top,literal)' . $scope];
     }
 
     /**
@@ -886,16 +982,16 @@ final class WorkspaceCheckpointer
         return $parsed['ok'] && preg_match('/^[0-9a-f]{40,64}$/', $sha) === 1 ? $sha : null;
     }
 
-    private static function removeFile(string $workTree, string $path): bool
+    private static function removeFile(string $directory, string $path): bool
     {
-        $full = $workTree . '/' . $path;
+        $full = rtrim($directory, '/') . '/' . $path;
         if (!is_link($full) && !is_file($full)) {
             return false;
         }
         if (!@unlink($full)) {
             return false;
         }
-        // Prune the directories the deletion emptied, never the work tree:
+        // Prune the directories the deletion emptied, never $directory:
         // one rmdir per directory segment of the (already validated) path.
         $dir = \dirname($full);
         for ($depth = substr_count($path, '/'); $depth > 0; $depth--, $dir = \dirname($dir)) {

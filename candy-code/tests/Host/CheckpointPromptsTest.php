@@ -72,6 +72,40 @@ final class CheckpointPromptsTest extends TestCase
         self::assertSame([1], \array_column($found, 'steps'));
     }
 
+    public function testNamingThePromptsReadsNoCheckpointsConversation(): void
+    {
+        $history = $this->reloaded($this->sent($this->sent([], 'one'), 'two'));
+        $before = CheckpointPrompts::of($this->store, 's1', $history);
+        self::assertCount(2, $before);
+        // Nothing left to read but the names: a state that was looked at now matches nothing.
+        $this->sql('UPDATE checkpoints SET state_data = \'{}\'');
+
+        self::assertSame($before, CheckpointPrompts::of(new EnhancedSessionStore($this->database), 's1', $history));
+    }
+
+    public function testACheckpointFromBeforeTheColumnIsReadOncePerProcess(): void
+    {
+        $history = $this->reloaded($this->sent($this->sent([], 'one'), 'two'));
+        // One that names its prompt in its state only, one from before that.
+        $this->sql('ALTER TABLE checkpoints DROP COLUMN prompt_id');
+        $this->sql('UPDATE checkpoints SET state_data = \'{"messages":[],"inputBuf":"one"}\' WHERE "index" = 0');
+
+        $store = new EnhancedSessionStore($this->database);
+        $found = CheckpointPrompts::of($store, 's1', $history);
+        self::assertSame([$this->id($history[2]), $this->id($history[0])], \array_column($found, 'messageId'));
+        $this->sql('UPDATE checkpoints SET state_data = \'{}\'');
+        self::assertSame($found, CheckpointPrompts::of($store, 's1', $history));
+    }
+
+    public function testABranchKeepsTheNamesOfItsCheckpoints(): void
+    {
+        $history = $this->sent([], 'one');
+        $branch = $this->store->forkSession('s1');
+
+        self::assertSame($this->store->checkpointPrompts('s1'), $this->store->checkpointPrompts($branch));
+        self::assertSame($this->id($history[0]), $this->store->checkpointPrompts($branch)[0]['promptId']);
+    }
+
     public function testARestoredTranscriptKeepsTheNamesOfItsPrompts(): void
     {
         $history = $this->sent($this->sent([], 'one'), 'two');
@@ -97,6 +131,22 @@ final class CheckpointPromptsTest extends TestCase
         $this->store->saveCheckpoint('s1', CheckpointPrompts::stamp($this->store, 's1', ['messages' => $history, 'inputBuf' => $text], $prompt));
 
         return [...$history, $prompt, Message::assistant('done')];
+    }
+
+    /**
+     * $history as another process has it: each row carries its own identity.
+     *
+     * @param list<Message> $history
+     * @return list<Message>
+     */
+    private function reloaded(array $history): array
+    {
+        return \array_map(fn (Message $row): Message => $row->withIdentity(...$this->store->assignIdentity('s1', $row)), $history);
+    }
+
+    private function sql(string $statement): void
+    {
+        (new \PDO('sqlite:' . $this->database))->exec($statement);
     }
 
     private function id(Message $row): string

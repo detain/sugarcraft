@@ -152,6 +152,40 @@ final class FilesDiffCheckpointTest extends TestCase
         self::assertSame([$rows[2]['id'], $rows[0]['id']], \array_column($items, 'messageId'), 'the ids `/rewind --to` takes');
     }
 
+    public function testASnapshotOfAnotherProjectIsNeitherOfferedNorShown(): void
+    {
+        $other = $this->tmp . '/other';
+        \mkdir($other);
+        \file_put_contents($other . '/secret.txt', "theirs\n");
+        $this->store->saveTranscript('undo-session', [Message::user('first prompt'), Message::assistant('done')]);
+        $index = $this->store->saveCheckpoint('undo-session', ['messages' => [], 'messagesPrecedePrompt' => true, 'inputBuf' => 'first prompt']);
+        self::assertSame('captured', $this->store->captureWorkspace('undo-session', $index, $other)['status']);
+        \file_put_contents($other . '/secret.txt', "changed\n");
+
+        $client = $this->diffClient();
+        $items = $client->call('checkpoints.list', ['sessionId' => 'undo-session'])['items'];
+        self::assertSame([false], \array_column($items, 'files'));
+        self::assertSame(['overwritten' => null, 'deleted' => null], $client->call('checkpoints.changes', ['sessionId' => 'undo-session', 'messageId' => $items[0]['messageId']]));
+        self::assertSame(0, $client->call('files.diff', ['sessionId' => 'undo-session'])['checkpoints']);
+        $refused = $client->request('files.diff', ['sessionId' => 'undo-session', 'checkpoint' => 1]);
+        self::assertSame('no_checkpoints', $refused['error']['data']['kind'] ?? null);
+    }
+
+    public function testTheChangesOfACheckpointAreCountedBeforeItIsRestored(): void
+    {
+        $this->store->saveTranscript('undo-session', [Message::user('first prompt'), Message::assistant('done')]);
+        $this->checkpointAfterEdit("one\n", 'first prompt');
+        \file_put_contents($this->repo . '/file.txt', "two\n");
+        \file_put_contents($this->repo . '/a.txt', '');
+        \file_put_contents($this->repo . '/b.txt', '');
+
+        $client = $this->diffClient();
+        $id = $client->call('checkpoints.list', ['sessionId' => 'undo-session'])['items'][0]['messageId'];
+        self::assertSame(['overwritten' => 1, 'deleted' => 2], $client->call('checkpoints.changes', ['sessionId' => 'undo-session', 'messageId' => $id]));
+        self::assertSame("two\n", $this->file('file.txt'));
+        self::assertSame(['overwritten' => null, 'deleted' => null], $client->call('checkpoints.changes', ['sessionId' => 'undo-session', 'messageId' => 'gone']));
+    }
+
     public function testACheckpointWithoutASessionIsRefusedNotSilentlyHeaded(): void
     {
         $response = $this->diffClient()->request('files.diff', ['checkpoint' => 1]);

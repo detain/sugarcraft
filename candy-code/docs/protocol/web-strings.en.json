@@ -523,6 +523,8 @@
     "web.panels.wf_workflow_aria": "Workflow",
     "web.rewind.cancel": "Cancel",
     "web.rewind.confirm": "Rewind",
+    "web.rewind.files_count": "Now: {written} to overwrite, {deleted} to delete.",
+    "web.rewind.files_warning": "Files changed since then are overwritten and files created since are deleted, whoever made the changes. /redo brings them back until the next prompt.",
     "web.rewind.intro": "Go back to just before:",
     "web.rewind.loading": "Loading checkpoints…",
     "web.rewind.no_files": "The files were not captured at this checkpoint.",

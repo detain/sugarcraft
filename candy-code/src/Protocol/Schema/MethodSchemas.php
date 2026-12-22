@@ -377,8 +377,12 @@ final class MethodSchemas
                 'messageId' => Schema::string()->describe('The prompt the checkpoint was taken for; `/rewind --to <messageId>` goes back to just before it.'),
                 'prompt' => Schema::string()->describe('The start of that prompt.'),
                 'createdAt' => Schema::string(),
-                'files' => Schema::boolean()->describe('Whether the project\'s files were captured too, so `--files` and `--both` have something to restore.'),
+                'files' => Schema::boolean()->describe('Whether the checkpoint holds a snapshot of this project\'s files, so `--files` and `--both` have something to restore.'),
             ], ['index', 'messageId', 'prompt', 'createdAt', 'files']))],
+            'checkpoints.changes' => [Schema::object($sid + ['messageId' => Schema::string()], ['sessionId', 'messageId']), Schema::object([
+                'overwritten' => Schema::integer(0)->nullable()->describe('Files that would be written over or brought back; null, like `deleted`, when it cannot be known.'),
+                'deleted' => Schema::integer(0)->nullable()->describe('Files created since that would be deleted.'),
+            ], ['overwritten', 'deleted'])],
 
             'command.list' => [$sessionOnly, $items(Schema::object([
                 'name' => Schema::string(),

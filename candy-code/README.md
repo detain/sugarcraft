@@ -1351,7 +1351,8 @@ at a time, until you send another prompt. `/rewind [n]` steps back `n`
 checkpoints and restores the conversation only (`--chat`, the default); it
 tells you when the files differ from that checkpoint, and `/rewind --files`
 then puts them back too. `--files` alone restores the files and leaves the
-conversation, `--both` does both. A bare `/diff [n]` opens the diff review —
+conversation, `--both` does both. Either way `/redo` brings back what the
+restore overwrote. A bare `/diff [n]` opens the diff review —
 a full-band screen of what changed in the files since checkpoint `n` (`1`, the
 one before your last prompt, by default): `↑`/`↓` picks the file, `PgUp`/`PgDn`
 scrolls its patch, `-`/`+` moves the checkpoint further back, `t` narrows the

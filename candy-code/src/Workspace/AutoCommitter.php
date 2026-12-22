@@ -303,6 +303,9 @@ final class AutoCommitter
         if (\is_string($trees)) {
             return $trees;
         }
+        // The whole repository, not only the root's part of it: a turn may
+        // have been allowed to edit beside the root, and leaving that out of
+        // the commit would leave it out silently.
         [$git, $target, $current] = $trees;
         if ($target === $current) {
             return null;

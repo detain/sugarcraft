@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Workspace;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Workspace\CheckpointDiff;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
 
@@ -207,6 +208,122 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertSame('restored', $checkpointer->restore($workspace)['status']);
         self::assertSame("staged\n", file_get_contents($this->repo . '/staged.txt'));
         self::assertSame('A  staged.txt', $this->gitIn($this->repo, 'status', '--porcelain', 'staged.txt'));
+    }
+
+    public function testASnapshotOfAnotherDirectoryIsNeitherRestoredNorCompared(): void
+    {
+        $workspace = WorkspaceCheckpointer::new($this->repo)->capture('sess-a', 0);
+        file_put_contents($this->repo . '/tracked.txt', "owner edit\n");
+        file_put_contents($this->repo . '/owner.txt', "owner file\n");
+
+        $beta = $this->tmp . '/beta';
+        $plain = $this->tmp . '/plain';
+        mkdir($beta);
+        mkdir($plain);
+        $this->gitIn($beta, 'init', '-q');
+        mkdir($this->repo . '/own');
+        $this->gitIn($this->repo . '/own', 'init', '-q');
+        foreach ([$beta, $plain, $this->repo . '/own'] as $root) {
+            $other = WorkspaceCheckpointer::new($root)->withShadowBase($this->tmp . '/shadow');
+            self::assertStringContainsString('not of this project', (string) $other->refusalOf($workspace), $root);
+            self::assertSame('refused', $other->restore($workspace)['status'], $root);
+            self::assertIsString($other->changes($workspace), $root);
+            self::assertIsString($other->trees($workspace), $root);
+        }
+        self::assertSame("owner edit\n", file_get_contents($this->repo . '/tracked.txt'));
+        self::assertFileExists($this->repo . '/owner.txt');
+
+        // And the other way round: a shadow of a directory that is not this one.
+        $shadow = WorkspaceCheckpointer::new($plain)->withShadowBase($this->tmp . '/shadow')->capture('sess-a', 1);
+        self::assertSame('shadow', $shadow['kind']);
+        self::assertStringContainsString('not of this project', (string) WorkspaceCheckpointer::new($beta)->refusalOf($shadow));
+        $this->gitIn($plain, 'init', '-q');
+        self::assertNull(WorkspaceCheckpointer::new($plain)->refusalOf($shadow), 'the directory is the same one after it became a repository');
+    }
+
+    public function testAnotherSpellingOfTheDirectoryIsTheSameProject(): void
+    {
+        $workspace = WorkspaceCheckpointer::new($this->repo)->capture('sess-a', 0);
+        symlink($this->repo, $this->tmp . '/link');
+        file_put_contents($this->repo . '/tracked.txt', "edited\n");
+
+        $linked = WorkspaceCheckpointer::new($this->tmp . '/link');
+        self::assertNull($linked->refusalOf($workspace));
+        self::assertNull($linked->refusalOf(['workTree' => $this->tmp . '/link/../link'] + $workspace));
+        self::assertSame('restored', $linked->restore($workspace)['status']);
+        self::assertSame("original\n", file_get_contents($this->repo . '/tracked.txt'));
+    }
+
+    public function testAnOldSnapshotThatDoesNotSayWhatItIsOfIsRefused(): void
+    {
+        $workspace = WorkspaceCheckpointer::new($this->repo)->capture('sess-a', 0);
+        file_put_contents($this->repo . '/tracked.txt', "edited\n");
+        foreach (['workTree', 'kind'] as $key) {
+            $old = array_diff_key($workspace, [$key => true]);
+            $result = WorkspaceCheckpointer::new($this->repo)->restore($old);
+            self::assertSame('refused', $result['status'], $key);
+            self::assertStringContainsString('does not say which directory', $result['reason']);
+        }
+        self::assertSame("edited\n", file_get_contents($this->repo . '/tracked.txt'));
+    }
+
+    public function testBelowTheTopOfARepositoryOnlyTheRootsOwnFilesAreTouched(): void
+    {
+        // A name a pathspec would read as a pattern, beside one it would match.
+        $sub = $this->repo . '/su[b]';
+        mkdir($sub);
+        mkdir($this->repo . '/sub');
+        file_put_contents($sub . '/a.txt', "a\n");
+        file_put_contents($this->repo . '/sub/a.txt', "beside\n");
+        $this->gitIn($this->repo, 'add', '.');
+        $this->gitIn($this->repo, 'commit', '-q', '-m', 'sub');
+
+        $checkpointer = WorkspaceCheckpointer::new($sub);
+        $workspace = $checkpointer->capture('sess-a', 0);
+        self::assertSame('captured', $workspace['status']);
+
+        // Somebody else's work beside the root: nothing for this project to undo.
+        file_put_contents($this->repo . '/tracked.txt', "elsewhere\n");
+        file_put_contents($this->repo . '/sub/a.txt', "elsewhere\n");
+        file_put_contents($this->repo . '/fresh.txt', "elsewhere\n");
+        $this->gitIn($this->repo, 'add', 'tracked.txt', 'fresh.txt');
+        self::assertSame([], $checkpointer->changes($workspace));
+        self::assertSame('unchanged', $checkpointer->restore($workspace)['status']);
+
+        unlink($sub . '/a.txt');
+        file_put_contents($sub . '/new.txt', "new\n");
+        $this->gitIn($this->repo, 'add', '-A', ':(literal)su[b]');
+        self::assertEqualsCanonicalizing([['D', 'su[b]/a.txt'], ['A', 'su[b]/new.txt']], $checkpointer->changes($workspace));
+        $diff = CheckpointDiff::of($checkpointer, $workspace);
+        self::assertInstanceOf(CheckpointDiff::class, $diff);
+        self::assertStringNotContainsString('elsewhere', $diff->patch);
+        $later = $checkpointer->capture('sess-a', 1);
+        $turn = CheckpointDiff::between($checkpointer, $workspace, $later);
+        self::assertInstanceOf(CheckpointDiff::class, $turn);
+        self::assertSame($diff->patch, $turn->patch);
+
+        $result = $checkpointer->restore($workspace);
+        self::assertSame(['restored', 1, 1], [$result['status'], $result['written'], $result['deleted']], $result['reason']);
+        self::assertSame("a\n", file_get_contents($sub . '/a.txt'));
+        self::assertFileDoesNotExist($sub . '/new.txt');
+        foreach (['tracked.txt', 'sub/a.txt', 'fresh.txt'] as $beside) {
+            self::assertSame("elsewhere\n", file_get_contents($this->repo . '/' . $beside));
+        }
+        self::assertSame("A  fresh.txt\n M sub/a.txt\nM  tracked.txt", rtrim($this->gitIn($this->repo, 'status', '--porcelain')), 'what was staged beside it still is');
+    }
+
+    public function testEmptyingANestedRootKeepsItsDirectory(): void
+    {
+        $sub = $this->repo . '/sub';
+        mkdir($sub);
+        $checkpointer = WorkspaceCheckpointer::new($sub);
+        $workspace = $checkpointer->capture('sess-a', 0);
+        mkdir($sub . '/deep');
+        file_put_contents($sub . '/deep/new.txt', "new\n");
+
+        self::assertSame(1, $checkpointer->restore($workspace)['deleted']);
+        self::assertDirectoryDoesNotExist($sub . '/deep');
+        self::assertDirectoryExists($sub);
     }
 
     public function testRestoreIsRefusedOnceHeadHasMoved(): void

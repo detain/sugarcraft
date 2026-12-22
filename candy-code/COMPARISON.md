@@ -2116,7 +2116,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-02</b> Continue most recent (--continue / -c)</summary>
 
-- **candy-code** ✅ — `-c`/resume resolve through a cwd-scoped ladder, so `-c` in project B stays inside project B. `-c` with `--resume` is refused (exit 2), as is `-p` with `--resume`. — _Evidence:_ `src/Session/EnhancedSessionStore.php:2146-2160`; `src/Cli/Bootstrap.php:4141-4151`; `src/Cli/ArgvParser.php:646-655`
+- **candy-code** ✅ — `-c`/resume resolve through a cwd-scoped ladder, so `-c` in project B stays inside project B. `-c` with `--resume` is refused (exit 2), as is `-p` with `--resume`. — _Evidence:_ `src/Session/EnhancedSessionStore.php:2172-2186`; `src/Cli/Bootstrap.php:4141-4151`; `src/Cli/ArgvParser.php:646-655`
 - **candy-code-web** 🟡 — No explicit "continue latest" action; reopening the page restores tabs and the focused tile. — _Evidence:_ `src-web/stores/layout.ts:50-64`; `src-web/views/DashboardView.vue`
 - **Claude Code 2.1.311** ✅ — Restores permission mode in most cases; `-p --continue` for scripts; `--fork-session` to copy instead. — _Evidence:_ cc:sessions#resume-a-session; help
 - **OpenCode 1.19.4** ✅ — Also `-s <id>`. `--fork` requires `-c` or `-s`. — _Evidence:_ CLI: `opencode --help`, `opencode run --help`, `opencode attach --help`
@@ -2166,7 +2166,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-07</b> Rewind conversation to an earlier message (with/without code restore)</summary>
 
-- **candy-code** ✅ — File restore refused if HEAD moved; restores into the recorded work tree; excluded paths (vendor, .env, >2 MiB untracked…) never touched. — _Evidence:_ `README.md:948-981`; `src/Workspace/WorkspaceCheckpointer.php:268-330,719-764`
+- **candy-code** ✅ — File restore refused if HEAD moved; restores into the recorded work tree; excluded paths (vendor, .env, >2 MiB untracked…) never touched. — _Evidence:_ `README.md:948-981`; `src/Workspace/WorkspaceCheckpointer.php:285-346,719-764`
 - **candy-code-web** 🟡 — After a built-in the store re-subscribes for a fresh snapshot. — _Evidence:_ `src-web/stores/session.ts:149-154`
 - **Claude Code 2.1.311** ✅ — Bash-made changes, background-subagent edits and external edits aren't restored; 100 checkpoints/session. — _Evidence:_ cc:checkpointing
 - **OpenCode 1.19.4** ✅ — /undo aborts a running turn, reverts files and messages back to the last user message, and puts that message's text and file attachments back in the input. /redo unreverts. Code restore needs a git project. Forking from the timeline is the conversation-only rewind. — _Evidence:_ TUI/routes/session/index.tsx:611-660; OC/snapshot/index.ts:167-168
@@ -4059,7 +4059,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-05</b> Checkpoints of file edits</summary>
 
-- **candy-code** ✅ — .env*, binaries, build output and untracked files over 2 MiB are excluded. The capture is budgeted at 15 s and refused in $HOME, Desktop, Documents and Downloads. A failure never fails the turn. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:9-140`
+- **candy-code** ✅ — .env*, binaries, build output and untracked files over 2 MiB are excluded. The capture is budgeted at 15 s and refused in $HOME, Desktop, Documents and Downloads. A failure never fails the turn. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:9-157`
 - **candy-code-web** 🟡 — — — _Evidence:_ live `command.list`
 - **Claude Code 2.1.311** ✅ — Not for Bash-made changes or most subagent edits. — _Evidence:_ cc:checkpointing#how-checkpoints-work
 - **OpenCode 1.19.4** ✅ — The snapshot is taken before streaming starts. A per-turn diff is computed for the diff viewer. — _Evidence:_ OC/session/processor.ts:102,425-440; OC/session/summary.ts
@@ -4069,7 +4069,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-06</b> Undo / redo / rewind code</summary>
 
-- **candy-code** ✅ — The restore deletes files created since the checkpoint and checks out the changed ones via a scratch index. — _Evidence:_ `builtin-commands/2800-rewind.php`, `2810-undo.php`, `2820-redo.php`; `src/Workspace/WorkspaceCheckpointer.php:268-335`; `src/Workspace/AutoCommitter.php:71-77`
+- **candy-code** ✅ — The restore deletes files created since the checkpoint and checks out the changed ones via a scratch index. — _Evidence:_ `builtin-commands/2800-rewind.php`, `2810-undo.php`, `2820-redo.php`; `src/Workspace/WorkspaceCheckpointer.php:285-355`; `src/Workspace/AutoCommitter.php:71-77`
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — Symlinks/hard links skipped with a warning. — _Evidence:_ cc:checkpointing#rewind-and-summarize
 - **OpenCode 1.19.4** ✅ — Files absent from the snapshot are deleted on revert. — _Evidence:_ OC/session/revert.ts:38-100; OC/snapshot/index.ts:167-168
@@ -4079,7 +4079,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-07</b> Snapshot mechanism (shadow git etc.)</summary>
 
-- **candy-code** ✅ — The user's stash list, index and branch are never touched. GitRunner uses `-c core.hooksPath=/dev/null` and `core.fsmonitor=false`, scrubs GIT_* env and avoids gpg. Old checkpoints are garbage-collected. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:61`; `src/Workspace/ShadowRepo.php`; `src/Workspace/GitRunner.php:28-83`
+- **candy-code** ✅ — The user's stash list, index and branch are never touched. GitRunner uses `-c core.hooksPath=/dev/null` and `core.fsmonitor=false`, scrubs GIT_* env and avoids gpg. Old checkpoints are garbage-collected. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:68`; `src/Workspace/ShadowRepo.php`; `src/Workspace/GitRunner.php:28-83`
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — — — _Evidence:_ cc:checkpointing; cc:claude-directory
 - **OpenCode 1.19.4** ✅ — Mirrors info/exclude and uses index v4 / manyFiles. `snapshot:false` disables it for huge repos. — _Evidence:_ OC/snapshot/index.ts:23-24,195-233,305,341; DOCS/config (Snapshot)
@@ -5004,7 +5004,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>OBS-05</b> Raw transcript files on disk</summary>
 
-- **candy-code** 🟡 — The durable per-session event log lives in `session_events` (capped). `-p` runs are saved to a session row and are resumable. `/export` writes raw local files; `/share` writes redacted ones. — _Evidence:_ `src/Cli/NonInteractive.php:295-311,643-651`; `src/Commands/ExportCommand.php:216-218`; `src/Session/EnhancedSessionStore.php:594-640`
+- **candy-code** 🟡 — The durable per-session event log lives in `session_events` (capped). `-p` runs are saved to a session row and are resumable. `/export` writes raw local files; `/share` writes redacted ones. — _Evidence:_ `src/Cli/NonInteractive.php:295-311,643-651`; `src/Commands/ExportCommand.php:216-218`; `src/Session/EnhancedSessionStore.php:595-641`
 - **candy-code-web** 🟡 — The session-row menu downloads a transcript through `session.export` as Markdown, JSON or text; the raw on-disk files are not exposed. — _Evidence:_ `web:components/SessionSidebar.vue:26,93-97,187-189`; `web:stores/sessions.ts:113-115`
 - **Claude Code 2.1.311** ✅ — — — _Evidence:_ cc:sessions#where-transcripts-are-stored
 - **OpenCode 1.19.4** 🟡 — — — _Evidence:_ CLI: `opencode db --help`
