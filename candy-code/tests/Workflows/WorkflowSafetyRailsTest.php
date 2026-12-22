@@ -222,7 +222,7 @@ final class WorkflowSafetyRailsTest extends TestCase
         $resumed = $engine->resume($run->workflowId);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
-        self::assertSame(['fix a.txt', 'fix b.txt'], $this->prompts);
+        self::assertSame(['fix b.txt'], $this->prompts, 'the recorded cut, less the agent that completed');
         self::assertStringStartsWith('[from: kept 2 of 5 matches (max: 2); 3 dropped', (string) $resumed->stageResults[0]->output);
         self::assertStringEndsWith("dropped: e.txt", (string) $resumed->stageResults[0]->output);
     }

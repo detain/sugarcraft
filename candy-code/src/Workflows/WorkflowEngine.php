@@ -1714,6 +1714,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $context ??= $storedContext;
             self::refuseReservedContextKeys($context);
 
+            if (is_array($data['mapProgress'] ?? null)) {
+                $data['mapProgress'] = FanOutIdentity::adoptPlan($data['mapProgress'], fn (): Workflow => $this->registry->fromYamlString($stored['plan'], self::PLAN_SOURCE));
+            }
+
             $sameContext = self::canonicalJson($context) === self::canonicalJson($storedContext);
             [$carry, $prior] = $data === null || !$sameContext ? [0, []] : $this->planPrefix($workflow, $data);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
@@ -1808,9 +1812,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($loopRound !== null && ($loopRound['stageIndex'] ?? null) !== count($carried)) {
             $loopRound = null;
         }
-        // Item-level map credit, same seat and same rule as #26 above: only the
-        // map stage directly after the carried prefix can resume, and only while
-        // its declaration is unchanged (the hash guard lives in executeMapStage).
+        // Item-level credit, same seat and same rule as #26 above: only the map
+        // or parallel stage directly after the carried prefix can resume, and only
+        // what it would do again unchanged (MapItemLedger::seed() has the guard).
         $mapProgress = is_array($data['mapProgress'] ?? null) ? $data['mapProgress'] : null;
         if ($mapProgress !== null && ($mapProgress['stageIndex'] ?? null) !== count($carried)) {
             $mapProgress = null;
@@ -1864,10 +1868,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             || ($data['status'] ?? null) !== WorkflowStatus::Paused->value) {
             return [];
         }
-        // A record older than the wave's own hash has the item ledger's.
+        // A record older than the wave's own identity has the item ledger's.
         $hash = $wave['fanOut'] ?? $mapProgress['hash'] ?? null;
 
-        return is_string($hash) && $hash === self::mapFanOutHash($stage) ? [$name => $wave] : [];
+        return is_string($hash) && $hash === FanOutIdentity::of($stage) ? [$name => $wave] : [];
     }
 
     /**
@@ -3369,7 +3373,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // record has none and absence downstream is a full re-run.
                 'mapProgress' => $prior['mapProgress'] ?? [],
             ];
-            // The record's item ledger, spent by the first map dispatch.
+            // The record's item ledger, spent by the first map or parallel dispatch.
             $mapLedgerSeed = is_array($prior['mapProgress'] ?? null) ? $prior['mapProgress'] : null;
 
             // M-11 (cc-fix-1111): one run, one signal register; reset at the
@@ -3484,6 +3488,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         // Ignored: the stage's own settle retries.
                     }
                 }
+                /** @var list<AgentResult> $roundAgents every round's agents, for the loop's one result */
+                $roundAgents = [];
                 if ($loop !== null) {
                     foreach (self::LOOP_TOKENS as $token) {
                         if (array_key_exists($token, $context)) {
@@ -3540,7 +3546,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // loop takes up at that round, not at round 1.
                 $queueLoop = $loop !== null && $accumulate === null && $stageType === 'map' && isset($stage['from']['queue']);
                 $openRound = $queueLoop && $stageIndex === $currentStageIndex
-                    ? QueueWave::openRound($prior['loopRound'] ?? null, $loopName, $stageIndex, self::mapFanOutHash($stage))
+                    ? QueueWave::openRound($prior['loopRound'] ?? null, $loopName, $stageIndex, FanOutIdentity::of($stage))
                     : null;
                 if ($openRound !== null) {
                     $round = $openRound['round'];
@@ -3565,7 +3571,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         }
                     }
                     if ($queueLoop) {
-                        $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $loopName, 'stageIndex' => $stageIndex, 'hash' => self::mapFanOutHash($stage), 'round' => $round, 'shadowed' => $shadowed];
+                        $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $loopName, 'stageIndex' => $stageIndex, 'hash' => FanOutIdentity::of($stage), 'round' => $round, 'shadowed' => $shadowed];
                     }
                     if ($stageType === 'map' && isset($stage['from']['queue'])) {
                         // Each round takes the rows ready when it starts.
@@ -3597,12 +3603,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         // stage re-dispatches the included workflow per round.
                         if (array_key_exists('uses', $stage)) {
                             $stageResult = $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt);
-                        } elseif ($stageType === 'parallel') {
-                            $stageResult = $this->executeParallelStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames);
                         } elseif ($stageType === 'stage') {
                             $stageResult = $this->executeStage($stage, $context, $dispatched, $workflow->timeout);
-                        } elseif ($stageType === 'map') {
-                            $stageResult = $this->executeLedgeredMapStage($stage, $context, $workflow, $dispatched, $failedNames, $liveToken, $stageIndex, $round, $mapLedgerSeed, $loadPath === null ? null : new LedgerWriter(fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false)));
+                        } elseif ($stageType === 'map' || $stageType === 'parallel') {
+                            $stageResult = $this->executeLedgeredStage($stage, $context, $workflow, $dispatched, $failedNames, $liveToken, $stageIndex, $round, $mapLedgerSeed, $loadPath === null ? null : new LedgerWriter(fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false)));
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
@@ -3674,6 +3678,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
                     $totalTokens += $this->sumTokens($stageResult);
                     $totalCost += $this->sumCost($stageResult);
+                    $roundAgents = [...$roundAgents, ...$stageResult->agents];
                     $round++;
 
                     // #26: persist the settled rounds of an accumulate loop, so a
@@ -3717,6 +3722,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     }
                     $context = $shadowed + $context;
                     unset($context[StageCondition::LOOP_DRY_ROUNDS_CONTEXT_KEY]);
+
+                    // One row stands for every round, so it reports what they
+                    // all spent (the run's totals counted each as it settled).
+                    $stageResult = new StageResult(
+                        stageName: $stageResult->stageName,
+                        status: $stageResult->status,
+                        output: $stageResult->output,
+                        error: $stageResult->error,
+                        agents: $roundAgents,
+                        startedAt: $stageStartedAt,
+                        completedAt: $stageResult->completedAt,
+                    );
 
                     // P1-5: an accumulating loop's recorded result IS the
                     // accumulated set — the stage output, the typed row
@@ -3801,7 +3818,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     if ($joinRows !== []) {
                         $this->liveRuns[$liveToken]['inputJoins'][$stageResult->stageName] = $joinRows;
                     }
-                    if ($stageType === 'map') {
+                    if ($stageType === 'map' || $stageType === 'parallel') {
                         $this->liveRuns[$liveToken]['mapProgress'] = null;
                     }
                 }
@@ -6236,9 +6253,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param ?list<string> $failedNames P1-3 out: on a `minSuccess:` stage,
      *     the result names of every casualty in declaration order (empty when
      *     none failed); untouched on a stage without the key.
+     * @param ?array<string, mixed> $agentLedger In: a resumed run's stored
+     *     ledger. Out: this pass's, for the pause writers ({@see ParallelAgentLedger}).
      * @return StageResult
      */
-    private function executeParallelStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$waveLedger = null, ?array &$failedNames = null): StageResult
+    private function executeParallelStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$waveLedger = null, ?array &$failedNames = null, ?array &$agentLedger = null, int $stageIndex = 0, int $round = 1): StageResult
     {
         $stageName = $stage['name'] ?? 'unknown';
         $stageStartedAt = new \DateTimeImmutable();
@@ -6390,6 +6409,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $agentGrants = [];
         /** @var array<string, array{key: string, schema: bool}> $resultKeys SubAgent id => result name + schema flag, in declaration order */
         $resultKeys = [];
+        /** @var list<string> $asked what each agent is asked, in declaration order */
+        $asked = [];
         $agentIndex = 0;
         foreach ($tasks as $task) {
             /** @var WorkflowTask $task */
@@ -6439,6 +6460,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     : $this->stepScope->label($stageName, count($tasks) > 1 ? 'task ' . $agentIndex : '', task: $task->name),
             );
             $subAgents[] = $subAgent;
+            $asked[] = ParallelAgentLedger::identity($task, $interpolatedPrompt);
             $agentGrants[$subAgent->id] = $agentGrant;
             $agentPrompts[$subAgent->id] = $this->stageSystemPrompt($agent, $environment);
             $anyPresetBody = $anyPresetBody || $agent->prompt !== '';
@@ -6496,6 +6518,22 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // included — see stagePool() for why it is the remainder.
         $pool = $this->dispatching($pool->withTimeBudget(self::remainingBudget($workflow->timeout, $stageClock)));
 
+        // A resumed stage runs the agents that have no result yet.
+        $agentLedger = MapItemLedger::seed($agentLedger, $stageName, $stageIndex, $round, ParallelAgentLedger::FAN_OUT, $asked);
+        $agentResults = [];
+        $pending = [];
+        /** @var array<string, int> $places SubAgent id => its index */
+        $places = [];
+        foreach ($subAgents as $index => $subAgent) {
+            $places[$subAgent->id] = $index;
+            $row = $agentLedger['items'][$index] ?? null;
+            if ($row === null) {
+                $pending[] = $subAgent;
+            } else {
+                $agentResults[] = ParallelAgentLedger::result($subAgent->id, $row);
+            }
+        }
+
         // Route the stage pool through the AgentManager when one is attached:
         // the manager registers each SubAgent and mirrors per-result usage back
         // onto it, which is what makes its elapsed/token/cost accessors (and so
@@ -6505,33 +6543,41 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // the pool as well would double-count this stage's usage.
         // P0-3: the whole wave is reserved against config.maxAgents before
         // any of it forks — a wave that would cross the ceiling forks none.
-        $this->reserveAgents(count($subAgents));
-        $this->agentObserver?->dispatching($subAgents);
+        if ($pending !== []) {
+            $this->reserveAgents(count($pending));
+            $this->agentObserver?->dispatching($pending);
+        }
 
         // C4: every agent runs on its OWN declared grant — on the pool path
         // directly, and on the manager path as the fallback a registry-less
         // manager uses (one with a registry resolves the declarations itself).
         $grantResolver = self::grantResolver($agentGrants);
-        $results = $this->agentManager !== null
-            ? $this->agentManager->executeAll($subAgents, $defaultRequest, $pool, $grantResolver)
+        $results = $pending === [] ? [] : ($this->agentManager !== null
+            ? $this->agentManager->executeAll($pending, $defaultRequest, $pool, $grantResolver)
             : $pool->executeAll(
-                $subAgents,
+                $pending,
                 $defaultRequest,
                 $grantResolver,
                 // P1-6: without a manager to compose them, each agent's own
                 // preset body rides its own request; no preset, no resolver.
                 $anyPresetBody ? static fn (SubAgent $a): ?string => $agentPrompts[$a->id] ?? null : null,
-            );
+            ));
 
         // Collect all results from the generator
-        $agentResults = [];
         foreach ($results as $agentResult) {
             $agentResults[] = $agentResult;
+            $index = $places[$agentResult->agentId] ?? null;
+            $row = $index === null ? null : ParallelAgentLedger::row($resultKeys[$agentResult->agentId]['key'], $index, $asked[$index], $agentResult);
+            if ($row !== null) {
+                $agentLedger['items'][$index] = $row;
+                $this->ledgerWriter?->now();
+                $this->checkpoint('agent-recorded');
+            }
             // M-11 (cc-fix-1111): fold each wave member's self-report so the
             // NEXT stage's render sees whether anything in this wave wrote.
             $this->noteSettled($agentResult);
         }
-        $this->agentObserver?->dispatched($subAgents);
+        $this->agentObserver?->dispatched($pending);
         $dispatched = [...$dispatched, ...self::recordsInDeclarationOrder($resultKeys, $agentResults)];
 
         // Build StageResult from all agent results
@@ -6545,8 +6591,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $status = $anyFailure ? WorkflowStatus::Failed : WorkflowStatus::Completed;
-        $firstResult = $agentResults[0] ?? null;
-        $error = $anyFailure ? ($firstResult?->error?->getMessage() ?? 'One or more parallel tasks failed') : null;
+        $error = $anyFailure ? self::parallelFailure($stageName, self::declaredOutcomes($resultKeys, $agentResults)) : null;
         $casualtyLine = '';
 
         // P1-3: judge the stage by its declared tolerance instead of "any
@@ -6594,9 +6639,31 @@ final class WorkflowEngine implements WorkflowEngineInterface
             output: $fromNotice[0] . implode("\n", $allOutputs) . $casualtyLine . $fromNotice[1],
             error: $error,
             agents: $agentResults,
-            startedAt: $firstResult->startedAt ?? $stageStartedAt,
-            completedAt: $firstResult->completedAt ?? new \DateTimeImmutable(),
+            startedAt: $stageStartedAt,
+            completedAt: new \DateTimeImmutable(),
         );
+    }
+
+    /**
+     * Why a parallel stage failed: each failed agent by name with its reason,
+     * and how many the stop kept from finishing.
+     *
+     * @param list<array{0: string, 1: ?AgentResult}> $outcomes
+     */
+    private static function parallelFailure(string $stageName, array $outcomes): string
+    {
+        $failed = [];
+        $cancelled = 0;
+        foreach ($outcomes as [$name, $result]) {
+            if ($result === null || $result->status === AgentStatus::Stopped) {
+                $cancelled++;
+            } elseif ($result->status === AgentStatus::Failed || $result->status === AgentStatus::TimedOut) {
+                $failed[] = $name . ' (' . self::oneLine($result->error?->getMessage() ?? $result->status->value) . ')';
+            }
+        }
+
+        return sprintf("Parallel stage '%s': %d of %d agents failed: %s", $stageName, count($failed), count($outcomes), implode('; ', $failed))
+            . ($cancelled > 0 ? sprintf('; %d cancelled', $cancelled) : '');
     }
 
     /**
@@ -7050,7 +7117,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $items = $expansion['paths'];
             $keys = $expansion['paths'];
         } elseif (isset($from['queue'])) {
-            $expansion = $this->expandFromQueue($stageName, $from, $waveLedger, $stageStartedAt, ['fanOut' => self::mapFanOutHash($stage), 'round' => $round]);
+            $expansion = $this->expandFromQueue($stageName, $from, $waveLedger, $stageStartedAt, ['fanOut' => FanOutIdentity::of($stage), 'round' => $round]);
             if ($expansion instanceof StageResult) {
                 return $expansion;
             }
@@ -7089,9 +7156,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // pause or crash mid-map carries the credit a later resume replays.
         // Settled items carry whole; partial rows stay in the ledger for the
         // item's chain to carry its unchanged settled steps.
-        $mapProgress = MapItemLedger::seed($mapProgress, $stageName, $stageIndex, $round, self::mapFanOutHash($stage), $items);
+        $mapProgress = MapItemLedger::seed(FanOutIdentity::adopt($mapProgress, $stage), $stageName, $stageIndex, $round, FanOutIdentity::of($stage), $items);
         foreach ($mapProgress['items'] as $idx => $stored) {
-            if (MapItemLedger::isSettled($stored)) {
+            if (MapItemLedger::isSettled($stored) && ($expansion['queue']['fresh'] ?? false)) {
+                // The board says this row is to be done, so somebody reset it
+                // since: it runs again whole.
+                unset($mapProgress['items'][$idx]);
+            } elseif (MapItemLedger::isSettled($stored)) {
                 $outcomes[$idx] = ['row' => MapItemLedger::publishedRow($stored), 'agents' => [], 'ceiling' => null, 'configRefusal' => null];
             }
         }
@@ -7700,10 +7771,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * A map stage dispatched with its item ledger on the live run slot. The
-     * record's ledger ($seed) seeds ONE pass, the first map dispatch after the
-     * resume point, and is spent by it: a later map stage or a later round of
-     * a looped map starts a fresh ledger, so a round never inherits the items
+     * A map or parallel stage dispatched with its item ledger on the live run
+     * slot. The record's ledger ($seed) seeds ONE pass, the first such dispatch
+     * after the resume point, and is spent by it: a later stage or a later round
+     * of a looped one starts a fresh ledger, so a round never inherits the items
      * of the round before it.
      *
      * @param array<array-key, mixed> $stage
@@ -7713,29 +7784,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param ?array<string, mixed> $seed
      * @param-out null $seed
      */
-    private function executeLedgeredMapStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$failedNames, int|string $liveToken, int $stageIndex, int $round, ?array &$seed, ?LedgerWriter $writer): StageResult
+    private function executeLedgeredStage(array $stage, array $context, Workflow $workflow, array &$dispatched, ?array &$failedNames, int|string $liveToken, int $stageIndex, int $round, ?array &$seed, ?LedgerWriter $writer): StageResult
     {
         $this->liveRuns[$liveToken]['mapProgress'] = $seed;
         $seed = null;
         $previousWriter = $this->ledgerWriter;
         $this->ledgerWriter = $writer;
         try {
-            return $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round);
+            return $stage['type'] === 'parallel'
+                ? $this->executeParallelStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round)
+                : $this->executeMapStage($stage, $context, $workflow, $dispatched, $this->liveRuns[$liveToken]['dynamicWaves'], $failedNames, $this->liveRuns[$liveToken]['mapProgress'], $stageIndex, $round);
         } finally {
             $this->ledgerWriter = $previousWriter;
         }
-    }
-
-    /**
-     * The map stage's fan-out identity: its whole declaration minus the steps.
-     * The item ledger is credit about WHICH items ran, which the source,
-     * chunking and stage name decide; what each item's steps say is checked
-     * per step instead, against {@see planStageHash()} of the step itself.
-     */
-    private static function mapFanOutHash(array $stage): string
-    {
-        unset($stage['steps']);
-        return self::planStageHash($stage);
     }
 
     /**
@@ -7925,7 +7986,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, mixed> $from
      * @param ?array<array-key, mixed> $waveLedger
      * @param array<string, mixed> $tag what the record keeps beside the rows
-     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>}}
+     * @return StageResult|array{items: list<array<string, mixed>>, chunk: ?int, notice: array{0: string, 1: string}, matched: int, dropped: list<string>, queue: array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>, fresh: bool}}
      */
     private function expandFromQueue(string $stageName, array $from, ?array &$waveLedger, \DateTimeImmutable $startedAt, array $tag): StageResult|array
     {
@@ -7977,14 +8038,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'notice' => ['', ''],
             'matched' => count($wave->items),
             'dropped' => [],
-            'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'settled' => $wave->settled],
+            'queue' => ['path' => $real, 'run' => $wave->run, 'claim' => $wave->claim, 'foreign' => $wave->foreign, 'settled' => $wave->settled, 'fresh' => $recorded === null],
         ];
     }
 
     /**
      * Hand claimed rows back to pending; the refusal sentence, or null.
      *
-     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>} $queue
+     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>, fresh: bool} $queue
      * @param list<string> $ids
      */
     private static function releaseQueueRows(array $queue, array $ids): ?string
@@ -8009,7 +8070,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * settled — or was already settled, which a resumed item's carried row
      * finds.
      *
-     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>} $queue
+     * @param array{path: string, run: string, claim: bool, foreign: list<int>, settled: list<int>, fresh: bool} $queue
      * @param array<string, mixed> $from
      * @param array<array-key, mixed> $context
      * @param list<mixed> $items

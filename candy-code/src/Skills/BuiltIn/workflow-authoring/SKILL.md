@@ -544,11 +544,12 @@ only failures at `high` behind a `when:`) compose from the same keys.
   result's totals and `budget` count only this call's spend.
 - Saved runs: `/workflow pause|resume|status <runId|name>` (headless `candy-code workflow
   resume <id>`). Resume continues after the last successful stage; a budget pause resumes under a
-  raised ceiling. Granularity is one whole stage, except that a map stage settles item by item:
-  an interrupted parallel stage re-runs every item (from the recorded list), while an interrupted
+  raised ceiling. Granularity is one whole stage, except that a parallel stage settles agent by
+  agent and a map stage item by item: a parallel stage re-runs only the agents that did not
+  complete, and an interrupted
   map carries its already-settled items and continues each unfinished item at its first step
   whose declaration is unchanged; a review-fix loop continues at its next round with
-  `{{history}}` intact; a looped stage restarts at round 1, a `when:` skip stays
+  `{{history}}` intact; a looped stage restarts at round 1 (a queue map in its own round), a `when:` skip stays
   skipped. `cache: true` additionally carries an unchanged stage's recorded result.
 - Capture files live under `<workflowsPath>/.running/<runId>.stages/<n>-<stage>.txt` and outlive
   the run. Before concluding a stage "returned nothing", **read its capture file**.

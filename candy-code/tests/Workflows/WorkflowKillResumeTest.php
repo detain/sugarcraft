@@ -158,6 +158,138 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(['A' => 'done', 'B' => 'done', 'C' => 'done'], $this->rows());
     }
 
+    private const SWEEP_PLAN = <<<'YAML'
+        name: sweep
+        stages:
+          - name: each
+            type: map
+            from: {glob: "files/*.txt"}
+            steps:
+              - {name: work, prompt: "work {{path}}"}
+        YAML;
+
+    /** @return iterable<string, array{bool}> whether the ledger is the one an older version wrote */
+    public static function ledgerAges(): iterable
+    {
+        yield 'this version' => [false];
+        yield 'an older one' => [true];
+    }
+
+    /** @dataProvider ledgerAges */
+    public function testLooseningMinSuccessRunsOnlyTheItemThatFailed(bool $older): void
+    {
+        $this->files('a', 'b', 'c');
+        $this->failures = ['work files/b.txt' => 9];
+        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
+        self::assertSame(WorkflowStatus::Failed, $failed->status);
+        if ($older) {
+            $stage = $this->registry()->fromYamlString(self::SWEEP_PLAN)->stages[0];
+            unset($stage['steps']);
+            $this->editRecord($failed->workflowId, static fn (array $record): array => array_replace_recursive($record, [
+                'mapProgress' => ['hash' => hash('sha256', (string) json_encode($stage, \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION))],
+            ]));
+        }
+        unlink($this->root . '/prompts');
+
+        $edited = str_replace('type: map', "type: map\n    minSuccess: 1", self::SWEEP_PLAN);
+        $resumed = $this->engine()->resumePlan($failed->workflowId, $this->registry()->fromYamlString($edited), $edited);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work files/b.txt'], $this->prompts());
+    }
+
+    public function testAGrownListRunsOnlyWhatIsNew(): void
+    {
+        $this->files('b', 'c');
+        $this->failures = ['work files/c.txt' => 1];
+        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
+        unlink($this->root . '/prompts');
+        $this->files('a');
+
+        $resumed = $this->engine()->resumePlan($failed->workflowId);
+
+        self::assertSame(['work files/a.txt', 'work files/c.txt'], $this->prompts());
+        self::assertSame([0, 1, 2], array_column(json_decode((string) $resumed->stageResults[0]->output, true)['items'], 'index'));
+    }
+
+    private const PARALLEL_PLAN = <<<'YAML'
+        name: fan
+        config: {maxConcurrent: 1}
+        stages:
+          - name: fan
+            type: parallel
+            agents:
+              - {type: coder, name: a0, prompt: "do a0"}
+              - {type: coder, name: a1, prompt: "do a1"}
+              - {type: coder, name: a2, prompt: "do a2", timeout: 60}
+              - {type: coder, name: a3, prompt: "do a3"}
+          - {name: after, agent: coder, prompt: "after {{a0.results}} {{a2.results}}"}
+        YAML;
+
+    public function testAParallelStageRunsOnlyTheAgentThatFailed(): void
+    {
+        $this->answers = ['do a0' => 'zero', 'do a2' => 'two'];
+        $this->failures = ['do a2' => 1];
+        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::PARALLEL_PLAN), self::PARALLEL_PLAN);
+        self::assertSame("Parallel stage 'fan': 1 of 4 agents failed: a2 (provider error)", $failed->firstFailure()?->error);
+        unlink($this->root . '/prompts');
+
+        $edited = str_replace('timeout: 60', 'timeout: 600', self::PARALLEL_PLAN);
+        $resumed = $this->engine()->resumePlan($failed->workflowId, $this->registry()->fromYamlString($edited), $edited);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['do a2', 'after zero two'], $this->prompts());
+        self::assertSame(2, $resumed->totalTokens, 'a carried agent costs this call nothing');
+    }
+
+    public function testAnAgentAskedSomethingElseRunsAgain(): void
+    {
+        $this->failures = ['do a2' => 1];
+        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::PARALLEL_PLAN), self::PARALLEL_PLAN);
+        unlink($this->root . '/prompts');
+
+        $edited = str_replace('"do a1"', '"redo a1"', self::PARALLEL_PLAN);
+        $this->engine()->resumePlan($failed->workflowId, $this->registry()->fromYamlString($edited), $edited);
+
+        self::assertSame(['redo a1', 'do a2', 'after ok ok'], $this->prompts());
+    }
+
+    /** @return iterable<string, array{string, int, list<string>}> the point, which pass of it, and what the resume dispatches */
+    public static function parallelKillPoints(): iterable
+    {
+        yield 'inside the third agent' => ['run do a2', 1, ['do a2', 'do a3', 'after ok ok']];
+        yield 'an agent on the record, the next not started' => ['agent-recorded', 2, ['do a2', 'do a3', 'after ok ok']];
+        yield 'every agent on the record, the stage not' => ['agent-recorded', 4, ['after ok ok']];
+    }
+
+    /**
+     * @dataProvider parallelKillPoints
+     * @param list<string> $dispatched
+     */
+    public function testAKilledParallelStageKeepsTheAgentsThatCompleted(string $point, int $pass, array $dispatched): void
+    {
+        $runId = $this->runKilledAt(self::PARALLEL_PLAN, $point, $pass);
+        unlink($this->root . '/prompts');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($dispatched, $this->prompts());
+    }
+
+    /** A done row somebody set back to pending is to be done again, whatever the ledger says. */
+    public function testARowResetOnTheBoardRunsAgain(): void
+    {
+        $this->failures = ['work D' => 1];
+        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
+        $this->board(['B' => 'pending', 'D' => 'pending', 'F' => 'done']);
+        unlink($this->root . '/prompts');
+
+        $this->engine()->resumePlan($failed->workflowId);
+
+        self::assertSame(['work B', 'check B', 'work D', 'check D'], $this->prompts());
+    }
+
     /** The wave was only an intention when the run died, so a row it lost is not a failure of its own. */
     public function testRowsAnotherRunnerTookBeforeTheClaimAreLeftOutOfTheResume(): void
     {
@@ -308,6 +440,14 @@ final class WorkflowKillResumeTest extends TestCase
     private function board(array $rows): void
     {
         $this->boardLines(array_map(static fn (string $id, string $status): string => "{$id}\t-\t-\t{$status}", array_keys($rows), $rows));
+    }
+
+    private function files(string ...$names): void
+    {
+        @mkdir($this->root . '/files');
+        foreach ($names as $name) {
+            touch($this->root . "/files/{$name}.txt");
+        }
     }
 
     /** @param list<string> $lines */

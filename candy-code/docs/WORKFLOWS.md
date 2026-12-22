@@ -509,12 +509,14 @@ A stage that uses all `max:` rounds with the clause still unsatisfied
 **completes**: the last round's result is the stage's recorded state, nothing
 more. `loop:` means "try up to N times and move on", not "fail if it never
 happens" — the verdict of what was achieved belongs to the output and to the
-stages downstream. Only the final round is recorded: the cache door and the
-pause file see one row per stage, the last round's. A plain loop's round
+stages downstream. Only the final round's result is recorded: the cache door and
+the pause file see one row per stage, with the last round's output and every
+round's agents, tokens and cost. A plain loop's round
 number is not persisted, so a resumed plain loop re-runs from the first round —
 whole-stage granularity, honest and disclosed — rather than replaying a
-half-loop. An `accumulate:` loop is the exception: its settled rounds are
-persisted (see below). A cancel that lands mid-loop ends the loop immediately
+half-loop. Two loops are exceptions: an `accumulate:` loop's settled rounds are
+persisted (see below), and a [queue map](#from-queue-drives-a-plan-board)
+resumes in the round it was in. A cancel that lands mid-loop ends the loop immediately
 and the row settles `cancelled` like any in-flight stage's.
 
 A `when:` guard can still skip the whole thing, and a `cache:` hit
@@ -528,7 +530,7 @@ verifier. It is refused on a `pipeline` stage (`"loop" cannot attach to a
 beside `uses:`, because carried workflows are not looped. One caveat on a
 looped `from:` stage (parallel or map): every round after the first replays the first round's
 materialised item list from the fan-out record rather than re-reading the
-source.
+source. A queue map is not affected: each round takes the rows ready then.
 
 #### `accumulate:` — loop until nothing new turns up
 
@@ -1243,7 +1245,9 @@ Static and dynamic spellings feed the same machinery, so `retries:`, the stage
 
 ### `minSuccess` tolerates casualties in a fan-out
 
-By default any failed or timed-out agent fails a parallel stage. `minSuccess`
+By default any failed or timed-out agent fails a parallel stage, and the error
+names each one with its reason (`Parallel stage 'verify': 1 of 10 agents failed:
+verify_f3 (429 quota exhausted)`). `minSuccess`
 on a `parallel` stage (static `agents:` or `from:`) or a `map` stage says how
 many must succeed instead:
 
@@ -1316,13 +1320,13 @@ tag, and matches only the same tag.
 At stage entry the ready rows are read **once**: phase one is a snapshot, so a
 row that becomes ready while the stage runs waits for the next run, or for the
 next round of a `loop:`. A looped queue map takes the rows ready as each round
-starts, so
-`loop: {max: 20, until: {stage: rows, pointer: /items, empty: true}}` on a stage
-named `rows` works through a chain of prereqs until a round finds nothing ready.
-The last round decides how the stage ended, as in every loop; rows that failed in
-an earlier one read `blocked` on the board. A killed run resumes in the round it
-was in. With
-`claim` on (the default), each row is switched from pending to `running run
+starts, so `loop: {max: 20, until: {stage: rows, pointer: /items, empty: true}}`
+on a stage named `rows` works through a chain of prereqs until a round finds
+nothing ready. The last round decides how the stage ended, as in every loop; rows
+that failed in an earlier one read `blocked` on the board. A killed run resumes
+in the round it was in.
+
+With `claim` on (the default), each row is switched from pending to `running run
 <id>` in one compare-and-swap write. The rows actually claimed become the map's
 items. Each item is the row as an object, so `{{item.id}}` and every column are
 readable, and the item is keyed by its id. An empty ready set completes with no
@@ -1570,11 +1574,15 @@ Four rules to design around:
 - **Pause and resume are per item and per step.** The materialised item list
   rides the pause record exactly as a parallel `from:` list does, and beside it
   an item ledger: every settled step of every item, written as steps settle
-  (best-effort, at most once a second, plus on every pause). A resume carries
+  (best-effort, at most once a second, plus as each item settles and on every
+  pause). A resume carries
   completed items whole and continues an unfinished item at its first step
   that did not complete or whose declaration changed, with the carried steps'
-  `{{<step>.output}}` and typed rows restored. Editing the stage's fan-out
-  (anything but its `steps:`) or the item at an index drops that credit; a
+  `{{<step>.output}}` and typed rows restored. Items are matched by value,
+  so a list that grew or was reordered costs only what is new. Editing the
+  stage's name or what its `from:` selects drops the credit; `minSuccess`,
+  `capture`, `when`, `loop`, and `chunk`, `max` and `settle` under `from:` do
+  not, so loosening `minSuccess` rescues a failed run for free. A
   looped map's ledger belongs to one round, so a new round never inherits the
   previous round's items.
 - **No per-step hooks.** The map announces `StageStarted` per round and one
@@ -2145,9 +2153,10 @@ undisturbed run still leaves no file behind — a budget stop is a pause and
 keeps it. (A `Workflow` tool run is the exception: its record is kept at
 every terminal.) Honest limit: a stage that was
 mid-flight when the process died **re-runs in full** — records are per whole
-stage, and there is no partial credit inside a stage (or inside a `parallel`
-sub-stage). A `map` stage is the exception: its item ledger carries settled
-items and steps (see [`type: map`](#type-map-streams-each-item-through-its-steps)).
+stage, and there is no partial credit inside one. Two shapes are exceptions: a
+`map` stage's item ledger carries settled items and steps (see
+[`type: map`](#type-map-streams-each-item-through-its-steps)), and a `parallel`
+stage's carries the agents that completed.
 
 Every record is stamped with the identity of the process that wrote it: its
 pid, plus that process's start time where the platform can read one. That is
@@ -2237,13 +2246,15 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   unreadable ledger fails soft: no columns, no crash. Path-shaped workflow
   identifiers are refused before any filesystem access.
 
-Granularity is one whole stage, except that a `map` stage settles item by item.
-A `parallel` stage still running when an interrupt lands is re-run from scratch
-on resume (a `from:` list is replayed as recorded). A resumed map keeps items
+Granularity is one whole stage, except that a `map` stage settles item by item
+and a `parallel` stage agent by agent. A `parallel` stage that failed or was
+interrupted re-runs only the agents with no completed result, and those whose
+prompt, tools, model or other declared input changed (raising a `timeout:` or
+`retries:` re-runs only the agents that need it). A resumed map keeps items
 that already settled: completed items carry without re-dispatch, and an
 unfinished item continues at its first step whose declaration is unchanged;
-editing the map stage's fan-out discards the credit, the same cache law the
-stage-level resume already honors. The run's context,
+changing what the map stage's `from:` selects discards the credit, the same cache
+law the stage-level resume already honors. The run's context,
 with every finished stage's `{{name.results}}` entries, is in the pause file,
 so the resumed stages interpolate exactly as they would have.
 

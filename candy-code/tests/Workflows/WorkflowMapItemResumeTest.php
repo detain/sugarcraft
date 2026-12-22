@@ -14,10 +14,13 @@ use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
+use SugarCraft\Code\Workflows\FanOutIdentity;
 use SugarCraft\Code\Workflows\MapItemLedger;
+use SugarCraft\Code\Workflows\ParallelAgentLedger;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowTask;
 
 /**
  * Item-level map credit: a resume carries settled items whole, continues an
@@ -218,6 +221,53 @@ final class WorkflowMapItemResumeTest extends TestCase
         self::assertSame('ok', $items[0]['steps']['s1']['output'], 'nothing carried under a moved fan-out');
     }
 
+    /** An older version hashed the whole stage minus its steps; a run it left behind keeps its items. */
+    public function testAnOlderVersionsLedgerStillCarriesItsItems(): void
+    {
+        $yaml = $this->sweepYaml('m1');
+        $this->register('m1', $yaml);
+        $stage = $this->stagesOf($yaml)[0];
+        unset($stage['steps']);
+        $this->writeRecord('older', $this->baseRecord('m1', [
+            'mapProgress' => [
+                'stage' => 'sweep',
+                'stageIndex' => 0,
+                'hash' => (new ReflectionMethod(WorkflowEngine::class, 'planStageHash'))->invoke(null, $stage),
+                'items' => [0 => $this->itemRow(0, 'alpha', $this->stepHashes($yaml))],
+            ],
+        ]));
+
+        $this->engine()->resume('older');
+
+        self::assertSame(['one beta', 'two beta', 'one gamma', 'two gamma'], $this->prompts);
+    }
+
+    public function testRowsFollowTheirItemsWhereverTheListHasThem(): void
+    {
+        $items = [];
+        foreach (['a', 'b', 'b', 'gone'] as $i => $value) {
+            $items[$i] = ['item' => MapItemLedger::itemIdentity($value), 'index' => $i, 'status' => 'completed', 'steps' => [], 'from' => $i];
+        }
+        $stored = ['stage' => 's', 'stageIndex' => 0, 'round' => 1, 'hash' => 'h', 'items' => $items];
+
+        $seeded = MapItemLedger::seed($stored, 's', 0, 1, 'h', ['new', 'b', 'a', 'b', 'b'])['items'];
+
+        self::assertSame([1 => 1, 2 => 0, 3 => 2], array_column($seeded, 'from', 'index'), 'each row is credited once, first where it was');
+    }
+
+    public function testAParallelAgentIsKnownByWhatItIsAskedNotByItsLimits(): void
+    {
+        $task = new WorkflowTask('coder', 'do {{x}}', tools: ['Read'], timeout: 5);
+        $asked = ParallelAgentLedger::identity($task, 'do it');
+
+        self::assertSame($asked, ParallelAgentLedger::identity($task->with(['timeout' => 50, 'retries' => 2, 'stallTimeout' => 9]), 'do it'));
+        foreach ([['tools' => ['Bash']], ['model' => 'other'], ['outputSchema' => ['type' => 'object']]] as $change) {
+            self::assertNotSame($asked, ParallelAgentLedger::identity($task->with($change), 'do it'), (string) json_encode($change));
+        }
+        self::assertNotSame($asked, ParallelAgentLedger::identity($task, 'do that'));
+        self::assertNull(ParallelAgentLedger::row('a', 0, $asked, new AgentResult(agentId: 'x', status: AgentStatus::TimedOut, output: 'half')));
+    }
+
     public function testALegacyRecordWithoutALedgerStillRerunsEveryItem(): void
     {
         $this->register('m1', $this->sweepYaml('m1'));
@@ -370,9 +420,7 @@ final class WorkflowMapItemResumeTest extends TestCase
 
     private function fanOutHashOf(string $yaml): string
     {
-        $method = new ReflectionMethod(WorkflowEngine::class, 'mapFanOutHash');
-
-        return $method->invoke(null, $this->stagesOf($yaml)[0]);
+        return FanOutIdentity::of($this->stagesOf($yaml)[0]);
     }
 
     /** @return array{0: string, 1: string} */

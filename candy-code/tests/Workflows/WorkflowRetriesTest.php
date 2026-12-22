@@ -187,7 +187,7 @@ final class WorkflowRetriesTest extends TestCase
         // dispatch from the engine. One flaky first round proves the two
         // counters never share a budget: round 1 spends both attempts of
         // its retry, round 2 lands in a single attempt, and the recorded
-        // row is the final round's own.
+        // row has each round's agent with its own count.
         $executor = $this->failingThenPassingExecutor(failures: 1);
         $engine = new WorkflowEngine($this->retryRegistry(), new AgentWorkerPool(executor: $executor));
 
@@ -199,8 +199,8 @@ final class WorkflowRetriesTest extends TestCase
 
         self::assertSame(3, $executor->calls, 'round 1 used its retry, round 2 did not need one');
         self::assertSame(WorkflowStatus::Completed, $result->status);
-        self::assertCount(1, $result->stageResults, 'only the final round is recorded');
-        self::assertSame(1, $result->stageResults[0]->agents[0]->attempts, 'attempts are not tallied across rounds');
+        self::assertCount(1, $result->stageResults, 'one row stands for the loop');
+        self::assertSame([2, 1], array_column($result->stageResults[0]->agents, 'attempts'), 'attempts are not tallied across rounds');
         self::assertSame(15, $result->totalTokens, 'every attempt of every round bills');
     }
 

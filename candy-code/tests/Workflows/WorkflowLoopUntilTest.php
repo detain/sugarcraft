@@ -142,7 +142,7 @@ final class WorkflowLoopUntilTest extends TestCase
         $this->assertSame('nope', $result->stageResults[0]->output);
     }
 
-    public function testEveryRoundBillsAndOnlyTheLastRoundRows(): void
+    public function testEveryRoundBillsInTheOneRowOfTheLoop(): void
     {
         $workflow = (new WorkflowBuilder())
             ->name('loop-bills')
@@ -170,6 +170,8 @@ final class WorkflowLoopUntilTest extends TestCase
         $this->assertSame(150, $result->totalTokens, 'a round is a full dispatch — its tokens are billed');
         $this->assertEqualsWithDelta(0.015, $result->totalCost, 1e-9);
         $this->assertCount(1, $result->stageResults, 'the billed rounds still settle exactly one row');
+        $this->assertSame([100, 50], array_column($result->stageResults[0]->agents, 'tokensUsed'), 'which reports what every round spent');
+        $this->assertSame('DONE', $result->stageResults[0]->output, 'and hands on the last round\'s output');
     }
 
     public function testAFailedRoundIsRescuedByTheNextRound(): void

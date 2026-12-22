@@ -285,8 +285,29 @@ final class WorkflowDataFanOutTest extends TestCase
         $resumed = $engine->resume($run->workflowId);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
-        self::assertSame(['do one', 'do two'], $this->prompts, 'the recorded list replays; find is not re-read');
+        self::assertSame(['do two'], $this->prompts, 'the recorded list replays, less the agent that completed; find is not re-read');
         self::assertSame(1, $calls);
+    }
+
+    public function testAFanOutsTimesSpanEveryAgentNotTheFirstOne(): void
+    {
+        $dispatched = [];
+        $agent = static function (SubAgent $a) use (&$dispatched): AgentResult {
+            $dispatched[] = new \DateTimeImmutable();
+
+            return new AgentResult(agentId: $a->id, status: AgentStatus::Completed, output: 'ok', startedAt: new \DateTimeImmutable('2001-01-01'), completedAt: new \DateTimeImmutable('2001-01-02'));
+        };
+        $this->script = ['one' => $agent, 'two' => $agent];
+        $this->registry->register((new WorkflowBuilder())->name('timed')
+            ->parallel('v', [Tasks::agent('a')->prompt('one'), Tasks::agent('a')->prompt('two')])
+            ->build());
+
+        $stage = $this->engine()->run('timed')->stageResults[0];
+
+        self::assertCount(2, $dispatched);
+        self::assertLessThanOrEqual($dispatched[0], $stage->startedAt);
+        self::assertGreaterThanOrEqual($dispatched[1], $stage->completedAt);
+        self::assertGreaterThan(new \DateTimeImmutable('2002-01-01'), $stage->startedAt);
     }
 
     public function testAnUnreplayableRecordRefusesTheResume(): void

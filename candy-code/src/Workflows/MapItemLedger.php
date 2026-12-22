@@ -20,7 +20,7 @@ namespace SugarCraft\Code\Workflows;
  *      status, steps: {name: {status, output, data?, votes?, hash, typedKey?}},
  *      error?}}}
  *
- * `hash` is the fan-out identity (the stage declaration minus its steps),
+ * `hash` is the fan-out identity ({@see FanOutIdentity}),
  * `item` the identity of the item value, and each step's `hash` its own
  * declaration — the stage-level cache law, one and two floors lower. The
  * `hash`, `item`, `typedKey` and `rounds` fields are ledger-only: {@see publishedRow()}
@@ -56,8 +56,9 @@ final class MapItemLedger
     /**
      * A fresh ledger for a map stage about to run, seeded with the usable
      * rows of a stored one. A stored ledger for another stage, index, round
-     * or fan-out is dropped whole; a single row whose item moved (a different
-     * value at that index) is dropped alone.
+     * or fan-out is dropped whole. A row follows its item's value: to the same
+     * index when the item is still there, else to wherever the list has it now
+     * (each row once), and is dropped alone when the list no longer has it.
      *
      * @param list<mixed> $items the stage's materialized items, in order
      * @return array{stage: string, stageIndex: int, round: int, hash: string, items: array<int, array<string, mixed>>}
@@ -75,22 +76,36 @@ final class MapItemLedger
             return $ledger;
         }
 
-        $count = count($items);
+        $rows = [];
         foreach ($stored['items'] as $index => $row) {
-            if (!is_int($index) && !ctype_digit($index)) {
-                continue;
+            if ((is_int($index) || ctype_digit($index)) && is_array($row) && is_string($row['item'] ?? null) && $row['item'] !== '') {
+                $rows[$row['item']][(int) $index] = $row;
             }
-            $index = (int) $index;
-            if ($index >= $count || !is_array($row) || ($row['item'] ?? null) !== self::itemIdentity($items[$index])) {
-                continue;
-            }
-            $ledger['items'][$index] = $row;
         }
+        $identities = array_map(self::itemIdentity(...), $items);
+        $moved = [];
+        foreach ($identities as $index => $identity) {
+            if (isset($rows[$identity][$index])) {
+                $ledger['items'][$index] = $rows[$identity][$index];
+                unset($rows[$identity][$index]);
+            } else {
+                $moved[] = $index;
+            }
+        }
+        foreach ($moved as $index) {
+            $left = $rows[$identities[$index]] ?? [];
+            if ($left !== []) {
+                $row = array_shift($left);
+                $rows[$identities[$index]] = $left;
+                $ledger['items'][$index] = array_key_exists('index', $row) ? array_replace($row, ['index' => $index]) : $row;
+            }
+        }
+        ksort($ledger['items']);
 
         return $ledger;
     }
 
-    /** The identity of one item value: a moved item at the same index earns no credit. */
+    /** The identity of one item value: a changed value earns no credit. */
     public static function itemIdentity(mixed $item): string
     {
         try {

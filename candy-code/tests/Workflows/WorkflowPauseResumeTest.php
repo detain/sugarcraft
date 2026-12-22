@@ -614,7 +614,7 @@ final class WorkflowPauseResumeTest extends TestCase
 
         // The tree changes under the record — a fresh glob could only answer
         // differently, and answering differently would fork different work.
-        unlink($envRoot . '/a.txt');
+        unlink($envRoot . '/b.txt');
         file_put_contents($envRoot . '/z.txt', 'late');
         unset($this->script['fix b']);
         $this->prompts = [];
@@ -640,14 +640,14 @@ final class WorkflowPauseResumeTest extends TestCase
 
         $this->assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
         $this->assertSame(
-            ['fix a.txt', 'fix b.txt', 'ship the sweep'],
+            ['fix b.txt', 'ship the sweep'],
             $this->prompts,
-            'the failed stage re-ran from the RECORDED names — a.txt is replayed without its file, z.txt never joins',
+            'the failed stage re-ran from the RECORDED names — a.txt completed and carries, b.txt is replayed without its file, z.txt never joins',
         );
         $this->assertSame(
-            [['fix a.txt', 'a.txt'], ['fix b.txt', 'b.txt']],
+            [['fix b.txt', 'b.txt']],
             $childRows,
-            'each resumed fork carried its RECORDED path as its own item name — a.txt forked without its file and z.txt never forked at all',
+            'each resumed fork carried its RECORDED path as its own item name — b.txt forked without its file and z.txt never forked at all',
         );
     }
 

@@ -197,6 +197,7 @@ final class WorkflowMinSuccessTest extends TestCase
 
         self::assertSame(WorkflowStatus::Failed, $result->status);
         self::assertSame("OUT[one]\nOUT[two]", $result->firstFailure()?->output, 'no casualty line without the key');
+        self::assertStringStartsWith("Parallel stage 'fan': 1 of 2 agents failed: fan_2 (", (string) $result->firstFailure()->error, 'the agent that failed is named, not the first one');
     }
 
     public function testStopOnFirstFailureDoesNotCancelAMinSuccessStage(): void
