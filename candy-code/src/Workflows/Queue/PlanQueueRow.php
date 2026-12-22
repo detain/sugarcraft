@@ -75,6 +75,12 @@ final class PlanQueueRow
         return $this->status === PlanQueue::RUNNING && $this->note === 'run ' . $runId;
     }
 
+    /** The claim id a running row carries; null when it is not running or names nobody. */
+    public function holder(): ?string
+    {
+        return $this->status === PlanQueue::RUNNING && str_starts_with($this->note, 'run ') ? substr($this->note, 4) : null;
+    }
+
     /** The status cell as the board writes it: the state word and its note. */
     public static function joinStatus(string $status, string $note): string
     {

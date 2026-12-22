@@ -63,13 +63,34 @@ final class PlanQueueToolTest extends TestCase
         $next = json_decode($this->call(['action' => 'next', 'file' => 'plan/board.tsv', 'n' => 5])->content(), true);
         self::assertSame([], $next['ready'], 'D\'s lock is held by the running B');
 
-        $settle = $this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done', 'note' => 'LANDED def']);
+        $settle = $this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done', 'note' => 'LANDED def', 'runId' => 'r1']);
         self::assertFalse($settle->isError(), $settle->content());
         self::assertStringContainsString("B\t5\tA\tsrc/b.php\tdone LANDED def\n", (string) file_get_contents($this->root . '/plan/board.tsv'));
 
         $again = $this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done']);
         self::assertTrue($again->isError(), 'a row no longer running cannot be settled twice');
         self::assertStringContainsString('is not running on the live board', $again->content());
+    }
+
+    public function testARowAnotherRunHoldsIsNotSettled(): void
+    {
+        $this->call(['action' => 'claim', 'file' => 'plan/board.tsv', 'ids' => ['B'], 'runId' => 'wf-live']);
+
+        $refused = $this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done']);
+
+        self::assertTrue($refused->isError());
+        self::assertStringContainsString('row B is claimed by run "wf-live", not by "tool"', $refused->content());
+        self::assertStringContainsString('running run wf-live', (string) file_get_contents($this->root . '/plan/board.tsv'));
+        self::assertFalse($this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done', 'runId' => 'wf-live'])->isError());
+        self::assertTrue($this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done', 'runId' => 'two words'])->isError());
+    }
+
+    public function testARowMarkedRunningByHandCanBeSettled(): void
+    {
+        $board = (string) file_get_contents($this->root . '/plan/board.tsv');
+        file_put_contents($this->root . '/plan/board.tsv', str_replace("src/b.php\tpending\nC", "src/b.php\trunning\nC", $board));
+
+        self::assertFalse($this->call(['action' => 'settle', 'file' => 'plan/board.tsv', 'id' => 'B', 'state' => 'done'])->isError());
     }
 
     public function testAClaimHoldsTheReadyRuleOnTheLiveBoard(): void

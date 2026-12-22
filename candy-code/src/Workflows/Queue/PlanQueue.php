@@ -133,21 +133,22 @@ final class PlanQueue
      * prereq chain now dead-ends at it (transitively) are skipped.
      *
      * With $runId, only the run that holds the claim may settle it: a row reset
-     * and claimed again since is another runner's work in progress. Null settles
-     * whoever's claim it is, which is what a person at the `PlanQueue` tool does.
+     * and claimed again since is another runner's work in progress. With
+     * $orUnnamed also a running row that names no holder, which is one somebody
+     * marked by hand. A null $runId settles whoever's claim it is.
      */
-    public static function settle(string $file, string $id, string $state, ?string $note = null, bool $cascade = false, ?string $runId = null): bool
+    public static function settle(string $file, string $id, string $state, ?string $note = null, bool $cascade = false, ?string $runId = null, bool $orUnnamed = false): bool
     {
         if ($state !== self::DONE && $state !== self::BLOCKED) {
             throw new \InvalidArgumentException(sprintf("A settled row lands on '%s'; settling writes 'done' or 'blocked'.", $state));
         }
 
         $settled = false;
-        self::swap($file, static function (string $raw, bool $jsonl) use ($id, $state, $note, $cascade, $runId, &$settled): ?array {
+        self::swap($file, static function (string $raw, bool $jsonl) use ($id, $state, $note, $cascade, $runId, $orUnnamed, &$settled): ?array {
             $rows = $jsonl ? PlanQueueFormat::parseJsonl($raw) : PlanQueueFormat::parseTsv($raw);
             $index = self::indexById($rows);
             $row = $index[$id] ?? null;
-            if ($row === null || $row->status !== self::RUNNING || ($runId !== null && !$row->isHeldBy($runId))) {
+            if ($row === null || $row->status !== self::RUNNING || ($runId !== null && !$row->isHeldBy($runId) && !($orUnnamed && $row->holder() === null))) {
                 return null;
             }
             $updates = [$id => PlanQueueRow::joinStatus($state, (string) ($note ?? ''))];

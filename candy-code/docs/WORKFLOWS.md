@@ -1309,7 +1309,9 @@ work, with `id`, `prereqs` (ids, `-` for none), `locks` (paths or tags, `-` for
 none) and `status` columns. The status is `pending`, `running`, `done` or
 `blocked`, with anything after the first space kept as a note. Other columns
 ride along on each row. The same file is read and written by the `PlanQueue`
-tool, so a session can inspect or settle the board directly.
+tool, so a session can inspect or settle the board directly. The tool settles
+a row under the `runId` that claimed it (`tool` unless one is given) and names
+the holder when that is somebody else.
 
 A row is **ready** when it is pending, every prereq has a status in
 `satisfies`, and its locks are free: no running row holds an overlapping lock,
@@ -1335,7 +1337,8 @@ items.
 As each item settles, its row is written back: `done` when the item completed
 (and `settle.done.when`, a step clause read against the item's own steps,
 holds), `blocked` otherwise. An item the run itself stopped (its token, cost
-or agent ceiling, or a cancel) goes back to `pending` instead. The note is the matching `settle.<state>.note`,
+or agent ceiling, a cancel, or a halt over another item) goes back to `pending`
+instead. The note is the matching `settle.<state>.note`,
 interpolated against the item's context. A blocked item without a note
 template records its error. A write the board refuses fails the stage loudly.
 A refused write means the row is no longer this run's: another runner claimed it
@@ -1346,15 +1349,22 @@ A stage that stops early hands every claimed row it never started back to
 claimed rows and the run's claim id, and is written before the claim. A resume
 of a paused or killed run (a saved workflow or a `Workflow`-tool plan alike)
 replays that list instead of re-reading the board: finished items are carried,
-unfinished ones continue under the same claim, rows the stop released are
-claimed again, and no row starts that is no longer the run's own because
-someone settled it or another runner claimed it. Those items record as
-`cancelled`.
+unfinished ones continue under the same claim, and rows the stop released are
+claimed again if they are still ready. No row starts that is not the run's own
+then: an item whose row reads `done` is reported completed with a `note` saying
+so, and one that another runner claimed, that is blocked by hand or that is not
+ready any more is reported `cancelled` with the reason.
 
 Two resumes read the board afresh instead. One is a run whose map stage ended,
 failed items included: every row was settled or handed back, so the rows ready
 now are taken. The other is a plan resumed with its `from:` or context changed:
-the rows the dead run still held first go back to `pending`.
+the rows the dead run still held first go back to `pending`. In both cases a row
+whose item had finished without the board taking its write is settled first, so
+its work is not done twice.
+
+A queue map inside a `uses:` stage has no record of its own. A resume runs that
+stage from its start: the rows its killed run still held go back to `pending`
+and are taken again, and an item that was running starts over.
 
 Every write goes through a sidecar lock beside the file and is
 compare-and-swap. A row changed underneath since it was read is refused, never

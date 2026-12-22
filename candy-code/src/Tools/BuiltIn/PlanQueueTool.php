@@ -67,7 +67,7 @@ final readonly class PlanQueueTool implements Tool, AcceptsWorktreeJail, BuildsF
             . ' est_min, priority, target) or JSONL file. `next` returns the ready rows — pending, every prereq'
             . ' done, and no lock overlapping a running row or an earlier pick — plus a blocked summary. `claim`'
             . ' moves ready rows pending→running and `settle` moves one running→done|blocked; both are compare-and-swap'
-            . ' writes that refuse a row someone else changed. `show` lists every row, `lint` reports the graph'
+            . ' writes that refuse a row someone else changed, and `settle` takes the `runId` the row was claimed under. `show` lists every row, `lint` reports the graph'
             . ' and refuses a dependency cycle.';
     }
 
@@ -86,7 +86,7 @@ final readonly class PlanQueueTool implements Tool, AcceptsWorktreeJail, BuildsF
                 'satisfies' => ['type' => 'array', 'items' => ['type' => 'string'], \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => true, 'description' => 'next and claim: prereq states that count as satisfied (default ["done"])'],
                 'lockRoot' => ['type' => 'string', 'enum' => ['target'], 'description' => 'next and claim: "target" prefixes each row\'s relative locks with its target column'],
                 'ids' => ['type' => 'array', 'items' => ['type' => 'string'], \SugarCraft\Code\Tools\ArgumentCheck::COMMA_LIST => true, 'description' => 'claim: the row ids to claim'],
-                'runId' => ['type' => 'string', 'description' => 'claim: the claim\'s owner, written into the status note (default "tool")'],
+                'runId' => ['type' => 'string', 'description' => 'claim: the claim\'s owner, written into the status note (default "tool"); settle: the owner the row was claimed under (same default)'],
                 'id' => ['type' => 'string', 'description' => 'settle: the running row to settle'],
                 'state' => ['type' => 'string', 'enum' => [PlanQueue::DONE, PlanQueue::BLOCKED], 'description' => 'settle: the new state'],
                 'note' => ['type' => 'string', 'description' => 'settle: the note kept beside the state'],
@@ -172,8 +172,8 @@ final readonly class PlanQueueTool implements Tool, AcceptsWorktreeJail, BuildsF
         if (!is_array($ids) || $ids === [] || array_filter($ids, static fn (mixed $id): bool => !is_string($id) || $id === '') !== []) {
             return self::error('Error: claim needs ids, a non-empty list of row ids.');
         }
-        $runId = $args['runId'] ?? 'tool';
-        if (!is_string($runId) || $runId === '' || preg_match('/\s/', $runId) === 1) {
+        $runId = self::runId($args);
+        if ($runId === null) {
             return self::error('Error: runId must be one word.');
         }
         $satisfies = $args['satisfies'] ?? [PlanQueue::DONE];
@@ -208,11 +208,32 @@ final readonly class PlanQueueTool implements Tool, AcceptsWorktreeJail, BuildsF
         if ($note !== null && (!is_string($note) || str_contains($note, "\t") || str_contains($note, "\n"))) {
             return self::error('Error: note must be one line of text.');
         }
-        $settled = PlanQueue::settle($path, $id, $state, $note, ($args['cascade'] ?? false) === true);
+        $runId = self::runId($args);
+        if ($runId === null) {
+            return self::error('Error: runId must be one word.');
+        }
+        if (PlanQueue::settle($path, $id, $state, $note, ($args['cascade'] ?? false) === true, $runId, orUnnamed: true)) {
+            return self::json(['settled' => $id, 'state' => $state]);
+        }
+        foreach (PlanQueue::load($path) as $row) {
+            if ($row->id === $id && $row->holder() !== null) {
+                return self::error("Error: row {$id} is claimed by run \"{$row->holder()}\", not by \"{$runId}\", so it was not settled. Pass that runId only when its runner is gone or the work is yours.");
+            }
+        }
 
-        return $settled
-            ? self::json(['settled' => $id, 'state' => $state])
-            : self::error("Error: row {$id} is not running on the live board, so it was not settled (another writer may have changed it).");
+        return self::error("Error: row {$id} is not running on the live board, so it was not settled (another writer may have changed it).");
+    }
+
+    /**
+     * The claim owner the call names, null when it is not one word.
+     *
+     * @param array<string, mixed> $args
+     */
+    private static function runId(array $args): ?string
+    {
+        $runId = $args['runId'] ?? 'tool';
+
+        return is_string($runId) && $runId !== '' && preg_match('/\s/', $runId) !== 1 ? $runId : null;
     }
 
     private function lint(string $path): ToolResult
