@@ -229,6 +229,17 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
         if ($cell < $offsetCells) {
             // The offset lands inside cluster $i — it straddles the left edge.
             $i++;
+            // Deliberate belt-and-braces: unreachable today, kept anyway
+            // (finding sugar-dashboard-117 residual; STEP-136 strike C —
+            // deleting this leg leaves the Marquee filter green). window()
+            // is only ever called with offsetCells folded into
+            // [0, cells - 1] by wrapOffset(), and the scan above stops at
+            // the last cluster with cell <= offsetCells, so straddling
+            // index n - 1 would need cells - 1 < offsetCells < cells — no
+            // integer solution, because band() always ends in the GAP space
+            // run: width-1 clusters the scan consumes whole. The guard stays
+            // as the wrap for a future caller that skips the fold — without
+            // it, k = n would read widths[n] out of band.
             if ($i === $n) {
                 $i = 0;
             }
