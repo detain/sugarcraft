@@ -83,7 +83,7 @@ candy-code/tests/Cli/SessionRetentionWiringTest.php	9.002	17
 candy-code/tests/Cli/GcSubcommandTest.php	8.976	41
 candy-code/tests/Renderer/StatusBarSpendTest.php	8.949	15
 candy-code/tests/Session/SessionStoreTest.php	8.915	46
-candy-code/tests/Host/WorkflowRunInTheSessionTest.php	8.900	10
+candy-code/tests/Host/WorkflowRunInTheSessionTest.php	8.900	13
 candy-code/tests/Support/ChildStderrCaptureTest.php	8.881	6
 candy-code/tests/Chat/CommandArgumentSeparatorTest.php	8.818	17
 candy-code/tests/Tools/TaskToolEngineTest.php	8.788	17
@@ -197,7 +197,7 @@ candy-code/tests/Server/SendImagesTest.php	5.058	6
 candy-code/tests/Agents/AgentWorkerPoolCancelKeepsLoopLiveTest.php	5.053	7
 candy-code/tests/Session/TranscriptSchemaV2MigrationTest.php	5.047	10
 candy-code/tests/Support/Directories/DirectoryReadsTest.php	5.000	9
-candy-code/tests/Server/SessionWorkflowRunsTest.php	5.000	18
+candy-code/tests/Server/SessionWorkflowRunsTest.php	5.000	19
 candy-code/tests/Cli/NonInteractiveSessionPersistenceTest.php	4.977	12
 candy-code/tests/Server/RequestIngressTest.php	4.939	5
 candy-code/tests/Chat/CustomCommandShellAsyncTest.php	4.835	11
@@ -523,6 +523,7 @@ candy-code/tests/Tools/BuiltIn/EditTest.php	1.806	16
 candy-code/tests/Tools/BuiltIn/ScriptToolTest.php	1.802	24
 candy-code/tests/Chat/SessionChangeResetsTest.php	1.800	4
 candy-code/tests/App/AnimationRepaintTest.php	1.800	10
+candy-code/tests/Workflows/SoftCancelTest.php	1.800	18
 candy-code/tests/Workflows/MultiTaskStageTest.php	1.789	19
 candy-code/tests/Tools/ToolCapSettingsTest.php	1.787	31
 candy-code/tests/LangParityTest.php	1.784	30
@@ -1379,7 +1380,7 @@ candy-code/tests/Host/Runs/SentMessagesTest.php	0.060	7
 candy-code/tests/Workflows/CorrectedPlanTest.php	0.060	57
 candy-code/tests/Workflows/PlanSurroundingsLintTest.php	0.060	80
 candy-code/tests/Agents/Live/AgentRunCardsTest.php	0.060	3
-candy-code/tests/Workflows/WorkflowReplyTest.php	0.060	18
+candy-code/tests/Workflows/WorkflowReplyTest.php	0.060	19
 candy-code/tests/Skills/ActiveSkillEffectsTest.php	0.059	30
 candy-code/tests/Chat/BackgroundResultAnnouncedTest.php	0.059	15
 candy-code/tests/App/DockGeometryPlumbingTest.php	0.059	7

@@ -49,6 +49,8 @@ final class WorkflowRunInTheSessionTest extends TestCase
 
     private const TWO = "name: ship\nstages:\n  - name: build\n    type: parallel\n    agents:\n      - {name: left, prompt: go left}\n      - {name: right, prompt: go right}\n";
 
+    private const NEXT = "name: ship\nstages:\n  - {name: build, prompt: 'build it'}\n  - {name: check, prompt: 'check it'}\n  - {name: log, always: true, prompt: 'log it'}\n";
+
     private string $dir;
 
     private EnhancedSessionStore $store;
@@ -218,6 +220,41 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertSame([], $this->touched());
     }
 
+    /** What "Reject & stop" and "Stop after this step" of a client do. */
+    public function testASoftCancelEndsTheRunAfterTheStepUnderWay(): void
+    {
+        $this->save(self::NEXT);
+        foreach (['refused' => PermissionReply::Reject, 'allowed' => PermissionReply::Once] as $way => $reply) {
+            $host = $this->host($way, self::asking());
+            $other = $this->host("beside {$way}", self::asking());
+            $host->submit('/workflow run --wait ship');
+            $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+
+            self::assertFalse($other->cancelSoft(), 'the run is not of that session');
+            self::assertTrue($host->cancelSoft());
+            $host->answer($host->pendingAsks()[0]->askId, $reply, byUser: true);
+            $asked = [];
+            $this->until($host, static function () use ($host, &$asked): bool {
+                foreach ($host->pendingAsks() as $ask) {
+                    $asked[] = $ask->askedBy()?->agentName;
+                    $host->answer($ask->askId, PermissionReply::Reject, byUser: true);
+                }
+
+                return !$host->isBusy();
+            });
+
+            self::assertCount(1, $asked, 'only the closing stage asks after it');
+            $said = self::text($host->history());
+            self::assertStringContainsString("Workflow 'ship' cancelled", $said);
+            self::assertStringContainsString('You stopped it', $said);
+            self::assertSame(1, preg_match('/`\/workflow resume ([^`]+)`/', $said, $id));
+            $record = json_decode((string) file_get_contents($this->dir . '/workflows/.running/ship.json'), true);
+            self::assertSame([$id[1], ['build']], [$record['workflowId'], array_column($record['stageResults'], 'stageName')]);
+            unlink($this->dir . '/workflows/.running/ship.json');
+        }
+        self::assertSame(['touched'], $this->touched());
+    }
+
     /** The engine is one for all sessions of a server. */
     public function testASecondSessionsRunIsRefusedAndTheFirstKeepsItsBackendAndItsQuestions(): void
     {
@@ -264,36 +301,64 @@ final class WorkflowRunInTheSessionTest extends TestCase
     public function testTheTerminalPutsTheQuestionInItsPrompt(): void
     {
         $this->save(self::ONE);
-        $chat = new Chat(inputBuf: '/workflow run --wait ship', backend: $this->backend(self::asking()), workflowEngine: $this->engine, projectRoot: $this->dir . '/project');
-        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
-        $done = null;
-        self::assertInstanceOf(\Closure::class, $cmd);
-        $msg = $cmd();
-        self::assertInstanceOf(AsyncCmd::class, $msg);
-        $msg->promise->then(static function (object $settled) use (&$done): void {
-            $done = $settled;
-        });
-        $prompt = null;
-        $this->loop(static function () use (&$chat, &$prompt): bool {
-            [$chat] = $chat->update(new ToolEventPumpMsg());
-            $prompt = $chat->pendingPermission();
-
-            return $prompt !== null;
-        });
+        [$chat, $done] = $this->askedInTheTerminal();
+        $prompt = $chat->pendingPermission();
         self::assertInstanceOf(PendingAsk::class, $prompt?->pendingAsk);
         self::assertSame('touch', $prompt->pendingAsk->tool);
 
         $prompt->pendingAsk->reply(PermissionReply::Once, byUser: true);
-        $this->loop(static function () use (&$done): bool {
-            return $done !== null;
-        });
+        $this->loop(static fn (): bool => $done->count() > 0);
         [$chat] = $chat->update(new ToolEventPumpMsg());
 
         self::assertNull($chat->pendingPermission(), 'the prompt goes with its question');
         self::assertSame(['touched'], $this->touched());
     }
 
+    public function testRejectAndStopInTheTerminalEndsTheRun(): void
+    {
+        $this->save(str_replace(', always: true', '', self::NEXT));
+        [$chat, $done] = $this->askedInTheTerminal();
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->loop(static function () use (&$chat, $done): bool {
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+            self::assertNull($chat->pendingPermission(), 'no later stage asks');
+
+            return $done->count() > 0;
+        });
+        [$chat] = $chat->update($done[0]);
+
+        self::assertStringContainsString('You stopped it', self::text($chat->history));
+        self::assertFalse($chat->inFlight);
+        self::assertSame([], $this->touched());
+    }
+
     // ── fixtures ───────────────────────────────────────────────────────
+
+    /**
+     * A chat that has run ship and shows the question of its first stage.
+     *
+     * @return array{0: Chat, 1: \ArrayObject<int, object>} the chat, and where the message that ends the run goes
+     */
+    private function askedInTheTerminal(): array
+    {
+        $chat = new Chat(inputBuf: '/workflow run --wait ship', backend: $this->backend(self::asking()), workflowEngine: $this->engine, projectRoot: $this->dir . '/project');
+        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
+        self::assertInstanceOf(\Closure::class, $cmd);
+        $msg = $cmd();
+        self::assertInstanceOf(AsyncCmd::class, $msg);
+        $done = new \ArrayObject();
+        $msg->promise->then(static function (object $settled) use ($done): void {
+            $done->append($settled);
+        });
+        $this->loop(static function () use (&$chat): bool {
+            [$chat] = $chat->update(new ToolEventPumpMsg());
+
+            return $chat->pendingPermission() !== null;
+        });
+
+        return [$chat, $done];
+    }
 
     /** A model that calls `touch` first and ends its turn on whatever came back. */
     private static function asking(?\Closure $heard = null): ScriptedProvider

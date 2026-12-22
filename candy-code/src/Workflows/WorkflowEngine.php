@@ -468,6 +468,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /** The error a stage the cancel interrupted carries ({@see cancelledRun()}). */
     public const CANCELLED_STAGE_ERROR = 'cancelled with Esc Esc while it ran; its agents were stopped';
 
+    /** What a stage says that a soft cancel ({@see isStopping()}) left unfinished. */
+    public const STOPPED_STAGE_ERROR = 'you stopped the run before all of it had started';
+
     /**
      * C11: how many workflows one run may span through `uses:` stages, outer
      * included — a -> b -> c is depth 3 and legal, the fourth node refuses.
@@ -496,6 +499,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /** How many runs of closing stages are open, one inside the other. */
     private int $closingRuns = 0;
+
+    /** Whether {@see stopsBefore()} kept something of the outermost run's stage in flight from starting. */
+    private bool $cutShort = false;
 
     /** @var (\Closure(): int)|null the clock of {@see $closingTime}, hrtime() when null */
     private ?\Closure $closingClock = null;
@@ -1734,6 +1740,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $this->startedWith = $this->runCancellation = $cancellation;
         $detach = $cancellation->onCancel(function (): void {
+            // After a soft cancel the closing stages may be under way: this is the second one.
+            $this->closingTime?->end();
             $this->cancelDispatchingPools();
         });
 
@@ -1755,6 +1763,55 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         return $this->runCancellation?->isCancelled() === true;
+    }
+
+    /**
+     * Whether the user asked the run to stop once what is under way has ended
+     * ({@see CancellationSource::cancelSoft()}). A closing stage and what it
+     * includes run whole, as after a cancel.
+     */
+    private function isStopping(): bool
+    {
+        if ($this->runCancellation?->isSoftCancelled() !== true || $this->closingRuns > 0) {
+            return false;
+        }
+        foreach ($this->liveRuns as $run) {
+            $stage = $run['stages'][$run['stage']] ?? null;
+            if (is_array($stage) && ClosingStages::isOne($stage)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * {@see isStopping()}, asked where one more item, round, agent or step of
+     * the stage in flight would start: the stage is then not done, whatever it
+     * makes of what it has.
+     */
+    private function stopsBefore(): bool
+    {
+        if (!$this->isStopping()) {
+            return false;
+        }
+
+        return $this->cutShort = true;
+    }
+
+    /** $result as that of a stage the user's stop left unfinished: a resume goes on with it. */
+    private static function leftUnfinished(StageResult $result): StageResult
+    {
+        return new StageResult(
+            stageName: $result->stageName,
+            status: WorkflowStatus::Cancelled,
+            output: $result->output,
+            error: $result->error ?? self::STOPPED_STAGE_ERROR,
+            agents: $result->agents,
+            startedAt: $result->startedAt,
+            completedAt: $result->completedAt,
+            optionalFailed: $result->optionalFailed,
+        );
     }
 
     /**
@@ -1949,9 +2006,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
         // P1-7: a retry is a dispatch too — with a ceiling set, the pool asks
         // before it re-runs a failed agent, and a refusal stops the run the
-        // way a refused first dispatch does.
-        if ($this->tokenCeiling !== null || $this->costCeiling !== null) {
+        // way a refused first dispatch does. After a soft cancel none starts.
+        if ($this->tokenCeiling !== null || $this->costCeiling !== null || $this->runCancellation !== null) {
             $pool = $pool->withRetryGate(function (int $tokens, float $cost): ?string {
+                if ($this->isStopping()) {
+                    return 'the run was asked to stop';
+                }
                 $refusal = $this->budgetRefusal($tokens, $cost);
                 if ($refusal !== null) {
                     $this->budgetStop ??= $refusal;
@@ -1986,7 +2046,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * the stage's work — and the run itself Cancelled.
      *
      * A pause requested before the cancel still stands, recording the
-     * successful prefix, as it does for a run whose stage failed.
+     * successful prefix, as it does for a run whose stage failed. A run that a
+     * soft cancel ended ({@see isStopping()}) leaves such a record as well: what
+     * was under way came to its end, and a resume goes on after it.
      *
      * @param \Closure(WorkflowStatus): WorkflowResult $snapshot
      * @param \Closure(): void $close runs the `always` stages still to come
@@ -2016,9 +2078,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         }
 
+        $stopped = !$this->isCancelled();
         $close();
         $cancelled = $snapshot(WorkflowStatus::Cancelled);
-        if ($pauseWasRequested) {
+        if ($stopped) {
+            $cancelled = $cancelled->asStopped();
+        }
+        if ($pauseWasRequested || ($stopped && $loadPath !== null && !isset($this->planRuns[$interruptId]))) {
             $pauseRequested = true;
             $this->writePauseFile($interruptId, $cancelled, $loadPath, true);
         } elseif ($loadPath !== null) {
@@ -4489,8 +4555,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // Cancelled (Chat's Esc Esc) before this stage started — on the
                 // run's very first tick, or between two stages: nothing more
                 // is dispatched. Checked ahead of a pause, because a cancel is
-                // the later and stronger of the two requests.
-                if ($this->isCancelled()) {
+                // the later and stronger of the two requests. A soft cancel
+                // stops the run here too, unless the stage is a closing one.
+                if ($this->isCancelled() || $this->isStopping()) {
                     return $this->cancelledRun(
                         $snapshot,
                         fn () => $close(WorkflowStatus::Cancelled, $stageIndex),
@@ -4516,6 +4583,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
 
                 $stageStartedAt = new \DateTimeImmutable();
+                $this->cutShort = false;
                 $this->giveBack($reserve);
                 $reserve = ClosingStages::isOne($stage) ? $this->takeReserve() : null;
                 $this->agentCeilingHit = false;
@@ -4823,13 +4891,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         && $round <= $loop['max']
                         && !$this->isCancelled()
                         && $this->budgetStop === null
-                        && !StageCondition::evaluate($loop['until'], $this->withBudgetRemaining($context)))) {
+                        && !StageCondition::evaluate($loop['until'], $this->withBudgetRemaining($context))
+                        && !$this->stopsBefore())) {
                         break;
                     }
                 }
 
                 if ($loop !== null) {
-                    unset($this->liveRuns[$liveToken]['loopRound']);
+                    if (!$this->cutShort) {
+                        unset($this->liveRuns[$liveToken]['loopRound']);
+                    }
                     foreach (self::LOOP_TOKENS as $token) {
                         unset($context[$token]);
                     }
@@ -4878,6 +4949,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     }
                 }
 
+                if ($this->cutShort && !$this->isCancelled()) {
+                    $stageResult = self::leftUnfinished($stageResult);
+                }
                 if (($stage['optional'] ?? false) === true && $stageResult->isFailure()
                     && $this->canGoOnWithout($stageResult->error) && !$this->agentCeilingHit) {
                     $stageResult = $stageResult->asTolerated();
@@ -4966,13 +5040,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // (underCancellation()), so the stage's result — a failure, or
                 // a "success" missing the agents that died — is not its work,
                 // and no later stage runs. The tokens it spent are still the
-                // run's spend, counted above.
-                if ($this->isCancelled()) {
+                // run's spend, counted above. After a soft cancel its agents came
+                // to their end, so its row says itself what became of it.
+                $interrupted = $this->isCancelled();
+                if ($interrupted || ($stageResult->isFailure() && $this->isStopping())) {
                     return $this->cancelledRun(
                         $snapshot,
                         fn () => ClosingStages::afterCancel($workflow->stages, (int) $stageIndex) === [] ? null : $close(WorkflowStatus::Cancelled, $stageIndex + 1),
                         $stageResults,
-                        true,
+                        $interrupted,
                         $interruptId,
                         $loadPath,
                         $this->liveRuns[$liveToken]['pauseRequested'],
@@ -5225,7 +5301,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function canGoOnWithout(?string $error): bool
     {
-        return $this->budgetStop === null && !$this->isCancelled()
+        return $this->budgetStop === null && !$this->isCancelled() && !$this->isStopping()
             && !str_starts_with((string) $error, self::ESCALATION_MARKER);
     }
 
@@ -5509,6 +5585,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($innerResult->status === WorkflowStatus::Completed && !$this->isCancelled()) {
             $this->liveRuns[$liveToken]['included'] = null;
         }
+        // Said here, since the closing stages of the included run have run since.
+        $this->cutShort = $innerResult->stopped;
 
         // Fold: every agent the inner run spent rides this one row, because
         // sumTokens()/sumCost() read the row's agents — dropping them would
@@ -6555,6 +6633,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $lastCompletedAt = null;
 
         foreach ($nestedStages as $stepIndex => $nestedStage) {
+            if ($allAgents !== [] && $this->stopsBefore()) {
+                break;
+            }
             $nestedStageName = $nestedStage['name'] ?? 'unknown';
             $nestedStartedAt = new \DateTimeImmutable();
 
@@ -7133,7 +7214,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      * @return list<array{0: string, 1: ?AgentResult}>
      */
-    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched, ?\Closure $grantResolver = null, ?\Closure $systemPromptResolver = null, ?\Closure $onSettled = null): array
+    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched, ?\Closure $grantResolver = null, ?\Closure $systemPromptResolver = null, ?\Closure $onSettled = null, bool $stoppable = false): array
     {
         $pool = new AgentWorkerPool(
             maxConcurrent: $width,
@@ -7142,7 +7223,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             forkedExecutor: $this->pool->forkedExecutor(),
         );
         $pool = $pool->withMaxRetries($this->pool->maxRetries());
-        $pool = $this->dispatching($pool->withTimeBudget($this->remainingBudget($stageTimeout, $stageClock)));
+        $pool = $this->dispatching($pool->withTimeBudget($this->remainingBudget($stageTimeout, $stageClock))->withStartCheck($stoppable ? fn (): bool => !$this->stopsBefore() : null));
 
         $this->reserveAgents(count($subAgents));
         $this->agentObserver?->dispatching($subAgents);
@@ -7961,7 +8042,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $pool = $pool->withMaxRetries($this->pool->maxRetries());
         // WF-1: the stage's budget bounds the whole fan-out, queue time
         // included — see stagePool() for why it is the remainder.
-        $pool = $this->dispatching($pool->withTimeBudget($this->remainingBudget($workflow->timeout, $stageClock)));
+        $pool = $this->dispatching($pool->withTimeBudget($this->remainingBudget($workflow->timeout, $stageClock))->withStartCheck(fn (): bool => !$this->stopsBefore()));
 
         // A resumed stage runs the agents that have no result yet.
         $agentLedger = MapItemLedger::seed($agentLedger, $stageName, $stageIndex, $round, ParallelAgentLedger::FAN_OUT, $asked);
@@ -8174,7 +8255,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
             ]]),
             onRound: $onRound,
             announce: fn (string $line) => $this->announce($line, 'review-round', $stageName),
-            shouldStop: fn (): ?string => $this->isCancelled() ? 'the run was cancelled' : null,
+            shouldStop: fn (): ?string => match (true) {
+                $this->isCancelled() => 'the run was cancelled',
+                $this->stopsBefore() => 'you stopped the run',
+                default => null,
+            },
         );
         $outcome = $loop->run($stageName, $spec, $context, ReviewFixState::fromArray($resume));
 
@@ -8312,6 +8397,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $onSettled($places[$result->agentId], $result);
                 }
             },
+            // The reviewers of a round belong to the round that is under way.
+            $role === 'task',
         );
     }
 
@@ -8378,7 +8465,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
         $required = is_array($step['minSuccess'] ?? null) ? WorkflowBuilder::requiredSuccesses($step['minSuccess'], count($tasks)) : count($tasks);
         $error = null;
-        if ($failed !== [] && ($this->isCancelled() || count($said) < $required)) {
+        if ($failed !== [] && ($this->isCancelled() || ($this->cutShort && in_array('cancelled', $states, true)) || count($said) < $required)) {
             $error = sprintf('%d of %d agents failed%s: %s', count($failed), count($tasks), isset($step['minSuccess']) ? " and {$required} must succeed" : '', implode('; ', $failed));
         }
 
@@ -8718,6 +8805,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         /** @var array<int, array{row: array<string, mixed>, agents: list<AgentResult>, ceiling: ?string, configRefusal?: ?string}> $outcomes */
         $outcomes = [];
         $halt = false;
+        // No item starts any more, and those in work go on to their end.
+        $closed = false;
         $ceiling = null;
         $configRefusal = null;
         $running = [];
@@ -8763,7 +8852,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // steps over another item. The row goes back to pending, for this
             // run's resume or any other runner, instead of reading blocked.
             $stopped = $row['status'] === 'cancelled' || $row['status'] !== 'completed'
-                && ($outcome['ceiling'] !== null || $this->budgetStop !== null || $this->isCancelled());
+                && ($outcome['ceiling'] !== null || $this->budgetStop !== null || $this->isCancelled() || $this->isStopping());
             $refusal = $stopped
                 ? self::releaseQueueRows($queue, [(string) $items[$i]['id']])
                 : $this->settleQueueRow($queue, $from, $context, $items, $i, $row);
@@ -8874,7 +8963,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->stageSeats = $width === null ? null : new AgentSeats($width);
         try {
             while ($next < $count || $running !== []) {
-                while (!$halt && $next < $count && ($concurrency === null || count($running) < $concurrency)) {
+                while (!$halt && !$closed && $next < $count && ($concurrency === null || count($running) < $concurrency)) {
                     if ($this->isCancelled()) {
                         $halt = true;
                         break;
@@ -8882,6 +8971,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     if (isset($outcomes[$next])) {
                         $next++;
                         continue;
+                    }
+                    if ($this->stopsBefore()) {
+                        $closed = true;
+                        break;
                     }
                     $i = $next;
                     if ($lockTasks !== []) {
@@ -8971,7 +9064,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
 
                 if ($running === []) {
-                    if ($halt || $next >= $count) {
+                    if ($halt || $closed || $next >= $count) {
                         break;
                     }
                     continue;
@@ -9479,7 +9572,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt, $dispatched, $liveToken, $stageIndex);
         } finally {
             $this->includingWriter = null;
-            if ($this->budgetStop === null && !$this->isCancelled()) {
+            if ($this->budgetStop === null && !$this->isCancelled() && !$this->isStopping()) {
                 $waves = $this->liveRuns[$liveToken]['dynamicWaves'];
                 $this->liveRuns[$liveToken]['dynamicWaves'] = array_diff_key($waves, QueueWave::included($waves));
             }

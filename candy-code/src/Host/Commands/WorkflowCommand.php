@@ -641,7 +641,9 @@ final class WorkflowCommand implements HostCommand
         }
 
         if ($result->status === WorkflowStatus::Cancelled) {
-            $response .= "\n\n" . Lang::t('host.workflow.report.cancelled');
+            $response .= "\n\n" . ($result->stopped
+                ? Lang::t('host.workflow.report.stopped') . ' ' . Lang::t('host.workflow.report.continue', ['id' => $result->workflowId])
+                : Lang::t('host.workflow.report.cancelled'));
         }
 
         return $response;

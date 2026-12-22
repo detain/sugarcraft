@@ -34,6 +34,8 @@ final readonly class WorkflowResult
      *                                         of the run counts it, {@see $totalTokens} does not (0 for every other run).
      * @param ?WorkflowAnswer   $result        What the run has to say in the end; null when it has nothing, as a run that
      *                                         did not complete.
+     * @param bool              $stopped       Of a cancelled run: the user asked it to stop after what was under way,
+     *                                         so that came to its end and the run can be resumed.
      */
     public function __construct(
         public string                $workflowId,
@@ -48,6 +50,7 @@ final readonly class WorkflowResult
         public int                   $stagesCarried = 0,
         public int                   $tokensBefore = 0,
         public ?WorkflowAnswer       $result = null,
+        public bool                  $stopped = false,
     ) {}
 
     /** P1-8: this result with $count leading stages marked as carried from a record. */
@@ -60,6 +63,12 @@ final readonly class WorkflowResult
     public function withAnnouncements(array $lines): self
     {
         return $lines === [] ? $this : $this->mutate(['announcements' => [...$this->announcements, ...$lines]]);
+    }
+
+    /** This result of a cancelled run whose last step came to its end, since the user asked it to stop only after that. */
+    public function asStopped(): self
+    {
+        return $this->mutate(['stopped' => true]);
     }
 
     /** This result with $tokens named as what the run's earlier calls used. */

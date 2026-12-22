@@ -153,6 +153,9 @@ final class AgentWorkerPool
      */
     private ?\Closure $retryGate = null;
 
+    /** @var (\Closure(): bool)|null see {@see withStartCheck()} */
+    private ?\Closure $startCheck = null;
+
     /** @var array<string, string> agent id => why the gate refused its retry */
     private array $retryGateRefusals = [];
 
@@ -698,6 +701,10 @@ final class AgentWorkerPool
                 && ($this->maxConcurrent === null || count($this->active) < $this->maxConcurrent)
                 && $this->hasSeat()
             ) {
+                if ($this->startCheck !== null && !($this->startCheck)()) {
+                    $this->dropQueue();
+                    break;
+                }
                 $agent = $this->maxConcurrent === null ? array_shift($this->queue) : $this->dequeueNext();
                 if ($agent === null) {
                     break;
@@ -863,6 +870,11 @@ final class AgentWorkerPool
             return;
         }
 
+        $this->dropQueue();
+    }
+
+    private function dropQueue(): void
+    {
         foreach (array_keys($this->queue) as $queuedId) {
             $this->cancelled[$queuedId] = true;
         }
@@ -1488,6 +1500,22 @@ final class AgentWorkerPool
         $clone = clone $this;
         $clone->retryGate = $gate;
         $clone->retryGateRefusals = [];
+        return $clone;
+    }
+
+    /**
+     * A pool that asks $mayStart before each agent it takes off the queue:
+     * false drops what waits there, as a failure does with
+     * {@see withStopOnFirstFailure()}, and leaves the running ones to their
+     * end. Null removes it. A clone, like {@see withTimeBudget()}.
+     *
+     * @param (\Closure(): bool)|null $mayStart
+     */
+    public function withStartCheck(?\Closure $mayStart): self
+    {
+        $clone = clone $this;
+        $clone->startCheck = $mayStart;
+
         return $clone;
     }
 

@@ -2449,6 +2449,17 @@ back to the agent that asked, `always` holds for the rest of the session, and
 the session takes no other message until the run is over. Esc Esc, or Stop in
 the web interface, ends the run and withdraws the open question.
 
+*Reject & stop* on such a question (`x` in the terminal), and *Stop after this
+step* in the web, end the run **after what is under way**: the agents that work
+come to their end, and no further stage, map item, round, parallel agent, pipeline
+step or retry starts. The items of a map that are in work go on through their
+steps, but no new round of a review and no waiting parallel agent starts in them.
+It holds inside a `uses:` stage as well. Stages with `always: true` run as after a
+cancel. The report says **cancelled** and that you stopped it, and
+`/workflow resume <id>` goes on from there: finished items, agents and rounds are
+kept as after a crash. A stop in the last stage changes nothing, since nothing was
+left to start. A run in the background or of another session is not touched.
+
 `/workflow status <id>` says, under the status word, where the run stands: the
 stage in flight, how many optional stages failed so far, its agents running, done
 and failed, and the whole run's tokens so far, an unfinished stage's included. `candy-code workflow status`
@@ -2664,7 +2675,7 @@ in-flight stage, and of that not what the exceptions below keep: `resume()` repl
 count, and skips the prefix it does. The record is withdrawn whenever the run
 ends without a standing pause (completed, failed, or cancelled), so an
 undisturbed run still leaves no file behind — a budget stop is a pause and
-keeps it. (A `Workflow` tool run is the exception: its record is kept at
+keeps it, and so does a run you stopped after what was under way. (A `Workflow` tool run is the exception: its record is kept at
 every terminal.) Honest limit: a stage that was
 mid-flight when the process died **re-runs in full** — records are per whole
 stage, and there is no partial credit inside one. Two shapes are exceptions: a

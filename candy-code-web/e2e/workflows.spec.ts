@@ -8,6 +8,14 @@ stages:
     prompt: 'ASKS built'
 `
 
+const TWICE = `name: twice
+stages:
+  - name: build
+    prompt: 'ASKS built'
+  - name: ship
+    prompt: 'ASKS shipped'
+`
+
 /** Asks nothing, so `/workflow run` and the Run button hand it to the background. */
 const SURVEY = `name: survey
 stages:
@@ -26,7 +34,7 @@ let server: CandyCodeServer
 test.beforeEach(async () => {
   provider = await startStubProvider()
   server = await CandyCodeServer.start((scratch) => {
-    provider.configure(scratch, { asking: ASKING, survey: SURVEY })
+    provider.configure(scratch, { asking: ASKING, twice: TWICE, survey: SURVEY })
     return ['--no-dir-browse']
   })
 })
@@ -67,6 +75,22 @@ test.describe('/workflow run --wait', () => {
     // The session is free again.
     await send(page, 'Good morning')
     await expect(page.getByTestId('transcript').getByText('The stub is done.')).toBeVisible()
+  })
+
+  test('is ended by Reject & stop before its next stage asks', async ({ page }) => {
+    await openApp(page, server)
+    await newSession(page)
+    await send(page, '/workflow run --wait twice')
+
+    const ask = page.getByTestId('permission-card')
+    await expect(ask).toContainText('echo built')
+    await press(ask, 'ask-reject-stop')
+
+    await expect(page.getByTestId('transcript').getByText(/Workflow 'twice' cancelled/)).toBeVisible()
+    await expect(page.getByTestId('transcript').getByText(/You stopped it/)).toBeVisible()
+    await expect(ask).toHaveCount(0)
+    await expect(page.getByTestId('composer-stop')).toHaveCount(0)
+    expect(provider.prompts.filter((prompt) => prompt.includes('ASKS shipped'))).toHaveLength(0)
   })
 })
 
