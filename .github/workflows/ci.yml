@@ -808,14 +808,16 @@ jobs:
       # unrelated to the x/windows changes.
       # Stdin is NUL, not the runner's pipe: a child that reads stdin (git
       # reading a patch, a bin probe) inherits it, and that pipe never closes.
-      # NUL did not end the 30-minute stalls of candy-git and candy-scriptui,
-      # which had another cause. A step here has a console, though every std
-      # handle is redirected, and sugar-core's Tty::openTty() opened it: the
-      # tests that expect "no terminal" started the program, which waited for
-      # a key. cmd is the shell so the redirect reaches php unmangled by
-      # PowerShell's argument passing.
-      # The suites take seconds (candy-git, the slowest, under a minute), so
-      # ten minutes is a hang, and the step after this one names the test.
+      # NUL did not end the 30-minute stalls of candy-git and candy-scriptui.
+      # Known from the logs: a step here has a console although the runner
+      # redirects every std handle, sugar-core's Tty::openTty() opened it, and
+      # both suites stopped at a test that expects "no terminal". Concluded
+      # from that, and shown on Linux with a controlling terminal: the program
+      # under test took the console and waited for a key. cmd is the shell so
+      # the redirect reaches php unmangled by PowerShell's argument passing.
+      # The slowest of these steps took 44 s in the last green run
+      # (sugar-markdown, 2026-12-13), so ten minutes is a hang, and the step
+      # after this one names the test.
       - name: Run tests
         timeout-minutes: 10
         shell: cmd
