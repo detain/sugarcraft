@@ -1710,7 +1710,7 @@ A blank or non-string template fails the load (`"announce" must be a
 non-empty template string, got …`), and the linter mirrors it. `announce` is
 presentation: it is not part of a stage's resume identity.
 
-Beside the author's lines, the engine makes five **mandatory** announcements
+Beside the author's lines, the engine makes six **mandatory** announcements
 — the decisions a plan would otherwise take silently:
 
 | Kind | When | Line |
