@@ -24,7 +24,11 @@ use SugarCraft\Code\Tools\PathJail;
  * option with a letter that commonly means so (`-c`, `-lc`, `-p`, `-x`), a long
  * one whose name says it (`--exec-command`), or the name of such a command
  * (`shell`, `php:eval`, `bash`). A value that looks like an option itself could
- * be any of them.
+ * be any of them. The lists below say what is common, and are not meant to grow
+ * with every program there is.
+ *
+ * What a script inside the project does with a plain word that is handed to it
+ * is its owner's code, and is not judged any further.
  */
 final class CommandData
 {
@@ -52,7 +56,8 @@ final class CommandData
     private const SYSTEM_DIRECTORY = '#^/(?:usr/)?(?:local/)?s?bin$#D';
 
     /** Programs that run or fetch what they are told to, also from a directory of the project. */
-    private const RUNNERS = '#(?:^|/)(?:npx|pnpx|bunx|find|xargs|tsx|ts-node|psysh|cross-env|concurrently)$#D';
+    private const RUNNERS = '#(?:^|/)(?:npx|pnpx|bunx|uvx|pipx|npm|pnpm|np[mx]-cli\.js|yarn(?:[\w.-]*\.c?js)?|composer(?:\.phar)?|make|mvnw?|gradlew?|docker|podman'
+        . '|find|xargs|sed|watch|flock|script|su|tsx|ts-node|psysh|cross-env|concurrently)$#D';
 
     /** Where packages are installed: what lies there is somebody else's program. */
     private const INSTALLED = '#(?:^|/)(?:vendor|node_modules|\.?venv)/#';
@@ -64,13 +69,22 @@ final class CommandData
     private const TOOLS = '#(?:^|/)(?:phpunit|paratest|pest|phpstan|psalm|php-cs-fixer|phpcs|phpcbf|rector|eslint|prettier|stylelint|jest|vitest|mocha|playwright|tsc|pytest|ruff|mypy|black|rspec|rubocop)(?:\.(?:phar|php|js|mjs|cjs))?$#D';
 
     /** Letters of short options that commonly take code, a command or a file to load. */
-    private const RUN_LETTERS = '/^-(?=[a-z]*[cerpx])[a-z]{1,4}$/iD';
+    private const RUN_LETTERS = 'cerpx';
 
-    /** Long options that do so by their name; not `--dry-run`. */
-    private const RUN_NAME = '/^--?(?:run$|(?!(?:no|dry|skip)-)(?:[\w-]*-)?(?:eval|exec|execute|command|cmd|shell|script|expr|loader|require|bootstrap)(?:-|$))/iD';
+    /** How many letters after one dash are such options together; more are a name. */
+    private const LETTERS_AT_MOST = 8;
+
+    /** Words in the name of a long option that does so: `--pre-command`, `--runCommand`. */
+    private const RUN_WORDS = ['eval', 'evaluate', 'exec', 'execute', 'command', 'cmd', 'code', 'shell', 'script', 'expr', 'expression', 'statement', 'loader', 'require', 'bootstrap'];
+
+    /** Whole names that do, without what divides their words. */
+    private const RUN_NAMES = ['run', 'rcfile', 'initfile'];
+
+    /** A name that begins so turns it off: `--dry-run`, `--no-exec`. */
+    private const NOT_RUN = ['no', 'dry', 'skip'];
 
     /** Commands of a script, alone or as in `php:eval`. */
-    private const RUN_COMMAND = '/^(?:[\w-]+:)*(?:eval|exec|execute|run|runner|shell|tinker|[cerpx])$/iD';
+    private const RUN_COMMANDS = ['eval', 'exec', 'execute', 'run', 'runner', 'shell', 'tinker', 'c', 'e', 'r', 'p', 'x'];
 
     private const TOKEN = '/\{\{[^{}]*\}\}/';
 
@@ -177,9 +191,9 @@ final class CommandData
             if (str_starts_with($word, '-')) {
                 [$option, $value] = [...explode('=', $word, 2), null];
                 if (!$isFilled && self::isRunOption($option)) {
-                    // A file it names is all that such an option takes.
+                    // A file it names is all that such an option takes, or a number.
                     $value ??= $i + 1 < $at ? $argv[++$i] : '';
-                    if (preg_match('#^[\w@+.-]*[./][\w@+./-]*$#D', $value) !== 1) {
+                    if (!ctype_digit($value) && (strpbrk($value, './') === false || preg_match('#^[\w@+./-]+$#D', $value) !== 1)) {
                         return true;
                     }
                 }
@@ -216,12 +230,19 @@ final class CommandData
 
     private static function isRunOption(string $option): bool
     {
-        return preg_match(self::RUN_LETTERS, $option) === 1 || preg_match(self::RUN_NAME, $option) === 1;
+        $name = ltrim($option, '-');
+        if ($option === "-{$name}" && \strlen($name) <= self::LETTERS_AT_MOST && ctype_alpha($name) && strpbrk(strtolower($name), self::RUN_LETTERS) !== false) {
+            return true;
+        }
+        $words = array_map('strtolower', preg_split('/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/', $name, -1, \PREG_SPLIT_NO_EMPTY) ?: []);
+
+        return !\in_array($words[0] ?? '', self::NOT_RUN, true)
+            && (array_intersect($words, self::RUN_WORDS) !== [] || \in_array(implode('', $words), self::RUN_NAMES, true));
     }
 
     private static function isRunCommand(string $word): bool
     {
-        return preg_match(self::RUN_COMMAND, $word) === 1 || preg_match(CommandRule::RUNS_ANYTHING, $word) === 1 || preg_match(self::RUNNERS, $word) === 1;
+        return \in_array(strtolower(substr((string) strrchr(':' . $word, ':'), 1)), self::RUN_COMMANDS, true) || preg_match(CommandRule::RUNS_ANYTHING, $word) === 1 || preg_match(self::RUNNERS, $word) === 1;
     }
 
     /**

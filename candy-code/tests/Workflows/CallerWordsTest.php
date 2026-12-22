@@ -39,6 +39,11 @@ final class CallerWordsTest extends TestCase
             ['bin/tool', '-p', '{{x}}'], ['bin/tool', '-x', '{{x}}'], ['./wrap.sh', '-euxc', '{{x}}'], ['bin/rails', 'r', '{{x}}'], ['bin/tool', '--pre-command', '{{x}}'], ['bin/tool', '--script-shell={{x}}'],
             ['./wrap.sh', 'bash', '{{x}}'], ['./wrap.sh', 'npx', '{{x}}'], ['./wrap.sh', '--', 'sh', '-c', '{{x}}'], ['./wrap.sh', '-c', 'eval "$1"', 'sh', '{{x}}'], ['bin/tool', '-e', '--quiet', '{{x}}'],
             ['bin/tool', '--{{x}}'], ['bin/tool', '--ex{{x}}', 'a'], ['bin/tool', '-{{x}}', 'a'],
+            ['bin/tool', '--code', '{{x}}'], ['bin/tool', '--evaluate', '{{x}}'], ['bin/tool', '--expression={{x}}'], ['bin/tool', '--runCommand', '{{x}}'], ['bin/tool', '--execCommand', '{{x}}'],
+            ['bin/tool', '--statement', '{{x}}'], ['bin/tool', '--rcfile', '{{x}}'], ['bin/tool', '--init-file', '{{x}}'], ['./wrap.sh', '-euxvc', '{{x}}'], ['bin/tool', '--EXEC', '{{x}}'],
+            // Programs that run what they are told to, behind a wrapper or as a file of the project.
+            ['./wrap.sh', 'make', '{{x}}'], ['./wrap.sh', 'sed', '-n', '{{x}}', 'f'], ['./wrap.sh', 'npm', '{{x}}'], ['./wrap.sh', '/usr/bin/docker', '{{x}}'], ['./wrap.sh', 'flock', 'f', '{{x}}'],
+            ['php', 'composer.phar', '{{x}}'], ['php', './composer', '{{x}}'], ['node', '.yarn/releases/yarn-4.cjs', '{{x}}'], ['node', 'bin/npx-cli.js', '{{x}}'], ['./mvnw', '{{x}}'], ['./gradlew', '{{x}}'],
             // Installed, and not known to take only files and filters.
             ['node_modules/.bin/cross-env', '{{x}}'], ['node_modules/.bin/concurrently', '{{x}}'], ['node_modules/.bin/nodemon', '{{x}}'], ['vendor/bin/drush', '{{x}}'],
             ['node', 'node_modules/npm/bin/npx-cli.js', '{{x}}'], ['./.venv/bin/anything', '{{x}}'], ['bin/cross-env', '{{x}}'],
@@ -73,6 +78,8 @@ final class CallerWordsTest extends TestCase
             ['vendor/bin/phpunit', '{{x}}'], ['vendor/bin/phpunit', '-c', 'phpunit.xml', '{{x}}'], ['vendor/bin/phpunit', '--configuration=phpunit.xml', '--filter', '{{x}}'], ['php', 'vendor/bin/phpunit', '{{x}}'],
             ['vendor/bin/phpstan', 'analyse', '-c', 'phpstan.neon', '{{x}}'], ['node_modules/.bin/eslint', '-c', './eslint.config.js', '{{x}}'], ['node_modules/.bin/vitest', 'run', '{{x}}'], ['node_modules/.bin/playwright', 'test', '{{x}}'],
             ['bin/console', 'app:sync', '{{x}}'], ['./deploy.sh', '--dry-run', '{{x}}'], ['./deploy.sh', '-v', '{{x}}'], ['./deploy.sh', '-v{{x}}'], ['./deploy.sh', '--env', 'prod', '{{x}}'], ['bin/tool', '--bootstrap=a/b.php', '{{x}}'], ['./tool', 'the run {{x}}'],
+            ['./tool', '--no-exec', '{{x}}'], ['./tool', '--skip-shell', '{{x}}'], ['./tool', '--dry-exec', '{{x}}'], ['./tool', '--no-script', '{{x}}'],
+            ['./serve.sh', '-p', '8080', '{{x}}'], ['./tool', '--command-timeout', '30', '{{x}}'], ['./tool', '-p', 'a.json', '{{x}}'], ['./tool', '--codec', '{{x}}'], ['./tool', 'yarn.lock', '{{x}}'],
             ['/usr//bin/cat', '{{x}}'], ['/bin/./grep', '-e', '{{x}}'], ['grep', '-r', '{{x}}'],
             ['cat', '{{x}}'], ['/usr/bin/wc', '-w', '{{x}}'], ['jq', '-r', '{{x}}', 'a.json'],
             ['sh', '-c', '{{xy}}'], ['sh', '-c', '{{find.output}}'], ['make', 'x'],
@@ -113,6 +120,16 @@ final class CallerWordsTest extends TestCase
         self::assertTrue($held(['./tool', '--env', '{{x}}', '{{x.b}}'], ['./tool', '--env', 'bash', 'touch made']));
         self::assertFalse($held(['./tool', 'add', '{{x}}', '{{x.b}}'], ['./tool', 'add', 'run the tests', 'and shell out']));
         self::assertFalse($held(['./tool', '{{x}}', '{{x.b}}'], ['./tool', 'live', '1.2']));
+    }
+
+    /** A long word is told in one go: no expression goes back and forth over it. */
+    public function testALongOptionIsJudged(): void
+    {
+        $words = $this->words("  - {name: go, prompt: p}\n");
+
+        self::assertFalse($words->command(['./tool', '--' . str_repeat('a-', 200_000), '{{x}}'], 'go'));
+        self::assertTrue($words->command(['./tool', '--' . str_repeat('a-', 200_000) . 'exec', '{{x}}'], 'go'));
+        self::assertTrue($words->command(['./tool', '-c', str_repeat('a', 400_000), '{{x}}'], 'go'));
     }
 
     /** The name alone makes no test tool of a script. */
