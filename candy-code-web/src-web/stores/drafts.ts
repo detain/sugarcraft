@@ -17,19 +17,43 @@ import { onKeyErased } from './storage'
  */
 export const useDraftsStore = defineStore('drafts', () => {
   const texts = reactive<Record<string, string>>({})
+  /** What a text started from, when that was not nothing: the note being edited, the prompt just sent. */
+  const origins = reactive<Record<string, string>>({})
   /** Editors that keep their text themselves and say when it is unsaved. */
   const held = reactive(new Set<string>())
 
-  const unsaved = computed(() => held.size > 0 || Object.values(texts).some((text) => text.trim() !== ''))
+  const unsaved = computed(() => held.size > 0 || Object.entries(texts).some(([key, text]) => (origins[key] === undefined ? text.trim() !== '' : text !== origins[key])))
 
-  function put(key: string, text: string): void {
-    if (text === '') delete texts[key]
-    else texts[key] = text
+  /** Always a string: a number field hands its value over as a number. */
+  function put(key: string, text: string | number): void {
+    texts[key] = String(text)
   }
 
-  /** $text of $key was sent: forget it, unless more has been typed since. */
+  /** Edit something that is there: $key holds $text, and is unsaved once it differs. */
+  function begin(key: string, text: string): void {
+    origins[key] = text
+    texts[key] = text
+  }
+
+  function drop(key: string): void {
+    delete texts[key]
+    delete origins[key]
+  }
+
+  /** $text of $key was sent or saved: forget it, but not what has been typed since. */
   function sent(key: string, text: string): void {
-    if (texts[key] === text) delete texts[key]
+    if (texts[key] === text) drop(key)
+    else if (origins[key] !== undefined) origins[key] = text
+  }
+
+  /** $text of $key was sent and stays in its field: unsaved again once it is changed. */
+  function kept(key: string, text: string): void {
+    if (texts[key] !== undefined) origins[key] = text
+  }
+
+  /** Forget everything whose name starts with $prefix. */
+  function dropAll(prefix: string): void {
+    for (const key of Object.keys(texts)) if (key.startsWith(prefix)) drop(key)
   }
 
   function hold(key: string, on: boolean): void {
@@ -38,7 +62,7 @@ export const useDraftsStore = defineStore('drafts', () => {
   }
 
   function clear(): void {
-    for (const key of Object.keys(texts)) delete texts[key]
+    dropAll('')
     held.clear()
   }
 
@@ -55,16 +79,16 @@ export const useDraftsStore = defineStore('drafts', () => {
     else window.removeEventListener('beforeunload', ask)
   }, { flush: 'sync' })
 
-  return { texts, unsaved, put, sent, hold, clear }
+  return { texts, unsaved, put, begin, drop, dropAll, sent, kept, hold, clear }
 })
 
-/** The draft kept under the name $key gives now, for a `v-model`. */
-export function useDraft(key: () => string): WritableComputedRef<string> {
+/** The draft kept under the name $key gives now, for a `v-model`; $initial is what is shown before anything is typed. */
+export function useDraft(key: () => string, initial: () => string = () => ''): WritableComputedRef<string> {
   // A component shown on its own, without the app's stores, keeps its own.
   if (getActivePinia() === undefined) {
     const own = ref('')
     return computed({ get: () => own.value, set: (text) => { own.value = text } })
   }
   const drafts = useDraftsStore()
-  return computed({ get: () => drafts.texts[key()] ?? '', set: (text) => drafts.put(key(), text) })
+  return computed({ get: () => drafts.texts[key()] ?? initial(), set: (text) => drafts.put(key(), text) })
 }

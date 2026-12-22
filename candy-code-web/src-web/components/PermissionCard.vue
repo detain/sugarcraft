@@ -5,6 +5,7 @@ import { t } from '../lib/i18n'
 import { askDiffPreview, diffCounts } from '../lib/lineDiff'
 import DiffView from './DiffView.vue'
 import MessageMarkdown from './MessageMarkdown.vue'
+import { useDraft } from '../stores/drafts'
 import type { PendingAsk } from '../protocol/generated'
 
 export type Reply = 'once' | 'always' | 'reject'
@@ -40,7 +41,7 @@ onBeforeUnmount(clearBusyTimer)
  * agent put itself (`AskUser`, `PlanExit`: source `tool:<name>`) — the answer
  * in the user's own words, which goes with Allow once as well (roadmap 5.7-2).
  */
-const note = ref('')
+const note = useDraft(() => `ask:${props.ask.askId}`)
 const question = computed(() => (props.ask.source ?? '').startsWith('tool:'))
 const what = computed(() => keyArgument(props.ask.arguments))
 const argsJson = computed(() => JSON.stringify(props.ask.arguments, null, 2))

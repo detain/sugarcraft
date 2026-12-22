@@ -6,6 +6,7 @@ import type { BackgroundShell } from '../../protocol/generated'
 import { useShellsStore } from '../../stores/agents/shells'
 import type { ShellInputKey } from '../../stores/agents/shells'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe } from '../../stores/session'
 
 /**
@@ -46,7 +47,10 @@ const connection = useConnectionStore()
 const canWrite = computed(() => connection.scopes.includes('write'))
 const expanded = ref<string | null>(null)
 const error = ref<string | null>(null)
-const draft = ref('')
+const drafts = useDraftsStore()
+/** The line typed for each process, kept while another row or panel is open. */
+const draftKey = computed(() => `process:${props.sessionId ?? ''}:${expanded.value ?? ''}`)
+const draft = useDraft(() => draftKey.value)
 
 /** Rows arrive typed against the pre-6.l generated union; the flag rides the row. */
 function isInteractive(shell: BackgroundShell): boolean {
@@ -90,7 +94,6 @@ function startPolling(): void {
   stopTail()
   if (expanded.value !== null) shells.resetTail(expanded.value)
   expanded.value = null
-  draft.value = ''
   if (props.sessionId === null) return
   refresh()
   timer = setInterval(refresh, POLL_MS)
@@ -150,11 +153,13 @@ async function sendLine(): Promise<void> {
   const id = props.sessionId
   const shellId = expanded.value
   if (id === null || shellId === null) return
+  const key = draftKey.value
+  const typed = draft.value
   error.value = null
   try {
-    if (draft.value === '') await shells.input(shellId, id, undefined, 'Enter')
-    else await shells.input(shellId, id, draft.value, 'Enter')
-    draft.value = ''
+    if (typed === '') await shells.input(shellId, id, undefined, 'Enter')
+    else await shells.input(shellId, id, typed, 'Enter')
+    drafts.sent(key, typed)
   } catch (failure) {
     error.value = describe(failure)
   }

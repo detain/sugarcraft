@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useWorkflowsStore, parseVars, type WorkflowRun } from '../../stores/agents/workflows'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe, useSessionStore } from '../../stores/session'
 import MessageMarkdown from '../MessageMarkdown.vue'
 
@@ -25,7 +26,9 @@ const TERMINAL_STATUSES = new Set(['completed', 'failed', 'cancelled'])
 const workflows = useWorkflowsStore()
 const connection = useConnectionStore()
 const name = ref('')
-const vars = ref('')
+const drafts = useDraftsStore()
+const varsKey = computed(() => `workflow:${props.sessionId}`)
+const vars = useDraft(() => varsKey.value)
 const error = ref<string | null>(null)
 const opened = ref<number | null>(null)
 const busy = computed(() => useSessionStore(props.sessionId).busy)
@@ -84,14 +87,16 @@ async function act(action: () => Promise<unknown>): Promise<void> {
 }
 
 async function start(): Promise<void> {
-  const parsed = parseVars(vars.value)
+  const key = varsKey.value
+  const typed = vars.value
+  const parsed = parseVars(typed)
   if (typeof parsed === 'string') {
     error.value = parsed
     return
   }
   await act(async () => {
     await workflows.run(props.sessionId, name.value, parsed)
-    vars.value = ''
+    drafts.sent(key, typed)
   })
 }
 

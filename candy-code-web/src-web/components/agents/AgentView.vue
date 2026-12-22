@@ -5,6 +5,7 @@ import { money, tokens } from '../../lib/format'
 import { useAgentsStore, type ControlVerb, type MessageMode } from '../../stores/agents/agents'
 import { statusIcon, type AgentRun } from '../../stores/agents/tree'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe } from '../../stores/session'
 import AgentTranscript from './AgentTranscript.vue'
 
@@ -30,7 +31,9 @@ const POLL_MS = 1500
 
 const agents = useAgentsStore()
 const connection = useConnectionStore()
-const draft = ref('')
+const drafts = useDraftsStore()
+const draftKey = computed(() => `agent:${props.sessionId}:${props.run.id}`)
+const draft = useDraft(() => draftKey.value)
 const error = ref<string | null>(null)
 const sending = ref(false)
 /** Armed by the toggle or Ctrl+Enter: the next send skips unstarted calls. */
@@ -67,7 +70,9 @@ watch(live, (running) => {
 onBeforeUnmount(stopPolling)
 
 async function send(mode?: MessageMode): Promise<void> {
-  const text = draft.value.trim()
+  const key = draftKey.value
+  const typed = draft.value
+  const text = typed.trim()
   if (text === '' || sending.value) return
   sending.value = true
   error.value = null
@@ -78,7 +83,7 @@ async function send(mode?: MessageMode): Promise<void> {
   // (an explicit Ctrl/⌘+Enter send clears a stale arm too, never arms one).
   if (interrupt) interruptMode.value = false
   if (result.status === 'failed') error.value = result.error ?? 'could not send'
-  else draft.value = ''
+  else drafts.sent(key, typed)
 }
 
 async function control(verb: ControlVerb): Promise<void> {

@@ -13,6 +13,7 @@ import {
   type SettingRow,
   type Staged,
 } from '../../stores/settings/fields'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 
 /**
  * One setting in the web settings form, drawn from its `settings.schema` row:
@@ -36,16 +37,28 @@ const emit = defineEmits<{
 const kind = computed(() => fieldKind(props.row))
 const options = computed(() => choices(props.row))
 const current = computed(() => (props.staged?.action === 'set' ? props.staged.value : props.effective?.value))
-const draft = ref('')
-const fieldError = ref<string | null>(null)
+const drafts = useDraftsStore()
+const draftKey = computed(() => `setting:${props.row.key}`)
+/** What was typed and is not staged, because it does not parse yet; undefined shows the value. */
+const typed = computed(() => drafts.texts[draftKey.value])
+const draft = useDraft(() => draftKey.value, () => inputText(props.row, current.value))
 const inputId = computed(() => `setting-${props.row.key.replace(/[^A-Za-z0-9_-]/g, '-')}`)
 const source = computed(() => provenance(props.effective))
 const isDefault = computed(() => (props.effective?.source ?? 'default') === 'default')
 
-watch(current, (value) => {
-  draft.value = inputText(props.row, value)
-  fieldError.value = null
-}, { immediate: true })
+function problem(text: string | undefined): string | null {
+  if (text === undefined) return null
+  const parsed = parseInput(props.row, text)
+  return parsed.ok ? null : parsed.error
+}
+
+// A field drawn again says at once what is wrong with the text kept for it.
+const fieldError = ref<string | null>(problem(typed.value))
+
+// The value moving on, also by another client's save, takes nothing typed away.
+watch([current, typed], () => {
+  if (typed.value === undefined) fieldError.value = null
+})
 
 function commit(raw: string | boolean): void {
   const parsed = parseInput(props.row, raw)
@@ -54,7 +67,15 @@ function commit(raw: string | boolean): void {
     return
   }
   fieldError.value = null
+  drafts.drop(draftKey.value)
   emit('stage', parsed.value)
+}
+
+/** Undo and Reset take back what was typed as well. */
+function release(what: 'unstage' | 'reset'): void {
+  drafts.drop(draftKey.value)
+  if (what === 'unstage') emit('unstage')
+  else emit('reset')
 }
 
 function onCheckbox(event: Event): void {
@@ -130,8 +151,8 @@ function onCheckbox(event: Event): void {
       >
 
       <template v-if="editable">
-        <button v-if="staged !== undefined" type="button" class="link" data-testid="settings-unstage" @click="emit('unstage')">{{ t('web.settings.undo') }}</button>
-        <button v-else-if="!isDefault" type="button" class="link" :title="t('web.settings.reset_title')" data-testid="settings-reset" @click="emit('reset')">{{ t('web.settings.reset') }}</button>
+        <button v-if="staged !== undefined" type="button" class="link" data-testid="settings-unstage" @click="release('unstage')">{{ t('web.settings.undo') }}</button>
+        <button v-else-if="!isDefault" type="button" class="link" :title="t('web.settings.reset_title')" data-testid="settings-reset" @click="release('reset')">{{ t('web.settings.reset') }}</button>
       </template>
     </div>
 

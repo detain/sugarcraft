@@ -6,6 +6,7 @@ import type { BackgroundSession, PermissionMode } from '../../protocol/generated
 import { isSettled, useBackgroundStore } from '../../stores/agents/background'
 import ProcessesSection from './ProcessesSection.vue'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe } from '../../stores/session'
 
 /**
@@ -42,7 +43,9 @@ const spawnMode = computed<PermissionMode | null>(() => {
   return mode === undefined || mode === '' ? null : (mode as PermissionMode)
 })
 const isBypassClass = computed(() => spawnMode.value !== null && BYPASS_CLASS.includes(spawnMode.value))
-const task = ref('')
+const drafts = useDraftsStore()
+const taskKey = computed(() => `background:${props.sessionId ?? ''}`)
+const task = useDraft(() => taskKey.value)
 const expanded = ref<string | null>(null)
 const error = ref<string | null>(null)
 const starting = ref(false)
@@ -121,12 +124,14 @@ onMounted(() => void loadSchedules())
 watch(() => props.sessionId, () => void loadSchedules())
 
 async function start(): Promise<void> {
-  const text = task.value.trim()
+  const key = taskKey.value
+  const typed = task.value
+  const text = typed.trim()
   if (text === '') return
   starting.value = true
   await act(async () => {
     await background.spawn(text)
-    task.value = ''
+    drafts.sent(key, typed)
   })
   starting.value = false
 }

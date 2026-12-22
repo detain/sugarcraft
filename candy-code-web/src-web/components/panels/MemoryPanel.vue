@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { MEMORY_SCOPES, useMemoryStore, type MemoryRevision, type MemoryScope } from '../../stores/agents/memory'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe } from '../../stores/session'
 
 /**
@@ -22,14 +23,19 @@ import { describe } from '../../stores/session'
 const props = withDefaults(defineProps<{ sessionId?: string | null }>(), { sessionId: null })
 const memory = useMemoryStore()
 const connection = useConnectionStore()
-const draft = ref('')
 const query = ref('')
-const editing = ref<string | null>(null)
-const editText = ref('')
 const error = ref<string | null>(null)
 const notice = ref('')
 const tab = ref<'notes' | 'history'>('notes')
 const canWrite = computed(() => connection.scopes.includes('write'))
+
+// What is being written belongs to the project it is written for: another
+// session shows its own, and this one's is there again when it comes back.
+// Several notes can be open for editing at once.
+const drafts = useDraftsStore()
+const draftKey = computed(() => `memory:${props.sessionId ?? ''}`)
+const draft = useDraft(() => draftKey.value)
+const editKey = (id: string): string => `memory-edit:${props.sessionId ?? ''}:${id}`
 
 watch(() => props.sessionId, (id) => {
   error.value = null
@@ -70,26 +76,27 @@ async function undoTo(revision: MemoryRevision): Promise<void> {
 }
 
 async function add(): Promise<void> {
-  const text = draft.value.trim()
+  const key = draftKey.value
+  const typed = draft.value
+  const text = typed.trim()
   if (text === '') return
   await act(async () => {
     const receipt = await memory.add(text)
     if (receipt.fellBackToHome) {
       notice.value = 'This project note could not be written into the repository; it was saved to your home memory instead, where teammates will not see it.'
     }
-    draft.value = ''
+    drafts.sent(key, typed)
   })
 }
 
-function startEdit(id: string, content: string): void {
-  editing.value = id
-  editText.value = content
-}
 
 async function saveEdit(id: string): Promise<void> {
+  const key = editKey(id)
+  const typed = drafts.texts[key]
+  if (typed === undefined) return
   await act(async () => {
-    await memory.edit(id, editText.value)
-    editing.value = null
+    await memory.edit(id, typed)
+    drafts.sent(key, typed)
   })
 }
 
@@ -135,11 +142,11 @@ async function remove(id: string): Promise<void> {
     <p v-if="memory.entries.length === 0 && !memory.loading" class="empty">{{ memory.query ? 'No note matches.' : `No ${memory.scope} notes.` }}</p>
     <ul class="notes">
       <li v-for="entry in memory.entries" :key="entry.id" data-testid="memory-entry" :data-id="entry.id">
-        <template v-if="editing === entry.id">
-          <textarea v-model="editText" rows="3" :aria-label="t('web.panels.mem_edit_aria')" />
+        <template v-if="drafts.texts[editKey(entry.id)] !== undefined">
+          <textarea v-model="drafts.texts[editKey(entry.id)]" rows="3" :aria-label="t('web.panels.mem_edit_aria')" data-testid="memory-edit-text" />
           <div class="actions">
-            <button type="button" class="primary" :disabled="editText.trim() === ''" @click="saveEdit(entry.id)">{{ t('web.panels.save') }}</button>
-            <button type="button" @click="editing = null">{{ t('web.panels.cancel') }}</button>
+            <button type="button" class="primary" :disabled="(drafts.texts[editKey(entry.id)] ?? '').trim() === ''" data-testid="memory-edit-save" @click="saveEdit(entry.id)">{{ t('web.panels.save') }}</button>
+            <button type="button" data-testid="memory-edit-cancel" @click="drafts.drop(editKey(entry.id))">{{ t('web.panels.cancel') }}</button>
           </div>
         </template>
         <template v-else>
@@ -149,7 +156,7 @@ async function remove(id: string): Promise<void> {
             <span v-if="memory.query">{{ entry.scope }} · </span>{{ entry.modifiedAt || entry.createdAt || '' }}<span v-if="entry.tags && entry.tags.length > 0"> · {{ entry.tags.join(', ') }}</span>
           </p>
           <div v-if="canWrite" class="actions">
-            <button type="button" class="link" @click="startEdit(entry.id, entry.content)">{{ t('web.panels.mem_edit') }}</button>
+            <button type="button" class="link" data-testid="memory-edit" @click="drafts.begin(editKey(entry.id), entry.content)">{{ t('web.panels.mem_edit') }}</button>
             <button type="button" class="link" data-testid="memory-delete" @click="remove(entry.id)">{{ t('web.panels.mem_delete') }}</button>
           </div>
         </template>

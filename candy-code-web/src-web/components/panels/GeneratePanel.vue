@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { useGenerateStore } from '../../stores/generate'
 import MediaCard from '../MediaCard.vue'
 
@@ -35,8 +36,11 @@ const props = defineProps<{ sessionId: string }>()
 const connection = useConnectionStore()
 const generate = useGenerateStore()
 
-const prompt = ref('')
-const negative = ref('')
+const drafts = useDraftsStore()
+const promptKey = computed(() => `generate:${props.sessionId}`)
+const negativeKey = computed(() => `generate-negative:${props.sessionId}`)
+const prompt = useDraft(() => promptKey.value)
+const negative = useDraft(() => negativeKey.value)
 const count = ref(1)
 const kind = ref<'image' | 'video'>('image')
 
@@ -68,24 +72,28 @@ const canSubmit = computed(() => offered.value && !generate.busy && prompt.value
 
 async function send(): Promise<void> {
   if (!canSubmit.value) return
+  // The prompt stays in the field, to be changed a little and sent again.
+  const asked = [[promptKey.value, prompt.value], [negativeKey.value, negative.value]] as const
   const trimmed = prompt.value.trim()
   const negativeTrimmed = negative.value.trim()
   if (kind.value === 'video') {
     // The video door's own key set: no batch dial, and `kind` names the tool.
-    await generate.submit({
+    const taken = await generate.submit({
       sessionId: props.sessionId,
       kind: 'video',
       prompt: trimmed,
       ...(negativeTrimmed !== '' ? { negative_prompt: negativeTrimmed } : {}),
     })
+    if (taken) for (const [key, text] of asked) drafts.kept(key, text)
     return
   }
-  await generate.submit({
+  const taken = await generate.submit({
     sessionId: props.sessionId,
     prompt: trimmed,
     ...(negativeTrimmed !== '' ? { negative_prompt: negativeTrimmed } : {}),
     ...(count.value > 1 ? { batch_size: count.value } : {}),
   })
+  if (taken) for (const [key, text] of asked) drafts.kept(key, text)
 }
 
 // The watch belongs to the session on screen: navigating drops it (latch law).

@@ -7,6 +7,7 @@ import { sessionLabel } from '../../lib/format'
 import { keyArgument, oneLine, spendLabel } from '../../lib/format'
 import { useApprovalsStore } from '../../stores/approvals'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraft, useDraftsStore } from '../../stores/drafts'
 import type { TranscriptItem } from '../../stores/reducer'
 import { describe, useSessionStore, type SessionStore } from '../../stores/session'
 import { useSessionsStore } from '../../stores/sessions'
@@ -26,7 +27,8 @@ const TAIL_CHARS = 600
 const connection = useConnectionStore()
 const sessions = useSessionsStore()
 const approvals = useApprovalsStore()
-const text = ref('')
+const drafts = useDraftsStore()
+const text = useDraft(() => `tile:${props.id}`)
 const sending = ref(false)
 const error = ref<string | null>(null)
 // The server's persistence verdict for the last answer attempted here.
@@ -78,13 +80,15 @@ watch(() => connection.connected, (connected) => {
 })
 
 async function send(): Promise<void> {
-  const prompt = text.value.trim()
+  const key = `tile:${props.id}`
+  const typed = text.value
+  const prompt = typed.trim()
   if (prompt === '' || sending.value) return
   sending.value = true
   error.value = null
   try {
     await session.value.send(prompt, 'steer')
-    text.value = ''
+    drafts.sent(key, typed)
   } catch (failure) {
     error.value = describe(failure)
   } finally {

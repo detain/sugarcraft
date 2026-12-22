@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useConnectionStore } from '../connection'
+import { useDraftsStore } from '../drafts'
 import {
   changeSet,
   editability,
@@ -59,6 +60,8 @@ export const useServerSettingsStore = defineStore('serverSettings', () => {
   const tier = computed(() => tiers.value.find((candidate) => candidate.scope === scope.value))
   const stagedCount = computed(() => Object.keys(staged.value).length)
   const dirty = computed(() => stagedCount.value > 0)
+  const drafts = useDraftsStore()
+  watch(dirty, (on) => drafts.hold('settings', on))
 
   function message(failure: unknown): string {
     return failure instanceof Error ? failure.message : String(failure)
@@ -160,6 +163,7 @@ export const useServerSettingsStore = defineStore('serverSettings', () => {
 
   function discard(): void {
     staged.value = {}
+    drafts.dropAll('setting:')
     preview.value = null
   }
 

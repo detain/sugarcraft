@@ -29,6 +29,10 @@ function row(overrides: Partial<SettingRow> = {}): SettingRow {
 }
 
 describe('SettingsField', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
   it('shows the apply badge and where the value comes from', () => {
     const wrapper = mount(SettingsField, {
       props: { row: row(), effective: { value: 40, source: 'user-config', sourceLabel: 'config.json', sourcePath: '/h/config.json', locked: false }, editable: true, reason: null, staged: undefined },

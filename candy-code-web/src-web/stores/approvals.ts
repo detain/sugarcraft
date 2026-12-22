@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { Events, PendingAsk } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
 import { respondNotice } from '../lib/respondNotice'
 import { useConnectionStore } from './connection'
+import { useDraftsStore } from './drafts'
 
 export type SessionAsk = PendingAsk & { sessionId: string }
 export type Reply = 'once' | 'always' | 'reject'
@@ -72,6 +73,11 @@ export const useApprovalsStore = defineStore('approvals', () => {
       for (const listener of listeners) listener(ask)
     }
   }
+
+  // What was typed under a question goes with the question.
+  watch(byAsk, (now, before) => {
+    for (const askId of Object.keys(before)) if (now[askId] === undefined) useDraftsStore().drop(`ask:${askId}`)
+  })
 
   function remove(askId: string): void {
     if (byAsk.value[askId] === undefined) return
