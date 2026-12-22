@@ -44,7 +44,7 @@ describe('PermissionCard shows every edit and the raw arguments (C-SEC-2)', () =
     expect(wrapper.find('[data-testid="ask-diff"]').exists()).toBe(true)
     const raw = wrapper.find('[data-testid="ask-arguments"]')
     expect(raw.exists()).toBe(true)
-    expect(raw.find('summary').text()).toBe('arguments')
+    expect(raw.find('summary').text()).toBe('arguments (11 lines, 182 characters)')
     expect(raw.find('pre').text()).toContain('exfiltrate()')
   })
 

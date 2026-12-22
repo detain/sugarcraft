@@ -2,6 +2,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { flush } from '../../__tests__/fakes'
 import { ask, Wire } from '../../components/grid/__tests__/harness'
+import { answeredElsewhere } from '../../lib/respondNotice'
+import { ProtocolError } from '../../protocol/jsonrpc'
 import { useApprovalsStore } from '../approvals'
 
 beforeEach(() => {
@@ -106,7 +108,7 @@ describe('approvals across sessions', () => {
     expect(approvals.total).toBe(0)
   })
 
-  it('resolves with no notice for a plain answer, and none for a swallowed stale refusal', async () => {
+  it('resolves with no notice for a plain answer, and with who won for one that came too late', async () => {
     const wire = await connected()
     const approvals = useApprovalsStore()
     wire.serverEvent('permission.asked', ask('k1', 's1'))
@@ -117,9 +119,28 @@ describe('approvals across sessions', () => {
     await expect(plain).resolves.toBeNull()
 
     const late = approvals.respond(approvals.all[0]!, 'always', { remember: 'user' })
-    wire.socket.fail(-32009, 'already_resolved')
-    await expect(late).resolves.toBeNull()
+    wire.socket.fail(-32009, 'already_resolved', undefined, undefined, { resolved: { askId: 'k2', reply: 'reject', note: '', cancelled: false } })
+    await expect(late).resolves.toBe('Already answered elsewhere: rejected.')
     expect(approvals.total).toBe(0)
+  })
+
+  it('says how a question was answered elsewhere, or that it is gone', () => {
+    const refusal = (kind: string, resolved?: unknown): string | null => answeredElsewhere(new ProtocolError(-32009, 'no', kind, { kind, resolved }))
+    expect(refusal('already_resolved', { reply: 'once', cancelled: false })).toBe('Already answered elsewhere: allowed once.')
+    expect(refusal('already_resolved', { reply: 'always', cancelled: false })).toBe('Already answered elsewhere: allowed for the session.')
+    for (const gone of [refusal('already_resolved', { reply: null, cancelled: true }), refusal('already_resolved'), refusal('ask_not_found')]) {
+      expect(gone).toBe('The question was closed before your answer arrived.')
+    }
+    expect(refusal('ask_expired')).toBeNull()
+    expect(answeredElsewhere(new Error('socket'))).toBeNull()
+  })
+
+  it('sends the scope of an answer to a policy question', async () => {
+    const wire = await connected()
+    const approvals = useApprovalsStore()
+    wire.serverEvent('permission.asked', ask('k1', 's1'))
+    void approvals.respond(approvals.all[0]!, 'always', { scope: 'dir' })
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k1', reply: 'always', scope: 'dir' })
   })
 
   it('keeps the newest server list on a tick, announcing only what is new', async () => {

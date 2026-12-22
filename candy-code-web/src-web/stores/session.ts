@@ -5,7 +5,7 @@ import { SNAPSHOT_PAGE_LIMIT, randomKey } from '../protocol/client'
 import { IDEMPOTENT_METHODS, type EventEnvelope, type MethodName, type MethodParams, type MethodResult, type PermissionMode, type Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
 import { t } from '../lib/i18n'
-import { respondNotice } from '../lib/respondNotice'
+import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
 import { useClientToolsStore } from './clientTools'
@@ -579,18 +579,19 @@ function setup(sessionId: string) {
    * Answer a question; an `already_resolved` refusal means another client won, and closes the card.
    * Resolves with the server's persistence verdict (where the always-allow
    * patterns were saved, or why not) so the answering surface can announce
-   * it; null when there was nothing to say or the card left without an
-   * outcome of ours.
+   * it, or how the question was answered before this answer arrived; null
+   * when there was nothing to say.
    */
-  async function respond(askId: string, reply: 'once' | 'always' | 'reject', options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user' } = {}): Promise<string | null> {
+  async function respond(askId: string, reply: 'once' | 'always' | 'reject', options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user'; scope?: 'file' | 'dir' } = {}): Promise<string | null> {
     try {
       const askToken = state.asks.find((ask) => ask.askId === askId)?.askToken
       const result = await connection.request('permission.respond', { sessionId, askId, reply, ...(reply === 'reject' ? { byUser: true } : {}), ...(askToken !== undefined ? { askToken } : {}), ...options })
       return respondNotice(result)
     } catch (failure) {
-      if (failure instanceof ProtocolError && (failure.kind === 'already_resolved' || failure.kind === 'ask_not_found')) {
+      const elsewhere = answeredElsewhere(failure)
+      if (elsewhere !== null) {
         state.asks = state.asks.filter((ask) => ask.askId !== askId)
-        return null
+        return elsewhere
       }
       throw failure
     }

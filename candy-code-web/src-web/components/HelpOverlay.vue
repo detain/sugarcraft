@@ -42,15 +42,15 @@ const FIXED_KEYS: readonly [string, string][] = [
  * each traced to its source. Composer.vue's completion popup steals Tab and
  * answers ↑/↓ (hi-jack noted as UXB-F8); with an empty draft Tab/→ accept the
  * ghost prompt once; PermissionCard.vue answers `y`/`a`/`n` on the focused
- * card (`a` only when Always is offered), and an AskUser question's choices
- * are numbered buttons answered by click (or focus + Enter) — never digits.
+ * card (`a` only when Always is offered, `d` pressed twice for the directory
+ * of a policy file), and the number of an AskUser question's choice picks it.
  */
 const SURPRISE_KEYS: readonly [string, string][] = [
   ['web.chrome.help.surprise_cycle', '↑ / ↓'],
   ['web.chrome.help.surprise_accept', 'Tab'],
   ['web.chrome.help.surprise_ghost', 'Tab · →'],
-  ['web.chrome.help.surprise_answer', 'y · a · n'],
-  ['web.chrome.help.surprise_choices', '1. 2. 3.'],
+  ['web.chrome.help.surprise_answer', 'y · a · d · n'],
+  ['web.chrome.help.surprise_choices', '1 – 6'],
 ]
 
 const shortcuts = computed(() => {

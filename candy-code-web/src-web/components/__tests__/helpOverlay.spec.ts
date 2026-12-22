@@ -223,7 +223,7 @@ describe('help overlay listing (C-WEB-4.b)', () => {
   /**
    * B-38 (CW-UX-B F16): the overlay must list the keys the app really consumes
    * outside the rebindable set — composer completion cycling, the Tab hijack,
-   * the ghost-prompt accept, the y/a/n approval answers, and the numbered
+   * the ghost-prompt accept, the y/a/d/n approval answers, and the numbered
    * AskUser choices. Each glyph row is fixed; the prose rides the generated
    * English bundle, so a lang edit and the overlay can never drift apart.
    */
@@ -234,7 +234,7 @@ describe('help overlay listing (C-WEB-4.b)', () => {
     expect(heading).toContain(WEB_STRINGS_EN['web.chrome.help.surprises'])
     const rows = view.findAll('[data-testid="help-surprise-row"]')
     expect(rows).toHaveLength(5)
-    expect(rows.map((row) => row.find('.keys').text())).toEqual(['↑ / ↓', 'Tab', 'Tab · →', 'y · a · n', '1. 2. 3.'])
+    expect(rows.map((row) => row.find('.keys').text())).toEqual(['↑ / ↓', 'Tab', 'Tab · →', 'y · a · d · n', '1 – 6'])
     const proseKeys = [
       'web.chrome.help.surprise_cycle',
       'web.chrome.help.surprise_accept',

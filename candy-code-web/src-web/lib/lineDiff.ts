@@ -1,3 +1,5 @@
+import { parseUnifiedDiff } from './diff'
+
 /**
  * WEB-5a-ii: the unified diff an Edit/Write permission card shows.
  *
@@ -142,7 +144,9 @@ function renderPreview(label: string, pairs: { before: string; after: string; la
   for (const pair of pairs) {
     const rendered = unifiedDiff(pair.before, pair.after, pair.label)
     if (rendered === null) return null
-    chunks.push(rendered.text)
+    // Inside a hunk a `--- ` line is a removed one, so the next edit's headers
+    // are led by the line that ends it.
+    chunks.push(chunks.length === 0 ? rendered.text : `diff --git a/${pair.label} b/${pair.label}\n${rendered.text}`)
     added += rendered.added
     removed += rendered.removed
   }
@@ -270,17 +274,15 @@ function hunks(ops: Op[]): { from: number; to: number }[] {
  * C-SEC-2.b: added/removed line counts read straight off a unified diff as
  * written (the server-computed `ask.diff`), so the card's (+n −m) summary
  * says the truth about the text it is showing instead of recounting the
- * client's own snippet pairing. File-header lines (`---`/`+++`) name the
- * files, not the change; anything else is context, hunk grammar, or an
- * omitted-preview note and counts zero.
+ * client's own snippet pairing. Counted from the lines as the view draws them:
+ * inside a hunk `+++ x` is an added `++ x`, not a file header.
  */
 export function diffCounts(text: string): { added: number; removed: number } {
   let added = 0
   let removed = 0
-  for (const line of text.split('\n')) {
-    if (line.startsWith('+++') || line.startsWith('---')) continue
-    if (line.startsWith('+')) added++
-    else if (line.startsWith('-')) removed++
+  for (const line of parseUnifiedDiff(text)) {
+    if (line.kind === 'add') added++
+    else if (line.kind === 'del') removed++
   }
   return { added, removed }
 }

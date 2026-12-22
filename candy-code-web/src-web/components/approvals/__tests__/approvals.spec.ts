@@ -205,6 +205,21 @@ describe('approvals drawer', () => {
     expect(wire.sent('permission.respond')).toHaveLength(1)
   })
 
+  it('sends the file or the directory chosen, and tells who came second', async () => {
+    const { wire, wrapper } = await setUp()
+    wire.serverEvent('permission.asked', { ...ask('k1', 'a'), options: ['once', 'always', 'reject'], policyScope: { files: ['/p/a'], dirs: ['/p'], globs: [] } })
+    useLayoutStore().toggleApprovals(true)
+    await flushPromises()
+
+    await wrapper.find('[data-testid="ask-always-dir"]').trigger('click')
+    expect(wire.sent('permission.respond')).toHaveLength(0)
+    await wrapper.find('[data-testid="ask-always-dir"]').trigger('click')
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k1', reply: 'always', scope: 'dir' })
+    wire.socket.fail(-32009, 'already_resolved', undefined, undefined, { resolved: { reply: 'once', cancelled: false } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="approvals-save-notice"]').text()).toBe('Already answered elsewhere: allowed once.')
+  })
+
   // candy-code-web-046 (asymmetry closure): SessionView's answer catch calls
   // only failed() and its draft survives. The same transport hiccup through
   // the drawer must yield the OBSERVABLE-EQUAL result — same error line, same

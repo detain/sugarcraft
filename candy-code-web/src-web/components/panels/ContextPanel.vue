@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
+import { visibleText } from '../../lib/visibleText'
 import { useConnectionStore } from '../../stores/connection'
 import { useInstructionEditStore } from '../../stores/instructionEdit'
 import { useContextSourcesStore, type ContextSourcesResult } from '../../stores/contextSources'
 import { ProtocolError } from '../../protocol/jsonrpc'
+import ExactText from '../ExactText.vue'
 
 /**
  * WEB-3a: the session's context panel over `context.sources` — what the next
@@ -324,8 +326,8 @@ watch(() => props.sessionId, (id) => void context.load(id), { immediate: true })
         <h3>{{ t('web.panels.ctx_trust') }}</h3>
         <p v-if="trustError" class="error" role="alert" data-testid="context-trust-error">{{ trustError }}</p>
         <div v-for="prompt in context.sources.trusts" :key="prompt.askId" class="trust-row" data-testid="context-trust-row" :data-target="prompt.target">
-          <p class="reason" data-testid="context-trust-reason">{{ prompt.reason }}</p>
-          <p class="meta">{{ t('web.panels.ctx_root_prefix') }} <span class="path" data-testid="context-trust-root">{{ prompt.root }}</span></p>
+          <p class="reason" data-testid="context-trust-reason">{{ visibleText(prompt.reason ?? '', 'prose') }}</p>
+          <p class="meta">{{ t('web.panels.ctx_root_prefix') }} <span class="path" data-testid="context-trust-root"><ExactText :text="prompt.root" inline /></span></p>
           <div v-if="prompt.status === 'asked'" class="actions">
             <button type="button" data-testid="context-trust-session" :disabled="busy || !canAnswer" @click="answer(prompt.askId, 'grant', 'session')">{{ t('web.panels.ctx_trust_silence') }}</button>
             <button type="button" data-testid="context-trust-user" :disabled="busy || !canAnswer" @click="answer(prompt.askId, 'grant', 'user')">{{ t('web.panels.ctx_trust_always') }}</button>

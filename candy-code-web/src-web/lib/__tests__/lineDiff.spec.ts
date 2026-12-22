@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { askDiffPreview, diffPairsFor, unifiedDiff } from '../lineDiff'
+import { parseUnifiedDiff } from '../diff'
+import { askDiffPreview, diffCounts, diffPairsFor, unifiedDiff } from '../lineDiff'
 
 describe('lineDiff (WEB-5a-ii)', () => {
   it('renders an Edit single-pair diff with unified headers and line numbers', () => {
@@ -152,5 +153,17 @@ describe('lineDiff (WEB-5a-ii)', () => {
     expect(askDiffPreview('Edit', { file_path: 'f', old_string: hugeBefore, new_string: 'x\n' })).toBeNull()
     const wideAfter = 'x'.repeat(200_001)
     expect(askDiffPreview('Edit', { file_path: 'f', old_string: '', new_string: wideAfter })).toBeNull()
+  })
+})
+
+describe('a preview draws the edits and nothing else', () => {
+  it('starts the second edit with headers, not with removed and added lines', () => {
+    const preview = askDiffPreview('Edit', { file_path: 'a.ts', old_string: 'x\n', new_string: 'y\n', edits: [{ old_string: 'p\n', new_string: 'q\n' }] })
+    const changed = parseUnifiedDiff(preview?.text ?? '').filter((line) => line.kind === 'add' || line.kind === 'del')
+    expect(changed.map((line) => line.text)).toEqual(['x', 'y', 'p', 'q'])
+  })
+
+  it('counts a changed line that looks like a file header', () => {
+    expect(diffCounts('--- a/x\n+++ b/x\n@@ -1,1 +1,2 @@\n--- gone\n+++ added\n+b\n')).toEqual({ added: 2, removed: 1 })
   })
 })

@@ -16,9 +16,8 @@ import { useSessionStore } from '../../../stores/session'
  * top of every attempt (the drawer's semantics), and the send-failure arm
  * below proves the row was live before the disposition that retires it.
  *
- * The tile does not consume the card's `failed` callback (its busy state
- * rides the MA-34 10-second leash), so the stale-row leg is driven through
- * a composer failure rather than a second click on the busy card.
+ * The stale-row leg is driven through a composer failure rather than a second
+ * click on the card.
  */
 
 beforeEach(() => {
@@ -95,6 +94,12 @@ describe('SessionTile terminal refusal', () => {
 
     expect(wrapper.find('[data-testid="tile-error"]').text()).toBe('this sign-in may not approve')
     expect(wrapper.find('[data-ask-id="k1"]').exists(), 'a transient refusal leaves the question open').toBe(true)
+    expect(wrapper.find('[data-ask-id="k1"] [data-testid="ask-once"]').attributes('disabled'), 'and its buttons usable').toBeUndefined()
+
+    wire.event('s1', 'permission.requested', { ...ask('k2', 's1'), options: ['once', 'always', 'reject'], policyScope: { files: ['/p/a'], dirs: ['/p'], globs: [] } })
+    await flushPromises()
+    await wrapper.find('[data-ask-id="k2"] [data-testid="ask-always-file"]').trigger('click')
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k2', reply: 'always', scope: 'file' })
     wrapper.unmount()
   })
 })

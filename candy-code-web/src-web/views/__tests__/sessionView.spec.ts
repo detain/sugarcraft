@@ -208,6 +208,11 @@ describe('terminal refusal disposes the card (candy-code-web-033)', () => {
     expect(wrapper.find('[data-ask-id="k1"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="session-error"]').exists()).toBe(false)
     expect(wire.sent('permission.respond')).toHaveLength(2)
+
+    wire.event('s1', 'permission.requested', { ...ask('k2', 's1'), options: ['once', 'always', 'reject'], policyScope: { files: ['/p/a'], dirs: ['/p'], globs: [] } })
+    await flushPromises()
+    await wrapper.find('[data-ask-id="k2"] [data-testid="ask-always-file"]').trigger('click')
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k2', reply: 'always', scope: 'file' })
   })
 })
 

@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import type { Events, PendingAsk } from '../protocol/generated'
-import { ProtocolError } from '../protocol/jsonrpc'
-import { respondNotice } from '../lib/respondNotice'
+import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import { useConnectionStore } from './connection'
 import { useDraftsStore } from './drafts'
 
@@ -117,12 +116,13 @@ export const useApprovalsStore = defineStore('approvals', () => {
   /**
    * Answer $ask from anywhere (the drawer). An `already_resolved` or
    * `ask_not_found` refusal means another client won or the turn ended: the
-   * question is gone either way, so it leaves the drawer. Resolves with the
-   * server's persistence verdict for the answer — the sentence naming where
-   * the always-allow patterns were saved, or why they were not — so the
-   * surface that asked can announce it; null when there was nothing to say.
+   * question is gone either way, so it leaves the drawer. Resolves with what
+   * the surface that asked has to announce: the server's persistence verdict
+   * (where the always-allow patterns were saved, or why they were not), or
+   * how the question was answered before this answer arrived; null when there
+   * was nothing to say.
    */
-  async function respond(ask: SessionAsk, reply: Reply, options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user' } = {}): Promise<string | null> {
+  async function respond(ask: SessionAsk, reply: Reply, options: { cascade?: boolean; note?: string; remember?: 'session' | 'project' | 'user'; scope?: 'file' | 'dir' } = {}): Promise<string | null> {
     try {
       // A question relayed from a background run names its asking; the
       // server refuses an answer that does not echo it.
@@ -131,9 +131,10 @@ export const useApprovalsStore = defineStore('approvals', () => {
       remove(ask.askId)
       return respondNotice(result)
     } catch (failure) {
-      if (failure instanceof ProtocolError && (failure.kind === 'already_resolved' || failure.kind === 'ask_not_found')) {
+      const elsewhere = answeredElsewhere(failure)
+      if (elsewhere !== null) {
         remove(ask.askId)
-        return null
+        return elsewhere
       }
       throw failure
     }

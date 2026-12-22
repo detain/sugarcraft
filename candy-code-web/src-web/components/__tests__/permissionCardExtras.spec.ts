@@ -53,7 +53,7 @@ describe('PermissionCard diff preview (WEB-5a-ii)', () => {
   it('keeps the raw arguments fallback for non-diff payloads', () => {
     const wrapper = mount(PermissionCard, { props: { ask: ask({}), canAnswer: true } })
     expect(wrapper.find('[data-testid="ask-diff"]').exists()).toBe(false)
-    expect(wrapper.find('pre').text()).toContain('git push')
+    expect(wrapper.find('[data-testid="ask-arguments"] pre').text()).toContain('git push')
   })
 })
 
@@ -93,11 +93,34 @@ describe('PermissionCard AskUser choice buttons (WEB-5a-iii, typed by C-WEB-7.d)
     expect(wrapper.findAll('[data-testid="ask-choice"]')).toHaveLength(0)
   })
 
-  it('leaves the verdict buttons untouched alongside the choices', () => {
+  it('has no bare Allow beside the choices: it answers with one of them, or with what was typed', async () => {
     const wrapper = mount(PermissionCard, { props: { ask: askUser, canAnswer: true } })
-    expect(wrapper.find('[data-testid="ask-once"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="ask-always"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="ask-once"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ask-always"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="ask-reject"]').exists()).toBe(true)
+    for (const key of ['y', 'a', '3', '0']) await wrapper.trigger('keydown', { key })
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    await wrapper.find('[data-testid="ask-note"]').setValue('teal')
+    expect(wrapper.find('[data-testid="ask-once"]').text()).toBe('Send answer')
+    await wrapper.find('[data-testid="ask-once"]').trigger('click')
+    expect(wrapper.emitted('answer')?.[0]?.slice(0, 3)).toEqual(['once', false, 'teal'])
+  })
+
+  it('picks a choice by its number, on the card and not in the text field', async () => {
+    const wrapper = mount(PermissionCard, { props: { ask: askUser, canAnswer: true } })
+    await wrapper.find('[data-testid="ask-note"]').trigger('keydown', { key: '1' })
+    await wrapper.trigger('keydown', { key: '2', ctrlKey: true })
+    await wrapper.trigger('keydown', { key: '2', repeat: true })
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    await wrapper.trigger('keydown', { key: '2' })
+    expect(wrapper.emitted('answer')?.[0]?.slice(0, 3)).toEqual(['once', false, 'Green'])
+  })
+
+  it('says how many options have no button, and keeps them in the arguments', () => {
+    const options = ['Blue', 'Green', 'c', 'd', 'e', 'f', 'g']
+    const wrapper = mount(PermissionCard, { props: { ask: ask({ ...askUser, arguments: { question: '?', options }, choices: options.slice(0, 6) } as Partial<PendingAsk>), canAnswer: true } })
+    expect(wrapper.find('[data-testid="ask-more-choices"]').text()).toContain('1 more options')
+    expect(wrapper.find('[data-testid="ask-arguments"]').text()).toContain('"g"')
   })
 })
 
@@ -175,5 +198,89 @@ describe('PermissionCard Always (save) verdict (C-SEC-6.c)', () => {
     const wrapper = mount(PermissionCard, { props: { ask: wide, canAnswer: true } })
     await wrapper.find('[data-testid="ask-always"]').trigger('click')
     expect(wrapper.emitted('answer')?.[0]?.[4]).toBe(false)
+  })
+})
+
+describe('PermissionCard on a policy file', () => {
+  const policy = ask({
+    options: ['once', 'always', 'reject'],
+    source: 'hook:protect-files',
+    policyScope: { files: ['/p/AGENTS.md', '/p/CLAUDE.md'], dirs: ['/p/.candy-code'], globs: [] },
+  })
+  const card = (over: Partial<PendingAsk> = {}) => mount(PermissionCard, { props: { ask: { ...policy, ...over }, canAnswer: true } })
+
+  it('names every path, and has no Always that hides what it covers', () => {
+    const wrapper = card()
+    expect(wrapper.findAll('[data-testid="ask-policy-files"] li').map((row) => row.text())).toEqual(['/p/AGENTS.md', '/p/CLAUDE.md'])
+    expect(wrapper.find('[data-testid="ask-policy-dirs"]').text()).toBe('/p/.candy-code')
+    expect(wrapper.find('[data-testid="ask-always"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ask-always-save"]').exists()).toBe(false)
+  })
+
+  it('sends the file on one press', async () => {
+    for (const press of ['click', 'key'] as const) {
+      const wrapper = card()
+      if (press === 'click') await wrapper.find('[data-testid="ask-always-file"]').trigger('click')
+      else await wrapper.trigger('keydown', { key: 'a' })
+      const call = wrapper.emitted('answer')?.[0]
+      expect([call?.[0], call?.[4], call?.[5]]).toEqual(['always', false, 'file'])
+    }
+  })
+
+  it('sends the directory on the second press only', async () => {
+    const wrapper = card()
+    const button = wrapper.find('[data-testid="ask-always-dir"]')
+    await button.trigger('click')
+    expect(wrapper.emitted('answer')).toBeUndefined()
+    expect(wrapper.find('[data-testid="ask-dir-confirm"]').attributes('role')).toBe('status')
+    await button.trigger('click')
+    expect(wrapper.emitted('answer')?.[0]?.[5]).toBe('dir')
+
+    const keys = card()
+    await keys.trigger('keydown', { key: 'd' })
+    await keys.trigger('keydown', { key: 'd', repeat: true })
+    expect(keys.emitted('answer')).toBeUndefined()
+    await keys.trigger('keydown', { key: 'x' })
+    expect(keys.find('[data-testid="ask-dir-confirm"]').exists()).toBe(false)
+    await keys.trigger('keydown', { key: 'd' })
+    await keys.trigger('keydown', { key: 'd' })
+    expect(keys.emitted('answer')?.[0]?.[5]).toBe('dir')
+  })
+
+  it('offers only what there is a path for', () => {
+    expect(card({ policyScope: { files: ['/p/a'], dirs: [], globs: [] } }).find('[data-testid="ask-always-dir"]').exists()).toBe(false)
+    expect(card({ policyScope: { files: [], dirs: ['/p'], globs: [] } }).find('[data-testid="ask-always-file"]').exists()).toBe(false)
+    expect(card({ options: ['once', 'reject'] }).find('[data-testid="ask-policy"]').exists()).toBe(false)
+  })
+})
+
+describe('PermissionCard explains itself', () => {
+  it('names the run that asked, why there is no Always, and until when an answer counts', () => {
+    const askedAt = Math.floor(Date.now() / 1000)
+    const wrapper = mount(PermissionCard, {
+      props: { ask: ask({ origin: { agentId: 'a7', agentName: 'reviewer' }, alwaysAsks: 'asked by hook deploy', askedAt, expiresAt: askedAt + 1800 }), canAnswer: true },
+    })
+    expect(wrapper.find('[data-testid="ask-agent"]').text()).toBe('asked by reviewer')
+    expect(wrapper.find('[data-testid="ask-no-always"]').text()).toContain('asked by hook deploy')
+    const until = new Date((askedAt + 1800) * 1000)
+    expect(wrapper.find('[data-testid="ask-expires"]').text()).toContain(until.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))
+    const bare = mount(PermissionCard, { props: { ask: ask({}), canAnswer: true } })
+    for (const id of ['ask-agent', 'ask-no-always', 'ask-expires', 'ask-relayed', 'ask-spelled']) expect(bare.find(`[data-testid="${id}"]`).exists()).toBe(false)
+  })
+
+  it('offers no cascade and no saved grant on a question relayed from a background run', async () => {
+    const wrapper = mount(PermissionCard, { props: { ask: ask({ askToken: 't1' }), canAnswer: true } })
+    expect(wrapper.find('[data-testid="ask-reject-stop"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ask-always-save"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="ask-relayed"]').exists()).toBe(true)
+  })
+
+  it('tells a client that may not answer only that a question is open', async () => {
+    const wrapper = mount(PermissionCard, { props: { ask: ask({ arguments: {}, options: [], reason: undefined, withheld: true }), canAnswer: false } })
+    expect(wrapper.find('[data-testid="ask-withheld"]').exists()).toBe(true)
+    expect(wrapper.findAll('button')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="ask-arguments"]').exists()).toBe(false)
+    await wrapper.trigger('keydown', { key: 'y' })
+    expect(wrapper.emitted('answer')).toBeUndefined()
   })
 })

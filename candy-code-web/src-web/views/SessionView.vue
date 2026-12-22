@@ -8,7 +8,7 @@ import { useAgentsStore } from '../stores/agents/agents'
 import { t } from '../lib/i18n'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import LiveReply from '../components/LiveReply.vue'
-import PermissionCard, { type Reply } from '../components/PermissionCard.vue'
+import PermissionCard, { type PolicyScope, type Reply } from '../components/PermissionCard.vue'
 import QueueStrip from '../components/QueueStrip.vue'
 import ReasoningFold from '../components/ReasoningFold.vue'
 import RewindDialog from '../components/RewindDialog.vue'
@@ -165,7 +165,7 @@ async function stop(mode: 'hard' | 'soft' = 'hard', clearQueue = false): Promise
   }
 }
 
-async function answer(askId: string, reply: Reply, cascade: boolean, note: string, failed: () => void, save = false): Promise<void> {
+async function answer(askId: string, reply: Reply, cascade: boolean, note: string, failed: () => void, save = false, scope?: PolicyScope): Promise<void> {
   notice.value = null
   // candy-code-web-033: the refusal line describes the answer attempted here,
   // so it clears on the next attempt — the drawer's semantics, matched for
@@ -176,7 +176,7 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note: strin
   // catch below — today's MA-34 re-arm posture, unchanged.
   error.value = null
   try {
-    notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}) })
+    notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}), ...(scope !== undefined ? { scope } : {}) })
   } catch (failure) {
     error.value = describe(failure)
     // ISS-110: the question is still open — hand the card back to the user.
@@ -343,7 +343,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
           :key="ask.askId"
           :ask="ask"
           :can-answer="canAnswer"
-          @answer="(reply, cascade, note, failed, save) => answer(ask.askId, reply, cascade, note, failed, save)"
+          @answer="(...given) => answer(ask.askId, ...given)"
         />
         <RunningAgentsLine :session-id="id" />
       </template>

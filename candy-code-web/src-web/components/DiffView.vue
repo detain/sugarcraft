@@ -6,8 +6,11 @@ import { highlight, languageForPath } from '../lib/highlight'
 import { useSettingsStore, type DiffStyleChoice } from '../stores/settings'
 import { readJson } from '../stores/storage'
 import { t } from '../lib/i18n'
+import { visibleText } from '../lib/visibleText'
 
-const props = defineProps<{ diff: string }>()
+// `exact` is for a diff somebody is asked to agree to: characters nobody sees
+// are written out, and a long line wraps instead of leaving the box.
+const props = defineProps<{ diff: string; exact?: boolean }>()
 
 // The pref lives in the settings store for the app; DiffView also mounts in
 // pinia-less previews (the PermissionCard specs never install one), and those
@@ -16,7 +19,7 @@ const props = defineProps<{ diff: string }>()
 const settings = getActivePinia() == null ? null : useSettingsStore()
 const storedStyle = computed<DiffStyleChoice | string>(() => settings?.diffStyle ?? readJson<DiffStyleChoice>('diffStyle', 'auto'))
 
-const lines = computed(() => parseUnifiedDiff(props.diff))
+const lines = computed(() => parseUnifiedDiff(props.exact ? visibleText(props.diff, 'prose') : props.diff))
 
 const widthPx = ref(typeof window === 'undefined' ? 0 : window.innerWidth)
 /**
@@ -178,7 +181,7 @@ function showMoreRows(): void {
        line below is no longer a role="status" child inside a role="table" —
        invalid structure that ATs dropped on >500-row diffs. Box, border and
        scroll are byte-identical; only the ARIA parentage changed. -->
-  <div class="diff" :class="{ split }" data-testid="diff" tabindex="0">
+  <div class="diff" :class="{ split, exact }" data-testid="diff" tabindex="0">
     <div class="rows" role="table" :aria-label="split ? t('web.transcript.diff_split_aria') : t('web.transcript.diff_aria')">
       <template v-if="!split">
         <div v-for="row in shownRows" :key="row.key" class="row" :class="row.kind" role="row">
@@ -257,6 +260,14 @@ function showMoreRows(): void {
   grid-template-columns: 3.5ch 3.5ch 2ch auto;
   white-space: pre;
   min-width: max-content;
+}
+.exact .row {
+  grid-template-columns: 3.5ch 3.5ch 2ch minmax(0, 1fr);
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 /* Split halves wrap inside their column instead of scrolling the whole diff:
    the two halves of a row stay visually paired while the row box grows. */

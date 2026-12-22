@@ -1,3 +1,6 @@
+import { ProtocolError } from '../protocol/jsonrpc'
+import { t } from './i18n'
+
 /**
  * The persistence verdict of a permission answer (M-22: CW-COVER-B F1).
  *
@@ -28,4 +31,28 @@
 export function respondNotice(result: { saved?: string | null } | undefined | null): string | null {
   const saved = result?.saved
   return typeof saved === 'string' && saved !== '' ? saved : null
+}
+
+/**
+ * What to say when somebody else's answer came first, or the question is
+ * gone: two windows and a terminal may answer one question, one answer counts,
+ * and whoever pressed "Allow" has to learn that the call was refused. Null for
+ * any other failure, after which the question is still open.
+ */
+export function answeredElsewhere(failure: unknown): string | null {
+  if (!(failure instanceof ProtocolError)) return null
+  if (failure.kind === 'ask_not_found') return t('web.approvals.answered_gone')
+  if (failure.kind !== 'already_resolved') return null
+  const resolved = failure.data['resolved'] as { reply?: unknown; cancelled?: unknown } | undefined
+  if (resolved?.cancelled === true) return t('web.approvals.answered_gone')
+  switch (resolved?.reply) {
+    case 'once':
+      return t('web.approvals.answered_once')
+    case 'always':
+      return t('web.approvals.answered_always')
+    case 'reject':
+      return t('web.approvals.answered_reject')
+    default:
+      return t('web.approvals.answered_gone')
+  }
 }

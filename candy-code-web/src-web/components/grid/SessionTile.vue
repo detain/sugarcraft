@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import LiveReply from '../LiveReply.vue'
-import PermissionCard, { type Reply } from '../PermissionCard.vue'
+import PermissionCard, { type PolicyScope, type Reply } from '../PermissionCard.vue'
 import { sessionLabel } from '../../lib/format'
 import { keyArgument, oneLine, spendLabel } from '../../lib/format'
 import { useApprovalsStore } from '../../stores/approvals'
@@ -96,7 +96,7 @@ async function send(): Promise<void> {
   }
 }
 
-async function answer(askId: string, reply: Reply, cascade: boolean, note = '', save = false): Promise<void> {
+async function answer(askId: string, reply: Reply, cascade: boolean, note: string, failed: () => void, save = false, scope?: PolicyScope): Promise<void> {
   notice.value = null
   // candy-code-web-033: the refusal row must not outlive the card it names.
   // A terminal refusal (already_resolved/ask_not_found) is swallowed into the
@@ -105,9 +105,11 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note = '', 
   // non-terminal refusal re-sets it in the catch (MA-34 posture, unchanged).
   error.value = null
   try {
-    notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}) })
+    notice.value = await session.value.respond(askId, reply, { ...(cascade ? { cascade: true } : {}), ...(note !== '' ? { note } : {}), ...(save ? { remember: 'user' } : {}), ...(scope !== undefined ? { scope } : {}) })
   } catch (failure) {
     error.value = describe(failure)
+    // The question is still open: its buttons are the user's again.
+    failed()
   }
 }
 </script>
@@ -151,7 +153,7 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note = '', 
         :key="ask.askId"
         :ask="ask"
         :can-answer="canAnswer"
-        @answer="(reply, cascade, note, _failed, save) => answer(ask.askId, reply, cascade, note, save)"
+        @answer="(...given) => answer(ask.askId, ...given)"
       />
     </div>
     <form class="composer" @submit.prevent="send">
