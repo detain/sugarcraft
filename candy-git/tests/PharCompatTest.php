@@ -30,6 +30,7 @@ use SugarCraft\Git\Support\Version;
  */
 final class PharCompatTest extends TestCase
 {
+    use \SugarCraft\Git\Tests\Concerns\BoundedSpawn;
     use \SugarCraft\Git\Tests\Concerns\GitSpawn;
 
     private const STAMP = 'v9.9.9-test';
@@ -66,19 +67,11 @@ final class PharCompatTest extends TestCase
         $script = realpath(__DIR__ . '/../tools/build-phar.php');
         self::assertIsString($script, 'sanity: the build script exists');
 
-        $proc = proc_open(
+        [$rc, $out, $err] = self::spawnBounded(
             [PHP_BINARY, '-d', 'phar.readonly=0', $script, '--vendor=monorepo', '--version=' . self::STAMP, '--out=' . self::$archive],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
             \dirname(__DIR__),
+            seconds: 180.0,
         );
-        self::assertIsResource($proc);
-        fclose($pipes[0]);
-        $out = (string) stream_get_contents($pipes[1]);
-        $err = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        $rc = proc_close($proc);
 
         if ($rc !== 0 || !is_file(self::$archive)) {
             self::$skipReason = "the working tree cannot mint an archive (rc {$rc}): " . trim($err . $out);
@@ -146,22 +139,7 @@ final class PharCompatTest extends TestCase
     private static function runArchive(array $args, array $extraEnv): array
     {
         $env = ['PATH' => (string) getenv('PATH')] + $extraEnv;
-        $proc = proc_open(
-            [PHP_BINARY, (string) self::$archive, ...$args],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            $env,
-        );
-        self::assertIsResource($proc);
-        fclose($pipes[0]);
-        // Drain to EOF before judging (pipe-EOF law): a refusal that writes
-        // two lines must not block on a half-read pipe.
-        $out = (string) stream_get_contents($pipes[1]);
-        $err = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
 
-        return [proc_close($proc), $out, $err];
+        return self::spawnBounded([PHP_BINARY, (string) self::$archive, ...$args], env: $env);
     }
 }

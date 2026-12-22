@@ -259,15 +259,21 @@ final class CommandLineTest extends TestCase
         );
     }
 
-    /** A launcher that waits for a key must cost seconds and leave a name. */
-    public function testAChildThatNeverEndsIsKilledAndNamed(): void
+    /**
+     * A launcher that waits for a key must cost seconds and leave a name.
+     *
+     * @testWith ["echo 'drawn'; sleep(120);"]
+     *           ["echo 'drawn'; fclose(STDOUT); fclose(STDERR); sleep(120);"]
+     */
+    public function testAChildThatNeverEndsIsKilledAndNamed(string $code): void
     {
-        $argv = [PHP_BINARY, '-r', 'echo "drawn"; sleep(120);'];
+        $argv = [PHP_BINARY, '-r', $code];
 
         try {
-            self::spawnBounded($argv, ['file', Platform::new()->nullDevice(), 'r'], seconds: 1.0);
+            self::spawnBounded($argv, seconds: 1.0);
         } catch (\PHPUnit\Framework\AssertionFailedError $e) {
             self::assertStringContainsString(implode(' ', $argv), $e->getMessage());
+            self::assertStringContainsString('stdout: drawn', $e->getMessage());
 
             return;
         }
@@ -285,12 +291,8 @@ final class CommandLineTest extends TestCase
     {
         $bin     = realpath(__DIR__ . '/../bin/candy-git');
         self::assertIsString($bin, 'the launcher must exist to be tested');
-        // The child starts at an immediate EOF on any host: /dev/null is
-        // meaningless to cmd.exe, so the seam speaks the host's own device
-        // (the same contract src/Process.php keeps via Platform::nullDevice).
-        $stdin = ['file', Platform::new()->nullDevice(), 'r'];
 
-        return self::spawnBounded([PHP_BINARY, $bin, ...$args], $stdin, $cwd, $env);
+        return self::spawnBounded([PHP_BINARY, $bin, ...$args], $cwd, $env);
     }
 
     private function tempDir(): string

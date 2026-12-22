@@ -6,6 +6,7 @@ namespace SugarCraft\Git\Tests;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Git\Support\Version;
+use SugarCraft\Git\Tests\Concerns\BoundedSpawn;
 
 /**
  * The phar packaging contract, pinned WITHOUT building an archive inside the
@@ -24,6 +25,8 @@ use SugarCraft\Git\Support\Version;
  */
 final class PharBuildScriptTest extends TestCase
 {
+    use BoundedSpawn;
+
     public function testTheBinaryCarriesTheStubShapeAndThePharGuard(): void
     {
         $raw = file_get_contents(__DIR__ . '/../bin/candy-git');
@@ -121,19 +124,7 @@ final class PharBuildScriptTest extends TestCase
      */
     private static function runBuildAt(string $script, array $args): array
     {
-        $proc = proc_open(
-            [PHP_BINARY, '-d', 'phar.readonly=0', $script, ...$args],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($proc);
-        fclose($pipes[0]);
-        $out = (string) stream_get_contents($pipes[1]);
-        $err = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-
-        return [proc_close($proc), $out, $err];
+        return self::spawnBounded([PHP_BINARY, '-d', 'phar.readonly=0', $script, ...$args]);
     }
 
     public function testVersionAnswersCurrentOutsideAnArchiveAndNullForUnopenablePaths(): void
@@ -177,20 +168,6 @@ final class PharBuildScriptTest extends TestCase
         $script = realpath(__DIR__ . '/../tools/build-phar.php');
         self::assertIsString($script, 'sanity: the build script exists');
 
-        $proc = proc_open(
-            [PHP_BINARY, '-d', 'phar.readonly=0', $script, ...$args],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-        );
-        self::assertIsResource($proc);
-        // The child must not wait on us: close stdin immediately.
-        fclose($pipes[0]);
-        // Drain both pipes to EOF before judging (pipe-EOF law).
-        $out = (string) stream_get_contents($pipes[1]);
-        $err = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-
-        return [proc_close($proc), $out, $err];
+        return self::runBuildAt($script, $args);
     }
 }

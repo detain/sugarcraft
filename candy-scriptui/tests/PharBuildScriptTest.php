@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\ScriptUi\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\ChildRun;
 use SugarCraft\ScriptUi\Application;
 
 /**
@@ -254,23 +255,13 @@ final class PharBuildScriptTest extends TestCase
     private static function runProbeBuild(string $root): array
     {
         $outPath = $root . '/out/probe.phar';
-        $proc = proc_open(
-            [PHP_BINARY, '-d', 'phar.readonly=0', $root . '/tools/build-phar.php', '--out=' . $outPath],
-            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
-            $pipes,
-            null,
-            null,
-            ['suppress_errors' => true],
-        );
-        self::assertIsResource($proc);
-        fclose($pipes[0]);
-        $stdout = (string) stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        $stderr = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[2]);
-        $rc = proc_close($proc);
+        $build = ChildRun::new([PHP_BINARY, '-d', 'phar.readonly=0', $root . '/tools/build-phar.php', '--out=' . $outPath])
+            ->withStdin('')
+            ->withTimeout(60.0)
+            ->run();
+        self::assertFalse($build->timedOut(), "the build was still running after a minute, killed\nstdout: {$build->stdout}\nstderr: {$build->stderr}");
 
-        return [$rc, $stderr . $stdout, $outPath];
+        return [$build->exitCode ?? -1, $build->stderr . $build->stdout, $outPath];
     }
 
     private static function removeProbeTree(string $root): void
