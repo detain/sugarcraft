@@ -92,8 +92,13 @@ test('browse up and down, then start a session in the picked directory', async (
 
   // A restarted server has never heard of the session. It still runs in beta,
   // and a session of the server's own directory still runs in that one.
+  // The page notices the restart by itself and goes to the login page: only
+  // after that does its address stay where this test puts it.
+  const session = page.url()
   await server.restart()
+  await expect(page.getByTestId('login')).toBeVisible({ timeout: 60_000 })
   await signIn(page.context(), server)
+  await page.goto(session)
   await page.reload()
   await expect(view).toHaveAttribute('data-phase', 'live')
   await send(page, '::tool Write {"file_path":"restarted.txt","content":"after the restart\\n"}')

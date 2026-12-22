@@ -435,13 +435,13 @@ final class DiscordAccountTest extends TestCase
         self::assertCount(1, $this->pairing->pending('default'), 'a refused grant must leave the code pending');
 
         $this->face->pairCommand(['channelId' => 'c1', 'messageId' => ''], ['list'], 'boss', false);
-        $this->settled(1000, fn(): bool => $this->api->callsTo('/messages') >= 1);
+        $this->settled(1000, fn(): bool => $this->api->callsTo('/messages') >= 2);
         self::assertStringContainsString('Use a direct message to list pairing codes', (string) $this->api->lastCallFor('/messages')['body']['content']);
         self::assertStringNotContainsString($code, (string) $this->api->lastCallFor('/messages')['body']['content']);
 
         $this->buildFace(['dmPolicy' => 'pairing']);
         $this->face->pairCommand(['channelId' => 'c1', 'messageId' => ''], ['approve', $code], 'boss', true);
-        $this->settled(1000, fn(): bool => $this->api->callsTo('/messages') >= 1);
+        $this->settled(1000, fn(): bool => $this->api->callsTo('/messages') >= 3);
         self::assertStringContainsString('Only an approver can manage pairings', (string) $this->api->lastCallFor('/messages')['body']['content'], 'an empty roster answers nobody');
         self::assertCount(1, $this->pairing->pending('default'));
     }
