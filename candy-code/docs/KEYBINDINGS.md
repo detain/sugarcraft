@@ -316,10 +316,11 @@ for another row's chord.
 
 | Id | Keys | What it does |
 |---|---|---|
-| `wizard.provider-move` | `← / →` | Move the highlighted provider (or h / l) |
+| `wizard.provider-move` | `↑ / ↓` | Move the highlighted provider (or k / j) |
 | `wizard.provider-pick` | `Enter` | Continue with the highlighted provider |
 | `wizard.skip` | `s` | Skip setup entirely and leave |
 | `wizard.store-key` | `Enter` | Store the typed key and switch to the provider |
+| `wizard.field-move` | `↑ / ↓` | Change field, when a provider asks for several |
 | `wizard.login-later` | `Tab` | Leave empty and run `candy-code login` later |
 | `wizard.cancel` | `Esc` | Cancel the wizard |
 

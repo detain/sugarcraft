@@ -1582,10 +1582,10 @@ final class KeyBindingRegistry
     }
 
     /**
-     * The keys the first-run provider wizard (C-TUI-5.e) answers while it
-     * holds the band at launch. The two steps share Enter and Esc, so the
-     * ids name what each one decides; other typing belongs to the key
-     * field's own editing, and `h`/`l` move the provider pills beside the
+     * The keys the provider setup wizard (C-TUI-5.e) answers while it
+     * holds the band. The two steps share Enter and Esc, so the
+     * ids name what each one decides; other typing belongs to the
+     * field's own editing, and `j`/`k` move the highlight beside the
      * arrows — plain runes earn no separate rows (the picker's law).
      */
     private static function wizard(): array
@@ -1593,10 +1593,11 @@ final class KeyBindingRegistry
         $c = self::CONTEXT_WIZARD;
 
         return [
-            KeyBinding::new('wizard.provider-move', '← / →', Lang::t('keys.wizard.provider-move'), $c),
+            KeyBinding::new('wizard.provider-move', '↑ / ↓', Lang::t('keys.wizard.provider-move'), $c),
             KeyBinding::new('wizard.provider-pick', 'Enter', Lang::t('keys.wizard.provider-pick'), $c),
             KeyBinding::new('wizard.skip', 's', Lang::t('keys.wizard.skip'), $c),
             KeyBinding::new('wizard.store-key', 'Enter', Lang::t('keys.wizard.store-key'), $c),
+            KeyBinding::new('wizard.field-move', '↑ / ↓', Lang::t('keys.wizard.field-move'), $c),
             KeyBinding::new('wizard.login-later', 'Tab', Lang::t('keys.wizard.login-later'), $c),
             KeyBinding::new('wizard.cancel', 'Esc', Lang::t('keys.wizard.cancel'), $c),
         ];

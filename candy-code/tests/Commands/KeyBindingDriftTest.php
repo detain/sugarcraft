@@ -298,7 +298,7 @@ final class KeyBindingDriftTest extends TestCase
      * The word forms of the arrow keys (`Up`/`Down`/`Left`/`Right`) were a
      * third undocumented hole and are now closed — they mattered most of the
      * near-misses probed, because nine `*.move` rows describe arrow movement
-     * (twenty-seven rows carry an arrow GLYPH in their label; both counts are asserted
+     * (twenty-eight rows carry an arrow GLYPH in their label; both counts are asserted
      * by {@see testTheArrowRowCountsThisFileQuotesAreStillRight()}, because they
      * were quoted as "four" here and nothing read them back), so
      * "Down moves the highlight" is the likeliest next prose regression. The
@@ -534,16 +534,16 @@ final class KeyBindingDriftTest extends TestCase
             . implode(', ', $move),
         );
         $this->assertCount(
-            27,
+            28,
             $arrowLabelled,
-            'KEYISH\'s docblock says twenty-seven rows carry an arrow glyph in their label; it found: '
+            'KEYISH\'s docblock says twenty-eight rows carry an arrow glyph in their label; it found: '
             . implode(', ', $arrowLabelled),
         );
         // Every `*.move` row is arrow-labelled, which is what makes the first
         // count the interesting one — the extra rows include `chat.slash-menu`,
         // `chat.recall`, `chat.cursor`, `chat.word-motion`, `chat.draft-rows`,
         // `chat.agents-strip`, `menu.switch`, `permission.scroll`,
-        // `settings.category` and `wizard.provider-move`.
+        // `settings.category`, `wizard.provider-move` and `wizard.field-move`.
         $this->assertSame([], array_diff($move, $arrowLabelled));
     }
 
@@ -2676,14 +2676,14 @@ final class KeyBindingDriftTest extends TestCase
             // pinned in tests/App/FirstRunWizardWiringTest.php.
             'wizard.provider-move' => function (array $k): void {
                 $open = $this->firstRunWizardApp();
-                $this->assertSame('openai', $open->firstRunWizard->selectedProvider(), 'fixture: the first pill starts highlighted');
+                $this->assertSame('openai', $open->firstRunWizard->selectedProvider(), 'fixture: the first row starts highlighted');
                 [$middle] = $open->update($k[1]);
-                $this->assertSame('anthropic', $middle->firstRunWizard->selectedProvider(), 'the second chord steps right onto the middle provider');
+                $this->assertSame('anthropic', $middle->firstRunWizard->selectedProvider(), 'the second chord steps down onto the middle provider');
 
                 [$left] = $middle->update($k[0]);
-                $this->assertSame('openai', $left->firstRunWizard->selectedProvider(), 'the first chord moves back left');
+                $this->assertSame('openai', $left->firstRunWizard->selectedProvider(), 'the first chord moves back up');
                 [$right] = $middle->update($k[1]);
-                $this->assertSame('gemini', $right->firstRunWizard->selectedProvider(), 'and the second moves on right');
+                $this->assertSame('gemini', $right->firstRunWizard->selectedProvider(), 'and the second moves on down');
             },
             'wizard.provider-pick' => function (array $k): void {
                 [$after] = $this->firstRunWizardApp()->update($k[0]);
@@ -2697,8 +2697,8 @@ final class KeyBindingDriftTest extends TestCase
                 $this->assertStringContainsString('candy-code login', (string) $after->status, 'the footer echoes the login door');
             },
             'wizard.store-key' => function (array $k): void {
-                $open = $this->firstRunWizardApp('sk-wizard-probe');
-                [$atKey] = $open->update(new KeyMsg(KeyType::Enter));
+                [$atKey] = $this->firstRunWizardApp()->update(new KeyMsg(KeyType::Enter));
+                [$atKey] = $atKey->update(new \SugarCraft\Core\Msg\PasteMsg('sk-wizard-probe'));
                 $this->assertSame(2, $atKey->firstRunWizard->step(), 'fixture: the provider step answers Enter with the key step');
 
                 [$after] = $atKey->update($k[0]);
@@ -2708,6 +2708,16 @@ final class KeyBindingDriftTest extends TestCase
                 $config = \SugarCraft\Code\Cli\Bootstrap::readUserConfig();
                 $this->assertSame('sk-wizard-probe', $config['providers']['openai']['apiKey'] ?? null, 'the key landed in the sandboxed user config');
                 $this->assertInstanceOf(\SugarCraft\Code\Backend\EngineBackend::class, $after->chat?->backend(), 'the live provider switched to the stored one');
+            },
+            'wizard.field-move' => function (array $k): void {
+                $app = $this->app()->withFirstRunWizard(FirstRunWizard::open(['azure']));
+                [$form] = $app->update(new KeyMsg(KeyType::Enter));
+                [$second] = $form->update($k[1]);
+                [$typed] = $second->update(new KeyMsg(KeyType::Char, 'Z'));
+                $this->assertStringContainsString('gpt-4oZ', $typed->firstRunWizard->view(), 'the second chord goes to the next field');
+                [$first] = $typed->update($k[0]);
+                [$typed] = $first->update(new KeyMsg(KeyType::Char, 'Q'));
+                $this->assertStringNotContainsString('ZQ', $typed->firstRunWizard->view(), 'the first chord goes back');
             },
             'wizard.login-later' => function (array $k): void {
                 [$atKey] = $this->firstRunWizardApp()->update(new KeyMsg(KeyType::Enter));
@@ -3362,14 +3372,13 @@ final class KeyBindingDriftTest extends TestCase
     /**
      * An App holding the first-run wizard (C-TUI-5.e) over three synthetic
      * provider names, so the observations exercise the shell's routing and
-     * the model's steps rather than the offer predicate. A seed key puts the
-     * key step one Enter from finishing for the store-key row.
+     * the model's steps rather than the offer predicate.
      */
-    private function firstRunWizardApp(?string $seedKey = null): App
+    private function firstRunWizardApp(): App
     {
         return $this->app()
             ->withChat($this->chat())
-            ->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic', 'gemini'], $seedKey ?? ''));
+            ->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic', 'gemini']));
     }
 
     /**

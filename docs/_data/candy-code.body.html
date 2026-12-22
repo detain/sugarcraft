@@ -99,7 +99,7 @@ You said:
 
     <h3 id="commands" style="margin-top: 40px;">Commands</h3>
     <p style="margin-top: 8px;">Slash commands are typed in the TUI or offered from the palette (Ctrl+P). The same names reach the agent as custom commands from <code>.candy-code/commands</code>, which the trust gate governs. The complete reference, with the frontmatter for custom commands, is in <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>.</p>
-<p style="margin-top: 12px;">79 slash commands, one row per spec file under <code>builtin-commands/</code>. The same rows sit in the marker block of <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>. Eight are palette-only (Ctrl+P, not in the <code>/</code> popup): <code>/new-picker</code>, <code>/close-other-tabs</code>, <code>/docs</code>, <code>/dismiss-finished-agents</code>, <code>/detach-agents</code>, <code>/pane-dock-left</code>, <code>/pane-dock-right</code> and <code>/generate-form</code>. Arguments in the Takes column are the row's own argument hint.</p>
+<p style="margin-top: 12px;">80 slash commands, one row per spec file under <code>builtin-commands/</code>. The same rows sit in the marker block of <a href="https://github.com/sugarcraft/candy-code/blob/master/docs/COMMANDS.md">docs/COMMANDS.md</a>. Nine are palette-only (Ctrl+P, not in the <code>/</code> popup): <code>/new-picker</code>, <code>/close-other-tabs</code>, <code>/setup-provider</code>, <code>/docs</code>, <code>/dismiss-finished-agents</code>, <code>/detach-agents</code>, <code>/pane-dock-left</code>, <code>/pane-dock-right</code> and <code>/generate-form</code>. Arguments in the Takes column are the row's own argument hint.</p>
 <div class="table-wrap"><table class="api-table">
 <tr><th>Command</th><th>Takes</th><th>What it does</th></tr>
 <tr><td><code>/new</code></td><td><code>[dir]</code></td><td>Start a fresh session, here or in a directory you pick</td></tr>
@@ -110,6 +110,7 @@ You said:
 <tr><td><code>/session-pin</code></td><td>—</td><td>Pin the current session to the front of the list, or unpin it</td></tr>
 <tr><td><code>/session-delete</code></td><td>—</td><td>Open the session list to delete a session</td></tr>
 <tr><td><code>/model</code></td><td><code>[provider [model]]</code></td><td>Switch the active provider, or a provider and its model</td></tr>
+<tr><td><code>/setup-provider</code></td><td>—</td><td>Choose a provider and give it access: a key, a login or a server address</td></tr>
 <tr><td><code>/effort</code></td><td><code>[low|medium|high|xhigh|max|auto]</code></td><td>Read or set the reasoning effort tier</td></tr>
 <tr><td><code>/fast</code></td><td><code>[on|off]</code></td><td>Read or set the fast service tier</td></tr>
 <tr><td><code>/share</code></td><td><code>[md|html|json] [path] | serve [--live] [days] | list | revoke [token]</code></td><td>Export the session to a file, or serve and revoke share pages</td></tr>

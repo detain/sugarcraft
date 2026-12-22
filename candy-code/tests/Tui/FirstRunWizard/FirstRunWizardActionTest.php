@@ -12,11 +12,11 @@ final class FirstRunWizardActionTest extends TestCase
 {
     public function testFinishCarriesProviderAndKey(): void
     {
-        $a = FirstRunWizardAction::finish('anthropic', 'sk-x');
+        $a = FirstRunWizardAction::finish('anthropic', ['apiKey' => 'sk-x']);
 
         self::assertSame(FirstRunWizardActionKind::Finish, $a->kind);
         self::assertSame('anthropic', $a->provider);
-        self::assertSame('sk-x', $a->key);
+        self::assertSame(['apiKey' => 'sk-x'], $a->settings);
     }
 
     public function testSkipDefaultsToAPlainSkip(): void
@@ -25,7 +25,7 @@ final class FirstRunWizardActionTest extends TestCase
 
         self::assertSame(FirstRunWizardActionKind::Skip, $a->kind);
         self::assertNull($a->provider);
-        self::assertNull($a->key);
+        self::assertSame([], $a->settings);
     }
 
     public function testSkipCanNameTheDeferredProviderButNeverCarriesAKey(): void
@@ -33,7 +33,7 @@ final class FirstRunWizardActionTest extends TestCase
         $a = FirstRunWizardAction::skip('openai');
 
         self::assertSame('openai', $a->provider);
-        self::assertNull($a->key);
+        self::assertSame([], $a->settings);
     }
 
     public function testCancelCarriesNothing(): void
@@ -42,6 +42,6 @@ final class FirstRunWizardActionTest extends TestCase
 
         self::assertSame(FirstRunWizardActionKind::Cancel, $a->kind);
         self::assertNull($a->provider);
-        self::assertNull($a->key);
+        self::assertSame([], $a->settings);
     }
 }

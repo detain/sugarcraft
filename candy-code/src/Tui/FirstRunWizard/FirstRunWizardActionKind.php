@@ -14,13 +14,15 @@ namespace SugarCraft\Code\Tui\FirstRunWizard;
  */
 enum FirstRunWizardActionKind: string
 {
-    /** `Enter` on a non-empty key at step 2: the host persists provider +
-        key through {@see \SugarCraft\Code\Config\ProviderKeyStore::store()}. */
+    /** `Enter` on a complete step 2: the host stores what was typed, if
+        anything, through {@see \SugarCraft\Code\Config\ProviderKeyStore::storeSettings()}
+        and switches to the provider. */
     case Finish = 'finish';
 
     /** Close without storing. A null payload means a plain skip; a provider
-        means the operator chose the `candy-code login <provider>` deferral,
-        and the host echoes that command as the next step. */
+        means the operator chose the `candy-code login <provider>` deferral:
+        the host selects the provider for the next launch and echoes that
+        command as the next step. */
     case Skip = 'skip';
 
     /** `Esc`: throw the wizard away. Nothing decided, nothing stored. */

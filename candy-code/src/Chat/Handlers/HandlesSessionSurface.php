@@ -514,7 +514,7 @@ trait HandlesSessionSurface
      * each a plain Msg for the App, which owns the tabs, the busy-tab guard,
      * the window strip's chips and the status line a detach answers on. A tab
      * row outside a tab deck answers through {@see closeDeckTab()}'s no-deck
-     * line; dismissing finished agents needs no deck.
+     * line; dismissing finished agents and "Set up a provider" need no deck.
      *
      * @return array{0: self, 1: ?\Closure}
      */
@@ -523,6 +523,7 @@ trait HandlesSessionSurface
         return match (true) {
             $action === \SugarCraft\Code\Palette\PaletteAction::DismissFinishedAgents => [$this, Cmd::send(new \SugarCraft\Code\App\DismissFinishedAgentsMsg())],
             $action === \SugarCraft\Code\Palette\PaletteAction::DetachForegroundAgents => [$this, Cmd::send(new \SugarCraft\Code\App\DetachForegroundAgentsMsg())],
+            $action === \SugarCraft\Code\Palette\PaletteAction::SetUpProvider => [$this, Cmd::send(new \SugarCraft\Code\Tui\FirstRunWizard\OpenFirstRunWizardMsg())],
             $action === \SugarCraft\Code\Palette\PaletteAction::CloseOtherTabs && $this->tabHosted => [$this, Cmd::send(new \SugarCraft\Code\App\Tabs\CloseOtherTabsMsg())],
             default => $this->closeDeckTab(),
         };

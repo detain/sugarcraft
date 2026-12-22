@@ -7,38 +7,42 @@ namespace SugarCraft\Code\Tui\FirstRunWizard;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
+use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Cli\Help;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Providers\ProviderCredentialKind;
+use SugarCraft\Code\Providers\ProviderCredentials;
 use SugarCraft\Code\Providers\ProviderFactory;
 use SugarCraft\Code\Support\HomeDirectory;
+use SugarCraft\Code\Theme;
 use SugarCraft\Forms\Field\Input;
-use SugarCraft\Forms\Field\RadioPills;
+use SugarCraft\Style\Style;
 
 /**
- * The first-run provider setup: a two-step sugar-forms model with no I/O.
+ * The provider setup: a two-step model with no I/O. A blank first launch opens
+ * it, and the palette's "Set up a provider" row opens it again.
  *
- * Step 1 picks a provider from {@see ProviderFactory::availableTypes()}; step
- * 2 takes an API key through a masked {@see Input} — or defers, offering the
- * `candy-code login <provider>` command instead — or skips. The decision
- * leaves as a {@see FirstRunWizardAction} for the host (C-TUI-5.e's App slot)
- * to execute: a {@see \SugarCraft\Code\Config\ProviderKeyStore} persist for
- * Finish, an echoed suggestion for the login deferral, a
- * {@see FirstRunWizard::markDismissed()} stamp for closing without a key.
- * The widget never opens a file, a store or a process.
+ * Step 1 lists {@see ProviderFactory::availableTypes()} with a line about each,
+ * the ones this machine already has access to first. Step 2 depends on how the
+ * chosen type gets its credential ({@see ProviderCredentials::kind()}): a
+ * masked key field, the vendor CLI's login command, an address and model for a
+ * server the user runs, or the environment variables a cloud SDK reads.
+ *
+ * The decision leaves as a {@see FirstRunWizardAction} for the host to execute.
+ * The widget never opens a store or a process; what the machine already has is
+ * handed to {@see open()}.
  *
  * Keys (also rendered in the footer hint):
- *  - Step 1: ←/→ (or `h`/`l`) move the pill — {@see RadioPills} commits every
- *    move, the value IS the highlighted pill — `Enter` continues, `s` skips,
- *    `Esc` cancels.
- *  - Step 2: everything printable types into the masked field, `Enter`
- *    stores (Finish), `Tab` defers to `candy-code login <provider>` (Skip
- *    with the provider payload), `Esc` cancels. Step 2 deliberately claims
- *    no printable key: an API key may legally contain any letter, so the
- *    deferral rides `Tab` instead.
- *  - An empty or control-character-bearing key is refused IN the wizard as a
- *    notice — the same shape {@see \SugarCraft\Code\Config\ProviderKeyStore::store()}
- *    refuses on the store side, so a host racing the two paths can never see
- *    different verdicts for one key.
+ *  - Step 1: `↑`/`↓` (or `k`/`j`) move, `Enter` continues, `s` skips, `Esc`
+ *    cancels.
+ *  - Step 2: everything printable, and a paste, goes into the field; `Enter`
+ *    goes to the next field and, on the last one, finishes. With one field
+ *    `Tab` defers to `candy-code login <provider>`; with several it changes
+ *    field, as in any form, and so do `↑`/`↓`. `Esc` cancels. Step 2 claims no
+ *    printable key: an API key may contain any letter.
+ *  - What cannot be stored is refused in the wizard as a notice, the same
+ *    shape {@see \SugarCraft\Code\Config\ProviderKeyStore} refuses.
  *
  * {@see shouldOffer()} answers the launch question (no provider selected, no
  * provider configured, a real interactive TTY, and no dismissal stamp yet)
@@ -55,80 +59,61 @@ final class FirstRunWizard
     /** File name of the dismissal stamp inside `~/.candy-code/cache/`. */
     public const STAMP_FILE = 'first-run-dismissed';
 
-    private const STEP_PROVIDER = 1;
+    /** Below this many cells a description says nothing; the row drops it. */
+    private const MIN_ABOUT_COLS = 12;
 
-    private const STEP_KEY = 2;
-
+    /**
+     * @param list<string>              $types    the roster in list order
+     * @param array<string, string>     $detected type => what this machine has for it
+     * @param array<string, Input>|null $fields   step 2's fields by setting name; null on step 1
+     * @param string                    $active   the focused field's name
+     */
     private function __construct(
-        private readonly RadioPills $providers,
-        private readonly Input $keyField,
-        private readonly int $step,
+        private readonly array $types,
+        private readonly array $detected,
+        private readonly int $selected,
+        private readonly ?array $fields,
+        private readonly string $active,
         private readonly string $notice,
     ) {
     }
 
     /**
-     * Open on step 1. `$providerTypes` exists for pins and for a host that
-     * already holds the roster; null asks the live
-     * {@see ProviderFactory::availableTypes()}. `$seedKey` pre-types the
-     * step-2 field (pins, and any later headless prefilled offer); an empty
-     * value — the only value the interactive launch ever passes — leaves the
-     * field blank. `$availableCols` is the cell budget the pill row gets on
-     * screen (NN-01: the host passes the frame width its wizard renderer
-     * clips at); the {@see RadioPills} row then windows around the selection
-     * instead of overrunning the clip. Null — and any nonsense non-positive
-     * value, which degrades to null rather than throwing: a decorative fit
-     * knob must never brick the first launch — keeps the legacy full
-     * unwindowed row.
+     * Open on step 1. Null asks the live {@see ProviderFactory::availableTypes()}.
      *
-     * @param list<string>|null $providerTypes
+     * @param list<string>|null     $providerTypes
+     * @param array<string, string> $detected {@see ProviderCredentials::detectedAmong()}: these types come first
      */
-    public static function open(?array $providerTypes = null, string $seedKey = '', ?int $availableCols = null): self
+    public static function open(?array $providerTypes = null, array $detected = []): self
     {
         $types = $providerTypes ?? (new ProviderFactory())->availableTypes();
-        $width = $availableCols !== null && $availableCols >= 1 ? $availableCols : null;
+        $has = static fn (string $type): bool => isset($detected[$type]);
 
-        [$pills] = self::providerRow($types, $width)
-            ->withTitle(Lang::t('tui.wizard.step_provider'))
-            ->focus();
-        $pills = $pills instanceof RadioPills ? $pills : self::providerRow($types, $width);
-
-        $key = Input::new('api_key')
-            ->withTitle(Lang::t('tui.wizard.step_key', ['provider' => '']))
-            ->withPassword(true)
-            ->withValue($seedKey);
-
-        return new self($pills, $key, self::STEP_PROVIDER, '');
-    }
-
-    /**
-     * The provider pill row at its construction seat: the width thread is
-     * applied once here so the focused leg and the defense-in-depth
-     * fallback leg of {@see open()} can never drift apart.
-     *
-     * @param list<string> $types
-     */
-    private static function providerRow(array $types, ?int $width): RadioPills
-    {
-        $row = RadioPills::new('provider', $types);
-
-        return $width === null ? $row : $row->withWidth($width);
+        return new self(
+            [
+                ...\array_values(\array_filter($types, $has)),
+                ...\array_values(\array_filter($types, static fn (string $type): bool => !$has($type))),
+            ],
+            $detected,
+            0,
+            null,
+            '',
+            '',
+        );
     }
 
     // ── state ───────────────────────────────────────────────────────────
 
-    /** 1 = picking a provider, 2 = typing its key. */
+    /** 1 = picking a provider, 2 = giving it access. */
     public function step(): int
     {
-        return $this->step;
+        return $this->fields === null ? 1 : 2;
     }
 
-    /** The pill currently selected; null only on a degenerate empty roster. */
+    /** The highlighted type; null only on a degenerate empty roster. */
     public function selectedProvider(): ?string
     {
-        $value = $this->providers->value();
-
-        return \is_string($value) ? $value : null;
+        return $this->types[$this->selected] ?? null;
     }
 
     /** The last refusal shown in the wizard, or null. */
@@ -147,89 +132,203 @@ final class FirstRunWizard
      */
     public function update(Msg $msg): array
     {
-        $plainRune = $msg instanceof KeyMsg
-            && $msg->type === KeyType::Char
-            && !$msg->ctrl && !$msg->alt
-            ? $msg->rune
-            : null;
-
         if ($msg instanceof KeyMsg && $msg->type === KeyType::Escape) {
             return [null, FirstRunWizardAction::cancel()];
         }
 
-        if ($this->step === self::STEP_PROVIDER) {
-            if ($msg instanceof KeyMsg && $msg->type === KeyType::Enter) {
-                return $this->toKeyStep();
-            }
-
-            if ($plainRune === 's') {
-                return [null, FirstRunWizardAction::skip()];
-            }
-
-            $moved = $this->providers->update($msg)[0];
-
-            return [$this->with(providers: $moved instanceof RadioPills ? $moved : null), null];
-        }
-
-        // Step 2: only Enter/Tab are claimed; every other key — printable or
-        // named — feeds the masked field.
-        if ($msg instanceof KeyMsg && $msg->type === KeyType::Tab) {
-            $provider = $this->selectedProvider();
-
-            return [null, FirstRunWizardAction::skip($provider)];
-        }
-
-        if ($msg instanceof KeyMsg && $msg->type === KeyType::Enter) {
-            $raw = $this->keyField->value();
-            $key = \is_string($raw) ? $raw : '';
-            $provider = $this->selectedProvider();
-            if ($provider === null || $key === '') {
-                // The provider arm is defense-in-depth: {@see toKeyStep()}
-                // refuses the transition on an empty roster, so step 2 is
-                // never reached without one.
-                return [$this->with(notice: Lang::t('tui.wizard.key_empty')), null];
-            }
-
-            if (\preg_match('/[\x00-\x1F\x7F]/', $key) === 1) {
-                return [$this->with(notice: Lang::t('tui.wizard.key_chars')), null];
-            }
-
-            return [null, FirstRunWizardAction::finish($provider, $key)];
-        }
-
-        $typed = $this->keyField->update($msg)[0];
-
-        return [$this->with(keyField: $typed instanceof Input ? $typed : null), null];
-    }
-
-    /**
-     * Enter at step 1: blur the pills, focus the key field — titled now that
-     * the provider is known — and clear any refusal carried over.
-     *
-     * @return array{0: self, 1: null}
-     */
-    private function toKeyStep(): array
-    {
         $provider = $this->selectedProvider();
-        if ($provider === null) {
+        if ($this->fields === null || $provider === null) {
+            return $msg instanceof KeyMsg ? $this->updateList($msg) : [$this, null];
+        }
+
+        if ($msg instanceof KeyMsg) {
+            if ($msg->type === KeyType::Enter) {
+                return $this->enter($provider);
+            }
+            if ($msg->type === KeyType::Tab) {
+                return match (\count($this->fields)) {
+                    0 => [$this, null],
+                    1 => [null, FirstRunWizardAction::skip($provider)],
+                    default => [$this->focusField($msg->shift ? -1 : 1), null],
+                };
+            }
+            if ($msg->type === KeyType::Up || $msg->type === KeyType::Down) {
+                return [$this->focusField($msg->type === KeyType::Up ? -1 : 1), null];
+            }
+        }
+
+        $field = $this->fields[$this->active] ?? null;
+        if ($field === null) {
             return [$this, null];
         }
 
-        [$key] = $this->keyField
-            ->withTitle(Lang::t('tui.wizard.step_key', ['provider' => $provider]))
-            ->focus();
+        // A key copied from a web page often brings its line break along.
+        $typed = $field->update($msg instanceof PasteMsg ? new PasteMsg(\trim($msg->content)) : $msg)[0];
 
-        $blurred = $this->providers->blur();
+        return [$typed instanceof Input ? $this->with(fields: [...$this->fields, $this->active => $typed]) : $this, null];
+    }
+
+    /** @return array{0: ?self, 1: ?FirstRunWizardAction} */
+    private function updateList(KeyMsg $msg): array
+    {
+        if ($msg->type === KeyType::Enter) {
+            return [$this->toSetupStep(), null];
+        }
+
+        $rune = $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt ? $msg->rune : '';
+        if ($rune === 's') {
+            return [null, FirstRunWizardAction::skip()];
+        }
+
+        $last = \max(0, \count($this->types) - 1);
+        $to = match (true) {
+            $msg->type === KeyType::Up, $rune === 'k' => $this->selected - 1,
+            $msg->type === KeyType::Down, $rune === 'j' => $this->selected + 1,
+            $msg->type === KeyType::Home => 0,
+            $msg->type === KeyType::End => $last,
+            default => $this->selected,
+        };
+
+        return [$this->with(selected: \max(0, \min($last, $to))), null];
+    }
+
+    private function toSetupStep(): self
+    {
+        $provider = $this->selectedProvider();
+        if ($provider === null) {
+            return $this;
+        }
+
+        $fields = [];
+        foreach ($this->fieldSpecs($provider) as $name => [$title, $value]) {
+            $fields[$name] = Input::new($name)
+                ->withTitle($title)
+                ->withPassword($name === 'apiKey')
+                ->withValue($value);
+        }
+
+        return $this->with(fields: $fields, active: (string) \array_key_first($fields), notice: '')->focusField(0);
+    }
+
+    /**
+     * What step 2 asks for: setting name => [title, prefilled value]. Empty for
+     * the types that take nothing from candy-code.
+     *
+     * @return array<string, array{0: string, 1: string}>
+     */
+    private function fieldSpecs(string $provider): array
+    {
+        $kind = ProviderCredentials::kind($provider);
+        $key = [Lang::t('tui.wizard.step_key', ['provider' => $provider]), ''];
+
+        // An Azure key opens nothing without the resource it belongs to, and
+        // deployments carry whatever name their owner gave them.
+        if ($provider === 'azure') {
+            return [
+                'resource' => [Lang::t('tui.wizard.field_resource'), ''],
+                'model' => [Lang::t('tui.wizard.field_deployment'), self::defaults($provider)['model']],
+                'apiKey' => $key,
+            ];
+        }
+
+        return match ($kind) {
+            ProviderCredentialKind::ApiKey => ['apiKey' => $key],
+            ProviderCredentialKind::Endpoint => [
+                'baseUrl' => [Lang::t('tui.wizard.field_base_url'), self::defaults($provider)['baseUrl']],
+                'model' => [Lang::t('tui.wizard.field_model'), self::defaults($provider)['model']],
+                'apiKey' => [Lang::t('tui.wizard.field_key_optional'), ''],
+            ],
+            default => [],
+        };
+    }
+
+    /** @return array{baseUrl: string, model: string} */
+    private static function defaults(string $provider): array
+    {
+        try {
+            $config = (new ProviderFactory())->defaultConfig($provider);
+        } catch (\InvalidArgumentException) {
+            $config = [];
+        }
 
         return [
-            $this->with(
-                providers: $blurred instanceof RadioPills ? $blurred : null,
-                keyField: $key instanceof Input ? $key : $this->keyField,
-                step: self::STEP_KEY,
-                notice: '',
-            ),
-            null,
+            'baseUrl' => \is_string($config['baseUrl'] ?? null) ? $config['baseUrl'] : '',
+            'model' => \is_string($config['model'] ?? null) ? $config['model'] : '',
         ];
+    }
+
+    /** Move the focus by $step fields, staying inside the form. */
+    private function focusField(int $step): self
+    {
+        $fields = $this->fields ?? [];
+        $names = \array_keys($fields);
+        if ($names === []) {
+            return $this;
+        }
+
+        $at = (int) \array_search($this->active, $names, true);
+        $active = $names[\max(0, \min(\count($names) - 1, $at + $step))];
+        foreach ($fields as $name => $field) {
+            $next = $name === $active ? $field->focus()[0] : $field->blur();
+            $fields[$name] = $next instanceof Input ? $next : $field;
+        }
+
+        return $this->with(fields: $fields, active: $active, notice: '');
+    }
+
+    /**
+     * Enter on step 2: the next field, or the decision once the last is good.
+     *
+     * @return array{0: ?self, 1: ?FirstRunWizardAction}
+     */
+    private function enter(string $provider): array
+    {
+        $names = \array_keys($this->fields ?? []);
+        $upTo = \array_search($this->active, $names, true);
+        $settings = [];
+        foreach ($names as $index => $name) {
+            $value = $this->fieldValue($name);
+            $refusal = $this->refusal($provider, $name, $value);
+            if ($refusal !== null && ($upTo === false || $index <= $upTo)) {
+                $back = $this->with(active: $name)->focusField(0);
+
+                return [$back->with(notice: $refusal), null];
+            }
+            if ($value !== '') {
+                $settings[$name] = $value;
+            }
+        }
+
+        if ($upTo !== false && $upTo < \count($names) - 1) {
+            return [$this->focusField(1), null];
+        }
+
+        return [null, FirstRunWizardAction::finish($provider, $settings)];
+    }
+
+    private function fieldValue(string $name): string
+    {
+        $value = ($this->fields[$name] ?? null)?->value();
+
+        return \is_string($value) ? ($name === 'apiKey' ? $value : \trim($value)) : '';
+    }
+
+    /** Why this value cannot be stored, or null. */
+    private function refusal(string $provider, string $name, string $value): ?string
+    {
+        if (\preg_match('/[\x00-\x1F\x7F]/', $value) === 1) {
+            return Lang::t('tui.wizard.key_chars');
+        }
+
+        return match ($name) {
+            // A key that is already here need not be typed again.
+            'apiKey' => $value === ''
+                && ProviderCredentials::kind($provider) === ProviderCredentialKind::ApiKey
+                && !isset($this->detected[$provider]) ? Lang::t('tui.wizard.key_empty') : null,
+            'baseUrl' => \preg_match('~^https?://[^\s/]+~i', $value) === 1 ? null : Lang::t('tui.wizard.url_invalid'),
+            'resource' => \preg_match('/^[A-Za-z0-9][A-Za-z0-9-]*$/', $value) === 1 ? null : Lang::t('tui.wizard.resource_invalid'),
+            default => $value === '' ? Lang::t('tui.wizard.value_empty') : null,
+        };
     }
 
     // ── the offer question ──────────────────────────────────────────────
@@ -321,47 +420,195 @@ final class FirstRunWizard
     // ── render ──────────────────────────────────────────────────────────
 
     /**
-     * The wizard as lines: title, the active field's own view, the key hint,
-     * and the refusal notice when one is showing. Fitting and framing are the
-     * host's layout concern when the wiring step mounts it; nothing here
-     * chases a width.
+     * The wizard as lines of at most $cols cells, at most $rows of them; the
+     * host draws the frame around it. A list that does not fit is windowed
+     * around the highlighted row, and a form around the field being typed in.
      */
-    public function view(): string
+    public function view(int $cols = 80, int $rows = 24, ?Theme $theme = null): string
     {
-        $lines = [Lang::t('tui.wizard.title')];
+        $cols = \max(1, $cols);
+        $rows = \max(1, $rows);
+        $lines = $this->fields === null ? $this->listLines($cols, $rows, $theme) : $this->setupLines($cols, $rows, $theme);
 
-        if ($this->step === self::STEP_PROVIDER) {
-            $lines[] = $this->providers->view();
-            $lines[] = Lang::t('tui.wizard.hint_provider');
-        } else {
-            $provider = $this->selectedProvider() ?? '';
-            $lines[] = $this->keyField->view();
-            $lines[] = Lang::t('tui.wizard.hint_key', [
-                'command' => 'candy-code login' . ($provider === '' ? '' : ' ' . $provider),
-            ]);
+        return \implode("\n", \array_slice($lines, 0, $rows));
+    }
+
+    /** @return list<string> */
+    private function listLines(int $cols, int $rows, ?Theme $theme): array
+    {
+        $count = \count($this->types);
+        $hint = self::wrapped(Lang::t('tui.wizard.hint_provider'), $cols, $theme?->shellMuted);
+        // The highlighted row outranks the lines around it on a short band.
+        $chrome = $rows >= 2 + \count($hint) + 1;
+        $room = \max(1, $chrome ? $rows - 2 - \count($hint) : $rows);
+        $from = \max(0, \min($count - $room, $this->selected - \intdiv($room, 2)));
+
+        $nameCols = \max([0, ...\array_map(Width::string(...), $this->types)]);
+        $list = [];
+        foreach (\array_slice($this->types, $from, $room, true) as $index => $type) {
+            $list[] = $this->listRow($type, $index === $this->selected, $nameCols, $cols, $theme);
+        }
+        if (!$chrome) {
+            return $list;
         }
 
-        if ($this->notice !== '') {
-            $lines[] = $this->notice;
+        $where = $count > $room ? ' ' . ($this->selected + 1) . '/' . $count : '';
+
+        return [
+            self::fit(Lang::t('tui.wizard.title'), $cols),
+            self::fit(Lang::t('tui.wizard.step_provider') . $where, $cols),
+            ...$list,
+            ...$hint,
+        ];
+    }
+
+    private function listRow(string $type, bool $selected, int $nameCols, int $cols, ?Theme $theme): string
+    {
+        $row = ($selected ? '▸ ' : '  ') . Width::padRight($type, $nameCols);
+        $found = isset($this->detected[$type]) ? Lang::t('tui.wizard.found', ['source' => $this->detected[$type]]) : '';
+        $foundCols = $found === '' ? 0 : Width::string($found) + 2;
+
+        $aboutCols = $cols - Width::string($row) - 2 - $foundCols;
+        $about = $aboutCols >= self::MIN_ABOUT_COLS ? self::fit(self::about($type), $aboutCols) : '';
+        if ($about !== '') {
+            $row .= '  ' . $about;
+        }
+        if ($found !== '') {
+            $row .= '  ' . $found;
         }
 
-        return \implode("\n", $lines);
+        $row = self::fit($row, $cols);
+        if ($theme === null) {
+            return $row;
+        }
+
+        return $selected
+            ? Style::new()->foreground($theme->shellPrimary)->bold()->render($row)
+            : Style::new()->foreground($found === '' ? $theme->shellForeground : $theme->shellSuccess)->render($row);
+    }
+
+    /** One line about a built-in type; empty for a name of the user's own. */
+    private static function about(string $type): string
+    {
+        return match ($type) {
+            'openai' => Lang::t('tui.wizard.about.openai'),
+            'azure' => Lang::t('tui.wizard.about.azure'),
+            'anthropic' => Lang::t('tui.wizard.about.anthropic'),
+            'claude-code' => Lang::t('tui.wizard.about.claude_code'),
+            'codex' => Lang::t('tui.wizard.about.codex'),
+            'sglang' => Lang::t('tui.wizard.about.sglang'),
+            'bedrock' => Lang::t('tui.wizard.about.bedrock'),
+            'vertex' => Lang::t('tui.wizard.about.vertex'),
+            'gemini' => Lang::t('tui.wizard.about.gemini'),
+            'openrouter' => Lang::t('tui.wizard.about.openrouter'),
+            'custom' => Lang::t('tui.wizard.about.custom'),
+            default => '',
+        };
+    }
+
+    /** @return list<string> */
+    private function setupLines(int $cols, int $rows, ?Theme $theme): array
+    {
+        $provider = $this->selectedProvider() ?? '';
+        $intro = [];
+        foreach ($this->setupText($provider) as $text) {
+            $intro = [...$intro, ...self::wrapped($text, $cols)];
+        }
+
+        $command = 'candy-code login' . ($provider === '' ? '' : ' ' . $provider);
+        $hint = self::wrapped(match (\count($this->fields ?? [])) {
+            0 => Lang::t('tui.wizard.hint_select', ['provider' => $provider]),
+            1 => Lang::t('tui.wizard.hint_key', ['command' => $command]),
+            default => Lang::t('tui.wizard.hint_fields'),
+        }, $cols, $theme?->shellMuted);
+        $notice = $this->notice === '' ? [] : self::wrapped($this->notice, $cols, $theme?->shellError);
+
+        $form = [];
+        $activeLines = [];
+        foreach ($this->fields ?? [] as $name => $field) {
+            $lines = [
+                ...self::wrapped($field->getTitle(), $cols),
+                Width::truncateAnsi($field->withTitle('')->withWidth(\max(1, $cols - 3))->view(), $cols),
+            ];
+            $form = [...$form, ...$lines];
+            $activeLines = $name === $this->active ? $lines : $activeLines;
+        }
+
+        $all = [self::fit(Lang::t('tui.wizard.title'), $cols), ...$intro, ...$form, ...$notice, ...$hint];
+        if (\count($all) <= $rows) {
+            return $all;
+        }
+
+        $short = [...($activeLines === [] ? $intro : $activeLines), ...$notice, ...$hint];
+
+        // On a band this short the end is what matters: the field and the keys.
+        return \count($short) <= $rows || $activeLines === [] ? $short : [...\array_slice($activeLines, -1), ...$notice, ...$hint];
+    }
+
+    /** @return list<string> what step 2 says before its fields */
+    private function setupText(string $provider): array
+    {
+        $found = $this->detected[$provider] ?? null;
+
+        switch (ProviderCredentials::kind($provider)) {
+            case ProviderCredentialKind::ApiKey:
+                return $found === null ? [] : [Lang::t('tui.wizard.key_found', ['source' => $found])];
+
+            case ProviderCredentialKind::VendorLogin:
+                $program = ProviderCredentials::loginCommand($provider)[0];
+                $login = Lang::t('tui.wizard.login', [
+                    'program' => $program,
+                    'command' => 'candy-code login ' . $provider,
+                ]);
+
+                return $found === null ? [Lang::t('tui.wizard.login_missing', ['program' => $program]), $login] : [$login];
+
+            case ProviderCredentialKind::Ambient:
+                return [
+                    $provider === 'vertex' ? Lang::t('cli.sub.login.hint_vertex') : Lang::t('cli.sub.login.hint_bedrock'),
+                    $found === null
+                        ? Lang::t('tui.wizard.ambient_none', ['names' => \implode(', ', ProviderCredentials::environment($provider))])
+                        : Lang::t('tui.wizard.found', ['source' => $found]),
+                ];
+
+            case ProviderCredentialKind::Endpoint:
+                return [];
+        }
+    }
+
+    private static function fit(string $text, int $cols): string
+    {
+        return Width::truncateEllipsis($text, $cols, '…');
+    }
+
+    /** @return list<string> */
+    private static function wrapped(string $text, int $cols, ?\SugarCraft\Core\Util\Color $color = null): array
+    {
+        $lines = \array_values(Width::wrapWords($text, $cols));
+
+        return $color === null
+            ? $lines
+            : \array_map(static fn (string $line): string => Style::new()->foreground($color)->render($line), $lines);
     }
 
     /**
      * Full-value rebuild with named overrides (house immutable shape).
      * `notice: ''` clears the notice; a null override keeps that slot.
+     *
+     * @param array<string, Input>|null $fields
      */
     private function with(
-        ?RadioPills $providers = null,
-        ?Input $keyField = null,
-        ?int $step = null,
+        ?int $selected = null,
+        ?array $fields = null,
+        ?string $active = null,
         ?string $notice = null,
     ): self {
         return new self(
-            $providers ?? $this->providers,
-            $keyField ?? $this->keyField,
-            $step ?? $this->step,
+            $this->types,
+            $this->detected,
+            $selected ?? $this->selected,
+            $fields ?? $this->fields,
+            $active ?? $this->active,
             $notice ?? $this->notice,
         );
     }

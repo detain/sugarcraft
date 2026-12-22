@@ -9,6 +9,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\MouseAction;
@@ -16,6 +17,7 @@ use SugarCraft\Code\App\App;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Palette\PaletteAction;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\PinsEnglishLocaleTrait;
@@ -23,7 +25,6 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizard;
 use SugarCraft\Code\Tui\FirstRunWizard\OpenFirstRunWizardMsg;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
-use SugarCraft\Forms\Field\RadioPills;
 
 /**
  * C-TUI-5.e: the wiring around the first-run wizard shell slot.
@@ -81,45 +82,96 @@ final class FirstRunWizardWiringTest extends TestCase
             ->withSize(100, 30);
     }
 
-    private function wizardApp(?string $seedKey = null): App
+    private function wizardApp(): App
     {
         return $this->app()
             ->withChat($this->chat())
-            ->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic', 'gemini'], $seedKey ?? ''));
+            ->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic', 'gemini']));
     }
 
-    /**
-     * NN-01 wiring: opening the wizard through the model seeds the pill row
-     * with the frame's current width, so the eleven-provider roster windows
-     * inside the band instead of overrunning the renderer's clip. Four columns
-     * go to the dialog's border and padding.
-     */
-    public function testOpeningTheWizardFromASizedAppSeedsThePillBudget(): void
+    /** A key already in the config puts its provider first, marked. */
+    public function testOpeningTheWizardLooksAtWhatThisMachineAlreadyHas(): void
     {
-        [$sized] = $this->app()->update(new WindowSizeMsg(110, 40));
+        $this->seedConfig(['providers' => ['openrouter' => ['type' => 'openrouter', 'apiKey' => 'sk-or']]]);
 
-        $wizard = $sized->openFirstRunWizard()->firstRunWizard;
-
-        self::assertNotNull($wizard);
-        self::assertSame(106, self::reflectedPillWidth($wizard));
-    }
-
-    /** The headless twin: no measured frame, so the legacy unwindowed row. */
-    public function testOpeningTheWizardHeadlessKeepsTheLegacyUnwindowedRow(): void
-    {
         $wizard = $this->app()->openFirstRunWizard()->firstRunWizard;
 
         self::assertNotNull($wizard);
-        self::assertNull(self::reflectedPillWidth($wizard));
+        self::assertMatchesRegularExpression('/openrouter .*config\.json/', $wizard->view(100, 30));
+        self::assertStringNotContainsString('sk-or', $wizard->view(100, 30));
     }
 
-    /** The budget riding the wizard's provider pill row. */
-    private static function reflectedPillWidth(FirstRunWizard $wizard): ?int
+    /**
+     * The paste used to go to the draft behind the wizard, where one Enter
+     * would have sent the key to the model.
+     */
+    public function testAPastedKeyGoesToTheWizardAndNotToTheDraftBehindIt(): void
     {
-        $pills = (new \ReflectionProperty(FirstRunWizard::class, 'providers'))->getValue($wizard);
-        \assert($pills instanceof RadioPills);
+        [$atKey] = $this->wizardApp()->update(new KeyMsg(KeyType::Enter));
+        [$pasted] = $atKey->update(new PasteMsg('sk-pasted-probe'));
 
-        return $pills->width;
+        self::assertStringNotContainsString('sk-pasted-probe', (string) $pasted->chat?->inputBuf);
+
+        [$after] = $pasted->update(new KeyMsg(KeyType::Enter));
+        self::assertSame('sk-pasted-probe', Bootstrap::readUserConfig()['providers']['openai']['apiKey'] ?? null);
+        self::assertNull($after->firstRunWizard);
+    }
+
+    public function testThePaletteRowOpensTheWizardAgainAfterADismissal(): void
+    {
+        FirstRunWizard::markDismissed();
+
+        [, $cmd] = $this->chat()->runPaletteAction(PaletteAction::SetUpProvider->label());
+        self::assertNotNull($cmd);
+        [$opened] = $this->app()->withChat($this->chat())->update($cmd());
+
+        self::assertSame(1, $opened->firstRunWizard?->step());
+    }
+
+    public function testAProviderWithItsOwnLoginIsSelectedWithoutAKey(): void
+    {
+        $app = $this->app()->withChat($this->chat())->withFirstRunWizard(FirstRunWizard::open(['claude-code']));
+        [$app] = $app->update(new KeyMsg(KeyType::Enter));
+        [$after] = $app->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($after->firstRunWizard);
+        self::assertInstanceOf(EngineBackend::class, $after->chat?->backend());
+        self::assertArrayNotHasKey('providers', Bootstrap::readUserConfig(), 'there is nothing to store');
+    }
+
+    public function testAServerOfTheUsersOwnIsStoredWithItsAddress(): void
+    {
+        putenv('OPENAI_BASE_URL');
+        $app = $this->app()->withChat($this->chat())->withFirstRunWizard(FirstRunWizard::open(['custom']));
+        for ($i = 0; $i < 4; $i++) {
+            [$app] = $app->update(new KeyMsg(KeyType::Enter));
+        }
+
+        self::assertNull($app->firstRunWizard);
+        self::assertSame(
+            ['type' => 'custom', 'baseUrl' => 'http://localhost:8080', 'model' => 'gpt-4o'],
+            Bootstrap::readUserConfig()['providers']['custom'] ?? null,
+        );
+        self::assertInstanceOf(EngineBackend::class, $app->chat?->backend());
+    }
+
+    /** What is missing is said, and the choice still stands for the next launch. */
+    public function testAProviderThatCannotStartYetStaysSelected(): void
+    {
+        $project = getenv('GCP_PROJECT_ID');
+        putenv('GCP_PROJECT_ID');
+        try {
+            $app = $this->app()->withChat($this->chat())->withFirstRunWizard(FirstRunWizard::open(['vertex']));
+            [$app] = $app->update(new KeyMsg(KeyType::Enter));
+            [$after] = $app->update(new KeyMsg(KeyType::Enter));
+        } finally {
+            putenv($project === false ? 'GCP_PROJECT_ID' : 'GCP_PROJECT_ID=' . $project);
+        }
+
+        self::assertSame('vertex', Bootstrap::readUserConfig()['provider'] ?? null);
+        self::assertStringContainsString('vertex', (string) $after->status);
+        $history = $after->chat?->history ?? [];
+        self::assertStringContainsString('GCP_PROJECT_ID', $history[array_key_last($history)]->content);
     }
 
     /**
@@ -266,11 +318,13 @@ final class FirstRunWizardWiringTest extends TestCase
         $this->assertNull($after->firstRunWizard, 'Tab hands the moment back without storing');
         $this->assertTrue(FirstRunWizard::isDismissed());
         $this->assertStringContainsString('candy-code login openai', (string) $after->status, 'the deferral names the highlighted provider');
+        $this->assertSame('openai', Bootstrap::readUserConfig()['provider'] ?? null, 'only the key is deferred, the choice stands');
     }
 
     public function testEnterStoresTheKeyAndSwitchesTheLiveProvider(): void
     {
-        [$atKey] = $this->wizardApp('sk-wired-probe')->update(new KeyMsg(KeyType::Enter));
+        [$atKey] = $this->wizardApp()->update(new KeyMsg(KeyType::Enter));
+        [$atKey] = $atKey->update(new PasteMsg('sk-wired-probe'));
         $this->assertSame(2, $atKey->firstRunWizard->step());
 
         [$after] = $atKey->update(new KeyMsg(KeyType::Enter));

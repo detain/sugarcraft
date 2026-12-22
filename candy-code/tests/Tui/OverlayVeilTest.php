@@ -86,7 +86,7 @@ final class OverlayVeilTest extends TestCase
             'history search' => self::ctrl($app, 'g'),
             'command palette' => self::ctrl($app, 'p'),
             'rewind picker' => $app->openMessagePicker(['short', "two\nlines"]),
-            'wizard' => $app->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic'], '')),
+            'wizard' => $app->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic'])),
             'trust dialog' => $app->withTrustDialog(TrustDialog::new('/x', [TrustTarget::Hooks])),
             'media form' => $app->withMediaForm(MediaForm::open()),
         };

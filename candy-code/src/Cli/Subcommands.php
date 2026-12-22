@@ -17,6 +17,8 @@ use SugarCraft\Code\LSP\LspInstaller;
 use SugarCraft\Code\LSP\LspReleases;
 use SugarCraft\Code\MCP\Serve\McpServeHost;
 use SugarCraft\Code\MCP\Serve\McpServeRoster;
+use SugarCraft\Code\Providers\ProviderCredentialKind;
+use SugarCraft\Code\Providers\ProviderCredentials;
 use SugarCraft\Code\Providers\ProviderFactory;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\Gc\GcInventory;
@@ -590,24 +592,6 @@ final class Subcommands
     // ---------------------------------------------------------------------
 
     /**
-     * The five built-in types whose credential IS an API key this command
-     * can store. The env names are the ones ProviderFactory's own defaults
-     * read; naming one nothing consumes would be worse than naming none.
-     * (C-PRV-2.c added `azure`/AZURE_OPENAI_API_KEY and
-     * `openrouter`/OPENROUTER_API_KEY — azure still needs a `resource` or
-     * `baseUrl` in its block, which login deliberately does not invent.)
-     *
-     * @var array<string, string>
-     */
-    private const LOGIN_KEY_ENVS = [
-        'openai' => 'OPENAI_API_KEY',
-        'azure' => 'AZURE_OPENAI_API_KEY',
-        'anthropic' => 'ANTHROPIC_API_KEY',
-        'gemini' => 'GEMINI_API_KEY',
-        'openrouter' => 'OPENROUTER_API_KEY',
-    ];
-
-    /**
      * Test seam for the passthrough spawn: null runs the real proc_open
      * inheritance. The suite NEVER launches a vendor login flow — that would
      * open browsers, wait on terminals, and spend real accounts.
@@ -703,18 +687,20 @@ final class Subcommands
 
         // `--keychain` belongs to the paste-and-store arms only.
         $keychain = \array_key_exists('--keychain', $args->subcommandFlags);
-        if ($keychain && !isset(self::LOGIN_KEY_ENVS[$type])) {
+        if ($keychain && ProviderCredentials::kind($type) !== ProviderCredentialKind::ApiKey) {
             return NonInteractive::failUsage(
                 'candy-code: ' . Lang::t('cli.login.keychain.not_key', ['provider' => $type]),
                 $args->outputFormat,
             );
         }
 
-        return match ($type) {
-            'claude-code' => self::loginPassthrough(['claude', 'auth', 'login'], 'cli.sub.login.passthrough_claude'),
-            'codex' => self::loginPassthrough(['codex', 'login'], 'cli.sub.login.passthrough_codex'),
-            'openai', 'azure', 'anthropic', 'gemini', 'openrouter' => self::loginStoreKey($type, $keychain),
-            default => self::loginAmbient($type),
+        return match (ProviderCredentials::kind($type)) {
+            ProviderCredentialKind::VendorLogin => self::loginPassthrough(
+                ProviderCredentials::loginCommand($type),
+                $type === 'codex' ? 'cli.sub.login.passthrough_codex' : 'cli.sub.login.passthrough_claude',
+            ),
+            ProviderCredentialKind::ApiKey => self::loginStoreKey($type, $keychain),
+            ProviderCredentialKind::Endpoint, ProviderCredentialKind::Ambient => self::loginAmbient($type),
         };
     }
 
@@ -856,7 +842,7 @@ final class Subcommands
 
         echo ($keychain
             ? Lang::t('cli.login.keychain.stored', ['provider' => $type, 'path' => $path, 'reference' => $key])
-            : Lang::t('cli.sub.login.stored', ['provider' => $type, 'path' => $path, 'env' => self::LOGIN_KEY_ENVS[$type]])) . "\n";
+            : Lang::t('cli.sub.login.stored', ['provider' => $type, 'path' => $path, 'env' => (string) ProviderCredentials::keyEnv($type)])) . "\n";
 
         return NonInteractive::EXIT_OK;
     }

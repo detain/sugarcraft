@@ -53,15 +53,23 @@ final class ProviderKeyStore
      *     may announce success; a string is a finished, translated refusal
      *     message the caller should echo verbatim (nothing was written).
      */
-    public static function store(string $type, string $key): ?string
+    public static function store(string $type, #[\SensitiveParameter] string $key): ?string
+    {
+        return $key === '' ? Lang::t('cli.sub.login.empty_key') : self::storeSettings($type, ['apiKey' => $key]);
+    }
+
+    /**
+     * {@see store()} for every setting the setup wizard asks for: a server the
+     * user runs is an address and a model, with or without a key.
+     *
+     * @param array<string, string> $settings keys of the provider's config block, at least one
+     * @return string|null as {@see store()}
+     */
+    public static function storeSettings(string $type, #[\SensitiveParameter] array $settings): ?string
     {
         $path = Bootstrap::userConfigPath();
 
-        if ($key === '') {
-            return Lang::t('cli.sub.login.empty_key');
-        }
-
-        if (\preg_match('/[\x00-\x1F\x7F]/', $key) === 1) {
+        if (\preg_match('/[\x00-\x1F\x7F]/', \implode('', $settings)) === 1) {
             return Lang::t('cli.sub.login.control_chars');
         }
 
@@ -84,7 +92,7 @@ final class ProviderKeyStore
         // the one cross-process lock: a base read before the lock lost a
         // concurrent login's key (two parallel `login` runs, one survived).
         $refusal = null;
-        Bootstrap::mutateUserConfig(static function (array $existing) use ($type, $key, $path, &$refusal): ?array {
+        Bootstrap::mutateUserConfig(static function (array $existing) use ($type, $settings, $path, &$refusal): ?array {
             $providers = \is_array($existing['providers'] ?? null) ? $existing['providers'] : [];
             $block = $providers[$type] ?? null;
             if (\is_array($block) && \array_key_exists('type', $block) && $block['type'] !== $type) {
@@ -94,7 +102,7 @@ final class ProviderKeyStore
                 return null;
             }
 
-            $providers[$type] = [...(\is_array($block) ? $block : []), 'type' => $type, 'apiKey' => $key];
+            $providers[$type] = [...(\is_array($block) ? $block : []), 'type' => $type, ...$settings];
 
             return [['providers' => $providers], []];
         });
@@ -106,7 +114,8 @@ final class ProviderKeyStore
         // unresolvable symlink); a success nobody verified is exactly the
         // fabricated path the login verb refuses, so re-read the slot.
         $settled = \json_decode((string) @\file_get_contents($path), true);
-        if (!\is_array($settled) || ($settled['providers'][$type]['apiKey'] ?? null) !== $key) {
+        $block = \is_array($settled) ? ($settled['providers'][$type] ?? null) : null;
+        if (!\is_array($block) || \array_intersect_key($block, $settings) != $settings) {
             return Lang::t('cli.sub.login.stored_failed', ['path' => $path]);
         }
 

@@ -137,7 +137,7 @@ final class ShellMenu
             ['share' => ['share', 'export', 'copy']],
         ],
         'agent' => [
-            'model', 'effort', 'fast', 'agents', 'dismiss-finished-agents', 'detach-agents', 'btw',
+            'model', 'setup-provider', 'effort', 'fast', 'agents', 'dismiss-finished-agents', 'detach-agents', 'btw',
             self::SEP,
             ['automate' => ['goal', 'grind', 'loop', 'bg', 'shells', 'tasks', 'schedules',
                 // C-AGT-6.a carry (W21 loop, family of the /pr cure

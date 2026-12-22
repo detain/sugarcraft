@@ -7,13 +7,13 @@ namespace SugarCraft\Code\Tests\Tui\FirstRunWizard;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\ProviderFactory;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizard;
 use SugarCraft\Code\Tui\FirstRunWizard\FirstRunWizardActionKind;
-use SugarCraft\Forms\Field\RadioPills;
 
 /**
  * C-TUI-5.d: the first-run provider wizard as a pure sugar-forms model.
@@ -27,9 +27,6 @@ use SugarCraft\Forms\Field\RadioPills;
 final class FirstRunWizardTest extends TestCase
 {
     use HomeSandboxTrait;
-
-    /** RadioPills' windowing marker (U+2026) — the shape NN-01 rows carry. */
-    private const ELLIPSIS = "\u{2026}";
 
     private string $tmpRoot = '';
 
@@ -61,58 +58,53 @@ final class FirstRunWizardTest extends TestCase
         self::assertStringContainsString(Lang::t('tui.wizard.hint_provider'), $wizard->view());
     }
 
-    /**
-     * NN-01: the host hands the pill row its cell budget, and a roster that
-     * cannot fit renders as a window around the selection — ellipsis markers
-     * on the clipped sides — instead of overrunning the host's frame clip
-     * where the trailing pills were simply cut off. The unthreaded legacy
-     * shape stays byte-untouched: null budget = the whole roster on one row.
-     */
-    public function testThePillRowWindowsInsideItsColumnBudget(): void
+    /** @return list<string> */
+    private static function frame(FirstRunWizard $wizard, int $cols, int $rows): array
     {
-        $roster = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot',
-            'golf', 'hotel', 'india', 'juliet', 'kilo'];
-
-        $unbounded = FirstRunWizard::open($roster);
-        $bounded = FirstRunWizard::open($roster, '', 30);
-
-        self::assertNull(self::pillWidth($unbounded), 'fixture: a budget-less open keeps the legacy unwindowed row');
-        self::assertStringNotContainsString(self::ELLIPSIS, self::pillRow($unbounded->view(), 'alpha'));
-        self::assertStringContainsString('kilo', self::pillRow($unbounded->view(), 'alpha'));
-
-        self::assertSame(30, self::pillWidth($bounded));
-        $row = self::pillRow($bounded->view(), 'alpha');
-        self::assertLessThanOrEqual(30, Width::of($row), 'the windowed row never exceeds its budget');
-        self::assertStringContainsString('alpha', $row, 'the selection is always inside the window');
-        self::assertStringContainsString(self::ELLIPSIS, $row, 'a clipped side carries the marker');
-        self::assertStringNotContainsString('kilo', $row);
-    }
-
-    /**
-     * A nonsense budget degrades to the legacy unwindowed row rather than
-     * throwing: a decorative fit knob must never brick the first launch.
-     */
-    public function testANonPositiveBudgetDegradesToTheUnwindowedRow(): void
-    {
-        self::assertNull(self::pillWidth(FirstRunWizard::open(['openai'], '', 0)));
-        self::assertNull(self::pillWidth(FirstRunWizard::open(['openai'], '', -40)));
-    }
-
-    public function testTheSelectionWindowTravelsWithThePill(): void
-    {
-        $roster = ['alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot',
-            'golf', 'hotel', 'india', 'juliet', 'kilo'];
-        $wizard = FirstRunWizard::open($roster, '', 30);
-
-        for ($i = 0; $i < 8; $i++) {
-            [$wizard] = $wizard->update(new KeyMsg(KeyType::Char, 'l'));
+        $lines = explode("\n", $wizard->view($cols, $rows));
+        self::assertLessThanOrEqual($rows, \count($lines), "at most {$rows} rows");
+        foreach ($lines as $line) {
+            self::assertLessThanOrEqual($cols, Width::string($line), "at most {$cols} cells: {$line}");
         }
 
-        self::assertSame('india', $wizard->selectedProvider());
-        $row = self::pillRow($wizard->view(), 'india');
-        self::assertLessThanOrEqual(30, Width::of($row));
-        self::assertStringContainsString('india', $row, 'the window followed the selection');
-        self::assertStringContainsString(self::ELLIPSIS, $row);
+        return $lines;
+    }
+
+    /**
+     * The sizes the dialog gets on an 80x24 and a 60x20 terminal, less its
+     * border: every provider is there, each on its own row, with its line.
+     */
+    public function testTheWholeRosterFitsAsAListWithALineAboutEachProvider(): void
+    {
+        foreach ([[76, 19], [56, 15]] as [$cols, $rows]) {
+            $lines = self::frame(FirstRunWizard::open(null, ['openai' => '$OPENAI_API_KEY']), $cols, $rows);
+
+            foreach ((new ProviderFactory())->availableTypes() as $type) {
+                $own = array_values(preg_grep('/^(▸| ) ' . preg_quote($type, '/') . ' /u', $lines) ?: []);
+                self::assertCount(1, $own, "{$type} has one row at {$cols} columns");
+                self::assertMatchesRegularExpression('/^(▸| ) \S+ +\S+ \S+/u', $own[0], "{$type} says what it is");
+            }
+        }
+    }
+
+    public function testAShortBandShowsAWindowThatFollowsTheHighlight(): void
+    {
+        $wizard = FirstRunWizard::open();
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::End));
+
+        $lines = self::frame($wizard, 60, 6);
+
+        self::assertNotSame([], preg_grep('/^▸ ' . preg_quote((string) $wizard->selectedProvider(), '/') . ' /u', $lines) ?: []);
+        self::assertStringContainsString('11/11', implode("\n", $lines), 'a cut list says where it stands');
+        self::assertStringStartsWith('▸ ', self::frame($wizard, 20, 1)[0], 'one row left is the highlighted one');
+    }
+
+    public function testProvidersThisMachineHasAccessToComeFirstAndSaySo(): void
+    {
+        $wizard = FirstRunWizard::open(['openai', 'azure', 'claude-code'], ['claude-code' => 'claude']);
+
+        self::assertSame('claude-code', $wizard->selectedProvider());
+        self::assertStringContainsString(Lang::t('tui.wizard.found', ['source' => 'claude']), $wizard->view());
     }
 
     public function testTheDefaultRosterIsTheLiveProviderFactory(): void
@@ -128,30 +120,30 @@ final class FirstRunWizardTest extends TestCase
     {
         $wizard = FirstRunWizard::open(['openai', 'sglang', 'custom']);
 
-        [$wizard] = $wizard->update(new KeyMsg(KeyType::Right));
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Down));
         self::assertSame('sglang', $wizard?->selectedProvider());
 
-        [$wizard] = $wizard->update(new KeyMsg(KeyType::Left));
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Up));
         self::assertSame('openai', $wizard?->selectedProvider());
 
-        [$wizard] = $wizard->update(new KeyMsg(KeyType::Char, 'l'));
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Char, 'j'));
         self::assertSame('sglang', $wizard?->selectedProvider());
-        self::assertSame(1, $wizard?->step(), 'pill moves never advance the step');
+        self::assertSame(1, $wizard?->step(), 'moves never advance the step');
     }
 
     public function testEnterAdvancesToTheKeyStepAndNamesTheChosenProvider(): void
     {
-        $wizard = FirstRunWizard::open(['openai', 'sglang']);
-        [$wizard] = $wizard->update(new KeyMsg(KeyType::Right));
+        $wizard = FirstRunWizard::open(['openai', 'gemini']);
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Down));
 
         [$wizard, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
 
         self::assertNotNull($wizard);
         self::assertNull($action, 'advancing is not a decision');
         self::assertSame(2, $wizard->step());
-        self::assertSame('sglang', $wizard->selectedProvider());
+        self::assertSame('gemini', $wizard->selectedProvider());
         self::assertStringContainsString(
-            Lang::t('tui.wizard.step_key', ['provider' => 'sglang']),
+            Lang::t('tui.wizard.step_key', ['provider' => 'gemini']),
             $wizard->view(),
         );
     }
@@ -164,7 +156,7 @@ final class FirstRunWizardTest extends TestCase
         self::assertNotNull($action);
         self::assertSame(FirstRunWizardActionKind::Skip, $action->kind);
         self::assertNull($action->provider);
-        self::assertNull($action->key);
+        self::assertSame([], $action->settings);
     }
 
     public function testEscCancelsFromStepOne(): void
@@ -190,10 +182,145 @@ final class FirstRunWizardTest extends TestCase
 
     private function onKeyStep(?string $seedKey = null): FirstRunWizard
     {
-        $wizard = FirstRunWizard::open(['openai', 'anthropic'], (string) $seedKey);
-        [$wizard] = $wizard->update(new KeyMsg(KeyType::Enter));
+        return self::onSetupStep('openai', $seedKey);
+    }
 
+    /** @param array<string, string> $detected */
+    private static function onSetupStep(string $type, ?string $paste = null, array $detected = []): FirstRunWizard
+    {
+        [$wizard] = FirstRunWizard::open([$type], $detected)->update(new KeyMsg(KeyType::Enter));
         self::assertInstanceOf(FirstRunWizard::class, $wizard);
+        if ($paste !== null) {
+            [$wizard] = $wizard->update(new PasteMsg($paste));
+            self::assertInstanceOf(FirstRunWizard::class, $wizard);
+        }
+
+        return $wizard;
+    }
+
+    public function testAPastedKeyLosesTheLineBreakItWasCopiedWith(): void
+    {
+        [, $action] = self::onSetupStep('openai', "  sk-pasted\r\n")->update(new KeyMsg(KeyType::Enter));
+
+        self::assertSame(['apiKey' => 'sk-pasted'], $action?->settings);
+    }
+
+    public function testAKeyThatIsAlreadyHereNeedNotBeTyped(): void
+    {
+        $wizard = self::onSetupStep('openai', null, ['openai' => '$OPENAI_API_KEY']);
+        self::assertStringContainsString(Lang::t('tui.wizard.key_found', ['source' => '$OPENAI_API_KEY']), $wizard->view());
+
+        [$closed, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($closed);
+        self::assertSame(FirstRunWizardActionKind::Finish, $action?->kind);
+        self::assertSame([], $action?->settings, 'nothing typed, nothing to store');
+    }
+
+    /**
+     * The providers with no key of candy-code's own: step 2 says who holds the
+     * credential, has no field to leave empty, and Enter chooses the provider.
+     *
+     * @return array<string, array{string, string}> type, what the text names
+     */
+    public static function providersWithoutAKey(): array
+    {
+        return [
+            'claude-code' => ['claude-code', 'candy-code login claude-code'],
+            'codex' => ['codex', 'candy-code login codex'],
+            'bedrock' => ['bedrock', 'AWS_ACCESS_KEY_ID'],
+            'vertex' => ['vertex', 'GCP_PROJECT_ID'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('providersWithoutAKey')]
+    public function testAProviderWithoutAKeyIsNotAskedForOne(string $type, string $names): void
+    {
+        $wizard = self::onSetupStep($type);
+        $view = $wizard->view(200, 24);
+
+        self::assertStringNotContainsString(Lang::t('tui.wizard.step_key', ['provider' => $type]), $view);
+        self::assertStringContainsString($names, $view);
+
+        [$closed, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($closed);
+        self::assertSame(FirstRunWizardActionKind::Finish, $action?->kind);
+        self::assertSame($type, $action?->provider);
+        self::assertSame([], $action?->settings);
+    }
+
+    public function testAMissingVendorProgramIsNamed(): void
+    {
+        $missing = Lang::t('tui.wizard.login_missing', ['program' => 'codex']);
+
+        self::assertStringContainsString($missing, self::onSetupStep('codex')->view());
+        self::assertStringNotContainsString($missing, self::onSetupStep('codex', null, ['codex' => 'codex'])->view());
+    }
+
+    /** @return array<string, array{string}> */
+    public static function ownServers(): array
+    {
+        return ['custom' => ['custom'], 'sglang' => ['sglang']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('ownServers')]
+    public function testAServerOfTheUsersOwnTakesAnAddressAndAModel(string $type): void
+    {
+        $wizard = self::onSetupStep($type);
+        $wizard = self::retype($wizard, 'http://10.0.0.9:9000/v1');
+        [$wizard, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+        self::assertNull($action, 'Enter goes on to the model');
+        $wizard = self::retype($wizard, 'my-model');
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Tab));
+        [$closed, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($closed);
+        self::assertSame(['baseUrl' => 'http://10.0.0.9:9000/v1', 'model' => 'my-model'], $action?->settings, 'an empty optional key is not stored');
+    }
+
+    public function testAnAddressWithoutASchemeIsRefusedOnItsOwnField(): void
+    {
+        $wizard = self::retype(self::onSetupStep('custom'), 'localhost:8080');
+        // Skipping ahead does not skip the check: the last Enter comes back.
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Down));
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Down));
+        [$wizard, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+
+        self::assertNull($action);
+        self::assertSame(Lang::t('tui.wizard.url_invalid'), $wizard?->notice());
+
+        $wizard = self::retype($wizard, 'http://localhost:8080');
+        self::assertStringContainsString('http://localhost:8080', $wizard->view(), 'the refused field is the one being typed in');
+    }
+
+    public function testAzureAsksForTheResourceItsKeyBelongsTo(): void
+    {
+        $wizard = self::onSetupStep('azure', 'my-resource');
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Enter));
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Enter));
+        [$wizard] = $wizard->update(new PasteMsg('azure-key'));
+        [, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
+
+        self::assertSame(['resource' => 'my-resource', 'model' => 'gpt-4o', 'apiKey' => 'azure-key'], $action?->settings);
+    }
+
+    public function testEverySetupFormFitsASmallBand(): void
+    {
+        foreach ((new ProviderFactory())->availableTypes() as $type) {
+            foreach ([[76, 19], [56, 15], [36, 7], [30, 3]] as [$cols, $rows]) {
+                self::frame(self::onSetupStep($type), $cols, $rows);
+            }
+        }
+    }
+
+    /** Clear the field being typed in and paste $text. */
+    private static function retype(FirstRunWizard $wizard, string $text): FirstRunWizard
+    {
+        [$wizard] = $wizard->update(new KeyMsg(KeyType::Char, 'u', ctrl: true));
+        \assert($wizard instanceof FirstRunWizard);
+        [$wizard] = $wizard->update(new PasteMsg($text));
+        \assert($wizard instanceof FirstRunWizard);
 
         return $wizard;
     }
@@ -213,7 +340,7 @@ final class FirstRunWizardTest extends TestCase
         self::assertNull($wizard);
         self::assertSame(FirstRunWizardActionKind::Finish, $action?->kind);
         self::assertSame('openai', $action?->provider);
-        self::assertSame($sentinel, $action?->key);
+        self::assertSame(['apiKey' => $sentinel], $action?->settings);
     }
 
     public function testTheMaskedFieldNeverEchoesTheKeyText(): void
@@ -256,7 +383,7 @@ final class FirstRunWizardTest extends TestCase
         self::assertNull($wizard);
         self::assertSame(FirstRunWizardActionKind::Skip, $action?->kind);
         self::assertSame('openai', $action?->provider, 'the deferral names the command the host echoes');
-        self::assertNull($action?->key);
+        self::assertSame([], $action?->settings);
     }
 
     public function testTabIsTheOnlyDeferralKeyAndLettersStayInTheKey(): void
@@ -271,7 +398,7 @@ final class FirstRunWizardTest extends TestCase
         self::assertNull($action);
         [, $action] = $wizard->update(new KeyMsg(KeyType::Enter));
         self::assertSame(FirstRunWizardActionKind::Finish, $action?->kind);
-        self::assertSame('sl', $action?->key);
+        self::assertSame(['apiKey' => 'sl'], $action?->settings);
     }
 
     public function testEscCancelsFromStepTwo(): void
@@ -385,29 +512,6 @@ final class FirstRunWizardTest extends TestCase
 
         self::assertTrue(FirstRunWizard::isDismissed());
         self::assertFileExists($this->tmpRoot . '/home/.candy-code/cache/' . FirstRunWizard::STAMP_FILE);
-    }
-
-    /** The width budget threaded onto the wizard's provider pill row. */
-    private static function pillWidth(FirstRunWizard $wizard): ?int
-    {
-        $pills = (new \ReflectionProperty(FirstRunWizard::class, 'providers'))->getValue($wizard);
-        \assert($pills instanceof RadioPills);
-
-        return $pills->width;
-    }
-
-    /**
-     * The pill row view() emits: the one line carrying the selected label —
-     * always inside the window, so a sound anchor under every budget.
-     */
-    private static function pillRow(string $view, string $anchor): string
-    {
-        foreach (explode("\n", $view) as $line) {
-            if (str_contains($line, $anchor)) {
-                return $line;
-            }
-        }
-        self::fail("no painted row carries the anchor: {$anchor}");
     }
 
     private function removeTree(string $path): void

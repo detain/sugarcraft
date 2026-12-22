@@ -415,12 +415,13 @@ final class KeyBindingRegistryTest extends TestCase
      * directory. The way back and the way across carry it on: 178 -> 180 live
      * (180 all), 18 groups, with `chat.newest` — the `End` the scroll readout
      * names — and `chat.session-slot`, the `Alt+1…9` that switches sessions
-     * where `Ctrl+Tab` arrives as a bare Tab.
+     * where `Ctrl+Tab` arrives as a bare Tab. The provider setup's forms: 180
+     * -> 181 live (181 all), 18 groups, with `wizard.field-move`.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(180, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(180, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(181, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(181, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

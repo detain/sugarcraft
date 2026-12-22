@@ -128,6 +128,8 @@ final class CmdMediaLangCatalogueTest extends TestCase
         'cmd.decompress.hint',
         'cmd.detach-agents.description',
         'cmd.detach-agents.label',
+        'cmd.setup-provider.description',
+        'cmd.setup-provider.label',
         'cmd.diff.description',
         'cmd.diff.hint',
         'cmd.dismiss-finished-agents.description',

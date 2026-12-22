@@ -35,9 +35,14 @@ the provider cannot be built (`src/Cli/LaunchContext.php:2148-2160`). Type
 nothing leaves the machine. `/exit` quits, and it still quits while a reply is
 streaming (`src/Host/TurnController.php:337-338`, `src/Chat/Handlers/HandlesPromptQueue.php:95`).
 
-On a machine where nothing is chosen or configured, a first-run wizard can open
-(its code is in `src/Tui/FirstRunWizard/`). If you skip it, the status line names
-`candy-code login <provider>` as the way to finish setup (`src/App/App.php:2116`).
+On a machine where nothing is chosen or configured, a setup wizard opens (its
+code is in `src/Tui/FirstRunWizard/`). It lists the providers with a line about
+each, the ones this machine already has a key or a program for first, and then
+asks for what the chosen one needs: an API key, the login of the vendor's own
+program, or the address of your server. Tab on the key step puts the key off:
+the provider is selected, and the status line names `candy-code login <provider>`
+as the way to finish. `Ctrl+P` → **Set up a provider** opens the wizard again at
+any time.
 
 ## 2. Connect a real model
 
@@ -60,7 +65,7 @@ prints for it; set `CANDY_CODE_MODEL` to override it.
 
 Exporting variables in every shell gets tedious. `candy-code login openai`
 stores the key in the `providers` block of `~/.candy-code/config.json` instead
-(`src/Config/ProviderKeyStore.php:87-99`). That file keeps the key as plain text,
+(`src/Config/ProviderKeyStore.php:95-107`). That file keeps the key as plain text,
 so read [SECURITY.md](SECURITY.md#credentials-on-disk) before you store one there.
 Pass `--keychain` to keep the secret in the operating system's keychain instead
 (`secret-tool` on Linux, `security` on macOS). The config then holds only a
@@ -103,7 +108,7 @@ In `default` mode a `Write` waits for your reply. The keys are bound in
 | `p` | persist | Saves the allowance as a rule in your user `permissionRules`, so the next launch answers it too. Offered only where a rule can reproduce the grant: a pipeline's per-part grant and an exact-call grant have no `p` (`src/Commands/KeyBindingRegistry.php:1336-1338`). |
 | `n` | `Reject` | Refuses this call, so it does not run (`src/Chat.php:3541`). |
 | `r` | `Reject` with a note | Refuses this call with words the model reads (`src/Chat.php:3514`, `src/Commands/KeyBindingRegistry.php:1348`). |
-| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:756`, `src/Commands/KeyBindingRegistry.php:1349`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
+| `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:757`, `src/Commands/KeyBindingRegistry.php:1349`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
 turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1139`).

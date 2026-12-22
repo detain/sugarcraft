@@ -18303,7 +18303,7 @@ final class Chat implements Model
             // P-TABS.f: palette-only row (slashVisible:false), so
             // dispatchPaletteCommand never sees it — this arm IS its root
             // dispatch.
-            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents, PaletteAction::DetachForegroundAgents => $closed->shellPaletteAction($action),
+            PaletteAction::CloseTab, PaletteAction::CloseOtherTabs, PaletteAction::DismissFinishedAgents, PaletteAction::DetachForegroundAgents, PaletteAction::SetUpProvider => $closed->shellPaletteAction($action),
             PaletteAction::NewSessionPicker => $closed->handleNewCommand('/new'),
             PaletteAction::OpenDocs => $closed->handlePaletteOpenDocs(),
             // The gesture phase's palette twins: the same handlers the slash

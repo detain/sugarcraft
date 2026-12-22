@@ -1466,13 +1466,10 @@ final class Renderer
     }
 
     /**
-     * C-TUI-5.e: the first-run provider wizard, a keyboard-only full-band
-     * modal on the trust dialog's law. The model's view() chases no width —
-     * the host fits each line to the band here: clip over-wide fields at
-     * the frame width, draw one border around them like the other dialogs,
-     * and keep the box inside the pane rows the way the trust dialog keeps
-     * its target list. A band too short for a border and a line gets the
-     * lines alone. No
+     * C-TUI-5.e: the provider setup wizard, a keyboard-only full-band
+     * modal on the trust dialog's law. The model fits its lines to the band it
+     * is told about; one border goes around them like the other dialogs. A
+     * band too short for a border and a line gets the lines alone. No
      * zones: the wizard answers keys only, so the frame carries none.
      */
     private static function renderFirstRunWizard(
@@ -1490,16 +1487,15 @@ final class Renderer
         $band = self::composeBand($a, $cols, $paneRows);
         $backdrop = self::padBand($band['middle'], $cols, $paneRows);
 
-        $lines = [];
-        $boxCols = 0;
-        foreach (explode("\n", $wizard->view()) as $line) {
-            $line = self::clipWidth($line, max(1, $cols - ListOverlayBox::CHROME_COLS));
-            $boxCols = max($boxCols, Width::of($line));
-            $lines[] = $line;
-        }
-
         $framed = $paneRows > 2;
-        $canvas = implode("\n", array_slice($lines, 0, $framed ? $paneRows - 2 : $paneRows));
+        // Past 100 cells the list is as readable as it gets; a full-width box
+        // on a wide terminal only moves the marks away from their names.
+        $canvas = $wizard->view(
+            min(100, max(1, $cols - ListOverlayBox::CHROME_COLS)),
+            max(1, $framed ? $paneRows - 2 : $paneRows),
+            $a->theme(),
+        );
+        $boxCols = max(array_map(Width::string(...), explode("\n", $canvas)));
         if ($framed) {
             $canvas = Style::new()
                 ->border(ScreenReaderMode::border(Border::rounded()))

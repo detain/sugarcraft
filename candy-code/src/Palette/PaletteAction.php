@@ -36,6 +36,9 @@ enum PaletteAction: string
     case DetachForegroundAgents = 'detach_foreground_agents';
     case SwitchSession = 'switch_session';
     case SwitchModel = 'switch_model';
+    // Palette-only: reopens the provider setup wizard (builtin-commands/0305),
+    // dispatched through Chat's shellPaletteAction() to an App message.
+    case SetUpProvider = 'set_up_provider';
     case ShareSession = 'share_session';
     case OpenDocs = 'open_docs';
     case Exit = 'exit';

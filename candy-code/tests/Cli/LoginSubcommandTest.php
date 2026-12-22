@@ -235,7 +235,7 @@ final class LoginSubcommandTest extends TestCase
 
     /**
      * C-PRV-2.c: the two new store arms must reach loginStoreKey (not the
-     * ambient branch) and disclose the env name LOGIN_KEY_ENVS advertises.
+     * ambient branch) and disclose the env name ProviderCredentials::keyEnv() names.
      *
      * @return array<string, array{string, string}>
      */

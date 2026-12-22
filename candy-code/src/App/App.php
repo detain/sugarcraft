@@ -15,12 +15,12 @@ use SugarCraft\Core\RevisionCapable;
 use SugarCraft\Core\Msg\BackgroundColorMsg;
 use SugarCraft\Core\Msg\KeyboardEnhancementsMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
-use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Core\View;
@@ -71,7 +71,6 @@ use SugarCraft\Code\Tui\Commands\SourceSkillCmd;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Tui\Components\ContextPane;
 use SugarCraft\Code\Tui\Components\FilesPane;
-use SugarCraft\Code\Tui\Components\ListOverlayBox;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Components\MenuSelectedMsg;
 use SugarCraft\Code\Tui\Components\SessionsPane;
@@ -2414,12 +2413,11 @@ final class App implements Model, RevisionCapable
      * Raise the first-run wizard (C-TUI-5.e) — the shell-slot twin of
      * {@see openDiffReview()}: the launch command asks
      * {@see FirstRunWizard::shouldOffer()} and answers an
-     * {@see OpenFirstRunWizardMsg}; this only closes the menu and takes the
-     * slot with a fresh model, seeded with the current column count so the
-     * provider pill row windows inside the band the renderer clips at
-     * (NN-01 — null cols on a headless build keeps the legacy unwindowed
-     * row). Already open → unchanged, so a doubled msg
-     * never re-seeds the form under the user's keys.
+     * {@see OpenFirstRunWizardMsg}, as does the palette's "Set up a provider"
+     * row; this only closes the menu and takes the slot with a fresh model,
+     * told which providers this machine already has access to. Already open →
+     * unchanged, so a doubled msg never re-seeds the form under the user's
+     * keys.
      */
     public function openFirstRunWizard(): self
     {
@@ -2429,7 +2427,13 @@ final class App implements Model, RevisionCapable
 
         MenuBar::closeMenu();
 
-        return $this->mutate(['firstRunWizard' => FirstRunWizard::open(null, '', $this->cols === null ? null : max(1, $this->cols - ListOverlayBox::CHROME_COLS))]);
+        $stored = \SugarCraft\Code\Cli\Bootstrap::readUserConfig()['providers'] ?? null;
+        $types = (new \SugarCraft\Code\Providers\ProviderFactory())->availableTypes();
+
+        return $this->mutate(['firstRunWizard' => FirstRunWizard::open(
+            $types,
+            \SugarCraft\Code\Providers\ProviderCredentials::detectedAmong($types, is_array($stored) ? $stored : []),
+        )]);
     }
 
     /** Drop the first-run wizard if one stands (C-TUI-5.e); idempotent. */
@@ -2487,23 +2491,34 @@ final class App implements Model, RevisionCapable
         return static fn (): CoreMsg => new OpenFirstRunWizardMsg();
     }
 
+    /** @return array{0: self, 1: (callable(): \SugarCraft\Core\Msg)|null} */
+    private function driveFirstRunWizard(KeyMsg|PasteMsg $msg): array
+    {
+        if ($this->firstRunWizard === null) {
+            return [$this, null];
+        }
+
+        [$next, $action] = $this->firstRunWizard->update($msg);
+        if ($action !== null) {
+            return $this->applyFirstRunWizardAction($action);
+        }
+
+        return [$next === null ? $this->closeFirstRunWizard() : $this->mutate(['firstRunWizard' => $next]), null];
+    }
+
     /**
      * Land what the first-run wizard decided (C-TUI-5.e), the
      * {@see applyMediaFormAction()} twin for the wizard's three doors.
-     * Finish stores the key through {@see ProviderKeyStore::store()} and
-     * then folds the live chat through {@see \SugarCraft\Code\Chat::switchProvider()}
+     * Finish stores what was typed through {@see ProviderKeyStore::storeSettings()}
+     * and then folds the live chat through {@see \SugarCraft\Code\Chat::switchProvider()}
      * — the exact `/model <provider>` path — so the band closes on a working
      * provider without a restart; a store refusal closes the band too and
-     * rides the status footer verbatim (the `login` door says the same
-     * sentence and the typed key is not lost from the file's reach — the
-     * user re-runs it with the fix the refusal names). Skip and Cancel both
-     * close WITHOUT a key, the stamp's exact contract
-     * ({@see FirstRunWizard::markDismissed()}): the wizard never re-offers
-     * after either, and the 5.d model documents the dismissal as the
-     * shared fate of both no-key exits, so the design's "Skip writes the
-     * dismissal stamp" reads as the general no-key law here. Skip carries
-     * the provider it was deferring and the status echoes the login command
-     * for it; Cancel decided nothing at all.
+     * rides the status footer verbatim. Skip and Cancel both stamp the wizard
+     * away ({@see FirstRunWizard::markDismissed()}): the launch never offers it
+     * again after either, and the palette row opens it on request. A Skip that
+     * names a provider defers only the credential: the provider is selected for
+     * the next launch, and the status names the login command for it. Cancel
+     * decided nothing at all.
      *
      * @return array{0: self, 1: (callable(): \SugarCraft\Core\Msg)|null}
      */
@@ -2511,9 +2526,9 @@ final class App implements Model, RevisionCapable
     {
         return match ($action->kind) {
             FirstRunWizardActionKind::Cancel => $this->dismissFirstRunWizard(status: null),
-            FirstRunWizardActionKind::Skip => $this->dismissFirstRunWizard(
-                status: Lang::t('keys.wizard.skip_note', ['command' => 'candy-code login' . ($action->provider !== null ? ' ' . $action->provider : '')]),
-            ),
+            FirstRunWizardActionKind::Skip => $action->provider === null
+                ? $this->dismissFirstRunWizard(status: Lang::t('keys.wizard.skip_note', ['command' => 'candy-code login']))
+                : $this->deferFirstRunWizard($action->provider),
             FirstRunWizardActionKind::Finish => $this->finishFirstRunWizard($action),
         };
     }
@@ -2534,9 +2549,34 @@ final class App implements Model, RevisionCapable
     }
 
     /**
+     * "Later" on the key step: the choice of provider stands, only its key is
+     * missing. The launch that finds the key missing says so itself.
+     *
+     * @return array{0: self, 1: (callable(): \SugarCraft\Core\Msg)|null}
+     */
+    private function deferFirstRunWizard(string $provider): array
+    {
+        self::selectProviderForNextLaunch($provider);
+
+        return $this->dismissFirstRunWizard(status: Lang::t('keys.wizard.selected_later', [
+            'provider' => $provider,
+            'command' => 'candy-code login ' . $provider,
+        ]));
+    }
+
+    private static function selectProviderForNextLaunch(string $provider): void
+    {
+        \SugarCraft\Code\Cli\Bootstrap::writeUserConfig(['provider' => $provider]);
+    }
+
+    /**
      * The Finish door: store, then switch. Order matters — a refusal
      * before the store never touches the live backend, so a bad key can
      * not strand the chat on a provider whose credential was refused.
+     *
+     * A provider this session cannot build yet (a CLI not installed, a project
+     * id not set) is still the user's choice: the chat says what is missing,
+     * and the selection is written for the next launch.
      *
      * @return array{0: self, 1: (callable(): \SugarCraft\Core\Msg)|null}
      */
@@ -2545,20 +2585,27 @@ final class App implements Model, RevisionCapable
         $provider = (string) $action->provider;
         $closed = $this->closeFirstRunWizard();
 
-        $refusal = ProviderKeyStore::store($provider, (string) $action->key);
+        $refusal = $action->settings === [] ? null : ProviderKeyStore::storeSettings($provider, $action->settings);
         if ($refusal !== null) {
             return [$closed->withStatus($refusal), null];
         }
 
         if ($this->chat === null) {
-            // No hosted chat to switch (a bare shell): the key is stored
-            // and the next launch picks it up — say exactly that.
+            // No hosted chat to switch (a bare shell): the next launch
+            // picks the choice up — say exactly that.
+            self::selectProviderForNextLaunch($provider);
+
             return [$closed->withStatus(Lang::t('keys.wizard.stored', ['provider' => $provider])), null];
         }
 
         [$nextChat, $cmd] = $this->chat->switchProvider($provider);
+        $closed = $closed->mutate(['chat' => $nextChat]);
+        if ($nextChat->backend() === $this->chat->backend()) {
+            self::selectProviderForNextLaunch($provider);
+            $closed = $closed->withStatus(Lang::t('keys.wizard.selected_incomplete', ['provider' => $provider]));
+        }
 
-        return [$closed->mutate(['chat' => $nextChat]), $cmd];
+        return [$closed, $cmd];
     }
 
     /**
@@ -4104,6 +4151,9 @@ final class App implements Model, RevisionCapable
             // C-TUI-5.e: the wizard opens like the form — command decides,
             // shell owns the slot — but with no payload to carry.
             $msg instanceof OpenFirstRunWizardMsg => [$this->openFirstRunWizard(), null],
+            // A pasted key belongs to the wizard's field. Without this arm it
+            // went to the draft behind the wizard, one Enter from the model.
+            $msg instanceof PasteMsg && $this->firstRunWizard !== null && $this->trustDialog === null => $this->driveFirstRunWizard($msg),
             // crush-media W5.4: the player opens like the form — command
             // decides, shell owns the slot — and the Player's own tick /
             // rebuild messages are the shell's to route while it is up.
@@ -5641,13 +5691,7 @@ final class App implements Model, RevisionCapable
         // What it decides leaves as a FirstRunWizardAction — the store door
         // and the /model twin are the shell's, never the model's.
         if ($this->firstRunWizard !== null && !self::firstRunWizardYields($msg)) {
-            [$next, $action] = $this->firstRunWizard->update($msg);
-
-            if ($action !== null) {
-                return $this->applyFirstRunWizardAction($action);
-            }
-
-            return [$next === null ? $this->closeFirstRunWizard() : $this->mutate(['firstRunWizard' => $next]), null];
+            return $this->driveFirstRunWizard($msg);
         }
 
         // The settings view is MODAL while it is open: every key is its own,

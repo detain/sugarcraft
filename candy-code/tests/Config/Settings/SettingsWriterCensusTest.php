@@ -54,6 +54,9 @@ use PHPUnit\Framework\TestCase;
 final class SettingsWriterCensusTest extends TestCase
 {
     private const EXPECTED_USER_CONFIG_WRITERS = [
+        // The setup wizard's `provider` choice when the live session cannot
+        // switch to it yet; a switch that works persists through onConfigChange.
+        'App/App.php::selectProviderForNextLaunch' => 1,
         // 2026-10-27: chat()'s body lives in buildChat() since the tab-factory
         // extraction (P-TABS.d); the writer credit follows the body.
         'Cli/Bootstrap.php::buildChat' => 1,

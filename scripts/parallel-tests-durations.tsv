@@ -1518,6 +1518,7 @@ candy-code/tests/Tui/TerminalBackgroundSprinklesAgreementTest.php	0.021	16
 candy-code/tests/Providers/GeminiProviderTest.php	0.021	23
 candy-code/tests/Commands/MacAltNoticeTest.php	0.021	6
 candy-code/tests/Server/StaticFilesTest.php	0.021	13
+candy-code/tests/Providers/ProviderCredentialsTest.php	0.021	3
 candy-code/tests/Providers/ThinkingCeilingTest.php	0.020	20
 candy-code/tests/Tui/MediaForm/SectionsTest.php	0.020	15
 candy-code/tests/MCP/SseMcpServerServerRequestTest.php	0.020	5

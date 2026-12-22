@@ -363,6 +363,7 @@ edit it by hand.
 | `/session-pin` | ✓ | | — | Pin the current session to the front of the list, or unpin it |
 | `/session-delete` | ✓ | | — | Open the session list to delete a session |
 | `/model` | ✓ | ✓ | `[provider [model]]` | Switch the active provider, or a provider and its model |
+| `/setup-provider` | | | — | Choose a provider and give it access: a key, a login or a server address |
 | `/effort` | ✓ | | `[low\|medium\|high\|xhigh\|max\|auto]` | Read or set the reasoning effort tier |
 | `/fast` | ✓ | | `[on\|off]` | Read or set the fast service tier |
 | `/share` | ✓ | | `[md\|html\|json] [path] \| serve [--live] [days] \| list \| revoke [token]` | Export the session to a file, or serve and revoke share pages |
@@ -436,11 +437,11 @@ edit it by hand.
 | `/rendermode` | ✓ | | `<mode>` | Show or switch the media render mode (images repaint from the new word, the player starts from it) |
 <!-- commands:table:end -->
 
-**S** is blank on `new-picker`, `close-other-tabs`, `docs`,
+**S** is blank on `new-picker`, `close-other-tabs`, `setup-provider`, `docs`,
 `dismiss-finished-agents`, `detach-agents`, `pane-dock-left`, `pane-dock-right`
 and `generate-form` alone: they are
 palette-only (`slashVisible: false`), reachable from Ctrl+P and from no "/"
-popup. All eight
+popup. All nine
 share the typed-name asymmetry —
 a typed pseudo-name meets the unknown-command refusal, never a model turn; the
 dock pair's palette arms instead drive the COMPLETE command text
