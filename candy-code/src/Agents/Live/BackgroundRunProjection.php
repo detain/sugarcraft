@@ -10,6 +10,7 @@ use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\Runs\SentMessages;
+use SugarCraft\Code\Tui\DisplayPath;
 
 /**
  * Background sessions, folded into the live-agent registry as runs of
@@ -74,7 +75,7 @@ final class BackgroundRunProjection
     /**
      * Run id (the background session id) → what has been read of it.
      *
-     * @var array<string, array{name: string, description: string, task: string, startedAt: float,
+     * @var array<string, array{name: string, description: string, task: string, startedAt: float, paths: DisplayPath,
      *                          tail: ?AgentTranscriptTail, runId: string, scope: ?string, carded: bool, fromCard: bool,
      *                          seq: int, tools: int, calls: array<string, float>,
      *                          outcome: string, error: ?string, lines: list<string>}>
@@ -138,6 +139,7 @@ final class BackgroundRunProjection
                 'description' => self::descriptionOf($session->name, $agent),
                 'task' => $session->task,
                 'startedAt' => (float) $session->createdAt->getTimestamp(),
+                'paths' => DisplayPath::new($session->workingDirectory),
                 'tail' => null,
                 'runId' => '',
                 'scope' => $session->parentSessionId(),
@@ -319,7 +321,7 @@ final class BackgroundRunProjection
                     if ($tool === '') {
                         break;
                     }
-                    $summary = ToolSummary::of($tool, \is_array($entry['args'] ?? null) ? $entry['args'] : []);
+                    $summary = ToolSummary::of($tool, \is_array($entry['args'] ?? null) ? $entry['args'] : [], $run['paths']);
                     $items[] = ActivityItem::toolStarted($callId, $tool, $summary);
                     $run['tools']++;
                     $run['calls'][$callId] = $ts ?? 0.0;

@@ -342,13 +342,13 @@ final class TaskToolProgressFramesTest extends TestCase
         $probe = self::probe('probe');
         $provider = new ScriptedProvider([
             new CompleteResponse(content: '', toolCalls: [
-                new ToolCall('call_1', 'probe', ['path' => 'src/Foo.php']),
+                new ToolCall('call_1', 'probe', ['path' => '/work/shop/src/Foo.php']),
                 new ToolCall('call_2', 'probe', ['description' => 'Look at the config']),
             ]),
             new CompleteResponse(content: 'the report'),
         ]);
         $manager = self::manager([$probe], RosterAgent::named('coder', ['probe'], maxTurns: 5));
-        $engine = EngineBackend::new($provider, 'm')->withTools([$probe, new TaskTool($manager)]);
+        $engine = EngineBackend::new($provider, 'm')->withTools([$probe, new TaskTool($manager)])->withRoot('/work/shop');
 
         $tails = [];
         $emitter = static function (SubAgentActivity $activity) use (&$tails): void {

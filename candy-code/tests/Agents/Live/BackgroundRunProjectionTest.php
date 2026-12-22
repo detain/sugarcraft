@@ -92,10 +92,11 @@ final class BackgroundRunProjectionTest extends TestCase
         $id = self::sessionId();
         $supervisor = $this->supervisorWith($id);
         $log = $this->log($id, 'subagent_2_bb');
-        $log->toolCall('c1', 'Read', ['file_path' => 'src/A.php']);
+        $log->toolCall('c1', 'Read', ['file_path' => '/tmp/src/A.php']);
         $registry = $this->registry();
         $this->sync($registry, $supervisor);
         self::assertSame(1, $registry->get($id)?->toolCount);
+        self::assertSame('src/A.php', $registry->get($id)->currentCall()?->summary, 'named from the session\'s directory');
 
         self::assertFalse($this->sync($registry, $supervisor), 'nothing new, nothing folded');
 

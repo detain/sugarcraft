@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents\Live;
 
+use SugarCraft\Code\Tui\DisplayPath;
+
 /**
  * One tool call as the short phrase a live agent line shows after the tool's
  * name — `"LoginController" routes/` for a Grep, `src/Session/Store.php` for
@@ -20,7 +22,8 @@ namespace SugarCraft\Code\Agents\Live;
  *  - `WebSearch` → the quoted query;
  *  - `mcp__server__tool` → `server/tool`.
  * Anything else summarises to an empty string, and the line shows the bare
- * tool name.
+ * tool name. A path is shortened the way the caller's {@see DisplayPath}
+ * says; without one it stands as the model sent it.
  *
  * The result is one line, whitespace-collapsed and byte-bounded. It is still
  * agent-controlled text: the renderer sanitises it like every other
@@ -38,18 +41,18 @@ final class ToolSummary
     /**
      * @param array<string, mixed> $args the call's arguments, as the model sent them
      */
-    public static function of(string $tool, array $args): string
+    public static function of(string $tool, array $args, ?DisplayPath $paths = null): string
     {
         $description = self::line($args['description'] ?? null);
         if ($description !== '') {
             return self::clip($description);
         }
 
-        $path = self::line($args['file_path'] ?? $args['path'] ?? null);
+        $path = self::path(self::line($args['file_path'] ?? $args['path'] ?? null), $paths);
 
         $summary = match ($tool) {
             'Read', 'Edit', 'Write', 'NotebookEdit' => $path,
-            'ApplyPatch' => self::patchPaths($args['patch'] ?? null),
+            'ApplyPatch' => self::patchPaths($args['patch'] ?? null, $paths),
             'Grep' => self::quoted(self::line($args['pattern'] ?? null)) . ($path === '' ? '' : ' ' . $path),
             'Glob' => self::line($args['pattern'] ?? null),
             'Bash' => self::line(self::firstLine($args['command'] ?? null)),
@@ -65,16 +68,21 @@ final class ToolSummary
      * The files a patch touches, the first and a count of the rest — or ''
      * for a patch that does not parse.
      */
-    private static function patchPaths(mixed $patch): string
+    private static function patchPaths(mixed $patch, ?DisplayPath $paths): string
     {
-        $paths = array_values(array_unique(\SugarCraft\Code\Tools\Edit\PatchParser::paths($patch) ?? []));
-        if ($paths === []) {
+        $touched = array_values(array_unique(\SugarCraft\Code\Tools\Edit\PatchParser::paths($patch) ?? []));
+        if ($touched === []) {
             return '';
         }
 
-        $first = self::line($paths[0]);
+        $first = self::path(self::line($touched[0]), $paths);
 
-        return \count($paths) === 1 ? $first : $first . ' +' . (\count($paths) - 1);
+        return \count($touched) === 1 ? $first : $first . ' +' . (\count($touched) - 1);
+    }
+
+    private static function path(string $path, ?DisplayPath $paths): string
+    {
+        return $path === '' || $paths === null ? $path : $paths->short($path);
     }
 
     private static function mcp(string $tool): string

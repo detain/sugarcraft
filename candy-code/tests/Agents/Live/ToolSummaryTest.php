@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Agents\Live;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\ToolSummary;
+use SugarCraft\Code\Tui\DisplayPath;
 
 /**
  * The one-line phrase a live agent line shows for a tool call (Appendix P
@@ -45,6 +46,18 @@ final class ToolSummaryTest extends TestCase
     public function testSummaries(string $tool, array $args, string $expected): void
     {
         $this->assertSame($expected, ToolSummary::of($tool, $args));
+    }
+
+    public function testAPathIsShownFromTheDirectoryTheRunWorksIn(): void
+    {
+        $paths = DisplayPath::new('/work/shop', '/home/ann');
+        $patch = "*** Begin Patch\n*** Update File: /work/shop/src/Cart.php\n@@\n-a\n+b\n*** End Patch";
+
+        $this->assertSame('src/Cart.php', ToolSummary::of('Edit', ['file_path' => '/work/shop/src/Cart.php'], $paths));
+        $this->assertSame('"Cart" ~/notes', ToolSummary::of('Grep', ['pattern' => 'Cart', 'path' => '/home/ann/notes'], $paths));
+        $this->assertSame('src/Cart.php', ToolSummary::of('ApplyPatch', ['patch' => $patch], $paths));
+        $this->assertSame('', ToolSummary::of('Read', [], $paths));
+        $this->assertSame('/work/shop/src/Cart.php', ToolSummary::of('Read', ['file_path' => '/work/shop/src/Cart.php']));
     }
 
     public function testALongSummaryIsClippedWithinTheCeilingOnACodepointBoundary(): void

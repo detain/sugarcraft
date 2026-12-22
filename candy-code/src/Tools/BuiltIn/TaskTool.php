@@ -1974,6 +1974,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             $engine = $engine->withTools($tools)->withJailAllow($subAgent->agent->openJailAllow($engine->jailAllowAnchor(false)));
             $tools = $engine->tools();
         }
+        // What the person sees of a call names its file from the directory the run works in.
+        $paths = \SugarCraft\Code\Tui\DisplayPath::new($engine->root() ?? '');
 
         // The roster above is narrowed by tool NAME only, so `Bash(git *)`
         // put all of Bash on the wire. Every call the run makes is held to the
@@ -2683,7 +2685,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                         // narrower type made every sub-agent Bash that printed
                         // output die with a TypeError after the command had
                         // started. A tail frame only proves the run is alive.
-                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($step, $onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases): void {
+                        onEvent: static function (ToolStarted|ToolFinished|SpendCapBreached|\SugarCraft\Code\Events\ContextLedgerChanged|ToolProgress $event) use ($step, $onProgress, $stopIfCancelled, $stopIfControlled, $record, $foldThink, &$capStop, &$thinking, &$stats, $subAgent, $log, $flushLog, $phases, $paths): void {
                             if ($event instanceof \SugarCraft\Code\Events\ContextLedgerChanged) {
                                 return;
                             }
@@ -2718,12 +2720,13 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                                 $closeThought();
                                 $flushLog();
                                 $log?->toolCall($event->toolCallId, $event->toolName, $event->arguments);
-                                self::trackCall($subAgent, $event);
+                                $label = self::describeCall($event, $paths);
+                                self::trackCall($subAgent, $event, $label);
                                 $stats['tools']++;
-                                $record('-> '.self::describeCall($event), ActivityItem::toolStarted(
+                                $record('-> '.$label, ActivityItem::toolStarted(
                                     $event->toolCallId,
                                     $event->toolName,
-                                    ToolSummary::of($event->toolName, $event->arguments),
+                                    ToolSummary::of($event->toolName, $event->arguments, $paths),
                                 ));
 
                                 return;
@@ -3236,14 +3239,16 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * as running, its finish marks the SAME entry (matched by call id) ok or
      * error, and only the newest {@see SubAgentActivity::MAX_CALLS} are kept.
      * The list is what the Tools pane shows for this run.
+     *
+     * @param string $label what to show of a started call ({@see describeCall()})
      */
-    private static function trackCall(SubAgent $subAgent, ToolStarted|ToolFinished $event): void
+    private static function trackCall(SubAgent $subAgent, ToolStarted|ToolFinished $event, string $label = ''): void
     {
         $calls = $subAgent->recentCalls;
         if ($event instanceof ToolStarted) {
             $calls[] = [
                 'id' => $event->toolCallId,
-                'label' => self::describeCall($event),
+                'label' => $label,
                 'state' => SubAgentActivity::CALL_RUNNING,
                 'at' => time(),
             ];
@@ -3267,12 +3272,17 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * gave one (`Bash: List files`), else the call's argument dump
      * (`Read(path: "src/x.php")`) — the same one-liner the chat shows, so a
      * sub-agent's trail reads like the transcript rather than a bare name.
+     * A path is shown the way the transcript shows it, too.
      */
-    private static function describeCall(ToolStarted $event): string
+    private static function describeCall(ToolStarted $event, \SugarCraft\Code\Tui\DisplayPath $paths): string
     {
-        $described = \SugarCraft\Code\Message::describeToolCall(
-            new \SugarCraft\Code\ToolCall($event->toolName, $event->arguments),
-        );
+        $arguments = $event->arguments;
+        foreach (['file_path', 'path'] as $key) {
+            if (is_string($arguments[$key] ?? null) && $arguments[$key] !== '') {
+                $arguments[$key] = $paths->short($arguments[$key]);
+            }
+        }
+        $described = \SugarCraft\Code\Message::describeToolCall(new \SugarCraft\Code\ToolCall($event->toolName, $arguments));
 
         return str_starts_with($described, $event->toolName . '(')
             ? $described
