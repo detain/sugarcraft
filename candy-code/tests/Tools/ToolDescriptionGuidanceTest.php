@@ -258,6 +258,16 @@ final class ToolDescriptionGuidanceTest extends TestCase
                     => static fn (string $c): bool => $c === "out\n[stderr]\nerrmsg",
             ],
         );
+
+        // A stream the capture cut keeps its start, whatever the clause above
+        // says about the end.
+        $flooded = (new Bash(maxOutputBytes: 4096))->execute([
+            'command' => 'echo out; head -c 20000 /dev/zero | tr "\\0" x >&2; echo THE-END >&2',
+            'description' => 'probe',
+        ])->content();
+        $this->assertStringNotContainsString('THE-END', $flooded);
+        $this->assertStringContainsString('not its end', $flooded);
+        $this->assertStringContainsString('of a stderr too large to retain, a part of its start, under a line that says it is not the end', $bash->description());
     }
 
     // -------------------------------------------------------------------------
