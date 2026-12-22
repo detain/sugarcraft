@@ -7,9 +7,11 @@ namespace SugarCraft\Code\Tests\Server;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\Schema\MethodSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
+use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\StoredTranscript;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
@@ -313,6 +315,24 @@ final class WorkspaceSharedStoreTest extends TestCase
             self::assertArrayNotHasKey('root', $event, $event['type']);
         }
         self::assertStringNotContainsString($this->beta, (string) \json_encode($subscribed));
+
+        // Nor from anything else a viewer may ask that directory's process.
+        $answered = [];
+        foreach (Dispatcher::methods()->all() as $spec) {
+            if ($spec->scope !== Scope::Read) {
+                continue;
+            }
+            $frame = ['jsonrpc' => '2.0', 'id' => 'sweep-' . $spec->name, 'method' => $spec->name, 'params' => ['sessionId' => 'b1']];
+            $viewer->raw((string) \json_encode($frame));
+            self::assertTrue($this->runUntil(static fn (): bool => $viewer->response($frame['id']) !== null, 30.0), $spec->name);
+            $answer = (string) \json_encode($viewer->response($frame['id']), \JSON_UNESCAPED_SLASHES);
+            if (\str_contains($answer, $this->beta)) {
+                $answered[$spec->name] = \mb_substr($answer, (int) \strpos($answer, $this->beta) - 80, 200);
+            }
+        }
+        self::assertSame([], $answered);
+        self::assertSame(['matches', 'truncated'], \array_keys((array) $viewer->response('sweep-fs.search')['result']));
+        self::assertStringContainsString('"path":".candy-code/settings.local.json"', (string) \json_encode($viewer->response('sweep-settings.get'), \JSON_UNESCAPED_SLASHES));
     }
 
     // ── helpers ──────────────────────────────────────────────────────────

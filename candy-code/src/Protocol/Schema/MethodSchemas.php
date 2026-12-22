@@ -139,7 +139,7 @@ final class MethodSchemas
             'server.info' => [$empty, Schema::object([
                 'version' => Schema::string(),
                 'protocol' => Schema::integer(1),
-                'root' => Schema::string()->nullable(),
+                'root' => Schema::string()->nullable()->describe('The project served; left out for a viewer when it is not the server\'s own.'),
                 'providers' => Schema::arrayOf(Schema::string()),
                 'agents' => Schema::arrayOf(Schema::object(['name' => Schema::string(), 'description' => Schema::string()], ['name'])),
                 'tools' => Schema::arrayOf(Schema::string()),
@@ -812,10 +812,10 @@ final class MethodSchemas
                     'showHidden' => Schema::boolean()->describe('Consider dot-files in the non-git fallback walk (a git listing is whatever git tracks, hidden included).'),
                 ]),
                 Schema::object([
-                    'root' => Schema::string()->describe('The workspace root the listing is jailed to.'),
+                    'root' => Schema::string()->describe('The workspace root the listing is jailed to; left out for a viewer when it is not the server\'s own.'),
                     'matches' => Schema::arrayOf(Schema::string())->describe('Workspace-relative file paths, ranked; insert one after `@`.'),
                     'truncated' => Schema::boolean()->describe('False when the whole ranked list fit in `limit`.'),
-                ], ['root', 'matches', 'truncated'], false),
+                ], ['matches', 'truncated'], false),
             ],
             'files.diff' => [
                 Schema::object([

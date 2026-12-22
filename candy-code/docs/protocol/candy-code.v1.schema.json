@@ -3134,7 +3134,7 @@
                 "properties": {
                     "root": {
                         "type": "string",
-                        "description": "The workspace root the listing is jailed to."
+                        "description": "The workspace root the listing is jailed to; left out for a viewer when it is not the server's own."
                     },
                     "matches": {
                         "type": "array",
@@ -3149,7 +3149,6 @@
                     }
                 },
                 "required": [
-                    "root",
                     "matches",
                     "truncated"
                 ],
@@ -4546,7 +4545,8 @@
                         "type": [
                             "string",
                             "null"
-                        ]
+                        ],
+                        "description": "The project served; left out for a viewer when it is not the server's own."
                     },
                     "providers": {
                         "type": "array",

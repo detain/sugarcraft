@@ -865,8 +865,8 @@ export interface Methods {
       showHidden?: boolean
     }
     result: {
-      /** The workspace root the listing is jailed to. */
-      root: string
+      /** The workspace root the listing is jailed to; left out for a viewer when it is not the server's own. */
+      root?: string
       /** Workspace-relative file paths, ranked; insert one after `@`. */
       matches: string[]
       /** False when the whole ranked list fit in `limit`. */
@@ -1267,6 +1267,7 @@ export interface Methods {
     result: {
       version: string
       protocol: number
+      /** The project served; left out for a viewer when it is not the server's own. */
       root?: string | null
       providers?: string[]
       agents?: {

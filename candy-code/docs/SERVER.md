@@ -1189,7 +1189,13 @@ lists, the MCP clients started once per launch). So a second root runs in a
   any request naming a `sessionId` that belongs to one. Everything else is the
   server's own. The `root` param is the gateway's; the hosts never see it.
   Answers and events relayed from a host carry `root`, except to a viewer
-  token, which learns no directory.
+  token. A viewer is told the directory of the server's own project (the `root`
+  of `server.hello`, `server.info` and `fs.search`, and the files behind
+  `settings.get` and `settings.schema`), and of no other: answers from another
+  directory's host leave `root` out and give paths relative to that project.
+  What a conversation says is passed on as it was written: a transcript, a tool's
+  output or a diff may name any path, and so may the prompt that asks to trust a
+  project.
 - **A session runs in the directory it was started in**, under that project's
   settings, trust and permissions, whoever opens it and however often the
   server restarts. Its summary names the directory as `cwd` (null when none

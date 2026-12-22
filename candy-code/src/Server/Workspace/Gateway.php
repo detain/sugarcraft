@@ -133,8 +133,14 @@ final class Gateway implements MessageHandler
         'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
     ];
 
-    /** The methods whose own answer has a `root`; on any other the gateway put it there. */
-    private const ANSWERS_WITH_ROOT = ['server.info', 'fs.listDirs', 'fs.search'];
+    /**
+     * The methods that answer with what a conversation or a file says, which a
+     * viewer reads as it was written, paths included.
+     */
+    private const ANSWERS_WITH_CONTENT = [
+        'session.get', 'session.subscribe', 'session.export', 'tool.output', 'agents.transcript',
+        'bg.output', 'shells.output', 'files.diff', 'files.read', 'media.fetch',
+    ];
 
     /** @var array<string, WorkspaceHostClient> root => its running host */
     private array $hosts = [];
@@ -621,9 +627,9 @@ final class Gateway implements MessageHandler
         }
 
         $this->callRoot($root, $method, $params)->then(
-            function (mixed $result) use ($connection, $id, $method, $params, $sessionId, $target): void {
+            function (mixed $result) use ($connection, $id, $root, $method, $params, $sessionId, $target): void {
                 if (!$target->readsPaths()) {
-                    self::hideDirectories($method, $result);
+                    self::hideDirectories($root, $method, $result);
                 }
                 if ($method === 'session.subscribe' && $sessionId !== null) {
                     $this->subscribers[$sessionId][$connection->id()] = $target;
@@ -846,14 +852,21 @@ final class Gateway implements MessageHandler
         }
     }
 
-    /** Take the directories out of an answer a viewer is about to read (a host answers its gateway as the owner). */
-    private static function hideDirectories(string $method, mixed $result): void
+    /**
+     * Take the directories out of an answer from $root's host that a viewer is
+     * about to read (a host answers its gateway as the owner). A path below
+     * $root becomes one relative to it.
+     */
+    private static function hideDirectories(string $root, string $method, mixed $result): void
     {
         if (!$result instanceof \stdClass) {
             return;
         }
-        if (!\in_array($method, self::ANSWERS_WITH_ROOT, true)) {
-            unset($result->root);
+        unset($result->root);
+        if (!\in_array($method, self::ANSWERS_WITH_CONTENT, true)) {
+            foreach (\get_object_vars($result) as $key => $value) {
+                $result->{$key} = self::relativeTo($root, $value);
+            }
         }
         foreach ([$result, ...(\is_array($result->items ?? null) ? $result->items : [])] as $item) {
             if (!$item instanceof \stdClass) {
@@ -866,6 +879,24 @@ final class Gateway implements MessageHandler
                 unset($item->root);
             }
         }
+    }
+
+    /** $value with every path below $root, at any depth, made relative to it. */
+    private static function relativeTo(string $root, mixed $value): mixed
+    {
+        if (\is_string($value)) {
+            return \str_replace([$root . '/', $root], ['', '.'], $value);
+        }
+        if (\is_array($value)) {
+            return \array_map(static fn (mixed $item): mixed => self::relativeTo($root, $item), $value);
+        }
+        if ($value instanceof \stdClass) {
+            foreach (\get_object_vars($value) as $key => $item) {
+                $value->{$key} = self::relativeTo($root, $item);
+            }
+        }
+
+        return $value;
     }
 
     // ── the gateway's own methods ──────────────────────────────────────
