@@ -23,6 +23,7 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Server\Auth\ViewerTokens;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 
 /**
@@ -50,7 +51,7 @@ final class ProtocolFixture
 
     public readonly Dispatcher $dispatcher;
 
-    private function __construct(?ServerConfig $config, int $retain, ?BackgroundSupervisor $supervisor, ?WorkflowEngineInterface $workflows, ?MemoryStore $memoryStore, ?\Closure $log, ?AgentManager $agentManager, ?PermissionGate $permissionGate, ?\Closure $clock, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db')
+    private function __construct(?ServerConfig $config, int $retain, ?BackgroundSupervisor $supervisor, ?WorkflowEngineInterface $workflows, ?MemoryStore $memoryStore, ?\Closure $log, ?AgentManager $agentManager, ?PermissionGate $permissionGate, ?\Closure $clock, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db', ?ScheduleRegistry $schedules = null)
     {
         $this->dir = \sys_get_temp_dir() . '/crush-protocol-' . \bin2hex(\random_bytes(6));
         $this->root = $this->dir . '/project';
@@ -83,6 +84,8 @@ final class ProtocolFixture
         // wires the real one; without it the handlers refuse tokens_unavailable.
         $workspace = $viewerTokens === null ? $workspace : $workspace->withService(ViewerTokens::class, $viewerTokens);
 
+        $workspace = $schedules === null ? $workspace : $workspace->withService(ScheduleRegistry::class, $schedules);
+
         $config ??= ServerConfig::new($this->dir);
         $this->hub = SessionHub::new($workspace, $config->maxOpenSessions);
         $this->context = ServerContext::new($this->hub, $config->withRoot($this->root), 'test', $loop ?? Loop::get(), clock: $clock, log: $log);
@@ -112,10 +115,12 @@ final class ProtocolFixture
      *        shared one (the S-O04 pins hand in a {@see FaultableLoop})
      * @param string $database the session database, inside {@see $dir}: a workspace host whose HOME
      *        holds it as `.candy-code/session.db` shares it, as every process of one user does
+     * @param ScheduleRegistry|null $schedules the workspace's schedules; none by default,
+     *        which leaves `schedules.list` an empty list
      */
-    public static function new(?ServerConfig $config = null, int $retain = EventLog::DEFAULT_RETAIN, ?BackgroundSupervisor $supervisor = null, ?WorkflowEngineInterface $workflows = null, ?MemoryStore $memoryStore = null, ?\Closure $log = null, ?AgentManager $agentManager = null, ?PermissionGate $permissionGate = null, ?\Closure $clock = null, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db'): self
+    public static function new(?ServerConfig $config = null, int $retain = EventLog::DEFAULT_RETAIN, ?BackgroundSupervisor $supervisor = null, ?WorkflowEngineInterface $workflows = null, ?MemoryStore $memoryStore = null, ?\Closure $log = null, ?AgentManager $agentManager = null, ?PermissionGate $permissionGate = null, ?\Closure $clock = null, ?ViewerTokens $viewerTokens = null, ?\React\EventLoop\LoopInterface $loop = null, string $database = 'session.db', ?ScheduleRegistry $schedules = null): self
     {
-        return new self($config, $retain, $supervisor, $workflows, $memoryStore, $log, $agentManager, $permissionGate, $clock, $viewerTokens, $loop, $database);
+        return new self($config, $retain, $supervisor, $workflows, $memoryStore, $log, $agentManager, $permissionGate, $clock, $viewerTokens, $loop, $database, $schedules);
     }
 
     /** A client that has said hello. */

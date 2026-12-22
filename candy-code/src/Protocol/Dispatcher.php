@@ -8,7 +8,6 @@ use React\EventLoop\TimerInterface;
 use React\Promise\PromiseInterface;
 use Ratchet\RFC6455\Messaging\Frame;
 use SugarCraft\Code\Host\BackgroundEvents;
-use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\Methods\AgentsMethods;
 use SugarCraft\Code\Protocol\Methods\BgMethods;
 use SugarCraft\Code\Protocol\Methods\CheckpointMethods;
@@ -630,18 +629,9 @@ final class Dispatcher implements MessageHandler
         // idempotency cache, so replaying a pinned session's key from an
         // unpinned session cannot smuggle the cached answer past the gate.
         // A refusal, unlike a success, is never remembered.
-        $viewerSessions = $client->viewerSessions();
-
-        if ($viewerSessions !== null && $client->principal() === 'viewer') {
-            $sessionId = $request->params['sessionId'] ?? null;
-
-            if (\is_string($sessionId) && !\in_array($sessionId, $viewerSessions, true)) {
-                throw RpcError::of(
-                    ErrorCode::Forbidden,
-                    Lang::t('cli.serve.tokens.session_denied'),
-                    'viewer_session_denied',
-                );
-            }
+        $sessionId = $request->params['sessionId'] ?? null;
+        if (\is_string($sessionId)) {
+            ClientSight::of($client)->assertCovers($sessionId);
         }
 
         $key = $spec->sideEffects ? $params->optionalString('idempotencyKey', IdempotencyCache::MAX_KEY_LENGTH) : null;

@@ -417,11 +417,6 @@ final class GatewayEventSinkTest extends TestCase
                 return $this->accepts;
             }
 
-            public function viewerSessions(): ?array
-            {
-                return null;
-            }
-
             public function sight(): ClientSight
             {
                 return ClientSight::whole();

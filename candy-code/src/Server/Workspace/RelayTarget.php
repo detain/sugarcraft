@@ -24,10 +24,7 @@ interface RelayTarget
     /** Whether the target takes an event of $sessionId (null for a server-scope event). Asked before any cursor moves. */
     public function accepts(?string $sessionId): bool;
 
-    /** The sessions a viewer grant is pinned to, or null for an owner (no pin). */
-    public function viewerSessions(): ?array;
-
-    /** What the target may read of what a host says, which speaks to its gateway as to the owner. */
+    /** What the target may read of what a host says, which speaks to its gateway as to the owner, and of which sessions. */
     public function sight(): ClientSight;
 
     /**

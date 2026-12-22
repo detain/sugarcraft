@@ -386,13 +386,15 @@ final class ServerContext
     }
 
     /**
-     * A server-scope event to every client that said hello. Session lifecycle
-     * events must arrive; ticks and notices may be shed under backpressure.
+     * A server-scope event to every client that said hello and may hear it
+     * ({@see ClientSight::hears()}). Session lifecycle events must arrive;
+     * ticks and notices may be shed under backpressure.
      */
     public function broadcast(EventEnvelope $event, bool $mustArrive = true): void
     {
+        $parentOf = fn (string $bgId): ?string => $this->background?->supervisor()->session($bgId)?->parentSessionId();
         foreach ($this->clients as $client) {
-            if (!$client->isInitialized()) {
+            if (!$client->isInitialized() || !ClientSight::of($client)->hears($event, $parentOf)) {
                 continue;
             }
             $client->emit($event, $mustArrive);

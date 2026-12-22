@@ -39,11 +39,6 @@ final class ConnectionTarget implements RelayTarget
         return true;
     }
 
-    public function viewerSessions(): ?array
-    {
-        return $this->connection->viewerSessions();
-    }
-
     public function sight(): ClientSight
     {
         return ClientSight::ofConnection($this->connection);

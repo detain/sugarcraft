@@ -11,7 +11,6 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
-use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\DirBrowseAccess;
 use SugarCraft\Code\Protocol\Dispatcher;
@@ -523,20 +522,16 @@ final class Gateway implements MessageHandler
             if (!\in_array($spec->scope->value, $granted ?? [], true)) {
                 throw RpcError::of(ErrorCode::Forbidden, \sprintf('this needs the %s scope', $spec->scope->value));
             }
-            ClientSight::ofConnection($connection)->assertMayCall($method);
+            $sight = ClientSight::ofConnection($connection);
+            $sight->assertMayCall($method);
             if (\in_array($method, self::METHODS, true)) {
                 throw RpcError::of(ErrorCode::Forbidden, 'this needs the admin scope', 'owner_only');
             }
-            if ($viewer && ($pins = $connection->viewerSessions()) !== null) {
-                $sessionId = $params->sessionId ?? null;
-                if (!\is_string($sessionId) || !\in_array($sessionId, $pins, true)) {
-                    throw RpcError::of(ErrorCode::Forbidden, Lang::t('cli.serve.tokens.session_denied'), 'viewer_session_denied');
-                }
-            }
+            $sight->assertCovers(\is_string($params->sessionId ?? null) ? $params->sessionId : null);
             // A workspace host answers these for its whole project and cannot
             // know that the client it answers may see one session of it only.
-            if ($viewer && $root !== null && $connection->viewerSessions() !== null && \preg_match('/^(?:bg|schedules)\./', $method) === 1) {
-                throw RpcError::of(ErrorCode::Forbidden, Lang::t('cli.serve.tokens.session_denied'), 'viewer_session_denied');
+            if ($root !== null && \preg_match('/^(?:bg|schedules)\./', $method) === 1) {
+                $sight->assertCovers(null);
             }
             if ($viewer && $root !== null && !isset($this->hosts[$root])) {
                 throw RpcError::of(ErrorCode::Forbidden, 'a viewer may only reach a workspace that is already running', 'owner_only');
@@ -1233,10 +1228,10 @@ final class Gateway implements MessageHandler
             }
             // A pinned viewer hears only its pinned sessions: a root-wide
             // (server-scope) event of a workspace is not its to see.
-            if ($sessionId === null && $target->viewerSessions() !== null) {
+            $sight = $target->sight();
+            if ($sessionId === null && $sight->isPinned()) {
                 continue;
             }
-            $sight = $target->sight();
             [$itsText, $itsMessage] = $sight->isWhole() ? [$text, $message] : $seen[$sight->key()] ??= self::seenBy($sight, $root, $text);
             $target->deliver($itsMessage, $itsText, $coalesceKey, $ephemeral, $seq, $sessionId);
         }

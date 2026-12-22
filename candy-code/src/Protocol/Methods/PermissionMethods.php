@@ -19,6 +19,7 @@ use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SavedRules;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Protocol\CallContext;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
@@ -353,8 +354,9 @@ final class PermissionMethods
         $hub = $call->server->hub();
         $sessionIds = $params->has('sessionId') ? [SessionMethods::sessionId($params)] : $hub->openSessionIds();
 
+        $sight = ClientSight::of($call->client);
         $items = [];
-        foreach ($sessionIds as $sessionId) {
+        foreach (\array_filter($sessionIds, $sight->covers(...)) as $sessionId) {
             foreach ($hub->get($sessionId)?->pendingAsks() ?? [] as $ask) {
                 // An aged question is never presented: the pairing ghost
                 // law (livePending prunes before announcing), so a client
@@ -374,7 +376,7 @@ final class PermissionMethods
         $background = $call->server->background();
         if ($background !== null) {
             foreach ($background->pendingAsks() as $ask) {
-                if (!$params->has('sessionId') || $ask['sessionId'] === SessionMethods::sessionId($params)) {
+                if ($params->has('sessionId') ? $ask['sessionId'] === SessionMethods::sessionId($params) : $sight->covers($background->supervisor()->session($ask['bgId'])?->parentSessionId())) {
                     $items[] = $ask;
                 }
             }

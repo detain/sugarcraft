@@ -9,6 +9,7 @@ use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Host\Commands\ScheduleEdit;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\CallContext;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
@@ -67,6 +68,8 @@ final class SchedulesMethods
         $action = $params->enum('action', self::ACTIONS);
 
         if ($action === 'add') {
+            // What it adds is the project's, whatever session it is added from.
+            ClientSight::of($call->client)->assertCovers(null);
             $edit = ScheduleEdit::add(
                 $registry,
                 $call->server->hub()->workspace()->root,
@@ -100,17 +103,18 @@ final class SchedulesMethods
         $registry = self::registry($call);
         $registry?->reloadIfChanged();
         $session = self::session($params);
+        $pinned = ClientSight::of($call->client)->isPinned();
         $items = [];
         $elsewhere = 0;
         foreach ($registry?->all() ?? [] as $row) {
             if (self::isShown($call, $row, $session)) {
                 $items[] = self::row($call, $registry, $row);
-            } elseif ($row->persisted && !self::isPinned($call)) {
+            } elseif ($row->persisted && !$pinned) {
                 ++$elsewhere;
             }
         }
 
-        return ['items' => $items, 'elsewhere' => $elsewhere, 'problems' => self::isPinned($call) ? 0 : \count($registry?->loadErrors() ?? [])];
+        return ['items' => $items, 'elsewhere' => $elsewhere, 'problems' => $pinned ? 0 : \count($registry?->loadErrors() ?? [])];
     }
 
     private static function isShown(CallContext $call, Schedule $row, ?string $session): bool
@@ -121,7 +125,7 @@ final class SchedulesMethods
         $root = $call->server->hub()->workspace()->root;
 
         // The row's own root is a real path, and so must this one be.
-        return !self::isPinned($call) && ($row->root === null || ($root !== null && $row->root === \realpath($root)));
+        return !ClientSight::of($call->client)->isPinned() && ($row->root === null || ($root !== null && $row->root === \realpath($root)));
     }
 
     /** @return array<string, mixed> */
@@ -164,11 +168,6 @@ final class SchedulesMethods
     private static function session(Params $params): ?string
     {
         return $params->has('sessionId') ? SessionMethods::sessionId($params) : null;
-    }
-
-    private static function isPinned(CallContext $call): bool
-    {
-        return $call->client->principal() === 'viewer' && $call->client->viewerSessions() !== null;
     }
 
     private static function registry(CallContext $call): ?ScheduleRegistry

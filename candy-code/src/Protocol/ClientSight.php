@@ -30,6 +30,16 @@ use SugarCraft\Code\Support\HomeDirectory;
  * other place its last name. What a conversation or a file says is passed on
  * as it was written.
  *
+ * A PINNED VIEWER HAS ITS SESSIONS. A grant pinned to sessions is about those
+ * and what they started, in every method and event and whatever scope it has:
+ * no other session, no background run or schedule of another session or of the
+ * project as a whole is its to read, and nothing beyond its sessions is its to
+ * change. {@see Dispatcher} and the gateway hold each named session
+ * against it ({@see assertCovers()}), {@see ServerContext::broadcast()} each
+ * event ({@see hears()}), and a method that answers for more than one session
+ * filters with {@see covers()}. A background run belongs to the session named
+ * by its parent tag; one that names none belongs to the project.
+ *
  * An event of a type listed in neither {@see AS_WRITTEN} nor {@see PLAIN}
  * reaches such a client empty: whoever adds one says what it holds.
  *
@@ -121,7 +131,7 @@ final class ClientSight
     /** Whether everything is this client's to read, so nothing need be looked at. */
     public function isWhole(): bool
     {
-        return $this->readsQuestions && $this->readsDirectories;
+        return $this->readsQuestions && $this->readsDirectories && !$this->isPinned();
     }
 
     public function readsQuestions(): bool
@@ -132,6 +142,12 @@ final class ClientSight
     public function readsDirectories(): bool
     {
         return $this->readsDirectories;
+    }
+
+    /** Whether this client is about some sessions only. */
+    public function isPinned(): bool
+    {
+        return $this->sessions !== null;
     }
 
     /** Whether what belongs to $sessionId is this client's; null is what belongs to no session. */
@@ -148,10 +164,34 @@ final class ClientSight
         }
     }
 
+    /**
+     * Whether $event, sent to every client of the server, is this client's to
+     * hear: one about no session is everybody's.
+     *
+     * @param \Closure(string): ?string $parentOf the session that started a background run, by the run's id
+     */
+    public function hears(EventEnvelope $event, \Closure $parentOf): bool
+    {
+        if (!$this->isPinned()) {
+            return true;
+        }
+        $data = $event->data;
+        // The question of a background run names the run where a session's names the session.
+        if (\is_string($data['bgId'] ?? null)) {
+            return $this->covers($parentOf($data['bgId']));
+        }
+        $sessionId = match ($event->type) {
+            EventType::SESSION_CREATED, EventType::SESSION_UPDATED, EventType::SESSION_DELETED => $data['id'] ?? '',
+            default => $data['sessionId'] ?? null,
+        };
+
+        return $sessionId === null || $this->covers(\is_string($sessionId) ? $sessionId : null);
+    }
+
     /** Two clients of the same key read the same, so what is made for one serves the other. */
     public function key(): string
     {
-        return ($this->readsQuestions ? 'q' : '-') . ($this->readsDirectories ? 'd' : '-');
+        return ($this->readsQuestions ? 'q' : '-') . ($this->readsDirectories ? 'd' : '-') . ($this->sessions === null ? '' : \implode(',', $this->sessions));
     }
 
     /** @throws RpcError when $method is about nothing this client may read */

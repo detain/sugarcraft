@@ -679,6 +679,7 @@ candy-code/tests/Support/HookContextFilesTest.php	1.016	18
 candy-code/tests/Sessions/ScheduleRegistryAsyncFireTest.php	1.003	7
 candy-code/tests/Tools/ToolSecurityTest.php	1.002	82
 candy-code/tests/Server/Push/VapidKeysTest.php	1.000	16
+candy-code/tests/Server/PinnedViewerTest.php	1.000	4
 candy-code/tests/Automation/OutboundWebhookWiringTest.php	0.995	11
 candy-code/tests/Backend/EngineBackendLengthStopTest.php	0.990	34
 candy-code/tests/MCP/StdioMcpUserTierCwdTest.php	0.980	6

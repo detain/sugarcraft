@@ -13,6 +13,7 @@ use SugarCraft\Code\Host\Runs\SessionWorkflows;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\CallContext;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
@@ -261,7 +262,10 @@ final class WorkflowMethods
     /** The runs of the session a client named; null when it named none. */
     private static function ofSession(CallContext $call, Params $params): ?SessionWorkflows
     {
-        return $params->has('sessionId') ? $call->server->runs()->workflows(SessionMethods::sessionId($params)) : null;
+        $sessionId = $params->has('sessionId') ? SessionMethods::sessionId($params) : null;
+        ClientSight::of($call->client)->assertCovers($sessionId);
+
+        return $sessionId === null ? null : $call->server->runs()->workflows($sessionId);
     }
 
     /**

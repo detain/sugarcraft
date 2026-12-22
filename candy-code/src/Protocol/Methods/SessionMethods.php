@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Protocol\Methods;
 
 use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Share\ShareSession;
 use SugarCraft\Code\Share\ShareStore;
 use SugarCraft\Code\Host\SessionSnapshot;
@@ -182,12 +183,40 @@ final class SessionMethods
         // (a session id or name) and must keep answering even while the
         // body index is healthy; `query` stays body-ranked search. Both
         // together narrow conjunctively, mirroring the store's law.
-        $page = $call->server->hub()->list($limit, $cursor, $query, $archived, $params->optionalString('search', 256), $params->bool('nested'));
+        $search = $params->optionalString('search', 256);
+        $nested = $params->bool('nested');
+        $sight = ClientSight::of($call->client);
+        $page = $sight->isPinned()
+            ? ['sessions' => self::pinned($call, $sight, $query, $archived, $search, $nested), 'nextCursor' => null]
+            : $call->server->hub()->list($limit, $cursor, $query, $archived, $search, $nested);
 
         return [
             'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']), $params->bool('runs')),
             'nextCursor' => $page['nextCursor'],
         ];
+    }
+
+    /**
+     * The listed sessions a pinned viewer may see, in one page: they are few,
+     * and a cursor would name a session that is not one of them.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function pinned(CallContext $call, ClientSight $sight, ?string $query, ?bool $archived, ?string $search, bool $nested): array
+    {
+        $rows = [];
+        $cursor = null;
+        do {
+            $page = $call->server->hub()->list(200, $cursor, $query, $archived, $search, $nested);
+            foreach ($page['sessions'] as $row) {
+                if ($sight->covers((string) $row['id'])) {
+                    $rows[] = $row;
+                }
+            }
+            $cursor = $page['nextCursor'];
+        } while ($cursor !== null);
+
+        return $rows;
     }
 
     /**

@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Host\BackgroundEvents;
 use SugarCraft\Code\Host\Commands\BackgroundCommand;
 use SugarCraft\Code\Protocol\CallContext;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
@@ -81,7 +82,10 @@ final class BgMethods
             return ['items' => []];
         }
 
-        return ['items' => \array_values(\array_map($events->summary(...), $events->sessions()))];
+        $sight = ClientSight::of($call->client);
+        $shown = \array_filter($events->sessions(), static fn (BackgroundSession $session): bool => $sight->covers($session->parentSessionId()));
+
+        return ['items' => \array_values(\array_map($events->summary(...), $shown))];
     }
 
     /** @return PromiseInterface<array<string, mixed>> */
@@ -93,6 +97,7 @@ final class BgMethods
         // The conversation it is started from, which gets its result: it is
         // opened here, so a spawn names no conversation that cannot be told.
         $parent = $params->has('sessionId') ? $call->host(SessionMethods::sessionId($params))->sessionId() : null;
+        ClientSight::of($call->client)->assertCovers($parent);
         $events = self::events($call);
         $task = \trim($params->string('task', ServerConfig::MAX_CLIENT_MESSAGE_BYTES));
         if ($task === '') {
@@ -189,11 +194,12 @@ final class BgMethods
     {
         SessionProject::check($call, $params);
         $bgId = $params->string('bgId', 128);
+        self::assertShown($call, $bgId, self::events($call)->supervisor()->session($bgId));
 
         return self::events($call)->supervisor()->stopSessionAsync($bgId)->then(
             static function (BackgroundStopOutcome $outcome) use ($bgId): array {
                 if ($outcome === BackgroundStopOutcome::UnknownSession) {
-                    throw RpcError::notFound(\sprintf('no background session %s', $bgId), 'bg_not_found');
+                    throw self::unknown($bgId);
                 }
 
                 return ['bgId' => $bgId, 'outcome' => $outcome->value];
@@ -265,8 +271,23 @@ final class BgMethods
 
     private static function session(CallContext $call, string $bgId): BackgroundSession
     {
-        return self::events($call)->supervisor()->session($bgId)
-            ?? throw RpcError::notFound(\sprintf('no background session %s', $bgId), 'bg_not_found');
+        $session = self::events($call)->supervisor()->session($bgId);
+        self::assertShown($call, $bgId, $session);
+
+        return $session ?? throw self::unknown($bgId);
+    }
+
+    /** To a client pinned to other sessions a run is one that does not exist. */
+    private static function assertShown(CallContext $call, string $bgId, ?BackgroundSession $session): void
+    {
+        if (!ClientSight::of($call->client)->covers($session?->parentSessionId())) {
+            throw self::unknown($bgId);
+        }
+    }
+
+    private static function unknown(string $bgId): RpcError
+    {
+        return RpcError::notFound(\sprintf('no background session %s', $bgId), 'bg_not_found');
     }
 
     private static function events(CallContext $call): BackgroundEvents

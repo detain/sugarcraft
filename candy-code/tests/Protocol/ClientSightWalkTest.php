@@ -14,6 +14,8 @@ use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Background\Schedule;
+use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
@@ -53,6 +55,9 @@ use SugarCraft\Code\Workflows\WorkflowRunLease;
  * added later fails here until somebody says what it holds: an event because
  * nothing describes it ({@see sampleOf()}), a method because it is not listed
  * ({@see WALKED}).
+ *
+ * And once more for a viewer pinned to a session: nothing of another session
+ * or of the project's own background work reaches it.
  */
 final class ClientSightWalkTest extends TestCase
 {
@@ -64,6 +69,9 @@ final class ClientSightWalkTest extends TestCase
     private const APPROVERS_NOTE = 'note-of-the-approver';
 
     private const SPOKEN = 'prose of the conversation';
+
+    /** What another session, its background run and its schedule are about. */
+    private const FOREIGN = 'business-of-another-session';
 
     /** A place that is neither below the project nor below the home. */
     private const ELSEWHERE = '/opt/owners-disk/shared';
@@ -98,6 +106,7 @@ final class ClientSightWalkTest extends TestCase
         'permission.pending' => 'the questions that are open',
         'permission.rules' => 'the rules and grants, as patterns',
         'push.vapidKey' => 'a public key',
+        'schedules.list' => 'the prompts that are sent at intervals',
         'server.health' => 'figures',
         'server.hello' => 'the root, the limits, and snapshots of the sessions resumed',
         'server.info' => 'versions and the root',
@@ -155,6 +164,8 @@ final class ClientSightWalkTest extends TestCase
 
     private BackgroundSupervisor $supervisor;
 
+    private ScheduleRegistry $schedules;
+
     private WorkflowEngine $engine;
 
     private WorkflowProgressJournal $journal;
@@ -172,7 +183,8 @@ final class ClientSightWalkTest extends TestCase
         $this->engine = new WorkflowEngine(new WorkflowRegistry($this->work . '/workflows'), new AgentWorkerPool(1));
         @\mkdir($this->engine->runRecordDirectory(), 0o700, true);
         $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run);
-        $this->fixture = ProtocolFixture::new(supervisor: $this->supervisor, workflows: $this->engine, memoryStore: new MemoryStore($this->home . '/memory'));
+        $this->schedules = ScheduleRegistry::atPath($this->home . '/schedules.json');
+        $this->fixture = ProtocolFixture::new(supervisor: $this->supervisor, workflows: $this->engine, memoryStore: new MemoryStore($this->home . '/memory'), schedules: $this->schedules);
         $this->root = (string) \realpath($this->fixture->root);
         $this->owner = $this->fixture->client('owner');
         $this->sessionId = $this->fixture->session($this->owner);
@@ -386,6 +398,61 @@ final class ClientSightWalkTest extends TestCase
         self::assertStringContainsString(self::APPROVERS_NOTE, $this->owner->call('session.export', ['sessionId' => $this->sessionId])['content']);
     }
 
+    public function testNoReadMethodTellsAPinnedViewerOfAnotherSession(): void
+    {
+        $params = $this->converse();
+        $foreign = $this->another();
+        $pinned = WireClient::open($this->fixture->dispatcher, 'pinned', 'viewer', ['read'], 'tok', [$this->sessionId]);
+        $pinned->hello();
+
+        $told = [];
+        foreach (\array_keys(self::WALKED) as $method) {
+            // The gateway asks a pinned viewer to name its session in every call, a host of its own may be asked without.
+            foreach ($params[$method] ?? [[]] as $n => $with) {
+                foreach ([$with, ['sessionId' => $this->sessionId] + $with] as $asked) {
+                    $asks = $method === 'server.hello' ? WireClient::open($this->fixture->dispatcher, "hello-{$n}-" . \count($asked), 'viewer', ['read'], 'tok', [$this->sessionId]) : $pinned;
+                    $this->assertTellsNothingOf($foreign, $asks->request($method, $asked), $method . ' ' . \json_encode($asked));
+                }
+            }
+            $named = $pinned->request($method, ['sessionId' => $foreign['session']] + ($params[$method][0] ?? []));
+            self::assertSame($method === 'fs.listDirs' ? 'owner_only' : 'viewer_session_denied', $named['error']['data']['kind'] ?? null, $method);
+            $told[$method] = \str_contains((string) \json_encode($this->owner->request($method, $params[$method][0] ?? [])), self::FOREIGN);
+        }
+        self::assertSame(['bg.list', 'permission.pending', 'schedules.list', 'session.list'], \array_keys(\array_filter($told)), 'the owner is told, so there was something to keep from the viewer');
+        $this->assertTellsNothingOf($foreign, $pinned->received(), 'what was heard meanwhile');
+    }
+
+    public function testNoEventTellsAPinnedViewerOfAnotherSession(): void
+    {
+        $foreign = $this->another();
+        $own = $this->background($this->sessionId, 'port it');
+        $pinned = WireClient::open($this->fixture->dispatcher, 'pinned', 'viewer', ['read'], 'tok', [$this->sessionId]);
+        $pinned->hello();
+
+        $about = [];
+        foreach (EventType::all() as $type) {
+            foreach ([[$this->sessionId, $own, 1], [$foreign['session'], $foreign['bg'], 0], [$foreign['session'], $foreign['nobodys'], 0]] as [$sessionId, $bgId, $heard]) {
+                $sample = $this->sampleOf($type) ?? [];
+                $names = \array_intersect_key(['id' => $sessionId, 'sessionId' => $sessionId, 'bgId' => $bgId], $sample);
+                if (EventType::scope($type) !== EventType::SCOPE_SERVER) {
+                    // Sent to those who follow the session, which nobody follows who may not see it.
+                    continue;
+                }
+                if ($names === []) {
+                    $heard = 1;
+                }
+                $about[$type] = \array_keys($names);
+                $pinned->clear();
+                $this->fixture->context->broadcast(EventEnvelope::server($type, $names + $sample));
+                $this->fixture->run(0.0);
+                self::assertCount($heard, $pinned->events($type), "{$type} " . \json_encode($names));
+            }
+        }
+        self::assertSame([[], [], []], [$about[EventType::SERVER_TICK], $about[EventType::SERVER_SHUTDOWN], $about[EventType::SERVER_OVERFLOW]]);
+        self::assertCount(3, \array_filter($about, static fn (array $names): bool => $names === []), 'an event about no session is everybody\'s: say so here, or name its session');
+        self::assertSame('viewer_session_denied', $pinned->request('session.subscribe', ['sessionId' => $foreign['session']])['error']['data']['kind']);
+    }
+
     public function testACallThatRanIsReadInFull(): void
     {
         $reader = WireClient::open($this->fixture->dispatcher, 'reader', 'viewer', ['read'], 'tok');
@@ -489,15 +556,7 @@ final class ClientSightWalkTest extends TestCase
         $backend->emit(new ToolStarted('task', 'Task', ['prompt' => self::COMMAND . ' 4']));
         $backend->emit($this->beat('sub-1', $log->path()));
 
-        $this->supervisor->addSession(new BackgroundSession(
-            id: 'sess_20261222000000_' . \bin2hex(\random_bytes(4)),
-            name: 'Port it',
-            agent: new Agent(name: 'coder', description: '', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: false),
-            task: 'port it',
-            workingDirectory: self::ELSEWHERE . '/tree',
-            status: BackgroundSessionStatus::Running,
-            tags: [BackgroundSession::PARENT_TAG_PREFIX . $this->sessionId],
-        ));
+        $this->background($this->sessionId, 'port it');
         WorkflowRunLease::acquire($this->engine->runRecordDirectory(), $this->run);
         $this->journal->runStarted($this->run, 'release', ['port'], $this->sessionId);
         $this->journal->stage('port', 'running');
@@ -536,6 +595,57 @@ final class ClientSightWalkTest extends TestCase
             'files.diff' => [$session + ['path' => 'a.txt']],
             'bg.output' => [['bgId' => $this->owner->call('bg.list')['items'][0]['bgId'] ?? '']],
         ];
+    }
+
+    /**
+     * Another session beside the one of the walk, with a question open, a
+     * background run it started and one no session started, each with its
+     * question, and schedules.
+     *
+     * @return array{session: string, bg: string, nobodys: string}
+     */
+    private function another(): array
+    {
+        $session = $this->fixture->session($this->owner);
+        $this->owner->call('session.rename', ['sessionId' => $session, 'name' => self::FOREIGN]);
+        $this->schedules->add(new Schedule('loop-1', 900, self::FOREIGN, persisted: false, sessionId: $session));
+        $this->schedules->add(new Schedule('nightly', 900, self::FOREIGN, root: $this->root));
+
+        $this->owner->call('session.subscribe', ['sessionId' => $session]);
+        $this->owner->call('session.send', ['sessionId' => $session, 'text' => self::FOREIGN]);
+        $this->fixture->run();
+        $this->fixture->backend->ask('their-call', 'Bash', ['command' => self::FOREIGN]);
+        $this->fixture->run(0.08);
+        self::assertSame([$session], \array_column($this->owner->call('permission.pending', ['sessionId' => $session])['items'], 'sessionId'));
+
+        $foreign = ['session' => $session, 'bg' => $this->background($session, self::FOREIGN), 'nobodys' => $this->background(null, self::FOREIGN)];
+        $ipc = [];
+        foreach ([$foreign['bg'], $foreign['nobodys']] as $n => $bgId) {
+            $ipc[$bgId] = ['bufferPath' => "{$this->work}/{$bgId}" . BackgroundSupervisor::IPC_FILE_BUFFER_SUFFIX, 'socketPath' => '', 'pid' => 0, 'inboxKeyId' => ''];
+            \file_put_contents("{$this->work}/{$bgId}.ask", \json_encode([
+                'askId' => \str_repeat((string) $n, 16), 'askToken' => \str_repeat('a', 32), 'toolCallId' => 'c', 'tool' => 'Bash', 'arguments' => ['command' => self::FOREIGN],
+                'reason' => 'runs it', 'source' => 'gate', 'mode' => 'default', 'options' => ['once', 'reject'], 'requestedAt' => \date('c'),
+            ]) . "\n");
+        }
+        (new \ReflectionProperty(BackgroundSupervisor::class, 'sessionIpc'))->setValue($this->supervisor, $ipc);
+
+        return $foreign;
+    }
+
+    private function background(?string $parent, string $task, string $directory = self::ELSEWHERE . '/tree'): string
+    {
+        $id = 'sess_20261222000000_' . \bin2hex(\random_bytes(4));
+        $this->supervisor->addSession(new BackgroundSession(
+            id: $id,
+            name: 'Port it',
+            agent: new Agent(name: 'coder', description: '', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: false),
+            task: $task,
+            workingDirectory: $directory,
+            status: BackgroundSessionStatus::Running,
+            tags: $parent === null ? [] : [BackgroundSession::PARENT_TAG_PREFIX . $parent],
+        ));
+
+        return $id;
     }
 
     /** @return array<string, string> */
@@ -632,6 +742,16 @@ final class ClientSightWalkTest extends TestCase
     }
 
     // ── how it is judged ───────────────────────────────────────────────
+
+    /** @param array<string, string> $foreign */
+    private function assertTellsNothingOf(array $foreign, mixed $told, string $where): void
+    {
+        $text = (string) \json_encode($told, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
+        foreach ([self::FOREIGN, ...\array_values($foreign)] as $secret) {
+            $at = \strpos($text, $secret);
+            self::assertFalse($at, "{$where} tells {$secret}: " . \substr($text, \max(0, (int) $at - 120), 260));
+        }
+    }
 
     private function assertTells(mixed $told, bool $readsDirectories, string $where, ?string $root = null): void
     {

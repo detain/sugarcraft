@@ -99,12 +99,6 @@ final class InProcessEventSink implements RelayTarget
         return $sessionId === null || !isset($this->stopped[$sessionId]);
     }
 
-    /** An in-process client is an owner: it has no viewer pin. */
-    public function viewerSessions(): ?array
-    {
-        return null;
-    }
-
     /** An in-process client is an owner. */
     public function sight(): ClientSight
     {
