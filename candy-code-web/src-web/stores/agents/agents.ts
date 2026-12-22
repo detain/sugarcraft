@@ -40,7 +40,14 @@ export interface RunTranscript {
   loading: boolean
   error: string | null
   pending: PendingMessage[]
+  /** How often the log says that a run ended: once for the run, once for each continuation. */
+  ends: number
+  /** The end that the continuation asked for here will write; null while none is under way. */
+  continuedUntil: number | null
 }
+
+/** How a run can end; a status line with another outcome is a note on the way. */
+const OUTCOMES: readonly unknown[] = ['complete', 'empty', 'failed', 'cancelled', 'backgrounded', 'step_cap']
 
 /** Pages one {@see useAgentsStore.loadTranscript} call reads at most. */
 const MAX_PAGES_PER_LOAD = 16
@@ -56,7 +63,7 @@ function key(sessionId: string, target: RunTarget): string {
 }
 
 function emptyTranscript(): RunTranscript {
-  return { items: [], offset: 0, more: false, finished: false, expired: false, loading: false, error: null, pending: [] }
+  return { items: [], offset: 0, more: false, finished: false, expired: false, loading: false, error: null, pending: [], ends: 0, continuedUntil: null }
 }
 
 /**
@@ -318,7 +325,7 @@ export const useAgentsStore = defineStore('agents', () => {
    * there is, up to a bound); $fresh starts over from the first byte.
    */
   async function loadTranscript(sessionId: string, target: RunTarget, fresh = false): Promise<void> {
-    const current = fresh ? { ...emptyTranscript(), pending: transcript(sessionId, target).pending } : transcript(sessionId, target)
+    const current = fresh ? { ...emptyTranscript(), pending: transcript(sessionId, target).pending, continuedUntil: transcript(sessionId, target).continuedUntil } : transcript(sessionId, target)
     if (current.loading) return
     put(sessionId, target, { ...current, loading: true })
     let view: RunTranscript = { ...current, loading: true, error: null }
@@ -329,6 +336,7 @@ export const useAgentsStore = defineStore('agents', () => {
         view = {
           ...view,
           items: items.length > MAX_ITEMS ? items.slice(items.length - MAX_ITEMS) : items,
+          ends: view.ends + result.items.filter((item) => item.t === 'status' && OUTCOMES.includes(item.outcome)).length,
           offset: result.offset,
           more: result.more,
           finished: result.finished,
@@ -337,12 +345,31 @@ export const useAgentsStore = defineStore('agents', () => {
       }
       // What the run has read is no longer pending.
       const arrived = new Set(view.items.filter((item) => item.t === 'inbox' && typeof item.msgId === 'string').map((item) => item.msgId))
-      view = { ...view, pending: view.pending.filter((message) => message.msgId === undefined || !arrived.has(message.msgId) || message.status === 'failed') }
+      setPending(sessionId, target, (pending) => pending.filter((message) => message.msgId === undefined || !arrived.has(message.msgId) || message.status === 'failed'))
     } catch (failure) {
       const expired = failure instanceof ProtocolError && failure.kind === 'transcript_expired'
       view = expired ? { ...view, expired, finished: true } : { ...view, error: describe(failure) }
     }
-    put(sessionId, target, { ...view, loading: false })
+    // What was sent while this was read is in the view by now, not in what was read.
+    const { pending, continuedUntil } = transcript(sessionId, target)
+    put(sessionId, target, { ...view, pending, continuedUntil, loading: false })
+    if (continuedUntil !== null && view.ends >= continuedUntil) endContinuation(sessionId, target)
+  }
+
+  /**
+   * A finished run was asked to go on: what does so is a run of its own, but
+   * writes in this one's transcript, which is worth reading until it ended.
+   */
+  function beginContinuation(sessionId: string, target: RunTarget): void {
+    const view = transcript(sessionId, target)
+    put(sessionId, target, { ...view, continuedUntil: Math.max(view.continuedUntil ?? 0, view.ends) + 1 })
+  }
+
+  /** The continuation ended, or never came to be. */
+  function endContinuation(sessionId: string, target: RunTarget): void {
+    const view = transcript(sessionId, target)
+    if (view.continuedUntil === null) return
+    put(sessionId, target, { ...view, continuedUntil: null, pending: view.pending.filter((message) => message.status !== 'resuming') })
   }
 
   function setPending(sessionId: string, target: RunTarget, update: (pending: PendingMessage[]) => PendingMessage[]): void {
@@ -381,11 +408,13 @@ export const useAgentsStore = defineStore('agents', () => {
       if (index === -1) return pending
       return pending.map((p, i) => (i === index ? settled : p))
     })
+    if (settled.status === 'resuming') beginContinuation(sessionId, target)
     return settled
   }
 
   async function control(sessionId: string, agentId: string, verb: ControlVerb): Promise<void> {
-    await connection.request('agents.control', { sessionId, agentId, verb })
+    const { status } = await connection.request('agents.control', { sessionId, agentId, verb })
+    if (status === 'resuming') beginContinuation(sessionId, agentId)
   }
 
   function dismissPending(sessionId: string, target: RunTarget, index: number): void {
@@ -398,5 +427,5 @@ export const useAgentsStore = defineStore('agents', () => {
     if (at !== -1) dismissPending(sessionId, target, at)
   }
 
-  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
+  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, endContinuation, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
 })

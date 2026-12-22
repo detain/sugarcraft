@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BACKGROUND_POLL_MS } from '../../../stores/agents/agents'
+import { BACKGROUND_POLL_MS, useAgentsStore } from '../../../stores/agents/agents'
 import { usePanelsStore } from '../../../stores/agents/panels'
 import { Wire } from '../../../stores/agents/__tests__/harness'
 import AgentsPanel from '../AgentsPanel.vue'
@@ -169,5 +169,52 @@ describe('a workflow row', () => {
     expect(wrapper.find('.message-box').exists()).toBe(false)
     const sent = wire.socket().sent.map((frame) => String(frame.method))
     expect(sent.filter((method) => /message|control|pause|resume/.test(method))).toEqual([])
+  })
+})
+
+describe('a finished run that goes on', () => {
+  const page = (offset: number, items: Record<string, unknown>[]) => ({ agentId: 'sess_a', offset, items, more: false, finished: true })
+  const done = row('sess_a', { op: 'finished', outcome: 'complete', resumeId: 'r1', controls: [] })
+  const reads = () => wire.sent('agents.transcript').length
+
+  async function opened() {
+    const wrapper = await open([done])
+    await pick('sess_a')
+    await wire.answer('agents.transcript', page(10, [{ t: 'user', text: 'first' }, { t: 'status', outcome: 'complete' }]))
+    return wrapper
+  }
+
+  it('has its transcript read until the continuation ended', async () => {
+    const wrapper = await opened()
+    const before = reads()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(reads()).toBe(before)
+
+    await wrapper.find('[data-testid="agent-input"]').setValue('and once more')
+    await wrapper.find('[data-testid="agent-send"]').trigger('click')
+    await wire.answer('agents.message', { agentId: 'sess_a', status: 'resuming' })
+    await vi.advanceTimersByTimeAsync(1600)
+    // A pause on the way is not the end.
+    await wire.answer('agents.transcript', page(20, [{ t: 'user', text: 'and once more' }, { t: 'status', outcome: 'paused by the user' }]))
+    expect(wrapper.find('[data-testid="agent-transcript"]').text()).toContain('and once more')
+    expect(wrapper.findAll('[data-testid="agent-pending-badge"]')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(1600)
+    await wire.answer('agents.transcript', page(30, [{ t: 'assistant', text: 'done again' }, { t: 'status', outcome: 'complete' }]))
+    expect(wrapper.find('[data-testid="agent-transcript"]').text()).toContain('done again')
+    expect(wrapper.findAll('[data-testid="agent-pending-badge"]')).toHaveLength(0)
+    await wire.answer('agents.transcript', page(30, []))
+    const after = reads()
+    await vi.advanceTimersByTimeAsync(4000)
+    expect(reads()).toBe(after)
+  })
+
+  it('stops waiting for a continuation that never came to be', async () => {
+    const wrapper = await opened()
+    await wrapper.find('[data-testid="agent-continue"]').trigger('click')
+    await wire.answer('agents.control', { agentId: 'sess_a', status: 'resuming' })
+    expect(useAgentsStore().transcript('s1', 'sess_a').continuedUntil).toBe(2)
+    useAgentsStore().seeds = { s1: [{ ...done, seq: 3, outcome: 'failed', error: 'no record left' }] }
+    await flushPromises()
+    expect(useAgentsStore().transcript('s1', 'sess_a').continuedUntil).toBeNull()
   })
 })

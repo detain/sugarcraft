@@ -5,8 +5,9 @@ import { useAgentsStore, type RunTarget, type RunTranscript } from '../../stores
 const POLL_MS = 1500
 
 /**
- * The transcript of $target, read from its start and followed while $live; one
- * more read has its last words. Nothing is read of one that keeps none.
+ * The transcript of $target, read from its start and followed while $live, or
+ * while a continuation asked for here writes in it; one more read has its last
+ * words. Nothing is read of one that keeps none.
  */
 export function useFollowedTranscript(sessionId: () => string, target: () => RunTarget, live: () => boolean, kept: () => boolean = () => true): ComputedRef<RunTranscript> {
   const agents = useAgentsStore()
@@ -22,12 +23,13 @@ export function useFollowedTranscript(sessionId: () => string, target: () => Run
   }
 
   watch(() => `${sessionId()}/${JSON.stringify(target())}/${kept()}`, () => read(true), { immediate: true })
-  watch(live, (running) => {
+  const view = computed(() => agents.transcript(sessionId(), target()))
+  watch(() => live() || view.value.continuedUntil !== null, (running) => {
     stop()
     if (running) timer = setInterval(read, POLL_MS)
     else read()
   }, { immediate: true })
   onBeforeUnmount(stop)
 
-  return computed(() => agents.transcript(sessionId(), target()))
+  return view
 }

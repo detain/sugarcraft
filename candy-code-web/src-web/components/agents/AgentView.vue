@@ -36,6 +36,11 @@ watch(() => [props.sessionId, props.run.id] as const, () => {
   error.value = null
 })
 
+// A finished run has news of its own only when what was to continue it never came to be.
+watch(() => [props.run.id, props.run.seq] as const, ([id], [before]) => {
+  if (id === before && !live.value) agents.endContinuation(props.sessionId, id)
+})
+
 function takes(verb: ControlVerb): boolean {
   return takesControl(props.run, verb)
 }
