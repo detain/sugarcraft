@@ -36,6 +36,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 
@@ -130,6 +131,21 @@ final class CoveringViewTest extends TestCase
 
         self::assertNotEquals($asked->mediaForm, $pasted->mediaForm, 'the form has it');
         self::assertSame('', $pasted->chat?->inputBuf);
+    }
+
+    /** What is pasted into the wizard is a key: a prompt that came up over it must not send it to the chat's draft. */
+    public function testAKeyPastedIntoTheWizardStaysInItWhenAPromptIsInFront(): void
+    {
+        $asked = $this->ask($this->with(CoveringView::FirstRunWizard, $this->app(80, 24)));
+        [$pasted] = $asked->update(new PasteMsg('sk-secret'));
+        self::assertSame('', $pasted->chat?->inputBuf);
+        self::assertNotNull($pasted->chat?->pendingPermission());
+
+        [$armed] = $asked->update(new KeyMsg(KeyType::Enter));
+        [$noting] = $armed->update(new KeyMsg(KeyType::Char, 'r'));
+        [$noted] = $noting->update(new PasteMsg('not this one'));
+        self::assertSame('not this one', $noted->chat?->inputBuf, 'a note being typed takes the paste');
+        self::assertEquals($noting->firstRunWizard, $noted->firstRunWizard);
     }
 
     /** Over the chat itself nothing changes: the prompt answers at once. */
@@ -260,7 +276,7 @@ final class CoveringViewTest extends TestCase
     {
         return match ($view) {
             CoveringView::TrustDialog => $app->withTrustDialog(TrustDialog::new('/x', [TrustTarget::Hooks])),
-            CoveringView::FirstRunWizard => $app->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic'], '')),
+            CoveringView::FirstRunWizard => $app->withFirstRunWizard(FirstRunWizard::open(['openai', 'anthropic'])),
             CoveringView::Settings => $app->openSettings('model'),
             CoveringView::MediaForm => $app->withMediaForm(MediaForm::open()),
             CoveringView::DiffReview => $app->openDiffReview(DiffReview::open([

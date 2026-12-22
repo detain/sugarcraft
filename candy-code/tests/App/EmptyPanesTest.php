@@ -25,9 +25,9 @@ final class EmptyPanesTest extends TestCase
 {
     public function testAnEmptyPaneShowsOnlyFromTheWideWidthOn(): void
     {
-        self::assertStringNotContainsString('files', self::frame($this->app(99)));
+        self::assertStringNotContainsString(' files ─', self::frame($this->app(99)));
         self::assertSame(97, self::chatWidth($this->app(99)), 'the chat has the whole width');
-        self::assertStringContainsString('files', self::frame($this->app(100)));
+        self::assertStringContainsString(' files ─', self::frame($this->app(100)));
         self::assertTrue($this->app(80)->isDocked(Pane::Files), 'it is still docked');
     }
 
@@ -35,13 +35,13 @@ final class EmptyPanesTest extends TestCase
     {
         $history = [Message::user('go'), Message::assistant('')->withToolCalls([new ToolCall('Read', ['file_path' => '/a/thing.php'], 'c1')])];
         $frame = self::frame($this->app(80, $history));
-        self::assertStringContainsString('files', $frame);
+        self::assertStringContainsString(' files ─', $frame);
         self::assertStringContainsString('thing.php', $frame);
     }
 
     public function testAFocusedPaneShowsAndTabSkipsOneThatDoesNot(): void
     {
-        self::assertStringContainsString('files', self::frame($this->app(80)->withPane(Pane::Files)));
+        self::assertStringContainsString(' files ─', self::frame($this->app(80)->withPane(Pane::Files)));
         self::assertSame([Pane::Chat], $this->app(80)->paneCycleOrder());
         self::assertSame([Pane::Chat, Pane::Files], $this->app(120)->paneCycleOrder());
     }
@@ -54,7 +54,7 @@ final class EmptyPanesTest extends TestCase
         $app = $app->withPane(Pane::Chat);
         $frame = self::frame($app);
         self::assertStringContainsString('settings', $frame);
-        self::assertStringNotContainsString('files', $frame);
+        self::assertStringNotContainsString(' files ─', $frame);
         self::assertStringNotContainsString('todo', $frame);
         self::assertTrue($app->isDocked(Pane::Todo));
         foreach (explode("\n", $frame) as $row) {
@@ -77,7 +77,7 @@ final class EmptyPanesTest extends TestCase
         });
         try {
             for ($i = 0; $i < 3; ++$i) {
-                self::assertStringNotContainsString('files', self::frame($app));
+                self::assertStringNotContainsString(' files ─', self::frame($app));
                 self::assertSame([Pane::Chat], $app->paneCycleOrder());
             }
         } finally {
