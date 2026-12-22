@@ -51,7 +51,7 @@ use SugarCraft\Style\Style;
 use SugarCraft\Widgets\Help\Help as KeyHelpWidget;
 use SugarCraft\Widgets\Help\Styles as KeyHelpStyles;
 use SugarCraft\Widgets\Key\Binding as KeyHelpBinding;
-use SugarCraft\Widgets\Key\Help as KeyHelpRow;
+use SugarCraft\Widgets\Key\HelpRow;
 use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\Veil;
 use SugarCraft\Code\Agents\AgentManager;
@@ -9883,7 +9883,7 @@ final class Renderer
                 $key = self::clipWithEllipsis(self::keyHelpChord($binding), $keyCol);
                 $room = $width - $keyCol - 1;
                 $desc = $room > 0 ? self::clipWithEllipsis($binding->description, $room) : '';
-                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new KeyHelpRow($key, $desc))]]);
+                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new HelpRow($key, $desc))]]);
             }
         }
 
@@ -9905,7 +9905,7 @@ final class Renderer
                     Lang::t('keys.command.runs', ['name' => '/' . substr($id, strlen(KeyBindingRegistry::COMMAND_BINDING_PREFIX))]),
                     $room,
                 ) : '';
-                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new KeyHelpRow($key, $desc))]]);
+                $lines[] = $help->fullHelpView([[KeyHelpBinding::new(keys: [], help: new HelpRow($key, $desc))]]);
             }
         }
 
