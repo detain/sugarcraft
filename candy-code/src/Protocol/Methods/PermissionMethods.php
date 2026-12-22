@@ -8,9 +8,11 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
+use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionPrompt;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SavedRules;
@@ -188,7 +190,18 @@ final class PermissionMethods
             'reply' => $resolution->reply?->value,
             'cascaded' => $cascaded,
             'saved' => $saved,
+            'granted' => $asked === null ? null : self::granted($resolution, $asked, $host->workspace()->root),
         ];
+    }
+
+    /** What the session remembers after $resolution, as the terminal's prompt words it; null when nothing. */
+    private static function granted(PermissionResolved $resolution, PendingAsk $asked, ?string $root): ?string
+    {
+        return match (true) {
+            $resolution->reply !== PermissionReply::Always => null,
+            $asked->isPolicyAsk() => PermissionPrompt::policyLabel($asked->policyScope[$resolution->scope === 'dir' ? 'dirs' : 'files'] ?? []),
+            default => SessionPermissionMemo::scopeOf($asked->tool, $asked->arguments, $root),
+        };
     }
 
     /**

@@ -8,8 +8,11 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\LateAnswer;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Backend\RemoteBackend;
+use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Attach;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -36,6 +39,8 @@ use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\ServeProtocol\Url\WebsocketUrl;
 
 /**
@@ -60,6 +65,12 @@ final class RemoteBackendTest extends TestCase
 
     /** @var list<RemoteSessionHost> */
     private array $hosts = [];
+
+    /** The terminal of {@see terminalOn()}, as it stands. */
+    private Chat $terminal;
+
+    /** @var \ArrayObject<int, array{int, object}> what its turns report to it */
+    private \ArrayObject $inbox;
 
     protected function setUp(): void
     {
@@ -427,6 +438,163 @@ final class RemoteBackendTest extends TestCase
             self::assertSame('already_resolved', $data['kind'] ?? null);
             self::assertSame($counted, $data['resolved']['reply'] ?? null, 'and the others are told what was answered');
         }
+    }
+
+    /**
+     * The server took another client's refusal: the `always` pressed here
+     * was never granted by anybody, so nothing may answer the next push.
+     */
+    public function testAnAlwaysThatLostLeavesNothingAtTheTerminal(): void
+    {
+        $served = $this->terminalOn($this->attached());
+        foreach (['a', 'p'] as $key) {
+            $ask = $this->fixture->backend->ask("lost-{$key}", 'Bash', ['command' => 'git push']);
+            $this->untilAsked($ask);
+            // Answered in the server's own process, so no frame of it is here yet.
+            $served->answer($ask->askId, PermissionReply::Reject, 'not now', byUser: true);
+            $this->press($key);
+            $this->untilTold('Bash: already answered elsewhere — refused (not now)');
+
+            self::assertStringNotContainsString('Allowed', \implode("\n", $this->told()), $key);
+            self::assertSame([], $this->terminal->permissionGrants(), $key);
+            self::assertFileDoesNotExist($this->fixture->dir . '/config.json', $key);
+        }
+
+        $next = $this->fixture->backend->ask('next', 'Bash', ['command' => 'git push']);
+        $this->untilAsked($next);
+        self::assertFalse($next->isSettled(), 'the next push is asked about');
+    }
+
+    /** The grant is the server's: it answers from it, and revoking it there is the end of it. */
+    public function testAnAlwaysThatCountedIsTheServersToRememberAndToForget(): void
+    {
+        $terminal = $this->attached();
+        $this->terminalOn($terminal);
+        $this->untilAsked($this->fixture->backend->ask('c1', 'Bash', ['command' => 'git push']));
+        $this->press('a');
+        self::assertSame([], $this->told(), 'nothing is allowed before the server says so');
+        $this->untilTold('Allowed Bash(git push *) for this session — /permissions report to review or revoke');
+        self::assertSame([], $this->terminal->permissionGrants());
+
+        $covered = $this->fixture->backend->ask('c2', 'Bash', ['command' => 'git push --tags']);
+        self::assertTrue($this->until(static fn (): bool => $covered->isSettled()), 'the server answers it itself');
+        self::assertSame(PermissionReply::Once, $covered->resolution()?->reply);
+        self::assertTrue($this->until(fn (): bool => $this->pumped()->terminal->pendingPermission() === null), 'and nobody is left with a prompt for it');
+
+        // The command waits for the end of the turn.
+        $this->fixture->backend->settle(Message::assistant('done'));
+        self::assertTrue($this->until(fn (): bool => !$this->fixture->backend->isRunning()));
+        $this->fixture->run(0.05);
+        $this->fixture->client('browser')->call('command.exec', ['sessionId' => $terminal->sessionId(), 'name' => 'permissions', 'args' => 'revoke all']);
+        $this->turnAtTheTerminal($terminal);
+        $next = $this->fixture->backend->ask('c3', 'Bash', ['command' => 'git push']);
+        $this->untilAsked($next);
+        self::assertFalse($next->isSettled(), 'and once revoked nobody answers for it');
+    }
+
+    /** The paths of a protect-files answer are the server's too. */
+    public function testAPolicyPathIsGrantedByTheServerOrNotAtAll(): void
+    {
+        $served = $this->terminalOn($this->attached());
+        $scope = ['files' => ['/p/AGENTS.md'], 'dirs' => [], 'globs' => []];
+        $put = fn (string $id): PendingAsk => $this->fixture->backend->policyAsk($id, 'Edit', ['file_path' => '/p/AGENTS.md', 'id' => $id], $scope);
+
+        $lost = $put('c1');
+        $this->untilAsked($lost);
+        $served->answer($lost->askId, PermissionReply::Once);
+        $this->press('a');
+        $this->untilTold('Edit: already answered elsewhere — allowed once');
+        self::assertCount(1, $this->told());
+
+        $counts = $put('c2');
+        $this->untilAsked($counts);
+        self::assertFalse($counts->isSettled(), 'the answer that lost granted no path');
+        $this->press('a');
+        $this->untilTold('Allowed changes to /p/AGENTS.md for this session (not saved) — /permissions report to review or revoke');
+        $covered = $put('c3');
+        self::assertTrue($this->until(static fn (): bool => $covered->isSettled()), 'the server answers it itself');
+    }
+
+    /** `p` is written where the rules are the server's, on the answer that counted. */
+    public function testASavedAlwaysIsWrittenByTheServerThatTookIt(): void
+    {
+        $this->terminalOn($this->attached());
+        $this->untilAsked($this->fixture->backend->ask('c1', 'Bash', ['command' => 'git push']));
+        $this->press('p');
+        self::assertFileDoesNotExist($this->fixture->dir . '/config.json', 'the key alone saves nothing');
+        self::assertTrue($this->until(fn (): bool => $this->pumped()->told() !== []));
+
+        self::assertStringContainsString('saved to', $this->told()[0]);
+        self::assertStringContainsString('Bash(git push *)', (string) \file_get_contents($this->fixture->dir . '/config.json'));
+        self::assertCount(1, $this->told(), 'one row says it all');
+    }
+
+    public function testWhatAServerSaysItGrantedIsWhatIsReported(): void
+    {
+        $ask = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'git push']);
+        $given = PermissionResolved::replied($ask->askId, PermissionReply::Always)->withNotice('coder asked');
+        $notice = static fn (array $result, PermissionResolved $of): string => LateAnswer::counted($of, $ask, $result)->notice;
+
+        self::assertStringStartsWith('Allowed Bash(git push origin main) for this session', $notice(['reply' => 'always', 'granted' => 'Bash(git push origin main)'], $given));
+        self::assertStringEndsWith("\ncoder asked", $notice(['reply' => 'always', 'granted' => 'Bash(git push origin main)'], $given), 'what the prompt had to add follows');
+        self::assertStringStartsWith('Allowed Bash(git push *) for this session', $notice(['reply' => 'always'], $given), 'a server that does not name it granted what it offered');
+        $once = LateAnswer::counted($given->withSave(), $ask, ['reply' => 'once', 'saved' => 'not saved']);
+        self::assertSame([PermissionReply::Once, 'not saved'], [$once->reply, $once->notice], 'allowed once is no grant');
+    }
+
+    /**
+     * A Chat attached to $host with a turn running; the server's side of it.
+     */
+    private function terminalOn(RemoteSessionHost $host): \SugarCraft\Code\Host\SessionHost
+    {
+        $this->inbox = new \ArrayObject();
+        $this->terminal = new Chat(history: [Message::user('clean up')], backend: RemoteBackend::new($host), inFlight: true, generation: 1, liveToolEvents: $this->inbox);
+        $this->turnAtTheTerminal($host);
+        $served = $this->fixture->hub->get((string) $host->sessionId());
+        self::assertNotNull($served);
+
+        return $served;
+    }
+
+    private function turnAtTheTerminal(RemoteSessionHost $host): void
+    {
+        RemoteBackend::new($host)->completeInteractive([Message::user('clean up')], null, null, function (object $e): void {
+            $this->inbox[] = [1, $e];
+        })->then(null, static function (): void {
+            // Still running when the test ends; the teardown's close rejects it.
+        });
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
+    }
+
+    private function press(string $key): void
+    {
+        [$this->terminal] = $this->terminal->update(new KeyMsg(KeyType::Char, $key));
+    }
+
+    private function pumped(): self
+    {
+        [$this->terminal] = $this->terminal->update(new ToolEventPumpMsg());
+
+        return $this;
+    }
+
+    private function untilAsked(PendingAsk $ask): void
+    {
+        self::assertTrue($this->until(fn (): bool => $this->pumped()->terminal->pendingPermission()?->pendingAsk?->askId === $ask->askId), 'the question never came up here');
+    }
+
+    private function untilTold(string $notice): void
+    {
+        self::assertTrue($this->until(fn (): bool => \in_array($notice, $this->pumped()->told(), true)), $notice . ' / ' . \implode("\n", $this->told()));
+    }
+
+    /** @return list<string> the rows this terminal added for the person at it */
+    private function told(): array
+    {
+        return \array_values(\array_map(
+            static fn (Message $row): string => $row->content,
+            \array_filter($this->terminal->history, static fn (Message $row): bool => $row->uiOnly),
+        ));
     }
 
     public function testEscapeEscapeCancelsTheServersTurn(): void

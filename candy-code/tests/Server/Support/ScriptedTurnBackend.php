@@ -136,7 +136,7 @@ final class ScriptedTurnBackend implements InteractiveTurn
             'source' => 'gate',
             'mode' => 'default',
             'suggestions' => $offersAlways ? ['once', 'always', 'reject'] : ['once', 'reject'],
-            'alwaysScope' => $offersAlways ? ['tool' => $tool] : [],
+            'alwaysScope' => $offersAlways ? PendingAsk::alwaysScopeOf($tool, $arguments, null) : [],
             // Fresh by default — matches what describe() mints; callers
             // testing the aged path pass an explicit past stamp.
             'askedAt' => $askedAt ?? \time(),

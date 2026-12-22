@@ -177,6 +177,12 @@ final class PermissionPrompt
         if ($request->pendingAsk?->isPolicyAsk() === true) {
             return [];
         }
+        // The rules are the server's to write, so it says what it could save.
+        if ($request->pendingAsk?->isKeptOnServer() === true) {
+            $saves = $request->pendingAsk->alwaysScope['saves'] ?? '';
+
+            return $saves === '' ? [] : [$saves];
+        }
         [$tool, $arguments] = $request->pendingAsk !== null
             ? [$request->pendingAsk->tool, $request->pendingAsk->arguments]
             : [$request->toolCall->name, $request->toolCall->arguments];

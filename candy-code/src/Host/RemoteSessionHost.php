@@ -762,10 +762,11 @@ final class RemoteSessionHost
      * `permission.respond`: answer the open question $askId. The first answer
      * any client gives wins; a later one is refused `already_resolved`.
      * $byUser says a person refused; the server claims no person without it.
+     * $save asks the server to write what an `always` grants into its rules.
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false): PromiseInterface
+    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false): PromiseInterface
     {
         return $this->call('permission.respond', \array_filter([
             'sessionId' => $this->requireSession(),
@@ -774,6 +775,7 @@ final class RemoteSessionHost
             'note' => $note !== null && $note !== '' ? $note : null,
             'scope' => $scope !== null && $scope !== '' ? $scope : null,
             'byUser' => $byUser ?: null,
+            'remember' => $save ? 'user' : null,
         ], static fn (mixed $value): bool => $value !== null));
     }
 

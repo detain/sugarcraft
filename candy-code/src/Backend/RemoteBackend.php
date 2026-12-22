@@ -565,7 +565,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, $onEvent): void {
             $elsewhere = $answeredElsewhere[$resolution->askId] ?? null;
             if ($elsewhere !== null || !$host->isOpen()) {
-                $onEvent?->__invoke($elsewhere ?? $resolution);
+                $onEvent?->__invoke($elsewhere ?? $resolution->withNotice(''));
 
                 return;
             }
@@ -577,6 +577,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $resolution->note,
                 $resolution->scope,
                 $resolution->byUser,
+                $resolution->save,
             );
             if ($resolution->cancelled) {
                 $sent->then(null, static function (): void {
@@ -588,13 +589,13 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
             // Settled is what the server says it is: the first answer of any
             // client counts, and this one may not have been it.
-            $tool = isset($asks[$resolution->askId]) ? $asks[$resolution->askId]->tool : '';
+            $ask = $asks[$resolution->askId] ?? null;
             $sent->then(
-                static function () use ($resolution, $onEvent): void {
-                    $onEvent?->__invoke($resolution);
+                static function (array $result) use ($resolution, $ask, $onEvent): void {
+                    $onEvent?->__invoke(LateAnswer::counted($resolution, $ask, $result));
                 },
-                static function (\Throwable $error) use ($resolution, $tool, $onEvent): void {
-                    $onEvent?->__invoke(LateAnswer::refused($resolution, $tool, $error));
+                static function (\Throwable $error) use ($resolution, $ask, $onEvent): void {
+                    $onEvent?->__invoke(LateAnswer::refused($resolution, $ask->tool ?? '', $error));
                 },
             );
         };
@@ -704,7 +705,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     if ($ask === null || isset($asks[$ask->askId])) {
                         return;
                     }
-                    $asks[$ask->askId] = $ask;
+                    $asks[$ask->askId] = $ask->keepOnServer();
                     if ($onEvent === null) {
                         $ask->reply(PermissionReply::Reject, 'no approver is attached to this terminal');
 

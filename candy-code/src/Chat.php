@@ -3155,13 +3155,15 @@ final class Chat implements Model
         // the session's grant map and handed to every later turn's gate.
         if ($request->pendingAsk !== null) {
             $ask = $request->pendingAsk;
-            $remembers = $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
+            // A server's question leaves nothing here: the grant is the
+            // server's, and its answer brings the rows ({@see \SugarCraft\Code\Backend\LateAnswer}).
+            $kept = $ask->isKeptOnServer();
+            $remembers = !$kept && $reply === PermissionReply::Always && $ask->offers(PermissionReply::Always) && !$ask->isSettled();
             if ($remembers && $ask->isGateAlone()) {
                 $cleared['permissionGrants'] = $this->permissionPrompt()->enginePathGrants($this->permissionGrants, $ask, $scope);
             } elseif ($remembers) {
                 $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '');
             }
-            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '', byUser: true);
             if ($remembers) {
                 $notice = $persist && $persistPatterns !== [] ? [Message::notice($this->persistPermissionRules($persistPatterns))]
                     : $rememberedNotice;
@@ -3174,13 +3176,15 @@ final class Chat implements Model
             // what the user answered it, so the parent transcript — where the
             // run's Task row is — keeps the record the modal took away.
             $origin = \SugarCraft\Code\Permissions\AskOrigin::locate($ask, $this->history, $this->agentLive());
-            if ($origin !== null) {
-                $cleared['history'] = [...($cleared['history'] ?? $this->history), Message::notice(Lang::t('chat.permission.subagent_answered', [
-                    'agent' => $origin->name !== '' ? $origin->name : $origin->id,
-                    'tool' => $ask->tool,
-                    'answer' => PermissionPrompt::answeredLabel($reply, $ask, \SugarCraft\Code\Host\TranscriptProjector::recordedNote($note)),
-                ]))];
+            $answered = $origin === null ? '' : Lang::t('chat.permission.subagent_answered', [
+                'agent' => $origin->name !== '' ? $origin->name : $origin->id,
+                'tool' => $ask->tool,
+                'answer' => PermissionPrompt::answeredLabel($reply, $ask, \SugarCraft\Code\Host\TranscriptProjector::recordedNote($note)),
+            ]);
+            if ($answered !== '' && !$kept) {
+                $cleared['history'] = [...($cleared['history'] ?? $this->history), Message::notice($answered)];
             }
+            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '', byUser: true, save: $kept && $persistPatterns !== [], notice: $kept ? $answered : '');
 
             return [$this->mutate($cleared), null];
         }
@@ -4463,7 +4467,8 @@ final class Chat implements Model
                 return [$this, $more];
             }
             // "Always" answers without a prompt: by pattern (gate-alone) or covered paths (policy).
-            if (PolicyGrantDecision::autoAnswers($ask, $this->permissionGrants, $this->policySessionGrants, $this->projectRoot())) {
+            // A server's question it has checked against its own grants, the only ones there are.
+            if (!$ask->isKeptOnServer() && PolicyGrantDecision::autoAnswers($ask, $this->permissionGrants, $this->policySessionGrants, $this->projectRoot())) {
                 $this->turnRunner()->recordEvent($this->liveTurn($generation), $event);
                 $ask->reply(PermissionReply::Once);
 

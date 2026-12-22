@@ -50,9 +50,16 @@ final readonly class PermissionResolved
      *                                    decided something no user saw.
      * @param string           $notice    what the person at this terminal is
      *                                    told, when the question was settled
-     *                                    by somebody else or their answer did
-     *                                    not count; empty otherwise. For the
-     *                                    screen only: it is on no wire.
+     *                                    by a server: what it granted, that
+     *                                    somebody else had answered, or that
+     *                                    their answer did not count; empty
+     *                                    otherwise. For the screen only: it
+     *                                    is on no wire.
+     * @param bool             $save      the person asked for the `always` to
+     *                                    be saved too. Read by whoever hands
+     *                                    the answer to a server, which does
+     *                                    the saving; a turn that runs here
+     *                                    has saved by itself.
      */
     public function __construct(
         public string $askId,
@@ -62,12 +69,18 @@ final readonly class PermissionResolved
         public string $scope = '',
         public bool $byUser = false,
         public string $notice = '',
+        public bool $save = false,
     ) {
     }
 
     public function withNotice(string $notice): self
     {
         return $this->mutate(['notice' => $notice]);
+    }
+
+    public function withSave(bool $save = true): self
+    {
+        return $this->mutate(['save' => $save]);
     }
 
     public static function replied(string $askId, PermissionReply $reply, string $note = '', string $scope = '', bool $byUser = false): self

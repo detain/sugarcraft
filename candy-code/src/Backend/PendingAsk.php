@@ -80,6 +80,9 @@ final class PendingAsk
 
     private ?\SugarCraft\Code\Permissions\AskOrigin $attributed = null;
 
+    /** {@see keepOnServer()} */
+    private bool $keptOnServer = false;
+
     /**
      * @param array<string, mixed>                  $arguments   the call's arguments AFTER any
      *                                                           hook rewrite — what will run
@@ -185,21 +188,7 @@ final class PendingAsk
     {
         $gateOnly = $ask->isRememberable();
         $policyScope = $ask->isPolicyRememberable() ? $ask->policyScope : null;
-        $scope = [];
-        if ($gateOnly) {
-            // What `always` will remember, for a client to show (the web
-            // card's label) — the same text the TUI's `a` row names, in words
-            // where the grant is no pattern: this exact call, or every call.
-            $scope = [
-                'tool' => $call->name(),
-                'pattern' => \SugarCraft\Code\Permissions\SessionPermissionMemo::scopeOf($call->name(), $call->arguments(), $projectRoot),
-            ];
-            // Named only when a saved rule can say it: without this there is
-            // nothing for "Always (save)" to save, so it is not offered.
-            if (\SugarCraft\Code\Permissions\SessionPermissionMemo::savablePatterns($call->name(), $call->arguments(), $projectRoot) !== []) {
-                $scope['saves'] = $scope['pattern'];
-            }
-        }
+        $scope = $gateOnly ? self::alwaysScopeOf($call->name(), $call->arguments(), $projectRoot) : [];
         $alwaysAsks = $gateOnly || $policyScope !== null ? '' : self::alwaysAsksReason($call->name(), $ask);
 
         return [
@@ -234,6 +223,27 @@ final class PendingAsk
             + ($policyScope === null ? [] : [
                 'policyScope' => ['files' => $policyScope->files(), 'dirs' => $policyScope->roots(), 'globs' => $policyScope->globs()],
             ]);
+    }
+
+    /**
+     * What `always` will remember, for a client to show (the web card's
+     * label) — the same text the TUI's `a` row names, in words where the
+     * grant is no pattern: this exact call, or every call.
+     *
+     * @param array<string, mixed> $arguments
+     *
+     * @return array<string, string>
+     */
+    public static function alwaysScopeOf(string $tool, array $arguments, ?string $projectRoot): array
+    {
+        $scope = ['tool' => $tool, 'pattern' => \SugarCraft\Code\Permissions\SessionPermissionMemo::scopeOf($tool, $arguments, $projectRoot)];
+        // Named only when a saved rule can say it: without this there is
+        // nothing for "Always (save)" to save, so it is not offered.
+        if (\SugarCraft\Code\Permissions\SessionPermissionMemo::savablePatterns($tool, $arguments, $projectRoot) !== []) {
+            $scope['saves'] = $scope['pattern'];
+        }
+
+        return $scope;
     }
 
     /**
@@ -510,10 +520,16 @@ final class PendingAsk
      *                      the program makes itself, whose $note is then a
      *                      reason and not the user's words
      *
+     * @param bool   $save   an `always` is to outlive the session: said to
+     *                      the server that keeps the grant
+     *                      ({@see isKeptOnServer()}), whose rules it goes to
+     * @param string $notice what the person is told once the server has taken
+     *                      the answer; never shown for one it refused
+     *
      * @return bool false when the question was already settled — answered
      *              before, or cancelled with the turn — and nothing was sent
      */
-    public function reply(PermissionReply $reply, ?string $note = null, string $scope = '', bool $byUser = false): bool
+    public function reply(PermissionReply $reply, ?string $note = null, string $scope = '', bool $byUser = false, bool $save = false, string $notice = ''): bool
     {
         if ($reply === PermissionReply::Always && !$this->offers($reply)) {
             $reply = PermissionReply::Once;
@@ -523,7 +539,9 @@ final class PendingAsk
             $scope = '';
         }
 
-        return $this->settleWith(PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? ''), $scope, $byUser));
+        $resolution = PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? ''), $scope, $byUser);
+
+        return $this->settleWith($resolution->withSave($save && $reply === PermissionReply::Always)->withNotice($notice));
     }
 
     /**
@@ -534,6 +552,24 @@ final class PendingAsk
     public function cancel(string $reason = ''): bool
     {
         return $this->settleWith(PermissionResolved::cancelled($this->askId, ChildChannel::clipNote($reason)));
+    }
+
+    /**
+     * Say that a server put this question and keeps what an `always` to it
+     * grants. Whoever shows the question then keeps no grant of its own: the
+     * server may take another client's answer instead, or forget the grant
+     * later (`/permissions revoke`), and a copy here would go on answering.
+     */
+    public function keepOnServer(): self
+    {
+        $this->keptOnServer = true;
+
+        return $this;
+    }
+
+    public function isKeptOnServer(): bool
+    {
+        return $this->keptOnServer;
     }
 
     /**
