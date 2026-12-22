@@ -312,7 +312,7 @@ final class TurnController
      *
      * - Bare `/exit` and `/quit` quit: they end the process, so there is no
      *   state left for them to corrupt.
-     * - `/workflow pause|status` during a workflow run controls it
+     * - `/workflow pause|status|view` during a workflow run controls it
      *   ($workflowControl, the caller's judgement, audit WF-4).
      * - `/btw <question>` (roadmap 5.14b) runs: a side question writes only
      *   UI-only rows and leaves the turn running, so there is nothing for it

@@ -12,6 +12,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
@@ -25,9 +26,13 @@ use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotFoundException;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowRunCatalog;
+use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
 /**
  * `/workflow run|pause|resume|status|list|lint` (roadmap O-2h moved it out of
@@ -38,7 +43,7 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  * {@see CommandEffect::occupyTurn()} whose thunk steps the run's fiber from a
  * loop timer ({@see drive()}), so the TUI repaints between polls and a
  * headless host's loop never blocks. Everything else answers at once, and
- * holds whatever turn is running — `/workflow pause|status` may be typed
+ * holds whatever turn is running — `/workflow pause|status|view` may be typed
  * inside the run they control (audit WF-4).
  *
  * The read-only-window refusal of `run`/`resume` stays in `Chat`: it is about
@@ -55,6 +60,9 @@ final class WorkflowCommand implements HostCommand
 
     /** `/workflow run --wait <name>`: the run in this turn, not in the daemon. */
     private const WAIT_FLAG = '--wait';
+
+    /** How many of a session's runs `/workflow list` names, the latest first. */
+    private const LISTED_RUNS = 10;
 
     public function run(CommandContext $context, string $inputText): CommandResult
     {
@@ -73,7 +81,8 @@ final class WorkflowCommand implements HostCommand
             'pause' => WorkflowDaemonControl::pause($context, $inputText, trim($args)) ?? self::pause($engine, $inputText, $args),
             'resume' => WorkflowDaemonControl::resume($context, $inputText, trim($args), self::registryFor($context)) ?? self::resume($engine, $inputText, $args, $context),
             'status' => self::status($engine, $inputText, $args, $context),
-            'list' => self::list($engine, $inputText),
+            'view' => self::view($engine, $inputText, trim($args)),
+            'list' => self::list($engine, $inputText, $context),
             'lint' => self::lintCommand($inputText, $args, $context),
             default => self::help($inputText, Lang::t('host.workflow.unknown_command', ['command' => $command])),
         };
@@ -109,7 +118,7 @@ final class WorkflowCommand implements HostCommand
     public static function answersAtOnce(string $inputText): bool
     {
         return match (self::subcommand($inputText)[0]) {
-            '', 'list', 'status' => true,
+            '', 'list', 'status', 'view' => true,
             default => false,
         };
     }
@@ -142,7 +151,7 @@ final class WorkflowCommand implements HostCommand
      * A workflow command's answer: the echo and the reply, UI-only.
      *
      * The turn is HELD, not released: every caller runs idle except
-     * `/workflow pause|status` mid-run (audit WF-4), and releasing it there
+     * `/workflow pause|status|view` mid-run (audit WF-4), and releasing it there
      * would free the run's turn while its fiber keeps going.
      */
     private static function respond(string $inputText, string $response, bool $error = false): CommandResult
@@ -152,7 +161,7 @@ final class WorkflowCommand implements HostCommand
             : CommandResult::reply($inputText, $response);
 
         // The turn is HELD, not released: every caller runs idle except
-        // `/workflow pause|status` mid-run (audit WF-4), and releasing it
+        // `/workflow pause|status|view` mid-run (audit WF-4), and releasing it
         // there would free the run's turn while its fiber keeps going.
         return $result->holdingTurn();
     }
@@ -184,6 +193,7 @@ final class WorkflowCommand implements HostCommand
         $lines[] = Lang::t('host.workflow.help.pause');
         $lines[] = Lang::t('host.workflow.help.resume');
         $lines[] = Lang::t('host.workflow.help.status');
+        $lines[] = Lang::t('host.workflow.help.view');
         $lines[] = Lang::t('host.workflow.help.list');
         $lines[] = Lang::t('host.workflow.help.lint');
         $lines[] = Lang::t('host.workflow.help.self');
@@ -551,6 +561,7 @@ final class WorkflowCommand implements HostCommand
         $response .= Lang::t('host.workflow.report.stages', ['count' => self::countDispatchedStages($result)]) . "\n";
         $response .= Lang::t('host.workflow.report.tokens', ['tokens' => $result->totalTokens]) . "\n";
         $response .= Lang::t('host.workflow.report.cost', ['cost' => $result->totalCost]);
+        $response .= "\n" . Lang::t('host.workflow.report.view', ['id' => $result->workflowId]);
         // Since WF-1(b) a stage's agent may be re-run after a failed or
         // timed-out attempt; the pool folds every attempt into ONE result, so
         // without this line a stage that took three tries to pass (and paid
@@ -862,10 +873,87 @@ final class WorkflowCommand implements HostCommand
     }
 
     /**
-     * Handle /workflow list command.
-     *
+     * `/workflow view <runId>`: the steps of a run, whether it goes on, is over
+     * or was cut off by a restart. A terminal opens the run's own view instead
+     * ({@see \SugarCraft\Code\App\App::openAgentView()}); this is what a host
+     * without one answers, and what both answer for a run nobody has a record of.
      */
-    public static function list(WorkflowEngineInterface $engine, string $inputText): CommandResult
+    private static function view(WorkflowEngineInterface $engine, string $inputText, string $runId): CommandResult
+    {
+        if ($runId === '') {
+            return self::help($inputText, Lang::t('host.workflow.usage.view'));
+        }
+        $journal = self::journalOf($engine, $runId);
+        if ($journal === null) {
+            return self::respond($inputText, Lang::t('host.workflow.error', ['error' => Lang::t('host.workflow.no_run', ['id' => WorkflowRunId::printable($runId)])]), true);
+        }
+        $feed = WorkflowStepFeed::at($journal)->drain();
+        $lines = [Lang::t('host.workflow.status', ['id' => $runId, 'status' => self::endOf($feed)]), ''];
+        foreach ($feed->steps() as $step) {
+            $lines[] = '- ' . self::code(implode(' · ', array_unique(array_filter([HostRuns::label($step->label), $step->name])))) . ': ' . $step->status;
+        }
+
+        return self::respond($inputText, implode("\n", $lines));
+    }
+
+    /** The journal of run $runId, or null when $engine keeps none for it. */
+    public static function journalOf(?WorkflowEngineInterface $engine, string $runId): ?string
+    {
+        if (!$engine instanceof WorkflowEngine || !WorkflowRunId::isRun($runId)) {
+            return null;
+        }
+        $journal = WorkflowProgressJournal::pathFor($engine->runRecordDirectory(), $runId);
+
+        return is_file($journal) ? $journal : null;
+    }
+
+    /** $text as code, whose characters say nothing to the Markdown around it. */
+    private static function code(string $text): string
+    {
+        return '`' . str_replace('`', "'", trim((string) preg_replace('/\s+/u', ' ', $text))) . '`';
+    }
+
+    /** How the run of $feed ended, in the words its report has for it. */
+    public static function endOf(WorkflowStepFeed $feed): string
+    {
+        return match ($feed->ended()) {
+            '' => Lang::t('host.workflow.outcome.none'),
+            'completed' => Lang::t('host.workflow.outcome.completed'),
+            'failed' => Lang::t('host.workflow.outcome.failed'),
+            'paused' => Lang::t('host.workflow.outcome.paused'),
+            'cancelled' => Lang::t('host.workflow.outcome.cancelled'),
+            default => $feed->ended(),
+        };
+    }
+
+    /**
+     * The latest runs session $sessionId started, each with the command that
+     * opens it, which is also what a click in the terminal goes by.
+     *
+     * @return list<string>
+     */
+    private static function runLines(WorkflowEngineInterface $engine, ?string $sessionId): array
+    {
+        $runs = $sessionId === null || !$engine instanceof WorkflowEngine ? [] : WorkflowRunCatalog::in($engine->runRecordDirectory())->ofSession($sessionId);
+        $lines = [];
+        foreach (\array_slice($runs, 0, self::LISTED_RUNS) as $run) {
+            if (self::journalOf($engine, $run->id) === null) {
+                continue;
+            }
+            $lines[] = sprintf(
+                '- `/workflow view %s` · %s · %s · %s',
+                $run->id,
+                self::code($run->name),
+                self::endOf(WorkflowStepFeed::at($run->journal)->drain()),
+                date('Y-m-d H:i', $run->activeAt),
+            );
+        }
+
+        return $lines === [] ? [] : ['', Lang::t('host.workflow.runs_heading'), ...$lines];
+    }
+
+    /** `/workflow list`: the workflows there are to run, and the runs this session started. */
+    public static function list(WorkflowEngineInterface $engine, string $inputText, ?CommandContext $context = null): CommandResult
     {
         $workflows = $engine->listWorkflows();
 
@@ -885,8 +973,9 @@ final class WorkflowCommand implements HostCommand
             }
             $response = implode("\n", $lines);
         }
+        $response .= implode("\n", ['', ...self::runLines($engine, $context?->currentSessionId())]);
 
-        return self::respond($inputText, $response);
+        return self::respond($inputText, rtrim($response));
     }
 
     /**

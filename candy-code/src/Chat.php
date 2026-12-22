@@ -10240,7 +10240,7 @@ final class Chat implements Model
      * hold the turn).
      *
      * Narrow on purpose: only while the work in flight IS a workflow run (a
-     * model turn still refuses), only those two verbs (`run`/`resume` would
+     * model turn still refuses), only those verbs (`run`/`resume` would
      * interleave a second run), and only when no file-based command overrides
      * `/workflow` — a custom `workflow.md` is a prompt, and a prompt queues.
      */
@@ -10251,7 +10251,7 @@ final class Chat implements Model
         }
 
         $tokens = self::commandTokens($text);
-        if ($tokens[0] !== '/workflow' || !\in_array($tokens[1] ?? '', ['pause', 'status'], true)) {
+        if ($tokens[0] !== '/workflow' || !\in_array($tokens[1] ?? '', ['pause', 'status', 'view'], true)) {
             return false;
         }
 
@@ -11240,7 +11240,7 @@ final class Chat implements Model
      * off-turn effect becomes a Cmd), and the rows are appended last.
      *
      * The turn is released unless the result holds it: every command but
-     * `/workflow pause|status` runs idle, where that changes nothing, and
+     * `/workflow pause|status|view` runs idle, where that changes nothing, and
      * those two run inside the workflow turn they control (audit WF-4).
      *
      * @return array{0: self, 1: ?\Closure}
@@ -12744,7 +12744,13 @@ final class Chat implements Model
      */
     private function handleWorkflowCommand(string $inputText): array
     {
-        [$command] = \SugarCraft\Code\Host\Commands\WorkflowCommand::subcommand($inputText);
+        [$command, $args] = \SugarCraft\Code\Host\Commands\WorkflowCommand::subcommand($inputText);
+        $runId = trim($args);
+        if ($command === 'view' && \SugarCraft\Code\Host\Commands\WorkflowCommand::journalOf($this->workflowEngine, $runId) !== null) {
+            [$chat] = $this->applyCommandResult(\SugarCraft\Code\Host\Commands\CommandResult::new(Message::user($inputText)->withUiOnly())->holdingTurn());
+
+            return [$chat, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];
+        }
         if ($this->workflowEngine !== null && $this->readOnlySession && \in_array($command, ['run', 'resume'], true)) {
             return $this->refuseReadOnly($inputText);
         }

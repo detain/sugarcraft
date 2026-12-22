@@ -2568,7 +2568,8 @@ final class Renderer
         // too short to give it a row of its own.
         $workflow = $openView['workflow'] ?? null;
         $header = $openView === null || $rows < 4 ? [] : [\SugarCraft\Code\Tui\AgentViewHeader::render(
-            $openView['name'],
+            // A run opened from its record has no live state to say how it ended.
+            $openView['name'] . ($workflow !== null && $openView['state'] === null ? ' · ' . \SugarCraft\Code\Host\Commands\WorkflowCommand::endOf($workflow->feed()) : ''),
             $openView['state'],
             $openView['siblings'],
             $chat->cols(),
@@ -7107,6 +7108,7 @@ final class Renderer
         // is legitimate SGR that untrusted() would destroy, but the model's
         // raw text can still smuggle U+E000/U+E001 into the frame.
         $body = self::settledMarkdown($md, $theme, $width, Sanitize::stripZoneSentinels($msg->content));
+        self::recordRunViewZones($msg->content, $frame);
 
         if ($msg->reasoning === null || trim($msg->reasoning) === '') {
             return $label . "\n" . $body;
@@ -7737,6 +7739,7 @@ final class Renderer
                     settled: true,
                 );
             }
+            $block .= self::workflowRunLine($result, $theme, $width, $frame);
             // Expanded, a row says WHAT ran before what it printed: the head's
             // one-liner is bounded and, when the model sent a `description`,
             // never names the command at all.
@@ -9307,11 +9310,41 @@ final class Renderer
         $zoneId = self::AGENT_LINE_ZONE_PREFIX . $runId;
         $label = trim(\SugarCraft\Core\Util\Ansi::strip($line));
         if ($label === '' || !Chat::mouseClicksEnabled()
-            || preg_match(self::ZONE_ID_CHARSET, $runId) !== 1 || strlen($zoneId) > Mark::MAX_ID_BYTES) {
+            || preg_match(self::ZONE_ID_CHARSET, $runId) !== 1 || strlen($zoneId) > Mark::MAX_ID_BYTES - 12) { // the frame numbers a repeated row
             return;
         }
 
         $frame->recordAgentLineZone(['id' => $runId, 'label' => $label]);
+    }
+
+    /** What opens the view of a workflow run: said in a row, and what a click on that line goes by. */
+    private const RUN_VIEW_COMMAND = '/workflow view ';
+
+    /** The line under a `Workflow` tool row that opens the run it started, or ''. */
+    private static function workflowRunLine(ToolResult $result, Theme $theme, int $width, RenderFrame $frame): string
+    {
+        if ($result->name !== 'Workflow' || $width <= 0
+            || preg_match('/\bplan-[0-9a-f]{8}-[1-9][0-9]{0,9}\b/', (string) $result->result, $m) !== 1) {
+            return '';
+        }
+        $line = Width::truncate('  ↳ ' . self::RUN_VIEW_COMMAND . $m[0], $width);
+        self::recordAgentLineZone($m[0], $line, $frame);
+
+        return "\n" . self::dim($theme)->render($line);
+    }
+
+    /** Make each line of $text that names the command which opens a workflow run open it on a click. */
+    private static function recordRunViewZones(string $text, RenderFrame $frame): void
+    {
+        if (!str_contains($text, self::RUN_VIEW_COMMAND)) {
+            return;
+        }
+        preg_match_all('~' . self::RUN_VIEW_COMMAND . '([A-Za-z0-9._-]+)~', $text, $named);
+        foreach ($named[1] as $runId) {
+            if (\SugarCraft\Code\Workflows\WorkflowRunId::isRun($runId)) {
+                self::recordAgentLineZone($runId, self::RUN_VIEW_COMMAND . $runId, $frame);
+            }
+        }
     }
 
     /**
@@ -9319,8 +9352,8 @@ final class Renderer
      * `agent-line:` zone on the bordered shell, located by its plain text the way
      * {@see markToolCalls()} locates a tool row — in order, each shell row
      * claimed at most once, so two lines that read alike map to their own
-     * rows. A run drawn under two rows (never, today) keeps its first: a
-     * duplicate zone id would cost the whole frame its zones.
+     * rows. A run named by several rows has a zone id in each, see
+     * {@see RenderFrame::recordAgentLineZone()}.
      */
     private static function markAgentLines(string $shell, RenderFrame $frame): string
     {

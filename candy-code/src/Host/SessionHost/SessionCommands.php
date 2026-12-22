@@ -120,7 +120,7 @@ trait SessionCommands
      *
      * Refused while a turn holds the session — a command would rewrite the
      * history that turn is about to append to — except the built-ins the
-     * keyboard itself admits mid-turn: `/workflow pause|status` inside the
+     * keyboard itself admits mid-turn: `/workflow pause|status|view` inside the
      * workflow run they control, `/btw` answered beside the run (C-WEB-2.a)
      * and the view-only built-ins ({@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy::Run}).
      * A queue-policy command (`/compact`, `/model`) is held in the session's
@@ -243,7 +243,7 @@ trait SessionCommands
     }
 
     /**
-     * Whether $text is `/workflow pause|status`, typed while the workflow run
+     * Whether $text is `/workflow pause|status|view`, typed while the workflow run
      * it controls holds the session — the one command a busy session runs
      * (audit WF-4). A command file of that name is a prompt, so it queues.
      */
@@ -256,7 +256,7 @@ trait SessionCommands
         $tokens = CommandText::tokens($text);
 
         return $tokens[0] === '/workflow'
-            && \in_array($tokens[1] ?? '', ['pause', 'status'], true)
+            && \in_array($tokens[1] ?? '', ['pause', 'status', 'view'], true)
             && $this->turns()->resolveCustomCommand($text, $this->customCommands) === null;
     }
 

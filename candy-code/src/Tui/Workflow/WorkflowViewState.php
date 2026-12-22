@@ -171,7 +171,7 @@ final readonly class WorkflowViewState
                 $this->feed->progress()->parts(static fn (string $part, string $count): string => $part === 'tokens' ? '' : WorkflowChip::word($part, $count)),
                 static fn (string $part): bool => $part !== '',
             )),
-            'over' => $this->feed->ended() !== '',
+            'over' => $this->feed->isOver(),
             'revision' => $this->feed->revision(),
         ]);
         if ($id === null || ($this->follows && $mayMove)) {

@@ -17,6 +17,8 @@ use SugarCraft\Code\Tests\Support\WorkflowRunOnDisk;
 use SugarCraft\Code\Tui\Workflow\WorkflowStepPane;
 use SugarCraft\Code\Tui\Workflow\WorkflowViewState;
 use SugarCraft\Code\Tui\WorkflowChip;
+use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowStep;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\MouseAction;
@@ -37,7 +39,7 @@ final class WorkflowViewTest extends TestCase
     protected function setUp(): void
     {
         self::forgetTheFrame();
-        $this->run = new WorkflowRunOnDisk();
+        $this->run = new WorkflowRunOnDisk(session: 'conversation');
         $this->run->start('step-1', 'plan', says: 'The plan is ready.');
         $this->run->settle('step-1', 'plan');
         $this->run->start('step-2', 'build', 'login', 'Working on the login.');
@@ -302,9 +304,102 @@ final class WorkflowViewTest extends TestCase
         return $app->openAgentView($this->run->openRow($app->chat?->agentLive() ?? self::fail()));
     }
 
-    private function app(): App
+    /** Of a run that is over, or whose process a restart took, everything is read and nothing sent. */
+    #[\PHPUnit\Framework\Attributes\TestWith(['list'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['row'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['typed'])]
+    public function testARunOfAnEarlierLaunchOpensFromWhereItIsNamed(string $door): void
     {
-        $chat = new Chat(history: [Message::user('go')], backend: new EchoBackend(), currentSessionId: null);
+        $this->run->cutOff();
+        $history = $door === 'row' ? [Message::assistant('')->withToolResults([new ToolResult('Workflow', '{"status":"paused","runId":"' . $this->run->runId . '"}', id: 'call_1')])] : [];
+        $app = $this->app($history, $this->run->engine());
+        $line = '/workflow view ' . $this->run->runId;
+        if ($door === 'list') {
+            $app = self::press($this->type($app, '/workflow list'), KeyType::Enter);
+        }
+        if ($door === 'typed') {
+            $app = self::press($this->type($app, $line), KeyType::Enter);
+        } else {
+            self::assertStringContainsString($line, self::plain($app));
+            $app = $this->click($app, Renderer::AGENT_LINE_ZONE_PREFIX . $this->run->runId);
+        }
+
+        $frame = self::plain($app);
+        self::assertStringContainsString('main ▸ release · not finished', $frame);
+        self::assertStringContainsString('Working on the login.', $frame);
+        self::assertStringContainsString('⏸ build · login', $frame, 'it does not go on');
+        self::assertStringNotContainsString('following the run', $frame);
+        self::assertStringContainsString(substr(Lang::t('host.runs.step_stopped'), 0, 40), $frame);
+
+        $sent = self::press($this->type($app, 'mind the cookie'), KeyType::Enter);
+        self::assertSame('mind the cookie', $sent->chat?->inputBuf, 'nobody reads it, so it is kept');
+        self::assertSame([], $this->run->read('step-2'));
+
+        self::assertStringContainsString('The plan is ready.', self::plain(self::press($app, KeyType::Up)));
+        [$stopped] = $app->update(new KeyMsg(KeyType::Char, 'x', ctrl: true));
+        self::assertStringContainsString(Lang::t('tui.app.bg_agent.finished', ['names' => 'release']), self::plain(self::told($stopped, new KeyMsg(KeyType::Char, 'c'))));
+        self::assertNull(self::press($app, KeyType::Escape)->agentViewTarget);
+    }
+
+    /** A run is named by its report, by each list and by its tool row; every one of them opens it. */
+    public function testEachRowThatNamesARunOpensIt(): void
+    {
+        $this->run->cutOff();
+        $app = $this->app([], $this->run->engine());
+        foreach ([1, 2, 3] as $_) {
+            $app = self::press($this->type($app, '/workflow list'), KeyType::Enter);
+            self::plain($app);
+        }
+        $lines = preg_grep('~/workflow view ' . $this->run->runId . '~', explode("\n", self::plain($app))) ?: [];
+        self::assertGreaterThan(1, \count($lines));
+
+        foreach (array_keys($lines) as $row) {
+            $press = self::told($app, new MouseClickMsg(50, $row + 1, MouseButton::Left, MouseAction::Press));
+            $open = self::told($press, new MouseReleaseMsg(50, $row + 1, MouseButton::Left, MouseAction::Release));
+            self::assertSame($this->run->runId, $open->agentViewTarget, "row {$row}");
+            self::plain($app);
+        }
+    }
+
+    public function testTheListNamesTheRunsOfThisSessionAlone(): void
+    {
+        $other = new WorkflowRunOnDisk(session: 'another');
+        try {
+            foreach ([[$this->run, $this->run->runId], [$other, null]] as [$run, $named]) {
+                $app = self::press($this->type($this->app([], $run->engine()), '/workflow list'), KeyType::Enter);
+                $named === null
+                    ? self::assertStringNotContainsString('/workflow view', self::plain($app))
+                    : self::assertStringContainsString("/workflow view {$named} · release · not finished", self::plain($app));
+            }
+        } finally {
+            $other->remove();
+        }
+    }
+
+    public function testARunNobodyHasARecordOfIsSaidToBeUnknown(): void
+    {
+        $app = self::press($this->type($this->app([], $this->run->engine()), '/workflow view plan-00000000-9'), KeyType::Enter);
+
+        self::assertNull($app->agentViewTarget);
+        self::assertStringContainsString("no run 'plan-00000000-9' is on record", self::plain($app));
+    }
+
+    /** By its id, a run this launch follows is the row it has, not a second view of its files. */
+    public function testARunThatIsFollowedOpensAsItsRow(): void
+    {
+        $app = $this->app();
+        $live = $app->chat?->agentLive() ?? self::fail();
+        $this->run->openRow($live);
+        $this->run->end($live, 'paused');
+        $this->run->openRow($live);
+
+        self::assertSame($this->run->runId . '#2', $app->openAgentView($this->run->runId)->agentViewTarget);
+    }
+
+    /** @param list<Message> $history */
+    private function app(array $history = [], ?WorkflowEngine $engine = null): App
+    {
+        $chat = new Chat(history: [Message::user('go'), ...$history], backend: new EchoBackend(), currentSessionId: $engine === null ? null : 'conversation', workflowEngine: $engine);
 
         return App::new($this->createMock(ProviderInterface::class), 'm')->withChat($chat)->update(new WindowSizeMsg(110, 30))[0];
     }

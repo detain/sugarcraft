@@ -166,7 +166,7 @@ final class SessionHost
 
     private int $generation = 0;
 
-    /** Whether the work holding {@see $turn} is a workflow run (`/workflow pause|status` may still run). */
+    /** Whether the work holding {@see $turn} is a workflow run (`/workflow pause|status|view` may still run). */
     private bool $workflowTurn = false;
 
     /**

@@ -485,7 +485,7 @@ In a **read-only** window — a session another candy-code already has open
 run: `/exit`, `/keys`, `/help`, `/permissions`, `/notices`, `/rules`, `/budget`,
 `/share`, `/agents`, `/memory`, `/bg`, `/fork`, `/branch`, `/sessions`, `/theme`,
 `/mcp`, `/websearch`, `/pane`, `/layout`, `/model`, `/editor`, `/settings`, `/diff`,
-`/context`, `/btw`, `/doctor` and `/workflow list|status`.
+`/context`, `/btw`, `/doctor` and `/workflow list|status|view`.
 Everything else, a custom command included, is refused; the box is cleared so
 `/branch` can be typed at once, and the refused draft comes back once `/branch`
 has forked the session into one this window owns.
@@ -643,10 +643,11 @@ says otherwise): every other command — `/clear`, `/rewind`, `/undo`, `/redo`,
 to — answers with a notice and keeps the draft. Bare `/exit` and `/quit` still
 quit. One more pair gets through, and only while
 the turn is a workflow run (`/workflow run --wait`, or one the daemon did not
-take, and `/workflow resume` of such a run): `/workflow pause <id>` and
-`/workflow status <id>`, because pausing a live run is the reason to type at it
-and neither touches the history (pause writes the pause file, status reads
-state). The run keeps its turn; its report says **paused** when it stops.
+take, and `/workflow resume` of such a run): `/workflow pause <id>`,
+`/workflow status <id>` and `/workflow view <id>`, because pausing a live run is
+the reason to type at it and none touches the history (pause writes the pause
+file, the others read). The run keeps its turn; its report says **paused** when
+it stops.
 `/btw` runs mid-turn too, during any turn: see below.
 Text that starts with a slash but is no command (`/etc/hosts is broken`, `//text`)
 is a message mid-turn as well as idle; a mistyped command is refused in both.

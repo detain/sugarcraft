@@ -796,7 +796,7 @@ project's files; `checkpoints.changes` counts what restoring that snapshot
 would overwrite and delete now.
 While a turn holds the session it follows the command's mid-turn policy, the
 table the keyboard and `session.send` use: a view-only command (`/context`,
-`/status`, …), `/btw`, and `/workflow pause|status` inside its own run answer
+`/status`, …), `/btw`, and `/workflow pause|status|view` inside its own run answer
 now; a queue command (`/compact`, `/model`, …) waits in the session queue and
 answers as a queued admission (`admitted: "queued"`, `queuePosition`,
 `queueId`, with empty `rows` and `effects`, and a `turn.queued` event), then

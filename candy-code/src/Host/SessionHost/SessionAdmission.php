@@ -172,7 +172,7 @@ trait SessionAdmission
         );
         switch ($route) {
             case TurnController::ROUTE_WORKFLOW_CONTROL:
-                // `/workflow pause|status` inside the run they control (audit
+                // `/workflow pause|status|view` inside the run they control (audit
                 // WF-4): run, and leave the run holding the session.
                 return $this->command($text) ?? TurnTicket::refused($turns->hostCommandNotice($text));
 

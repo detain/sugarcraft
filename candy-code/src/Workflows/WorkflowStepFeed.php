@@ -157,6 +157,12 @@ final class WorkflowStepFeed
         return $this->fold->ended();
     }
 
+    /** Whether nothing more comes: the run has its end, or the process that ran it is gone. */
+    public function isOver(): bool
+    {
+        return $this->writerGone || $this->ended() !== '';
+    }
+
     /** The same run as the status chip words it. */
     public function progress(): WorkflowProgress
     {

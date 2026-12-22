@@ -161,7 +161,7 @@ final class CommandResult
     }
 
     /**
-     * A copy that leaves a running turn running: `/workflow pause|status`
+     * A copy that leaves a running turn running: `/workflow pause|status|view`
      * typed while the run they control holds the session. Every
      * other command runs idle, where releasing the turn changes nothing.
      */

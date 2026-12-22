@@ -192,7 +192,7 @@ final class CommandEffect
      * carries a verdict (ISS-097: `/workflow` failures resolve, never reject,
      * so the error flag has to ride in the row). $cancellation is the
      * turn's own (Esc Esc, `session.cancel`), and $workflow marks the run
-     * whose `/workflow pause|status` may still be typed while it holds the
+     * whose `/workflow pause|status|view` may still be typed while it holds the
      * session.
      *
      * @param \Closure(): PromiseInterface<string|Message> $run

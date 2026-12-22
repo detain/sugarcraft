@@ -14,6 +14,7 @@ use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Tests\Support\WorkflowRunOnDisk;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
@@ -56,6 +57,26 @@ final class WorkflowCommandToolRunTest extends TestCase
 
         self::assertStringContainsString($runId, $reply);
         self::assertStringContainsString('completed', $reply);
+    }
+
+    /** What a client without a terminal answers, where a terminal opens the run's view. */
+    public function testViewListsTheStepsOfAFinishedRun(): void
+    {
+        $run = new WorkflowRunOnDisk('ship');
+        try {
+            $run->start('s1', 'first look');
+            $run->settle('s1', 'first look');
+            $say = static fn (string $command): string => (new WorkflowCommand())->run(CommandContext::new(workflowEngine: $run->engine()), $command)->rows[1]->content;
+
+            self::assertSame("Workflow `{$run->runId}` status: **not finished**\n\n- `first look · coder`: completed", $say('/workflow view ' . $run->runId));
+            $run->journal->runEnded('completed', 0, 0.0);
+            self::assertStringContainsString('**completed**', $say('/workflow view ' . $run->runId));
+            self::assertStringContainsString("no run 'plan-00000000-9' is on record", $say('/workflow view plan-00000000-9'));
+            self::assertStringContainsString("no run '../x' is on record", $say('/workflow view ../x'));
+            self::assertStringContainsString('Usage: /workflow view <runId>', $say('/workflow view'));
+        } finally {
+            $run->remove();
+        }
     }
 
     public function testTheReportListsTheRunsAnnouncements(): void

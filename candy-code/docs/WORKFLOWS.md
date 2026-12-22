@@ -2052,6 +2052,7 @@ four `as:` shapes:
 /workflow pause <id>
 /workflow resume <id>
 /workflow status <id>
+/workflow view <id>
 /workflow lint <name|file>
 ```
 
@@ -2076,6 +2077,14 @@ tokens so far, an unfinished stage's included. `candy-code workflow status`
 prints the same line, and its JSON document has them under `result.progress`
 (`stage`, `stage_index`, `stage_count`, `running`, `completed`, `failed`,
 `tokens`, `cost`; `null` for a run that left no progress journal).
+
+`/workflow view <id>` opens a run in the workflow view: its steps, each with its
+transcript, read only. It opens a run that is over or that was cut off by a
+restart just as well as one that goes on, and the box under it says why nothing
+can be sent there. `/workflow list` names the last ten runs of the session with
+that command, and so do a run's report and the row of a `Workflow` tool call; a
+click on the line does the same. A client without a terminal gets the steps as a
+list.
 
 `/workflow lint <name|file>` runs the static `WorkflowLinter` over a plan
 WITHOUT dispatching — it never starts the engine and never pauses. It reports

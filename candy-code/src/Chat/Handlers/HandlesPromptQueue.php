@@ -55,7 +55,7 @@ trait HandlesPromptQueue
      * A line submitted while a turn runs. The classification is
      * {@see \SugarCraft\Code\Host\TurnController::midTurnRoute()}'s, shared
      * with a headless host: bare `/exit`/`/quit` quit (Ctrl+C already quits
-     * mid-turn), `/workflow pause|status` controls a running workflow, a
+     * mid-turn), `/workflow pause|status|view` controls a running workflow, a
      * built-in command runs, is queued or is refused by its
      * {@see \SugarCraft\Code\Commands\Specs\MidTurnPolicy}, a command file is
      * a prompt and is queued, a `!cmd` (roadmap 5.14g) waits its turn —
@@ -123,7 +123,7 @@ trait HandlesPromptQueue
         }
 
         $tokens = self::commandTokens($text);
-        if ($tokens[0] !== '/workflow' || \in_array($tokens[1] ?? '', ['pause', 'status'], true)) {
+        if ($tokens[0] !== '/workflow' || \in_array($tokens[1] ?? '', ['pause', 'status', 'view'], true)) {
             return false;
         }
 

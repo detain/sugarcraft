@@ -471,7 +471,7 @@ trait HandlesPointer
         // like any zone.
         $lineNs = self::zoneNamespace(Renderer::AGENT_LINE_ZONE_PREFIX);
         if ($typed->inNamespace($lineNs) && $typed->key !== '') {
-            $runId = $typed->key;
+            $runId = \SugarCraft\Code\RenderFrame::agentLineRun($typed->key);
 
             return [$this, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];
         }

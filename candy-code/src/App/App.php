@@ -1333,6 +1333,7 @@ final class App implements Model, RevisionCapable
                 }
             }
         }
+        $id = $this->rowOfWorkflowRun($id);
         if ($this->agentViewTarget === $id) {
             return $this->refreshAgentView();
         }
@@ -1432,12 +1433,34 @@ final class App implements Model, RevisionCapable
         ]);
     }
 
+    /** The live row of workflow run $id, which may go by another id, such as its background session's; else $id. */
+    private function rowOfWorkflowRun(string $id): string
+    {
+        $live = $this->chat?->agentLive();
+        if ($live === null || !\SugarCraft\Code\Workflows\WorkflowRunId::isRun($id)) {
+            return $id;
+        }
+        $row = $id;
+        foreach ($live->all() as $state) {
+            // The last one: a run resumed in this launch has a row for each leg.
+            if ($state->isWorkflow() && $state->workflowRunId === $id) {
+                $row = $state->id;
+            }
+        }
+
+        return $row;
+    }
+
     /** The journal of the workflow run the view is open on; null for any other run, and until the run has named it. */
     private function workflowJournal(): ?string
     {
         $state = $this->agentViewTarget === null ? null : $this->chat?->agentLive()->get($this->agentViewTarget);
+        if ($state === null) {
+            // One of before this launch, or that left the registry: what it wrote is still there.
+            return \SugarCraft\Code\Host\Commands\WorkflowCommand::journalOf($this->chat?->workflowEngine(), (string) $this->agentViewTarget);
+        }
 
-        return $state?->isWorkflow() === true && $state->workflowJournal !== null
+        return $state->isWorkflow() === true && $state->workflowJournal !== null
             ? \SugarCraft\Code\Agents\Live\WorkflowRunProjection::journalPath([\SugarCraft\Code\Agents\Live\WorkflowRunProjection::JOURNAL_TAG_PREFIX . $state->workflowJournal])
             : null;
     }
@@ -1844,9 +1867,15 @@ final class App implements Model, RevisionCapable
     private function controlLocalWorkflow(\SugarCraft\Code\App\AgentControlMsg $control): ?array
     {
         $state = \count($control->agentIds) === 1 ? $this->chat?->agentLive()->get($control->agentIds[0]) : null;
-        if ($state === null || !$state->isWorkflow() || $state->isBackground()
-            // The chat answers these: with why nobody reads them, on a row of their own.
-            || \in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::MESSAGE, \SugarCraft\Code\App\AgentControlMsg::INTERRUPT], true)) {
+        // The chat answers these: with why nobody reads them, on a row of their own.
+        if (\in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::MESSAGE, \SugarCraft\Code\App\AgentControlMsg::INTERRUPT], true)) {
+            return null;
+        }
+        if ($state === null && $this->workflowView !== null && $control->agentIds === [$this->agentViewTarget]) {
+            // Opened from its record: nothing here runs it.
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $this->workflowView->name])), null];
+        }
+        if ($state === null || !$state->isWorkflow() || $state->isBackground()) {
             return null;
         }
         if (!\in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::CANCEL, \SugarCraft\Code\App\AgentControlMsg::STOP], true)) {

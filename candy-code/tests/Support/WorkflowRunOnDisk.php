@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
+use SugarCraft\Code\Agents\ProcessExecutor;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Workflows\StepLabel;
+use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowStep;
 
@@ -28,18 +32,33 @@ final class WorkflowRunOnDisk
 
     public readonly string $runId;
 
+    private readonly string $workflows;
+
     private readonly string $directory;
 
     /** @param list<string> $stages */
-    public function __construct(string $name = 'release', array $stages = ['plan', 'build', 'check'])
+    public function __construct(string $name = 'release', array $stages = ['plan', 'build', 'check'], ?string $session = null)
     {
         // Transcripts and mailboxes go by the run's id, and tests run side by side.
         $this->runId = 'plan-' . bin2hex(random_bytes(4)) . '-1';
-        $this->directory = sys_get_temp_dir() . '/cc_wf_view_' . bin2hex(random_bytes(6));
-        mkdir($this->directory, 0o700);
+        $this->workflows = sys_get_temp_dir() . '/cc_wf_view_' . bin2hex(random_bytes(6));
+        $this->directory = $this->workflows . '/.running';
+        mkdir($this->directory, 0o700, true);
         WorkflowRunLease::acquire($this->directory, $this->runId);
         $this->journal = WorkflowProgressJournal::forRun($this->directory, $this->runId);
-        $this->journal->runStarted($this->runId, $name, $stages);
+        $this->journal->runStarted($this->runId, $name, $stages, $session);
+    }
+
+    /** An engine that keeps its records where this run is. */
+    public function engine(): WorkflowEngine
+    {
+        return new WorkflowEngine(new WorkflowRegistry($this->workflows), new AgentWorkerPool(executor: new ProcessExecutor(simulatedWorker: true)));
+    }
+
+    /** The process that ran it is gone, and it wrote no end. */
+    public function cutOff(): void
+    {
+        WorkflowRunLease::release($this->directory, $this->runId);
     }
 
     /** Start step $id of $stage; with no $says it keeps no transcript. */
@@ -92,5 +111,6 @@ final class WorkflowRunOnDisk
             }
         }
         @rmdir($this->directory);
+        @rmdir($this->workflows);
     }
 }

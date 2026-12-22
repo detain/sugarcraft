@@ -162,6 +162,12 @@ final class RenderFrame
      */
     private array $agentLineZones = [];
 
+    /** Between a run and the number of the row, in the zone id of every row after its first; no run id has it. */
+    private const AGENT_LINE_REPEAT = '..';
+
+    /** @var array<string, int> how many rows of this frame name each run */
+    private array $agentLineRepeats = [];
+
     /**
      * Whether the palette this frame would paint is ABANDONED: open on the
      * hosted `Chat` while a keyboard-owning shell view stands in front of it.
@@ -429,6 +435,7 @@ final class RenderFrame
         $this->toolRowKeys = $rowKeys;
         $this->toolCallZones = $toolCallZones;
         $this->agentLineZones = $agentLineZones;
+        $this->agentLineRepeats = array_count_values(array_map(self::agentLineRun(...), array_column($agentLineZones, 'id')));
     }
 
     public function noteCtrlOThoughtKey(?string $key): void
@@ -516,7 +523,9 @@ final class RenderFrame
     }
 
     /**
-     * Remember one live agent line as a clickable row.
+     * Remember one line that names a run as a clickable row. A run named by
+     * several rows has a zone in each, told apart by {@see AGENT_LINE_REPEAT}:
+     * one zone id drawn twice would cost the whole frame its zones.
      *
      * @param array{id: string, label: string} $line
      */
@@ -525,7 +534,17 @@ final class RenderFrame
         if ($this->capture !== null) {
             $this->capture[] = ['a', $line];
         }
+        $nth = $this->agentLineRepeats[$line['id']] = ($this->agentLineRepeats[$line['id']] ?? 0) + 1;
+        if ($nth > 1) {
+            $line['id'] .= self::AGENT_LINE_REPEAT . $nth;
+        }
         $this->agentLineZones[] = $line;
+    }
+
+    /** The run $key of a clicked line names, whichever of its rows was clicked. */
+    public static function agentLineRun(string $key): string
+    {
+        return (string) preg_replace('/' . preg_quote(self::AGENT_LINE_REPEAT, '/') . '[0-9]+$/D', '', $key);
     }
 
     /**
