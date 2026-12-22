@@ -12,19 +12,23 @@ use SugarCraft\Pty\Concerns\LibcAccess;
  *
  * @see creack/pty.GetsizeFull
  *
- * The struct is identical on both supported platforms — four
- * little-endian unsigned shorts laid out as
- * `[ws_row, ws_col, ws_xpixel, ws_ypixel]` — but the ioctl request
- * numbers diverge:
+ * The struct is identical on all three supported POSIX platforms —
+ * Linux, macOS and FreeBSD — four little-endian unsigned shorts laid
+ * out as `[ws_row, ws_col, ws_xpixel, ws_ypixel]` — but the ioctl
+ * request numbers diverge:
  *
- * | Constant      | Linux    | macOS         |
- * |---------------|----------|---------------|
- * | `TIOCSWINSZ`  | `0x5414` | `0x80087467`  |
- * | `TIOCGWINSZ`  | `0x5413` | `0x40087468`  |
+ * | Constant      | Linux    | macOS         | FreeBSD       |
+ * |---------------|----------|---------------|---------------|
+ * | `TIOCSWINSZ`  | `0x5414` | `0x80087467`  | `0x80087469`  |
+ * | `TIOCGWINSZ`  | `0x5413` | `0x40087468`  | `0x40087468`  |
  *
- * Linux's compact numbers come from the type-2 ioctl encoding;
- * macOS uses the full BSD `_IOR` / `_IOW` macro encoding which packs
- * direction, type, group, and number into the top bits.
+ * Linux's compact numbers come from the type-2 ioctl encoding; macOS
+ * and FreeBSD use the full BSD `_IOR` / `_IOW` macro encoding which
+ * packs direction, type, group, and number into the top bits —
+ * FreeBSD shares Darwin's get number (104) and differs only in the
+ * set number (105 vs 103). The FreeBSD leg is value-correct from the
+ * public `ttydefaults.h` encodings, never exercised by CI — see
+ * {@see requestsFor()} for the full disclosure.
  *
  * Mirrors charmbracelet/x/xpty.UnixPty.SetSize / Size on Go.
  */

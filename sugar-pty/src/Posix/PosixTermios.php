@@ -12,8 +12,10 @@ use SugarCraft\Pty\Libc;
  * FFI-based termios implementation using libc tcgetattr/tcsetattr/cfmakeraw.
  *
  * The struct termios is treated as opaque (≥80 bytes) because layout
- * differs across glibc/musl (≈60 bytes) and Darwin (72 bytes). Only
- * call cfmakeraw/tcgetattr/tcsetattr — do NOT read individual fields.
+ * differs across glibc/musl (≈60 bytes), Darwin (72 bytes) and
+ * FreeBSD (72 bytes per its public `sys/termios.h` — value-correct,
+ * never exercised by CI). Only call cfmakeraw/tcgetattr/tcsetattr —
+ * do NOT read individual fields.
  *
  * Mirrors portable-pty.Termios
  * @see creack/pty.SetSize()
@@ -27,14 +29,21 @@ final class PosixTermios implements Termios
     // implementation drift from what contract-typed callers see.
 
     /**
-     * Opaque termios buffer — ≥80 bytes covers glibc/musl/Darwin.
+     * Opaque termios buffer — ≥80 bytes covers glibc/musl/Darwin and
+     * the transcribed FreeBSD layout.
      *
      * There is deliberately no runtime sizeof guard: 'struct termios'
      * is never declared in the FFI cdef (the calls take void*), BECAUSE
      * the layout differs across libc vendors — taking its size at
      * runtime would require committing to one layout, defeating the
      * opacity this constant exists to buy. 80 exceeds every observed
-     * vendor layout (glibc/musl ≈60, Darwin 72) with headroom.
+     * vendor layout (glibc/musl ≈60, Darwin 72) with headroom. The
+     * FreeBSD leg is transcribed, not observed: its public
+     * `sys/termios.h` computes to 4 × 8-byte `tcflag_t` + 32 × `cc_t`
+     * + 2 × 4-byte `speed_t` = 72 bytes on 64-bit builds, inside the
+     * budget — value-correct, never exercised by CI. The other BSDs
+     * never reach this buffer: the Libc soname seam refuses
+     * OpenBSD/NetBSD/DragonFly by name.
      */
     private const BUFSIZE = 80;
 

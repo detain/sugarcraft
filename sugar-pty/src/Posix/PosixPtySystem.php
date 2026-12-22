@@ -17,10 +17,17 @@ final class PosixPtySystem implements PtySystem
 {
     use LibcAccess;
 
-    /** `F_SETFD` — fcntl cmd to set the fd flags. Linux + macOS = 2. */
+    /**
+     * `F_SETFD` — fcntl cmd to set the fd flags. Linux + macOS +
+     * FreeBSD = 2, the POSIX-standard value (FreeBSD leg value-correct
+     * from `sys/fcntl.h`, never exercised by CI).
+     */
     private const F_SETFD = 2;
 
-    /** `FD_CLOEXEC` — close-on-exec fd flag. Linux + macOS = 1. */
+    /**
+     * `FD_CLOEXEC` — close-on-exec fd flag. Linux + macOS + FreeBSD = 1
+     * (same transcription status as {@see F_SETFD}).
+     */
     private const FD_CLOEXEC = 1;
 
     /**
