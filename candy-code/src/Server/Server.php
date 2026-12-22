@@ -348,6 +348,7 @@ final class Server
 
         if (!$this->revokeHooked) {
             $this->revokeHooked = true;
+            $this->auth->viewerTokens->load();
             $this->auth->viewerTokens->onRevoked(function (string $id): void {
                 $this->pruneCredentialPush($id);
                 $this->closeViewerSockets($id);

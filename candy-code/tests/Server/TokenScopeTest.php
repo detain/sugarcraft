@@ -358,6 +358,73 @@ final class TokenScopeTest extends TestCase
         self::assertStringNotContainsString($grant['id'], (string) \file_get_contents($this->dir . '/' . ViewerTokens::FILE), 'and changing the token back does not bring it back');
     }
 
+    /** The grants file as a build wrote it that did not name the owner token in it; answers its path. */
+    private function olderFile(TokenStore $tokens): string
+    {
+        $path = $tokens->dir() . '/' . ViewerTokens::FILE;
+        $decoded = \json_decode((string) \file_get_contents($path), true);
+        self::assertIsArray($decoded);
+        unset($decoded['tokenFingerprint']);
+        PrivateRetainedDir::write($tokens->dir(), ViewerTokens::FILE, (string) \json_encode($decoded), 'server state');
+
+        return $path;
+    }
+
+    public function testAnOlderFileIsBoundToTheOwnerTokenAsSoonAsItIsRead(): void
+    {
+        $grant = $this->store($this->tokens())->grant('from an older build', ['s1']);
+        $path = $this->olderFile($this->tokens());
+
+        $this->store($this->tokens())->load();
+        self::assertSame(0o600, \fileperms($path) & 0o777);
+        self::assertSame([204, 204], $this->doorsOfARestartedServer($grant['token']), 'the same owner token: it goes on');
+
+        $this->tokens()->rotate();
+        self::assertSame([401, 401], $this->doorsOfARestartedServer($grant['token']));
+    }
+
+    public function testAnOlderFileThatCannotBeWrittenIsReadAllTheSameAndSaid(): void
+    {
+        $grant = $this->store($this->tokens())->grant('from an older build');
+        $path = $this->olderFile($this->tokens());
+        \file_put_contents($path . PrivateRetainedDir::PARTIAL_SUFFIX, 'another writer at work');
+        $before = (string) \file_get_contents($path);
+
+        $store = $this->store($this->tokens());
+        $store->load();
+        self::assertNotNull($store->match($grant['token']));
+        self::assertStringContainsString('could not be written', \implode("\n", $this->notes));
+        self::assertStringNotContainsString($grant['token'], \implode("\n", $this->notes));
+        self::assertSame($before, \file_get_contents($path));
+    }
+
+    public function testAFileOfAnotherOwnerTokenThatCannotBeWrittenStopsNothingAndLetsNobodyIn(): void
+    {
+        $grant = $this->store($this->tokens())->grant('before the change');
+        $this->tokens()->rotate();
+        \file_put_contents($this->dir . '/' . ViewerTokens::FILE . PrivateRetainedDir::PARTIAL_SUFFIX, 'another writer at work');
+
+        $store = $this->store($this->tokens());
+        $store->load();
+        self::assertNull($store->match($grant['token']));
+        self::assertStringContainsString('the owner token has changed', \implode("\n", $this->notes));
+    }
+
+    public function testReadingAMissingOrEmptyFileWritesNothing(): void
+    {
+        $tokens = $this->tokens();
+        $path = $tokens->dir() . '/' . ViewerTokens::FILE;
+        $this->store($tokens)->load();
+        self::assertSame([], \array_diff((array) \scandir($this->dir), ['.', '..']));
+
+        foreach (['', '{"grants":[]}'] as $text) {
+            PrivateRetainedDir::write($tokens->dir(), ViewerTokens::FILE, $text, 'server state');
+            $this->store($tokens)->load();
+            self::assertSame($text, \file_get_contents($path));
+            self::assertSame([ViewerTokens::FILE], \array_values(\array_diff((array) \scandir($this->dir), ['.', '..'])));
+        }
+    }
+
     /**
      * A cookie session is the owner's, and after a restart nothing says whose
      * else it might have been: so a viewer's credential must not get one, nor a

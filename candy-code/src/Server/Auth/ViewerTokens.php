@@ -30,7 +30,8 @@ use SugarCraft\Code\Support\PrivateRetainedDir;
  * The file names the owner token its grants were minted under by a fingerprint,
  * as {@see SessionFileStore}'s does: a token changed while no server ran ends
  * them at the next start, as a live rotation does at once. A file from before
- * there was one has none, and gets it with its next write.
+ * there was one has none, and gets it when it is read, which a server does as
+ * it starts ({@see load()}).
  */
 final class ViewerTokens
 {
@@ -307,6 +308,15 @@ final class ViewerTokens
         $this->revocationStands();
     }
 
+    /**
+     * Read the durable copy now: a server that starts and stops again without
+     * a viewer coming by must have named the owner token in it all the same.
+     */
+    public function load(): void
+    {
+        $this->boot();
+    }
+
     /** Read the durable copy once, at first use. */
     private function boot(): void
     {
@@ -330,7 +340,11 @@ final class ViewerTokens
         }
         if (isset($decoded[self::KEY_FINGERPRINT]) && !$this->mintedUnderThisToken($decoded[self::KEY_FINGERPRINT])) {
             $this->note('the owner token has changed: the viewer tokens given out before are over');
-            $this->revocationStands();
+            // Where the file can be neither written nor removed, its own
+            // fingerprint refuses it at the next start as well.
+            if (!$this->persist()) {
+                $this->discard();
+            }
 
             return;
         }
@@ -347,6 +361,9 @@ final class ViewerTokens
             $this->entries[$row['hash']] = $row['row'];
         }
         $this->purge();
+        if (!isset($decoded[self::KEY_FINGERPRINT]) && $this->entries !== []) {
+            $this->persist();
+        }
     }
 
     /** False too when the owner token cannot be read: what cannot be checked does not hold. */
@@ -483,7 +500,7 @@ final class ViewerTokens
         }
         @\unlink($path);
 
-        return \lstat($path) === false;
+        return @\lstat($path) === false;
     }
 
     /**

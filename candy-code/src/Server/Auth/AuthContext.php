@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Server\Auth;
 
+use SugarCraft\Code\Support\Log;
+
 /**
  * The server's credential state, in one place: the owner token, the
  * read-only viewer grants minted from it, the one-time login codes, the
@@ -53,7 +55,7 @@ final class AuthContext
             CookieSessions::persisted($tokens, $clock),
             Tickets::new($clock),
             RateLimiter::new($clock),
-            ViewerTokens::persisted($tokens, $clock),
+            ViewerTokens::persisted($tokens, $clock, static function (string $line): void { Log::raw($line); }),
             OwnerId::forTokenStore($tokens),
         );
     }

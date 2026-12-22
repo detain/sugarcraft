@@ -11,6 +11,7 @@ use React\EventLoop\Loop;
 use React\Promise\Deferred;
 use SugarCraft\Code\Server\Auth\AuthContext;
 use SugarCraft\Code\Server\Auth\TokenStore;
+use SugarCraft\Code\Server\Auth\ViewerTokens;
 use SugarCraft\Code\Server\Http\StaticFiles;
 use SugarCraft\Code\Server\Server;
 use SugarCraft\Code\Server\ServerConfig;
@@ -65,6 +66,30 @@ final class RevokeClosesSocketsTest extends TestCase
         } finally {
             $server->stop();
         }
+    }
+
+    /** A grants file from an older build does not name the owner token: a start is enough to bind it, nobody has to come by. */
+    public function testAStartBindsTheGrantsOfAnOlderBuildToTheOwnerToken(): void
+    {
+        $token = AuthContext::new(TokenStore::new($this->stateDir))->viewerTokens->grant('forgotten link')['token'];
+        $path = $this->stateDir . '/' . ViewerTokens::FILE;
+        $decoded = \json_decode((string) \file_get_contents($path), true);
+        unset($decoded['tokenFingerprint']);
+        \file_put_contents($path, (string) \json_encode($decoded));
+
+        $server = Server::new(ServerConfig::new($this->stateDir)->withPort(0), AuthContext::new(TokenStore::new($this->stateDir)), StaticFiles::new(null), null, Loop::get());
+        $server->start();
+        $server->stop();
+        TokenStore::new($this->stateDir)->rotate();
+
+        $log = $this->fixture->dir . '/errors.log';
+        $before = (string) \ini_set('error_log', $log);
+        try {
+            self::assertNull(AuthContext::new(TokenStore::new($this->stateDir))->viewerTokens->match($token));
+        } finally {
+            \ini_set('error_log', $before);
+        }
+        self::assertStringContainsString('the owner token has changed', (string) \file_get_contents($log), 'and the server log says why');
     }
 
     public function testAnExpiredGrantIsSweptOutOfOpenSockets(): void
