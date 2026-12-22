@@ -148,9 +148,10 @@ final class ProtocolFixture
 
     /**
      * Run the loop until $promise settles (or $timeout passes) and return its
-     * value or its rejection.
+     * value or its rejection. The default only ends a wait that would never
+     * end: an answer from a forked child takes seconds on a loaded host.
      */
-    public function await(PromiseInterface $promise, float $timeout = 5.0): mixed
+    public function await(PromiseInterface $promise, float $timeout = 30.0): mixed
     {
         $done = false;
         $result = null;
