@@ -548,7 +548,8 @@ only failures at `high` behind a `when:`) compose from the same keys.
 
 - Tool runs: call the tool again with the edited plan and `resumeFrom: <runId>` (omit `context`
   to reuse the run's own). The settled, unchanged prefix is carried; the rest runs live, and the
-  result's totals and `budget` count only this call's spend.
+  result's totals and `budget` count only this call's spend. `config.maxTokens`, `maxCost` and
+  `maxAgents` count every call of the run ID, also a completed one's: raise them if they stop a resume.
 - Saved runs: `/workflow pause|resume|status <runId|name>` (headless `candy-code workflow
   resume <id>`). Resume continues after the last successful stage; a budget pause resumes under a
   raised ceiling. A stage that was interrupted runs again from its start, except:

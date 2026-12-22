@@ -847,6 +847,82 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(['work B', 'check B', 'work D', 'check D', 'work D'], $this->prompts());
     }
 
+    private const NINE_ITEMS = "name: nine\nconfig: {maxConcurrent: 1, %s}\nstages:\n  - {name: rows, type: map, from: {context: xs}, steps: [{name: work, prompt: 'work {{item}}'}]}\n";
+
+    /** @return iterable<string, array{string, bool, WorkflowStatus, list<int>}> the ceiling, whether the workflow is a saved one, the end, and the items started over all calls */
+    public static function ceilings(): iterable
+    {
+        foreach (['a saved workflow' => true, 'a plan' => false] as $kind => $saved) {
+            yield "tokens, {$kind}" => ['maxTokens: 4', $saved, WorkflowStatus::Paused, [1, 2, 3, 3, 4, 4]];
+            yield "agents, {$kind}" => ['maxAgents: 5', $saved, WorkflowStatus::Failed, [1, 2, 3, 3, 4, 4, 5]];
+        }
+    }
+
+    /**
+     * What the agent a kill stopped used is not known, so it does not count.
+     *
+     * @dataProvider ceilings
+     * @param list<int> $started
+     */
+    public function testACeilingHoldsForTheRunHoweverOftenItIsKilled(string $ceiling, bool $saved, WorkflowStatus $end, array $started): void
+    {
+        $plan = sprintf(self::NINE_ITEMS, $ceiling);
+        $context = ['xs' => range(1, 9)];
+        if ($saved) {
+            file_put_contents($this->root . '/workflows/nine.yaml', $plan);
+            $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run('nine', $context), 'run work 3');
+            $resume = static fn (WorkflowEngine $engine): WorkflowResult => $engine->resume('nine');
+        } else {
+            $runId = $this->runKilledAt($plan, 'run work 3', context: $context);
+            $resume = static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId);
+        }
+        $this->killedAt($resume, 'run work 4');
+
+        self::assertSame($end, $resume($this->engine())->status);
+        self::assertSame(array_map(static fn (int $item): string => "work {$item}", $started), $this->prompts());
+    }
+
+    /** What is carried, and whether the run had ended, makes no difference to what its ID has used. */
+    public function testAPlansCeilingCountsEveryCallAndItsBudgetOnlyTheOneItIsGivenTo(): void
+    {
+        $plan = "name: calls\nconfig: {maxTokens: %d}\nstages:\n  - {name: rows, type: map, from: {context: xs}, steps: [{name: work, prompt: 'work {{item}}'}]}\n";
+        $resume = function (int $ceiling, array $items, ?int $budget = null) use ($plan, &$runId): WorkflowResult {
+            $yaml = sprintf($plan, $ceiling);
+
+            return $this->engine()->resumePlan($runId, $this->plans()->fromYamlString($yaml), $yaml, ['xs' => $items], budgetTokens: $budget);
+        };
+        $yaml = sprintf($plan, 3);
+        $first = $this->engine()->runPlan($this->plans()->fromYamlString($yaml), $yaml, ['xs' => [1, 2, 3]]);
+        $runId = $first->workflowId;
+        self::assertSame([WorkflowStatus::Completed, 3], [$first->status, $first->totalTokens]);
+
+        self::assertSame([WorkflowStatus::Paused, 0], [($again = $resume(3, [4]))->status, $again->totalTokens]);
+        self::assertStringContainsString('budget exhausted (spent 3 of 3 tokens)', (string) $again->firstFailure()?->error);
+        self::assertSame([WorkflowStatus::Completed, 1], [($raised = $resume(9, [4]))->status, $raised->totalTokens], 'the totals are of one call');
+        $engine = $this->engine();
+        $yaml = sprintf($plan, 9);
+        $engine->resumePlan($runId, $this->plans()->fromYamlString($yaml), $yaml, ['xs' => [5]]);
+        $engine->pause($runId);
+        $capped = $resume(9, [6, 7, 8], budget: 2);
+        self::assertSame([WorkflowStatus::Paused, 2], [$capped->status, $capped->totalTokens]);
+        $record = json_decode((string) file_get_contents($this->root . "/workflows/.running/{$runId}.json"), true);
+        self::assertSame([7, 7], [$record['totalTokens'], $record['agentsDispatched']], 'a pause of the finished run kept them too');
+    }
+
+    public function testABudgetStopInsideAnIncludedWorkflowNamesTheCeiling(): void
+    {
+        file_put_contents($this->root . '/workflows/drive.yaml', self::QUEUE_PLAN);
+        $plan = "name: outer\nconfig: {maxTokens: 2}\nstages:\n  - {name: all, uses: drive}\n";
+
+        $paused = $this->engine()->runPlan($this->plans()->fromYamlString($plan), $plan);
+
+        self::assertSame(WorkflowStatus::Paused, $paused->status);
+        self::assertSame(
+            'included workflow "drive" stopped: budget exhausted (spent 2 of 2 tokens); the run is paused: raise the ceiling and resume',
+            $paused->firstFailure()?->error,
+        );
+    }
+
     public function testAnIncludedClaimIsOneRunsOwn(): void
     {
         $claim = QueueWave::includedClaim('/r', 'plan-1', ['outer'], 'rows');

@@ -221,8 +221,8 @@ Three rails keep one plan from forking a machine's worth of agents.
   the stage settles (the pool cannot be stopped mid-retry), so they refuse
   the NEXT dispatch. An included (`uses:`) workflow shares its parent's
   counter and the outermost run's ceiling — the inner file's own
-  `maxAgents` is ignored — and a resumed run continues the count from the
-  pause record (`agentsDispatched`). Crossing it fails the stage, and the run
+  `maxAgents` is ignored — and a resumed run, a saved workflow's or a plan's,
+  continues the count from its record (`agentsDispatched`). Crossing it fails the stage, and the run
   stops: `agent ceiling reached (1000): this run has dispatched 998 agents
   and this stage needs 4 more; raise config.maxAgents or narrow the
   fan-out`.
@@ -238,7 +238,8 @@ builder spells them `->maxTokens(int)` and `->maxCost(float)`.
 - **What counts.** Every settled agent result adds its tokens and cost to the
   run's spend — failed attempts included — and so do rows a `cache:` door
   carries and, on `resume`, the totals the record already holds. The ceiling
-  always compares the **whole run's** spend.
+  always compares the **whole run's** spend: everything spent under its run ID,
+  over every resume of it.
 - **When it is checked.** Before every dispatch — a stage task, a pipeline
   or map step, a verifier or panel vote, a loop round, every agent of a wave
   (refused whole: nothing of it starts) — and before every pool **retry**,
@@ -2640,7 +2641,10 @@ and an optional `resumeFrom` run ID:
   stage 1 under the same ID. The run keeps its ID, its record and stored
   plan are rewritten, re-run stages re-expand their `from:` fan-outs, and
   the result's totals (and any `budget`) count only **this call's** live
-  spend. Refusals, nothing dispatched, come back as `Error: the plan was not
+  spend. The plan's own `config.maxTokens`, `maxCost` and `maxAgents` hold for
+  the run ID: what the calls before used counts, also when nothing of it is
+  carried and when the run had completed, so an edited plan has what is left of
+  its ceiling, and may have to raise it. Refusals, nothing dispatched, come back as `Error: the plan was not
   resumed: <reason>`: an ID that does not read `plan-…` (`'<id>' is not a
   Workflow-tool run ID (they read plan-<8 hex>-<n>)`), a saved workflow's
   record (resume it with `/workflow resume`), no stored plan under that ID,

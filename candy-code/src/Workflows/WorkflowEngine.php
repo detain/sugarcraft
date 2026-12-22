@@ -1683,7 +1683,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * The run keeps its ID; its record and stored plan are rewritten. The
      * result's totals count only THIS call's spend (carried stages cost
      * nothing), and so does a token budget; {@see WorkflowResult::$stagesCarried}
-     * says how many leading stages were carried.
+     * says how many leading stages were carried. `config.maxTokens`, `maxCost`
+     * and `maxAgents` hold for the ID: what every call before this one used
+     * counts, whatever of it is carried, or a ceiling could be passed by
+     * resuming often enough.
      *
      * @param ?array<string, mixed> $context
      * @throws WorkflowNotRunningException When $runId names no Workflow-tool run (unknown, or a saved workflow's
@@ -1744,6 +1747,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $data = $this->adoptOlderRecord(ItemJournal::fold($recordFile, $data), $recordFile, $stored['plan'], $storedContext);
             }
             [$carry, $prior] = $data === null || $data['planContext'] !== self::contextIdentity($context) ? [0, []] : $this->planPrefix($workflow, $data);
+            $prior['spentBefore'] = self::recordedSpend($data ?? []);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
                 ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
                 : $context;
@@ -1811,7 +1815,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * P1-8: how many leading stages of $workflow the record $data can carry
      * (the prefix rule — see {@see resumePlan()}), and the seed the stage loop
      * resumes from: the carried rows with their hashes, waves and joins, and
-     * zero spend (a carried stage costs nothing this call).
+     * zero totals (a carried stage costs nothing this call).
      *
      * @param array<string, mixed> $data the decoded record
      * @return array{0: int, 1: array<string, mixed>}
@@ -1874,12 +1878,24 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // queue map in flight, keep their materialised lists.
             'dynamicWaves' => $keep($data['dynamicWaves'] ?? null) + $wave,
             'inputJoins' => $keep($data['inputJoins'] ?? null),
-            'agentsDispatched' => 0,
             'recordedResults' => [],
             'totalsCountRecordedRows' => true,
             'loopRound' => $loopRound,
             'mapProgress' => $mapProgress,
         ]];
+    }
+
+    /**
+     * What a plan run's record says the run has used, over all its calls.
+     *
+     * @param array<array-key, mixed> $data the folded record, or [] for none
+     * @return array{dispatched: int, tokens: int, cost: float}
+     */
+    private static function recordedSpend(array $data): array
+    {
+        $number = static fn (string $key): int|float => is_int($data[$key] ?? null) || is_float($data[$key] ?? null) ? max(0, $data[$key]) : 0;
+
+        return ['dispatched' => (int) $number('agentsDispatched'), 'tokens' => (int) $number('totalTokens'), 'cost' => (float) $number('totalCost')];
     }
 
     /**
@@ -2945,6 +2961,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $completed = self::completedStages($result);
         $slotToken = $this->liveRunFor($key);
         $outermost = $slotToken !== null && $slotToken === array_key_first($this->liveRuns);
+        // The stage in flight has spent too, and a resume pays for it. A plan
+        // run's result knows its own call only, its record is the whole run's.
+        $used = ['dispatched' => 0, 'tokens' => 0, 'cost' => 0.0];
+        if ($outermost && ($recordStatus === null || isset($this->planRuns[$key]))) {
+            $used = $this->spentSoFar();
+        } elseif ($slotToken === null && isset($this->planRuns[$key])) {
+            $recordFile = $this->getPauseFilePath($key);
+            $used = self::recordedSpend(ItemJournal::fold($recordFile, self::readOwnJson($recordFile) ?? []));
+        }
 
         $data = [
             // The RUN's own ID, not the key this was stored under: it is what the
@@ -2965,9 +2990,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 fn(StageResult $sr) => $this->serializeStageResult($sr),
                 $completed,
             ),
-            // The stage in flight has spent too, and a resume pays for it.
-            'totalTokens' => $recordStatus === null && $outermost ? max($result->totalTokens, $this->spentTokens) : $result->totalTokens,
-            'totalCost' => $recordStatus === null && $outermost ? max($result->totalCost, $this->spentCost) : $result->totalCost,
+            'totalTokens' => max($result->totalTokens, $used['tokens']),
+            'totalCost' => max($result->totalCost, $used['cost']),
             'startedAt' => $result->startedAt->format(\DateTimeInterface::ATOM),
             // When the record was written: a pause's own time.
             'pausedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
@@ -3053,9 +3077,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
         // P0-3: the run-wide dispatch count, so a resume keeps counting
         // against config.maxAgents instead of starting a fresh allowance.
-        // Only a LIVE run's count is true; a run with none omits the key.
-        if ($slotToken !== null && $this->agentsDispatched > 0) {
-            $data['agentsDispatched'] = $this->agentsDispatched;
+        // Only a LIVE run's count is true, or the one a plan run's record had;
+        // a run with none omits the key.
+        $agents = $slotToken !== null ? $this->agentsDispatched : $used['dispatched'];
+        if ($agents > 0) {
+            $data['agentsDispatched'] = $agents;
         }
 
         // Audit M4: the pre-fix write ignored file_put_contents' return (a
@@ -3398,7 +3424,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // A resume continues the count its pause record carries.
         if ($this->usesChain === []) {
             $this->outermostRunId = $resolvedWorkflowId;
-            $this->agentsDispatched = $prior['agentsDispatched'] ?? 0;
+            // A plan's totals are of this call alone; its ceilings are not.
+            $before = $prior['spentBefore'] ?? null;
+            $this->agentsDispatched = $before['dispatched'] ?? $prior['agentsDispatched'] ?? 0;
             $this->agentCeiling = $workflow->maxAgents;
             $this->includedWaves = QueueWave::included($prior['dynamicWaves'] ?? []);
             // P1-6: presets are re-read per run, so an edited preset file
@@ -3408,9 +3436,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // ceilings are this run's config (a resume re-reads the YAML, so
             // an edited maxTokens/maxCost is what it runs under) and the
             // external budget, whichever is tighter.
-            $this->spentTokens = $totalTokens;
-            $this->spentCost = $totalCost;
-            $this->tokenCeiling = self::tighterCeiling($workflow->maxTokens, $this->externalTokenBudget);
+            $this->spentTokens = $before['tokens'] ?? $totalTokens;
+            $this->spentCost = $before['cost'] ?? $totalCost;
+            $budget = $this->externalTokenBudget;
+            if ($budget !== null && $before !== null) {
+                // The budget is this call's.
+                $budget = min($budget, PHP_INT_MAX - $before['tokens']) + $before['tokens'];
+            }
+            $this->tokenCeiling = self::tighterCeiling($workflow->maxTokens, $budget);
             $this->costCeiling = $workflow->maxCost;
             $this->budgetStop = null;
             // P2-2: a fresh announcement list per outermost run.
@@ -4411,8 +4444,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             WorkflowStatus::Cancelled => sprintf('included workflow "%s" was cancelled', $includedName),
             // A nested frame the user cannot name cannot be paused; if one
             // ever comes back Paused, say so rather than folding it silently
-            // into a generic failure.
-            WorkflowStatus::Paused => sprintf('included workflow "%s" paused, which an inner run cannot do', $includedName),
+            // into a generic failure. The budget stops both runs at once.
+            WorkflowStatus::Paused => $this->budgetStop !== null ? sprintf('included workflow "%s" stopped: %s; the run is paused: raise the ceiling and resume', $includedName, $this->budgetStop) : sprintf('included workflow "%s" paused, which an inner run cannot do', $includedName),
             default => $failedRow !== null && $failedRow->error !== null
                 ? sprintf('included workflow "%s" failed: %s', $includedName, $failedRow->error)
                 : sprintf('included workflow "%s" failed', $includedName),
