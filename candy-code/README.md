@@ -721,8 +721,10 @@ prompt. It calls no model and costs nothing until then. While it runs it holds
 the turn the way a reply does: what you send meanwhile waits behind it, and
 Esc Esc stops it, killing the command and everything it started. It ends with
 candy-code as well: when that is killed while the command runs, the session says
-so the next time it is opened, since the output is lost. Escape
-sequences are stripped from the output.
+so the next time it is opened, since the output is lost. A program that should
+outlive candy-code is started with `!nohup x >/dev/null 2>&1 &`: the command is
+finished at once then, and the program goes on. Escape sequences are stripped
+from the output.
 
 Nothing asks permission, because you typed it. Policy you configured still
 applies: a `Deny` rule that matches the command refuses it in every mode, plan

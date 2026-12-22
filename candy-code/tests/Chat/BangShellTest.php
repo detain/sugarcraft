@@ -296,10 +296,54 @@ final class BangShellTest extends TestCase
             $thrown = $gone;
         }
         $this->assertSame('gone', $thrown?->getMessage());
-        $pid = (int) file_get_contents($pidFile);
+        $this->assertTrue($this->comesTrue(static fn(): bool => !self::runs((int) file_get_contents($pidFile))));
+    }
+
+    public function testACommandEndsWithACandyCodeThatIsKilledAndTheLogSaysSo(): void
+    {
+        if (!\function_exists('pcntl_fork') || !is_dir('/proc/self')) {
+            $this->markTestSkipped('needs pcntl and /proc');
+        }
+        $pidFile = $this->project . '/pid';
+        $log = $this->project . '/log';
+        $script = sprintf(
+            '<?php require %s;
+            (%s::cmd("sleep 60 & echo $! > pid; wait", %s))();
+            $loop = React\\EventLoop\\Loop::get();
+            $loop->addPeriodicTimer(0.02, static function (): void {
+                if ((int) @file_get_contents(%s) > 0) {
+                    posix_kill(getmypid(), SIGKILL);
+                }
+            });
+            $loop->addTimer(10.0, static fn() => $loop->stop());
+            $loop->run();',
+            var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true),
+            BangShell::class,
+            var_export($this->project, true),
+            var_export($pidFile, true),
+        );
+        file_put_contents($this->project . '/killed.php', $script);
+        exec(sprintf(
+            '%s -d error_log=%s %s </dev/null >%s 2>&1',
+            escapeshellarg(PHP_BINARY),
+            escapeshellarg($log),
+            escapeshellarg($this->project . '/killed.php'),
+            escapeshellarg($this->project . '/said'),
+        ));
+
+        $pid = (int) @file_get_contents($pidFile);
+        $this->assertGreaterThan(0, $pid, (string) file_get_contents($this->project . '/said'));
+        $this->assertTrue($this->comesTrue(static fn(): bool => !self::runs($pid)), 'the command outlived candy-code');
+        $this->assertTrue($this->comesTrue(static fn(): bool => is_file($log)
+            && str_contains((string) file_get_contents($log), 'BangShell: a `!` command ended without a result')));
+    }
+
+    /** Whether $so holds within ten seconds. */
+    private function comesTrue(\Closure $so): bool
+    {
         $loop = Loop::get();
-        $poll = $loop->addPeriodicTimer(0.02, static function () use ($pid, $loop): void {
-            if (!self::runs($pid)) {
+        $poll = $loop->addPeriodicTimer(0.02, static function () use ($so, $loop): void {
+            if ($so()) {
                 $loop->stop();
             }
         });
@@ -307,7 +351,8 @@ final class BangShellTest extends TestCase
         $loop->run();
         $loop->cancelTimer($poll);
         $loop->cancelTimer($guard);
-        $this->assertFalse(self::runs($pid));
+
+        return $so();
     }
 
     /** Whether $pid is alive, and not just waiting to be reaped. */

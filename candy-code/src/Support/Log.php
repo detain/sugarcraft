@@ -85,6 +85,9 @@ final class Log
     /** The SGLang provider's heuristic sub-channel label. */
     public const SGLANG_PROVIDER = 'SglangProvider';
 
+    /** Sub-channel: {@see \SugarCraft\Code\Commands\BangShell}. */
+    public const BANG_SHELL = 'BangShell';
+
     /** The foreign-preset loader's sub-channel label. */
     public const FOREIGN_AGENT_PRESET_REGISTRY = 'ForeignAgentPresetRegistry';
 

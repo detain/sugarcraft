@@ -19,6 +19,18 @@ final class ParentProcessGuardTest extends TestCase
         $this->addToAssertionCount(1);
     }
 
+    /** A child whose parent died before it could look has somebody else's child id for a parent. */
+    public function testAParentNamedFromBeforeTheForkIsMissedAlsoWhenItDiedFirst(): void
+    {
+        if (!function_exists('posix_getppid')) {
+            self::markTestSkipped('needs posix');
+        }
+        ParentProcessGuard::capture('agent', posix_getppid())();
+
+        $this->expectExceptionMessage('the agent is gone');
+        ParentProcessGuard::capture('agent', (int) getmypid())();
+    }
+
     public function testAnOrphanedChildRaisesNamingTheWho(): void
     {
         if (!function_exists('posix_getppid') || PHP_OS_FAMILY === 'Windows') {

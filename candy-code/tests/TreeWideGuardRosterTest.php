@@ -625,6 +625,9 @@ final class TreeWideGuardRosterTest extends TestCase
         // INT-M1: entriesUnderRoot() lists the sandbox bundle dir under the
         // test's fake HOME; every install lands inside it.
         'Bundles/BundleInstallTest.php' => ['scandir($this->root)'],
+        // tearDown() empties the sc_bang_* directory setUp() made; the root is
+        // named only for the autoload.php a killed child process loads.
+        'Chat/BangShellTest.php' => ["glob(\$this->project.'/*')"],
         // C-TUI-7.a (weld c3dfec2a0): tearDown() empties the sys_get_temp_dir()
         // scratch dirs the test tracked in $scratchDirs before its own rmdir.
         'Chat/StartupSummaryGatherTest.php' => ['RecursiveDirectoryIterator($dir,\FilesystemIterator::SKIP_DOTS|\FilesystemIterator::UNIX_PATHS)'],

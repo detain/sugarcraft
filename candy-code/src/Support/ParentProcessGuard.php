@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Support;
 
 /**
- * A check that throws once the process a delegated agent run started under is
- * gone — shared by {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool} and
+ * A check that throws once the process a forked child works for is gone —
+ * shared by {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool} and
  * {@see \SugarCraft\Code\Agents\EngineExecutor}, the two places a whole agentic
- * run executes inside a forked child.
+ * run executes inside a forked child, and by
+ * {@see \SugarCraft\Code\Commands\BangShell} for the command of a `!` line.
  *
  * A forked run outlives the parent that forked it (the kernel signals nothing
  * to a child when its parent is SIGKILLed), and an orphaned agent loop would go
@@ -26,17 +27,19 @@ namespace SugarCraft\Code\Support;
 final class ParentProcessGuard
 {
     /**
-     * @param string $who what the run belonged to, for the abandonment message
+     * @param string   $who    what the run belonged to, for the abandonment message
+     * @param int|null $parent its process id, read before the fork: read here, in
+     *                         the child, it is another's when it is gone already
      *
      * @return \Closure(): void
      */
-    public static function capture(string $who): \Closure
+    public static function capture(string $who, ?int $parent = null): \Closure
     {
         if (!function_exists('posix_getppid')) {
             return static function (): void {};
         }
 
-        $parent = posix_getppid();
+        $parent ??= posix_getppid();
 
         return static function () use ($parent, $who): void {
             if (posix_getppid() !== $parent) {
