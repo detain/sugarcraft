@@ -1221,8 +1221,9 @@ final class KeyHelpTest extends TestCase
         // fitting at 100x222. `palette.clear`: 218 lines, 192 -> 193 at
         // 100x30, fitting at 100x223. A description too long for the box
         // continues on a second line: 219 lines at 100 columns, 193 -> 194,
-        // fitting at 100x224.
-        foreach ([[100, 30, 194], [100, 224, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // fitting at 100x224. `dirpicker.filter`: 220 lines, 194 -> 195 at
+        // 100x30, fitting at 100x225.
+        foreach ([[100, 30, 195], [100, 225, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
