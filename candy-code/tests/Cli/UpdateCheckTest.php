@@ -150,6 +150,37 @@ final class UpdateCheckTest extends TestCase
         self::assertNull(UpdateCheck::cachedNotice('', self::CURRENT, $this->cache));
     }
 
+    /**
+     * Nor does it cost anything: naming the running version of a git checkout
+     * takes two git processes, which ran on the UI thread just after launch
+     * for an answer nothing used. In a process of its own with a `git` that
+     * records its calls, so neither a memo nor this suite's PATH is involved.
+     */
+    public function testAComposerInstallSpawnsNoGit(): void
+    {
+        HostFs::requireModeBits();
+        \mkdir($this->dir . '/bin');
+        \file_put_contents($this->dir . '/bin/git', "#!/bin/sh\necho \"$*\" >> " . \escapeshellarg($this->dir . '/git-calls') . "\necho 0123abc\n");
+        \chmod($this->dir . '/bin/git', 0o755);
+        $run = function (string $code): string {
+            $process = \proc_open(
+                [\PHP_BINARY, '-r', 'require ' . \var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . '; ' . $code],
+                [['file', '/dev/null', 'r'], ['file', $this->dir . '/out', 'w'], ['file', $this->dir . '/out', 'a']],
+                $pipes,
+                null,
+                ['PATH' => $this->dir . '/bin:' . (string) \getenv('PATH'), 'HOME' => $this->dir] + \getenv(),
+            );
+            self::assertSame(0, \proc_close($process), (string) \file_get_contents($this->dir . '/out'));
+
+            return (string) @\file_get_contents($this->dir . '/git-calls');
+        };
+
+        self::assertSame('', $run('SugarCraft\Code\Cli\UpdateCheck::refreshIfStale(); SugarCraft\Code\Cli\UpdateCheck::cachedNotice();'));
+        self::assertStringContainsString('rev-parse', $run('SugarCraft\Code\Cli\Help::versionString();'), 'the recorder works, and this install is a checkout');
+        \unlink($this->dir . '/bin/git');
+        \rmdir($this->dir . '/bin');
+    }
+
     public function testTheNoticeAppearsOnlyForAGenuinelyNewerRelease(): void
     {
         $expected = Lang::t('startup.update.available', ['release' => 'v0.2.0']);

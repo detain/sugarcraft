@@ -138,6 +138,13 @@ final class UpdateCheck
             return null;
         }
 
+        // Asked before the version is, because working that out for a git
+        // checkout runs git twice (100 to 166 ms, on the UI thread just after
+        // launch), and a checkout is exactly the install that is never checked.
+        if (($pharPath ?? \Phar::running(false)) === '') {
+            return null;
+        }
+
         try {
             $path = $cachePath ?? self::cachePath();
             if ($path === null) {
