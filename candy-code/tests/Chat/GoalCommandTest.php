@@ -17,6 +17,9 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\CommandRegistry;
+use SugarCraft\Code\Context\HarnessRow;
+use SugarCraft\Code\Context\RowOrigin;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Goal\GoalJudge;
 use SugarCraft\Code\Goal\GoalMode;
 use SugarCraft\Code\Goal\GoalState;
@@ -153,6 +156,25 @@ final class GoalCommandTest extends TestCase
         self::assertStringStartsWith('The goal is not met yet (follow-up 1 of 10, score 40/100).', $followup);
         self::assertStringContainsString("- the test run is not shown\n- README not updated", $followup);
         self::assertSame(1, GoalState::activeIn($next->history)?->round);
+    }
+
+    public function testAFollowUpIsNotKeptAsTheUsersWords(): void
+    {
+        $judge = $this->judge('{"score": 40, "complete": false, "missing": ["the test run is not shown"]}');
+        [$judging, $cmd] = $this->settle($this->submit($this->chat($judge), '/goal all tests pass'), 'Done.');
+        $asked = UserPrompts::fromRows($judging->history)->total;
+
+        [$next] = $judging->update($this->resolve($cmd));
+
+        $turns = array_values(array_filter($next->history, static fn (Message $m): bool => $m->role === Role::User && !$m->uiOnly));
+        self::assertSame(RowOrigin::Person, $turns[0]->origin, 'the user asked for the goal');
+        self::assertSame(RowOrigin::Notice, $turns[\count($turns) - 1]->origin);
+        self::assertSame(1, $asked);
+        self::assertSame($asked, UserPrompts::fromRows($next->history)->total);
+
+        $unrecorded = $turns[\count($turns) - 1]->withOrigin(null);
+        self::assertTrue(HarnessRow::isNotice($unrecorded), 'a session saved before rows recorded who wrote them');
+        self::assertTrue(HarnessRow::isPrompt(Message::user("The goal is not met yet (follow-up 1 of 10).\n\nWhy does it say that?")), 'the user may quote it');
     }
 
     public function testTheLoopStopsOnceTheFollowUpBudgetIsSpent(): void

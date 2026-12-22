@@ -8,6 +8,8 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Context\RowOrigin;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Goal\GoalMode;
 use SugarCraft\Code\Goal\GoalState;
 use SugarCraft\Code\App\GoalJudgedMsg;
@@ -68,6 +70,9 @@ final class GoalHostLoopTest extends TestCase
         self::assertStringContainsString('Goal not met after 10 follow-up rounds (score 40/100): ship the demo.', $listing);
         self::assertStringContainsString('Still missing: the demo still does not run.', $listing);
         self::assertStringContainsString('"round":10,"status":"stopped"', $listing);
+        // None of the ten rounds the harness wrote passes for the user's words.
+        self::assertCount(10, array_filter($host->history(), static fn (Message $m): bool => $m->origin === RowOrigin::Notice));
+        self::assertSame(1, UserPrompts::fromRows($host->history())->total, 'only the goal itself');
         self::assertFalse($host->isBusy());
 
         // W7a-1 parity, served: every judge call bills the JUDGE's model —

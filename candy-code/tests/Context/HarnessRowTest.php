@@ -245,6 +245,7 @@ final class HarnessRowTest extends TestCase
         $this->assertSame(RowOrigin::Person, $door(HarnessRows::shellEnd(), true), 'typed or pasted by the user');
         $this->assertSame(RowOrigin::Notice, $door(HarnessRows::shellEnd(), false));
         $this->assertSame(RowOrigin::Notice, $door(HarnessRows::sessionEnd(), false));
+        $this->assertSame(RowOrigin::Notice, TurnController::new()->userTurnMessage('Keep going.', false, sys_get_temp_dir(), null, null, notice: true)[0]->origin, 'a caller that says so, whatever the text');
         $this->assertSame(RowOrigin::Person, $door('Review the diff and report.', false), 'a command\'s expansion is what the user asked for');
     }
 

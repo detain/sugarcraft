@@ -13,6 +13,7 @@ use SugarCraft\Code\Cli\ArgvParser;
 use SugarCraft\Code\Cli\Attach;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Cli\NonInteractive;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Events\StepStarted;
@@ -155,6 +156,17 @@ final class RemoteBackendTest extends TestCase
         self::assertCount(1, $steps);
         self::assertInstanceOf(StepStarted::class, $steps[0]);
         self::assertSame(8, $steps[0]->maxSteps);
+    }
+
+    public function testATextTheHarnessWroteReachesTheServerAsANotice(): void
+    {
+        $host = $this->attached();
+
+        RemoteBackend::new($host)->completeInteractive([Message::user('keep working on @README.md')->withOrigin(RowOrigin::Notice)]);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->sent !== []), 'the server never ran the prompt');
+
+        self::assertSame(RowOrigin::Notice, $this->fixture->backend->userMessages[0]->origin);
+        self::assertSame([], $this->fixture->backend->userMessages[0]->attachments);
     }
 
     public function testAQuestionAnsweredHereReachesTheServersTurn(): void

@@ -2954,7 +2954,7 @@ final class Chat implements Model
         $draft = $released->input;
         [$sent, $cmd] = $released->mutate(['history' => [...$released->history, $outcome->next->toMessage()]])
             ->withInputBuf($outcome->nextPrompt)
-            ->submit();
+            ->submit(notice: true);
 
         return [$sent->mutate(['input' => $draft]), $cmd];
     }
@@ -5470,7 +5470,7 @@ final class Chat implements Model
      *
      * @return array{0: list<Message>, 1: ?array{0: self, 1: ?\Closure}}
      */
-    private function dispatchTurnHooks(string $text): array
+    private function dispatchTurnHooks(string $text, bool $notice = false): array
     {
         if ($this->hooks === null) {
             return [[], null];
@@ -5511,7 +5511,7 @@ final class Chat implements Model
             // are built HERE and handed down, so this method stays the one
             // dispatch site docs/HOOKS.md's events table names for both.
             if ($this->turnHooksMustFork($firesSessionStart ? [$promptEvent, $sessionEvent] : [$promptEvent])) {
-                return [[], $this->pendTurnHooks($text, $promptContext, $sessionContext)];
+                return [[], $this->pendTurnHooks($text, $promptContext, $sessionContext, $notice)];
             }
 
             // Gate-first, the order the forked child runs too.
@@ -5573,7 +5573,7 @@ final class Chat implements Model
      *
      * @return array{0: self, 1: \Closure}
      */
-    private function pendTurnHooks(string $text, HookContext $promptContext, ?HookContext $sessionContext): array
+    private function pendTurnHooks(string $text, HookContext $promptContext, ?HookContext $sessionContext, bool $notice): array
     {
         $cancellation = CancellationSource::new();
         $generation = $this->generation + 1;
@@ -5587,6 +5587,7 @@ final class Chat implements Model
                 'text' => $text,
                 'draft' => $this->inputBuf,
                 'cursor' => $this->inputCursorOffset(),
+                'notice' => $notice,
             ],
             'inputBuf' => '',
         ]);
@@ -5782,7 +5783,7 @@ final class Chat implements Model
                 'boxOccupied' => $boxOccupied,
             ],
             'inputBuf' => $pending['draft'],
-        ])->withInputCursor($pending['cursor'])->submit();
+        ])->withInputCursor($pending['cursor'])->submit(notice: $pending['notice'] ?? false);
 
         $after = $after->mutate(['resolvedTurnHooks' => null])->withoutStaleCustomExpansion();
         if ($after->inFlight || $boxOccupied) {
@@ -9816,7 +9817,7 @@ final class Chat implements Model
             }
 
             $parked = $spliced === null
-                ? $this->scheduleParkedCompaction($text, $tokenCount, $tokenLimit, $capNotice, $mentionsAreTheUsers, $commandTurnPin, $commandModelNotice)
+                ? $this->scheduleParkedCompaction($text, $tokenCount, $tokenLimit, $capNotice, $mentionsAreTheUsers, $commandTurnPin, $commandModelNotice, $notice)
                 : null;
             if ($parked !== null) {
                 return $parked;
@@ -9936,7 +9937,7 @@ final class Chat implements Model
         // runs this same call at the moment it commits to parking and returns
         // before reaching here, so each submission is judged exactly once
         // (audit 15b-01 — it used to be judged never).
-        [$turnHookNotes, $turnHookRefusal] = $this->dispatchTurnHooks($text);
+        [$turnHookNotes, $turnHookRefusal] = $this->dispatchTurnHooks($text, $notice);
 
         if ($turnHookRefusal !== null) {
             return $turnHookRefusal;
@@ -9956,7 +9957,7 @@ final class Chat implements Model
 
         // Audit 15b-15: `@file` mentions become attachments on the user's line,
         // and anything a mention could not attach is said just ahead of it.
-        [$userTurn, $attachmentNotes] = $this->userTurnMessage($text, $mentionsAreTheUsers);
+        [$userTurn, $attachmentNotes] = $this->userTurnMessage($text, $mentionsAreTheUsers, $notice);
         foreach ($attachmentNotes as $note) {
             $newTurnMessages[] = $note;
         }
@@ -10006,7 +10007,7 @@ final class Chat implements Model
      *
      * @return array{0: Message, 1: list<Message>}
      */
-    private function userTurnMessage(string $text, bool $resolveMentions = true): array
+    private function userTurnMessage(string $text, bool $resolveMentions = true, bool $notice = false): array
     {
         $manager = $this->agentManager;
 
@@ -10019,6 +10020,7 @@ final class Chat implements Model
             $this->workspace?->skills,
             $this->mcpClientProvider(),
             agentRoster: $manager === null ? null : static fn (string $name): bool => $manager->get($name) !== null,
+            notice: $notice,
         );
     }
 
@@ -14332,7 +14334,7 @@ final class Chat implements Model
      *                          the swap in silence.
      * @return array{0:Chat,1:?\Closure}|null
      */
-    private function scheduleParkedCompaction(string $inputText, int $tokenCount, int $tokenLimit, ?string &$capNotice = null, bool $resolveMentions = true, ?string $oneTurnModel = null, ?string $commandModelNotice = null): ?array
+    private function scheduleParkedCompaction(string $inputText, int $tokenCount, int $tokenLimit, ?string &$capNotice = null, bool $resolveMentions = true, ?string $oneTurnModel = null, ?string $commandModelNotice = null, bool $notice = false): ?array
     {
         // OFFLINE BEATS CAPPED, in that order and for the reason
         // {@see scheduleModelCompaction()} states: with no provider at all there
@@ -14445,7 +14447,7 @@ final class Chat implements Model
         // A refusal is returned as-is: built from `$this`, so nothing is parked, no
         // summarization Cmd leaves, the draft stays in the box and the last row is
         // the `Hook denied:` notice — exactly what the unparked route returns.
-        [$hookNotes, $hookRefusal] = $this->dispatchTurnHooks($inputText);
+        [$hookNotes, $hookRefusal] = $this->dispatchTurnHooks($inputText, $notice);
         if ($hookRefusal !== null) {
             return $hookRefusal;
         }
@@ -14475,7 +14477,7 @@ final class Chat implements Model
 
         // Audit 15b-15: the committed prompt carries its `@file` attachments
         // here exactly as on the unparked route (see userTurnMessage()).
-        [$parkedUserTurn, $parkedAttachmentNotes] = $this->userTurnMessage($inputText, $resolveMentions);
+        [$parkedUserTurn, $parkedAttachmentNotes] = $this->userTurnMessage($inputText, $resolveMentions, $notice);
 
         // C-EXT-2.e: see the `$oneTurnModel` @param above. The pin drops at the
         // park and the landing dispatches on the session's model, so the park

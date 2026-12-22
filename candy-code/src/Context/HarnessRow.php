@@ -11,6 +11,7 @@ use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
 use SugarCraft\Code\Context\Pruning\CompressionBlock;
+use SugarCraft\Code\Goal\GoalJudge;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Role;
@@ -148,7 +149,7 @@ final class HarnessRow
         if (str_starts_with($content, '<user-message via="')) {
             return RowOrigin::Person;
         }
-        if (str_starts_with($content, BackgroundResultInbox::PREFIX) || BackgroundResultRow::isOne($content) || self::isOtherNotice($content)) {
+        if (str_starts_with($content, BackgroundResultInbox::PREFIX) || BackgroundResultRow::isOne($content) || GoalJudge::isFollowup($content) || self::isOtherNotice($content)) {
             return RowOrigin::Notice;
         }
         $row = new UserMessage($content);

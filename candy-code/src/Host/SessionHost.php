@@ -1132,7 +1132,7 @@ final class SessionHost
             $this->save();
             $this->announceTranscriptRow($notice);
             // Another session's words: its `@path` tokens attach nothing here.
-            $this->submit($prompt, SubmitOptions::new()->withDelivery(QueueMode::Followup)->withResolveMentions(false));
+            $this->submit($prompt, SubmitOptions::new()->withDelivery(QueueMode::Followup)->withResolveMentions(false)->withNotice(true));
             $fired++;
         }
 
@@ -1397,6 +1397,7 @@ final class SessionHost
         ?PermissionMode $modeCeiling = null,
         ?string $oneTurnModel = null,
         ?string $commandModelNotice = null,
+        bool $notice = false,
     ): TurnTicket {
         $turns = $this->turns();
         $preTurnHistory = [...$baseHistory, ...$reports];
@@ -1414,6 +1415,7 @@ final class SessionHost
             mcpProvider: $this->mcpProvider,
             extraAttachments: $attachments,
             agentRoster: $agentManager === null ? null : static fn (string $name): bool => $agentManager->get($name) !== null,
+            notice: $notice,
         );
         $newTurnMessages = [...$reports, ...$notes, ...$attachmentNotes, $userTurn];
         if ($commandModelNotice !== null) {

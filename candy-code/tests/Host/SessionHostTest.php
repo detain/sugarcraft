@@ -16,6 +16,7 @@ use SugarCraft\Code\Backend\QueueMode;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Hooks\HookContext;
@@ -154,6 +155,24 @@ final class SessionHostTest extends TestCase
         self::assertSame(['and also this'], self::texts([$backend->sent[\count($backend->sent) - 1]]), 'the queue head went out as the next turn');
         self::assertSame(['later'], $host->queued());
         self::assertTrue($host->isBusy());
+    }
+
+    public function testAQueuedHarnessTextIsStillTheHarnesssWhenItGoesOut(): void
+    {
+        $backend = self::scripted();
+        $host = $this->host($backend);
+        $host->submit('first');
+        $host->submit('Keep working.', SubmitOptions::new()->withDelivery(QueueMode::Followup)->withNotice(true));
+        $host->submit('and this', SubmitOptions::new()->withDelivery(QueueMode::Followup));
+        $backend->settle(Message::assistant('one'));
+        $backend->settle(Message::assistant('two'));
+
+        $asked = array_values(array_filter($host->history(), static fn (Message $m): bool => $m->role === Role::User));
+        self::assertSame(['first', 'Keep working.', 'and this'], self::texts($asked));
+        self::assertSame(
+            [RowOrigin::Person, RowOrigin::Notice, RowOrigin::Person],
+            array_map(static fn (Message $m): ?RowOrigin => $m->origin, $asked),
+        );
     }
 
     /**

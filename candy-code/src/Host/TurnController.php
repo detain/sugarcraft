@@ -1260,6 +1260,9 @@ final class TurnController
      * Null — or no roster open at all — lands an `@agent:` mention as a
      * notice, never a guess.
      *
+     * $notice says the harness wrote the text, so no reader takes the row for
+     * something the user asked.
+     *
      * @param list<\SugarCraft\Code\Attachment> $extraAttachments
      *
      * @return array{0: Message, 1: list<Message>}
@@ -1274,12 +1277,13 @@ final class TurnController
         ?\Closure $mcpProvider = null,
         array $extraAttachments = [],
         ?\Closure $agentRoster = null,
+        bool $notice = false,
     ): array {
         // Recorded here, at the one door every submission takes, so no later
         // reader has to guess from the text who wrote the row. Text whose
         // mentions stay text is a command's expansion or a harness notice.
         $message = Message::user($text)->withOrigin(
-            !$resolveMentions && \SugarCraft\Code\Context\HarnessRow::opensAsNotice($text)
+            $notice || (!$resolveMentions && \SugarCraft\Code\Context\HarnessRow::opensAsNotice($text))
                 ? \SugarCraft\Code\Context\RowOrigin::Notice
                 : \SugarCraft\Code\Context\RowOrigin::Person,
         );

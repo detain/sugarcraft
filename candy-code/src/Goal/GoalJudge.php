@@ -30,7 +30,8 @@ use SugarCraft\Code\Support\TranscriptDigest;
  * be a second agent. No title backend, no judge — `/goal` says so up front.
  *
  * The prompts the agent itself reads ({@see kickoffPrompt()},
- * {@see followupPrompt()}) are sent as ordinary user turns, so the transcript
+ * {@see followupPrompt()}) are sent as ordinary user turns, the follow-up marked
+ * as the harness's words and not the user's, so the transcript
  * shows exactly what drove each round and every gate a typed prompt passes —
  * the spend cap, the compaction tiers, `UserPromptSubmit` — applies to them.
  */
@@ -124,6 +125,12 @@ final class GoalJudge
             . 'output, file contents), so verify the result and show it: saying it is done is not enough.',
             $goal->condition,
         );
+    }
+
+    /** Whether $text is a whole {@see followupPrompt()}, for a row saved before rows recorded who wrote them. */
+    public static function isFollowup(string $text): bool
+    {
+        return preg_match('/\AThe goal is not met yet \(follow-up \d+ of \d+[^)\n]*\)\.\n\n\*\*Goal:\*\* .*\n\nKeep working toward the goal\. Verify each part and show the evidence\.\z/s', trim($text)) === 1;
     }
 
     /** The prompt that sends the agent back to work after a "not met" verdict; $goal is the round it starts. */

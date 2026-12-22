@@ -4982,6 +4982,10 @@
                             "interrupt"
                         ]
                     },
+                    "notice": {
+                        "type": "boolean",
+                        "description": "True when the client's harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user's words, and its `@` mentions attach nothing."
+                    },
                     "images": {
                         "type": "array",
                         "items": {

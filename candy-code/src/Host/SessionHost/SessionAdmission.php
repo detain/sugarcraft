@@ -205,7 +205,8 @@ trait SessionAdmission
             case TurnController::ROUTE_STEER:
                 $entry = QueuedSubmission::new($text)
                     ->withAttachments($options->attachments)
-                    ->withResolveMentions($options->resolveMentions);
+                    ->withResolveMentions($options->resolveMentions)
+                    ->withNotice($options->notice);
                 $turn = $this->turn;
                 $steerId = $this->workspace->backend instanceof InteractiveTurn
                     ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT, $options->notice)
@@ -227,7 +228,8 @@ trait SessionAdmission
             default:
                 $queueId = $this->admitToQueue(QueuedSubmission::new($text)
                     ->withAttachments($options->attachments)
-                    ->withResolveMentions($options->resolveMentions));
+                    ->withResolveMentions($options->resolveMentions)
+                    ->withNotice($options->notice));
 
                 return TurnTicket::queued(\count($this->queue), $queueId);
         }
@@ -316,7 +318,7 @@ trait SessionAdmission
             $text = $skilled;
         }
 
-        return $this->admitPrompt($text, $options->resolveMentions, $draft, attachments: $options->attachments, modeCeiling: $options->modeCeiling);
+        return $this->admitPrompt($text, $options->resolveMentions, $draft, attachments: $options->attachments, modeCeiling: $options->modeCeiling, notice: $options->notice);
     }
 
     /**
@@ -469,6 +471,7 @@ trait SessionAdmission
      * @param ?string $commandModelNotice C-EXT-2.e: the fall-back sentence when
      *     the requested model could not be served and the turn rides the
      *     session's model instead; a notice row, never an override
+     * @param bool $notice the harness wrote $text ({@see SubmitOptions})
      */
     private function admitPrompt(
         string $text,
@@ -479,6 +482,7 @@ trait SessionAdmission
         ?PermissionMode $modeCeiling = null,
         ?string $oneTurnModel = null,
         ?string $commandModelNotice = null,
+        bool $notice = false,
     ): TurnTicket {
         $turns = $this->turns();
         $ledger = $this->ledger();
@@ -595,7 +599,7 @@ trait SessionAdmission
         $notes = [];
         if ($hooks !== null) {
             if ($verdicts === null) {
-                $verdicts = $this->fireTurnHooks($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice);
+                $verdicts = $this->fireTurnHooks($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice);
                 if ($verdicts === null) {
                     return TurnTicket::pending();
                 }
@@ -609,7 +613,7 @@ trait SessionAdmission
             $notes = $turns->turnHookNotes($prompt, $session);
         }
 
-        return $this->dispatch($text, $resolveMentions, $draft, $baseHistory, $reports, $notes, $refilled, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice);
+        return $this->dispatch($text, $resolveMentions, $draft, $baseHistory, $reports, $notes, $refilled, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice);
     }
 
     /**
@@ -624,7 +628,7 @@ trait SessionAdmission
      *
      * @return array{0: HookResult, 1: ?HookResult}|null
      */
-    private function fireTurnHooks(string $text, bool $resolveMentions, string $draft, array $attachments = [], ?PermissionMode $modeCeiling = null, ?string $oneTurnModel = null, ?string $commandModelNotice = null): ?array
+    private function fireTurnHooks(string $text, bool $resolveMentions, string $draft, array $attachments = [], ?PermissionMode $modeCeiling = null, ?string $oneTurnModel = null, ?string $commandModelNotice = null, bool $notice = false): ?array
     {
         $hooks = $this->workspace->hooks ?? throw new \LogicException('fireTurnHooks() needs a hook manager');
         $turns = $this->turns();
@@ -649,8 +653,8 @@ trait SessionAdmission
             },
             static fn (string $file): array => TurnController::turnHookResultsFromPayload(TurnController::takePayload($file)),
             $run,
-            function (array $verdicts) use ($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice): void {
-                $this->admitPrompt($text, $resolveMentions, $draft, $verdicts, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice);
+            function (array $verdicts) use ($text, $resolveMentions, $draft, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice): void {
+                $this->admitPrompt($text, $resolveMentions, $draft, $verdicts, $attachments, $modeCeiling, $oneTurnModel, $commandModelNotice, $notice);
             },
         );
 

@@ -15,6 +15,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookInterface;
@@ -96,6 +97,22 @@ final class TurnHookAsyncTest extends TestCase
         $this->assertSame('NOTE-FROM-SLOW-HOOK', $turn->history[0]->content, 'the hook note rides ahead of the prompt');
         $this->assertSame(Role::User, $turn->history[1]->role);
         $this->assertSame('deploy it', $turn->history[1]->content);
+    }
+
+    public function testAHarnessTextHeldForTheHookIsStillTheHarnesssWhenItGoesOut(): void
+    {
+        $text = 'Look at @composer.json: the check is not done.';
+        $chat = $this->chat(new TurnHookAsyncBackend(), [
+            $this->script('ok', HookEvent::UserPromptSubmit, "printf 'OK-NOTE'\n"),
+        ]);
+
+        [$pending, $cmd] = (new \ReflectionMethod(Chat::class, 'submit'))->invoke($this->type($chat, $text), false, true);
+        [$turn, $turnCmd] = $pending->update($this->await($this->promiseOf($cmd)));
+        $this->drive($turn, $turnCmd);
+
+        $this->assertSame($text, $turn->history[1]->content);
+        $this->assertSame(RowOrigin::Notice, $turn->history[1]->origin);
+        $this->assertSame([], $turn->history[1]->attachments, 'its @path attaches nothing');
     }
 
     public function testABlockingScriptHookRefusesThePromptAndPutsItBackInTheBox(): void

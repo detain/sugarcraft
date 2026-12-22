@@ -39,6 +39,8 @@ final class QueuedSubmission
         private readonly ?CancellationSource $steeredInto,
         /** The id the session's queue frames name this entry by, minted by the admission that held it (ccweb-parity-002); null for a coalesced announcement, which is a new prompt folded from several that were named. */
         public readonly ?string $queueId = null,
+        /** Whether the harness wrote the text ({@see SubmitOptions}). */
+        public readonly bool $notice = false,
     ) {
     }
 
@@ -62,6 +64,12 @@ final class QueuedSubmission
     public function withResolveMentions(bool $resolve): self
     {
         return $this->mutate(['resolveMentions' => $resolve]);
+    }
+
+    /** A copy whose text is (true) or is not (false) a report the harness wrote. */
+    public function withNotice(bool $notice): self
+    {
+        return $this->mutate(['notice' => $notice]);
     }
 
     /** A copy recording that its text was steered into $turn under $steerId. */
@@ -112,7 +120,7 @@ final class QueuedSubmission
         }
         $options = SubmitOptions::new()->withAttachments($this->attachments);
         if ($this->deliveredAtStep() === null) {
-            return [$this->text, $options->withResolveMentions($this->resolveMentions)];
+            return [$this->text, $options->withResolveMentions($this->resolveMentions)->withNotice($this->notice)];
         }
 
         // The text already reached the model; the caption is harness-written,
@@ -150,7 +158,7 @@ final class QueuedSubmission
         if (\count($texts) < 2) {
             return $queue;
         }
-        $kept[$at] = self::new(implode("\n\n", $texts))->withResolveMentions(false);
+        $kept[$at] = self::new(implode("\n\n", $texts))->withResolveMentions(false)->withNotice(true);
 
         return array_values(array_filter($kept, static fn (?self $e): bool => $e !== null));
     }
@@ -165,6 +173,7 @@ final class QueuedSubmission
             'steerId' => $this->steerId,
             'steeredInto' => $this->steeredInto,
             'queueId' => $this->queueId,
+            'notice' => $this->notice,
             ...$changes,
         ];
 
@@ -175,6 +184,7 @@ final class QueuedSubmission
             $state['steerId'] === null ? null : (string) $state['steerId'],
             $state['steeredInto'],
             $state['queueId'] === null ? null : (string) $state['queueId'],
+            (bool) $state['notice'],
         );
     }
 }

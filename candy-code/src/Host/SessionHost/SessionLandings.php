@@ -66,6 +66,7 @@ use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Host\ClientTools\ClientToolRegistry;
 use SugarCraft\Code\Host\ClientTools\ClientToolSpec;
 use SugarCraft\Code\Host\ContextSources;
+use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\MCP\McpClient;
 use SugarCraft\Code\Memory\AutoMemoryConsolidator;
@@ -311,7 +312,7 @@ trait SessionLandings
         }
 
         $this->appendMessageRow($outcome->next->toMessage());
-        $ticket = $this->submit($outcome->nextPrompt);
+        $ticket = $this->submit($outcome->nextPrompt, SubmitOptions::new()->withResolveMentions(false)->withNotice(true));
         if (!$ticket->isAdmitted()) {
             $this->appendCommandRow((string) $ticket->reason, true);
         }

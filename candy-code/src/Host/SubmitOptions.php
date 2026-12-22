@@ -43,9 +43,9 @@ use SugarCraft\Code\Permissions\PermissionMode;
  *   for the turn the submission starts and nothing else — like attachments,
  *   it rides only prompts that START a turn now, never a queued release
  *   (the queue holds strings) nor the next independent submission.
- * - **notice** — the harness wrote the text to report something (a background
- *   session's result), so a running turn it is steered into must not read it as
- *   the user's words.
+ * - **notice** — the harness wrote the text (a background session's result, a
+ *   goal's follow-up), so neither the turn it starts nor a running one it is
+ *   steered into may read it as the user's words.
  *
  * Immutable and fluent like every value in this package.
  */

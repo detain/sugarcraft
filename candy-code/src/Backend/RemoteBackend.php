@@ -9,6 +9,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Events\SpendCapBreached;
@@ -429,9 +430,11 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
     public function completeInteractive(array $history, ?callable $onToken = null, ?CancellationSource $cancellation = null, ?callable $onEvent = null, ?callable $onReasoning = null, ?callable $onStep = null): PromiseInterface
     {
         $text = null;
+        $notice = false;
         for ($i = \count($history) - 1; $i >= 0; $i--) {
             if ($history[$i] instanceof Message && $history[$i]->role === Role::User) {
                 $text = $history[$i]->content;
+                $notice = HarnessRow::isNotice($history[$i]);
                 break;
             }
         }
@@ -447,6 +450,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
 
         return $this->runTurn(
             $text,
+            $notice,
             $onToken === null ? null : \Closure::fromCallable($onToken),
             $cancellation,
             $onEvent === null ? null : \Closure::fromCallable($onEvent),
@@ -465,6 +469,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      */
     private function runTurn(
         string $text,
+        bool $notice,
         ?\Closure $onToken,
         ?CancellationSource $cancellation,
         ?\Closure $onEvent,
@@ -815,7 +820,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             });
         }
 
-        $host->submit($text)->then(
+        $host->submit($text, notice: $notice)->then(
             static function (array $admission) use (&$admitted, &$buffer, &$turnId, &$queueId, &$takeNextStart, &$settled, &$cancelRequested, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, &$mirrorForeign, $withdraw, $handle, $finish): void {
                 if ($settled) {
                     // Cancelled before the server said what it did with the

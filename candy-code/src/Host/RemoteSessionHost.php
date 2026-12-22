@@ -733,14 +733,14 @@ final class RemoteSessionHost
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function submit(string $text, string $delivery = 'queue'): PromiseInterface
+    public function submit(string $text, string $delivery = 'queue', bool $notice = false): PromiseInterface
     {
         return $this->call('session.send', [
             'sessionId' => $this->requireSession(),
             'text' => $text,
             'delivery' => $delivery,
             'idempotencyKey' => \bin2hex(\random_bytes(12)),
-        ]);
+        ] + ($notice ? ['notice' => true] : []));
     }
 
     /**

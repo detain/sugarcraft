@@ -276,6 +276,7 @@ final class MethodSchemas
                     ...$sid,
                     'text' => Schema::string(ServerConfig::MAX_CLIENT_MESSAGE_BYTES),
                     'delivery' => Schema::enum(['queue', 'steer', 'interrupt']),
+                    'notice' => Schema::boolean()->describe('True when the client\'s harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user\'s words, and its `@` mentions attach nothing.'),
                     // WEB-5b: pasted images, base64. `data` is strict base64 and
                     // `mime` a claim — the handler sniffs the bytes and refuses
                     // any mismatch; the caps here bound the frame, the handler

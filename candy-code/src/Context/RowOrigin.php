@@ -28,7 +28,8 @@ enum RowOrigin: string
 
     /**
      * The harness reporting something that finished or arrived on its own: a
-     * background run, shell or MCP call, another agent's or session's message.
+     * background run, shell or MCP call, another agent's or session's message,
+     * a goal the judge found unmet.
      */
     case Notice = 'notice';
 

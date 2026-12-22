@@ -161,7 +161,9 @@ final class TurnMethods
             throw RpcError::invalidParams('documents ride a prose prompt; a /command or !bang takes none', 'documents_with_command');
         }
 
-        return self::admit($call, $host, $text, $delivery, $key, true, $attachments);
+        $notice = $params->bool('notice');
+
+        return self::admit($call, $host, $text, $delivery, $key, !$notice, $attachments, $notice);
     }
 
     /**
