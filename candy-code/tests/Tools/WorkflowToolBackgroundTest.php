@@ -28,7 +28,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The background dispatch decisions of the Workflow tool: what may leave the
- * turn, what must not, and how a run that cannot leave is reported. No test
+ * turn, what must not ({@see \SugarCraft\Code\Workflows\PlanAskRisk}), and how a run
+ * that cannot leave is reported. No test
  * here forks a daemon: the cases that reach the spawn hand it to a recording
  * spawner ({@see WorkflowTool::withBackgroundSpawner()}) and assert the claim
  * and the delegation the daemon would have been given.

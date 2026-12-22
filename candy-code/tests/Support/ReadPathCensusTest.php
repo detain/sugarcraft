@@ -1860,6 +1860,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'through PathJail::resolve() under the environment root; the rows are shape-checked '
                 . 'and only their ids, prereqs, locks and status are acted on',
         ],
+        'Workflows/RunContextValue.php|file_get_contents' => [
+            'CALLER_SUPPLIED — decodeFile(): the file a person names in a `key:=@file.json` run '
+                . 'argument, bounded to the project root by Tools\\PathJail::resolve() and parsed as JSON',
+        ],
         'Workflows/StageResourceLocks.php|fopen' => [
             'SELF_LOCATED — an O3 host-resource lock file the class itself '
                 . 'creates (mode c+, private lock dir, TimedFileLock over the '

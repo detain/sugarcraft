@@ -10,13 +10,16 @@ use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Support\NearestName;
 use SugarCraft\Code\Workflows\PlanSurroundings;
 use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 
 /**
  * What the lint says once it is told what the run will meet: the data it is
- * handed, the boards under its root and the gate on its commands.
+ * handed, the boards under its root and the gate on its commands
+ * ({@see \SugarCraft\Code\Workflows\PlanDataLint}, {@see \SugarCraft\Code\Workflows\PlanCommandLint},
+ * {@see \SugarCraft\Code\Workflows\PlanPromptLint}, {@see \SugarCraft\Code\Workflows\FanOutSource}).
  */
 final class PlanSurroundingsLintTest extends TestCase
 {
@@ -70,6 +73,16 @@ final class PlanSurroundingsLintTest extends TestCase
         yield 'nothing to do' => [['steps' => []], 'warning', 'is an empty list; the stage would run with no items'];
         yield 'an item leaf no item has' => [['steps' => [['id' => 'a', 'titel' => 'A'], ['id' => 'b', 'titel' => 'B']]], 'warning', '{{item.title}} is in none of the 2 item(s), so every agent would read those braces as they are. Did you mean {{item.titel}}?'];
         yield 'more items than a stage takes' => [['steps' => array_map(static fn (int $n): array => ['id' => $n, 'title' => 't'], range(1, 4097))], 'error', 'Add max: 4096 to its from:'];
+    }
+
+    public function testTheNearestNameIsAPlausibleOneOrNone(): void
+    {
+        self::assertSame('outputSchema', NearestName::of('output_schema', ['output', 'outputSchema']));
+        self::assertSame('prompt', NearestName::of('promt', ['preset', 'prompt']));
+        self::assertSame('maxTokens', NearestName::of('tokens', ['max', 'maxTokens']));
+        self::assertNull(NearestName::of('id', ['to', 'at', 7]), 'any two short words are two edits apart');
+        self::assertNull(NearestName::of('steps', ['steps']), 'the name itself is no correction');
+        self::assertNull(NearestName::of('reviewers', ['prompt', 'tools']));
     }
 
     public function testAGoodListAnUnknownContextAndAPartOfTheItemsAreSilent(): void

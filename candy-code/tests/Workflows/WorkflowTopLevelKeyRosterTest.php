@@ -14,7 +14,9 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
  * top-level key and an unknown `config:` key are refused at load, naming the
  * key and the supported set — `config: {maxToken: 50000}` used to load as a
  * run with no token ceiling at all. Also `config.stopOnFirstFailure`, the
- * PHP builder's switch spelled in YAML (strict boolean, default false).
+ * PHP builder's switch spelled in YAML (strict boolean, default false), and
+ * the refusal that lists every unknown key of a file at once
+ * ({@see \SugarCraft\Code\Workflows\WorkflowKeyAudit}).
  */
 final class WorkflowTopLevelKeyRosterTest extends TestCase
 {

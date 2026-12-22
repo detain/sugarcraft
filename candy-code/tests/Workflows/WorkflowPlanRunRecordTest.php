@@ -11,6 +11,7 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Workflows\ContextKeyReads;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
@@ -21,6 +22,7 @@ use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Workflows\WorkflowTask;
 
 /**
  * wf-impl P1-8: Workflow-tool plan runs leave a resumable record —
@@ -144,6 +146,19 @@ final class WorkflowPlanRunRecordTest extends TestCase
         self::assertTrue($again->isSuccess());
         self::assertSame(['do b after OUT[do a]', 'do c'], $this->prompts);
         self::assertSame('completed', $this->record($first->workflowId)['status'], 'the record is kept, not consumed');
+    }
+
+    public function testAStageReadsTheKeysItsTokensAndItsListName(): void
+    {
+        $stage = ['name' => 's', 'type' => 'map', 'from' => ['context' => 'rows'], 'steps' => [['name' => 'a', 'task' => new WorkflowTask('coder', 'do {{item.id}} in {{mode}}, {{spec.output}}, not {mood}', ['Read'])]]];
+
+        self::assertSame(['rows', 'mode', 'spec'], ContextKeyReads::of($stage, ['rows', 'mode', 'mood', 'spec', 'id', 'coder']));
+        self::assertSame(['mode'], ContextKeyReads::of($stage, ['rows', 'mode'], items: false), 'a changed list alone does not change what is done with an item');
+
+        $before = ContextKeyReads::identities(['a' => 1, 'b' => 2, 'c' => 3], json_encode(...));
+        $changed = ContextKeyReads::changed($before, ContextKeyReads::identities(['c' => 3, 'a' => 9, 'd' => 4], json_encode(...)));
+        sort($changed);
+        self::assertSame(['a', 'b', 'd'], $changed);
     }
 
     /** @return iterable<string, array{string, int}> the plan, and what a resume with another `k` carries of it */

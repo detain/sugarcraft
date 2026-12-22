@@ -39,6 +39,9 @@ use SugarCraft\Code\Workflows\WorkflowStepFeed;
  * The run is driven in a forked child that kills itself on reaching the point
  * (a named checkpoint of the engine, or a dispatch), so where the kill lands is
  * decided by the run's own progress. Every agent answers inline.
+ *
+ * What is said of a resume beforehand ({@see \SugarCraft\Code\Workflows\PlanResumePreview},
+ * {@see \SugarCraft\Code\Workflows\PlanResumeInside}) is held against what it then does.
  */
 final class WorkflowKillResumeTest extends TestCase
 {
