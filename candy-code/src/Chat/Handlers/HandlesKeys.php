@@ -1423,7 +1423,8 @@ trait HandlesKeys
      * Enter right after a backslash, as in a shell: the backslash turns into
      * the newline it asks for. Two of them at the end of the draft are one
      * literal backslash, and the draft is sent with it. Null for any other
-     * draft, whose Enter means what it always does.
+     * draft, whose Enter means what it always does. A prompt recalled from
+     * the history is one: it was sent as it reads.
      *
      * @return array{0: Model, 1: ?\Closure}|null
      */
@@ -1432,7 +1433,7 @@ trait HandlesKeys
         $at = $this->inputCursorOffset();
         $before = mb_substr($this->inputBuf, 0, $at, 'UTF-8');
         $run = \strlen($before) - \strlen(rtrim($before, '\\'));
-        if ($run === 0) {
+        if ($run === 0 || $this->isWalkingHistory()) {
             return null;
         }
 

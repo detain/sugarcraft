@@ -152,6 +152,21 @@ final class KittyEnterNewlineTest extends TestCase
         $this->assertSame('C:\\', $next->history[0]->content);
     }
 
+    public function testARecalledPromptThatEndsInABackslashIsSentAgain(): void
+    {
+        $enter = $this->parse("\r")[0];
+        $chat = new Chat(history: [\SugarCraft\Code\Message::user('C:\\')], backend: new EchoBackend());
+        $recalled = $this->drive($chat, new KeyMsg(KeyType::Up));
+        $this->assertSame('C:\\', $recalled->inputBuf);
+
+        $next = $this->drive($recalled, $enter);
+        $this->assertSame('', $next->inputBuf);
+        $this->assertSame('C:\\', $next->history[1]->content);
+
+        $edited = $this->drive($recalled, new KeyMsg(KeyType::Char, 'x'), new KeyMsg(KeyType::Char, '\\'), $enter);
+        $this->assertSame("C:\\x\n", $edited->inputBuf, 'an edited one is a draft like any other');
+    }
+
     public function testLegacyByteStreamsBehaveExactlyAsBeforeTheNegotiation(): void
     {
         // The ESC+CR spelling of Alt+Enter — the chord that already worked on
