@@ -1541,6 +1541,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code：worktree {path} 保留原位——其分支 {branch} 有獨立的工作或被命名；使用 `candy-code --worktree {name}` 重新開啟',
     'cli.worktree.kept_size' => '{path} 下保留的代理 worktree 至少佔用 {size} GB。每個都可能包含尚未合入的工作。用 `/agents handoff <run id>` 檢視，用 `git worktree remove <path>` 移除。',
     'cli.worktree.not_git' => '--worktree 需要 git work tree；{path} 不在其中',
+    'cli.worktree.removed_announce' => 'candy-code：worktree {path} 已移除——其中只有可用命令重新產生的內容：{names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● 使用中',

@@ -1051,7 +1051,8 @@ final class WorktreeManager
      *
      * `held` names why the tree stayed and `work` the part of it that is
      * somebody's work, both from the check and nothing beyond it; `rebuildable` names the
-     * directories that went with a released tree.
+     * directories that went with a released tree, or will go with one that was
+     * checked and stayed: they do not keep it, whatever was changed in them.
      *
      * @return array{released: bool, held: list<string>, work: list<string>, rebuildable: list<string>}
      *
@@ -1080,7 +1081,7 @@ final class WorktreeManager
             }
             $found = $this->inspect($agentId);
             if (!$found->isUnused()) {
-                return ['held' => $found->reasonsToKeep(), 'work' => $found->work()] + $kept();
+                return ['held' => $found->reasonsToKeep(), 'work' => $found->work(), 'rebuildable' => $found->contents->rebuildable] + $kept();
             }
 
             return $this->removeInspected($agentId, besidesThisProcess: true, landed: false);
@@ -1163,7 +1164,27 @@ final class WorktreeManager
     }
 
     /**
-     * @param array{branch: string, tip: string, bytes: int}|null $note
+     * The directories that went with $agentId's tree when it was cleaned up
+     * and that no {@see reopen()} brings back.
+     *
+     * @return list<string>
+     */
+    public function goneWithTree(string $agentId): array
+    {
+        if (!self::isScratchName($agentId)) {
+            return [];
+        }
+        $gone = [];
+        foreach ($this->setAsidePlaces($agentId) as $place) {
+            array_push($gone, ...(SetAsideFiles::note($place)['rebuildable'] ?? []));
+        }
+
+        // Still there when the clean-up was cut off.
+        return array_values(array_filter($gone, fn (string $name): bool => !file_exists($this->expandedBasePath . '/' . $agentId . '/' . $name)));
+    }
+
+    /**
+     * @param array{branch: string, tip: string, bytes: int, rebuildable: list<string>}|null $note
      */
     private function recreate(string $agentId, ?array $note): void
     {
@@ -1348,7 +1369,7 @@ final class WorktreeManager
                 ?? (file_exists($path) ? 'files written to it while it was being removed' : null);
             $free = $found->isUnused() || ($landed && $found->hasLanded() && $found->contents->isEmpty());
             if ($claimed !== null || !$free) {
-                return ['released' => false, 'held' => $claimed !== null ? [$claimed] : $found->reasonsToKeep(), 'work' => $found->work(), 'rebuildable' => []];
+                return ['released' => false, 'held' => $claimed !== null ? [$claimed] : $found->reasonsToKeep(), 'work' => $found->work(), 'rebuildable' => $found->contents->rebuildable];
             }
             $branch = $this->registry[$agentId]['branch'] ?? '';
             $spare = $found->branchIsSpare();
@@ -1463,20 +1484,21 @@ final class WorktreeManager
                 }
             }
             $found = $this->inspect($agentId);
-            if ($found->isUnused()) {
-                return $this->removeInspected($agentId, besidesThisProcess: false, landed: false)['released'];
-            }
-            if (($this->registry[$agentId]['end'] ?? null) !== WorktreeRunEnd::Finished->value || !$found->hasLanded()) {
+            $landed = ($this->registry[$agentId]['end'] ?? null) === WorktreeRunEnd::Finished->value && $found->hasLanded();
+            if (!$found->isUnused() && !$landed) {
                 return false;
+            }
+            if ($found->isUnused() && $found->contents->rebuildable === []) {
+                return $this->removeInspected($agentId, besidesThisProcess: false, landed: false)['released'];
             }
             $files = [...$found->contents->untracked, ...$found->contents->ignored];
             $place = $this->setAsideBasePath() . '/' . $agentId;
-            if (!SetAsideFiles::move($path, $files, $place, $this->branchOf($agentId) ?? '', (string) $found->tip)) {
+            if (!SetAsideFiles::move($path, $files, $place, $this->branchOf($agentId) ?? '', (string) $found->tip, $found->contents->rebuildable)) {
                 return false;
             }
             $removed = false;
             try {
-                $removed = $this->removeInspected($agentId, besidesThisProcess: false, landed: true)['released'];
+                $removed = $this->removeInspected($agentId, besidesThisProcess: false, landed: $landed)['released'];
             } finally {
                 if (!$removed && is_dir($path)) {
                     SetAsideFiles::restore($path, $place);
@@ -1828,7 +1850,8 @@ final class WorktreeManager
      *    removed automatically — they are always preserved regardless of age.
      *
      * 2. **Unnamed (ephemeral) worktrees** are removed when nothing was made
-     *    in them ({@see WorktreeInspection::isUnused()}).
+     *    in them ({@see WorktreeInspection::isUnused()}). Directories a
+     *    command can build again do not keep them, and are noted for a resume.
      *
      * 3. One whose run is recorded as finished ({@see markEnded()}) also goes
      *    when its commits have landed on the default branch. Its untracked and

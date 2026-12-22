@@ -1625,6 +1625,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} left in place — its branch {branch} holds work of its own or was named; reopen it with `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'Agent worktrees kept under {path} take at least {size} GB. Each may hold work that has not landed. Review one with `/agents handoff <run id>` and remove it with `git worktree remove <path>`.',
     'cli.worktree.not_git' => '--worktree needs a git work tree; {path} is not inside one',
+    'cli.worktree.removed_announce' => 'candy-code: worktree {path} removed — it held nothing but what a command can build again: {names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● active',

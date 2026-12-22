@@ -130,6 +130,29 @@ final class TaskToolWorktreeIsolationTest extends TestCase
         $this->assertStringContainsString('its changes were kept there', $followUp->content());
     }
 
+    public function testAResumedRunIsToldWhatItsCleanedUpTreeHeld(): void
+    {
+        file_put_contents($this->repo . '/.git/info/exclude', "node_modules/\n");
+        $probe = self::probe(true);
+        $task = $this->task($probe, $this->manager());
+        preg_match('/"resume": "([0-9a-f]{16})"/', $task->execute(self::call())->content(), $m);
+        $tree = $probe->log->roots[0];
+        mkdir($tree . '/node_modules');
+        $registry = \dirname($tree) . '/.registry.json';
+        file_put_contents($registry, preg_replace('/("(?:createdAt|endedAt)": ")\d{4}/', '${1}2001', (string) file_get_contents($registry)));
+        $this->assertSame(1, $this->manager()->cleanupStaleWorktrees(30));
+        $this->assertDirectoryDoesNotExist($tree);
+
+        $followUp = $task->execute(self::call(['resume' => $m[1] ?? '', 'prompt' => 'carry on']));
+
+        $this->assertFalse($followUp->isError(), $followUp->content());
+        $this->assertFileExists($tree . '/made-by-agent.txt');
+        $transcript = $this->store->load($m[1] ?? '')['transcript'] ?? [];
+        $asked = array_values(array_filter($transcript, static fn (object $row): bool => $row instanceof \SugarCraft\Code\Messages\UserMessage && str_ends_with($row->content(), "\n\ncarry on")));
+        $this->assertCount(1, $asked);
+        $this->assertStringContainsString('again: node_modules.', $asked[0]->content());
+    }
+
     public function testAPresetWithoutIsolationRunsInTheCheckout(): void
     {
         $probe = self::probe(false);

@@ -641,10 +641,16 @@ the environment block and hook `cwd` name the tree, not the main checkout.
 When the run ends, its tree is removed only when nothing was made in it: no
 changed tracked file, no commit, no untracked file and no ignored file. Two
 kinds of ignored file do not count: directories a command builds again
-(`vendor` with Composer's autoloader, `node_modules`, tool caches), which the
-result names when they are deleted, and a file with the same bytes as the one
-in your checkout, such as a copied `.env`. A git repository inside the tree
+(`vendor` with Composer's autoloader, `node_modules`, tool caches), and a file
+with the same bytes as the one in your checkout, such as a copied `.env`. A git repository inside the tree
 always counts.
+
+Directories a command builds again are deleted with their tree **also when
+something in them was edited**, so they are named each time: in the result when
+the run ends, whether the tree goes then or is kept for now; in
+`.set-aside/<run id>/worktree-files.json` and to the resumed run when the sweep
+took it; and on stderr when a `--worktree` session ends. Copy a patch in
+`node_modules` or `vendor` to a file git does not ignore to keep it.
 
 Any other tree is **kept**, however the run ended: the result names its path
 and branch and what is in it, so the delegating model (or you) can review and

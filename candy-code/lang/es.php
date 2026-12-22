@@ -1548,6 +1548,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} dejado en su sitio — su rama {branch} contiene trabajo propio o fue nombrada; reábrela con `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'Los worktrees de agentes conservados en {path} ocupan al menos {size} GB. Cada uno puede contener trabajo sin integrar. Revísalo con `/agents handoff <run id>` y elimínalo con `git worktree remove <path>`.',
     'cli.worktree.not_git' => '--worktree necesita un árbol de trabajo de git; {path} no está dentro de uno',
+    'cli.worktree.removed_announce' => 'candy-code: worktree {path} eliminado — solo contenía lo que un comando puede volver a generar: {names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● activo',

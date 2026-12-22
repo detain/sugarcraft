@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Cli;
 
+use SugarCraft\Code\Agents\WorktreeContents;
 use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Workspace\GitRunner;
@@ -29,10 +30,12 @@ use SugarCraft\Code\Workspace\GitRunner;
  *
  * THE RELEASE LAW, which is the design: a `--worktree` session that produced
  * NOTHING (no commit, no change, no file and nothing a run nested in it left —
- * {@see WorktreeManager::releaseIfUnused()}'s own test) must not litter the base directory, so exit
+ * {@see WorktreeManager::release()}'s own test) must not litter the base directory, so exit
  * releases it; a session that produced work KEEPS both tree and branch and
  * SAYS SO on stderr, because quietly deleting an agent's output would be the
- * worse bug (roadmap 4.9's release law, inherited whole). The announce rides
+ * worse bug (roadmap 4.9's release law, inherited whole). A released tree is
+ * announced too when directories went with it that a command can build again:
+ * somebody may have changed something in there. The announce rides
  * a shutdown function — the one place that fires on every exit shape, `exit`
  * from -p, a `quit` Cmd, an exception unwinding past `Program::run()`.
  *
@@ -158,7 +161,8 @@ final class MainWorktree
      * The release step the shutdown hook performs, split out so a test can
      * drive it WITHOUT spawning a child to trigger shutdown: answer null when
      * the tree is gone (removed as unused, or never entered, or already
-     * released), answer the announce line when it was kept.
+     * released), answer the announce line when it was kept, or when it went
+     * with something in it.
      */
     public static function release(): ?string
     {
@@ -169,8 +173,12 @@ final class MainWorktree
         self::$released = true;
 
         try {
-            if ($entered['manager']->releaseIfUnused($entered['agentId'])) {
-                return null;
+            $release = $entered['manager']->release($entered['agentId']);
+            if ($release['released']) {
+                return $release['rebuildable'] === [] ? null : Lang::t('cli.worktree.removed_announce', [
+                    'path' => $entered['path'],
+                    'names' => WorktreeContents::names($release['rebuildable']),
+                ]);
             }
             if (!isset($entered['manager']->listWorktrees()[$entered['agentId']])) {
                 // Gone without our help (pruned externally, or removed by a

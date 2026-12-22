@@ -277,6 +277,46 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertStringNotContainsString('.env', $note);
     }
 
+    /** A run that was killed did not end, so nobody was told at its end what is in the tree. */
+    public function testAResumeIsToldWhatWentWithATreeThatHeldNothingElse(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        foreach (['patched' => "node_modules, sub\x01\xff/node_modules", 'clean' => ''] as $id => $gone) {
+            [$worktree] = WorktreeIsolation::enter($manager, 'coder', $id, null);
+            self::assertNotNull($worktree);
+            $this->assertSame('', $worktree['gone']);
+            foreach (array_filter(explode(', ', $gone)) as $name) {
+                mkdir($worktree['path'] . '/' . $name, 0o700, true);
+                file_put_contents($worktree['path'] . '/' . $name . '/p.js', 'patched');
+            }
+            $this->backdate($id, ['runs' => []]);
+        }
+
+        $this->assertSame(2, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30));
+
+        $this->assertSame(['patched'], array_values(array_diff((array) scandir($manager->setAsideBasePath()), ['.', '..'])), 'nothing to say about the other');
+        [$again, $why] = WorktreeIsolation::enter(WorktreeManager::new($this->repo), 'coder', 'other', 'patched');
+        $this->assertNotNull($again, $why);
+        $this->assertSame($manager->basePath() . '/patched', $again['path']);
+        $this->assertStringContainsString('again: node_modules, sub', $again['gone']);
+        $this->assertTrue(mb_check_encoding($again['gone'], 'UTF-8'));
+
+        [$then] = WorktreeIsolation::enter(WorktreeManager::new($this->repo), 'coder', 'other', 'patched');
+        $this->assertSame('', $then['gone'] ?? null, 'said once');
+    }
+
+    public function testWhatIsStillInATreeWhoseCleanUpWasCutOffIsNotCalledGone(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('half');
+        mkdir($path . '/node_modules');
+        self::assertTrue(SetAsideFiles::move($path, [], $manager->setAsideBasePath() . '/half', 'b', 't', ['node_modules', 'vendor']));
+
+        [$again] = WorktreeIsolation::enter($manager, 'coder', 'other', 'half');
+
+        $this->assertStringContainsString('again: vendor.', $again['gone'] ?? '');
+    }
+
     public function testABranchGoesOnlyWhenAnotherRefHoldsItsCommits(): void
     {
         $manager = WorktreeManager::new($this->repo);
@@ -380,7 +420,8 @@ final class WorktreeManagerReleaseTest extends TestCase
         symlink('gone', $path . '/dangling');
         mkdir($path . '/node_modules');
         file_put_contents($path . '/node_modules/x.js', 'x');
-        WorktreeIsolation::leave($manager, $worktree, 'coder', WorktreeRunEnd::Finished);
+        [$note] = WorktreeIsolation::leave($manager, $worktree, 'coder', WorktreeRunEnd::Finished);
+        $this->assertStringContainsString('Not kept when this tree is cleaned up later, because a command can build it again: node_modules.', $note);
         $this->backdate('settled');
 
         $this->assertSame(1, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30));
@@ -393,6 +434,7 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertStringEqualsFile($aside . '/notes.txt', 'n');
         $this->assertSame('gone', readlink($aside . '/dangling'));
         $this->assertDirectoryDoesNotExist($aside . '/node_modules');
+        $this->assertSame(['node_modules'], SetAsideFiles::note($scratch)['rebuildable'] ?? null);
         $this->assertGreaterThanOrEqual(6, WorktreeManager::new($this->repo)->keptBytes());
 
         // Years later.
@@ -405,6 +447,7 @@ final class WorktreeManagerReleaseTest extends TestCase
         [$again, $why] = WorktreeIsolation::enter(WorktreeManager::new($this->repo), 'coder', 'other-run', 'settled');
         self::assertNotNull($again, $why);
         $this->assertSame([$path, $worktree['scratch']], [$again['path'], $again['scratch']]);
+        $this->assertStringContainsString('again: node_modules.', $again['gone']);
         $this->assertStringEqualsFile($path . '/build/deep dir/verdict é.md', 'clean');
         $this->assertStringEqualsFile($path . '/notes.txt', 'n');
         $this->assertSame('gone', readlink($path . '/dangling'));

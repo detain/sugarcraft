@@ -34,9 +34,10 @@ final class WorktreeIsolation
      * The answer carries the run's private scratch directory
      * ({@see WorktreeManager::scratchPath()}) under `scratch`, or null when it
      * could not be created: a run without scratch still runs isolated, it
-     * just has nowhere outside the tree to write.
+     * just has nowhere outside the tree to write. `gone` is what the run has
+     * to be told about the tree it goes on in, empty when nothing is missing.
      *
-     * @return array{0: array{id: string, path: string, scratch: ?string}|null, 1: string}
+     * @return array{0: array{id: string, path: string, scratch: ?string, gone: string}|null, 1: string}
      */
     public static function enter(?WorktreeManager $manager, string $agentName, string $subAgentId, mixed $kept): array
     {
@@ -50,6 +51,7 @@ final class WorktreeIsolation
         }
         if (\is_string($kept) && $kept !== '') {
             try {
+                $gone = $manager->goneWithTree($kept);
                 $path = $manager->reopen($kept);
             } catch (\RuntimeException $failure) {
                 // Its work is there and cannot be used right now. A new tree
@@ -61,7 +63,11 @@ final class WorktreeIsolation
                 )];
             }
             if ($path !== null) {
-                return [['id' => $kept, 'path' => $path, 'scratch' => self::scratch($manager, $kept)], ''];
+                return [['id' => $kept, 'path' => $path, 'scratch' => self::scratch($manager, $kept), 'gone' => $gone === [] ? '' : sprintf(
+                    '[Your worktree was cleaned up since you last worked in it, and was made again with your files. Not kept, because a command can build it'
+                    . ' again: %s. Build it again if you need it; what you had changed in there is lost.]',
+                    WorktreeContents::names($gone),
+                )], ''];
             }
         }
 
@@ -80,7 +86,7 @@ final class WorktreeIsolation
                 // nothing about, which only keeps it longer.
             }
 
-            return [['id' => $subAgentId, 'path' => $path, 'scratch' => self::scratch($manager, $subAgentId)], ''];
+            return [['id' => $subAgentId, 'path' => $path, 'scratch' => self::scratch($manager, $subAgentId), 'gone' => ''], ''];
         } catch (\RuntimeException|\InvalidArgumentException $failure) {
             return [null, sprintf(
                 'agent "%s" declares `isolation: worktree`, but its worktree could not be created (%s), so the'
@@ -100,7 +106,7 @@ final class WorktreeIsolation
      * The run's scratch directory is removed when empty; one holding files
      * is kept, and the note names it so its notes or verdict can be read.
      *
-     * @param array{id: string, path: string, scratch?: ?string}|null $worktree
+     * @param array{id: string, path: string, scratch?: ?string, gone?: string}|null $worktree
      * @return array{0: string, 1: ?string}
      */
     public static function leave(?WorktreeManager $manager, ?array $worktree, string $agentName, WorktreeRunEnd $end = WorktreeRunEnd::Stopped): array
@@ -136,7 +142,11 @@ final class WorktreeIsolation
         }
         $branch = $manager->branchOf($worktree['id']);
         $where = $worktree['path'] . ($branch === null ? '' : ' on branch ' . $branch);
-        $why = $release['held'] === [] ? '' : ' It has ' . implode('; ', $release['held']) . '.';
+        $why = ($release['held'] === [] ? '' : ' It has ' . implode('; ', $release['held']) . '.')
+            . ($release['rebuildable'] === [] ? '' : sprintf(
+                ' Not kept when this tree is cleaned up later, because a command can build it again: %s. Copy what was changed in there.',
+                WorktreeContents::names($release['rebuildable']),
+            ));
 
         return [($release['work'] === []
             ? sprintf("\n\n[sub-agent \"%s\" worked in its own git worktree, which was kept: %s.%s]", $agentName, $where, $why)
@@ -162,7 +172,7 @@ final class WorktreeIsolation
      * What the run left in its scratch directory and when it goes, for a
      * reader who may take it for a place that keeps things.
      *
-     * @param array{id: string, path: string, scratch?: ?string} $worktree
+     * @param array{id: string, path: string, scratch?: ?string, gone?: string} $worktree
      */
     private static function scratchNote(WorktreeManager $manager, array $worktree, string $agentName, bool $treeStays): string
     {

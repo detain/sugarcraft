@@ -48,14 +48,22 @@ final class SetAsideFiles
     /**
      * What was noted about the removed worktree, or null when none was.
      *
-     * @return array{branch: string, tip: string, bytes: int}|null
+     * `rebuildable` names the directories that went with the tree because a
+     * command can build them again; what was changed in them is gone.
+     *
+     * @return array{branch: string, tip: string, bytes: int, rebuildable: list<string>}|null
      */
     public static function note(string $place): ?array
     {
         $note = json_decode((string) @file_get_contents($place . '/' . self::NOTE), true);
 
         return \is_array($note) && \is_string($note['branch'] ?? null) && \is_string($note['tip'] ?? null) && \is_int($note['bytes'] ?? null)
-            ? ['branch' => $note['branch'], 'tip' => $note['tip'], 'bytes' => $note['bytes']]
+            ? [
+                'branch' => $note['branch'],
+                'tip' => $note['tip'],
+                'bytes' => $note['bytes'],
+                'rebuildable' => array_values(array_filter(\is_array($note['rebuildable'] ?? null) ? $note['rebuildable'] : [], \is_string(...))),
+            ]
             : null;
     }
 
@@ -64,9 +72,10 @@ final class SetAsideFiles
      * back in place, when there is already a set, a file is too large, they
      * are too large together, or something could not be written or moved.
      *
-     * @param list<string> $files paths relative to $tree
+     * @param list<string> $files       paths relative to $tree
+     * @param list<string> $rebuildable what goes with the tree and is only noted
      */
-    public static function move(string $tree, array $files, string $place, string $branch, string $tip): bool
+    public static function move(string $tree, array $files, string $place, string $branch, string $tip, array $rebuildable = []): bool
     {
         if (self::holds($place)) {
             return false;
@@ -79,7 +88,11 @@ final class SetAsideFiles
             }
             $total += $stat['size'];
         }
-        $note = json_encode(['branch' => $branch, 'tip' => $tip, 'bytes' => $total], \JSON_THROW_ON_ERROR);
+        $note = json_encode(
+            ['branch' => $branch, 'tip' => $tip, 'bytes' => $total, 'rebuildable' => $rebuildable],
+            // A directory's name is any bytes, and here it is only shown.
+            \JSON_THROW_ON_ERROR | \JSON_INVALID_UTF8_SUBSTITUTE,
+        );
         if ($total > self::MAX_TOTAL_BYTES
             || (!is_dir($place) && !@mkdir($place, 0o700, true) && !is_dir($place))
             || @file_put_contents($place . '/' . self::NOTE, $note) !== \strlen($note)

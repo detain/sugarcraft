@@ -1544,6 +1544,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code: ワークツリー {path} をそのまま残しました — ブランチ {branch} に固有の作業があるか、明示的に命名されています。`candy-code --worktree {name}` で再開してください',
     'cli.worktree.kept_size' => '{path} に残されたエージェントの worktree が少なくとも {size} GB を使用しています。いずれも未統合の作業を含む可能性があります。`/agents handoff <run id>` で確認し、`git worktree remove <path>` で削除してください。',
     'cli.worktree.not_git' => '--worktree には git ワークツリーが必要です; {path} はその中にありません',
+    'cli.worktree.removed_announce' => 'candy-code: ワークツリー {path} を削除しました — コマンドで再生成できるものしか含まれていませんでした: {names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● アクティブ',

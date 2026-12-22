@@ -1996,7 +1996,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         if ($suspension !== null) {
             // The saved transcript already opens with the preset's system turn.
             $messages = [...$suspension['transcript'], new UserMessage(
-                $followups === [] ? $subAgent->task : implode("\n\n", [...$followups, $subAgent->task]),
+                implode("\n\n", array_filter([$worktree['gone'] ?? '', ...$followups, $subAgent->task], static fn (string $part): bool => $part !== '')),
             )];
         } else {
             $messages = trim($systemPrompt) === '' ? [] : [new SystemMessage($systemPrompt)];
@@ -3055,7 +3055,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      * G2 (wf-g2g3): the body lives in {@see WorktreeIsolation} — the one
      * copy that workflow stages run through too; this is the Task seam.
      *
-     * @return array{0: array{id: string, path: string}|null, 1: string}
+     * @return array{0: array{id: string, path: string, scratch: ?string, gone: string}|null, 1: string}
      */
     private function enterWorktree(SubAgent $subAgent, mixed $kept): array
     {

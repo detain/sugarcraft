@@ -1544,6 +1544,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} 유지 — 해당 브랜치 {branch}에 자체 작업이 있거나 이름이 지정됨; `candy-code --worktree {name}`로 다시 열기',
     'cli.worktree.kept_size' => '{path}에 남아 있는 에이전트 worktree가 최소 {size} GB를 차지합니다. 각각 아직 통합되지 않은 작업을 담고 있을 수 있습니다. `/agents handoff <run id>`로 검토하고 `git worktree remove <path>`로 제거하세요.',
     'cli.worktree.not_git' => '--worktree에는 git work tree가 필요; {path}는 그 안에 있지 않음',
+    'cli.worktree.removed_announce' => 'candy-code: worktree {path} 제거됨 — 명령으로 다시 만들 수 있는 것만 들어 있었음: {names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● 활성',

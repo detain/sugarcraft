@@ -1548,6 +1548,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code : worktree {path} laissé en place — sa branche {branch} contient un travail propre ou a été nommée ; rouvrez-le avec `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'Les worktrees d\'agents conservés sous {path} occupent au moins {size} Go. Chacun peut contenir du travail non intégré. Examinez-le avec `/agents handoff <run id>` et supprimez-le avec `git worktree remove <path>`.',
     'cli.worktree.not_git' => '--worktree nécessite un work tree git ; {path} ne s\'y trouve pas',
+    'cli.worktree.removed_announce' => 'candy-code : worktree {path} supprimé — il ne contenait que ce qu\'une commande peut régénérer : {names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● actif',

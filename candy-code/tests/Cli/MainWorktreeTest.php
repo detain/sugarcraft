@@ -96,6 +96,20 @@ final class MainWorktreeTest extends TestCase
         $this->assertNotSame(0, self::runGit($this->repo, 'rev-parse', '--verify', 'candy-code/gone')['code'], 'the branch is gone with it');
     }
 
+    public function testAReleasedTreeSaysWhichDirectoriesWentWithIt(): void
+    {
+        self::writeAndCommit($this->repo, '.gitignore', "node_modules/\n", 'ignore');
+        $path = MainWorktree::enter($this->repo, 'patched');
+        mkdir($path . '/node_modules');
+        file_put_contents($path . '/node_modules/p.js', 'patched');
+
+        $announce = MainWorktree::release();
+
+        self::assertDirectoryDoesNotExist($path);
+        $this->assertStringContainsString($path, (string) $announce);
+        $this->assertStringEndsWith(': node_modules', (string) $announce);
+    }
+
     public function testACommitInsideTheWorktreeKeepsItAndAnnouncesIt(): void
     {
         $path = MainWorktree::enter($this->repo, 'stays');

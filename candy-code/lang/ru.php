@@ -1547,6 +1547,7 @@ TXT,
     'cli.worktree.kept_announce' => 'candy-code: worktree {path} оставлен на месте — его ветка {branch} содержит собственную работу или была названа; откройте заново: `candy-code --worktree {name}`',
     'cli.worktree.kept_size' => 'Сохранённые worktree агентов в {path} занимают не менее {size} ГБ. В каждом может быть работа, которая ещё не влита. Просмотрите её через `/agents handoff <run id>` и удалите через `git worktree remove <path>`.',
     'cli.worktree.not_git' => '--worktree требует git work tree; {path} не находится внутри него',
+    'cli.worktree.removed_announce' => 'candy-code: worktree {path} удалён — в нём было только то, что команда может создать заново: {names}',
     // --- end cli (W11-a) ---
     // --- registries (W11-b) ---
     'cmd.agents.cell.active' => '● активен',
