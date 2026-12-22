@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Session;
 
-use PDO;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
@@ -14,6 +13,7 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\CheckpointPacker;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\NewerFormatGuard;
+use SugarCraft\Code\Tests\Support\ReadsStoredSessionRowsTrait;
 
 /**
  * This build, on a session saved in an envelope version it does not know.
@@ -22,6 +22,8 @@ use SugarCraft\Code\Session\NewerFormatGuard;
  */
 final class NewerFormatGuardTest extends TestCase
 {
+    use ReadsStoredSessionRowsTrait;
+
     private string $dbPath;
 
     private EnhancedSessionStore $store;
@@ -146,14 +148,5 @@ final class NewerFormatGuardTest extends TestCase
             self::assertGreaterThan(0, $changed);
         }
         self::assertTrue(NewerFormatGuard::new($this->store->pdo())->holds('s'));
-    }
-
-    /** @return list<list<array<string, mixed>>> */
-    private function contents(): array
-    {
-        return array_map(
-            fn (string $table): array => $this->store->pdo()->query("SELECT * FROM {$table}")->fetchAll(PDO::FETCH_ASSOC),
-            ['sessions', 'session_transcripts', 'checkpoints', 'context_ledgers', 'checkpoint_blobs'],
-        );
     }
 }

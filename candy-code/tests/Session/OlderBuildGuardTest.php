@@ -12,6 +12,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Session\OlderBuildGuard;
+use SugarCraft\Code\Tests\Support\ReadsStoredSessionRowsTrait;
 use SugarCraft\Code\Tests\Support\WritesOldEnvelopesTrait;
 
 /**
@@ -23,6 +24,7 @@ use SugarCraft\Code\Tests\Support\WritesOldEnvelopesTrait;
  */
 final class OlderBuildGuardTest extends TestCase
 {
+    use ReadsStoredSessionRowsTrait;
     use WritesOldEnvelopesTrait;
 
     private EnhancedSessionStore $store;
@@ -214,14 +216,5 @@ final class OlderBuildGuardTest extends TestCase
         $this->store->saveContextLedger($sessionId, ContextLedger::new());
         $this->store->saveTranscript($sessionId, $rows);
         $this->store->saveCheckpoint($sessionId, ['messages' => $rows]);
-    }
-
-    /** @return list<list<array<string, mixed>>> */
-    private function contents(): array
-    {
-        return array_map(
-            fn (string $table): array => $this->store->pdo()->query("SELECT * FROM {$table}")->fetchAll(PDO::FETCH_ASSOC),
-            ['session_transcripts', 'checkpoints', 'context_ledgers', 'checkpoint_blobs'],
-        );
     }
 }
