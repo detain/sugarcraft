@@ -48,19 +48,38 @@ final class WorkflowRunNumbers
     /**
      * A number for $digest that was never given out before.
      *
+     * The directories are listed before the lock is taken: that can take long,
+     * and everybody else waits for the lock. A number given out in between is
+     * in the file, and so is that of a run deleted in between.
+     *
      * @throws \RuntimeException when the counter cannot be read and written under its lock
      */
     public function next(string $digest): int
     {
         $plan = WorkflowEngine::PLAN_RUN_PREFIX . $digest;
         $next = 0;
-        $this->file()->mutate(function (array $numbers) use ($plan, &$next): array {
-            $next = max($numbers[$plan] ?? 0, $this->evidence()[$plan] ?? 0) + 1;
+        $seen = $this->evidence()[$plan] ?? 0;
+        $this->file()->mutate(static function (array $numbers) use ($plan, $seen, &$next): array {
+            $next = max($numbers[$plan] ?? 0, $seen) + 1;
 
             return [$plan => $next] + $numbers;
         }, self::numbers(...));
 
         return $next;
+    }
+
+    /**
+     * The number after every one known for $digest, read without the lock and
+     * not counted: another start may be told the same, so it is the caller's
+     * only once its files are made.
+     */
+    public function unclaimed(string $digest): int
+    {
+        $plan = WorkflowEngine::PLAN_RUN_PREFIX . $digest;
+        // The file last: a deleted run is counted there before it goes.
+        $seen = $this->evidence()[$plan] ?? 0;
+
+        return max($seen, $this->counted()[$plan] ?? 0) + 1;
     }
 
     /** Whether $runId was given to a run whose files are gone. */

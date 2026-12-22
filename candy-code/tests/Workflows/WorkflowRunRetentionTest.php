@@ -460,13 +460,84 @@ final class WorkflowRunRetentionTest extends TestCase
         yield 'the count' => [$running . WorkflowRunNumbers::FILE, '{"plan-0000000a": 40}', 41];
     }
 
+    /** Waiting for the counter fails no start, on a host so busy that nobody gets it for a while. */
+    public function testAPlanRunStartsWithoutTheCounterWhenItCannotBeLocked(): void
+    {
+        $engine = $this->plans();
+        $first = $engine->claimPlanRun('p');
+        $plan = substr($first, 0, -1);
+        self::assertSame($plan . '1', $first);
+        file_put_contents($this->dir . '/' . $plan . '4.json', '{}');
+        file_put_contents($this->dir . '/' . WorkflowRunNumbers::FILE, json_encode([substr($plan, 0, -1) => 6]));
+        // A lock nobody can take, without the seconds of waiting for one.
+        unlink($this->dir . '/.' . WorkflowRunNumbers::FILE . '.lock');
+        mkdir($this->dir . '/.' . WorkflowRunNumbers::FILE . '.lock');
+
+        self::assertSame([$plan . '7', $plan . '8'], [$engine->claimPlanRun('p'), $engine->claimPlanRun('p')], 'after what is on disk and what was counted');
+        self::assertFileExists($this->dir . '/' . $plan . '7.plan');
+    }
+
+    /** With thousands of transcripts that takes long, and every start waits for the lock. */
+    public function testTheDirectoriesAreListedBeforeTheCounterIsLocked(): void
+    {
+        $files = new class {
+            /** @var list<string> */
+            public static array $asked = [];
+
+            /** @var ?resource */
+            public $context = null;
+
+            /** @return array<string, int> */
+            public function url_stat(): array
+            {
+                return ['mode' => 0o040700];
+            }
+
+            public function dir_opendir(): bool
+            {
+                self::$asked[] = 'list';
+
+                return true;
+            }
+
+            public function dir_readdir(): false
+            {
+                return false;
+            }
+
+            public function dir_closedir(): bool
+            {
+                return true;
+            }
+
+            public function stream_open(): bool
+            {
+                self::$asked[] = 'lock';
+
+                return false;
+            }
+        };
+        stream_wrapper_register('counted-runs', $files::class);
+        $refused = null;
+        try {
+            WorkflowRunNumbers::in('counted-runs://config/workflows/.running')->next('0000000a');
+        } catch (\RuntimeException $e) {
+            $refused = $e;
+        } finally {
+            stream_wrapper_unregister('counted-runs');
+        }
+        self::assertNotNull($refused, 'this lock cannot be taken');
+        self::assertSame(['list', 'list', 'list', 'lock'], $files::$asked);
+    }
+
     public function testTwoProcessesNeverGetOneNumber(): void
     {
-        $code = 'require $argv[1]; $n = SugarCraft\Code\Workflows\WorkflowRunNumbers::in($argv[2]);'
-            . 'for ($i = 0; $i < 20; $i++) { echo $n->next("0000000a"), "\n"; }';
+        $code = 'require $argv[1]; SugarCraft\Code\Cli\Bootstrap::useConfigPath($argv[2] . "/config.json");'
+            . '$e = new SugarCraft\Code\Workflows\WorkflowEngine(new SugarCraft\Code\Workflows\WorkflowRegistry($argv[2] . "/workflows"), new SugarCraft\Code\Agents\AgentWorkerPool(1));'
+            . 'for ($i = 0; $i < 20; $i++) { echo substr(strrchr($e->claimPlanRun("p"), "-"), 1), "\n"; }';
         $children = $pipes = [];
         foreach ([0, 1] as $i) {
-            $child = proc_open([PHP_BINARY, '-r', $code, '--', \dirname((string) (new \ReflectionClass(\Composer\Autoload\ClassLoader::class))->getFileName(), 2) . '/autoload.php', $this->dir], [1 => ['pipe', 'w']], $out);
+            $child = proc_open([PHP_BINARY, '-r', $code, '--', \dirname((string) (new \ReflectionClass(\Composer\Autoload\ClassLoader::class))->getFileName(), 2) . '/autoload.php', $this->config], [1 => ['pipe', 'w']], $out);
             self::assertIsResource($child);
             $children[$i] = $child;
             $pipes[$i] = $out[1];
@@ -495,6 +566,13 @@ final class WorkflowRunRetentionTest extends TestCase
         self::assertSame(['review', ''], array_map(static fn (WorkflowRunEntry $run): string => $run->name, $runs));
         self::assertSame([false, true], array_map(static fn (WorkflowRunEntry $run): bool => $run->isPlanRun(), $runs));
         self::assertCount(4, WorkflowRunCatalog::in($this->dir)->runs());
+    }
+
+    private function plans(): WorkflowEngine
+    {
+        Bootstrap::useConfigPath($this->config . '/config.json');
+
+        return new WorkflowEngine(new WorkflowRegistry($this->config . '/workflows'), new AgentWorkerPool(1));
     }
 
     /**

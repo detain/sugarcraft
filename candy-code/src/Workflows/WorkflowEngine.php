@@ -2016,14 +2016,23 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $directory = \dirname($this->getPauseFilePath(self::PLAN_RUN_PREFIX . $digest . '-1'));
         PrivateDir::ensure($directory, 'workflow run records');
 
-        // An older version beside this one claims by the file alone, so the
+        // The file made here is what gives an ID its one owner. An older
+        // version beside this one claims by it alone, and so does this one when
+        // it cannot have the counter: a loaded host must not fail a start. The
         // number may be taken by the time it is used; the next one is not.
+        $numbers = WorkflowRunNumbers::in($directory);
+        $uncounted = null;
         for ($attempt = 0; ; $attempt++) {
-            $runId = self::PLAN_RUN_PREFIX . $digest . '-' . WorkflowRunNumbers::in($directory)->next($digest);
+            try {
+                $number = $uncounted === null ? $numbers->next($digest) : $numbers->unclaimed($digest);
+            } catch (\RuntimeException $uncounted) {
+                $number = $numbers->unclaimed($digest);
+            }
+            $runId = self::PLAN_RUN_PREFIX . $digest . '-' . $number;
             $handle = @fopen($this->planFilePath($runId), 'x');
             if ($handle === false) {
                 if ($attempt >= 100) {
-                    throw new \RuntimeException("could not claim a run ID for this plan under {$directory}");
+                    throw new \RuntimeException("could not claim a run ID for this plan under {$directory}", previous: $uncounted);
                 }
                 continue;
             }
