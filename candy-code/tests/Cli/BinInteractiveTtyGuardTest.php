@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\HostProc;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 
 /**
  * rv-qa-1 / rv-devops-2 (fix 1) and rv-tui-1(c) / rv-tui-3 (fix 3).
@@ -43,6 +46,8 @@ use SugarCraft\Code\Tests\Support\HostProc;
  */
 final class BinInteractiveTtyGuardTest extends TestCase
 {
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
     private const TIMEOUT_SECONDS = 20;
 
     private string $tempHome = '';
@@ -50,7 +55,7 @@ final class BinInteractiveTtyGuardTest extends TestCase
     protected function tearDown(): void
     {
         if ($this->tempHome !== '' && is_dir($this->tempHome)) {
-            @rmdir($this->tempHome);
+            self::removeTempTree($this->tempHome);
         }
 
         parent::tearDown();
@@ -130,6 +135,39 @@ final class BinInteractiveTtyGuardTest extends TestCase
         );
         $this->assertStringContainsString('TTY-DESCRIPTOR-IS-STDIN=no', $report);
         $this->assertStringContainsString('PAINTER-TTY=yes', $report);
+    }
+
+    /**
+     * The whole way out of a session that fails: the reason, the log and the
+     * command that brings the conversation back are on the terminal after the
+     * screen was left, and the exit code is PHP's own for an uncaught error.
+     */
+    public function testAFatalErrorLeavesTheWayBackToTheSession(): void
+    {
+        if (HostProc::windows()) {
+            $this->markTestSkipped('needs a POSIX controlling terminal and util-linux script(1)');
+        }
+        $root = \dirname(__DIR__, 2);
+        $this->minimalEnv([]);
+        \mkdir($this->tempHome . '/.candy-code', 0700, true);
+        \mkdir($this->tempHome . '/project');
+        $store = new EnhancedSessionStore($this->tempHome . '/.candy-code/session.db');
+        $store->createSession('sess-fatal-0001', 'custom', 'm', cwd: $this->tempHome . '/project');
+        $store->saveTranscript('sess-fatal-0001', [Message::user('hello')]);
+        $boom = $this->tempHome . '/boom.php';
+        \file_put_contents($boom, '<?php require ' . \var_export($root . '/vendor/autoload.php', true) . ';'
+            . '\React\EventLoop\Loop::futureTick(static function (): void { throw new \RuntimeException("boom on the loop"); });');
+
+        $output = $this->runUnderPty('env CANDY_CODE_NO_OPCACHE=1 ' . \implode(' ', \array_map(\escapeshellarg(...), [
+            \PHP_BINARY, '-d', 'auto_prepend_file=' . $boom, $root . '/bin/candy-code',
+            '--root', $this->tempHome . '/project', '--resume', 'sess-fatal-0001',
+        ])) . '; echo "exit=$?"');
+
+        $this->assertStringContainsString('stopped after an error: boom on the loop', $output);
+        $this->assertStringContainsString('Details are in ', $output);
+        $this->assertMatchesRegularExpression('/Resume with: candy-code --root \S+ --resume sess-fatal-0001\r*\n/', $output);
+        $this->assertStringContainsString('exit=255', $output);
+        $this->assertGreaterThan(\strrpos($output, "\e[?1049l"), \strpos($output, 'Resume with:'), 'said on the main screen');
     }
 
     /**
