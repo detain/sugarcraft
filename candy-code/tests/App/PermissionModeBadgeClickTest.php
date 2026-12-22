@@ -356,10 +356,6 @@ final class PermissionModeBadgeClickTest extends TestCase
      */
     public function testAKeyMeantForAnOpenListNeverAnswersAPromptThatArrives(array $open): void
     {
-        if (!method_exists(Chat::class, 'withPromptDisarmed')) {
-            self::markTestSkipped('needs the rule that a prompt arriving over a list waits for Enter');
-        }
-
         foreach (['a', 'y', 'n'] as $key) {
             MenuBar::closeMenu();
             [$chat, $ask, $inbox] = $this->waitingChat();
