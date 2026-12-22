@@ -155,7 +155,7 @@ snapshotted into a shadow repository beside `session.db`
 a point to restore. Two cases have none. Your home directory and its Desktop,
 Documents and Downloads folders are refused (`src/Workspace/WorkspaceCheckpointer.php:50-54`,
 `:216-249`), and a session store kept only in memory keeps no shadow repository
-(`src/Session/EnhancedSessionStore.php:1662-1675`, `src/Workspace/WorkspaceCheckpointer.php:1271-1273`).
+(`src/Session/EnhancedSessionStore.php:1684-1697`, `src/Workspace/WorkspaceCheckpointer.php:1271-1273`).
 `/rewind --files` says why there is nothing to restore in either case
 (`src/Workspace/WorkspaceCheckpointer.php:63-68`). The agent's edits are written
 to disk either way.
