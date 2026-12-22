@@ -7587,7 +7587,7 @@ final class Subcommands
     {
         $name = $args->subcommandArgs[1] ?? null;
         if ($name === null || $name === '') {
-            return NonInteractive::failUsage('candy-code: ' . Lang::t('cli.workflow.need_name'), $args->outputFormat, self::workflowUsage());
+            return NonInteractive::failUsage('candy-code: ' . Lang::t('cli.workflow.need_name', ['action' => 'run']), $args->outputFormat, self::workflowUsage());
         }
 
         $pairsRaw = $args->subcommandFlags['--param'] ?? null;
@@ -7762,7 +7762,7 @@ final class Subcommands
     {
         $name = $args->subcommandArgs[1] ?? null;
         if ($name === null || $name === '') {
-            return NonInteractive::failUsage('candy-code: ' . Lang::t('cli.workflow.need_name'), $args->outputFormat, self::workflowUsage());
+            return NonInteractive::failUsage('candy-code: ' . Lang::t('cli.workflow.need_name', ['action' => 'status']), $args->outputFormat, self::workflowUsage());
         }
 
         $engine = Bootstrap::workflowEngine($root, Bootstrap::permissionGate());

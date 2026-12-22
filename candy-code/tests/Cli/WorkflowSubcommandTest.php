@@ -525,7 +525,8 @@ final class WorkflowSubcommandTest extends TestCase
         return [
             'no action' => [['workflow'], 'no action'],
             'unknown action' => [['workflow', 'frobnicate', 'demo'], 'unknown action'],
-            'run without a name' => [['workflow', 'run'], 'needs a workflow'],
+            'run without a name' => [['workflow', 'run'], 'workflow run needs a workflow name'],
+            'status without a name' => [['workflow', 'status'], 'workflow status needs a workflow name'],
             'param on status' => [['workflow', 'status', 'abc', '--param', 'x=1'], 'accepts'],
             'bad format' => [['workflow', 'status', 'abc', '--format', 'xml'], 'text or json'],
         ];
