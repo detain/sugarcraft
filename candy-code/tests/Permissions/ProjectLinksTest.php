@@ -87,6 +87,7 @@ final class ProjectLinksTest extends TestCase
         yield 'a glob for a directory' => ['cat dir*/secret', false];
         yield 'a glob in the middle' => ['cat src/*/*.php', false];
         yield 'a loop over names' => ['for f in plain file-out; do cat "$f"; done', false];
+        yield 'a name that bash cuts at the newline in it' => ["for f in \$'file-out\\n'; do cat \$f; done", false];
         yield 'a loop over a glob' => ['for f in src/deep/*; do cat "$f"; done', false];
         yield 'a loop that adds to the name' => ['for d in src/*; do cat "$d/out.php"; done', false];
         yield 'nested loops' => ['for d in src/*; do for f in $d/*; do cat "$f"; done; done', false];

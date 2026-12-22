@@ -313,6 +313,8 @@ final class ShellWordsTest extends TestCase
         yield 'stderr to /dev/null' => ['ls 2>/dev/null', true];
         yield 'fd duplication' => ['ls 2>&1', true];
         yield 'fd close' => ['ls 2>&-', true];
+        yield 'a file whose name is a number and a newline' => ["cat b >& \$'1\\n'", false];
+        yield 'the same as input' => ["cat <& \$'0\\n'", false];
         yield 'input from a file' => ['wc -l < f', true];
         yield 'here-string' => ['cat <<< hi', true];
         yield 'output to a file' => ['ls > f', false];

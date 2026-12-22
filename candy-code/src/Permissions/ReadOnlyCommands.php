@@ -1096,7 +1096,7 @@ final class ReadOnlyCommands
                 }
                 continue;
             }
-            if (preg_match('/^[A-Za-z0-9_.,:\/@%+=-]+$/', $word) !== 1) {
+            if (preg_match('/^[A-Za-z0-9_.,:\/@%+=-]+$/D', $word) !== 1) {
                 $known = false;
             }
             if ($word === '' || $word[0] === '-') {

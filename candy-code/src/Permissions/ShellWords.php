@@ -808,9 +808,9 @@ final readonly class ShellWords
         $target = $redirection['target'] ?? '';
 
         return match ($redirection['op'] ?? '') {
-            '>&' => preg_match('/^(?:\d+-?|-)$/', $target) === 1
+            '>&' => preg_match('/^(?:\d+-?|-)$/D', $target) === 1
                 || in_array($target, self::INERT_OUTPUT_TARGETS, true),
-            '<&' => preg_match('/^(?:\d+-?|-)$/', $target) === 1,
+            '<&' => preg_match('/^(?:\d+-?|-)$/D', $target) === 1,
             '>', '>>', '>|', '&>', '&>>' => in_array($target, self::INERT_OUTPUT_TARGETS, true),
             '<' => !str_starts_with($target, '/dev/tcp/') && !str_starts_with($target, '/dev/udp/'),
             '<<<' => true,
