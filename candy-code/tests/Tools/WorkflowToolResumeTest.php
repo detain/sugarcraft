@@ -15,6 +15,7 @@ use SugarCraft\Code\Tests\Workflows\WorkflowPlanRunRecordTest;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 
 /**
  * wf-impl C5: the Workflow tool's resumable runs (P1-8), report-side capture
@@ -83,6 +84,114 @@ final class WorkflowToolResumeTest extends TestCase
         $same = $tool->execute(['plan' => $edited, 'resumeFrom' => $runId]);
         $this->assertCount(4, $provider->requests, 'same plan + same context: everything is carried');
         $this->assertSame(3, WorkflowToolTest::document($same->content())['carried']);
+    }
+
+    /** Both stages read the context; only the first has run. */
+    private const TWO_KEYS = "name: two\nstages:\n  - {name: build, prompt: 'build {{version}}'}\n  - {name: note, prompt: note it}\n  - {name: ship, prompt: 'ship to {{target}}'}\n";
+
+    public function testAContextThatWouldRepeatFinishedWorkIsRefusedUntilTheCallSaysRestart(): void
+    {
+        $provider = $this->provider();
+        $tool = $this->tool($provider);
+        $context = ['version' => '1', 'target' => 'here'];
+        $runId = WorkflowToolTest::document($tool->execute(['plan' => self::TWO_KEYS, 'context' => $context])->content())['runId'];
+        $this->assertCount(3, $provider->requests);
+
+        foreach ([['context' => ['version' => '2'] + $context], ['context' => ['version' => '2', 'target' => 'here'], 'plan' => self::TWO_KEYS]] as $args) {
+            $refused = $tool->execute($args + ['resumeFrom' => $runId]);
+            $this->assertTrue($refused->isError());
+            $this->assertStringContainsString("Error: the plan was not resumed: the context differs from the one run {$runId} was started with in \"version\"", $refused->content());
+            $this->assertStringContainsString('`build`, `note`, `ship` would run again', $refused->content());
+            $this->assertStringContainsString('or pass restart: true to repeat that work', $refused->content());
+
+            $dry = $tool->execute($args + ['resumeFrom' => $runId, 'dryRun' => true]);
+            $this->assertTrue($dry->isError());
+            $this->assertStringContainsString('0 of 3 stages carried; first live stage: `build` (it reads the changed context key "version")', $dry->content());
+            $this->assertStringContainsString('A real run would be refused: ', $dry->content());
+        }
+        // Leaving a key out changes it too, so a bare `context: {}` does not slip through.
+        $this->assertStringContainsString('in "version", "target",', $tool->execute(['resumeFrom' => $runId, 'context' => []])->content());
+        $this->assertCount(3, $provider->requests, 'nothing was dispatched');
+        $this->assertSame('Error: "restart" must be true or false.', $tool->execute(['resumeFrom' => $runId, 'restart' => 'yes'])->content());
+
+        $again = $tool->execute(['resumeFrom' => $runId, 'context' => ['version' => '2'] + $context, 'restart' => true]);
+        $this->assertFalse($again->isError(), $again->content());
+        $this->assertCount(6, $provider->requests);
+        $this->assertStringContainsString('build 2', self::lastUserText($provider->requests[3]));
+        $this->assertStringContainsString("\nResumed: 0 of 3 stages carried; first live stage: `build` (", $again->content());
+
+        // The stages before the first one that reads the key stay.
+        $moved = $tool->execute(['resumeFrom' => $runId, 'context' => ['version' => '2', 'target' => 'there'], 'restart' => true]);
+        $this->assertSame(2, WorkflowToolTest::document($moved->content())['carried']);
+        $this->assertCount(7, $provider->requests);
+        $this->assertStringContainsString('ship to there', self::lastUserText($provider->requests[6]));
+    }
+
+    public function testAChangedKeyThatOnlyUnfinishedStagesReadCostsNothing(): void
+    {
+        $provider = $this->provider(tokens: 100);
+        $tool = $this->tool($provider);
+        $first = WorkflowToolTest::document($tool->execute(['plan' => self::TWO_KEYS, 'context' => ['version' => '1', 'target' => 'here', 'gone' => 1], 'budget' => 150])->content());
+        $this->assertSame('paused', $first['status']);
+
+        $resumed = $tool->execute(['resumeFrom' => $first['runId'], 'context' => ['version' => '1', 'target' => 'there', 'new' => 2]]);
+
+        $this->assertFalse($resumed->isError(), $resumed->content());
+        $this->assertSame(2, WorkflowToolTest::document($resumed->content())['carried']);
+        $this->assertStringContainsString("\nResumed: 2 of 3 stages carried; first live stage: `ship`.\n", $resumed->content());
+        $this->assertCount(3, $provider->requests);
+        $this->assertStringContainsString('ship to there', self::lastUserText($provider->requests[2]));
+    }
+
+    public function testADryRunSaysWhatAResumeWouldCarry(): void
+    {
+        $provider = $this->provider();
+        $tool = $this->tool($provider);
+        $runId = WorkflowToolTest::document($tool->execute(['plan' => WorkflowPlanRunRecordTest::PLAN])->content())['runId'];
+
+        $same = $tool->execute(['resumeFrom' => $runId, 'dryRun' => true]);
+        $this->assertFalse($same->isError(), $same->content());
+        $this->assertStringContainsString("Resume of {$runId}: 3 of 3 stages carried; nothing is left to run.", $same->content());
+
+        $edited = str_replace('do b', 'do B', WorkflowPlanRunRecordTest::PLAN);
+        $dry = $tool->execute(['plan' => $edited, 'resumeFrom' => $runId, 'dryRun' => true]);
+        $this->assertFalse($dry->isError(), $dry->content());
+        $this->assertStringContainsString('1 of 3 stages carried; first live stage: `b` (its declaration changed).', $dry->content());
+        $this->assertCount(3, $provider->requests, 'a dry run dispatches nothing');
+        $this->assertSame(WorkflowPlanRunRecordTest::PLAN, file_get_contents($this->planFile($runId)), 'and rewrites nothing');
+    }
+
+    public function testThePlanIsLeftAsAFileThatCanBeEditedAndHandedBack(): void
+    {
+        $provider = $this->provider();
+        // The records are the user's, outside the project the tool works in.
+        mkdir($this->dir . '/project');
+        $tool = (new WorkflowTool($this->dir . '/project'))->withWorkflowsPath($this->dir . '/workflows')->withEngine(EngineBackend::new($provider, 'm'));
+        $runId = WorkflowToolTest::document($tool->execute(['plan' => WorkflowPlanRunRecordTest::PLAN])->content())['runId'];
+        $file = $this->planFile($runId);
+        $this->assertSame(WorkflowPlanRunRecordTest::PLAN, file_get_contents($file));
+        $this->assertSame(0o600, fileperms($file) & 0o777);
+
+        file_put_contents($file, str_replace('do c', 'do C better', WorkflowPlanRunRecordTest::PLAN));
+        $tool->execute(['resumeFrom' => $runId]);
+        $this->assertStringContainsString('do C better', (string) file_get_contents($file), 'a resume of the stored plan leaves an edit alone');
+
+        $result = $tool->execute(['workflow' => $file, 'resumeFrom' => $runId]);
+        $this->assertFalse($result->isError(), $result->content());
+        $this->assertCount(4, $provider->requests, 'only the edited last stage ran');
+
+        // No other file outside the project is one.
+        rename($file, \dirname($file) . '/other.yaml');
+        $refused = $tool->execute(['workflow' => \dirname($file) . '/other.yaml', 'resumeFrom' => $runId]);
+        $this->assertStringContainsString('is not a readable file inside the session root', $refused->content());
+
+        WorkflowRunSidecars::remove($this->dir . '/workflows/.running', $runId, $this->dir . '/subagents');
+        $this->assertDirectoryDoesNotExist(\dirname($file), 'the plan goes with the run');
+    }
+
+    private function planFile(string $runId): string
+    {
+        return $this->dir . '/workflows/.running/' . $runId . '.stages/plan.yaml';
     }
 
     public function testAnUnknownOrForeignRunIdIsAnErrorWithNothingDispatched(): void

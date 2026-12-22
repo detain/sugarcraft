@@ -2525,7 +2525,7 @@ just leaves the working tree uncommitted while the workflow marches on.
 The model can run a workflow of its own: the built-in `Workflow` tool takes the
 same YAML as a `.yaml` file, as a string, plus an optional `context` object for
 `{{key}}` placeholders, an optional `dryRun` flag, an optional token `budget`
-and an optional `resumeFrom` run ID:
+and an optional `resumeFrom` run ID (with `restart` beside it):
 
 ```json
 {"plan": "stages:\n  - name: survey\n    agent: explorer\n    prompt: List the callers of Foo::bar.\n    tools: [Read, Grep]\n  - name: fix\n    prompt: \"Update every caller: {{survey.output}}\"\n    tools: [Read, Edit, \"Bash(composer test*)\"]\n"}
@@ -2557,7 +2557,11 @@ and an optional `resumeFrom` run ID:
   which gets every tool of the session, and `none` is `tools: []`), the
   findings and a `Lint:` verdict line (`— a real run would be refused.` when
   there are errors); the result is an error exactly when the lint has
-  errors. A `dryRun` that is not a boolean is refused (`Error: "dryRun" must
+  errors. With `resumeFrom` it also says what the resume would carry, for
+  example `Resume of plan-1a2b3c4d-1: 2 of 3 stages carried; `drive` resumes
+  with 98 of 188 items settled; first live stage: `drive`.`, and whether it
+  would be refused. The launch message of a background resume and the headline
+  of a foreground one carry the same line. A `dryRun` that is not a boolean is refused (`Error: "dryRun" must
   be true or false.`).
 - **`context` takes any JSON value.** Strings and numbers interpolate as
   themselves, arrays and objects render as compact JSON in a `{{key}}`, and a
@@ -2673,7 +2677,8 @@ and an optional `resumeFrom` run ID:
   but the per-stage record means a killed run still leaves its settled
   prefix to resume.
 - **`resumeFrom: <runId>` carries the longest unchanged prefix.** Call again
-  with the plan as it stands now (`plan` is still required) and the ID. The
+  with the plan as it stands now and the ID, or with the ID alone to run the
+  plan the run stored; that one is linted again like any other. The
   engine walks the plan's stages against the record's settled rows
   (successes and `when:` skips, up to the first failure): stage *i* is
   **carried** — its row, output and context reused, nothing dispatched, no
@@ -2683,10 +2688,15 @@ and an optional `resumeFrom` run ID:
   settled or failed, and **every stage after it**, run live — even unchanged
   later ones, since their inputs are the changed stage's outputs. That
   identity is deliberately stricter than the `cache:` door's prompt hash. An
-  omitted `context` reuses the stored one; a `context` that differs from it
-  (compared as canonical JSON, key order ignored) carries **nothing** — the
-  hash cannot see what a `{{key}}` renders to — and the run starts over from
-  stage 1 under the same ID. The run keeps its ID, its record and stored
+  omitted `context` reuses the stored one. A `context` that differs from it
+  (compared key by key as canonical JSON) costs the finished stages that read a
+  changed key, in a `{{key}}` or as their `from: {context: key}`, and every stage
+  after the first of them: the hash cannot see what a `{{key}}` renders to. Such
+  a resume is refused, naming the keys and the stages that would run again,
+  unless the call says `restart: true`. A key that only unfinished stages read
+  costs nothing, and a map stage the run stopped in keeps its settled items when
+  the list it walks grows or shrinks, since each item is known by its value. The
+  run keeps its ID, its record and stored
   plan are rewritten, re-run stages re-expand their `from:` fan-outs, and
   the result's totals (and any `budget`) count only **this call's** live
   spend. The plan's own `config.maxTokens`, `maxCost` and `maxAgents` hold for
@@ -2699,6 +2709,12 @@ and an optional `resumeFrom` run ID:
   or a writer still live in another process; a non-string `resumeFrom` is
   `Error: "resumeFrom" must be a runId string an earlier Workflow call
   returned.`
+- **The plan is on disk, to edit.** Each run keeps its plan as YAML in
+  `<runId>.stages/plan.yaml` beside its record; the launch message names the
+  file. It is readable with the file tools like the stage captures: write an
+  edited copy into the project and pass that as `workflow: <path>` with
+  `resumeFrom`. A resume that changes the plan rewrites the file, one that does
+  not leaves it alone, and deleting the run deletes it.
 - **`budget: N` caps this call's tokens.** A whole number `>= 1` (otherwise
   `Error: "budget" must be a whole number of tokens, at least 1.`), passed
   as the run's `budgetTokens`: the effective ceiling is the tighter of it and

@@ -8,8 +8,8 @@ use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 
 /**
- * What a run keeps on disk. Beside its record and a plan run's stored plan and
- * captures: its driver lease ({@see WorkflowRunLease}), its progress journal and the one
+ * What a run keeps on disk. Beside its record and a plan run's stored plan
+ * and captures (the plan as YAML among them, {@see editablePlanPath()}): its driver lease ({@see WorkflowRunLease}), its progress journal and the one
  * rotated generation of it ({@see WorkflowProgressJournal}), the items of the
  * stage in flight ({@see ItemJournal}), a background
  * run's full report ({@see REPORT_SUFFIX}) and a staged resume
@@ -23,6 +23,8 @@ final class WorkflowRunSidecars
     /** A background run's full report, written by the daemon beside the record. */
     public const REPORT_SUFFIX = '.report.md';
 
+    private const EDITABLE_PLAN = 'plan.yaml';
+
     private function __construct()
     {
     }
@@ -30,6 +32,26 @@ final class WorkflowRunSidecars
     public static function reportPath(string $recordDirectory, string $runId): string
     {
         return rtrim($recordDirectory, '/') . '/' . $runId . self::REPORT_SUFFIX;
+    }
+
+    /**
+     * The plan of a Workflow-tool run as YAML, to edit and resume the run with.
+     * It is among the captures because that is the one place under the records
+     * the session's file tools may read.
+     */
+    public static function editablePlanPath(string $recordDirectory, string $runId): string
+    {
+        return rtrim($recordDirectory, '/') . '/' . $runId . '.stages/' . self::EDITABLE_PLAN;
+    }
+
+    /** $path when it is the editable plan of a run of $recordDirectory, else null. */
+    public static function asEditablePlan(string $recordDirectory, string $path): ?string
+    {
+        $real = realpath($path);
+        $records = realpath($recordDirectory);
+        $runId = $real === false ? '' : basename(\dirname($real), '.stages');
+
+        return $real !== false && $records !== false && WorkflowRunId::isValid($runId) && $real === self::editablePlanPath($records, $runId) ? $real : null;
     }
 
     /**

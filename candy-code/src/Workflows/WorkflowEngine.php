@@ -13,6 +13,7 @@ use SugarCraft\Code\Workflows\ReviewFix\ReviewFixState;
 
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Support\AtomicFileWriter;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\PrivateDir;
@@ -426,10 +427,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * engine started or resumed — the keys whose record is KEPT at every
      * terminal (completed, failed, cancelled) instead of withdrawn, carries
      * `planRun: true`, and records a whole-declaration hash for every settled
-     * stage ({@see planStageHash()}). Each maps to the identity of the context
-     * it was started with, which the record repeats (`planContext`).
+     * stage ({@see planStageHash()}). Each maps to what the record repeats of
+     * the context it was started with ({@see contextRecord()}).
      *
-     * @var array<string, string>
+     * @var array<string, array{planContext: string, planContextKeys: array<string, string>}>
      */
     private array $planRuns = [];
 
@@ -1126,6 +1127,31 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $stored = WorkflowRunId::isValid($runId) ? self::readOwnJson($this->planFilePath($runId)) : null;
 
         return $stored === null ? null : (is_array($stored['context'] ?? null) ? $stored['context'] : []);
+    }
+
+    /**
+     * The plan, as YAML, the Workflow-tool run $runId was last handed.
+     *
+     * @throws WorkflowNotRunningException when there is none, saying why
+     */
+    public function storedPlan(string $runId): string
+    {
+        self::refuseOtherIds($runId);
+        $this->refusePruned($runId);
+        $plan = self::readOwnJson($this->planFilePath($runId))['plan'] ?? null;
+        if (!is_string($plan)) {
+            throw new WorkflowNotRunningException("No Workflow-tool run found with ID '{$runId}' (no stored plan under " . $this->runRecordDirectory() . '); nothing was dispatched');
+        }
+
+        return $plan;
+    }
+
+    /** @throws WorkflowNotRunningException when $runId is not the ID of a Workflow-tool run */
+    private static function refuseOtherIds(string $runId): void
+    {
+        if (!WorkflowRunId::isValid($runId)) {
+            throw new WorkflowNotRunningException("'" . WorkflowRunId::printable($runId) . "' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched");
+        }
     }
 
     /**
@@ -1826,9 +1852,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($budgetTokens !== null && $budgetTokens < 1) {
             throw new \InvalidArgumentException("a workflow token budget must be at least 1, got {$budgetTokens}");
         }
-        if (!WorkflowRunId::isValid($runId)) {
-            throw new WorkflowNotRunningException("'" . WorkflowRunId::printable($runId) . "' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>); nothing was dispatched");
-        }
+        self::refuseOtherIds($runId);
 
         $planFile = $this->planFilePath($runId);
         $stored = self::readOwnJson($planFile);
@@ -1838,10 +1862,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($data !== null && ($data['planRun'] ?? null) !== true) {
             throw new WorkflowNotRunningException("'{$runId}' is a saved workflow's run, not a Workflow-tool run; resume it with /workflow resume. Nothing was dispatched");
         }
-        $this->refusePruned($runId);
-        if ($stored === null || !is_string($stored['plan'] ?? null)) {
-            throw new WorkflowNotRunningException("No Workflow-tool run found with ID '{$runId}' (no stored plan under " . \dirname($planFile) . '); nothing was dispatched');
-        }
+        $this->storedPlan($runId);
         if ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $recordFile)) {
             throw new WorkflowNotRunningException(
                 "Workflow '{$runId}' is live in another process (pid " . (int) ($data['pid'] ?? 0)
@@ -1861,12 +1882,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // daemon that never took it must not run after it.
             WorkflowResumeRequest::discard(\dirname($planFile), $runId);
 
-            if ($workflow === null) {
+            if ($planYaml === null || $workflow === null) {
+                // The stored plan runs again, so whose plan it is stays as it was.
                 $planYaml = $stored['plan'];
                 $saved = ($stored['saved'] ?? null) === true;
-                $workflow = $this->registry->fromYamlString($planYaml, self::PLAN_SOURCE);
             }
-            $planYaml ??= $stored['plan'];
+            $workflow ??= $this->registry->fromYamlString($planYaml, self::PLAN_SOURCE);
             $storedContext = is_array($stored['context'] ?? null) ? $stored['context'] : [];
             $context ??= $storedContext;
             self::refuseReservedContextKeys($context);
@@ -1874,10 +1895,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if ($data !== null) {
                 $data = $this->adoptOlderRecord(ItemJournal::fold($recordFile, $data), $recordFile, $stored['plan'], $storedContext);
             }
-            [$carry, $prior] = $data === null || $data['planContext'] !== self::contextIdentity($context) ? [0, []] : $this->planPrefix($workflow, $data);
+            [$carry, $prior, $changed] = $data === null ? [0, [], []] : $this->resumeCredit($workflow, $data, $context);
             $prior['spentBefore'] = self::recordedSpend($data ?? []);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
-                ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
+                ? [...array_diff_key(self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), array_flip($changed ?? [])), ...$context]
                 : $context;
 
             $this->startedBy[$runId] = is_string($stored['session'] ?? null) ? $stored['session'] : null;
@@ -1896,7 +1917,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
             $this->storePlan($runId, $planYaml, $context, $saved);
             $this->checkpoint('plan-stored');
-            $this->planRuns[$runId] = self::contextIdentity($context);
+            $this->planRuns[$runId] = self::contextRecord($context);
             $this->runStartedSink?->__invoke($runId, $workflow, $this->startedBy[$runId] ?? null);
 
             return $this->underBudget(
@@ -1918,7 +1939,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         // A resume has named the context already; $context here is that one plus
         // the outputs of the stages it carries.
-        $this->planRuns[$runId] ??= self::contextIdentity($context);
+        $this->planRuns[$runId] ??= self::contextRecord($context);
         $this->writtenInCall = !$saved;
         $pauseRequested = false;
         // A full closure for the by-reference out parameter (see resume()).
@@ -1948,9 +1969,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * zero totals (a carried stage costs nothing this call).
      *
      * @param array<string, mixed> $data the decoded record
+     * @param ?int $limit carry at most so many
+     * @param bool $inFlight whether the stage after them may go on where it stopped
      * @return array{0: int, 1: array<string, mixed>}
      */
-    private function planPrefix(Workflow $workflow, array $data): array
+    private function planPrefix(Workflow $workflow, array $data, ?int $limit = null, bool $inFlight = true): array
     {
         $rows = is_array($data['stageResults'] ?? null) ? array_values($data['stageResults']) : [];
         $hashes = is_array($data['planStageHashes'] ?? null) ? $data['planStageHashes'] : [];
@@ -1959,7 +1982,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach (array_values($workflow->stages) as $i => $stage) {
             $row = is_array($rows[$i] ?? null) ? $this->deserializeStageResult($rows[$i]) : null;
             $name = is_array($stage) ? (string) ($stage['name'] ?? '') : '';
-            if ($row === null
+            if ($i === $limit
+                || $row === null
                 || $row->stageName !== $name
                 || (!$row->isSuccess() && $row->status !== WorkflowStatus::Skipped)
                 || !is_string($hashes[$name] ?? null)
@@ -1976,20 +2000,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Only the loop sitting directly after the carried prefix can resume: its
         // rounds were built on the outputs of stages that are all carried now.
         $loopRound = is_array($data['loopRound'] ?? null) ? $data['loopRound'] : null;
-        if ($loopRound !== null && ($loopRound['stageIndex'] ?? null) !== count($carried)) {
+        if (!$inFlight || ($loopRound !== null && ($loopRound['stageIndex'] ?? null) !== count($carried))) {
             $loopRound = null;
         }
         // Item-level credit, same seat and same rule as #26 above: only the map
         // or parallel stage directly after the carried prefix can resume, and only
         // what it would do again unchanged (MapItemLedger::seed() has the guard).
         $mapProgress = is_array($data['mapProgress'] ?? null) ? $data['mapProgress'] : null;
-        if ($mapProgress !== null && ($mapProgress['stageIndex'] ?? null) !== count($carried)) {
+        if (!$inFlight || ($mapProgress !== null && ($mapProgress['stageIndex'] ?? null) !== count($carried))) {
             $mapProgress = null;
         }
         // A queue map in flight holds rows under the claim its wave names, so
         // reading the board afresh would find none of them ready and leave them
         // claimed for good.
-        $wave = self::inFlightQueueWave($data, array_values($workflow->stages)[count($carried)] ?? null, $mapProgress);
+        $wave = $inFlight ? self::inFlightQueueWave($data, array_values($workflow->stages)[count($carried)] ?? null, $mapProgress) : [];
         if ($carried === [] && $loopRound === null && $mapProgress === null && $wave === []) {
             return [0, []];
         }
@@ -2013,6 +2037,94 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'loopRound' => $loopRound,
             'mapProgress' => $mapProgress,
         ]];
+    }
+
+    /**
+     * What a resume with $workflow and $context carries of the record $data:
+     * the unchanged prefix, cut where a stage reads a key the context gives
+     * another value. The stage in flight goes on where it stopped unless a
+     * changed key reaches what it does; a list it walks may change, since each
+     * item is known by its own value.
+     *
+     * @param array<string, mixed> $data the present form of the record ({@see asPresentRecord()})
+     * @param array<array-key, mixed> $context
+     * @return array{0: int, 1: array<string, mixed>, 2: ?list<string>} the stages carried, the seed they resume from, and the changed keys (null when the record cannot say which)
+     */
+    private function resumeCredit(Workflow $workflow, array $data, array $context): array
+    {
+        $now = self::contextRecord($context);
+        if ($data['planContext'] === $now['planContext']) {
+            return [...$this->planPrefix($workflow, $data), []];
+        }
+        if (!is_array($data['planContextKeys'] ?? null)) {
+            return [0, [], null];
+        }
+        $changed = ContextKeyReads::changed($data['planContextKeys'], $now['planContextKeys']);
+        [$carry, $prior] = $this->planPrefix($workflow, $data);
+        $stages = array_values($workflow->stages);
+        for ($i = 0; $i < $carry; $i++) {
+            if (is_array($stages[$i]) && ContextKeyReads::of($stages[$i], $changed) !== []) {
+                return [...$this->planPrefix($workflow, $data, $i, false), $changed];
+            }
+        }
+        $next = $stages[$carry] ?? null;
+        $looped = isset($prior['loopRound']) || isset($next['loop']);
+        if (is_array($next) && ContextKeyReads::of($next, $changed, items: $looped) !== []) {
+            [$carry, $prior] = $this->planPrefix($workflow, $data, inFlight: false);
+        }
+
+        return [$carry, $prior, $changed];
+    }
+
+    /**
+     * What {@see resumePlan()} with the same arguments would carry and where
+     * it would go on; null when no plan is stored for $runId. Nothing is
+     * written, claimed or refused.
+     *
+     * @param ?array<array-key, mixed> $context
+     */
+    public function resumePreview(string $runId, ?Workflow $workflow = null, ?array $context = null): ?PlanResumePreview
+    {
+        $stored = WorkflowRunId::isValid($runId) ? self::readOwnJson($this->planFilePath($runId)) : null;
+        if ($stored === null || !is_string($stored['plan'] ?? null)) {
+            return null;
+        }
+        $workflow ??= $this->registry->fromYamlString($stored['plan'], self::PLAN_SOURCE);
+        $storedContext = is_array($stored['context'] ?? null) ? $stored['context'] : [];
+        $context ??= $storedContext;
+        $stages = array_values($workflow->stages);
+        $nameOf = static fn (int $i): ?string => is_array($stages[$i] ?? null) ? (string) ($stages[$i]['name'] ?? 'unknown') : null;
+        $recordFile = $this->getPauseFilePath($runId);
+        $data = self::readOwnJson($recordFile);
+        if ($data === null) {
+            return new PlanResumePreview($runId, 0, count($stages), $nameOf(0));
+        }
+        $data = $this->asPresentRecord(ItemJournal::fold($recordFile, $data), $stored['plan'], $storedContext);
+        [$carry, $prior, $changed] = $this->resumeCredit($workflow, $data, $context);
+        $inside = PlanResumeInside::of($stages[$carry] ?? null, $prior, $data, $context);
+        $lost = [];
+        $because = null;
+        if ($changed !== []) {
+            // The same resume had the context not changed, to name the difference.
+            [$full, $fullPrior] = $this->planPrefix($workflow, $data);
+            for ($i = $carry; $i < $full; $i++) {
+                $lost[] = "`{$nameOf($i)}`";
+            }
+            $kept = PlanResumeInside::of($stages[$full] ?? null, $fullPrior, $data, $context);
+            if ($kept !== null && ($full > $carry || $inside === null)) {
+                $lost[] = "what `{$nameOf($full)}` had done";
+            }
+            $reads = $changed === null || !is_array($stages[$carry] ?? null) ? [] : ContextKeyReads::of($stages[$carry], $changed);
+            if ($lost !== []) {
+                $because = $reads === [] ? 'the context changed' : 'it reads the changed context key ' . implode(', ', array_map(static fn (string $key): string => "\"{$key}\"", $reads));
+            }
+        }
+        $hash = $data['planStageHashes'][$nameOf($carry) ?? ''] ?? null;
+        if ($because === null && is_string($hash) && !hash_equals($hash, self::planStageHash($stages[$carry]))) {
+            $because = 'its declaration changed';
+        }
+
+        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null);
     }
 
     /**
@@ -2094,13 +2206,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function adoptOlderRecord(array $data, string $recordFile, string $storedPlan, array $storedContext): array
     {
-        $adopted = $data;
-        if (!is_string($data['planContext'] ?? null)) {
-            $adopted['planContext'] = self::contextIdentity($storedContext);
-        }
-        if (is_array($data['mapProgress'] ?? null)) {
-            $adopted['mapProgress'] = FanOutIdentity::adoptPlan($data['mapProgress'], fn (): Workflow => $this->registry->fromYamlString($storedPlan, self::PLAN_SOURCE));
-        }
+        $adopted = $this->asPresentRecord($data, $storedPlan, $storedContext);
         if ($adopted !== $data) {
             // The mtime is the dead writer's heartbeat, not ours.
             $heartbeat = @filemtime($recordFile);
@@ -2109,6 +2215,41 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         return $adopted;
+    }
+
+    /**
+     * {@see adoptOlderRecord()} without the write.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $storedContext
+     * @return array<string, mixed>
+     */
+    private function asPresentRecord(array $data, string $storedPlan, array $storedContext): array
+    {
+        $ofStored = self::contextRecord($storedContext);
+        if (!is_string($data['planContext'] ?? null)) {
+            $data['planContext'] = $ofStored['planContext'];
+        }
+        if (!is_array($data['planContextKeys'] ?? null) && $data['planContext'] === $ofStored['planContext']) {
+            $data['planContextKeys'] = $ofStored['planContextKeys'];
+        }
+        if (is_array($data['mapProgress'] ?? null)) {
+            $data['mapProgress'] = FanOutIdentity::adoptPlan($data['mapProgress'], fn (): Workflow => $this->registry->fromYamlString($storedPlan, self::PLAN_SOURCE));
+        }
+
+        return $data;
+    }
+
+    /**
+     * How a record names the context its results were made with: as a whole,
+     * and key by key so a resume with another one can say what changed.
+     *
+     * @param array<array-key, mixed> $context
+     * @return array{planContext: string, planContextKeys: array<string, string>}
+     */
+    private static function contextRecord(array $context): array
+    {
+        return ['planContext' => self::contextIdentity($context), 'planContextKeys' => ContextKeyReads::identities($context, static fn (mixed $value): string => hash('sha256', self::canonicalJson($value)))];
     }
 
     /** @param array<string, mixed> $context */
@@ -2217,6 +2358,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function storePlan(string $runId, string $planYaml, array $context, bool $saved): void
     {
+        // The plan once more as a file to edit and hand back. It is written only
+        // when the plan is another one: a resume that says nothing of the plan
+        // must not undo an edit nobody has sent yet.
+        $stored = self::readOwnJson($this->planFilePath($runId));
+        $editable = WorkflowRunSidecars::editablePlanPath($this->runRecordDirectory(), $runId);
+        if (($stored['plan'] ?? null) !== $planYaml || !is_file($editable)) {
+            try {
+                PrivateDir::ensure(\dirname($editable), 'workflow stage captures');
+                AtomicFileWriter::write($editable, $planYaml, 0600);
+            } catch (\RuntimeException) {
+                // A convenience beside the stored plan, never a reason not to run.
+            }
+        }
         AtomicJsonFile::new($this->planFilePath($runId))
             ->withPermissions(0600)
             ->write([
@@ -3130,7 +3284,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // its stored plan, never from the registry.
         if (isset($this->planRuns[$key])) {
             $data['planRun'] = true;
-            $data['planContext'] = $this->planRuns[$key];
+            $data = array_replace($data, $this->planRuns[$key]);
         }
 
         $currentStage = $slotToken === null || $clean ? null : ($this->liveRuns[$slotToken]['currentStage'] ?? null);

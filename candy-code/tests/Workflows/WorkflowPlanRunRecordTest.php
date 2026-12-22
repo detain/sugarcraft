@@ -146,15 +146,32 @@ final class WorkflowPlanRunRecordTest extends TestCase
         self::assertSame('completed', $this->record($first->workflowId)['status'], 'the record is kept, not consumed');
     }
 
-    public function testAChangedContextCarriesNothing(): void
+    /** @return iterable<string, array{string, int}> the plan, and what a resume with another `k` carries of it */
+    public static function readersOfAKey(): iterable
     {
-        $first = $this->runPlan(self::PLAN);
+        yield 'nobody' => [self::PLAN, 3];
+        yield 'the first stage' => [str_replace("'do b", "'do b {{k}}", str_replace('prompt: do a', "prompt: 'do a {{k}}'", self::PLAN)), 0];
+        yield 'the last stage' => [str_replace('prompt: do c', "prompt: 'do c {{k}}'", self::PLAN), 2];
+        yield 'a fan-out over it' => ["stages:\n  - {name: a, prompt: do a}\n  - {name: each, type: map, from: {context: k}, steps: [{name: s, prompt: 'x {{item}}'}]}\n", 1];
+        yield 'a command' => ["stages:\n  - {name: a, prompt: do a}\n  - {name: run, type: command, command: [echo, '{{k}}']}\n", 1];
+        yield 'a value handed to an included workflow' => ["stages:\n  - {name: a, prompt: do a}\n  - {name: in, uses: inner, with: {v: ['{{k}}']}}\n", 1];
+    }
+
+    /** @dataProvider readersOfAKey */
+    public function testAChangedKeyCostsTheStagesFromTheFirstThatReadsIt(string $plan, int $carried): void
+    {
+        file_put_contents($this->tempDir . '/workflows/inner.yaml', "name: inner\nstages:\n  - {name: i, prompt: 'in {{v}}'}\n");
+        $workflow = $this->registry->fromYamlString($plan);
+        $engine = $this->engine();
+        $first = $engine->runPlan($workflow, $plan, ['k' => ['v']]);
+        self::assertTrue($first->isSuccess(), (string) $first->firstFailure()?->error);
         $this->prompts = [];
 
-        $again = $this->engine()->resumePlan($first->workflowId, $this->registry->fromYamlString(self::PLAN), self::PLAN, ['k' => 'other']);
+        self::assertSame($carried, $this->engine()->resumePreview($first->workflowId, $workflow, ['k' => ['other']])?->carried);
+        $again = $this->engine()->resumePlan($first->workflowId, $workflow, $plan, ['k' => ['other']]);
 
-        self::assertSame(0, $again->stagesCarried);
-        self::assertCount(3, $this->prompts);
+        self::assertSame($carried, $again->stagesCarried);
+        self::assertTrue($again->isSuccess(), (string) $again->firstFailure()?->error);
     }
 
     public function testAWhenSkipIsCarriedAsASettledFact(): void

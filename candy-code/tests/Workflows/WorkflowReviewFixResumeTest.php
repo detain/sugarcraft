@@ -103,6 +103,11 @@ final class WorkflowReviewFixResumeTest extends TestCase
 
         $broken = false;
         $this->h->prompts = [];
+        self::assertSame(
+            $inMap ? '0 of 1 stage carried; `each` resumes with 0 of 1 item settled and 1 part done; first live stage: `each`'
+                : '0 of 1 stage carried; `loop` resumes after round 2; first live stage: `loop`',
+            $this->h->engine()->resumePreview($stopped->workflowId)?->line(),
+        );
         $resumed = $this->h->engine()->resumePlan($stopped->workflowId);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);

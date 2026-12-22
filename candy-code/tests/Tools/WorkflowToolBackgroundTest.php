@@ -55,14 +55,6 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringContainsString('"background" must be true or false.', $result->content());
     }
 
-    public function testAResumeWithoutItsPlanNeedsTheDaemon(): void
-    {
-        $result = $this->tool(new ScriptedProvider([]))->execute(['resumeFrom' => 'plan-whatever']);
-
-        self::assertTrue($result->isError());
-        self::assertStringContainsString('runs in the background only', $result->content());
-    }
-
     public function testExplicitFalseKeepsTheRunInTheTurnEvenWithADaemonBound(): void
     {
         $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
@@ -157,32 +149,62 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringStartsWith('Dry run of workflow', $result->content(), 'the gate stayed closed for the preview');
     }
 
-    public function testAPlanlessResumeWithADaemonRefusesWithTheReasonInsteadOfCrashing(): void
+    /** @return iterable<string, array{bool, bool}> whether a daemon is bound, and whether an unstated call goes to it */
+    public static function daemons(): iterable
+    {
+        yield 'no daemon' => [false, true];
+        yield 'a daemon' => [true, true];
+        yield 'a daemon the setting keeps out' => [true, false];
+    }
+
+    /** @dataProvider daemons */
+    public function testAResumeOfARunThatIsNotThereIsRefusedInEveryMode(bool $daemon, bool $default): void
     {
         $provider = new ScriptedProvider([]);
-        $result = $this->tool($provider)->withBackgroundSupervisor($this->supervisor())
-            ->execute(['resumeFrom' => 'plan-fake']);
+        $tool = $this->tool($provider)->withBackgroundDefault($default);
+        $tool = $daemon ? $tool->withBackgroundSupervisor($this->supervisor()) : $tool;
 
-        self::assertTrue($result->isError(), 'a default-mode planless resume never runs inline and never fatalled');
-        self::assertStringContainsString('background only', $result->content());
-        self::assertStringContainsString('does not bypass permission prompts', $result->content(), 'the reason is named');
+        foreach (['plan-fake' => 'not a Workflow-tool run ID', 'plan-00000000-1' => 'No Workflow-tool run found'] as $id => $why) {
+            foreach ([[], ['dryRun' => true]] as $also) {
+                $result = $tool->execute(['resumeFrom' => $id] + $also);
+                self::assertTrue($result->isError());
+                self::assertStringStartsWith('Error: the plan was not resumed: ', $result->content());
+                self::assertStringContainsString($why, $result->content());
+            }
+        }
         self::assertSame([], $provider->requests, 'no stage was dispatched');
     }
 
-    public function testTheSettingCanOptEveryUnstatedCallOutOfTheDaemon(): void
+    /** The ID alone is enough: the stored plan is checked like any other, then goes where the call goes. */
+    public function testAResumeByIdAloneRunsTheStoredPlan(): void
     {
-        // The same call the shipped default sends to the daemon (test above):
-        // with `workflow.background` off it is no longer a background call,
-        // and the resume-only refusal names the real reason.
-        $provider = new ScriptedProvider([]);
-        $result = $this->tool($provider)->withBackgroundSupervisor($this->supervisor())
-            ->withBackgroundDefault(false)
-            ->execute(['resumeFrom' => 'plan-fake']);
+        $workflows = $this->root();
+        $spawned = [];
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $tool = $this->daemonTool($provider, $workflows, $spawned);
+        $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: 'go {{who}}'\n", 'context' => ['who' => 'on']]);
+        $runId = $spawned[0]['delegation']['workflowRun'];
 
-        self::assertTrue($result->isError());
-        self::assertStringContainsString('runs in the background only', $result->content(), 'the opt-out took the daemon path away');
-        self::assertStringNotContainsString('does not bypass permission prompts', $result->content(), 'the default-on reason never formed');
-        self::assertSame([], $provider->requests, 'no stage was dispatched');
+        $launched = $tool->execute(['resumeFrom' => $runId]);
+        self::assertFalse($launched->isError(), $launched->content());
+        self::assertCount(2, $spawned);
+        self::assertStringContainsString('Resume: 0 of 1 stage carried; first live stage: `a`.', $launched->content());
+        self::assertMatchesRegularExpression('#its plan is kept at \S+/plan\.yaml;#', $launched->content());
+
+        $here = $tool->execute(['resumeFrom' => $runId, 'background' => false]);
+        self::assertFalse($here->isError(), $here->content());
+        self::assertStringContainsString("Workflow 'bg' completed", $here->content());
+        self::assertCount(1, $provider->requests);
+        self::assertStringContainsString('go on', print_r($provider->requests[0]->messages, true));
+
+        // What the session has lost since is told before anything starts.
+        $board = $workflows . '/.running/' . $runId . '.plan';
+        $stored = json_decode((string) file_get_contents($board), true);
+        file_put_contents($board, json_encode(['plan' => "stages:\n  - {name: a, prompt: 'go {{whom}}', tools: [Gone]}\n"] + $stored));
+        $refused = $tool->execute(['resumeFrom' => $runId]);
+        self::assertTrue($refused->isError());
+        self::assertStringContainsString('lint found', $refused->content());
+        self::assertCount(2, $spawned);
     }
 
     public function testTheOptOutNeverFormsAForegroundReason(): void

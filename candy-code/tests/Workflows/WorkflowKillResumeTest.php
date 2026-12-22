@@ -711,6 +711,40 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame('built 2', $resumed->stageResults[0]->output);
     }
 
+    /** @return iterable<string, array{string, array<string, mixed>, array<string, mixed>, string, ?string, list<string>}> the step's prompt, both contexts, what the preview says, what it refuses over, what the resume dispatches */
+    public static function changedLists(): iterable
+    {
+        $abc = ['a', 'b', 'c'];
+        yield 'the same list' => ['do {{item}}', ['xs' => $abc], ['xs' => $abc], '0 of 1 stage carried; `rows` resumes with 1 of 3 items settled; first live stage: `rows`', null, ['do b', 'do c']];
+        yield 'a longer list' => ['do {{item}}', ['xs' => $abc], ['xs' => ['z', ...$abc]], '0 of 1 stage carried; `rows` resumes with 1 of 4 items settled; first live stage: `rows`', null, ['do z', 'do b', 'do c']];
+        yield 'a list without the settled item' => ['do {{item}}', ['xs' => $abc], ['xs' => ['b', 'c']], '0 of 1 stage carried; first live stage: `rows`', null, ['do b', 'do c']];
+        yield 'a key each item reads' => [
+            'do {{item}} {{how}}', ['xs' => $abc, 'how' => 'x'], ['xs' => $abc, 'how' => 'y'],
+            '0 of 1 stage carried; first live stage: `rows` (it reads the changed context key "how")', 'what `rows` had done', ['do a y', 'do b y', 'do c y'],
+        ];
+    }
+
+    /**
+     * @dataProvider changedLists
+     * @param array<string, mixed> $before
+     * @param array<string, mixed> $after
+     * @param list<string> $dispatched
+     */
+    public function testAMapStoppedHalfwayKeepsTheItemsAChangedContextLeavesAlone(string $prompt, array $before, array $after, string $line, ?string $lost, array $dispatched): void
+    {
+        $plan = "name: rows\nconfig: {maxConcurrent: 1}\nstages:\n  - {name: rows, type: map, from: {context: xs}, steps: [{name: s, prompt: '{$prompt}'}]}\n";
+        $runId = $this->runKilledAt($plan, 'item-recorded', context: $before);
+        unlink($this->root . '/prompts');
+
+        $preview = $this->engine()->resumePreview($runId, context: $after);
+        self::assertSame($line, $preview?->line());
+        $lost === null ? self::assertNull($preview->refusal()) : self::assertStringContainsString($lost, (string) $preview->refusal());
+
+        $resumed = $this->engine()->resumePlan($runId, context: $after);
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($dispatched, $this->prompts());
+    }
+
     /** The record of the old context is still the right answer to the old context. */
     public function testGoingBackToTheOldContextCarriesItsResults(): void
     {

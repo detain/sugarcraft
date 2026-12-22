@@ -23,7 +23,6 @@ use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Background\BackgroundSession;
-use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowGrammarGlossary;
 use SugarCraft\Code\Workflows\WorkflowLinter;
@@ -33,6 +32,7 @@ use SugarCraft\Code\Workflows\WorkflowNarration;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowTask;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
@@ -263,7 +263,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             . '`budget: N` caps this call\'s token spend (the tighter of it and `config.maxTokens` wins; a dispatch past it pauses the run). '
             . 'Every run returns a `runId`; to iterate, edit the plan and call again with `resumeFrom: <runId>`: the longest unchanged '
             . 'prefix of stages is carried from the record at no cost, the first changed stage and everything after it run live '
-            . '(a changed `context` carries nothing; omit `context` to reuse the run\'s). '
+            . '(omit `context` to reuse the run\'s; one that changes a key a finished stage read is refused unless `restart: true`). '
+            . '`resumeFrom` alone runs the stored plan again, and with `dryRun: true` says what would be carried. '
             . 'A parallel stage\'s agents run concurrently only when none of their tools could ask permission under '
             . 'this session\'s mode and rules; an agent that might ask runs inline, one at a time, and `dispatch` says which happened. '
             . 'To run or resume an established workflow without re-sending its text, pass `workflow: "<saved name or path>"` — '
@@ -312,15 +313,21 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 ],
                 'resumeFrom' => [
                     'type' => 'string',
-                    'description' => 'A `runId` an earlier Workflow call returned: resume that run with this (possibly edited) plan. '
+                    'description' => 'A `runId` an earlier Workflow call returned: resume that run with this (possibly edited) plan, or with '
+                        . 'the one it stored when neither `plan` nor `workflow` is given. '
                         . 'Unchanged leading stages are carried at no cost; the first changed stage and every later one run live.',
+                ],
+                'restart' => [
+                    'type' => 'boolean',
+                    'description' => 'With `resumeFrom` and a `context` that differs from the run\'s: true accepts that the finished '
+                        . 'stages which read a changed key, and every stage after them, run again with their side effects. '
+                        . 'Without it such a resume is refused and names the keys.',
                 ],
                 'background' => [
                     'type' => 'boolean',
                     'description' => 'Run the plan in the session background: the call returns at once with the run id, and the result '
                         . 'arrives later as its own message. Default true. false forces this turn. A plan whose stages could raise a '
-                        . 'permission question, or a plain-less id-only resume, cannot be backgrounded and runs in the foreground '
-                        . '(or is refused) with the reason named.',
+                        . 'permission question cannot be backgrounded and runs in the foreground with the reason named.',
                 ],
             ],
             // Exactly one of `plan` / `workflow` is enforced in execute() with
@@ -356,6 +363,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             return new ToolResult($toolCallId, 'Error: "resumeFrom" must be a runId string an earlier Workflow call returned.', true);
         }
         $resumeFrom = $resumeFrom === null ? null : trim($resumeFrom);
+        $restart = $args['restart'] ?? false;
+        if (!is_bool($restart)) {
+            return new ToolResult($toolCallId, 'Error: "restart" must be true or false.', true);
+        }
 
         // The two plan inputs are ALTERNATIVES, and an ambiguous call is
         // refused rather than settled by precedence: a model that meant to
@@ -397,7 +408,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         if ($saved !== null) {
             $saved = trim($saved);
             if (str_contains($saved, '/')) {
-                $foundPath = self::jailedReadPath($this->root, $saved);
+                $foundPath = self::jailedReadPath($this->root, $saved)
+                    ?? WorkflowRunSidecars::asEditablePlan($registry->workflowsPath() . '/' . WorkflowEngine::PAUSE_DIR, $saved);
                 if ($foundPath === null) {
                     return new ToolResult($toolCallId, sprintf('Error: "workflow" path "%s" is not a readable file inside the session root.', $saved), true);
                 }
@@ -522,32 +534,49 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         // run shows what each step really runs as (its preset's tools and
         // model), and the model probe says which names the session would
         // substitute.
-        $lint = null;
-        if (!$idOnlyResume) {
-            $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
-            // A resume that names no context runs on the one it stored.
-            $runsOn = $resumeFrom === null || $contextGiven ? $context : $workflows->storedContext($resumeFrom);
-            $lint = WorkflowLinter::lint(
-                $workflows->lintView($workflow),
-                $runsOn ?? [],
-                self::toolNamesOf($engine),
-                self::includeResolver($registry),
-                $presetNames,
-                WorkflowEngine::modelProbeFor($engine),
-                $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven),
+        $preview = null;
+        if ($resumeFrom !== null) {
+            try {
+                // Without a plan of its own the call runs the one it was given
+                // last, which meets the same checks: the session may have
+                // changed since.
+                $storedPlan = $workflows->storedPlan($resumeFrom);
+                $workflow ??= $registry->fromYamlString($storedPlan, self::PLAN_SOURCE);
+                $preview = $workflows->resumePreview($resumeFrom, $workflow, $contextGiven ? $context : null);
+            } catch (WorkflowNotRunningException | WorkflowLoadException $e) {
+                return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $e->getMessage(), true);
+            }
+        }
+        $discards = $restart ? null : $preview?->refusal();
+        $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
+        // A resume that names no context runs on the one it stored.
+        $runsOn = $resumeFrom === null || $contextGiven ? $context : $workflows->storedContext($resumeFrom);
+        $lint = WorkflowLinter::lint(
+            $workflows->lintView($workflow),
+            $runsOn ?? [],
+            self::toolNamesOf($engine),
+            self::includeResolver($registry),
+            $presetNames,
+            WorkflowEngine::modelProbeFor($engine),
+            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null),
+        );
+
+        if ($dryRun) {
+            $resume = $preview === null ? '' : "\n\nResume of {$resumeFrom}: " . $preview->line() . '.'
+                . ($discards === null ? '' : "\nA real run would be refused: {$discards}");
+
+            return new ToolResult($toolCallId, self::dryRunReport($workflow, $lint) . $resume, $lint->hasErrors() || $discards !== null);
+        }
+
+        if ($lint->hasErrors()) {
+            return new ToolResult(
+                $toolCallId,
+                sprintf("Error: the plan was not run: lint found %s (nothing was dispatched).\n", self::lintCounts($lint)) . $lint->renderFindings(),
+                true,
             );
-
-            if ($dryRun) {
-                return new ToolResult($toolCallId, self::dryRunReport($workflow, $lint), $lint->hasErrors());
-            }
-
-            if ($lint->hasErrors()) {
-                return new ToolResult(
-                    $toolCallId,
-                    sprintf("Error: the plan was not run: lint found %s (nothing was dispatched).\n", self::lintCounts($lint)) . $lint->renderFindings(),
-                    true,
-                );
-            }
+        }
+        if ($discards !== null) {
+            return new ToolResult($toolCallId, "Error: the plan was not resumed: {$discards} Nothing was dispatched.", true);
         }
 
         // Background dispatch: the claim is stored first, the daemon executes
@@ -559,17 +588,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         if ($background !== null && !is_bool($background)) {
             return new ToolResult($toolCallId, 'Error: "background" must be true or false.', true);
         }
-        $wantBackground = ($background ?? $this->backgroundDefault) && !$dryRun && $this->backgroundSupervisor !== null;
-        if ($idOnlyResume && !$wantBackground) {
-            return new ToolResult($toolCallId, 'Error: a resume without its plan text runs in the background only; pass the plan to resume in the foreground.', true);
-        }
+        $wantBackground = ($background ?? $this->backgroundDefault) && $this->backgroundSupervisor !== null;
         $foregroundNote = '';
         if ($wantBackground) {
-            $why = $workflow === null
-                ? ($engine->permissionGate()?->mode() === PermissionMode::BypassPermissions
-                    ? null
-                    : 'this resume carries no plan text to pre-check, and the session does not bypass permission prompts')
-                : $workflows->askFreeReason($workflow);
+            $why = $workflows->askFreeReason($workflow);
             if ($why === null) {
                 $recordDirectory = $workflows->runRecordDirectory();
                 $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);
@@ -590,7 +612,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 try {
                     $session = $launch->launch(
                         $runId,
-                        $workflow === null ? $runId : $workflow->name,
+                        $workflow->name,
                         $engine,
                         $registry->workflowsPath(),
                         $recordDirectory,
@@ -611,7 +633,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 }
                 Log::raw(sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId));
                 // The daemon does not lint, so this is where they are seen.
-                $warnings = $lint === null ? '' : rtrim(self::lintWarningHeader($lint));
+                $warnings = rtrim(self::lintWarningHeader($lint));
 
                 return new ToolResult(
                     $toolCallId,
@@ -619,38 +641,31 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         'Workflow run %s is executing in the background as %s. Do not sleep or poll for it: when it settles, its summary '
                             . 'and report path arrive in this conversation as a new message, and a turn starts for it if none is running. '
                             . 'The Subagents tool lists it (with its stage progress), waits on it and cancels it; a stopped or failed run '
-                            . 'resumes with resumeFrom %s. Carry on with other work meanwhile.',
+                            . 'resumes with resumeFrom %s (its plan is kept at %s; to change it, pass an edited copy as `workflow`). Carry on with other work meanwhile.',
                         $runId,
                         $session->id,
                         $runId,
-                    ) . ($warnings === '' ? '' : "\n\n" . $warnings),
+                        WorkflowRunSidecars::editablePlanPath($recordDirectory, $runId),
+                    ) . ($preview === null ? '' : "\n\nResume: " . $preview->line() . '.')
+                        . ($warnings === '' ? '' : "\n\n" . $warnings),
                 );
             }
             $foregroundNote = 'Foreground note: ' . $why . '. The run executes here instead. ';
-            if ($idOnlyResume) {
-                // A plan-less resume has no bytes to run inline: the recovery
-                // the background note promises ("resume with resumeFrom") must
-                // refuse with the reason, not dereference the workflow it
-                // never parsed. Background-only in every ask-capable mode.
-                return new ToolResult($toolCallId, 'Error: a resume without its plan text runs in the background only; ' . $why . '. Pass the plan to resume in the foreground.', true);
-            }
         }
 
-        $narration = $idOnlyResume ? null : new WorkflowNarration($this->subAgentEmitter, $toolCallId, $workflow->name);
-        if ($narration !== null) {
-            $workflows->setAnnouncementSink($narration->sink());
-            // Announced when the run is claimed, because a killed process never reaches
-            // the result that carries this ID. The TUI sees it on the Workflow row's
-            // live line (the narration channel, the only transcript-side surface this
-            // tool has); -p sees it on stderr via Log::raw.
-            $onStarted = static function (string $runId, Workflow $started, string $journal) use ($narration): void {
-                $line = sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId);
-                $narration->tracks($runId, $journal);
-                $narration->say($line);
-                Log::raw($line);
-            };
-            $narration->started();
-        }
+        $narration = new WorkflowNarration($this->subAgentEmitter, $toolCallId, $workflow->name);
+        $workflows->setAnnouncementSink($narration->sink());
+        // Announced when the run is claimed, because a killed process never reaches
+        // the result that carries this ID. The TUI sees it on the Workflow row's
+        // live line (the narration channel, the only transcript-side surface this
+        // tool has); -p sees it on stderr via Log::raw.
+        $onStarted = static function (string $runId, Workflow $started, string $journal) use ($narration): void {
+            $line = sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId);
+            $narration->tracks($runId, $journal);
+            $narration->say($line);
+            Log::raw($line);
+        };
+        $narration->started();
 
         // A daemon this session spawned for the run may not have taken the
         // lease yet; refuse here rather than race it for the run.
@@ -658,7 +673,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             ? null
             : (new WorkflowBackgroundLaunch($this->backgroundSupervisor))->resumeRefusal($workflows->runRecordDirectory(), $resumeFrom);
         if ($refusal !== null) {
-            $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $refusal);
+            $narration->finished(SubAgentActivity::OUTCOME_FAILED, $refusal);
 
             return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $refusal, true);
         }
@@ -670,19 +685,19 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 $workflows,
                 static fn (): WorkflowResult => $resumeFrom === null
                     ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $isSaved)
-                    : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget, $isSaved),
-                $onStarted ?? null,
+                    : $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget, $isSaved),
+                $onStarted,
             );
         } catch (WorkflowNotRunningException $e) {
-            $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
+            $narration->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
             return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $e->getMessage(), true);
         } catch (\Throwable $e) {
-            $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
+            $narration->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
             return new ToolResult($toolCallId, 'Error: the workflow could not run. ' . $e->getMessage(), true);
         }
-        $narration?->finished(match ($result->status) {
+        $narration->finished(match ($result->status) {
             WorkflowStatus::Completed => SubAgentActivity::OUTCOME_COMPLETE,
             WorkflowStatus::Cancelled => SubAgentActivity::OUTCOME_CANCELLED,
             WorkflowStatus::Paused => SubAgentActivity::OUTCOME_EMPTY,
@@ -693,7 +708,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         return new ToolResult(
             $toolCallId,
-            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens),
+            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens, $preview?->line()),
             !$result->isSuccess(),
         );
     }
@@ -988,7 +1003,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      * @param array<string, array{agent: string, forked: bool, why: ?string}> $dispatchLog
      * @param array<string, string> $captures stage name => capture path
      */
-    private static function report(Workflow $workflow, WorkflowResult $result, ?WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null): string
+    private static function report(Workflow $workflow, WorkflowResult $result, ?WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null, ?string $resumed = null): string
     {
         $stageCount = count($workflow->stages);
         $succeeded = count(array_filter($result->stageResults, static fn (StageResult $s): bool => $s->isSuccess()));
@@ -1017,6 +1032,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $headline .= sprintf(' Run ID %s (resumeFrom).', $result->workflowId);
         }
         $lines = [$headline];
+        if ($resumed !== null) {
+            $lines[] = "Resumed: {$resumed}.";
+        }
         if ($result->status === WorkflowStatus::Paused) {
             $lines[] = sprintf(
                 $planCeiling && $spent >= $ceiling

@@ -76,9 +76,11 @@ Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
 - Every run returns a `runId` (`plan-<sha8>-<n>`). `resumeFrom: <runId>` resumes it with the
   (possibly edited) plan: the longest prefix of stages that settled and whose declaration is
   unchanged is **carried** at zero cost; the first changed, failed or unsettled stage and every
-  stage after it run live. Omit `context` to reuse the run's own; a different `context` carries
-  nothing. To iterate, edit the plan and resume from the same `runId`. `/workflow status|resume
-  <runId>` reach the same record.
+  stage after it run live. Omit `context` to reuse the run's own; one that changes a key a
+  finished stage read is refused with the keys and stages named, unless you add `restart: true`.
+  `resumeFrom` alone runs the stored plan again; `dryRun: true` beside it says what would be
+  carried. To iterate, edit the plan (the launch message names a `plan.yaml` to copy) and resume
+  from the same `runId`. `/workflow status|resume <runId>` reach the same record.
 
 **Saved files.**
 
