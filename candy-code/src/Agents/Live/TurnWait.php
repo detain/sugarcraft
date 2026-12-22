@@ -23,7 +23,7 @@ enum TurnWait
     /** The model: nothing else is open, so its silence means something. */
     case Model;
 
-    /** Work the model asked for, a tool call or a sub-agent, is still going. */
+    /** Work is still going: a tool call or sub-agent the model asked for, or a command of the user's that holds the turn. */
     case Work;
 
     /** The user: a prompt of this turn is open and nothing else in it works. */
@@ -41,7 +41,7 @@ enum TurnWait
 
         $open = self::openCalls($chat);
         if (!$asked) {
-            return $open === [] ? self::Model : self::Work;
+            return $open === [] && !$chat->commandHoldsTurn() ? self::Model : self::Work;
         }
 
         $live = $chat->agentLive();

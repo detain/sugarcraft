@@ -8512,6 +8512,12 @@ final class Chat implements Model
         return $this->inFlight && $this->liveStepGeneration === $this->generation ? $this->liveUsage : null;
     }
 
+    /** Whether a `!` command or a foreground workflow holds the turn, so no model reply is due. */
+    public function commandHoldsTurn(): bool
+    {
+        return $this->inFlight && ($this->workflowTurnInFlight || Commands\BangShell::holds($this->inFlightCancellation));
+    }
+
     /** Whether the turn on screen has been asked to stop at its next step boundary (first Escape). */
     public function stopRequested(): bool
     {

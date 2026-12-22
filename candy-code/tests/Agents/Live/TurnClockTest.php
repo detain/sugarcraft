@@ -139,6 +139,21 @@ final class TurnClockTest extends TestCase
         self::assertSame(TurnWait::Model, $chat->turnClock()->wait(), 'a changed row is seen');
     }
 
+    /** Neither a `!` command nor a foreground workflow is a model that went quiet. */
+    public function testACommandThatHoldsTheTurnIsNotASilentModel(): void
+    {
+        $chat = (new Chat(backend: new EchoBackend(), liveToolEvents: $this->inbox))->withSize(160, 60)->withDraft('!sleep 90', 9);
+        [$bang] = $chat->update(new KeyMsg(KeyType::Enter));
+        self::assertTrue($bang->inFlight, 'fixture: the command holds the turn');
+
+        $workflow = new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, liveToolEvents: $this->inbox, workflowTurnInFlight: true);
+        foreach (['bang' => $bang, 'workflow' => $workflow->withSize(160, 60)] as $what => $chat) {
+            $chat = $this->pump($this->pump($chat, 0.0), 75.0);
+            self::assertStringNotContainsString('no tokens', self::frame($chat), $what);
+            self::assertSame(TurnWait::Work, $chat->turnClock()->wait(), $what);
+        }
+    }
+
     public function testASubAgentAtWorkIsNotASilentModel(): void
     {
         $chat = $this->delegate($this->turn(), 'a');

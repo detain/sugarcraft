@@ -87,6 +87,9 @@ final class BangShell
     /** How often that reap looks, seconds. */
     private const REAP_POLL_SECONDS = 0.005;
 
+    /** @var \WeakMap<CancellationSource, true>|null the tokens of the turns {@see cmd()} was given */
+    private static ?\WeakMap $holding = null;
+
     private function __construct()
     {
     }
@@ -146,6 +149,16 @@ final class BangShell
     }
 
     /**
+     * Whether the turn that $cancellation cancels is a `!` command's. The
+     * token is the turn's own, so the answer ends with the turn and no state
+     * has to be cleared at each of its exits.
+     */
+    public static function holds(?CancellationSource $cancellation): bool
+    {
+        return $cancellation !== null && isset(self::$holding[$cancellation]);
+    }
+
+    /**
      * The Cmd that runs $command in $root off the update path and resolves
      * with the {@see BangShellResultMsg} that lands its result row.
      *
@@ -156,6 +169,11 @@ final class BangShell
      */
     public static function cmd(string $command, string $root, ?CancellationSource $cancellation = null, ?int $generation = null): \Closure
     {
+        if ($cancellation !== null) {
+            self::$holding ??= new \WeakMap();
+            self::$holding[$cancellation] = true;
+        }
+
         return Cmd::promise(static function () use ($command, $root, $cancellation, $generation): PromiseInterface {
             $deferred = new Deferred();
 
