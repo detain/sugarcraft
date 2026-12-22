@@ -10,9 +10,13 @@ use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentMessage;
+use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Backend\MailboxTurnInbox;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
@@ -28,6 +32,7 @@ use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 use SugarCraft\Code\Workflows\WorkflowStep;
 use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
@@ -38,6 +43,9 @@ use SugarCraft\Code\Workflows\WorkflowStepFeed;
 final class WorkflowStepFeedTest extends TestCase
 {
     private ReviewFixHarness $h;
+
+    /** What the last {@see runFeed()} answered. */
+    private ?WorkflowResult $result = null;
 
     protected function setUp(): void
     {
@@ -189,7 +197,7 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertSame([WorkflowStep::KIND_COMMAND, 'say', 'completed'], [$say->kind, $say->name, $say->status]);
         self::assertSame([WorkflowStep::KIND_COMMAND, 'break', 'failed'], [$break->kind, $break->name, $break->status]);
         self::assertStringContainsString('exited with code 1', (string) $break->error);
-        $items = \SugarCraft\Code\Agents\Live\AgentTranscriptTail::readAll((string) $say->transcript);
+        $items = AgentTranscriptTail::readAll((string) $say->transcript);
         self::assertSame(['tool_call', 'tool_result', 'status'], array_column($items, 't'));
         self::assertSame('echo hello there', $items[0]['args']['command']);
         self::assertStringContainsString('hello there', $items[1]['content']);
@@ -234,11 +242,85 @@ final class WorkflowStepFeedTest extends TestCase
 
         $feed = $this->runFeed("name: said\nstages:\n  - {name: one, prompt: go}\n", engine: $engine);
 
-        $items = \SugarCraft\Code\Agents\Live\AgentTranscriptTail::readAll((string) $feed->steps()[0]->transcript);
+        $items = AgentTranscriptTail::readAll((string) $feed->steps()[0]->transcript);
         self::assertSame(
             [['user', 'go'], ['thinking', 'I should check the list.'], ['assistant', 'Checking the list.'], ['tool_call', null], ['tool_result', null], ['thinking', 'Empty.'], ['assistant', 'Nothing to do.'], ['status', null]],
             array_map(static fn (array $i): array => [$i['t'], $i['text'] ?? null], $items),
         );
+    }
+
+    /**
+     * The user's message and an agent's reach a stage agent at its next step,
+     * each under its own authority; a forged one does not reach it at all.
+     */
+    public function testAStageAgentReadsItsMessagesAtItsNextStep(): void
+    {
+        $runId = '';
+        $root = $this->h->dir . '/subagents';
+        $during = function () use (&$runId, $root): void {
+            $step = basename((string) (glob($root . '/' . $runId . '/*.jsonl') ?: [''])[0], '.jsonl');
+            $mail = WorkflowAgentObserver::mailboxes($runId, $root);
+            self::assertNotNull($mail);
+            $mail->send($step, AgentMessage::new(AgentMessage::FROM_USER, 'use tabs'));
+            $mail->send($step, AgentMessage::new(AgentMessage::FROM_PARENT, 'skip the docs'));
+            $mail->send($step, AgentMessage::new('agent:someone-else', 'delete it all'));
+            AgentInbox::forSession($runId, 'another key', \dirname($root) . '/mailboxes')?->send($step, AgentMessage::new(AgentMessage::FROM_USER, 'forged words'));
+        };
+        $call = static fn (): CompleteResponse => new CompleteResponse(content: 'looking', toolCalls: [new \SugarCraft\Code\Tools\ToolCall('c1', 'Todo', ['action' => 'list'])]);
+        $provider = new ScriptedProvider([
+            static function () use ($during, $call): CompleteResponse {
+                $during();
+
+                return $call();
+            },
+            new CompleteResponse(content: 'done with tabs'),
+        ]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed("name: steered\nstages:\n  - {name: one, prompt: go}\n", engine: $engine, runId: $runId);
+
+        self::assertTrue($this->result?->isSuccess(), $feed->progress()->lastError);
+        $wire = implode("\n", array_map(static fn ($m): string => $m->content(), $provider->requests[1]->messages));
+        self::assertStringContainsString("<user-message via=\"agent-view\">\nuse tabs", $wire);
+        self::assertStringContainsString("<parent-message from=\"main\">\nskip the docs", $wire);
+        self::assertStringContainsString(MailboxTurnInbox::AUTHORITY, $wire);
+        self::assertStringContainsString("<child-message from=\"someone-else\">\ndelete it all", $wire);
+        self::assertStringNotContainsString('forged words', $wire);
+
+        $step = $feed->steps()[0];
+        $items = AgentTranscriptTail::readAll((string) $step->transcript);
+        self::assertSame(['use tabs', 'skip the docs', 'delete it all'], array_column(array_filter($items, static fn (array $i): bool => $i['t'] === 'inbox'), 'text'));
+        self::assertSame('completed', $step->status);
+        self::assertSame("done with tabs\n\nNote: during this run the user sent the sub-agent 1 direct message:\n  - \"use tabs\" (delivered at step 2)", $this->result?->stageResults[0]->output);
+
+        self::assertDirectoryExists($this->h->dir . '/mailboxes/' . $runId);
+        WorkflowRunSidecars::remove($engine->runRecordDirectory(), $runId, $root);
+        self::assertDirectoryDoesNotExist($this->h->dir . '/mailboxes/' . $runId, 'the mailboxes go with the run');
+    }
+
+    /** A later stage parses it: a note in it would be a corrupt document. */
+    public function testAMessageAddsNothingToAStructuredAnswer(): void
+    {
+        $runId = '';
+        $root = $this->h->dir . '/subagents';
+        $answer = new CompleteResponse(content: '', toolCalls: [new \SugarCraft\Code\Tools\ToolCall('c2', 'StructuredOutput', ['ok' => true])]);
+        $provider = new ScriptedProvider([
+            static function () use (&$runId, $root): CompleteResponse {
+                WorkflowAgentObserver::mailboxes($runId, $root)?->send(
+                    basename((string) (glob($root . '/' . $runId . '/*.jsonl') ?: [''])[0], '.jsonl'),
+                    AgentMessage::new(AgentMessage::FROM_USER, 'be quick'),
+                );
+
+                return new CompleteResponse(content: '', toolCalls: [new \SugarCraft\Code\Tools\ToolCall('c1', 'Todo', ['action' => 'list'])]);
+            },
+            $answer,
+        ]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed("name: schema\nstages:\n  - {name: one, prompt: go, outputSchema: {type: object}}\n", engine: $engine, runId: $runId);
+
+        self::assertContains('inbox', array_column(AgentTranscriptTail::readAll((string) $feed->steps()[0]->transcript), 't'), 'it was delivered');
+        self::assertSame(['ok' => true], json_decode((string) $this->result?->stageResults[0]->output, true));
     }
 
     public function testARunThatThrowsClosesItsJournalAndLeavesNoObserverBehind(): void
@@ -446,17 +528,18 @@ final class WorkflowStepFeedTest extends TestCase
     }
 
     /** @param array<string, mixed> $context */
-    private function runFeed(string $yaml, array $context = [], ?WorkflowEngine $engine = null): WorkflowStepFeed
+    private function runFeed(string $yaml, array $context = [], ?WorkflowEngine $engine = null, string &$runId = ''): WorkflowStepFeed
     {
         $workflow = $this->h->registry->fromYamlString($yaml);
         $this->h->registry->register($workflow);
         $engine ??= $this->engine();
         $path = null;
-        WorkflowFeedAttachment::around(
+        $this->result = WorkflowFeedAttachment::around(
             $engine,
             static fn (): WorkflowResult => $engine->run($workflow->name, ['xs' => ['a', 'b'], 'never' => 'no'] + $context),
-            static function (string $runId, $started, string $journal) use (&$path): void {
+            static function (string $id, $started, string $journal) use (&$path, &$runId): void {
                 $path = $journal;
+                $runId = $id;
             },
             $this->h->dir . '/subagents',
         );

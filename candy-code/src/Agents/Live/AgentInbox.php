@@ -94,7 +94,13 @@ final class AgentInbox
             return null;
         }
 
-        return new self(new Mailbox(rtrim($root, '/') . '/' . self::segment($sessionId)), $key ?? self::launchKey());
+        return new self(new Mailbox(self::directoryFor($sessionId, $root)), $key ?? self::launchKey());
+    }
+
+    /** The directory under $root that session (or workflow run) $sessionId's mailboxes are in. */
+    public static function directoryFor(string $sessionId, string $root): string
+    {
+        return rtrim($root, '/') . '/' . self::segment($sessionId);
     }
 
     /**

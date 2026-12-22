@@ -6,9 +6,12 @@ namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\TranscriptRecorder;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Backend\MailboxTurnInbox;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Events\ToolStarted;
 
@@ -26,6 +29,16 @@ use SugarCraft\Code\Events\ToolStarted;
  * and the model was reduced to decoding a multi-megabyte capture with `php
  * -r`. The transcript is the per-item evidence; the journal line names its
  * path, so a progress reader can link a row to the agent's whole story.
+ *
+ * MESSAGES. An agent with a transcript also has a mailbox, `(run id, step id)`
+ * in {@see mailboxes()}, the step id being its transcript's file name without
+ * `.jsonl` ({@see WorkflowStep::$id}). It reads it at each of its steps. Who
+ * sent a message decides what it is worth, and {@see MailboxTurnInbox} tells
+ * the agent: the user's (signed under the launch key, or dropped) carries the
+ * user's authority; the session's own agent, which started the run, gives task
+ * direction and no approval; any other agent's is a report to weigh. A stage
+ * agent has no agents of its own, so the last is the careful reading of a
+ * sender it does not know.
  *
  * TWO SEATS. Attached to the {@see \SugarCraft\Code\Agents\EngineExecutor}
  * that runs the stage agents, it travels into the forked members of a
@@ -45,6 +58,9 @@ final class WorkflowAgentObserver
 
     /** @var array<string, TranscriptRecorder> */
     private array $recorders = [];
+
+    /** @var array<string, MailboxTurnInbox> */
+    private array $inboxes = [];
 
     /** @var array<string, SubAgent> dispatched by the engine and not settled yet, by id */
     private array $dispatched = [];
@@ -79,6 +95,10 @@ final class WorkflowAgentObserver
         if ($log !== null) {
             $this->logs[$agent->id] = $log;
             $this->recorders[$agent->id] = TranscriptRecorder::to($log);
+            $mailboxes = self::mailboxes((string) $this->transcriptScope, $this->transcriptRoot);
+            if ($mailboxes !== null) {
+                $this->inboxes[$agent->id] = MailboxTurnInbox::new($mailboxes, basename($log->path(), '.jsonl'), $log, AgentRunCards::MAIN);
+            }
             $log->user($agent->task);
         }
         $this->journal?->agentStarted($agent->id, self::name($agent), $log?->path(), $agent->step, $agent->attempt, $this->model($agent));
@@ -88,6 +108,23 @@ final class WorkflowAgentObserver
     public function recorder(SubAgent $agent): ?TranscriptRecorder
     {
         return $this->recorders[$agent->id] ?? null;
+    }
+
+    /** The messages waiting for the running $agent; null when it keeps no transcript. */
+    public function inbox(SubAgent $agent): ?MailboxTurnInbox
+    {
+        return $this->inboxes[$agent->id] ?? null;
+    }
+
+    /**
+     * The mailboxes of run $runId's agents, each under its step id. Null when
+     * there is no owned home to keep them in.
+     *
+     * @param ?string $transcriptRoot where the run's transcripts live, the mailboxes being beside them; null is the default root
+     */
+    public static function mailboxes(string $runId, ?string $transcriptRoot = null): ?AgentInbox
+    {
+        return AgentInbox::forSession($runId, null, $transcriptRoot === null ? null : \dirname(rtrim($transcriptRoot, '/')) . '/' . AgentInbox::DIR_NAME);
     }
 
     public function toolStarted(SubAgent $agent, ToolStarted $event): void
@@ -112,7 +149,7 @@ final class WorkflowAgentObserver
         if (isset($this->dispatched[$agent->id])) {
             $this->settledHere[$agent->id] = $agent->attempt;
         }
-        unset($this->logs[$agent->id], $this->recorders[$agent->id]);
+        unset($this->logs[$agent->id], $this->recorders[$agent->id], $this->inboxes[$agent->id]);
     }
 
     /**

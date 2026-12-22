@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Agents\Live\TranscriptRecorder;
+use SugarCraft\Code\Backend\MailboxTurnInbox;
 use SugarCraft\Code\Backend\TranscriptTurn;
 use SugarCraft\Code\Backend\TurnInterrupted;
 use SugarCraft\Code\Events\StepStarted;
@@ -328,12 +330,8 @@ final class EngineExecutor implements ForksAskFreeAgents
                 static function (ToolFinished $event) use ($observer, $agent): void {
                     $observer->toolFinished($agent, $event);
                 },
-                $recorder === null ? null : $recorder->thinking(...),
-                $recorder === null ? null : static function (object $event) use ($recorder): void {
-                    if ($event instanceof StepStarted) {
-                        $recorder->close();
-                    }
-                },
+                $recorder,
+                $observer->inbox($agent),
             );
         } catch (\Throwable $e) {
             // The pool turns this into a failed result, too late for a forked
@@ -351,10 +349,10 @@ final class EngineExecutor implements ForksAskFreeAgents
      * @param ?\Closure(string): void       $onToken        prose deltas, every step
      * @param ?\Closure(ToolStarted): void  $onToolStarted  each tool call as it starts
      * @param ?\Closure(ToolFinished): void $onToolFinished each tool call as it settles
-     * @param ?\Closure(string): void       $onThought      reasoning deltas, every step
-     * @param ?\Closure(object): void       $onStep         the engine's step events
+     * @param ?TranscriptRecorder           $recorder       told each step's start and its reasoning deltas
+     * @param ?MailboxTurnInbox             $inbox          messages the run reads at each of its steps
      */
-    private function runAgent(SubAgent $agent, CompleteRequest $request, ?\Closure $onToken, ?\Closure $onToolStarted = null, ?\Closure $onToolFinished = null, ?\Closure $onThought = null, ?\Closure $onStep = null): AgentResult
+    private function runAgent(SubAgent $agent, CompleteRequest $request, ?\Closure $onToken, ?\Closure $onToolStarted = null, ?\Closure $onToolFinished = null, ?TranscriptRecorder $recorder = null, ?MailboxTurnInbox $inbox = null): AgentResult
     {
         $startedAt = new \DateTimeImmutable();
 
@@ -465,10 +463,8 @@ final class EngineExecutor implements ForksAskFreeAgents
         // output must stay a bare JSON document, so there they go to the
         // live activity stream instead.
         $runNotes = [];
-        $onProgress = static function (string $thought = '') use ($guard, $checkDeadline, $heartbeat, $onThought): void {
-            if ($onThought !== null && $thought !== '') {
-                $onThought($thought);
-            }
+        $onProgress = static function (string $thought = '') use ($guard, $checkDeadline, $heartbeat, $recorder): void {
+            $recorder?->thinking($thought);
             $guard();
             $checkDeadline();
             if ($heartbeat !== null) {
@@ -491,6 +487,12 @@ final class EngineExecutor implements ForksAskFreeAgents
             }
             if ($onToolFinished !== null && $event instanceof ToolFinished) {
                 $onToolFinished($event);
+            }
+        };
+
+        $onStep = $recorder === null ? null : static function (object $event) use ($recorder): void {
+            if ($event instanceof StepStarted) {
+                $recorder->close();
             }
         };
 
@@ -526,7 +528,9 @@ final class EngineExecutor implements ForksAskFreeAgents
         // model reads and works around, never a failed stage.
         $engine = $this->engine
             ->withTools($tools)
-            ->withMaxSteps($maxTurns);
+            ->withMaxSteps($maxTurns)
+            // Its own messages or none: the session's are for the session.
+            ->withTurnInbox($inbox);
 
         // S2: the stage's model pin rides the SAME channel a delegation uses —
         // EngineBackend::withModel, which the Runtime stamps onto every
@@ -769,7 +773,9 @@ final class EngineExecutor implements ForksAskFreeAgents
                 $onToken(trim($tail) . "\n");
             }
         } else {
-            $output .= $tail;
+            // Later stages read this output, so it says the user steered it.
+            $steered = $inbox?->trailer() ?? '';
+            $output .= $tail . ($steered === '' ? '' : "\n\n" . $steered);
         }
 
         // Banked blank attempts bill alongside the reporting one; with no

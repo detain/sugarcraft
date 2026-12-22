@@ -2581,7 +2581,15 @@ and an optional `resumeFrom` run ID:
   which piece of the run it is: its `stage`, and where they apply its `item`
   (with its `index`), `step`, `role` (`reviewer 2`, `judge`, `fix`,
   `verifier`), `round` and `attempt`, with the `model` it runs on. An agent
-  whose process is killed still gets an end line, written by the engine. The transcripts are kept as long as the run's record:
+  whose process is killed still gets an end line, written by the engine.
+  A stage agent also reads messages sent to it (its mailbox is
+  `~/.candy-code/mailboxes/<runId>/<transcript name>/`) at its next step, never
+  in the middle of one. It is told who sent each: one from the user has the
+  user's authority, one from the session's agent is direction for the task and
+  approves nothing, and one from any other agent is a report. What the user
+  sent is noted at the end of a prose answer, so later stages know of it; a
+  structured answer stays the bare document. Command stages read none, and a
+  finished step cannot be continued. The transcripts are kept as long as the run's record:
   the hourly sweep of ended sessions' transcripts leaves them alone, and they
   go when the record is pruned (or, with `sessionRetentionDays` set, when they
   age past it). The TUI folds the journal into the run's row in the

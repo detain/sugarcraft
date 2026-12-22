@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 
 /**
@@ -11,8 +12,8 @@ use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
  * driver lease ({@see WorkflowRunLease}), its progress journal and the one
  * rotated generation of it ({@see WorkflowProgressJournal}), a background
  * run's full report ({@see REPORT_SUFFIX}) and a staged resume
- * ({@see WorkflowResumeRequest}) — and its stage agents' transcripts, kept
- * under the sub-agents root in a directory named for the run. One list, so
+ * ({@see WorkflowResumeRequest}) — and its stage agents' transcripts and
+ * mailboxes, each kept in a directory named for the run. One list, so
  * the retention prune removes exactly what the run wrote and nothing else,
  * and the transcripts last exactly as long as the record they explain.
  */
@@ -31,8 +32,9 @@ final class WorkflowRunSidecars
     }
 
     /**
-     * Remove every sidecar of $runId under $recordDirectory, and its
-     * transcripts under $transcriptRoot (null is the default sub-agents root).
+     * Remove every sidecar of $runId under $recordDirectory, its transcripts
+     * under $transcriptRoot (null is the default sub-agents root) and its
+     * mailboxes beside those.
      */
     public static function remove(string $recordDirectory, string $runId, ?string $transcriptRoot = null): void
     {
@@ -51,19 +53,17 @@ final class WorkflowRunSidecars
                 @unlink($file);
             }
         }
-        self::removeTranscripts($runId, $transcriptRoot ?? SubAgentTranscriptLog::defaultRoot());
-    }
-
-    /**
-     * The run's transcript directory: one level of `<agentId>.jsonl` files.
-     * A link is unlinked, never followed.
-     */
-    private static function removeTranscripts(string $runId, ?string $root): void
-    {
+        $root = $transcriptRoot ?? SubAgentTranscriptLog::defaultRoot();
         if ($root === null || $root === '' || !WorkflowRunId::isRun($runId)) {
             return;
         }
-        $dir = SubAgentTranscriptLog::directoryFor($runId, $root);
+        self::removeDirectory(SubAgentTranscriptLog::directoryFor($runId, $root), 0);
+        self::removeDirectory(AgentInbox::directoryFor($runId, \dirname(rtrim($root, '/')) . '/' . AgentInbox::DIR_NAME), 1);
+    }
+
+    /** Remove $dir, its files and $depth levels of directories. A link is unlinked, never followed. */
+    private static function removeDirectory(string $dir, int $depth): void
+    {
         if (is_link($dir)) {
             @unlink($dir);
 
@@ -74,8 +74,13 @@ final class WorkflowRunSidecars
         }
         foreach (scandir($dir) ?: [] as $entry) {
             $path = $dir . '/' . $entry;
-            if ($entry !== '.' && $entry !== '..' && (is_file($path) || is_link($path))) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            if (is_file($path) || is_link($path)) {
                 @unlink($path);
+            } elseif ($depth > 0) {
+                self::removeDirectory($path, $depth - 1);
             }
         }
         @rmdir($dir);
