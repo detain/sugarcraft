@@ -34,6 +34,7 @@ use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 use SugarCraft\Code\Usage;
 
 use function React\Promise\reject;
+use function React\Promise\resolve;
 use SugarCraft\Async\CancellationSource;
 
 /**
@@ -176,6 +177,46 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             )));
         }
         $this->feedResults[] = $result;
+    }
+
+    /**
+     * {@see queueRemoteExec()}, after moving to the session the command opened,
+     * if it opened one (`/branch`): the window writes to the copy from the next
+     * keystroke, as a local one does. A server that will not open it leaves the
+     * window where it is, and a row says so.
+     *
+     * @param array<string, mixed> $answer the `command.exec` result frame
+     *
+     * @return PromiseInterface<null> never rejects
+     */
+    public function landRemoteExec(array $answer, string $typed): PromiseInterface
+    {
+        $data = \is_array($answer['effectData'] ?? null) ? $answer['effectData'] : [];
+        $opened = \in_array(CommandEffectKind::SwitchSession->value, (array) ($answer['effects'] ?? []), true)
+            && \is_string($data['sessionId'] ?? null) ? $data['sessionId'] : '';
+        if ($opened === '') {
+            $this->queueRemoteExec($answer, $typed);
+
+            return resolve(null);
+        }
+
+        return $this->host->follow($opened)->then(
+            function () use ($answer, $typed): null {
+                // What was heard of the session left behind is not this one's.
+                $this->feedForeign = [];
+                $this->feedPrompts = [];
+                $this->queueRemoteExec($answer, $typed);
+
+                return null;
+            },
+            function (\Throwable $error) use ($answer, $typed): null {
+                unset($answer['effects']);
+                $this->queueRemoteExec($answer, $typed);
+                $this->queueRemoteResult(CommandResult::new()->withRows(Message::notice($error->getMessage())));
+
+                return null;
+            },
+        );
     }
 
     /**
@@ -380,7 +421,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      * Rebuild a `command.exec` answer into the shape the local path produces
      * (C-SES-7.f). The wire carries rows whole and effects only as KIND
      * strings, so the two payload-free kinds — clearing the transcript and
-     * opening the title editor — are the only ones replayed here; the rest
+     * opening the title editor — are replayed here, and the move to another
+     * session, whose id comes beside them in `effectData`; the rest
      * mutated the server's transcript, and the snapshot or the next durable
      * event carries their visible result.
      *
@@ -414,6 +456,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $result = $result->withEffect(CommandEffect::clearTranscript());
             } elseif ($kind === CommandEffectKind::OpenTitleEditor) {
                 $result = $result->withEffect(CommandEffect::openTitleEditor());
+            } elseif ($kind === CommandEffectKind::SwitchSession && \is_string($answer['effectData']['sessionId'] ?? null)) {
+                $result = $result->withEffect(CommandEffect::switchSession($answer['effectData']['sessionId']));
             }
         }
 

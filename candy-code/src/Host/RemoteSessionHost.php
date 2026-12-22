@@ -570,6 +570,37 @@ final class RemoteSessionHost
     }
 
     /**
+     * Leave the session this client follows for $sessionId, which the server
+     * named (the copy a `/branch` made). A refusal changes nothing, and its
+     * message is a sentence for the user: the client still follows the session
+     * it was on.
+     *
+     * @return PromiseInterface<self>
+     */
+    public function follow(string $sessionId): PromiseInterface
+    {
+        $left = $this->sessionId;
+
+        return $this->call('session.subscribe', ['sessionId' => $sessionId, 'snapshotLimit' => $this->snapshotPageRows])
+            ->then(function (array $subscribed) use ($sessionId, $left): self {
+                $this->sessionId = $sessionId;
+                $this->sessionName = null;
+                // Sequence numbers are each session's own.
+                $this->lastSeq = 0;
+                $this->adoptSnapshot((array) ($subscribed['snapshot'] ?? []), (int) ($subscribed['throughSeq'] ?? 0));
+                if ($left !== null && $left !== $sessionId) {
+                    $this->call('session.unsubscribe', ['sessionId' => $left])->then(null, static function (): void {
+                        // Events of a session no longer followed are dropped by their id.
+                    });
+                }
+
+                return $this;
+            }, static function (\Throwable $error) use ($sessionId): never {
+                throw new \RuntimeException(Lang::t('host.remote.follow_failed', ['session' => $sessionId, 'error' => $error->getMessage()]), 0, $error);
+            });
+    }
+
+    /**
      * Take $snapshot as the rows this client draws the session from, capped at
      * $throughSeq as the newest durable event it covers. Empty and unpaged
      * snapshots keep the wire shape byte-for-byte, so a {@see history()} read

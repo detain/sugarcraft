@@ -11089,11 +11089,9 @@ final class Chat implements Model
                         ? ['sessionId' => (string) $host->sessionId(), 'name' => $name]
                         : ['sessionId' => (string) $host->sessionId(), 'name' => $name, 'args' => $args],
                 )->then(
-                    static function (array $answer) use ($feedBackend, $text): \SugarCraft\Code\App\RemoteFeedPumpMsg {
-                        $feedBackend->queueRemoteExec($answer, $text);
-
-                        return new \SugarCraft\Code\App\RemoteFeedPumpMsg();
-                    },
+                    static fn (array $answer): PromiseInterface => $feedBackend->landRemoteExec($answer, $text)->then(
+                        static fn (): \SugarCraft\Code\App\RemoteFeedPumpMsg => new \SugarCraft\Code\App\RemoteFeedPumpMsg(),
+                    ),
                     static function (\Throwable $error) use ($feedBackend, $text, $name): \SugarCraft\Code\App\RemoteFeedPumpMsg {
                         // The server said no (`ui_only` on a race the cache
                         // missed, `command_refused` while a turn held the

@@ -1431,6 +1431,9 @@ What runs where:
   from `tool.started` / `tool.finished`, the status bar's step and bill from
   `turn.step` / `usage.updated`. Tools run in the server's root under the
   session's permission mode, not this terminal's.
+- **Commands the server has run there too**, and the window shows their rows.
+  `/branch` moves it onto the copy, which it follows from then on; the session
+  it leaves is unsubscribed.
 - **Its questions come up here.** A `permission.requested` for the turn opens
   the usual approval modal; the answer is `permission.respond`, and an answer
   given first by another client (a browser on the same session) takes the

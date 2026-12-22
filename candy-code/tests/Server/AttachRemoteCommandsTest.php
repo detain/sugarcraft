@@ -233,6 +233,41 @@ final class AttachRemoteCommandsTest extends TestCase
         $this->await($own);
     }
 
+    public function testABranchMovesTheWindowOntoTheCopy(): void
+    {
+        $host = $this->attached();
+        $first = (string) $host->sessionId();
+        [$chat] = $this->window($host, '/branch');
+        [$chat, $msg] = $this->submitAndSettle($chat);
+        [$chat] = $chat->update($msg);
+
+        $branch = (string) $host->sessionId();
+        self::assertNotSame($first, $branch);
+        self::assertSame($branch, $chat->currentSessionId());
+        self::assertStringContainsString($branch, $chat->history[\count($chat->history) - 1]->content);
+
+        // What the window sends now goes to the copy, and it hears its events.
+        $reply = RemoteBackend::new($host)->completeInteractive([Message::user('on the copy')]);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the turn never started');
+        self::assertTrue($this->fixture->hub->get($branch)?->isBusy());
+        self::assertFalse($this->fixture->hub->get($first)?->isBusy());
+        $this->fixture->backend->settle(Message::assistant('answered there'));
+        self::assertSame('answered there', $this->await($reply)->content);
+    }
+
+    public function testACopyTheServerWillNotOpenLeavesTheWindowWhereItIs(): void
+    {
+        $host = $this->attached();
+        $first = $host->sessionId();
+        [$chat, $backend] = $this->window($host);
+
+        $this->await($backend->landRemoteExec(['rows' => [], 'effects' => ['switch-session'], 'effectData' => ['sessionId' => 'ses_gone']], '/branch'));
+        [$chat] = $chat->update(new RemoteFeedPumpMsg());
+
+        self::assertSame($first, $host->sessionId());
+        self::assertNull($chat->currentSessionId());
+        self::assertStringContainsString('ses_gone', $chat->history[\count($chat->history) - 1]->content);
+    }
 
     // ── helpers ──────────────────────────────────────────────────────────
 
