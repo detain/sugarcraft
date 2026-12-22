@@ -389,6 +389,13 @@ export interface SessionSummary {
   agent?: string | null
   kind?: string | null
   parentId?: string | null
+  /** Only on a sub-agent row of `session.list {nested}`: the name of the session it ran for. */
+  parentName?: string | null
+  /** The runs the session started, at any depth (`session.children`). Only on rows of `session.list {runs}`. */
+  children?: {
+    total: number
+    running: number
+  }
   /** The directory the session was started in, which is where it runs; null when none was recorded, and for a viewer token. */
   cwd?: string | null
   createdAt?: string | null
@@ -575,6 +582,8 @@ export interface Methods {
     }
     result: {
       items: Record<string, unknown>[]
+      /** Whether this server has the session open. When not (a terminal has, or nobody), its runs can be read but not messaged or controlled. */
+      open: boolean
     }
   }
   /** A run's own transcript, read from a byte offset. */
@@ -943,13 +952,15 @@ export interface Methods {
       truncated: boolean
     }
   }
-  /** The child directories (names only, never files) of a directory under the browse root; needs serve --allow-dir-browse. */
+  /** The child directories (names only, never files) of a directory under the browse root; a server other machines can reach needs serve --allow-dir-browse. */
   "fs.listDirs": {
     params: {
       /** Absolute, `~`-relative, or relative to the browse root; omitted = the browse root. */
       path?: string
       /** Also list dot-directories. */
       showHidden?: boolean
+      /** Only names containing this, in any case; reaches further into a huge directory than a plain listing. */
+      filter?: string
     }
     result: {
       /** The browse root. */
@@ -1381,6 +1392,8 @@ export interface Methods {
         dirBrowse?: {
           enabled: boolean
           root: string | null
+          /** Why it is off for the way this client connected, and the setting that turns it on; null otherwise. */
+          reason?: string | null
         }
         /** Whether this server may offer image/video generation, derived at boot from config intersected with probed capability without dialing the server; `transcribe` is optional (old clients and servers interoperate either way) and says whether `voice.baseUrl` names an endpoint — while it is off, the `audio.*` pair answers `voice_unconfigured`; `baseUrlHostOnly` is a sha256 prefix of the SD host — never the URL or hostname in the clear, null when none is configured. */
         media?: {
@@ -1489,6 +1502,42 @@ export interface Methods {
       cancelled: boolean
       mode: "hard" | "soft"
       cleared: number
+    }
+  }
+  /** The sub-agents, background runs and workflows a session started, or one of those runs did, paged; the session is not opened. */
+  "session.children": {
+    params: {
+      sessionId: SessionId
+      /** A run of the session: what it started. Omitted = what the session itself did. */
+      parentRunId?: string
+      /** Only this run, whoever started it; the other parameters are then unused. */
+      runId?: string
+      /** 50 when omitted. */
+      limit?: number
+      cursor?: string
+    }
+    result: {
+      /** Running ones first, then the newest. */
+      items: ({
+        runId: string
+        kind: "subagent" | "background" | "workflow"
+        agent: string
+        description: string
+        /** `running`, how it ended (`complete`, `failed`, `cancelled`, ...), `lost` when its process is gone, or `unknown`. */
+        status: string
+        /** Milliseconds since the epoch. */
+        startedAt: number | null
+        finishedAt: number | null
+        /** The session the finished run was stored as. */
+        childSessionId: string | null
+        /** Runs this one started. */
+        children: number
+        /** Whether `agents.transcript` has it; `expired` when it is no longer on disk, `none` for a workflow. */
+        transcript: "available" | "expired" | "none"
+      })[]
+      nextCursor: string | null
+      total: number
+      running: number
     }
   }
   /** Release a session (refused while a turn runs unless force). */
@@ -1613,6 +1662,10 @@ export interface Methods {
       search?: string
       /** true lists ONLY archived sessions; omitted or false lists the unarchived ones (the historical law). */
       archived?: boolean
+      /** With query or search: also find sub-agent sessions, which name their parent. */
+      nested?: boolean
+      /** Also count the runs of each session (`children`), for a client that shows them. */
+      runs?: boolean
       /** Another project root: the serve gateway routes the call to that root's workspace host. */
       root?: string
     }
@@ -2286,6 +2339,29 @@ export interface Methods {
       pid?: number | null
     }
   }
+  /** The directories sessions were started in, most recent first; needs directory browsing, like fs.listDirs. */
+  "workspace.recent": {
+    params: {
+      /** Directories to name; 12 when omitted. */
+      limit?: number
+    }
+    result: {
+      items: ({
+        root: string
+        /** The last part of the path. */
+        name: string
+        /** When a session there was last active, UTC. */
+        lastUsedAt: string
+        sessions: number
+        /** False when the directory is gone; null when its disk or network share does not answer. */
+        exists: boolean | null
+        /** The server's own root. */
+        primary: boolean
+        /** This server serves it now. */
+        running: boolean
+      })[]
+    }
+  }
 }
 
 export type MethodName = keyof Methods
@@ -2319,7 +2395,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "files.changed": "read",
   "files.diff": "read",
   "files.read": "read",
-  "fs.listDirs": "read",
+  "fs.listDirs": "write",
   "fs.search": "read",
   "generate.status": "read",
   "generate.submit": "write",
@@ -2349,6 +2425,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "server.strings": "read",
   "session.archive": "write",
   "session.cancel": "write",
+  "session.children": "read",
   "session.close": "write",
   "session.create": "write",
   "session.delete": "write",
@@ -2396,6 +2473,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "workspace.close": "write",
   "workspace.list": "read",
   "workspace.open": "write",
+  "workspace.recent": "write",
 }
 
 /** The methods that accept an `idempotencyKey`. */

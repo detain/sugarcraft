@@ -1465,6 +1465,31 @@
                         "null"
                     ]
                 },
+                "parentName": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "Only on a sub-agent row of `session.list {nested}`: the name of the session it ran for."
+                },
+                "children": {
+                    "type": "object",
+                    "properties": {
+                        "total": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "running": {
+                            "type": "integer",
+                            "minimum": 0
+                        }
+                    },
+                    "required": [
+                        "total",
+                        "running"
+                    ],
+                    "description": "The runs the session started, at any depth (`session.children`). Only on rows of `session.list {runs}`."
+                },
                 "cwd": {
                     "type": [
                         "string",
@@ -2171,10 +2196,15 @@
                             "additionalProperties": {},
                             "description": "A run of the session: a delegated one's latest `subagent.*` event data, from the session's log and the live feed, or a background agent, /bg or /fork session or workflow run in the same shape. Each also has `kind` (`agent`, `workflow` or `session`), `acceptsMessages`, `refusal` (null, or a `MessageRefusal`) and `workflowRunId` (null, or what workflow.steps takes)."
                         }
+                    },
+                    "open": {
+                        "type": "boolean",
+                        "description": "Whether this server has the session open. When not (a terminal has, or nobody), its runs can be read but not messaged or controlled."
                     }
                 },
                 "required": [
-                    "items"
+                    "items",
+                    "open"
                 ]
             }
         },
@@ -3404,8 +3434,8 @@
             }
         },
         "fs.listDirs": {
-            "description": "The child directories (names only, never files) of a directory under the browse root; needs serve --allow-dir-browse.",
-            "scope": "read",
+            "description": "The child directories (names only, never files) of a directory under the browse root; a server other machines can reach needs serve --allow-dir-browse.",
+            "scope": "write",
             "idempotent": false,
             "params": {
                 "type": "object",
@@ -3418,6 +3448,11 @@
                     "showHidden": {
                         "type": "boolean",
                         "description": "Also list dot-directories."
+                    },
+                    "filter": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "Only names containing this, in any case; reaches further into a huge directory than a plain listing."
                     }
                 }
             },
@@ -4876,6 +4911,13 @@
                                             "string",
                                             "null"
                                         ]
+                                    },
+                                    "reason": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "Why it is off for the way this client connected, and the setting that turns it on; null otherwise."
                                     }
                                 },
                                 "required": [
@@ -5278,6 +5320,145 @@
                 ]
             }
         },
+        "session.children": {
+            "description": "The sub-agents, background runs and workflows a session started, or one of those runs did, paged; the session is not opened.",
+            "scope": "read",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "parentRunId": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "A run of the session: what it started. Omitted = what the session itself did."
+                    },
+                    "runId": {
+                        "type": "string",
+                        "maxLength": 128,
+                        "description": "Only this run, whoever started it; the other parameters are then unused."
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 200,
+                        "description": "50 when omitted."
+                    },
+                    "cursor": {
+                        "type": "string",
+                        "maxLength": 256
+                    }
+                },
+                "required": [
+                    "sessionId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "runId": {
+                                    "type": "string"
+                                },
+                                "kind": {
+                                    "enum": [
+                                        "subagent",
+                                        "background",
+                                        "workflow"
+                                    ]
+                                },
+                                "agent": {
+                                    "type": "string"
+                                },
+                                "description": {
+                                    "type": "string"
+                                },
+                                "status": {
+                                    "type": "string",
+                                    "description": "`running`, how it ended (`complete`, `failed`, `cancelled`, ...), `lost` when its process is gone, or `unknown`."
+                                },
+                                "startedAt": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ],
+                                    "minimum": 0,
+                                    "description": "Milliseconds since the epoch."
+                                },
+                                "finishedAt": {
+                                    "type": [
+                                        "integer",
+                                        "null"
+                                    ],
+                                    "minimum": 0
+                                },
+                                "childSessionId": {
+                                    "type": [
+                                        "string",
+                                        "null"
+                                    ],
+                                    "description": "The session the finished run was stored as."
+                                },
+                                "children": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "description": "Runs this one started."
+                                },
+                                "transcript": {
+                                    "enum": [
+                                        "available",
+                                        "expired",
+                                        "none"
+                                    ],
+                                    "description": "Whether `agents.transcript` has it; `expired` when it is no longer on disk, `none` for a workflow."
+                                }
+                            },
+                            "required": [
+                                "runId",
+                                "kind",
+                                "agent",
+                                "description",
+                                "status",
+                                "startedAt",
+                                "finishedAt",
+                                "childSessionId",
+                                "children",
+                                "transcript"
+                            ],
+                            "additionalProperties": false
+                        },
+                        "description": "Running ones first, then the newest."
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "total": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "running": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "items",
+                    "nextCursor",
+                    "total",
+                    "running"
+                ],
+                "additionalProperties": false
+            }
+        },
         "session.close": {
             "description": "Release a session (refused while a turn runs unless force).",
             "scope": "write",
@@ -5631,6 +5812,14 @@
                     "archived": {
                         "type": "boolean",
                         "description": "true lists ONLY archived sessions; omitted or false lists the unarchived ones (the historical law)."
+                    },
+                    "nested": {
+                        "type": "boolean",
+                        "description": "With query or search: also find sub-agent sessions, which name their parent."
+                    },
+                    "runs": {
+                        "type": "boolean",
+                        "description": "Also count the runs of each session (`children`), for a client that shows them."
                     },
                     "root": {
                         "type": "string",
@@ -8047,6 +8236,78 @@
                     "root",
                     "primary",
                     "running"
+                ]
+            }
+        },
+        "workspace.recent": {
+            "description": "The directories sessions were started in, most recent first; needs directory browsing, like fs.listDirs.",
+            "scope": "write",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "limit": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 50,
+                        "description": "Directories to name; 12 when omitted."
+                    }
+                }
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "root": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "string",
+                                    "description": "The last part of the path."
+                                },
+                                "lastUsedAt": {
+                                    "type": "string",
+                                    "description": "When a session there was last active, UTC."
+                                },
+                                "sessions": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "exists": {
+                                    "type": [
+                                        "boolean",
+                                        "null"
+                                    ],
+                                    "description": "False when the directory is gone; null when its disk or network share does not answer."
+                                },
+                                "primary": {
+                                    "type": "boolean",
+                                    "description": "The server's own root."
+                                },
+                                "running": {
+                                    "type": "boolean",
+                                    "description": "This server serves it now."
+                                }
+                            },
+                            "required": [
+                                "root",
+                                "name",
+                                "lastUsedAt",
+                                "sessions",
+                                "exists",
+                                "primary",
+                                "running"
+                            ],
+                            "additionalProperties": false
+                        }
+                    }
+                },
+                "required": [
+                    "items"
                 ]
             }
         }
