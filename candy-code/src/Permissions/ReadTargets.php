@@ -106,15 +106,26 @@ final class ReadTargets
         }
         foreach ($readings as $reading) {
             $paths = self::paths($command, $reading);
-            // git reads from its own repository, so there a `~` or a glob is a
-            // revision or a pattern and no other place.
-            if ($paths === null || !self::pathsInside($paths, $root, $directories, anchorsOnly: $command === 'git')
+            // git reads from its own repository, so there a glob is a pattern
+            // and no other place. No revision starts with `~`: that is a home.
+            if ($paths === null || ($command === 'git' && preg_grep('/^~/', $paths) !== []) || !self::pathsInside($paths, $root, $directories, anchorsOnly: $command === 'git')
                 || !self::linksStayInside($command, $reading, $paths, $root, $directories)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Does git, run with $args, compare or search files wherever they are?
+     * Everything else it looks up in its repository, whatever a name leads to.
+     *
+     * @param list<string> $args
+     */
+    public static function gitOpensFiles(array $args): bool
+    {
+        return in_array('diff', $args, true) || in_array('--no-index', $args, true);
     }
 
     /**
@@ -127,9 +138,7 @@ final class ReadTargets
      */
     private static function linksStayInside(string $command, array $args, array $paths, ?string $root, array $directories): bool
     {
-        // git looks up everything but the files of a diff in its repository.
-        if (in_array($command, self::READS_LINKS, true)
-            || ($command === 'git' && !in_array('diff', $args, true) && !in_array('--no-index', $args, true))) {
+        if (in_array($command, self::READS_LINKS, true) || ($command === 'git' && !self::gitOpensFiles($args))) {
             return true;
         }
         $links = ProjectLinks::in($root, $directories);

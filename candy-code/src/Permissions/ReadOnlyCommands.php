@@ -918,9 +918,7 @@ final class ReadOnlyCommands
                 if ($w === 0) {
                     continue; // a command name nobody can read, refused below
                 }
-                // `git` reads its own repository, whatever a name leads to:
-                // only `git diff` compares files outside of it.
-                $path = $bound[0] === 'git' && $bound[1] !== 'diff' ? 'x' : (string) self::pathOf($words[$w], $refs, $scope, $projectRoot, $directories);
+                $path = $bound[0] === 'git' && !ReadTargets::gitOpensFiles($bound) ? 'x' : (string) self::pathOf($words[$w], $refs, $scope, $projectRoot, $directories);
                 if ((self::COMMANDS[$bound[0]] ?? null) === null) {
                     // Its arguments are never inspected, only the paths in them.
                     $bound[$w] = ReadTargets::opensFiles($bound[0]) ? $path : self::UNKNOWN;

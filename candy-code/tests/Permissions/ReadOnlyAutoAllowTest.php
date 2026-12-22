@@ -255,6 +255,10 @@ final class ReadOnlyAutoAllowTest extends TestCase
             'grep -n {-f,x}/etc/passwd', 'cat $OLDPWD/x', 'cat "$OLDPWD"', 'cat $HOME*/.bash_history', 'cat $1', 'ls .*/x', 'cat .?/x',
             'cat {x},/etc/passwd}', 'cat {x\\},/etc/passwd}', "cat {x'}',/etc/passwd}", 'head {a},../x}', 'ls {x}{a,/etc}',
             'for f in {a},/etc/hostname}; do cat "$f"; done', 'for f in *; do cat {"$f",x}; done',
+            // git, where it reads files and not its repository.
+            'git diff --no-index ~root/.bash_history a.txt', 'git diff ~root/x a.txt', 'git diff --no-index -- a.txt ~-/x', 'git grep --no-index x -- ~root/x',
+            'for f in /etc/*; do git --no-pager diff --no-index -- a.txt "$f"; done', 'for f in /etc/*; do git -P diff -- a.txt "$f"; done',
+            'while read -r f; do git --no-pager diff --no-index -- a.txt "$f"; done < list', 'for f in /etc/*; do git grep --no-index x -- "$f"; done',
             // Scripts that name files, or read the environment.
             "sed -n 'r /etc/passwd' x", "sed 'R ../x' f", "sed 'r \\x2fetc/passwd' f", "sed 'r x;r /etc/passwd' f", "sed -e 'r x' -e 'r ~/y' f",
             'awk \'BEGIN{ARGV[1]="/etc/passwd";ARGC=2}{print}\' x', 'awk \'BEGIN{SYMTAB["AR" "GV"][1]="x"}{print}\' x',
