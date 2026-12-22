@@ -2124,8 +2124,11 @@ pid, plus that process's start time where the platform can read one. That is
 what lets a fresh session tell the three shapes the same file can stand for.
 A record left by a cooperative stop — `pause`, or a signal the engine caught —
 carries a clean marker and reads **paused**, exactly as always, whether or not
-its writer still lives. A record written by ordinary stage progress and never
-revised is crash-class: if its writer process is verifiably gone the run reads
+its writer still lives. A record written by ordinary progress — as each stage
+starts and settles, and as a map's items do — says `running`, names the stage
+in flight in `currentStage` and counts that stage's tokens so far. One of those
+that is never revised is crash-class (older versions wrote it as `paused`
+without the marker, and it is read the same way): if its writer process is verifiably gone the run reads
 **orphaned** (progress you can resume that was never a pause you chose), and
 while that writer is verifiably still live elsewhere the run reads **running**
 from every process, so a second `resume` of one live run is refused rather
@@ -2194,11 +2197,11 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   and a record whose stamped writer is still live in another process reads
   `running`, where a `resume` is refused — then a finished run's final status
   (`completed` / `failed`) for runs this session performed.
-  When a session `CommandContext` is supplied and the workflow's PAUSED ledger
+  When a session `CommandContext` is supplied and the workflow's record
   resolves from HOME, `status` additionally appends a per-stage ledger
   (Stage | Status | Duration | Spend | Tokens | Attempts) plus a Totals line,
-  DERIVED ONLY from that resolved paused ledger via `readPauseLedger` —
-  live-running per-stage detail remains engine-private and is NOT shown.
+  DERIVED ONLY from that record's settled stages via `readPauseLedger`. The
+  stage in flight is on the progress line above it.
   3-arg callers and absent ledgers keep the original plain row. An absent
   `attempts` field renders `—` (never a fabricated 0), and a missing or
   unreadable ledger fails soft: no columns, no crash. Path-shaped workflow

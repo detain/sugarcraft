@@ -308,7 +308,7 @@ final class WorkflowLinter
         $totals = "Totals: {$documentTokens} tokens, $" . number_format($documentCost, 4);
         $pausedAt = $decoded['pausedAt'] ?? null;
         if (is_string($pausedAt) && $pausedAt !== '') {
-            $totals .= " (paused {$pausedAt})";
+            $totals .= ($decoded['status'] ?? null) === WorkflowStatus::Running->value ? " (as of {$pausedAt})" : " (paused {$pausedAt})";
         }
 
         return self::renderTable($rows) . "\n" . $totals;

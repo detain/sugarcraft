@@ -1682,7 +1682,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         }
         // Before the stored plan is rewritten: a run that is executing has
-        // no record until its first stage settles, and the lease is what
+        // no record until its first stage starts, and the lease is what
         // refuses a second driver in that window.
         WorkflowRunLease::acquire(\dirname($planFile), $runId);
         // Released on every way out: a plan that no longer parses or a
@@ -2471,7 +2471,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         }
 
-        if ($recorded === WorkflowStatus::Paused && self::recordNeedsLivenessJudgement($data)) {
+        if (self::recordNeedsLivenessJudgement($data)) {
             return self::crashRecordIsOrphaned($data, $pauseFile)
                 ? WorkflowStatus::Orphaned
                 : WorkflowStatus::Running;
@@ -2758,7 +2758,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * pause stop, a cancelled/failed run with pause standing, the signal
      * handler) reached the write on purpose, false for the O1 per-stage
      * refresh, which is written during ordinary progress and is therefore the
-     * only shape a SIGKILL can leave behind. Every write also signs the
+     * only shape a SIGKILL can leave behind. Such a record reads `running`
+     * (older versions wrote `paused`), names the stage in flight as
+     * `currentStage` and counts its spend so far. Every write also signs the
      * record with the writing process's identity (`pid`, plus `pidStartedAt`
      * where procfs can answer), so a later reader can tell three things
      * apart: a hand-written or cooperative record (no stamp or `pausedCleanly`
@@ -2771,6 +2773,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function writePauseFile(string $key, WorkflowResult $result, ?string $loadPath, bool $clean, ?WorkflowStatus $recordStatus = null): void
     {
         $completed = self::completedStages($result);
+        $slotToken = $this->liveRunFor($key);
+        $outermost = $slotToken !== null && $slotToken === array_key_first($this->liveRuns);
 
         $data = [
             // The RUN's own ID, not the key this was stored under: it is what the
@@ -2782,17 +2786,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'workflowId' => $result->workflowId,
             'workflowPath' => $loadPath ?? $key,
             // P1-8: a Workflow-tool run's record outlives its terminal and
-            // says how it ended; every other writer records a pause.
-            'status' => ($recordStatus ?? WorkflowStatus::Paused)->value,
+            // says how it ended; a deliberate stop records a pause, and
+            // ordinary progress that the run goes on.
+            'status' => ($recordStatus ?? ($clean ? WorkflowStatus::Paused : WorkflowStatus::Running))->value,
             'stagesCompleted' => count($completed),
             'context' => $result->context,
             'stageResults' => array_map(
                 fn(StageResult $sr) => $this->serializeStageResult($sr),
                 $completed,
             ),
-            'totalTokens' => $result->totalTokens,
-            'totalCost' => $result->totalCost,
+            // The stage in flight has spent too, and a resume pays for it.
+            'totalTokens' => $recordStatus === null && $outermost ? max($result->totalTokens, $this->spentTokens) : $result->totalTokens,
+            'totalCost' => $recordStatus === null && $outermost ? max($result->totalCost, $this->spentCost) : $result->totalCost,
             'startedAt' => $result->startedAt->format(\DateTimeInterface::ATOM),
+            // When the record was written: a pause's own time.
             'pausedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
         ];
 
@@ -2817,13 +2824,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $data['planRun'] = true;
         }
 
+        $currentStage = $slotToken === null || $clean ? null : ($this->liveRuns[$slotToken]['currentStage'] ?? null);
+        if ($currentStage !== null) {
+            $data['currentStage'] = $currentStage;
+        }
+
         // C13 substrate, purely additive: the identity hashes of every stage
         // this live run has settled. Read from the slot, so every writer —
         // the O1 refresh, an explicit pause, the signal handler — persists
         // the same map. A run that is not live here (pause-after-finish) or
         // a pre-C13 resume seed simply omits the key: absence is a cache
         // miss, never a mis-read.
-        $slotToken = $this->liveRunFor($key);
         $hashes = $slotToken === null ? [] : ($this->liveRuns[$slotToken]['inputHashes'] ?? []);
         if ($hashes !== []) {
             $data['stageInputHashes'] = $hashes;
@@ -2996,17 +3007,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * Does this decoded record claim a cooperative pause, or is it the raw
      * O1 progress shape a crash can leave? Cooperative and legacy (unsigned)
-     * records keep their pre-P2 reading exactly; only stamped crash records
-     * consult {@see crashRecordIsOrphaned()} — and never inside a run this
-     * same process has live ({@see liveRunFor()} answered first upstream).
+     * records keep their pre-P2 reading exactly; only stamped crash records,
+     * `running` or (from older versions) `paused` without the marker, consult
+     * {@see crashRecordIsOrphaned()} — and never inside a run this same
+     * process has live ({@see liveRunFor()} answered first upstream).
      *
      * @param array<string,mixed> $data
      */
     private static function recordNeedsLivenessJudgement(array $data): bool
     {
-        return ($data['status'] ?? null) === WorkflowStatus::Paused->value
-            && isset($data['pid'])
-            && ($data['pausedCleanly'] ?? null) !== true;
+        return ($data['status'] ?? null) === WorkflowStatus::Running->value
+            || (($data['status'] ?? null) === WorkflowStatus::Paused->value
+                && isset($data['pid'])
+                && ($data['pausedCleanly'] ?? null) !== true);
     }
 
     /**
@@ -3401,6 +3414,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $accumulate = is_array($loop['accumulate'] ?? null) ? $loop['accumulate'] : null;
                 $accumulator = ['items' => [], 'keys' => [], 'index' => [], 'fresh' => [], 'dry' => 0];
                 $shadowed = [];
+                $this->liveRuns[$liveToken]['currentStage'] = $loopName;
+                // Not over the record of a loop this resume continues: its
+                // settled rounds are on the live slot only once it runs.
+                if ($loadPath !== null && !($stageIndex === $currentStageIndex && isset($prior['loopRound']))) {
+                    try {
+                        $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false);
+                    } catch (\Throwable) {
+                        // Ignored: the stage's own settle retries.
+                    }
+                }
                 if ($loop !== null) {
                     foreach (self::LOOP_TOKENS as $token) {
                         if (array_key_exists($token, $context)) {
@@ -3595,7 +3618,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         ];
                         if ($loadPath !== null) {
                             try {
-                                $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Paused), $loadPath, false);
+                                $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false);
                             } catch (\Throwable) {
                                 // Ignored: the next round's write or the settle retries.
                             }
@@ -3706,6 +3729,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     }
                 }
 
+                $this->liveRuns[$liveToken]['currentStage'] = null;
                 // O1: refresh the resilience record with this stage counted.
                 // Best-effort deliberately — a resilience write that fails
                 // must not break the run it protects; the explicit pause
@@ -3717,7 +3741,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         // Crash-class by construction: this write happens in
                         // the middle of ordinary progress, so it is the only
                         // shape a SIGKILL can leave. Not a cooperative stop.
-                        $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Paused), $loadPath, false);
+                        $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false);
                     } catch (\Throwable) {
                         // Ignored: the next refresh, or an explicit pause, retries.
                     }
@@ -6597,7 +6621,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $name, 'stageIndex' => $stageIndex, 'hash' => $hash, 'reviewFix' => $state->toArray()];
             if ($loadPath !== null) {
                 try {
-                    $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Paused), $loadPath, false);
+                    $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false);
                 } catch (\Throwable) {
                     // Best effort, as the accumulate loop's round write: the next round retries.
                 }
@@ -7758,7 +7782,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             $last = $now;
             try {
-                $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Paused), $loadPath, false);
+                $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false);
             } catch (\Throwable) {
                 // Ignored: the next flush, the pause or the settle retries.
             }

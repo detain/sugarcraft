@@ -23,7 +23,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
 /**
  * P2 orphaned-run reconciliation: a run whose writer process died mid-flight
  * (SIGKILL — no handler, no teardown) leaves an O1 crash record whose wire
- * `status` is still the paused claim it was written with. The engine now
+ * `status` is still the `running` it was written with (`paused` from older
+ * versions). The engine now
  * stamps every record with the writer's pid (and its process start time when
  * procfs can answer), and status()/resume() JUDGE crash-class records at
  * query time: dead writer ⇒ {@see WorkflowStatus::Orphaned}, live writer
@@ -140,11 +141,11 @@ final class WorkflowOrphanedRunTest extends TestCase
             proc_close($process);
         }
 
-        // What SIGKILL actually leaves: the last O1 refresh, still claiming
-        // 'paused' on the wire, carrying the dead writer's identity and NO
+        // What SIGKILL actually leaves: the last O1 refresh, still saying
+        // 'running' on the wire, carrying the dead writer's identity and NO
         // cooperative marker.
         $this->assertSame(1, $record['stagesCompleted']);
-        $this->assertSame(WorkflowStatus::Paused->value, $record['status']);
+        $this->assertSame(WorkflowStatus::Running->value, $record['status'], 'nobody paused it');
         $this->assertSame($childPid, $record['pid'], 'the crash record must name the writer process');
         $this->assertArrayNotHasKey('pausedCleanly', $record, 'a crash write is not a cooperative stop');
 
@@ -165,6 +166,44 @@ final class WorkflowOrphanedRunTest extends TestCase
             'an orphaned record must skip exactly the stages it counted, like any pause',
         );
         $this->assertFileDoesNotExist($this->pauseFile());
+    }
+
+    /** Versions before `running` wrote a progress record as `paused`, told apart only by the missing marker. */
+    public function testAProgressRecordOfAnOlderVersionStillResumes(): void
+    {
+        $this->writeRecord($this->writerStampedRecord(deadLike: true));
+        $this->assertSame(WorkflowStatus::Orphaned, $this->engine->status('three'));
+
+        $resumed = $this->engine->resume('three');
+
+        $this->assertSame(WorkflowStatus::Completed, $resumed->status);
+        $this->assertSame(['do b using SAY[do a]', 'do c using OUT[do b using SAY[do a]]'], $this->prompts);
+        $this->assertSame(30, $resumed->totalTokens, 'the recorded spend is the run\'s');
+    }
+
+    /** A record read in the middle of a run says so, in which stage, and what it has cost. */
+    public function testARecordReadMidStageSaysRunningTheStageAndTheSpend(): void
+    {
+        $this->registry->register($this->registry->fromYamlString(
+            "name: three\nstages:\n  - {name: first, prompt: do a}\n"
+            . "  - {name: each, type: map, from: {context: xs, max: 2}, steps: [{name: s, prompt: 'item {{item}}'}]}\n",
+        ));
+        $seen = [];
+        $look = function () use (&$seen): ?AgentResult {
+            $record = $this->readRecord() ?? [];
+            $seen[] = [$record['status'] ?? null, $record['currentStage'] ?? null, $record['stagesCompleted'] ?? null, $record['totalTokens'] ?? null];
+
+            return null;
+        };
+        $this->script = ['do a' => $look, 'item' => $look];
+
+        $this->assertSame(WorkflowStatus::Completed, $this->engine->run('three', ['xs' => ['x', 'y']])->status);
+
+        $this->assertSame([
+            ['running', 'first', 0, 0],
+            ['running', 'each', 1, 10],
+            ['running', 'each', 1, 20],
+        ], $seen, 'the second item\'s record counts the first item, whose stage has not settled');
     }
 
     public function testAnOrphanedRecordDoesNotBlockAFreshRun(): void
