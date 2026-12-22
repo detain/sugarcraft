@@ -172,6 +172,7 @@ use SugarCraft\Code\Chat\Handlers\HandlesSessionSurface;
 use SugarCraft\Code\Chat\Handlers\HandlesKeys;
 use SugarCraft\Code\Chat\Handlers\HandlesScheduledPumps;
 use SugarCraft\Code\Chat\Handlers\HandlesPromptQueue;
+use SugarCraft\Code\Chat\Handlers\HandlesRemoteCommands;
 use SugarCraft\Code\Chat\Handlers\HandlesShellEnds;
 
 /**
@@ -217,6 +218,7 @@ final class Chat implements Model
     use HandlesScheduledPumps;
 
     use HandlesPromptQueue;
+    use HandlesRemoteCommands;
 
     /**
      * The key types {@see update()} hands straight to the draft editor when no
@@ -11077,36 +11079,7 @@ final class Chat implements Model
             && ($feedBackend->host()->serverCommands()[$command->name()] ?? null) === 'server'
             && $feedBackend->host()->isOpen()
         ) {
-            $host = $feedBackend->host();
-            $name = $command->name();
-            $args = \trim(\substr($text, 1 + \strlen($parsed->name)));
-
-            return [
-                $this->mutate(['inputBuf' => '']),
-                Cmd::promise(static fn (): PromiseInterface => $host->call(
-                    'command.exec',
-                    $args === ''
-                        ? ['sessionId' => (string) $host->sessionId(), 'name' => $name]
-                        : ['sessionId' => (string) $host->sessionId(), 'name' => $name, 'args' => $args],
-                )->then(
-                    static fn (array $answer): PromiseInterface => $feedBackend->landRemoteExec($answer, $text)->then(
-                        static fn (): \SugarCraft\Code\App\RemoteFeedPumpMsg => new \SugarCraft\Code\App\RemoteFeedPumpMsg(),
-                    ),
-                    static function (\Throwable $error) use ($feedBackend, $text, $name): \SugarCraft\Code\App\RemoteFeedPumpMsg {
-                        // The server said no (`ui_only` on a race the cache
-                        // missed, `command_refused` while a turn held the
-                        // session, transport gone). Shaped like the local
-                        // failure row so the fold does not invent a second
-                        // grammar of refusal.
-                        $feedBackend->queueRemoteResult(\SugarCraft\Code\Host\Commands\CommandResult::errorReply(
-                            $text,
-                            Lang::t('host.command.exec_failed', ['name' => $name, 'error' => $error->getMessage()]),
-                        ));
-
-                        return new \SugarCraft\Code\App\RemoteFeedPumpMsg();
-                    },
-                )),
-            ];
+            return $this->runOnServer($feedBackend, $command->name(), \trim(\substr($text, 1 + \strlen($parsed->name))), $text);
         }
 
         $handler = (string) $command->handler;

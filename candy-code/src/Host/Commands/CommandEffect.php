@@ -76,17 +76,19 @@ final class CommandEffect
 
     /**
      * What a client that follows this effect needs beside its name: the
-     * session to open, or the prompt a rewind hands back for editing. The
+     * session to open, the prompt a rewind hands back for editing, or the one
+     * a turn was started with. The
      * driver holds the rest (a restored transcript reaches a client as a
      * fresh snapshot).
      *
-     * @return array{sessionId?: string, draft?: string}
+     * @return array{sessionId?: string, draft?: string, prompt?: string}
      */
     public function clientData(): array
     {
         return match ($this->kind) {
             CommandEffectKind::SwitchSession => ['sessionId' => (string) ($this->data['sessionId'] ?? '')],
             CommandEffectKind::RestoreCheckpoint => ['draft' => $this->draft()],
+            CommandEffectKind::SubmitPrompt => ['prompt' => $this->promptText()],
             default => [],
         };
     }

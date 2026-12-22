@@ -224,11 +224,12 @@ final class RouteTraitParityTest extends TestCase
         // families(). HandlesScheduledPumps joins the same way: the schedule
         // clock moved out of Chat.php for the same ratchet, and owns no arm;
         // so does HandlesPromptQueue, the mid-turn queue and its release,
-        // and HandlesShellEnds, the background-shell end announcements.
+        // HandlesShellEnds, the background-shell end announcements, and
+        // HandlesRemoteCommands, the commands an attached server runs.
         self::assertEqualsCanonicalizing(
-            [...array_values(self::families()), HandlesPointer::class, HandlesScheduledPumps::class, \SugarCraft\Code\Chat\Handlers\HandlesPromptQueue::class, \SugarCraft\Code\Chat\Handlers\HandlesShellEnds::class],
+            [...array_values(self::families()), HandlesPointer::class, HandlesScheduledPumps::class, \SugarCraft\Code\Chat\Handlers\HandlesPromptQueue::class, \SugarCraft\Code\Chat\Handlers\HandlesRemoteCommands::class, \SugarCraft\Code\Chat\Handlers\HandlesShellEnds::class],
             $used,
-            'Chat must compose exactly the four family traits plus HandlesPointer, HandlesScheduledPumps, HandlesPromptQueue and HandlesShellEnds',
+            'Chat must compose exactly the four family traits plus HandlesPointer, HandlesScheduledPumps, HandlesPromptQueue, HandlesRemoteCommands and HandlesShellEnds',
         );
 
         foreach (self::families() as $handler => $trait) {

@@ -159,7 +159,7 @@ trait SessionCommands
         $result = $this->dispatchCommand($text)
             ?? CommandResult::refused($this->unknownCommand($text)?->notSentNotice() ?? Lang::t('host.command.unknown', ['name' => $name]));
         if (!$result->isRefused()) {
-            $this->applyCommandResult($result, trim($name));
+            return $this->applyCommandResult($result, trim($name));
         }
 
         return $result;
@@ -276,8 +276,10 @@ trait SessionCommands
      * $commandName is the dispatched name ('' when the caller has none); it
      * is what lets {@see self::CONTEXT_CHANGING_COMMANDS} mark a result that
      * rewrote the prompt's sources (C-CTX-2.d).
+     *
+     * Answers $result with what became of the prompt it submitted, if any.
      */
-    private function applyCommandResult(CommandResult $result, string $commandName = ''): void
+    private function applyCommandResult(CommandResult $result, string $commandName = ''): CommandResult
     {
         // WEB-2: a prompt an init-style command queued is submitted only AFTER
         // this command's own rows have landed — the transcript reads echo,
@@ -435,8 +437,14 @@ trait SessionCommands
                 // hook): the reason lands where the user just watched the
                 // command settle, the way the TUI's stopped-goal row does.
                 $this->appendCommandRow((string) $ticket->reason, true);
+
+                return $result->withRows(Message::assistant((string) $ticket->reason)->withUiOnly()->withError());
             }
+
+            return $result->withTurn($ticket);
         }
+
+        return $result;
     }
 
     /**

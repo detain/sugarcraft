@@ -23,6 +23,7 @@ use SugarCraft\Code\Host\Commands\CommandEffectKind;
 use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\RemoteSessionHost;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionReply;
@@ -128,6 +129,12 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      */
     private array $feedResults = [];
 
+    /** @var list<int> the Chat generations whose command has been answered ({@see execute()}) */
+    private array $landedCommands = [];
+
+    /** The turn a command of this window started, until {@see completeInteractive()} follows it. */
+    private ?AdoptableTurn $adopted = null;
+
     private function __construct(
         private readonly RemoteSessionHost $host,
         private readonly LoopInterface $loop,
@@ -180,21 +187,83 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
     }
 
     /**
-     * {@see queueRemoteExec()}, after moving to the session the command opened,
-     * if it opened one (`/branch`): the window writes to the copy from the next
-     * keystroke, as a local one does. A server that will not open it leaves the
-     * window where it is, and a row says so.
+     * Run the server's command `/$name $args`, typed as $typed. What it did
+     * waits in {@see takeRemoteResults()} when this resolves; a refusal waits
+     * there as an error row, and the promise never rejects.
+     *
+     * A command that starts a turn (`/init`) starts it for this window: the
+     * next {@see completeInteractive()} with its prompt follows that turn, and
+     * gets its questions and its cancel, instead of sending the prompt again.
+     *
+     * $cancellation and $generation belong to the Chat turn the command
+     * occupies; without them it ran beside another turn. Cancelled before the
+     * answer, the command has still run, but the window stays where it is and
+     * a turn it started is stopped.
+     *
+     * @return PromiseInterface<null>
+     */
+    public function execute(string $name, string $args, string $typed, ?CancellationSource $cancellation = null, ?int $generation = null): PromiseInterface
+    {
+        $listener = AdoptableTurn::listen($this->host);
+        $land = function () use ($generation): null {
+            if ($generation !== null) {
+                $this->landedCommands[] = $generation;
+            }
+
+            return null;
+        };
+
+        return $this->host->call(
+            'command.exec',
+            ['sessionId' => (string) $this->host->sessionId(), 'name' => $name] + ($args === '' ? [] : ['args' => $args]),
+        )->then(
+            fn (array $answer): PromiseInterface => $this->landRemoteExec($answer, $typed, $cancellation, $listener),
+            function (\Throwable $error) use ($listener, $typed, $name): null {
+                $listener->take();
+                $this->queueRemoteResult(CommandResult::errorReply(
+                    $typed,
+                    Lang::t('host.command.exec_failed', ['name' => $name, 'error' => $error->getMessage()]),
+                ));
+
+                return null;
+            },
+        )->then($land);
+    }
+
+    /**
+     * {@see queueRemoteExec()}, after following what the command did: the
+     * session it opened (`/branch`), where this window writes from now on, as a
+     * local one does, or the turn it started. A server that will not open the
+     * session leaves the window where it is, and a row says so.
      *
      * @param array<string, mixed> $answer the `command.exec` result frame
      *
      * @return PromiseInterface<null> never rejects
      */
-    public function landRemoteExec(array $answer, string $typed): PromiseInterface
+    public function landRemoteExec(array $answer, string $typed, ?CancellationSource $cancellation = null, ?AdoptableTurn $listener = null): PromiseInterface
     {
         $data = \is_array($answer['effectData'] ?? null) ? $answer['effectData'] : [];
-        $opened = \in_array(CommandEffectKind::SwitchSession->value, (array) ($answer['effects'] ?? []), true)
+        $cancelled = $cancellation?->isCancelled() === true;
+        if (\is_array($answer['turn'] ?? null) && $listener !== null && $cancellation !== null) {
+            $listener->admitted($answer['turn'], (string) ($data['prompt'] ?? ''));
+            $this->adopt($listener);
+            if ($cancelled) {
+                $this->abandonAdopted();
+                unset($answer['turn']);
+            }
+        } else {
+            // Beside a running turn there is no slot to follow it in: it is
+            // drawn like any turn this window did not start.
+            unset($answer['turn']);
+            $listener?->take();
+        }
+
+        $opened = !$cancelled && \in_array(CommandEffectKind::SwitchSession->value, (array) ($answer['effects'] ?? []), true)
             && \is_string($data['sessionId'] ?? null) ? $data['sessionId'] : '';
         if ($opened === '') {
+            if ($cancelled) {
+                unset($answer['effects']);
+            }
             $this->queueRemoteExec($answer, $typed);
 
             return resolve(null);
@@ -217,6 +286,57 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 return null;
             },
         );
+    }
+
+    /**
+     * Treat the turn $listener was given as this window's from here on: its
+     * events are kept for {@see completeInteractive()}, not drawn as another
+     * client's.
+     */
+    private function adopt(AdoptableTurn $listener): void
+    {
+        $this->adopted?->take();
+        $this->adopted = $listener;
+        $turnId = $listener->turnId();
+        $this->feedOwnTurnId = $turnId;
+        $this->feedOwnQueueId = \is_string($listener->admission()['queueId'] ?? null) ? $listener->admission()['queueId'] : null;
+        $this->feedOwnStartPending = $turnId === null && $this->feedOwnQueueId === null;
+        if ($turnId !== null) {
+            unset($this->feedForeign[$turnId]);
+        }
+    }
+
+    /** Stop the turn a command of this window started, which the window no longer wants. */
+    public function abandonAdopted(): void
+    {
+        $turn = $this->adopted;
+        if ($turn === null) {
+            return;
+        }
+        $this->adopted = null;
+        $turn->take();
+        $this->feedOwnStartPending = false;
+        if ($this->host->isOpen()) {
+            $queueId = $turn->admission()['queueId'] ?? null;
+            ($turn->turnId() === null && \is_string($queueId)
+                ? $this->host->call('session.dequeue', ['sessionId' => (string) $this->host->sessionId(), 'queueId' => $queueId])
+                : $this->host->cancel($turn->turnId()))->then(null, static function (): void {
+                    // It was over already.
+                });
+        }
+    }
+
+    /**
+     * The Chat generations whose command has been answered since the last call.
+     *
+     * @return list<int>
+     */
+    public function takeLandedCommands(): array
+    {
+        $landed = $this->landedCommands;
+        $this->landedCommands = [];
+
+        return $landed;
     }
 
     /**
@@ -423,8 +543,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
      * Rebuild a `command.exec` answer into the shape the local path produces
      * (C-SES-7.f). The wire carries rows whole and effects only as KIND
      * strings, so the two payload-free kinds — clearing the transcript and
-     * opening the title editor — are replayed here, and the move to another
-     * session, whose id comes beside them in `effectData`; the rest
+     * opening the title editor — are replayed here, and the two whose data
+     * comes beside them in `effectData`: the move to another session, and the
+     * prompt of a turn the command started; the rest
      * mutated the server's transcript, and the snapshot or the next durable
      * event carries their visible result.
      *
@@ -460,6 +581,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $result = $result->withEffect(CommandEffect::openTitleEditor());
             } elseif ($kind === CommandEffectKind::SwitchSession && \is_string($answer['effectData']['sessionId'] ?? null)) {
                 $result = $result->withEffect(CommandEffect::switchSession($answer['effectData']['sessionId']));
+            } elseif ($kind === CommandEffectKind::SubmitPrompt && isset($answer['turn']) && \is_string($answer['effectData']['prompt'] ?? null)) {
+                $result = $result->withEffect(CommandEffect::submitPrompt($answer['effectData']['prompt']));
             }
         }
 
@@ -496,8 +619,19 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         if ($cancellation?->isCancelled() === true) {
             return reject(new \RuntimeException('cancelled'));
         }
+        $adopted = $this->adopted;
+        $this->adopted = null;
+        if ($adopted !== null && $adopted->prompt() !== $text) {
+            // Another prompt came first: that turn is drawn when it is over.
+            $this->feedOwnTurnId = null;
+            foreach ($adopted->take() as $envelope) {
+                $this->observeForeignTurn($envelope);
+            }
+            $adopted = null;
+        }
 
         return $this->runTurn(
+            $adopted,
             $text,
             $notice,
             $onToken === null ? null : \Closure::fromCallable($onToken),
@@ -510,13 +644,15 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
 
     /**
      * Send $text and follow the turn it starts (or the one it is queued for)
-     * to its end. See the class doc-block for the projection.
+     * to its end; $adopted is that turn when a command started it already, and
+     * then nothing is sent. See the class doc-block for the projection.
      *
      * Events are BUFFERED until `session.send` answers: the server writes a
      * turn's first durable events before the answer that names it, so the
      * turn id is learnt after events that carry it may already be here.
      */
     private function runTurn(
+        ?AdoptableTurn $adopted,
         string $text,
         bool $notice,
         ?\Closure $onToken,
@@ -914,53 +1050,61 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             });
         }
 
-        $host->submit($text, notice: $notice)->then(
-            static function (array $admission) use (&$admitted, &$buffer, &$turnId, &$queueId, &$takeNextStart, &$settled, &$cancelRequested, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, &$mirrorForeign, $withdraw, $handle, $finish): void {
-                if ($settled) {
-                    // Cancelled before the server said what it did with the
-                    // prompt: undo exactly that, now that it is known.
-                    if ($cancelRequested) {
-                        $turnId = \is_string($admission['turnId'] ?? null) ? $admission['turnId'] : null;
-                        $queueId = \is_string($admission['queueId'] ?? null) ? $admission['queueId'] : null;
-                        $withdraw();
-                    }
+        $admit = static function (array $admission) use (&$admitted, &$buffer, &$turnId, &$queueId, &$takeNextStart, &$settled, &$cancelRequested, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, &$mirrorForeign, $withdraw, $handle, $finish): void {
+            if ($settled) {
+                // Cancelled before the server said what it did with the
+                // prompt: undo exactly that, now that it is known.
+                if ($cancelRequested) {
+                    $turnId = \is_string($admission['turnId'] ?? null) ? $admission['turnId'] : null;
+                    $queueId = \is_string($admission['queueId'] ?? null) ? $admission['queueId'] : null;
+                    $withdraw();
+                }
+
+                return;
+            }
+            switch ($admission['admitted'] ?? null) {
+                case 'started':
+                    $turnId = \is_string($admission['turnId'] ?? null) ? $admission['turnId'] : null;
+                    $takeNextStart = $turnId === null;
+                    break;
+                case 'queued':
+                    $queueId = \is_string($admission['queueId'] ?? null) ? $admission['queueId'] : null;
+                    $takeNextStart = $queueId === null;
+                    break;
+                case 'pending':
+                    $takeNextStart = true;
+                    break;
+                default:
+                    $finish(null, new \RuntimeException(\sprintf('the server did not run the prompt (%s)', (string) ($admission['admitted'] ?? 'no admission'))));
 
                     return;
-                }
-                switch ($admission['admitted'] ?? null) {
-                    case 'started':
-                        $turnId = \is_string($admission['turnId'] ?? null) ? $admission['turnId'] : null;
-                        $takeNextStart = $turnId === null;
-                        break;
-                    case 'queued':
-                        $queueId = \is_string($admission['queueId'] ?? null) ? $admission['queueId'] : null;
-                        $takeNextStart = $queueId === null;
-                        break;
-                    case 'pending':
-                        $takeNextStart = true;
-                        break;
-                    default:
-                        $finish(null, new \RuntimeException(\sprintf('the server did not run the prompt (%s)', (string) ($admission['admitted'] ?? 'no admission'))));
+            }
+            // C-SES-7.f: tell the persistent feed listener what the
+            // admission decided, so it stops treating this window's own
+            // turn as foreign — including any frames it filed as a
+            // stranger's before the admission named the turn id.
+            $mirrorOwn = $turnId;
+            $mirrorQueue = $queueId;
+            $mirrorPending = $takeNextStart;
+            if ($turnId !== null) {
+                unset($mirrorForeign[$turnId]);
+            }
+            $admitted = true;
+            $held = $buffer;
+            $buffer = [];
+            foreach ($held as $envelope) {
+                $handle($envelope);
+            }
+        };
+        if ($adopted !== null) {
+            $buffer = $adopted->take();
+            $admit($adopted->admission());
 
-                        return;
-                }
-                // C-SES-7.f: tell the persistent feed listener what the
-                // admission decided, so it stops treating this window's own
-                // turn as foreign — including any frames it filed as a
-                // stranger's before the admission named the turn id.
-                $mirrorOwn = $turnId;
-                $mirrorQueue = $queueId;
-                $mirrorPending = $takeNextStart;
-                if ($turnId !== null) {
-                    unset($mirrorForeign[$turnId]);
-                }
-                $admitted = true;
-                $held = $buffer;
-                $buffer = [];
-                foreach ($held as $envelope) {
-                    $handle($envelope);
-                }
-            },
+            return $deferred->promise();
+        }
+
+        $host->submit($text, notice: $notice)->then(
+            $admit,
             static function (\Throwable $e) use ($finish): void {
                 $finish(null, new \RuntimeException('the server refused the prompt: ' . $e->getMessage(), 0, $e));
             },

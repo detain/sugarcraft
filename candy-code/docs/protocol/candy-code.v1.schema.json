@@ -2886,9 +2886,17 @@
                                     "draft": {
                                         "type": "string",
                                         "description": "With `restore-checkpoint`: the prompt the rewind took back, for the composer."
+                                    },
+                                    "prompt": {
+                                        "type": "string",
+                                        "description": "With `submit-prompt`: what the command sent to the model."
                                     }
                                 },
                                 "description": "What a client needs to follow the effects; absent when none of them needs any."
+                            },
+                            "turn": {
+                                "$ref": "#/$defs/Admission",
+                                "description": "With `submit-prompt`: the turn that prompt started. Absent when it was refused; the last row then says why."
                             }
                         },
                         "required": [

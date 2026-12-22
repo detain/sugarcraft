@@ -90,7 +90,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
      *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
-     * rows differ from the pre-split ones by those parameters.
+     * rows differ from the pre-split ones by those parameters, and
+     * `applyCommandResult()` answers the result with the turn it started.
      *
      * A split that COPIES instead of MOVES cannot hide: PHP lets a class
      * method shadow a same-named trait method silently, so the body count
@@ -265,7 +266,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private appendMessageRow(SugarCraft\\Code\\Message \$row, array \$facts = []): void hidden\n",
             "  public appendNotice(string \$text): void public\n",
             "  private applyApprovedPlanExit(): void hidden\n",
-            "  private applyCommandResult(SugarCraft\\Code\\Host\\Commands\\CommandResult \$result, string \$commandName = \"\"): void hidden\n",
+            "  private applyCommandResult(SugarCraft\\Code\\Host\\Commands\\CommandResult \$result, string \$commandName = \"\"): SugarCraft\\Code\\Host\\Commands\\CommandResult hidden\n",
             "  private armIdleAutoCompaction(): void hidden\n",
             "  private armNoticeWake(): void hidden\n",
             "  private backend(?SugarCraft\\Code\\Permissions\\PermissionMode \$ceiling = null): SugarCraft\\Code\\Backend hidden\n",

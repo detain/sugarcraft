@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Server;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\App\RemoteFeedPumpMsg;
+use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend\AdoptableTurn;
 use SugarCraft\Code\Backend\RemoteBackend;
 use SugarCraft\Code\Cli\Attach;
 use SugarCraft\Code\Host\RemoteSessionHost;
 use SugarCraft\Core\AsyncCmd;
+use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Message;
@@ -269,7 +274,166 @@ final class AttachRemoteCommandsTest extends TestCase
         self::assertStringContainsString('ses_gone', $chat->history[\count($chat->history) - 1]->content);
     }
 
+    /** @return iterable<string, array{0: string}> */
+    public static function commandsThatStartATurn(): iterable
+    {
+        yield 'init' => ['/init'];
+        yield 'review' => ['/review'];
+        yield 'pr' => ['/pr'];
+        yield 'compress' => ['/compress'];
+        yield 'new rule' => ['/newrule never use tabs'];
+    }
+
+    #[DataProvider('commandsThatStartATurn')]
+    public function testTheWindowFollowsTheTurnItsOwnCommandStarted(string $command): void
+    {
+        $host = $this->attached();
+        [$chat] = $this->window($host, $command);
+        [$chat, $msg] = $this->submitAndSettle($chat);
+        self::assertTrue($this->fixture->backend->isRunning(), 'the server runs the turn');
+        // The question may be on the wire before the window follows the turn.
+        $asked = $this->fixture->backend->ask('call-1', 'Bash', ['command' => 'make']);
+        $this->fixture->run(0.05);
+
+        [$chat, $cmd] = $chat->update($msg);
+        self::assertTrue($chat->inFlight, 'the window shows the turn as its own');
+        $landed = $this->start($cmd);
+        $this->fixture->backend->token('half ');
+        $this->fixture->run(0.05);
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+
+        self::assertSame('Bash', $chat->pendingPermission()?->toolCall->name);
+        self::assertCount(1, $this->fixture->backend->sent, 'the prompt went to the model once');
+        [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertTrue($this->until(static fn (): bool => $asked->isSettled()), 'the answer never reached the server');
+
+        $this->fixture->backend->settle(Message::assistant('all done'));
+        self::assertTrue($this->until(static function () use ($landed): bool {
+            return $landed->getArrayCopy() !== [];
+        }), 'the turn never settled in the window');
+        foreach ($landed as $settled) {
+            [$chat] = $chat->update($settled);
+        }
+        self::assertFalse($chat->inFlight);
+        $contents = \array_map(static fn (Message $m): string => $m->content, $chat->history);
+        self::assertContains('all done', $contents);
+        [$chat] = $chat->update(new RemoteFeedPumpMsg());
+        self::assertCount(\count($contents), $chat->history, 'the turn is not drawn a second time as another client\'s');
+    }
+
+    public function testEscapeStopsTheTurnACommandStarted(): void
+    {
+        $host = $this->attached();
+        [$chat] = $this->window($host, '/init');
+        [$chat, $msg] = $this->submitAndSettle($chat);
+        [$chat, $cmd] = $chat->update($msg);
+        $this->start($cmd);
+        $this->fixture->run(0.05);
+
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape));
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape));
+
+        self::assertFalse($chat->inFlight);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->cancellation()?->isCancelled() === true), 'the turn still runs on the server');
+    }
+
+    public function testACommandStoppedBeforeItsAnswerLeavesNoTurnBehind(): void
+    {
+        $host = $this->attached();
+        [$chat] = $this->window($host, '/init');
+        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
+        self::assertTrue($chat->inFlight);
+        $landed = $this->start($cmd);
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape));
+        [$chat] = $chat->update(new KeyMsg(KeyType::Escape));
+        self::assertTrue($this->until(static fn (): bool => $landed->getArrayCopy() !== []));
+        [$chat] = $chat->update($landed[0]);
+
+        self::assertFalse($chat->inFlight);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->cancellation()?->isCancelled() === true), 'the turn still runs on the server');
+    }
+
+    public function testAStartedTurnNobodyFollowedIsDrawnWhenItIsOver(): void
+    {
+        $host = $this->attached();
+        [$chat, $backend] = $this->window($host);
+        $turn = AdoptableTurn::listen($host);
+        self::assertNull($turn->turnId());
+        self::assertSame([], $turn->take());
+
+        $this->await($backend->execute('init', '', '/init', CancellationSource::new(), 7));
+        self::assertSame([7], $backend->takeLandedCommands());
+        self::assertSame([], $backend->takeLandedCommands());
+        $backend->takeRemoteResults();
+        $other = $backend->completeInteractive([Message::user('something else')]);
+        $this->fixture->run(0.05);
+        $this->fixture->backend->settle(Message::assistant('init is done'));
+        self::assertTrue($this->until(static fn (): bool => $backend->remoteFeedPending()), 'the turn was never drawn');
+
+        $contents = \array_map(static fn (Message $m): string => $m->content, $backend->drainRemoteFeed());
+        self::assertContains('init is done', $contents);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the other prompt never ran');
+        $this->fixture->backend->settle(Message::assistant('done too'));
+        self::assertSame('done too', $this->await($other)->content);
+    }
+
+    public function testACommandBesideATurnLeavesItRunningAndTheDraftAlone(): void
+    {
+        $host = $this->attached();
+        [$chat] = $this->window($host, 'work');
+        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
+        $this->start($cmd);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
+
+        $chat = self::typeInto($chat, '/status');
+        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
+        $landed = $this->start($cmd);
+        $chat = self::typeInto($chat, 'half a thought');
+        self::assertTrue($this->until(static fn (): bool => $landed->getArrayCopy() !== []));
+        [$chat] = $chat->update($landed[0]);
+
+        self::assertTrue($chat->inFlight, 'the turn is still running');
+        self::assertSame('half a thought', $chat->inputBuf);
+        $this->fixture->backend->settle(Message::assistant('done'));
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
+
+    private static function typeInto(Chat $chat, string $text): Chat
+    {
+        foreach (\mb_str_split($text) as $rune) {
+            [$chat] = $chat->update(new KeyMsg($rune === ' ' ? KeyType::Space : KeyType::Char, $rune));
+        }
+
+        return $chat;
+    }
+
+    /**
+     * Run $cmd as the program would; the messages its promises settle to
+     * arrive in the answer.
+     *
+     * @return \ArrayObject<int, object>
+     */
+    private function start(?\Closure $cmd): \ArrayObject
+    {
+        /** @var \ArrayObject<int, object> $settled */
+        $settled = new \ArrayObject();
+        $run = static function (?\Closure $cmd) use (&$run, $settled): void {
+            $msg = $cmd === null ? null : $cmd();
+            if ($msg instanceof BatchMsg) {
+                \array_map($run, $msg->cmds);
+            } elseif ($msg instanceof AsyncCmd) {
+                $msg->promise->then(static function (mixed $resolved) use ($settled): void {
+                    if (\is_object($resolved)) {
+                        $settled->append($resolved);
+                    }
+                });
+            }
+        };
+        $run($cmd);
+
+        return $settled;
+    }
 
     /** @return array{0: Chat, 1: RemoteBackend} */
     private function window(RemoteSessionHost $host, string $draft = ''): array

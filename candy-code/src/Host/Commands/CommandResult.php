@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -48,6 +49,8 @@ final class CommandResult
         public readonly ?string $queueId = null,
         /** The permission mode a server refused ({@see self::modeRefused()}). */
         public readonly ?PermissionMode $refusedMode = null,
+        /** What became of the prompt the command submitted ({@see CommandEffectKind::SubmitPrompt}); null when it submitted none. */
+        public readonly ?TurnTicket $turn = null,
     ) {
     }
 
@@ -151,6 +154,12 @@ final class CommandResult
         return $this->mutate(['effects' => [...$this->effects, $effect]]);
     }
 
+    /** A copy that says the prompt the command submitted was taken as $turn. */
+    public function withTurn(TurnTicket $turn): self
+    {
+        return $this->mutate(['turn' => $turn]);
+    }
+
     /**
      * A copy that leaves a running turn running: `/workflow pause|status`
      * typed while the run they control holds the session. Every
@@ -194,7 +203,7 @@ final class CommandResult
     /**
      * The wire shape: the rows as `{role, content, uiOnly}`, the effect kinds
      * and what a client needs to follow them ({@see CommandEffect::clientData()}),
-     * or the error. A queued command answers as a queued admission
+     * the turn it started, or the error. A queued command answers as a queued admission
      * (`admitted: "queued"` with its `queuePosition` and the `queueId` the host
      * minted for it) beside empty rows and effects, the shape a queued command
      * file already answers with.
@@ -229,6 +238,13 @@ final class CommandResult
             ], $this->rows),
             'effects' => array_map(static fn (CommandEffect $effect): string => $effect->kind->value, $this->effects),
             ...($data === [] ? [] : ['effectData' => $data]),
+            ...($this->turn === null ? [] : ['turn' => array_filter([
+                'admitted' => $this->turn->admitted,
+                'turnId' => $this->turn->turnId,
+                'messageId' => $this->turn->messageId,
+                'queuePosition' => $this->turn->position,
+                'queueId' => $this->turn->queueId,
+            ], static fn (mixed $value): bool => $value !== null)]),
         ];
     }
 
@@ -244,6 +260,7 @@ final class CommandResult
             'queuePosition' => $this->queuePosition,
             'queueId' => $this->queueId,
             'refusedMode' => $this->refusedMode,
+            'turn' => $this->turn,
         ], $changes));
     }
 }

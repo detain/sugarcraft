@@ -451,7 +451,9 @@ final class MethodSchemas
                         'effectData' => Schema::object([
                             'sessionId' => Schema::ref(D::SESSION_ID)->describe('With `switch-session`: the session the command created and moves to.'),
                             'draft' => Schema::string()->describe('With `restore-checkpoint`: the prompt the rewind took back, for the composer.'),
+                            'prompt' => Schema::string()->describe('With `submit-prompt`: what the command sent to the model.'),
                         ])->describe('What a client needs to follow the effects; absent when none of them needs any.'),
+                        'turn' => Schema::ref(D::ADMISSION)->describe('With `submit-prompt`: the turn that prompt started. Absent when it was refused; the last row then says why.'),
                     ], ['rows', 'effects'], open: false)->describe('A built-in run on the server: the rows it appended and the kinds of the effects it applied.'),
                 ),
             ],

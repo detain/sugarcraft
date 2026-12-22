@@ -770,8 +770,10 @@ A built-in slash command whose body lives on the host (`Host\Commands` —
 server: `command.list` lists it with `runsIn: "server"`, and `command.exec`
 answers the `rows` it appended to the transcript and the `effects` it applied.
 `effectData` says what a client needs to follow them: `sessionId` with
-`switch-session` (`/branch`), and `draft`, the prompt a rewind took out, with
-`restore-checkpoint`. `/handoff` answers before its session exists; the row
+`switch-session` (`/branch`), `draft`, the prompt a rewind took out, with
+`restore-checkpoint`, and `prompt` with `submit-prompt`. A command that starts
+a turn (`/init`, `/review`, `/pr`) names it in `turn`, as `session.send`
+does. `/handoff` answers before its session exists; the row
 that reports it later carries `createdSessionId`, null when none was opened.
 A command that replaces rows (`/clear`, `/rewind`, `/undo`, `/redo`,
 `/compact`) also announces `transcript.rewritten` to every follower, after its
@@ -1484,7 +1486,9 @@ not an `http(s)://` or `ws(s)://` address, `--output-format json`).
 An attached window routes slash commands the server owns: a name whose
 `command.list` row says `runsIn: "server"` (`/compact`, `/clear`) executes on
 the server's own copy through `command.exec`, and its reply rows land in the
-window the way a locally-run host command's do. Screen-only commands
+window the way a locally-run host command's do. A turn such a command starts
+is the window's own: its text streams, its questions open here, and Escape
+stops it. Screen-only commands
 (`/theme`, `/keys`, `/help`) still run here, on the window's copy. An effect
 replays on the window only where the wire carries it (`clear-transcript`,
 `open-title-editor`); payload-carrying effects applied to the server's copy
