@@ -716,8 +716,8 @@ final class Gateway implements MessageHandler
         }
 
         $sight = $target->sight();
-        if (!$sight->readsQuestions() && \in_array($method, ClientSight::MADE_OF_ROWS, true)) {
-            $params->withheld = true;
+        foreach ($sight->toldToAHost($method) as $name => $value) {
+            $params->{$name} = $value;
         }
 
         $this->callRoot($root, $method, $params)->then(

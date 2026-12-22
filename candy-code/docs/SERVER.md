@@ -1059,11 +1059,13 @@ server's own. The `bg.*` events come from every project the server hosts and
 name no directory. A viewer pinned to sessions gets what those sessions
 started and nothing else: `bg.list` and the `bg.*` events leave out every other
 run, a run it may not see is `bg_not_found` to it, `schedules.list` has only the
-loops of the session it names, `session.list`, `permission.pending` and the
+loops of the session it names, `session.list`, `session.shares`,
+`permission.pending` and the
 `session.*` and `permission.*` events sent to every client are cut to its
 sessions and their runs, and, whatever its scope, it adds no schedule,
 starts no run outside its sessions and asks `workflow.status` and
-`workflow.pause` only with a `sessionId` (`viewer_session_denied`). Of another
+`workflow.pause` only with a `sessionId` (`viewer_session_denied`). That holds
+however a session is named, also by the keys of `server.hello`'s `resume`. Of another
 project it is refused `bg.*` and `schedules.*` altogether.
 `bg.list` lists them — running ones and the ones that have settled, so their
 answers stay reachable — and `bg.output` reads one's output from an offset.

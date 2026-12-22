@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Protocol\Methods;
 
 use SugarCraft\Code\Host\SessionRuns;
 use SugarCraft\Code\Protocol\CallContext;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
@@ -60,22 +61,23 @@ final class SessionTreeMethods
     /**
      * The summaries of one `session.list` page, a sub-agent's row with the name
      * of the session it ran for and, where the client asked ($counted), each
-     * with how many runs it has: counting looks at every run on disk.
+     * with how many runs it has: counting looks at every run on disk. $sight
+     * may be of the sub-agent's session alone, and is then not told that name.
      *
      * @param list<array<string, mixed>> $summaries
      *
      * @return list<array<string, mixed>>
      */
-    public static function withRuns(CallContext $call, array $summaries, bool $counted): array
+    public static function withRuns(CallContext $call, array $summaries, bool $counted, ClientSight $sight): array
     {
         $workspace = $call->server->hub()->workspace();
         $counts = $counted ? SessionRuns::of($workspace)->counts(\array_map(static fn (array $summary): string => (string) $summary['id'], $summaries)) : [];
 
-        return \array_map(static function (array $summary) use ($counts, $workspace): array {
+        return \array_map(static function (array $summary) use ($counts, $workspace, $sight): array {
             if (isset($counts[$summary['id']])) {
                 $summary['children'] = $counts[$summary['id']];
             }
-            if ($summary['kind'] === 'subagent' && \is_string($summary['parentId'])) {
+            if ($summary['kind'] === 'subagent' && \is_string($summary['parentId']) && $sight->covers($summary['parentId'])) {
                 $summary['parentName'] = $workspace->sessionStore?->session($summary['parentId'])['name'] ?? null;
             }
 

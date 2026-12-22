@@ -60,6 +60,9 @@ final class ClientSight
     /** The methods whose answer is a text made of transcript rows: the rows are cut before, or by the `withheld` param. */
     public const MADE_OF_ROWS = ['session.export', 'workflow.runs'];
 
+    /** The methods whose answer is about every session unless the `sessions` param says which. */
+    private const ACROSS_SESSIONS = ['session.list'];
+
     /** Methods about the server's directories and nothing else: refused to a viewer whatever its scopes. */
     private const ABOUT_DIRECTORIES = ['fs.listDirs'];
 
@@ -148,6 +151,32 @@ final class ClientSight
     public function isPinned(): bool
     {
         return $this->sessions !== null;
+    }
+
+    /**
+     * This client's sight, of $sessions alone when it is given: what a gateway
+     * says of its own client, which to the host it asks is the owner. It takes
+     * away, so whoever sends it learns no more by it.
+     *
+     * @param list<string>|null $sessions
+     */
+    public function within(?array $sessions): self
+    {
+        return $sessions === null ? $this : new self($this->readsQuestions, $this->readsDirectories, \array_values(\array_filter($sessions, $this->covers(...))));
+    }
+
+    /**
+     * The params by which the gateway tells another directory's host what of
+     * the answer to $method is not for this client, where nothing can be taken
+     * from the answer afterwards ({@see within()}, {@see CallContext::rowsToRead()}).
+     *
+     * @return array{withheld?: true, sessions?: list<string>}
+     */
+    public function toldToAHost(string $method): array
+    {
+        $told = !$this->readsQuestions && \in_array($method, self::MADE_OF_ROWS, true) ? ['withheld' => true] : [];
+
+        return $this->sessions !== null && \in_array($method, self::ACROSS_SESSIONS, true) ? $told + ['sessions' => $this->sessions] : $told;
     }
 
     /** Whether what belongs to $sessionId is this client's; null is what belongs to no session. */

@@ -59,6 +59,7 @@ final class MethodSchemas
         $sid = ['sessionId' => Schema::ref(D::SESSION_ID)];
         $sessionOnly = Schema::object($sid, ['sessionId']);
         $empty = Schema::object();
+        $sessions = Schema::arrayOf(Schema::ref(D::SESSION_ID))->describe('Answer about these sessions only. A gateway sends it for a client whose token is pinned to them, being the owner itself to the host it asks.');
         $withheld = Schema::boolean()->describe('Leave out the arguments of calls that have not run and the words of refusals, as for a client without the approve scope. A gateway sends it for such a client, being the owner itself to the host it asks.');
         $items = static fn (Schema $item): Schema => Schema::object(['items' => Schema::arrayOf($item)], ['items']);
         $page = static fn (Schema $item): Schema => Schema::object(['items' => Schema::arrayOf($item), 'nextCursor' => Schema::string()->nullable()], ['items', 'nextCursor']);
@@ -233,6 +234,7 @@ final class MethodSchemas
                     'nested' => Schema::boolean()->describe('With query or search: also find sub-agent sessions, which name their parent.'),
                     'runs' => Schema::boolean()->describe('Also count the runs of each session (`children`), for a client that shows them.'),
                     'root' => $root,
+                    'sessions' => $sessions,
                 ]),
                 $page($summary),
             ],

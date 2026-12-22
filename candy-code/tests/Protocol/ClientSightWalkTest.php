@@ -30,13 +30,16 @@ use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\RpcError;
+use SugarCraft\Code\Protocol\Methods\ServerMethods;
 use SugarCraft\Code\Protocol\Schema\EventSchemas;
+use SugarCraft\Code\Protocol\Schema\MethodSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
 use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\ConnectionTarget;
 use SugarCraft\Code\Server\Workspace\Gateway;
+use SugarCraft\Code\Session\SessionKind;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -57,7 +60,8 @@ use SugarCraft\Code\Workflows\WorkflowRunLease;
  * ({@see WALKED}).
  *
  * And once more for a viewer pinned to a session: nothing of another session
- * or of the project's own background work reaches it.
+ * or of the project's own background work reaches it, wherever in a call it
+ * puts the other one's id.
  */
 final class ClientSightWalkTest extends TestCase
 {
@@ -402,24 +406,71 @@ final class ClientSightWalkTest extends TestCase
     {
         $params = $this->converse();
         $foreign = $this->another();
-        $pinned = WireClient::open($this->fixture->dispatcher, 'pinned', 'viewer', ['read'], 'tok', [$this->sessionId]);
-        $pinned->hello();
+        // One of its sessions is a sub-agent's of the other session: its row has that one's id, and no more of it.
+        $child = $this->fixture->store->createChildSession($foreign['session'], SessionKind::Subagent, 'explore', null, 'p', 'm', self::SPOKEN);
+        $params['session.list'][] = ['search' => 'explore', 'nested' => true];
+        $params['session.list'][] = ['search' => self::SPOKEN, 'nested' => true];
+        $pins = [$this->sessionId, $child];
+        $asking = [];
+        $viewer = function (string $method, bool $greets = true) use (&$asking, $pins): WireClient {
+            $asking[] = $client = WireClient::open($this->fixture->dispatcher, $method . '-' . \count($asking), 'viewer', ['read'], 'tok', $pins);
+            if ($greets) {
+                $client->hello();
+            }
 
-        $told = [];
+            return $client;
+        };
+
+        $told = $walked = [];
         foreach (\array_keys(self::WALKED) as $method) {
+            $pinned = $viewer($method);
             // The gateway asks a pinned viewer to name its session in every call, a host of its own may be asked without.
-            foreach ($params[$method] ?? [[]] as $n => $with) {
+            foreach ($params[$method] ?? [[]] as $with) {
                 foreach ([$with, ['sessionId' => $this->sessionId] + $with] as $asked) {
-                    $asks = $method === 'server.hello' ? WireClient::open($this->fixture->dispatcher, "hello-{$n}-" . \count($asked), 'viewer', ['read'], 'tok', [$this->sessionId]) : $pinned;
-                    $this->assertTellsNothingOf($foreign, $asks->request($method, $asked), $method . ' ' . \json_encode($asked));
+                    $asks = $method === ServerMethods::HELLO ? $viewer($method, false) : $pinned;
+                    $this->assertTellsNothingOf($method === 'session.list' ? \array_diff_key($foreign, ['session' => 1]) : $foreign, $asks->request($method, $asked), $method . ' ' . \json_encode($asked));
+                }
+            }
+            // An id is not only the `sessionId` of a call: it may stand wherever the schema takes a text.
+            foreach ($foreign as $id) {
+                foreach ($this->placesFor($method, $id) as $place) {
+                    foreach ([$place, $place + ($params[$method][0] ?? []), ['sessionId' => $this->sessionId] + $place + ($params[$method][0] ?? [])] as $asked) {
+                        $asks = $method === ServerMethods::HELLO ? $viewer($method, false) : $pinned;
+                        $answer = $asks->request($method, $asked);
+                        self::assertNotSame('rate_limited', $answer['error']['data']['kind'] ?? null);
+                        $this->assertTellsNothingOf(\array_diff($foreign, [$id, $method === 'session.list' ? $foreign['session'] : null]), $answer, $method . ' ' . \json_encode($asked));
+                        $walked[$method][\implode(',', \array_keys($place))] = true;
+                    }
+                }
+            }
+            // Its session may be in another directory, whose host answers the gateway as the owner.
+            if (\preg_match('/^(bg|schedules|server|workspace)\./', $method) === 0) {
+                $sight = ClientSight::ofConnection($pinned->connection);
+                $gateway = $this->fixture->client("gateway-{$method}");
+                foreach ($params[$method] ?? [[]] as $with) {
+                    $asked = ['sessionId' => $this->sessionId] + $sight->toldToAHost($method) + $with;
+                    $answer = $sight->answer($method, $gateway->request($method, $asked)['result'] ?? null, $this->root);
+                    $this->assertTellsNothingOf($method === 'session.list' ? \array_diff_key($foreign, ['session' => 1]) : $foreign, $answer, "{$method}, relayed " . \json_encode($asked));
                 }
             }
             $named = $pinned->request($method, ['sessionId' => $foreign['session']] + ($params[$method][0] ?? []));
             self::assertSame($method === 'fs.listDirs' ? 'owner_only' : 'viewer_session_denied', $named['error']['data']['kind'] ?? null, $method);
-            $told[$method] = \str_contains((string) \json_encode($this->owner->request($method, $params[$method][0] ?? [])), self::FOREIGN);
+            foreach ($params[$method] ?? [[]] as $with) {
+                $told[$method] = ($told[$method] ?? false) || \str_contains((string) \json_encode($this->owner->request($method, $with)), self::FOREIGN);
+            }
         }
-        self::assertSame(['bg.list', 'permission.pending', 'schedules.list', 'session.list'], \array_keys(\array_filter($told)), 'the owner is told, so there was something to keep from the viewer');
-        $this->assertTellsNothingOf($foreign, $pinned->received(), 'what was heard meanwhile');
+        self::assertSame(['bg.list', 'permission.pending', 'schedules.list', 'session.list', 'session.shares'], \array_keys(\array_filter($told)), 'the owner is told, so there was something to keep from the viewer');
+        self::assertSame([true, true, true], [$walked[ServerMethods::HELLO]['resume'] ?? null, $walked['client.viewing']['sessionIds'] ?? null, $walked['client.viewing']['foreground'] ?? null], 'the keys of a map, the items of a list, a name of its own');
+
+        // Following a session shows in what is heard later.
+        $this->owner->clear();
+        $this->fixture->backend->emit(new ToolStarted('later', 'Bash', ['command' => self::FOREIGN]));
+        $this->fixture->run(0.08);
+        self::assertStringContainsString(self::FOREIGN, (string) \json_encode($this->owner->events(E::TOOL_STARTED)));
+        foreach ($asking as $client) {
+            $heard = \array_filter($client->received(), static fn (array $frame): bool => !\array_key_exists('id', $frame));
+            $this->assertTellsNothingOf($foreign, $heard, 'what was heard meanwhile');
+        }
     }
 
     public function testNoEventTellsAPinnedViewerOfAnotherSession(): void
@@ -514,6 +565,38 @@ final class ClientSightWalkTest extends TestCase
         self::assertSame($refusal->getMessage(), $seen->getMessage());
         self::assertSame(['reply' => 'reject'], $seen->data['resolved']);
         self::assertSame($refusal, ClientSight::ofConnection($this->owner->connection)->refusal($refusal, $this->root));
+    }
+
+    /**
+     * The params of $method with $id in each place its schema takes a text:
+     * as a value, as an item of a list, as a key of a map and as a value in
+     * an object.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function placesFor(string $method, string $id): array
+    {
+        $takesText = static fn (array $node): bool => \in_array('string', (array) ($node['type'] ?? []), true) && !isset($node['enum']) || isset($node['$ref']) || isset($node['oneOf']);
+        $places = [];
+        foreach ((array) (MethodSchemas::params($method)?->toArray()['properties'] ?? []) as $name => $node) {
+            $node = (array) $node;
+            $within = \array_filter((array) ($node['properties'] ?? []), static fn (mixed $of): bool => $takesText((array) $of));
+            if ($name === 'sessionId') {
+                // Refused by the dispatcher, which the walk asks for by itself.
+                continue;
+            }
+            if ($takesText($node)) {
+                $places[] = [$name => $id];
+            } elseif (isset($node['items']) && $takesText((array) $node['items'])) {
+                $places[] = [$name => [$id]];
+            } elseif ($within !== []) {
+                $places[] = [$name => \array_fill_keys(\array_keys($within), $id)];
+            } elseif (\is_array($node['additionalProperties'] ?? null)) {
+                $places[] = [$name => [$id => 0]];
+            }
+        }
+
+        return $places;
     }
 
     // ── what there is to tell ──────────────────────────────────────────
@@ -614,6 +697,7 @@ final class ClientSightWalkTest extends TestCase
         $this->owner->call('session.subscribe', ['sessionId' => $session]);
         $this->owner->call('session.send', ['sessionId' => $session, 'text' => self::FOREIGN]);
         $this->fixture->run();
+        $this->owner->call('session.share', ['sessionId' => $session]);
         $this->fixture->backend->ask('their-call', 'Bash', ['command' => self::FOREIGN]);
         $this->fixture->run(0.08);
         self::assertSame([$session], \array_column($this->owner->call('permission.pending', ['sessionId' => $session])['items'], 'sessionId'));

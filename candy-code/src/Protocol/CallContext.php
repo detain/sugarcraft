@@ -43,6 +43,12 @@ final class CallContext
         return $this->server->feedFor($host);
     }
 
+    /** What the caller may read of an answer about more than one session. */
+    public function sight(Params $params): ClientSight
+    {
+        return ClientSight::of($this->client)->within($params->has('sessions') ? $params->strings('sessions') : null);
+    }
+
     /**
      * $rows of a transcript as the caller may read them, for an answer made of
      * their text, from which nothing can be taken afterwards. `withheld` is a

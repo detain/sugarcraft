@@ -185,13 +185,13 @@ final class SessionMethods
         // together narrow conjunctively, mirroring the store's law.
         $search = $params->optionalString('search', 256);
         $nested = $params->bool('nested');
-        $sight = ClientSight::of($call->client);
+        $sight = $call->sight($params);
         $page = $sight->isPinned()
             ? ['sessions' => self::pinned($call, $sight, $query, $archived, $search, $nested), 'nextCursor' => null]
             : $call->server->hub()->list($limit, $cursor, $query, $archived, $search, $nested);
 
         return [
-            'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']), $params->bool('runs')),
+            'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']), $params->bool('runs'), $sight),
             'nextCursor' => $page['nextCursor'],
         ];
     }
@@ -732,6 +732,9 @@ final class SessionMethods
                 static fn (array $row): bool => $row['record']->sessionId === $sessionId,
             ));
         }
+        // A share's token opens the whole page: a pinned client gets those of its sessions.
+        $sight = ClientSight::of($call->client);
+        $rows = \array_values(\array_filter($rows, static fn (array $row): bool => $sight->covers($row['record']->sessionId)));
 
         return ['items' => \array_map(static fn (array $row): array => [
             'sessionId' => $row['record']->sessionId,
