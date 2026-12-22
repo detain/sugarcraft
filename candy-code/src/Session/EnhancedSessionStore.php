@@ -66,6 +66,7 @@ final class EnhancedSessionStore
             // Both stores use the same SQLite database file.
             $this->pdo = $this->sessionStore->pdo();
             $this->ledgers = CheckpointLedgers::new($this->pdo);
+            $this->newerFormat = NewerFormatGuard::new($this->pdo);
 
             $this->applyWalDiscipline();
 
@@ -390,6 +391,7 @@ final class EnhancedSessionStore
     {
         try {
             $newId = $this->writeTransaction(function () use ($id, $kind): string {
+                $this->newerFormat->refuse($id, true);
                 $newId = $this->sessionStore->forkSession($id, $kind);
                 $this->copySessionState($id, $newId);
 
@@ -574,6 +576,7 @@ final class EnhancedSessionStore
     public function saveContextLedger(string $sessionId, \SugarCraft\Code\Context\Pruning\ContextLedger $ledger): bool
     {
         try {
+            $this->newerFormat->refuse($sessionId);
             $this->pdo->prepare('
                 INSERT INTO context_ledgers (session_id, ledger_json, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(session_id) DO UPDATE SET ledger_json = excluded.ledger_json, updated_at = excluded.updated_at
@@ -1484,6 +1487,8 @@ final class EnhancedSessionStore
 
     private readonly CheckpointLedgers $ledgers;
 
+    private readonly NewerFormatGuard $newerFormat;
+
     /**
      * What {@see checkpointFlags()} last worked out. It follows from the rows
      * alone, so nothing that happens to the database can make it wrong.
@@ -1661,7 +1666,11 @@ final class EnhancedSessionStore
         // writer cannot take the same index (audit SES-3), and the blob
         // interning inside costs one commit, not one per message (15b-21).
         try {
-            $index = $this->writeTransaction(fn (): int => $this->insertCheckpoint($sessionId, $chatState));
+            $index = $this->writeTransaction(function () use ($sessionId, $chatState): int {
+                $this->newerFormat->refuse($sessionId);
+
+                return $this->insertCheckpoint($sessionId, $chatState);
+            });
         } catch (\Throwable $e) {
             $this->discardWorkspaceRefOps();
             throw $e;
@@ -2151,6 +2160,9 @@ final class EnhancedSessionStore
             unset($decoded[OlderBuildGuard::MARK_KEY]);
 
             return $decoded;
+        }
+        if (NewerFormatGuard::isNewer($decoded[self::CHECKPOINT_ENVELOPE_VERSION])) {
+            return OlderBuildGuard::shownState();
         }
 
         $envelopeIds = $decoded[self::CHECKPOINT_ENVELOPE_MESSAGES] ?? null;
@@ -2649,6 +2661,8 @@ final class EnhancedSessionStore
             if ($base !== null && !$this->lastSaveHolds($sessionId, $base)) {
                 $base = null;
             }
+            // Every save with no record of the last one looks again.
+            $this->newerFormat->refuse($sessionId, $base === null);
             $dataVersion = $this->dataVersion();
 
             $next = $this->writeTranscript($sessionId, $messages, $base, $base !== null ? $shared : 0, $dataVersion);
@@ -3393,6 +3407,13 @@ final class EnhancedSessionStore
         $messages = $state['messages'] ?? null;
         if (!\is_array($messages)) {
             return [null, null];
+        }
+
+        if ($state !== OlderBuildGuard::shownState() && $this->newerFormat->holds($sessionId)) {
+            // Readable itself, but a checkpoint beside it is not, so nothing
+            // will be saved here: the user has to know.
+            $messages = [...$messages, ...OlderBuildGuard::notice()];
+            $ids = null;
         }
 
         $versioned = self::transcriptVersion($state) >= 2;
@@ -4502,6 +4523,7 @@ final class EnhancedSessionStore
         // Read and mark under one write lock, so another writer cannot add a
         // checkpoint between the read and the update.
         $state = $this->writeTransaction(function () use ($sessionId, $index, $redoTip, $kept, &$tipIndex): ?array {
+            $this->newerFormat->refuse($sessionId, true);
             $state = $this->checkpoint($sessionId, $index);
             if ($state === null) {
                 return null;
@@ -4582,6 +4604,7 @@ final class EnhancedSessionStore
     {
         try {
             $step = $this->writeTransaction(function () use ($sessionId, $filesLeftAt): ?array {
+                $this->newerFormat->refuse($sessionId, true);
                 $stmt = $this->pdo->prepare('
                     SELECT id, "index", undone, state_data FROM checkpoints
                     WHERE session_id = ? AND undone IN (1, 2) ORDER BY "index" ASC LIMIT 2
@@ -4838,6 +4861,9 @@ final class EnhancedSessionStore
     public function packSession(string $sessionId): int
     {
         return $this->writeTransaction(function () use ($sessionId): int {
+            if ($this->newerFormat->holds($sessionId)) {
+                return 0;
+            }
             $count = $this->pdo->prepare('SELECT COUNT(*) FROM checkpoint_blobs WHERE session_id = ?');
             $count->execute([$sessionId]);
             $before = (int) $count->fetchColumn();
@@ -5043,7 +5069,10 @@ final class EnhancedSessionStore
     private static function ownState(string $stateData): array
     {
         $decoded = json_decode($stateData, true);
-        $state = \is_array($decoded) && self::isEnvelopeVersion($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null)
+        $version = \is_array($decoded) ? ($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) : null;
+        // A newer build's envelope too: taken for none, its snapshot would
+        // look like one no checkpoint names, and be dropped.
+        $state = self::isEnvelopeVersion($version) || NewerFormatGuard::isNewer($version)
             ? ($decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null)
             : $decoded;
 

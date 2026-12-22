@@ -401,6 +401,7 @@ candy-code/tests/Workflows/WorkflowPlanRunRecordTest.php	2.618	9
 candy-code/tests/Backend/ProviderErrorSurfacingTest.php	2.616	10
 candy-code/tests/Bundles/BundleUpdateTest.php	2.604	10
 candy-code/tests/Host/TurnRunnerEventLogTest.php	2.602	6
+candy-code/tests/Session/NewerFormatGuardTest.php	2.600	22
 candy-code/tests/Agents/AgentWorkerPoolRetryTest.php	2.597	14
 candy-code/tests/Workflows/WorkflowLoopUntilTest.php	2.578	14
 candy-code/tests/LSP/LspLauncherTest.php	2.550	11
@@ -972,7 +973,7 @@ candy-code/tests/Agents/Live/BackgroundRunProjectionTest.php	0.300	15
 candy-code/tests/Background/WorkflowDaemonRunsTest.php	0.300	7
 candy-code/tests/App/SessionNameSurfacesTest.php	0.300	5
 candy-code/tests/Agents/ScopedBashGrantTest.php	0.300	38
-candy-code/tests/Session/OlderBuildGuardTest.php	0.300	13
+candy-code/tests/Session/OlderBuildGuardTest.php	0.300	19
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25

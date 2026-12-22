@@ -62,7 +62,7 @@ final class CheckpointPacker
     }
 
     /**
-     * The sessions that hold any body.
+     * The sessions that hold any body, but for those a newer build saved.
      *
      * @return list<string>
      */
@@ -72,7 +72,12 @@ final class CheckpointPacker
             return [];
         }
 
-        return array_map('strval', $this->pdo->query('SELECT DISTINCT session_id FROM checkpoint_blobs')->fetchAll(PDO::FETCH_COLUMN));
+        $newerFormat = NewerFormatGuard::new($this->pdo);
+
+        return array_values(array_filter(
+            array_map('strval', $this->pdo->query('SELECT DISTINCT session_id FROM checkpoint_blobs')->fetchAll(PDO::FETCH_COLUMN)),
+            static fn (string $id): bool => !$newerFormat->holds($id),
+        ));
     }
 
     /**

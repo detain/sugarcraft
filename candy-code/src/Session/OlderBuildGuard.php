@@ -98,7 +98,7 @@ final class OlderBuildGuard
      */
     public static function marked(string $json): string
     {
-        return !str_starts_with($json, '{"') || str_starts_with($json, self::MARK)
+        return !str_starts_with($json, '{"') || str_starts_with($json, '{"' . self::MARK_KEY . '":')
             ? $json
             : self::MARK . substr($json, 1);
     }
@@ -114,6 +114,12 @@ final class OlderBuildGuard
     public static function notice(): array
     {
         return [['role' => 'system', 'content' => Lang::t('session.saved_by_newer')]];
+    }
+
+    /** @return array{messages: list<array{role: string, content: string}>} a chat state with nothing but {@see notice()} */
+    public static function shownState(): array
+    {
+        return ['messages' => self::notice()];
     }
 
     /** By `substr`, because LIKE reads `_` as any character and ignores case. */
