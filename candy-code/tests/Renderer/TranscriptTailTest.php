@@ -237,6 +237,26 @@ final class TranscriptTailTest extends TestCase
         yield 'the top' => [2000];
     }
 
+    /**
+     * A box over the transcript is centred on the widest row, which on a wide
+     * terminal is the status bar: that is as long as it will be once the rows
+     * are counted, so the box does not move then.
+     */
+    public function testABoxOverAScrolledFrameStandsWhereItWillStay(): void
+    {
+        $chat = self::chat(800, 180)->update(new KeyMsg(KeyType::Char, 'p', ctrl: true))[0];
+        self::assertInstanceOf(Chat::class, $chat);
+        foreach ([20, 60, 150] as $offset) {
+            $scrolled = $chat->withScrollOffset($offset);
+            $whole = self::whole($scrolled)[0];
+            self::dropBlockCache();
+            $body = Renderer::render($scrolled);
+            self::assertTrue(self::filling());
+            self::assertNotSame($whole, $body, 'the readout itself is another');
+            self::assertSame(self::rowsOf($whole), self::rowsOf($body), "at {$offset}");
+        }
+    }
+
     /** The guess was too high: the next key counts from the true top. */
     public function testAKeyAfterAScrollPastTheTopMovesTheScreen(): void
     {
