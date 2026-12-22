@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Config\Settings\SessionSettings;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
+use SugarCraft\Code\Permissions\LoopNames;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionGate;
@@ -86,6 +87,9 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             'a known value as the command' => ['for c in cat wc; do $c f; done'],
             'a known value inside a sed script' => ['for n in 3 5; do sed -n "${n}p" f; done'],
             'a loop piped on' => ['for f in a b; do echo "$f"; done | sort -u'],
+            'names in capitals that mean nothing to bash' => ['for PKG in a b; do for LIB in c; do ls "$PKG" "$LIB"; done; done'],
+            'a loop that only counts' => ['for _ in 1 2 3; do git status --short; done'],
+            'a read that drops the first word' => ['grep -c x src/* | while read -r _ n; do echo "$n"; done'],
             'a plain ${name} in a loop body' => ['for ns in Core Kit; do grep -rl "SugarCraft\\\\${ns}" src; done'],
         ];
     }
@@ -143,6 +147,13 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             'a quoted keyword' => ['"for" f in a; do ls; done'],
             'an arithmetic for' => ['for ((i=0; i<3; i++)); do ls; done'],
             'a ${…} that evaluates' => ['for f in a; do echo ${f:=x}; done'],
+            'a loop that says where programs are' => ['for PATH in ./tools; do ls; done'],
+            'a read that says where programs are' => ['while read -r PATH; do ls; done < b'],
+            'a loop that splits the words of another' => ['for f in del:-delete; do for IFS in :; do find $f; done; done'],
+            'a loop that names a home directory' => ['for HOME in ./home; do git diff; done'],
+            'a loop that says where cd looks' => ['for CDPATH in /; do echo; done; ls'],
+            'a loop that sets a counter bash evaluates' => ['for SECONDS in 1; do ls; done'],
+            'a read whose second name is special' => ['ls | while read -r a LC_ALL; do echo "$a"; done'],
             'a known value that is a sed write' => ['for s in w; do sed "${s} out" f; done'],
         ];
     }
@@ -152,6 +163,29 @@ final class ReadOnlySedAndLoopsTest extends TestCase
     {
         self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
         self::assertSame(PermissionDecision::Deny, $this->decide(new PermissionGate(PermissionMode::Plan), $command), $command);
+    }
+
+    /** `$_` is the last word of the command before, not what the loop put there. */
+    public function testTheLastWordOfAnotherCommandIsNoValueOfALoop(): void
+    {
+        foreach (['for _ in b; do echo -delete; find us "$_"; done', 'for _ in b; do echo x; cat "$_"; done', 'ls | while read -r _; do echo x; cat "$_"; done'] as $command) {
+            self::assertFalse(ReadOnlyCommands::autoAllows($command, $this->root), $command);
+        }
+        self::assertFalse(ReadOnlyCommands::planAllows('for _ in b; do echo -delete; find us "$_"; done'));
+    }
+
+    /** What is in the environment stays exported, so every program sees the loop's value. */
+    public function testALoopNamedLikeAnEnvironmentVariableAsks(): void
+    {
+        $line = 'for ROSL_SEEN in a; do ls; done';
+        self::assertTrue(ReadOnlyCommands::autoAllows($line, $this->root));
+        putenv('ROSL_SEEN=1');
+        try {
+            self::assertFalse(ReadOnlyCommands::autoAllows($line, $this->root));
+            self::assertFalse(LoopNames::isPlain('ROSL_SEEN'));
+        } finally {
+            putenv('ROSL_SEEN');
+        }
     }
 
     /**

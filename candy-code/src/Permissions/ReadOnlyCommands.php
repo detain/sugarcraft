@@ -1098,7 +1098,9 @@ final class ReadOnlyCommands
             }
             $values[] = $word;
         }
-        $scope[$node['var']] = ['values' => $known ? $values : null, 'optionSafe' => $optionSafe, 'names' => $names];
+        $scope[$node['var']] = $node['var'] === LoopNames::LAST_WORD
+            ? ['values' => null, 'optionSafe' => false, 'names' => null]
+            : ['values' => $known ? $values : null, 'optionSafe' => $optionSafe, 'names' => $names];
 
         return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers);
     }
@@ -1130,7 +1132,8 @@ final class ReadOnlyCommands
             if (isset($scope[$var])) {
                 return false;
             }
-            $scope[$var] = ['values' => null, 'optionSafe' => false, 'names' => $listed?->names, 'listed' => $listed];
+            $names = $var === LoopNames::LAST_WORD ? null : $listed;
+            $scope[$var] = ['values' => null, 'optionSafe' => false, 'names' => $names?->names, 'listed' => $names];
         }
 
         return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers);

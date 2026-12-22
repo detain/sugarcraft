@@ -15,7 +15,8 @@ namespace SugarCraft\Code\Permissions;
  * words: `for f in a b; do wc -l "$f"; done` comes back as the commands
  * `for f in a b`, `do wc -l $f` and `done`. This class re-reads that list
  * against a deliberately SMALL grammar and returns null for anything outside
- * it, so a caller that grants on a parse fails closed:
+ * it, so a caller that grants on a parse fails closed ({@see LoopNames} says
+ * which NAMEs are in it):
  *
  *     list    := item (terminator item)*
  *     item    := simple | for | while | if
@@ -300,7 +301,7 @@ final class ShellCompound
         $words = $header['words'];
         $flags = $header['flags'];
         if (\count($words) < 3 || ($flags[1] ?? true) || ($flags[2] ?? true) || $words[2] !== 'in'
-            || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $words[1]) !== 1
+            || !LoopNames::isPlain($words[1])
             || !in_array($header['terminator'], self::LIST_ENDERS, true)) {
             return null;
         }
@@ -392,8 +393,8 @@ final class ShellCompound
 
     /**
      * The names a `while` condition reads into, or null when it is not
-     * `[IFS=WORD] read [-r] NAME…` — every word literal, every NAME an
-     * identifier (a NAME like `a[$(id)]` would evaluate its subscript).
+     * `[IFS=WORD] read [-r] NAME…` — every word literal, every NAME a plain
+     * identifier ({@see LoopNames}; `a[$(id)]` would evaluate its subscript).
      *
      * @param array<string, mixed> $read
      *
@@ -419,7 +420,7 @@ final class ShellCompound
             return null;
         }
         foreach ($words as $name) {
-            if (preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name) !== 1) {
+            if (!LoopNames::isPlain($name)) {
                 return null;
             }
         }
