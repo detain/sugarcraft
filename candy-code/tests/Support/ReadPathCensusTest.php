@@ -1822,6 +1822,12 @@ final class ReadPathCensusTest extends TestCase
             'PROCESS_DERIVED — probe(): the kernel\'s `/proc/cpuinfo`, a fixed literal path read only '
                 . 'when the sysfs list did not answer; only `processor` lines are counted',
         ],
+        'Workflows/ItemJournal.php|fopen' => [
+            'SELF_LOCATED — fold(): the item journal this engine wrote beside its own '
+                . '`.running/<runId>.json` record, a link refused; folded as data, a malformed line skipped',
+            'SELF_LOCATED — open(): exclusive create (`x`) of that same journal under a private mask; '
+                . 'nothing is read',
+        ],
         'Workflows/Queue/PlanQueueFormat.php|file_get_contents' => [
             'CALLER_SUPPLIED — read(): a plan board both callers have already bounded, the PlanQueue '
                 . 'tool through Tools\\PathJail (or the worktree jail) and a `from: {queue}` map stage '
