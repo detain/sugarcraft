@@ -257,6 +257,8 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
      * extended syntax (`rg` has no other, `grep` gets `-E`), so there is one
      * sentence and it holds on every host. It once differed per engine, and a
      * pattern written for one host failed on the next with `Unmatched (`.
+     * `\d` is named because the two do differ there without an error: `grep -E`
+     * reads it as a plain `d`, so the search comes back empty.
      *
      * The no-matches clause names the scoring rule `execute()` actually
      * applies (`isError: exitCode > 1`, with a run killed at the deadline
@@ -270,8 +272,9 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
     public function description(): string
     {
         // The same words on every host: pinned by CapabilityAwareDescriptionTest.
-        $lead = 'Search for a pattern in files, recursively. The pattern is an extended regular expression, not PCRE: '
+        $lead = 'Search for a pattern in files, recursively. The pattern is an extended regular expression: '
             . '`|`, `+`, `?`, `(`, `)`, `{` and `}` are operators as written; backslash-escape them to match themselves. '
+            . 'Write [0-9] for a digit: `\d` is not portable and can match a plain "d". '
             . 'Use include to scope by filename glob (e.g. "*.php"), context to see the lines around each match, and '
             . 'output_mode "files" or "count" when the lines themselves are not needed. Finding nothing is a normal '
             . 'result, not an error; only the search itself failing is reported as one. Skips ';
@@ -308,7 +311,7 @@ final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             // "regex pattern", which a model reasonably reads as PCRE. It is
             // the engine's own dialect, and the two strings must not disagree
             // about that.
-            'pattern' => ['type' => 'string', 'description' => 'The pattern to search for, as an extended regular expression. Backslash-escape |, +, ?, (, ), { and } to match them literally.'],
+            'pattern' => ['type' => 'string', 'description' => 'The pattern to search for, as an extended regular expression. Backslash-escape |, +, ?, (, ), { and } to match them literally; write [0-9], not \d.'],
             'path' => ['type' => 'string', 'description' => 'Directory or file to search. Defaults to the workspace root.' . $pathScope],
             'include' => ['type' => 'string', 'description' => 'Filename glob limiting which files are searched (e.g., *.php). Defaults to every file.'],
             'output_mode' => ['type' => 'string', 'enum' => array_column(GrepMode::cases(), 'value'), 'description' => '"content" (the default) lists matching lines, "files" only the files holding a match, "count" the number of matching lines in each.'],

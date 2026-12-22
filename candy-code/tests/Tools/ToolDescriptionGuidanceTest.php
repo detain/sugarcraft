@@ -481,7 +481,7 @@ final class ToolDescriptionGuidanceTest extends TestCase
         $description = (new Grep())->description();
 
         $this->assertStringContainsString('extended regular expression', $description);
-        $this->assertStringContainsString('not PCRE', $description);
+        $this->assertStringContainsString('Write [0-9] for a digit: `\d` is not portable', $description);
         $this->assertStringContainsString('backslash-escape them to match themselves', $description);
         $this->assertStringContainsString('include', $description);
         $this->assertStringContainsString('Finding nothing is a normal result', $description);
@@ -526,7 +526,7 @@ final class ToolDescriptionGuidanceTest extends TestCase
         $this->assertEqualsCanonicalizing(array_keys($probes), array_values(array_unique($spans[1])));
 
         $dir = $this->scratchDir();
-        $lines = ['alpha', 'beta', 'pq', 'ppq', 'ut', 'ust', 'ab', 'abab'];
+        $lines = ['alpha', 'beta', 'pq', 'ppq', 'ut', 'ust', 'ab', 'abab', '7'];
         foreach (array_keys($probes) as $char) {
             $lines[] = 'x' . $char . 'y';
         }
@@ -542,6 +542,8 @@ final class ToolDescriptionGuidanceTest extends TestCase
                 array_values(array_filter(explode("\n", $grep->execute(['pattern' => $pattern, 'description' => 'probe'])->content()))),
             );
 
+            // The digit class it recommends works on both, which `\d` does not.
+            $this->assertSame(['7'], $hits('^[0-9]$'));
             foreach ($probes as $char => [$pattern, $expected]) {
                 $this->assertSame($expected, $hits($pattern), "`$char` as an operator" . ($rg ? ' (rg)' : ' (grep)'));
                 $this->assertSame(['x' . $char . 'y'], $hits('x\\' . $char . 'y'), "`$char` escaped" . ($rg ? ' (rg)' : ' (grep)'));
@@ -575,6 +577,7 @@ final class ToolDescriptionGuidanceTest extends TestCase
         $schema = (new Grep())->inputSchema();
 
         $this->assertStringContainsString('extended regular expression', $schema['properties']['pattern']['description']);
+        $this->assertStringContainsString('write [0-9], not \d', $schema['properties']['pattern']['description']);
         $this->assertStringContainsString('glob', $schema['properties']['include']['description']);
     }
 
