@@ -11,6 +11,7 @@ use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\Runs\RunEntry;
 use SugarCraft\Code\Tui\Runs\RunListPane;
 use SugarCraft\Code\Tui\Runs\RunListSource;
+use SugarCraft\Core\I18n\T;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 
@@ -24,7 +25,7 @@ final class RunListPaneTest extends TestCase
             '│     ⠋ reviewer  check it · starting…                                                        0:42 │',
             '│   ⠋ workflow    release · stage 2/4                                                         0:42 │',
             '│   ✗ coder       port it · failed: out of tokens                                             0:00 │',
-            '│ ↑↓ move · enter open · c stop · x dismiss · esc main chat                                        │',
+            '│ ↑↓ move · enter open · Ctrl+X c stop · Ctrl+X x dismiss · esc main chat                          │',
             '└' . str_repeat('─', 98) . '┘',
         ], self::painted(self::four(), 0, 100, 8));
     }
@@ -39,6 +40,20 @@ final class RunListPaneTest extends TestCase
         $this->assertStringContainsString('▸ ⠋ workflow', $forty);
         $this->assertStringNotContainsString('release', $forty);
         $this->assertStringNotContainsString('map the login', $forty);
+    }
+
+    public function testANarrowListStillSaysHowToStopARun(): void
+    {
+        foreach (['en' => 'stop', 'de' => 'stoppen', 'fr' => 'arrêter', 'ja' => '停止', 'ru' => 'стоп'] as $locale => $word) {
+            T::setLocale($locale);
+            try {
+                foreach ([24, 40, 60, 80, 100] as $width) {
+                    $this->assertStringContainsString("Ctrl+X c {$word}", implode("\n", self::painted(self::four(), 0, $width, 8)), "{$locale} at {$width}");
+                }
+            } finally {
+                T::setLocale('en');
+            }
+        }
     }
 
     public function testNoLineIsWiderThanTheBoxAtAnyWidth(): void

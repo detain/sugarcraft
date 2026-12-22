@@ -235,8 +235,8 @@ goes first, then the name.
 | `runs.move` | `↑ / ↓` | Move along the list; before its first row is the input box |
 | `runs.page` | `PgUp / PgDn` | Move by a page |
 | `runs.open` | `Enter` | Open the selected run |
-| `runs.cancel` | `c` | Stop the selected run |
-| `runs.dismiss` | `x` | Take it off the list if finished, else stop it |
+| `runs.cancel` | `Ctrl+X c` | Stop the selected run; asks for a second press |
+| `runs.dismiss` | `Ctrl+X x` | Take the selected run off the list, if finished |
 | `runs.back` | `Esc` | Back to the main chat |
 
 ### Agent transcript
@@ -391,7 +391,7 @@ The long claims behind the rows of the key tables, in full. The [project README]
 
 **The generation form.** Open the image generation form: prompt, params and seed sections with `g` to generate (same door as the **Generate image** palette row, a bare `/generate`, and the `F10` **Tools ▸ Generate image…** row; dead while another modal is up. img2img, inpaint, hires, refiner and scripts rows are live; video controls — frame ladder, fps, resolution class, CFG and a first-frame slot — live on the form's video tab)
 
-**The run list.** `↓` on a blank prompt (no text, no recalled prompt, no popup) lists the agents, workflows and background sessions of this tab that run, plus finished ones for 10 s (the `agentListLingerSeconds` setting), below the input box; a sub-agent of a run stands indented under it. `Alt+↓` opens it whatever is in the box, and the draft stays. `↓` moves and goes from the last row to the first, `↑` from the first row goes back to the input box, `PgUp`/`PgDn` move by a page, and `Enter` opens the run in the **Agent View** (its own transcript in place of the main one — see [What you see while a turn runs](../README.md#what-you-see-while-a-turn-runs)). `c` stops the run (only that run's `Task` call; the turn goes on), `x` takes a finished one off the list or stops a running one, and `Esc` goes back to the main chat, also from the list over an open run. Any other key closes the list and lands in the input box. The mouse works too: a click opens a run, the wheel moves. While nothing is open the same runs show on one row above the input box, `agents: ⠋ explore · ✗ reviewer   (↓ opens the list)`, where a click opens one
+**The run list.** `↓` on a blank prompt (no text, no recalled prompt, no popup) lists the agents, workflows and background sessions of this tab that run, plus finished ones for 10 s (the `agentListLingerSeconds` setting), below the input box; a sub-agent of a run stands indented under it. `Alt+↓` opens it whatever is in the box, and the draft stays. `↓` moves and goes from the last row to the first, `↑` from the first row goes back to the input box, `PgUp`/`PgDn` move by a page, and `Enter` opens the run in the **Agent View** (its own transcript in place of the main one — see [What you see while a turn runs](../README.md#what-you-see-while-a-turn-runs)). `Ctrl+X` `c` asks whether to stop the run, and pressed again stops it (only that run's `Task` call; the turn goes on); `Ctrl+X` `x` takes a finished one off the list. `Esc` goes back to the main chat, also from the list over an open run. Any other key, each letter and digit too, closes the list and lands in the input box, so one `↓` too many does nothing to a run. The mouse works too: a click opens a run, the wheel moves. While nothing is open the same runs show on one row above the input box, `agents: ⠋ explore · ✗ reviewer   (↓ opens the list)`, where a click opens one
 
 **The steps of a workflow.** An open workflow run lists its steps above the transcript of the selected one. `↑`/`↓` on a blank prompt select a step, around the ends; `Alt+N`/`Alt+P` do the same with a draft in the box. The run list is on `Alt+↓` there. `Enter` sends to the selected step and `Ctrl+G` to every running one ([details](AGENTS.md#a-workflow-run))
 

@@ -88,7 +88,7 @@ final class RunListPane
             $rows[] = $dim->render(self::fit('  ' . Lang::t('tui.slash.more_below', ['count' => $window->below]), $inner));
         }
         if ($hint) {
-            $rows[] = $dim->render(self::fit(Lang::t('tui.runs.hint'), $inner));
+            $rows[] = $dim->render(self::fit(self::hint($inner), $inner));
         }
 
         $box = explode("\n", Style::new()
@@ -104,6 +104,18 @@ final class RunListPane
         }
 
         return implode("\n", $box);
+    }
+
+    /** The keys in at most $cells columns; how a run is stopped is the last to go. */
+    private static function hint(int $cells): string
+    {
+        foreach ([Lang::t('tui.runs.hint'), Lang::t('tui.runs.hint_short')] as $hint) {
+            if (Width::of($hint) <= $cells) {
+                return $hint;
+            }
+        }
+
+        return Lang::t('tui.runs.hint_stop');
     }
 
     private static function row(RunEntry $entry, bool $selected, int $inner, int $nameCols, int $width, Theme $theme, int $spinnerFrame, float $now): string

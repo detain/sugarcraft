@@ -1478,8 +1478,8 @@ final class KeyBindingRegistry
             KeyBinding::new('runs.move', '↑ / ↓', Lang::t('keys.runs.move'), $c),
             KeyBinding::new('runs.page', 'PgUp / PgDn', Lang::t('keys.runs.page'), $c),
             KeyBinding::new('runs.open', 'Enter', Lang::t('keys.runs.open'), $c),
-            KeyBinding::new('runs.cancel', 'c', Lang::t('keys.runs.cancel'), $c),
-            KeyBinding::new('runs.dismiss', 'x', Lang::t('keys.runs.dismiss'), $c),
+            KeyBinding::new('runs.cancel', 'Ctrl+X c', Lang::t('keys.runs.cancel'), $c),
+            KeyBinding::new('runs.dismiss', 'Ctrl+X x', Lang::t('keys.runs.dismiss'), $c),
             KeyBinding::new('runs.back', 'Esc', Lang::t('keys.runs.back'), $c),
         ];
     }

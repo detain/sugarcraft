@@ -1108,7 +1108,29 @@ final class App implements Model, RevisionCapable
     /** Open the run list in state $list, or with null close it. */
     public function withRunList(?\SugarCraft\Code\Tui\Runs\RunListState $list): self
     {
-        return $list === $this->runList ? $this : $this->mutate(['runList' => $list]);
+        return $list === $this->runList ? $this : $this->mutate(['runList' => $list])->withoutRunStopAsked();
+    }
+
+    /**
+     * The shell asking whether to stop $run, or having said that it is over;
+     * null when it has asked already, so that this is the answer. The question
+     * is the one a chip's `×` asks, and lives as long.
+     */
+    public function withRunStopAsked(\SugarCraft\Code\Agents\Live\AgentLiveState $run): ?self
+    {
+        $name = \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames($run->name);
+        if ($run->isFinished()) {
+            return $this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $name]));
+        }
+
+        return $this->pendingChipCancel === $run->id ? null : $this->mutate(['pendingChipCancel' => $run->id])
+            ->withArmedStatus(Lang::t('tui.runs.stop_arm', ['name' => $name]), self::ARM_CHIP_OWNER);
+    }
+
+    /** With the question of {@see withRunStopAsked()} or a chip's `×` taken back. */
+    public function withoutRunStopAsked(): self
+    {
+        return $this->pendingChipCancel === null ? $this : $this->mutate(['pendingChipCancel' => null])->clearArmedNotice(self::ARM_CHIP_OWNER);
     }
 
     /** Move the open run list's selection by $rows, as the wheel does: not past either end. */
@@ -4286,6 +4308,13 @@ final class App implements Model, RevisionCapable
         HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         $next = $next->withoutEmptyRunList();
+        // Neither a leader nor the list outlives a paste: the text is in the
+        // box, and the next Enter is meant for it. A click ends a leader too.
+        if ($msg instanceof PasteMsg && $this->chat?->pendingPermission() === null) {
+            $next = $next->withRunList(null)->withAgentViewLeader(false);
+        } elseif ($msg instanceof MouseClickMsg) {
+            $next = $next->withAgentViewLeader(false);
+        }
         if ($msg instanceof ToolEventPumpMsg) {
             $next = $next->tailAgentView();
         }
@@ -4577,6 +4606,7 @@ final class App implements Model, RevisionCapable
             $msg instanceof \SugarCraft\Code\App\DetachForegroundAgentsMsg => [$this->withStatus(DetachForegroundAgents::answer($this->chat)), null],
             $msg instanceof CycleTabMsg => $this->handleCycleTab($msg),
             $msg instanceof \SugarCraft\Core\Msg\QuitMsg => $this->handleQuit($msg),
+            $msg instanceof KeyMsg && $this->agentViewLeader => $this->afterLeader($msg),
             $msg instanceof KeyMsg => $this->handleKey($msg),
             $msg instanceof MouseMsg => $this->handleShellMouse($msg),
             $msg instanceof BackgroundColorMsg => $this->observeBackground($msg),
@@ -6012,6 +6042,20 @@ final class App implements Model, RevisionCapable
         return $pane === Pane::Context && !$wasDocked
             ? $this->chat?->measureContextCmd()
             : null;
+    }
+
+    /**
+     * The key after the `Ctrl+X` leader ({@see $agentViewLeader}). A prompt or
+     * a view that came up in between has the keys and knows of no leader, so
+     * it goes here, whoever answered: the letter typed after that is no chord.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function afterLeader(KeyMsg $msg): array
+    {
+        [$next, $cmd] = $this->handleKey($msg);
+
+        return [$next->withAgentViewLeader(false), $cmd];
     }
 
     /**

@@ -14,6 +14,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
@@ -28,6 +29,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
 use SugarCraft\Core\Msg\MouseWheelMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 
@@ -133,6 +135,8 @@ final class RunListKeysTest extends TestCase
         $list = self::press($view, KeyType::Down);
         $this->assertSame('r1', $list->runList?->runId, 'the list opens over an agent\'s view too');
         $this->assertSame('r2', $list->agentViewTarget);
+        $same = self::press(self::press($list, KeyType::Down), KeyType::Enter);
+        $this->assertSame([null, 'r2'], [$same->runList, $same->agentViewTarget], 'also on the row of the run on screen');
 
         $main = self::press($list, KeyType::Escape);
         $this->assertNull($main->runList);
@@ -148,19 +152,77 @@ final class RunListKeysTest extends TestCase
         $this->assertSame('h', $typed->chat?->inputBuf);
     }
 
-    public function testCStopsOnlyTheSelectedRunAndXTakesAFinishedOneOff(): void
+    /** One ↓ too many at the end of the history, and then a message is typed. */
+    #[\PHPUnit\Framework\Attributes\TestWith(['can you look'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['x marks it'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['7 days'])]
+    public function testWhatIsTypedOverTheListGoesWholeIntoTheBoxAndTouchesNoRun(string $message): void
+    {
+        $token = new CancellationSource();
+        $app = $this->app(token: $token);
+        $app->chat?->agentLive()->apply(self::finished('r1'));
+        foreach ([null, 'r2'] as $view) {
+            $list = self::press($view === null ? $app : $app->openAgentView($view), KeyType::Down);
+            $this->assertNotNull($list->runList);
+            $typed = self::type($list, $message);
+
+            $this->assertSame([null, $message, $view], [$typed->runList, $typed->chat?->inputBuf, $typed->agentViewTarget]);
+            $this->assertCount(3, $typed->runEntries());
+        }
+        $this->assertSame([], $token->takeToolCancels());
+
+        [$pasted] = self::press($app, KeyType::Down)->update(new PasteMsg('copied'));
+        $this->assertSame([null, 'copied'], [$pasted->runList, $pasted->chat?->inputBuf]);
+    }
+
+    public function testTheLeaderEndsWithTheNextKeyWhoeverTakesIt(): void
+    {
+        $token = new CancellationSource();
+        $app = $this->app(token: $token);
+        $list = self::press($app, KeyType::Down);
+
+        $typed = self::type(self::ctrlX($list), 'hi c');
+        $this->assertSame([null, 'hi c', false], [$typed->runList, $typed->chat?->inputBuf, $typed->agentViewLeader]);
+
+        $moved = self::press(self::ctrlX($list), KeyType::Down);
+        $this->assertSame(['r2', false], [$moved->runList?->runId, $moved->agentViewLeader]);
+        $this->assertSame('c', self::type($moved, 'c')->chat?->inputBuf);
+
+        // The leader of a view, and then a key that would open the list over it.
+        $dropped = self::press(self::ctrlX($app->openAgentView('r2')), KeyType::Down);
+        $this->assertSame([null, false], [$dropped->runList, $dropped->agentViewLeader]);
+
+        // A prompt that comes up after it takes the next key.
+        $asked = $this->asked(self::ctrlX($app->openAgentView('r2')));
+        $answered = self::press($asked, KeyType::Escape);
+        $this->assertNull($answered->chat?->pendingPermission());
+        $this->assertSame('c', self::type($answered, 'c')->chat?->inputBuf);
+        $this->assertSame([], $token->takeToolCancels());
+    }
+
+    public function testTheStopChordAsksFirstAndTheDismissChordTakesAFinishedOneOff(): void
     {
         $token = new CancellationSource();
         $app = $this->app(token: $token);
         $second = self::press(self::press($app, KeyType::Down), KeyType::Down);
 
-        [$stopped] = $second->update(new KeyMsg(KeyType::Char, 'c'));
+        $asked = self::type(self::ctrlX($second), 'c');
+        $this->assertSame([], $token->takeToolCancels());
+        $this->assertStringContainsString(Lang::t('tui.runs.stop_arm', ['name' => 'reviewer']), self::plain($asked));
+        $elsewhere = self::press(self::press($asked, KeyType::Down), KeyType::Up);
+        $this->assertNull($elsewhere->pendingChipCancel, 'another key takes the question back');
+        self::type(self::ctrlX($elsewhere), 'c');
+        self::type(self::ctrlX($asked), 'x');
+        $this->assertSame([], $token->takeToolCancels(), 'and a running one is never dismissed');
+
+        $stopped = self::type(self::ctrlX($asked), 'c');
         $this->assertSame(['call_2'], $token->takeToolCancels());
         $this->assertFalse($token->isSoftCancelled(), 'the turn itself carries on');
         $this->assertSame('r2', $stopped->runList?->runId);
 
         $app->chat?->agentLive()->apply(self::finished('r2'));
-        [$left] = $stopped->update(new KeyMsg(KeyType::Char, 'x'));
+        $this->assertSame(Lang::t('tui.app.bg_agent.finished', ['names' => 'explore']), self::type(self::ctrlX($stopped), 'c')->status);
+        $left = self::type(self::ctrlX($stopped), 'x');
         $this->assertSame(['r1', 'r3'], array_map(static fn ($entry): string => $entry->state->id, $left->runEntries()));
         $this->assertSame([], $token->takeToolCancels());
         $this->assertSame('r3', self::press($left, KeyType::Enter)->agentViewTarget, 'the run in its place is selected');
@@ -170,7 +232,7 @@ final class RunListKeysTest extends TestCase
     {
         $app = $this->app(1);
         $app->chat?->agentLive()->apply(self::finished('r1'));
-        [$gone] = self::press($app, KeyType::Down)->update(new KeyMsg(KeyType::Char, 'x'));
+        $gone = self::type(self::ctrlX(self::press($app, KeyType::Down)), 'x');
 
         $this->assertNull($gone->runList);
         $gone->chat?->agentLive()->apply(self::started(2));
@@ -180,19 +242,7 @@ final class RunListKeysTest extends TestCase
     /** The prompt has the keys; the list waits for its answer. */
     public function testAPermissionPromptTakesTheKeysAndTheListIsStillThereAfterwards(): void
     {
-        $list = self::press($this->app(), KeyType::Down);
-        $arguments = ['command' => 'make install'];
-        $this->inbox[] = [1, new ToolStarted('call_9', 'Bash', $arguments)];
-        $this->inbox[] = [1, new PermissionAsked(new PendingAsk(
-            PendingAsk::askId('call_9', 'Bash', $arguments), 'call_9', 'Bash', $arguments, 'needs approval', 'gate', 'default',
-            [PermissionReply::Once->value, PermissionReply::Reject->value], ['tool' => 'Bash'], static function (): void {
-            },
-        ))];
-        $asked = $list;
-        for ($i = 0; $i < 3; $i++) {
-            [$asked] = $asked->update(new ToolEventPumpMsg());
-        }
-        $this->assertNotNull($asked->chat?->pendingPermission(), 'fixture: the prompt is up');
+        $asked = $this->asked(self::press($this->app(), KeyType::Down));
 
         $down = self::press($asked, KeyType::Down);
         $this->assertSame('r1', $down->runList?->runId, 'an arrow does not move the list behind it');
@@ -200,6 +250,24 @@ final class RunListKeysTest extends TestCase
         $this->assertNull($answered->chat?->pendingPermission());
         $this->assertSame('r1', $answered->runList?->runId);
         $this->assertSame('r2', self::press($answered, KeyType::Down)->runList?->runId);
+    }
+
+    /** $app with a permission prompt up. */
+    private function asked(App $asked): App
+    {
+        $arguments = ['command' => 'make install'];
+        $this->inbox[] = [1, new ToolStarted('call_9', 'Bash', $arguments)];
+        $this->inbox[] = [1, new PermissionAsked(new PendingAsk(
+            PendingAsk::askId('call_9', 'Bash', $arguments), 'call_9', 'Bash', $arguments, 'needs approval', 'gate', 'default',
+            [PermissionReply::Once->value, PermissionReply::Reject->value], ['tool' => 'Bash'], static function (): void {
+            },
+        ))];
+        for ($i = 0; $i < 3; $i++) {
+            [$asked] = $asked->update(new ToolEventPumpMsg());
+        }
+        $this->assertNotNull($asked->chat?->pendingPermission(), 'fixture: the prompt is up');
+
+        return $asked;
     }
 
     public function testARowOpensWithAClickAndTheWheelMovesWithoutGoingRound(): void
@@ -237,6 +305,20 @@ final class RunListKeysTest extends TestCase
     private static function press(App $app, KeyType $key, bool $alt = false): App
     {
         return self::told($app, new KeyMsg($key, alt: $alt));
+    }
+
+    private static function ctrlX(App $app): App
+    {
+        return self::told($app, new KeyMsg(KeyType::Char, 'x', ctrl: true));
+    }
+
+    private static function type(App $app, string $text): App
+    {
+        foreach (str_split($text) as $char) {
+            $app = self::told($app, $char === ' ' ? new KeyMsg(KeyType::Space, ' ') : new KeyMsg(KeyType::Char, $char));
+        }
+
+        return $app;
     }
 
     private static function told(App $app, Msg $msg): App

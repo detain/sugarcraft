@@ -358,10 +358,10 @@ narrow terminal leaves out the figures first, then the task.
 | `↓` / `↑` | Move; `↓` on the last run goes to the first, `↑` on the first goes back to the input box |
 | `PgDn` / `PgUp`, or the wheel | Move by a page, or by a row |
 | `Enter`, or a click | Open the run in the Agent View |
-| `c` | Stop that run (only its `Task` call; the turn goes on) |
-| `x` | Take a finished run off the list, or stop a running one |
+| `Ctrl+X` `c`, twice | Stop that run (only its `Task` call; the turn goes on) |
+| `Ctrl+X` `x` | Take a finished run off the list |
 | `Esc` | Back to the main chat, also when the list is open over a run's view |
-| any other key | Closes the list and lands in the input box |
+| any other key, a letter too | Closes the list and lands in the input box |
 
 ### The Agent View
 

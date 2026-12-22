@@ -192,7 +192,11 @@ final class BackgroundAgentRunsTest extends TestCase
         [$list] = $app->update(new KeyMsg(KeyType::Down));
         self::assertSame($this->id, $list->runList?->runId);
 
-        [$stopping] = $list->update(new KeyMsg(KeyType::Char, 'c'));
+        $stopping = $list;
+        foreach ([1, 2] as $_) {
+            [$stopping] = $stopping->update(new KeyMsg(KeyType::Char, 'x', ctrl: true));
+            [$stopping] = $stopping->update(new KeyMsg(KeyType::Char, 'c'));
+        }
 
         self::assertSame(Lang::t('tui.app.bg_agent.stopping', ['names' => 'coder']), $stopping->status);
     }

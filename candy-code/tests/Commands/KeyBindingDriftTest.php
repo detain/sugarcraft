@@ -575,7 +575,7 @@ final class KeyBindingDriftTest extends TestCase
         }
 
         $this->assertSame(
-            ['chat.cancel', 'chat.message-picker', 'agentview.cancel', 'agentview.pause', 'agentview.stop-all', 'agentview.open-session', 'agentview.background', 'agentview.interrupt'],
+            ['chat.cancel', 'chat.message-picker', 'runs.cancel', 'runs.dismiss', 'agentview.cancel', 'agentview.pause', 'agentview.stop-all', 'agentview.open-session', 'agentview.background', 'agentview.interrupt'],
             $sequences,
             'chord() cannot tell a sequence from a choice, so the set of rows written as a sequence is '
             . 'held here explicitly',
@@ -2387,18 +2387,21 @@ final class KeyBindingDriftTest extends TestCase
             },
             'runs.cancel' => function (array $k): void {
                 $token = new \SugarCraft\Async\CancellationSource();
-                $this->runListAt(2, $token)->update($k[0]);
+                [$asked] = $this->runListAt(2, $token)->update($k[0])[0]->update($k[1]);
+                $this->assertSame([], $token->takeToolCancels(), 'the first time it asks');
+                $asked->update($k[0])[0]->update($k[1]);
                 $this->assertSame(['call_2'], $token->takeToolCancels(), 'only that run\'s Task call is stopped');
                 $this->assertFalse($token->isSoftCancelled(), 'the turn carries on');
             },
             'runs.dismiss' => function (array $k): void {
                 $token = new \SugarCraft\Async\CancellationSource();
-                [$after] = $this->runListAt(3, $token, finishedThird: true)->update($k[0]);
+                [$after] = $this->runListAt(3, $token, finishedThird: true)->update($k[0])[0]->update($k[1]);
                 $this->assertSame(['run-1', 'run-2'], array_map(static fn ($entry): string => $entry->state->id, $after->runEntries()), 'a finished run is taken off');
                 $this->assertSame([], $token->takeToolCancels());
 
-                $this->runListAt(1, $token)->update($k[0]);
-                $this->assertSame(['call_1'], $token->takeToolCancels(), 'a running one is stopped');
+                $running = $this->runListAt(1, $token)->update($k[0])[0]->update($k[1])[0]->update($k[0])[0]->update($k[1])[0];
+                $this->assertSame([], $token->takeToolCancels(), 'a running one is not stopped');
+                $this->assertCount(3, $running->runEntries(), 'and stays');
             },
             'runs.back' => function (array $k): void {
                 [$app] = $this->runListAt(2)->update($k[0]);
