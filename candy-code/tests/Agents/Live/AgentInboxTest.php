@@ -56,6 +56,27 @@ final class AgentInboxTest extends TestCase
         $this->assertSame([], $inbox->drain(self::AGENT), 'each message is handed out once');
     }
 
+    /** Any command the user runs can empty the marks, or copy a signed line: "yes, go ahead" must not be said twice. */
+    public function testWhatWasReadIsNotReadAgainWhenItsMarkIsGoneOrItsLineIsCopied(): void
+    {
+        $inbox = $this->inbox();
+        $go = $inbox->send(self::AGENT, AgentMessage::fromUser('yes, go ahead', MessageMode::Interrupt));
+        $inbox->control(self::AGENT, 'cancel');
+        $file = $this->root . '/' . self::AGENT . '/inbox.jsonl';
+        file_put_contents($file, (string) file_get_contents($file), FILE_APPEND);
+        self::assertCount(1, $inbox->drain(self::AGENT));
+        self::assertCount(1, $inbox->takeControls(self::AGENT));
+
+        file_put_contents($file . '.read_markers', '');
+
+        self::assertFalse($inbox->pending(self::AGENT), 'it cuts no step short any more');
+        self::assertSame([], $inbox->takeControls(self::AGENT));
+        self::assertSame([], $inbox->drain(self::AGENT));
+        self::assertSame([], $this->inbox()->unread(self::AGENT), 'the marks are back for another reader');
+        // An agent that begins again is given it on purpose.
+        self::assertSame([$go->msgId], array_column($inbox->handedOut(self::AGENT), 'msgId'));
+    }
+
     /** A daemon believes what its launch signed for it, not what was signed for another daemon or by the bare launch key. */
     public function testEachDaemonHasAKeyOfItsOwn(): void
     {

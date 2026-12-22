@@ -131,7 +131,7 @@ final class MailboxTurnInbox implements TurnInbox
         };
         $messages = [...($read ? $inbox->handedOut($agentId, $onRefused) : []), ...$inbox->drain($agentId, $onRefused)];
         $lost = [...array_map(static fn (AgentMessage $message): array => [$message->msgId, $message->from, ': ' . self::quoted($message->text)], $messages), ...$refused];
-        $noted = $lost === [] || $log === null ? [] : self::noted($log);
+        $noted = $lost === [] || $log === null ? [] : self::noted($log, !$read);
         $lost = array_filter($lost, static fn (array $row): bool => !isset($noted[$row[0]]));
         foreach ($lost as [$msgId, $from, $text]) {
             $log?->append(SubAgentTranscriptLog::T_STATUS, [
@@ -145,11 +145,17 @@ final class MailboxTurnInbox implements TurnInbox
         return \count($lost);
     }
 
-    /** @return array<string, true> the ids of the messages {@see undelivered()} noted in $log before, as a leg of a run may have */
-    private static function noted(SubAgentTranscriptLog $log): array
+    /**
+     * @param bool $delivered whether those $log shows delivered count too: the mailbox may have forgotten that they were read
+     * @return array<string, true> the ids of the messages {@see undelivered()} noted in $log before, as a leg of a run may have
+     */
+    private static function noted(SubAgentTranscriptLog $log, bool $delivered): array
     {
         $ids = [];
         foreach (AgentTranscriptTail::readAll($log->path()) as $item) {
+            if ($delivered && $item['t'] === SubAgentTranscriptLog::T_INBOX && \is_string($item['msgId'] ?? null)) {
+                $ids[$item['msgId']] = true;
+            }
             $error = $item['t'] === SubAgentTranscriptLog::T_STATUS && \is_string($item['error'] ?? null) ? $item['error'] : '';
             foreach ([self::LOST_WITH_WORK, self::LOST_TOO_LATE] as $why) {
                 // Only the id right behind our own words: what follows quotes the sender.

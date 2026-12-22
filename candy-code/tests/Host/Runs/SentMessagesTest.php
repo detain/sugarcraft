@@ -123,6 +123,17 @@ final class SentMessagesTest extends TestCase
         self::assertSame([$message->msgId], $this->dropped());
     }
 
+    /** What the transcript shows as read is not called lost by whoever finds it unread in the mailbox. */
+    public function testAReadMessageWhoseMarkIsGoneIsNotNotedAsLost(): void
+    {
+        $this->send('only the docs');
+        MailboxTurnInbox::new($this->inbox, 'run-1', $this->log)->drain(1);
+        file_put_contents(AgentInbox::directoryFor($this->scope, (string) AgentInbox::defaultRoot()) . '/run-1/inbox.jsonl.read_markers', '');
+
+        self::assertSame(0, MailboxTurnInbox::undelivered(AgentInbox::forSession($this->scope) ?? self::fail(), 'run-1', $this->log, read: false));
+        self::assertSame([], $this->dropped());
+    }
+
     private function send(string $text, string|null|false $log = false): AgentMessage
     {
         $told = $this->sent()->follow($this->inbox, 'run-1', 'run-1', 'coder', 'conversation', $log === false ? $this->log->path() : $log, fn (): RunEnd => $this->end);

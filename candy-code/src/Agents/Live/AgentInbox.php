@@ -42,6 +42,11 @@ use SugarCraft\Code\Agents\TeamMessage;
  * A line that fails the check is DROPPED and reported, never delivered as a
  * lesser message. Parent and agent messages are unsigned. They carry no user
  * authority, and the framing says so.
+ *
+ * READ ONCE. That a message was read is kept in a file beside the mailbox,
+ * which any process of the user can empty, and a signed line can be copied; so
+ * the reader remembers in memory what it took, and a message that comes up
+ * again is not the user speaking again.
  */
 final class AgentInbox
 {
@@ -72,6 +77,9 @@ final class AgentInbox
     private const KEY_BYTES = 32;
 
     private static ?string $launchKey = null;
+
+    /** @var array<string, array<string, true>> by agent, the ids of the messages taken from its mailbox here */
+    private array $taken = [];
 
     private function __construct(
         private readonly Mailbox $mailbox,
@@ -259,11 +267,12 @@ final class AgentInbox
                     $onRejected($team->id, $team->fromTeammateId, $rejection ?? 'the message was malformed');
                 }
             } elseif ($message->mode->deliveredMidRun()) {
-                $messages[] = $message;
+                // By id: a line can be in the file twice.
+                $messages[$message->msgId] = $message;
             }
         }
 
-        return $messages;
+        return array_values($messages);
     }
 
     /**
@@ -367,8 +376,13 @@ final class AgentInbox
             if ($message !== null && $rejection === null && !$wanted($message->mode)) {
                 continue;
             }
+            if (isset($this->taken[$agentId][$team->id])) {
+                // Twice in the file.
+                continue;
+            }
             // Consumed either way: a rejected line is reported once, not on
             // every step for the rest of the run.
+            $this->taken[$agentId][$team->id] = true;
             $this->mailbox->markRead($agentId, $team->id);
             if ($message === null || $rejection !== null) {
                 if ($onRejected !== null) {
@@ -398,7 +412,16 @@ final class AgentInbox
 
         $rows = [];
         foreach ($this->mailbox->receive($agentId) as $team) {
-            if ($team->read !== $read || $team->type !== self::MESSAGE_TYPE) {
+            if ($team->type !== self::MESSAGE_TYPE) {
+                continue;
+            }
+            $wasRead = $team->read;
+            if (!$wasRead && isset($this->taken[$agentId][$team->id])) {
+                // Its mark is gone: put it back for whoever reads the mailbox after this run.
+                $this->mailbox->markRead($agentId, $team->id);
+                $wasRead = true;
+            }
+            if ($wasRead !== $read) {
                 continue;
             }
             $message = AgentMessage::fromArray($team->payload);
