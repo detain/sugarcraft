@@ -194,6 +194,33 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertSame(['touched', 'touched'], $this->touched());
     }
 
+    /** No agent of the run reads what is sent to the session meanwhile. */
+    public function testAMessageSentDuringARunWaitsForItsEndAndIsNotSaidToSteerIt(): void
+    {
+        $this->save(self::ONE);
+        $host = $this->host('a', self::asking());
+        $heard = [];
+        $host->onEvent(static function (SessionEvent $event) use (&$heard): void {
+            $heard[] = $event->type;
+        });
+        $host->submit('/workflow run --wait ship');
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+
+        self::assertSame(TurnTicket::QUEUED, $host->submit('and then?')->admitted);
+        $host->answer($host->pendingAsks()[0]->askId, PermissionReply::Reject, byUser: true);
+        $this->until($host, static function () use ($host): bool {
+            foreach ($host->pendingAsks() as $ask) {
+                $host->answer($ask->askId, PermissionReply::Reject, byUser: true);
+            }
+
+            return !$host->isBusy();
+        });
+
+        self::assertNotContains(SessionEvent::TURN_STEERED, $heard);
+        self::assertSame(1, substr_count(self::text($host->history()), 'and then?'));
+        Loop::run();
+    }
+
     public function testStopWithdrawsTheQuestionAndFreesTheSession(): void
     {
         $this->save(self::ONE);

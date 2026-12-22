@@ -209,7 +209,8 @@ trait SessionAdmission
                     ->withNotice($options->notice)
                     ->withSendKey($options->idempotencyKey);
                 $turn = $this->turn;
-                $steerId = $this->workspace->backend instanceof InteractiveTurn
+                // A workflow run that holds the session reads none: it is a follow-up.
+                $steerId = $this->workspace->backend instanceof InteractiveTurn && !$this->workflowTurn
                     ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT, $options->notice)
                     : null;
                 // NEVER LOST, as in the TUI: a steer is also held as a
