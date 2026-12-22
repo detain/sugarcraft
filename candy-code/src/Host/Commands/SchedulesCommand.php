@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\Commands;
 
 use SugarCraft\Code\Background\Schedule;
-use SugarCraft\Code\Background\ScheduleFactory;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -29,7 +28,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
  * turns will act on. `/loop` is absent from the read-only set for the same
  * reason seen from the other side: it programs future turns.
  *
- * CREATION goes through {@see ScheduleFactory} since C-AGT-5.b — the same
+ * CREATION goes through {@see \SugarCraft\Code\Background\ScheduleFactory} since C-AGT-5.b — the same
  * single path the Schedule tool uses, so the mode ceiling, the model-row cap,
  * the root binding, and the one-interval arming cannot drift between the two
  * surfaces (a hand-rolled second creator was the whole reason the factory
@@ -90,7 +89,7 @@ final class SchedulesCommand implements HostCommand
 
     /**
      * `add <name> <interval> <prompt> [--mode <mode>] [--provider <name>]` —
-     * creation through the {@see ScheduleFactory}, the tool's own single path.
+     * creation through {@see ScheduleEdit::add()} and so the factory, the tool's own single path.
      * The interval takes `/loop`'s grammar ({@see LoopCommand::intervalSeconds});
      * everything the factory refuses (shape, ceiling, cap, missing root)
      * reaches the speaker verbatim, exactly as a caught tool error would —
@@ -110,11 +109,6 @@ final class SchedulesCommand implements HostCommand
             return CommandResult::errorReply($text, Lang::t('host.schedules.add_usage'));
         }
         $name = $m[1];
-        $seconds = LoopCommand::intervalSeconds($m[2]);
-        if ($seconds === null) {
-            return CommandResult::errorReply($text, Lang::t('host.schedules.add_bad_interval', ['interval' => $m[2]]));
-        }
-
         $mode = null;
         $provider = null;
         $rest = $m[3];
@@ -154,31 +148,17 @@ final class SchedulesCommand implements HostCommand
             return CommandResult::errorReply($text, Lang::t('host.schedules.add_usage'));
         }
 
-        try {
-            $schedule = ScheduleFactory::new(
-                [
-                    'name' => $name,
-                    'every' => $seconds,
-                    'prompt' => $prompt,
-                    'provider' => $provider,
-                    'permission_mode' => $mode,
-                    'kind' => $heartbeat ? Schedule::KIND_HEARTBEAT : Schedule::KIND_TASK,
-                ],
-                $context->root,
-                $context->permissionGate?->mode() ?? PermissionMode::Default,
-                $registry,
-                time(),
-            );
-        } catch (\InvalidArgumentException | \RuntimeException $e) {
-            return CommandResult::errorReply($text, $e->getMessage());
-        }
-
-        return CommandResult::reply($text, Lang::t('host.schedules.added', [
-            'name' => $schedule->name,
-            'every' => LoopCommand::everyLabel($schedule->everySeconds),
-            'prompt' => $schedule->prompt,
-            'next' => date('Y-m-d H:i:s', $schedule->nextDue),
-        ]));
+        return self::answer($text, ScheduleEdit::add(
+            $registry,
+            $context->root,
+            $context->permissionGate?->mode() ?? PermissionMode::Default,
+            $name,
+            $m[2],
+            $prompt,
+            $heartbeat,
+            $mode,
+            $provider,
+        ));
     }
 
     /**
@@ -244,62 +224,27 @@ final class SchedulesCommand implements HostCommand
     private static function flip(string $text, ScheduleRegistry $registry, array $words, bool $enable): CommandResult
     {
         $name = $words[2] ?? '';
-        if ($name === '') {
-            return CommandResult::errorReply($text, Lang::t('host.schedules.usage'));
-        }
-        $row = $registry->setEnabled($name, $enable);
-        if ($row === null) {
-            return CommandResult::errorReply($text, Lang::t('host.schedules.unknown', ['name' => $name]));
-        }
-        if (!$row->persisted) {
-            return CommandResult::reply($text, Lang::t(
-                $enable ? 'host.schedules.enabled_loop' : 'host.schedules.disabled_loop',
-                ['name' => $name],
-            ));
-        }
-        try {
-            $registry->persist();
-        } catch (\Throwable $e) {
-            return CommandResult::errorReply($text, Lang::t('host.schedules.persist_failed', [
-                'name' => $name,
-                'error' => $e->getMessage(),
-            ]));
-        }
 
-        return CommandResult::reply($text, Lang::t(
-            $enable ? 'host.schedules.enabled' : 'host.schedules.disabled',
-            ['name' => $name],
-        ));
+        return $name === ''
+            ? CommandResult::errorReply($text, Lang::t('host.schedules.usage'))
+            : self::answer($text, ScheduleEdit::setEnabled($registry, $name, $enable));
     }
 
     /** @param list<string> $words */
     private static function delete(string $text, ScheduleRegistry $registry, array $words): CommandResult
     {
         $name = $words[2] ?? '';
-        if ($name === '') {
-            return CommandResult::errorReply($text, Lang::t('host.schedules.usage'));
-        }
-        $row = $registry->get($name);
-        if ($row === null) {
-            return CommandResult::errorReply($text, Lang::t('host.schedules.unknown', ['name' => $name]));
-        }
-        $wasPersisted = $row->persisted;
-        $registry->remove($name);
-        if ($wasPersisted) {
-            try {
-                $registry->persist();
-            } catch (\Throwable $e) {
-                return CommandResult::errorReply($text, Lang::t('host.schedules.persist_failed', [
-                    'name' => $name,
-                    'error' => $e->getMessage(),
-                ]));
-            }
 
-            return CommandResult::reply($text, Lang::t('host.schedules.deleted', ['name' => $name]));
-        }
-        // Only in-process: the row never touched disk, and this host's clock
-        // is where it lived.
-        return CommandResult::reply($text, Lang::t('host.schedules.deleted_loop', ['name' => $name]));
+        return $name === ''
+            ? CommandResult::errorReply($text, Lang::t('host.schedules.usage'))
+            : self::answer($text, ScheduleEdit::delete($registry, $name));
+    }
+
+    private static function answer(string $text, ScheduleEdit $edit): CommandResult
+    {
+        return $edit->failure === null
+            ? CommandResult::reply($text, $edit->message)
+            : CommandResult::errorReply($text, $edit->message);
     }
 
     /** The recorded fireDue decision as the one word-plus-reason the row line shows. */

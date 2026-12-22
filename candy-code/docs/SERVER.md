@@ -557,6 +557,8 @@ it and the two tables below are generated from the code
 | `push.subscribe` | write | yes | `endpoint`, `keys` | Store this browser's push endpoint so the server can notify it when a question is waiting or a turn finished while no client follows the session. The endpoint must be an https URL at a known push service (FCM, Mozilla, Apple, Microsoft); anything else is refused and nothing is stored. Keys arrive as the browser reports them (p256dh: base64url P-256 point, auth: base64url 16 octets). name opts the row into carrying the session title in the payload — WITHOUT it every notification stays redacted generic text. |
 | `push.unsubscribe` | write | yes | `endpoint` | Drop the stored row for this push endpoint, when this client's principal class owns it; an unknown or foreign-owned endpoint answers false. |
 | `push.vapidKey` | read |  | — | The VAPID public key (RFC 8292, base64url of the 65-octet P-256 point) this server signs push messages with — the value the browser passes to PushManager.subscribe(). The private half never leaves the server. |
+| `schedules.list` | read |  | — | The repeating prompts of the project (of the session named, when one is) and the loops of that session. |
+| `schedules.set` | write | yes | `action`, `name` | Enable, disable, delete or add a schedule, as /schedules does; answers the list as it now stands. |
 | `server.health` | read |  | — | Liveness and load. |
 | `server.hello` | read |  | — | The handshake: protocol version, features, limits; optionally resume subscriptions (snapshotLimit pages their reset snapshots). |
 | `server.info` | read |  | — | What this server offers: providers, agents, commands, tools, permission modes. |
@@ -1086,6 +1088,18 @@ client's `bg.spawn`, a schedule, a webhook — wait for `bg.inject` as before.
 for one session (its results then wait for `bg.inject`), `enabled: true` turns
 it back on, and without `enabled` it only answers whether it is on; it is on
 unless turned off, and the setting lasts as long as the server runs.
+
+**Schedules.** `schedules.list` answers the repeating prompts of the project (of
+the session named by `sessionId`, when one is) and that session's own `/loop`
+rows: cadence, next time, what became of the last one, and the run still going.
+`schedules.set` (scope `write`) enables, disables, deletes or adds one, exactly
+as `/schedules` does, and answers the list as it then stands. Neither writes
+into the conversation. Because `schedules.json` is one file for every project on
+the machine, rows of other projects are only counted (`elsewhere`), a row that
+names no project is listed without its prompt, and the notes about broken rows
+are only counted (`problems`): `/schedules` spells all of them out. A viewer
+pinned to sessions sees no file rows. Kinds: `schedule_not_found`,
+`schedule_refused`, `schedule_not_written`, `schedules_unavailable`.
 
 **A spawned daemon runs in the server's mode.** A `bg.spawn` — and the
 host-side `/bg` it mirrors — starts its daemon in this server's admitted

@@ -579,7 +579,7 @@ final class ForeignAgentPresetWiringTest extends TestCase
                 // permission_mode, settled against the live gate by
                 // ScheduleFactory (the stricter-of ceiling above), and `list`
                 // echoes the stored row. No preset or Agent field is read.
-                'Host/Commands/SchedulesCommand.php',
+                'Host/Commands/ScheduleEdit.php',
                 // O-3b: the same — SessionHost's own per-session mode, the
                 // protocol's `permission_mode_refused` error tag, and the
                 // server/session snapshots reading ServerConfig or the host.
@@ -607,6 +607,9 @@ final class ForeignAgentPresetWiringTest extends TestCase
                 // preset's field.
                 'Protocol/Methods/BgMethods.php',
                 'Protocol/Methods/PermissionMethods.php',
+                // NOT an Agent reader: the ceiling of a schedule added from the
+                // browser is the session's or the server's own mode.
+                'Protocol/Methods/SchedulesMethods.php',
                 'Protocol/Methods/ServerMethods.php',
                 'Protocol/Methods/SessionMethods.php',
                 'Protocol/ServerContext.php',

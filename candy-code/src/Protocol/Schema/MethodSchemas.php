@@ -116,6 +116,11 @@ final class MethodSchemas
             ], ['role', 'content', 'uiOnly'])),
             'effects' => Schema::arrayOf(Schema::string()),
         ], ['rows', 'effects'], open: false);
+        $schedules = [
+            'items' => Schema::arrayOf(Schema::ref(D::SCHEDULE)),
+            'elsewhere' => Schema::integer(0)->describe('Schedules of other projects, which only `/schedules` spells out.'),
+            'problems' => Schema::integer(0)->describe('Notes about rows of schedules.json that were refused, changed or cannot fire; `/schedules` spells them out.'),
+        ];
         $workflowStatus = Schema::object(['workflowId' => Schema::string(), 'status' => Schema::enum(\array_map(static fn (\SugarCraft\Code\Workflows\WorkflowStatus $s): string => $s->value, \SugarCraft\Code\Workflows\WorkflowStatus::cases()))], ['workflowId', 'status']);
 
         $schemas = [
@@ -792,6 +797,21 @@ final class MethodSchemas
             'bg.stop' => [
                 Schema::object(['bgId' => Schema::string(128)], ['bgId']),
                 Schema::object(['bgId' => Schema::string(), 'outcome' => Schema::string()], ['bgId', 'outcome']),
+            ],
+
+            'schedules.list' => [Schema::object($sid), Schema::object($schedules, ['items', 'elsewhere', 'problems'])],
+            'schedules.set' => [
+                Schema::object([
+                    ...$sid,
+                    'action' => Schema::enum(['enable', 'disable', 'delete', 'add']),
+                    'name' => Schema::string(64),
+                    'interval' => Schema::string(32)->describe('For `add`: seconds, or 90s, 15m, 2h, 1d.'),
+                    'prompt' => Schema::string(65_536)->describe('For `add`.'),
+                    'heartbeat' => Schema::boolean()->describe('For `add`: a run that finds nothing to report says nothing.'),
+                    'permissionMode' => Schema::string(32)->describe('For `add`: never looser than the session\'s mode, and never one that answers questions without a human.'),
+                    'provider' => Schema::string(128)->describe('For `add`.'),
+                ], ['action', 'name']),
+                Schema::object(['message' => Schema::string(), ...$schedules], ['message', 'items', 'elsewhere', 'problems']),
             ],
 
             'shells.list' => [$sessionOnly, $items(Schema::ref(D::BACKGROUND_SHELL))],

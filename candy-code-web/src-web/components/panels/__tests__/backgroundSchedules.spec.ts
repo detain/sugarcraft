@@ -1,27 +1,28 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useBackgroundStore } from '../../../stores/agents/background'
+import { everyLabel } from '../../../stores/agents/schedules'
 import { Wire } from '../../../stores/agents/__tests__/harness'
+import { useBackgroundStore } from '../../../stores/agents/background'
+import type { Schedule } from '../../../protocol/generated'
 import BackgroundPanel from '../BackgroundPanel.vue'
 
 /**
- * C-AGT-5.b: the panel's Schedules section is a thin client of the host's
- * `/schedules` command — the roster arrives as command.exec rows (the same
- * listing text the TUI reads, last-fire outcome suffix included), and the
- * per-row buttons send the command's mutating verbs and reload. No
- * web-only schedule grammar: what the command did not print, the panel
- * does not claim.
+ * The panel's Schedules section: the project's rows as `schedules.list` gives
+ * them, changed with `schedules.set`. It never runs `/schedules`, which would
+ * write the listing into the conversation each time the panel opens.
  */
+const row = (name: string, over: Partial<Schedule> = {}): Schedule => ({ name, enabled: true, kind: 'task', bound: true, everySeconds: 86_400, nextDue: 1_792_000_000, prompt: `do ${name}`, last: null, busy: null, ...over })
 
-const LISTING = [
-  '[on] (file) nightly — every 1d, next 2026-10-28 03:00:00 @ /srv/nightly: Run the suite… — last: fired',
-  '[off] (file) parked — every 6h, next 2026-10-27 18:40:00 @ /srv/nightly: Tidy the artifacts…',
-  'Load notes from schedules.json:',
-  '  - schedule "typo" was skipped: every must be an integer',
-].join('\n')
-
-const LIST_RESULT = { rows: [{ role: 'system', content: LISTING, uiOnly: true }], effects: [] }
+const LIST = {
+  items: [
+    row('nightly', { last: { action: 'fired', at: 1_791_900_000 } }),
+    row('parked', { enabled: false, everySeconds: 21_600, kind: 'heartbeat' }),
+    row('homeless', { bound: false, prompt: '' }),
+  ],
+  elsewhere: 2,
+  problems: 1,
+}
 
 let pinia: ReturnType<typeof createPinia>
 let wire: Wire
@@ -32,75 +33,109 @@ beforeEach(() => {
   wire = new Wire()
 })
 
-/** Mount with the roster answered (the mount's command.exec /schedules). */
-async function openPanel(scopes: string[] = ['read', 'write', 'approve', 'admin']) {
+async function openPanel(scopes: string[] = ['read', 'write', 'approve', 'admin'], sessionId: string | null = 's1') {
   await wire.connect(() => useBackgroundStore(), { principal: { kind: 'owner', scopes } })
   await wire.answer('bg.list', { items: [] })
-  const wrapper = mount(BackgroundPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+  const wrapper = mount(BackgroundPanel, { props: { sessionId }, global: { plugins: [pinia] } })
   await flushPromises()
-  await wire.answer('command.exec', LIST_RESULT)
+  await wire.answer('schedules.list', LIST)
   await flushPromises()
   return wrapper
 }
 
+const names = (wrapper: Awaited<ReturnType<typeof openPanel>>) => wrapper.findAll('[data-testid="bg-schedule"]').map((item) => item.attributes('data-name'))
+
 describe('BackgroundPanel schedules section', () => {
-  it('reads the roster through command.exec /schedules and renders the listing verbatim', async () => {
+  it('shows the rows of the session on screen and runs no command for them', async () => {
     const wrapper = await openPanel()
-    const sent = wire.sent('command.exec')
-    expect(sent).toHaveLength(1)
-    expect(sent[0]?.params).toMatchObject({ sessionId: 's1', name: 'schedules' })
-    const lines = wrapper.findAll('[data-testid="bg-schedule-line"]')
-    expect(lines).toHaveLength(4)
-    expect(lines[0]?.text()).toContain('nightly')
-    expect(lines[0]?.text()).toContain('— last: fired')
-    // Note lines render for reading but are not rows: no buttons on them.
-    expect(lines[2]?.find('[data-testid^="bg-schedule-toggle-"]').exists()).toBe(false)
-    expect(lines[3]?.find('button').exists()).toBe(false)
-  })
-
-  it('a live row carries disable + delete; the disabled row carries enable', async () => {
-    const wrapper = await openPanel()
-    const lines = wrapper.findAll('[data-testid="bg-schedule-line"]')
-    expect(lines[0]?.find('[data-testid="bg-schedule-toggle-nightly"]').text()).toBe('Disable')
-    expect(lines[0]?.find('[data-testid="bg-schedule-delete-nightly"]').exists()).toBe(true)
-    expect(lines[1]?.find('[data-testid="bg-schedule-toggle-parked"]').text()).toBe('Enable')
-  })
-
-  it('disable sends the verb with the row name, then reloads the roster', async () => {
-    const wrapper = await openPanel()
-    await wrapper.find('[data-testid="bg-schedule-toggle-nightly"]').trigger('click')
-    await flushPromises()
-    await wire.answer('command.exec', { rows: [{ role: 'system', content: 'Schedule nightly disabled.', uiOnly: true }], effects: [] })
-    await flushPromises()
-    const verb = wire.sent('command.exec')[1]
-    expect(verb?.params).toMatchObject({ sessionId: 's1', name: 'schedules', args: 'disable nightly' })
-    await wire.answer('command.exec', LIST_RESULT)
-    await flushPromises()
-    const reload = wire.sent('command.exec')[2]
-    expect(reload?.params).toMatchObject({ sessionId: 's1', name: 'schedules' })
-    expect(wrapper.findAll('[data-testid="bg-schedule-line"]')).toHaveLength(4)
-  })
-
-  it('delete sends delete <name> through the same command', async () => {
-    const wrapper = await openPanel()
-    await wrapper.find('[data-testid="bg-schedule-delete-nightly"]').trigger('click')
-    await flushPromises()
-    await wire.answer('command.exec', { rows: [{ role: 'system', content: 'Schedule nightly deleted.', uiOnly: true }], effects: [] })
-    await flushPromises()
-    expect(wire.sent('command.exec')[1]?.params).toMatchObject({ sessionId: 's1', name: 'schedules', args: 'delete nightly' })
-  })
-
-  it('without a session nothing is asked and the hint stands; without write scope the rows carry no buttons', async () => {
-    await wire.connect(() => useBackgroundStore())
-    await wire.answer('bg.list', { items: [] })
-    const bare = mount(BackgroundPanel, { props: { sessionId: null }, global: { plugins: [pinia] } })
-    await flushPromises()
+    expect(wire.sent('schedules.list').map((frame) => frame.params)).toEqual([{ sessionId: 's1' }])
     expect(wire.sent('command.exec')).toHaveLength(0)
-    expect(bare.find('[data-testid="bg-schedules"]').text()).toContain('Open a session')
+    expect(names(wrapper)).toEqual(['nightly', 'parked', 'homeless'])
+    const [nightly, parked, homeless] = wrapper.findAll('[data-testid="bg-schedule"]').map((item) => item.text())
+    expect(nightly).toContain('every 1d, next')
+    expect(nightly).toContain('do nightly')
+    expect(nightly).toContain('last run')
+    expect(parked).toContain('quiet check')
+    expect(parked).toContain('off, every 6h')
+    expect(homeless).toContain('never runs')
+    expect(wrapper.find('[data-testid="bg-schedules-elsewhere"]').text()).toContain('2')
+    expect(wrapper.find('[data-testid="bg-schedules-problems"]').text()).toContain('1')
+  })
 
-    const readOnly = await openPanel(['read'])
-    expect(readOnly.findAll('[data-testid="bg-schedule-line"]')).toHaveLength(4)
-    expect(readOnly.find('[data-testid="bg-schedule-toggle-nightly"]').exists()).toBe(false)
-    expect(readOnly.find('[data-testid="bg-schedule-delete-nightly"]').exists()).toBe(false)
+  it('disables, enables and deletes a row and shows the list the server answers', async () => {
+    const wrapper = await openPanel()
+    expect(wrapper.find('[data-testid="bg-schedule-toggle-parked"]').text()).toBe('Enable')
+    await wrapper.find('[data-testid="bg-schedule-toggle-nightly"]').trigger('click')
+    expect(wire.sent('schedules.set')[0]?.params).toMatchObject({ sessionId: 's1', action: 'disable', name: 'nightly' })
+    await wire.answer('schedules.set', { ...LIST, message: 'ok', items: [row('nightly', { enabled: false })] })
+    await flushPromises()
+    expect(names(wrapper)).toEqual(['nightly'])
+    expect(wrapper.find('[data-testid="bg-schedule-toggle-nightly"]').text()).toBe('Enable')
+
+    await wrapper.find('[data-testid="bg-schedule-delete-nightly"]').trigger('click')
+    expect(wire.sent('schedules.set')[1]?.params).toMatchObject({ action: 'delete', name: 'nightly' })
+    await wire.fail('schedules.set', -32004, 'schedule_not_found', 'no schedule nightly')
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').text()).toContain('no schedule nightly')
+    expect(names(wrapper)).toEqual(['nightly'])
+  })
+
+  it('adds a schedule and keeps what was typed when it is refused', async () => {
+    const wrapper = await openPanel()
+    await wrapper.find('[data-testid="bg-schedules-add"]').trigger('click')
+    await wrapper.find('[data-testid="bg-schedule-name"]').setValue('hourly')
+    await wrapper.find('[data-testid="bg-schedule-interval"]').setValue('15x')
+    await wrapper.find('[data-testid="bg-schedule-prompt"]').setValue(' look around ')
+    await wrapper.find('[data-testid="bg-schedule-form"]').trigger('submit')
+    expect(wire.sent('schedules.set')[0]?.params).toMatchObject({ sessionId: 's1', action: 'add', name: 'hourly', interval: '15x', prompt: 'look around', heartbeat: false })
+    await wire.fail('schedules.set', -32602, 'schedule_refused', 'Not an interval: 15x')
+    await flushPromises()
+    expect((wrapper.find('[data-testid="bg-schedule-prompt"]').element as HTMLTextAreaElement).value).toBe(' look around ')
+    await wrapper.find('[data-testid="bg-schedule-interval"]').setValue('1h')
+    await wrapper.find('[data-testid="bg-schedule-form"]').trigger('submit')
+    await wire.answer('schedules.set', { ...LIST, message: 'ok', items: [row('hourly')] })
+    await flushPromises()
+    expect(names(wrapper)).toEqual(['hourly'])
+    expect(wrapper.find('[data-testid="bg-schedule-form"]').exists()).toBe(false)
+  })
+
+  it('reads the list again when a schedule\'s run starts or ends, and not for other runs or once closed', async () => {
+    const wrapper = await openPanel()
+    const run = { bgId: 'b1', name: 'x', task: 'x', status: 'running', createdAt: '2026-12-22T00:00:00Z', outputBytes: 0, adopted: false }
+    wire.event(null, 'bg.started', { ...run, tags: [] }, false)
+    expect(wire.sent('schedules.list')).toHaveLength(1)
+    wire.event(null, 'bg.started', { ...run, tags: ['schedule', 'schedule:nightly'] }, false)
+    expect(wire.sent('schedules.list')).toHaveLength(2)
+    wire.event(null, 'bg.completed', { ...run, status: 'completed', tags: ['schedule', 'schedule:nightly'] }, false)
+    expect(wire.sent('schedules.list')).toHaveLength(3)
+    wrapper.unmount()
+    wire.event(null, 'bg.started', { ...run, tags: ['schedule'] }, false)
+    expect(wire.sent('schedules.list')).toHaveLength(3)
+  })
+
+  it('drops the answer for the session left behind', async () => {
+    const wrapper = await openPanel()
+    await wrapper.setProps({ sessionId: 's2' })
+    const late = wire.sent('schedules.list')[1]
+    expect(late?.params).toEqual({ sessionId: 's2' })
+    expect(names(wrapper)).toEqual([])
+    await wrapper.setProps({ sessionId: 's3' })
+    await wire.answer('schedules.list', { items: [row('three')], elsewhere: 0, problems: 0 })
+    wire.socket().answer({ items: [row('two')], elsewhere: 0, problems: 0 }, late?.id)
+    await flushPromises()
+    expect(names(wrapper)).toEqual(['three'])
+  })
+
+  it('without a session shows the server\'s own project; without write scope the rows carry no buttons', async () => {
+    const wrapper = await openPanel(['read'], null)
+    expect(wire.sent('schedules.list')[0]?.params).toEqual({})
+    expect(names(wrapper)).toHaveLength(3)
+    expect(wrapper.find('[data-testid="bg-schedule-toggle-nightly"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="bg-schedule-delete-nightly"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="bg-schedules-add"]').exists()).toBe(false)
+  })
+
+  it('writes a cadence the way the server reads one', () => {
+    expect([90, 900, 7200, 86_400, 86_460].map(everyLabel)).toEqual(['90s', '15m', '2h', '1d', '1441m'])
   })
 })

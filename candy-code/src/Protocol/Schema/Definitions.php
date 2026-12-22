@@ -32,6 +32,7 @@ final class Definitions
     public const USAGE = 'Usage';
     public const BACKGROUND_SESSION = 'BackgroundSession';
     public const BACKGROUND_SHELL = 'BackgroundShell';
+    public const SCHEDULE = 'Schedule';
     public const MEDIA_REF = 'MediaRef';
     public const CONTEXT_SOURCES = 'ContextSources';
     public const TRUST_PROMPT = 'TrustPrompt';
@@ -322,6 +323,20 @@ final class Definitions
                 'forkedSessionId' => Schema::string()->nullable()->describe('The stored session a /fork session continues; null for /bg.'),
                 'adopted' => Schema::boolean()->describe('Re-adopted at boot from an earlier server or TUI.'),
             ], ['bgId', 'name', 'task', 'status', 'createdAt', 'outputBytes', 'adopted'])->describe('A background (/bg) session; never its output.'),
+            self::SCHEDULE => Schema::object([
+                'name' => Schema::string(),
+                'enabled' => Schema::boolean(),
+                'kind' => Schema::enum(['task', 'heartbeat', 'loop'])->describe('`loop`: a session\'s /loop, which ends with the server.'),
+                'bound' => Schema::boolean()->describe('False for a row that names no project: it never fires, and its prompt is left out.'),
+                'everySeconds' => Schema::integer(1),
+                'nextDue' => Schema::integer(0)->describe('Unix seconds.'),
+                'prompt' => Schema::string(),
+                'last' => Schema::object([
+                    'action' => Schema::enum(['fired', 'error', 'skipped-foreign', 'skipped-busy', 'skipped-locked', 'skipped-stale']),
+                    'at' => Schema::integer(0),
+                ], ['action', 'at'])->nullable()->describe('What this server did when the row was last due; null when it was not since the server started.'),
+                'busy' => Schema::object(['bgId' => Schema::string(), 'since' => Schema::integer(0)->nullable()], ['bgId'])->nullable()->describe('The run still going; the row does not fire again until it ends.'),
+            ], ['name', 'enabled', 'kind', 'bound', 'everySeconds', 'nextDue', 'prompt', 'last', 'busy'])->describe('A repeating prompt.'),
             self::BACKGROUND_SHELL => Schema::object([
                 'shellId' => Schema::string(),
                 'label' => Schema::string(),

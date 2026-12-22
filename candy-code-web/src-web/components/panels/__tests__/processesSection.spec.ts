@@ -195,7 +195,7 @@ describe('ProcessesSection', () => {
     await wire.answer('bg.list', { items: [] })
     const wrapper = mount(BackgroundPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
     await flushPromises()
-    await wire.answer('command.exec', { rows: [], effects: [] })
+    await wire.answer('schedules.list', { items: [], elsewhere: 0, problems: 0 })
     await wire.answer('shells.list', SHELL_ROWS)
     await flushPromises()
 

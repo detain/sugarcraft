@@ -23,6 +23,7 @@ use SugarCraft\Code\Protocol\Methods\ModelMethods;
 use SugarCraft\Code\Protocol\Methods\PermissionMethods;
 use SugarCraft\Code\Protocol\Methods\PushMethods;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
+use SugarCraft\Code\Protocol\Methods\SchedulesMethods;
 use SugarCraft\Code\Protocol\Methods\SessionMethods;
 use SugarCraft\Code\Protocol\Methods\SessionTreeMethods;
 use SugarCraft\Code\Protocol\Methods\SettingsMethods;
@@ -182,6 +183,7 @@ final class Dispatcher implements MessageHandler
         ContextMethods::register($registry);
         AgentsMethods::register($registry);
         BgMethods::register($registry);
+        SchedulesMethods::register($registry);
         ShellsMethods::register($registry);
         CheckpointMethods::register($registry);
         FilesMethods::register($registry);
