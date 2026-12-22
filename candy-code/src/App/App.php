@@ -199,15 +199,6 @@ final class App implements Model, RevisionCapable
     private const PANE_WHEEL_ROWS = 3;
 
     /**
-     * How often an open Agent View reads its run's log (P-C2) — about the
-     * chat's own 0.1 s pump, but a log only grows a line per tool step.
-     */
-    public const AGENT_VIEW_TICK_SECONDS = 0.2;
-
-    /** The Agent View's tail tick, keyed per run so a switch cancels the old one. */
-    public const AGENT_VIEW_SUBSCRIPTION = 'agent-view:';
-
-    /**
      * How often the idle auto-compaction watch re-derives its verdict
      * (CTX-5). Coarse on purpose: the idle window it polices is an hour by
      * default, so a minute of slop on the fold timing is invisible, while a
@@ -291,12 +282,6 @@ final class App implements Model, RevisionCapable
         TranscriptFlushMsg::class,
         RuntimeNoticePumpMsg::class,
     ];
-
-    /** Agent View tail-tick producers kept, one per run viewed ({@see agentViewProducer()}). */
-    private const AGENT_VIEW_PRODUCERS_KEPT = 64;
-
-    /** @var array<string, \Closure> run id → its tail tick's one producer */
-    private static array $agentViewProducers = [];
 
     /** {@see \SugarCraft\Code\Agents\AgentManager::displayStamp()} as the last full render drew it. */
     private static ?string $paintedRuns = null;
@@ -1365,6 +1350,9 @@ final class App implements Model, RevisionCapable
             $this->currentViewport(),
         );
         $incoming = $store->restore('a:' . $id);
+        if ($this->chat !== null) {
+            AgentViewTail::opened($this->chat->agentLive());
+        }
         $chat = $this->chat;
         $activeTab = $this->deck?->activeKey();
 
@@ -1483,8 +1471,8 @@ final class App implements Model, RevisionCapable
     /**
      * Read what the open view's log gained since the last read — one window of
      * {@see \SugarCraft\Code\Agents\Live\AgentTranscriptTail::MAX_BYTES_PER_READ}
-     * at most — and project what is new. The shell's tail tick
-     * ({@see subscriptions()}) calls it through {@see openAgentView()}.
+     * at most — and project what is new. {@see tailAgentView()} calls it on
+     * the clock.
      *
      * A view opened before the run announced its log (a click on a queued
      * line) picks the log up here once the `started` frame names it; one whose
@@ -1516,6 +1504,20 @@ final class App implements Model, RevisionCapable
         }
 
         return $this->showTranscript($this->openTranscript($log));
+    }
+
+    /** The open view with what its run wrote since the last read, when it is time to look ({@see AgentViewTail}). */
+    private function tailAgentView(): self
+    {
+        $live = $this->chat?->agentLive();
+        $id = $this->agentViewTarget;
+        if ($live === null || $id === null || !AgentViewTail::due($live, $id)) {
+            return $this;
+        }
+        $next = $this->refreshAgentView();
+        AgentViewTail::read($live, $id, $next !== $this);
+
+        return $next;
     }
 
     private function showTranscript(\SugarCraft\Code\Agents\Live\RunTranscript $transcript): self
@@ -4184,6 +4186,10 @@ final class App implements Model, RevisionCapable
         // null read and the shell below runs exactly as it did before.
         if ($msg instanceof AnimationTickMsg && $this->chat !== null) {
             $this->chat->agentLive()->advance();
+            $read = $this->tailAgentView();
+            if ($read !== $this) {
+                return [$read, null];
+            }
             $this->repaintForClock();
             // The tick that ends a linger changes what is subscribed; one
             // that finds work going cannot.
@@ -4201,6 +4207,9 @@ final class App implements Model, RevisionCapable
         HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         $next = $next->withoutEmptyRunList();
+        if ($msg instanceof ToolEventPumpMsg) {
+            $next = $next->tailAgentView();
+        }
         if ($next === $this && ($emptyPump || $parkedPump)) {
             $this->repaintForClock();
             if ($emptyPump && $cmd === null) {
@@ -4218,6 +4227,7 @@ final class App implements Model, RevisionCapable
             // so the ages it draws must start from a clock read now.
             $next->chat?->agentLive()->advance();
             $next->projectBackgroundRuns();
+            $next = $next->tailAgentView();
         }
         // The foreground tab started, stopped or began waiting: the terminal
         // title says so on the same message the strip and the status bar do.
@@ -4465,7 +4475,7 @@ final class App implements Model, RevisionCapable
             // the closure.
             $msg instanceof DockPaneMsg => $this->applyDockCommand($msg),
             // A click on an `agent:` zone in the chat (P-B3), the picker's
-            // sub-agent row, and the open view's own tail tick (P-C2).
+            // sub-agent row (P-C2).
             $msg instanceof \SugarCraft\Code\App\WorkflowStepMsg => [$msg->stepId !== null ? $this->selectWorkflowStep($msg->stepId) : $this->moveWorkflowStep($msg->rows, false), null],
             $msg instanceof \SugarCraft\Code\App\OpenWorkflowMsg => [$this->openWorkflow(), null],
             $msg instanceof \SugarCraft\Code\App\ScrollRunListMsg => [$this->scrollRunList($msg->rows), null],
@@ -7554,17 +7564,13 @@ final class App implements Model, RevisionCapable
             $subscriptions = new Subscriptions($all);
         }
 
-        // P-C2: the open Agent View's tail tick — declared only while a view
-        // is open, keyed by the run so switching runs cancels the old tick.
-        // The tick re-sends the open run's OpenAgentViewMsg, which reads what
-        // its log gained ({@see refreshAgentView()}).
+        // P-C2: an open Agent View reads its log on the clock that work keeps
+        // going ({@see tailAgentView()}); a run that is over needs it until
+        // the log is read to its end.
         $id = $this->agentViewTarget;
-        if ($id !== null && $this->chat !== null) {
-            $subscriptions = ($subscriptions ?? new Subscriptions())->withTick(
-                self::AGENT_VIEW_SUBSCRIPTION . $id,
-                self::AGENT_VIEW_TICK_SECONDS,
-                self::agentViewProducer($id),
-            );
+        if ($id !== null && $this->chat !== null && !$this->chat->inFlight && AgentViewTail::behind($this->chat->agentLive(), $id)) {
+            // Work that goes has declared it already.
+            $subscriptions = $subscriptions?->has(AnimationClock::SUBSCRIPTION) === true ? $subscriptions : AnimationClock::tick($subscriptions);
         }
 
         // CTX-5: the idle auto-compaction watch (`compaction.idleAuto`,
@@ -7575,8 +7581,7 @@ final class App implements Model, RevisionCapable
         // the keyboard lives in Chat::handleIdleCompactTick(), which is what
         // keeps this produce closure stateless — load-bearing, because
         // Program keeps the closure installed at arm time for as long as the
-        // id is wanted (the E655 lesson the agent-view tick above already
-        // documents).
+        // id is wanted (the E655 lesson).
         if ($this->chat?->shouldWatchIdleCompaction() === true) {
             $subscriptions = ($subscriptions ?? new Subscriptions())->withTick(
                 self::IDLE_COMPACT_SUBSCRIPTION,
@@ -7586,28 +7591,6 @@ final class App implements Model, RevisionCapable
         }
 
         return $subscriptions;
-    }
-
-    /**
-     * The Agent View tail tick's producer for run $id, the same closure on
-     * every call. Program tells subscriptions apart by their producer's
-     * object id, so a fresh closure per {@see subscriptions()} call re-armed
-     * the tick from zero after every Msg: while a turn's tool events arrive
-     * every 0.1 s, the view's tail never ticked and the agent window stood
-     * still. It captures the run id, so it is kept per run rather than
-     * through {@see \SugarCraft\Code\Chat\SteadyTick}; the oldest go once
-     * {@see AGENT_VIEW_PRODUCERS_KEPT} runs have been viewed.
-     */
-    private static function agentViewProducer(string $id): \Closure
-    {
-        if (!isset(self::$agentViewProducers[$id])) {
-            if (\count(self::$agentViewProducers) >= self::AGENT_VIEW_PRODUCERS_KEPT) {
-                array_shift(self::$agentViewProducers);
-            }
-            self::$agentViewProducers[$id] = static fn (): CoreMsg => new \SugarCraft\Code\App\OpenAgentViewMsg($id);
-        }
-
-        return self::$agentViewProducers[$id];
     }
 
     /**

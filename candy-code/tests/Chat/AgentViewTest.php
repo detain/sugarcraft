@@ -103,21 +103,16 @@ final class AgentViewTest extends TestCase
         $app = $this->app()->openAgentView('run-2');
         $this->assertSame(1, \count(array_filter($app->agentViewRows, static fn (Message $m): bool => $m->content === 'The store keeps sessions in SQLite.')));
 
-        $subscriptions = $app->subscriptions();
-        $this->assertNotNull($subscriptions);
-        $this->assertTrue($subscriptions->has(App::AGENT_VIEW_SUBSCRIPTION . 'run-2'), 'the tail tick runs while the view is open');
+        // During a turn the live pump is the clock; the view has none of its own.
+        $this->assertSame(array_keys($this->app()->subscriptions()?->all() ?? []), array_keys($app->subscriptions()?->all() ?? []));
 
         SubAgentTranscriptLog::at($this->logs[1])->assistant('Found the retention window, too.');
-        [$ticked] = $app->update(new OpenAgentViewMsg('run-2'));
+        [$ticked] = $app->update(new \SugarCraft\Code\App\ToolEventPumpMsg());
         $this->assertSame('run-2', $ticked->agentViewTarget, 'the tick refreshes, it does not reopen');
         $this->assertStringContainsString('Found the retention window, too.', self::plain($ticked));
 
         [$closed] = $ticked->update(new CloseAgentViewMsg());
         $this->assertNull($closed->agentViewTarget);
-        $this->assertFalse(
-            $closed->subscriptions()?->has(App::AGENT_VIEW_SUBSCRIPTION . 'run-2') ?? false,
-            'and stops once it is closed',
-        );
         $this->assertStringContainsString('audit everything', self::plain($closed), 'the main transcript is back');
     }
 

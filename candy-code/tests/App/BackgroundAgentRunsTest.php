@@ -363,34 +363,6 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertSame('Grep', $app->chat->agentLive()->get($this->id)?->currentCall()?->tool, 'each mid-turn poll reads what the log gained');
     }
 
-    /**
-     * Program tells subscriptions apart by their producer's object id, so a
-     * producer built afresh on every subscriptions() call re-armed its timer
-     * after every Msg: with a turn's events arriving every 0.1 s, the Agent
-     * View's 0.2 s tail tick never fired and the window stood still.
-     */
-    public function testTheAgentViewTailTickKeepsItsTimerWhileMsgsArrive(): void
-    {
-        [$app] = $this->app()->update(new BackgroundTickMsg());
-        $app = $app->openAgentView($this->id);
-        $id = App::AGENT_VIEW_SUBSCRIPTION . $this->id;
-
-        $program = $this->program();
-        $reconcile = new \ReflectionMethod(\SugarCraft\Core\Program::class, 'reconcileSubscriptions');
-        $active = new \ReflectionProperty(\SugarCraft\Core\Program::class, 'activeSubscriptions');
-        $reconcile->invoke($program, $app->subscriptions());
-        $timer = $active->getValue($program)[$id][0] ?? null;
-        self::assertNotNull($timer);
-        $producer = self::producer($app->subscriptions(), $id);
-
-        for ($i = 0; $i < 3; $i++) {
-            [$app] = $app->update(new \SugarCraft\Core\Msg\WindowSizeMsg(160 + $i, 40));
-            self::assertSame($producer, self::producer($app->subscriptions(), $id), 'the same producer on every call');
-            $reconcile->invoke($program, $app->subscriptions());
-            self::assertSame($timer, $active->getValue($program)[$id][0] ?? null, 'the live timer is kept, so it fires on its cadence');
-        }
-    }
-
     public function testTheIdleCompactTickKeepsOneProducer(): void
     {
         $provider = $this->createMock(ProviderInterface::class);
@@ -429,22 +401,6 @@ final class BackgroundAgentRunsTest extends TestCase
         }
 
         return null;
-    }
-
-    private function program(): \SugarCraft\Core\Program
-    {
-        $sockets = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
-        self::assertNotFalse($sockets);
-        $output = fopen('php://memory', 'w+');
-        self::assertNotFalse($output);
-
-        return new \SugarCraft\Core\Program($this->app(), new \SugarCraft\Core\ProgramOptions(
-            useAltScreen: false,
-            catchInterrupts: false,
-            input: $sockets[0],
-            output: $output,
-            loop: new \React\EventLoop\StreamSelectLoop(),
-        ));
     }
 
     private function app(): App

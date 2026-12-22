@@ -30,7 +30,8 @@ use SugarCraft\Core\Subscriptions;
  * keeps the frame on screen, a turned glyph or a new digit is written into
  * the frame already painted, and only a figure that outgrew its cells lays
  * the shell out again. The background-run poll keeps its own two seconds, and
- * a tick reads no file itself and saves nothing. While a run is going, the
+ * a tick saves nothing and reads no file but the log of the run on screen
+ * ({@see \SugarCraft\Code\App\AgentViewTail}). While a run is going, the
  * subscriptions are not worked out again after it either
  * ({@see \SugarCraft\Code\App\SubscriptionMemo}). When only a figure on
  * screen keeps the clock going (a `/bg` session, a shell) they are: no run
@@ -82,11 +83,7 @@ final class AnimationClock
     public static function arm(?Subscriptions $subscriptions, AgentLiveRegistry $live): ?Subscriptions
     {
         if ($live->hasRunGoing() || AnimatedCells::countsWork($live)) {
-            return ($subscriptions ?? new Subscriptions())->withTick(
-                self::SUBSCRIPTION,
-                AgentLiveRegistry::staticSpinner() ? self::STILL_TICK_SECONDS : self::TICK_SECONDS,
-                SteadyTick::producer(self::SUBSCRIPTION, static fn (): Msg => new AnimationTickMsg()),
-            );
+            return self::tick($subscriptions);
         }
 
         $left = AgentLinger::nextExpiry($live);
@@ -95,6 +92,16 @@ final class AnimationClock
             self::LINGER_SUBSCRIPTION,
             $left + self::LINGER_MARGIN_SECONDS,
             SteadyTick::producer(self::LINGER_SUBSCRIPTION, static fn (): Msg => new AnimationTickMsg()),
+        );
+    }
+
+    /** $subscriptions with the clock going, whether or not anything runs. */
+    public static function tick(?Subscriptions $subscriptions): Subscriptions
+    {
+        return ($subscriptions ?? new Subscriptions())->withTick(
+            self::SUBSCRIPTION,
+            AgentLiveRegistry::staticSpinner() ? self::STILL_TICK_SECONDS : self::TICK_SECONDS,
+            SteadyTick::producer(self::SUBSCRIPTION, static fn (): Msg => new AnimationTickMsg()),
         );
     }
 }

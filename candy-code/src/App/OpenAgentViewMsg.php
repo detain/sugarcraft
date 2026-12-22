@@ -20,10 +20,8 @@ use SugarCraft\Core\Msg;
  * peek ({@see \SugarCraft\Code\Tui\AgentViewMode::Attach}), and `Enter` on a
  * sub-agent row of the session picker.
  *
- * ALSO THE VIEW'S REFRESH. The shell's tail tick sends it again for the run
- * already on screen, and opening the run that is already open reads what its
- * log gained since — so "open" is idempotent, and the tick needs no message
- * of its own.
+ * Opening the run that is already open reads what its log gained since, so
+ * "open" is idempotent.
  */
 final readonly class OpenAgentViewMsg implements Msg
 {

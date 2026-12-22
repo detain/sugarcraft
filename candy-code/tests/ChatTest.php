@@ -5858,7 +5858,7 @@ final class ChatTest extends TestCase
                 "{$token[1]}() in Chat::subscriptions() takes a producer built per call; route it through Chat\\SteadyTick",
             );
         }
-        $this->assertGreaterThanOrEqual(12, count($producers), 'the census found the ticks');
+        $this->assertGreaterThanOrEqual(11, count($producers), 'the census found the ticks');
     }
 
     public function testSteadyTickRefusesAProducerThatCapturesState(): void
