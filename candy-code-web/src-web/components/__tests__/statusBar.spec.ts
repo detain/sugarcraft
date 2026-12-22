@@ -115,7 +115,7 @@ describe('StatusBar (WEB-2)', { retry: 0 }, () => {
     expect((select.element as HTMLSelectElement).value).toBe('anthropic opus-4.6')
   })
 
-  it('the compact button runs /compact and parks itself while the session works', async () => {
+  it('the compact button runs /compact, also mid-turn, where the server queues it', async () => {
     const wrapper = await mountConnected()
     const button = wrapper.find('[data-testid="compact-button"]')
     expect(button.exists()).toBe(true)
@@ -126,7 +126,9 @@ describe('StatusBar (WEB-2)', { retry: 0 }, () => {
     const state = createState('s1')
     state.status = 'busy'
     await wrapper.setProps({ state })
-    expect(wrapper.find('[data-testid="compact-button"]').attributes('disabled')).toBeDefined()
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    expect(wrapper.emitted('runCommand')).toEqual([['/compact'], ['/compact']])
   })
 
   it('a failed inventory keeps the model a plain span', async () => {

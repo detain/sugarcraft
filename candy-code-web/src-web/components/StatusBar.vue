@@ -307,7 +307,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
       class="item action"
       data-testid="compact-button"
       :title="t('web.chrome.status.compact_title')"
-      :disabled="state.status === 'busy' || state.readOnly !== null"
+      :disabled="state.readOnly !== null"
       @click="emit('runCommand', '/compact')"
     >{{ t('web.chrome.status.compact') }}</button>
     <label v-if="canSetMode" class="item">

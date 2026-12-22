@@ -358,6 +358,15 @@ describe('commands that move the conversation', () => {
     expect(layout.draft('s2')).toBe('half a thought')
   })
 
+  it('a command of the status bar leaves the draft and its attachments alone', async () => {
+    const wrapper = await openSession()
+    useLayoutStore().setDraft('s1', 'half a thought')
+    await wrapper.find('[data-testid="compact-button"]').trigger('click')
+    wire.answer('session.send', { admitted: 'started' })
+    await flushPromises()
+    expect(useLayoutStore().draft('s1')).toBe('half a thought')
+  })
+
   it('/undo puts the prompt back in the composer', async () => {
     const { wrapper } = await opened()
     await wrapper.find('[data-testid="composer-input"]').setValue('/undo')

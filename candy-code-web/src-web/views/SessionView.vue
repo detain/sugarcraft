@@ -202,9 +202,18 @@ async function refreshQueue(): Promise<void> {
   }
 }
 
-/** WEB-2: status-bar commands (/compact, /model …) enter through the same slash router the composer uses. */
+/**
+ * WEB-2: status-bar commands (/compact, /model …) enter through the same slash
+ * router the composer uses. What is being typed there is not part of them and
+ * stays.
+ */
 async function runCommand(text: string): Promise<void> {
-  await send(text, 'queue')
+  error.value = null
+  try {
+    await session.value.send(text)
+  } catch (failure) {
+    error.value = describe(failure)
+  }
 }
 
 async function setMode(mode: PermissionMode): Promise<void> {
