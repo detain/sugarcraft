@@ -301,6 +301,9 @@ final class App implements Model, RevisionCapable
     /** @var array<string, \Closure> run id → its tail tick's one producer */
     private static array $agentViewProducers = [];
 
+    /** {@see \SugarCraft\Code\Agents\AgentManager::displayStamp()} as the last full render drew it. */
+    private static ?string $paintedRuns = null;
+
     /** The last view revision handed out. Process-wide and only ever increases. */
     private static int $revisionClock = 0;
 
@@ -3957,12 +3960,13 @@ final class App implements Model, RevisionCapable
      * runtime does not even ask for it. When only animated cells moved the
      * new revision is linked to the painted frame, and {@see view()} writes
      * them into it ({@see AnimatedCells}). Anything else the frame read that
-     * moved (a run's state, a row whose linger ended, a figure that needs
+     * moved (a run's state or output, a row whose linger ended, a figure that needs
      * another cell, the slow-UI warning) lays the shell out again.
      */
     private function repaintForClock(): void
     {
-        $full = AgentLiveRegistry::paintedIsStale() || LoopHealth::paintedIsStale();
+        $full = AgentLiveRegistry::paintedIsStale() || LoopHealth::paintedIsStale()
+            || $this->chat?->agentManager()?->displayStamp() !== self::$paintedRuns;
         $moved = $full ? AnimatedCells::LAYOUT : AnimatedCells::pending();
         if ($moved === AnimatedCells::STILL) {
             return;
@@ -7038,6 +7042,7 @@ final class App implements Model, RevisionCapable
             if ($this->chat !== null) {
                 AnimatedCells::beginPaint($this->chat->agentLive());
             }
+            self::$paintedRuns = $this->chat?->agentManager()?->displayStamp();
 
             return TuiRenderer::renderView($this, $this->cols, $this->rows);
         } finally {

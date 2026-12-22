@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\ActivityItem;
 use SugarCraft\Code\Agents\Live\AgentLinger;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
+use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\App\AnimationTickMsg;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\DockPaneMsg;
@@ -28,6 +30,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tui\Hover\HoverFrame;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tests\Support\RosterAgent;
@@ -180,6 +183,27 @@ final class AnimationRepaintTest extends TestCase
         [$app] = $this->tick($app, new AnimationTickMsg(), 250);
         self::assertMatchesRegularExpression('/s1 · job.* 4\ds/', Ansi::strip($app->view()->body));
         self::assertSame($full, HoverFrame::fullRenders());
+    }
+
+    /** A workflow in this process writes its runs between messages; the next tick shows it. */
+    public function testARunWrittenBetweenMessagesIsLaidOutOnTheNextTick(): void
+    {
+        $manager = new AgentManager($this->createMock(ProviderInterface::class), new SkillRegistry());
+        $manager->register(RosterAgent::named('reviewer'));
+        $run = $manager->createSubAgent('reviewer', 'look at it');
+        $run->status = SubAgent::STATUS_RUNNING;
+        $run->output = 'first line';
+        $inbox = new \ArrayObject();
+        AgentLiveRegistry::of($inbox, fn (): float => $this->now);
+        $app = $this->app(new Chat(history: [Message::user('go')], backend: new EchoBackend(), agentManager: $manager, inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox));
+        $app->view();
+        [$app] = $this->tick($app, new ToolEventPumpMsg(), 1);
+        $full = HoverFrame::fullRenders();
+
+        $run->output = "first line\nsecond line";
+        [$app] = $this->tick($app, new ToolEventPumpMsg(), 2);
+        self::assertSame($full + 1, HoverFrame::fullRenders());
+        self::assertStringContainsString('second line', Ansi::strip($app->view()->body));
     }
 
     /** With an answer owed, nothing on screen moves, so nothing is painted. */

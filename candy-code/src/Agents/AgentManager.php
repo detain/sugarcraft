@@ -887,6 +887,25 @@ final class AgentManager
     }
 
     /**
+     * A value that changes when anything a row or tile shows of a run does.
+     * A workflow in this process writes its runs' output and figures between
+     * messages, so a frame can only learn by looking whether what it drew
+     * still stands. In memory, no clock.
+     */
+    public function displayStamp(): string
+    {
+        $stamp = hash_init('xxh3');
+        foreach ($this->subAgents as $id => $run) {
+            hash_update($stamp, implode('|', [
+                $id, $run->status, $run->stepCapped ? 1 : 0, $run->startedAt?->getTimestamp() ?? 0,
+                $run->tokensUsed, $run->contextTokens, $run->costUsd, $run->outputLines, $run->modelPair(), $run->output,
+            ]) . "\n");
+        }
+
+        return hash_final($stamp);
+    }
+
+    /**
      * Every sub-agent spawned from a given registered agent.
      *
      * The live agent view renders one row per registered {@see Agent}, but
