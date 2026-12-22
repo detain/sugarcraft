@@ -259,6 +259,22 @@ final class ProgramExecCaptureTest extends TestCase
         }
     }
 
+    /** It has the mark like everything the command started, but it let go of the pipes and its starter is gone. */
+    public function testADetachedDaemonOutlivesTheTimeout(): void
+    {
+        self::requireProc();
+        [, $stdout, , $error] = $this->execCaptured('(setsid sleep 300 >/dev/null 2>&1 & echo $!); sleep 300', 0.5);
+        $pid = (int) $stdout;
+        $this->assertGreaterThan(1, $pid);
+        $ended = self::ended($pid);
+        if (!$ended) {
+            posix_kill($pid, 9);
+        }
+
+        $this->assertInstanceOf(\RuntimeException::class, $error, 'the command timed out');
+        $this->assertFalse($ended, 'a daemon is meant to outlive the command that started it');
+    }
+
     /** The mark is for finding a child again; the program's own environment stays as it was. */
     public function testTheMarkIsInTheChildsEnvironmentOnly(): void
     {
