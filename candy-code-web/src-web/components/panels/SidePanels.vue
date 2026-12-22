@@ -64,6 +64,8 @@ onBeforeUnmount(() => {
 })
 
 function onKey(event: KeyboardEvent): void {
+  // A key something inside the drawer has already answered is not the drawer's.
+  if (event.defaultPrevented) return
   if (event.key === 'Escape' && panels.open) {
     if (panels.agentId !== null) panels.closeAgent()
     else panels.toggle(false)

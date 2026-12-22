@@ -8,6 +8,7 @@ import App from '../App.vue'
 import { SIGN_IN_CODE } from '../keys'
 import { createAppRouter } from '../router'
 import { useConnectionStore } from '../stores/connection'
+import { useDraftsStore } from '../stores/drafts'
 import { useLayoutStore } from '../stores/layout'
 import { readPastedImages } from '../lib/paste'
 import { FakeSocket, FakeTimers, helloResult } from './fakes'
@@ -71,6 +72,31 @@ describe('router', () => {
 })
 
 describe('App', () => {
+  it('signing out asks first while there is text that was not sent or saved', async () => {
+    const calls: string[] = []
+    const { wrapper } = await mountApp({
+      fetch: async (url) => {
+        calls.push(String(url).replace(/^.*\/api\//, ''))
+        return json(200, { ticket: 'tk', expiresInSeconds: 30 })
+      },
+    })
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    useDraftsStore().put('note', 'half a thought')
+    const button = () => wrapper.findAll('.topbar button').find((candidate) => candidate.text() === 'sign out')
+    await button()?.trigger('click')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(calls).not.toContain('logout')
+    expect(useDraftsStore().texts).toEqual({ note: 'half a thought' })
+
+    confirm.mockReturnValue(true)
+    await button()?.trigger('click')
+    await flushPromises()
+    expect(calls).toContain('logout')
+    expect(useDraftsStore().unsaved).toBe(false)
+  })
+
   it('trades a sign-in code for a cookie, then connects with a ticket', async () => {
     const calls: string[] = []
     const { wrapper, sockets } = await mountApp({

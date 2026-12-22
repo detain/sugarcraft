@@ -14,6 +14,7 @@ import { SIGN_IN_CODE } from './keys'
 import { AuthError } from './protocol/auth'
 import { usePanelsStore } from './stores/agents/panels'
 import { useConnectionStore } from './stores/connection'
+import { useDraftsStore } from './stores/drafts'
 import { useLayoutStore } from './stores/layout'
 import { useSessionStore } from './stores/session'
 import { useSessionsStore } from './stores/sessions'
@@ -219,6 +220,7 @@ onBeforeUnmount(() => {
 })
 
 async function signOut(): Promise<void> {
+  if (useDraftsStore().unsaved && !window.confirm(t('web.chrome.app.sign_out_unsaved'))) return
   await connection.signOut()
   void router.push({ name: 'login' })
 }

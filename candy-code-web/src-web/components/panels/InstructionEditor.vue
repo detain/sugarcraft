@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { inTextarea, withEndingsOf } from '../../lib/lineEndings'
 import { useDialog } from '../../lib/useDialog'
 import { ProtocolError } from '../../protocol/jsonrpc'
 import { useConnectionStore } from '../../stores/connection'
+import { useDraftsStore } from '../../stores/drafts'
 import { describe } from '../../stores/session'
 
 /**
- * One instruction file of the Context panel, opened for editing. The parent
- * v-ifs it, so mounted is open.
+ * One instruction file of the Context panel, opened for editing. The shell
+ * v-ifs it (`stores/instructionEdit.ts`), so mounted is open.
  *
  * It starts from the file's text (`context.instructionRead`) and saves with
  * the revision that text had, so a file that changed meanwhile is refused and
@@ -18,7 +19,7 @@ import { describe } from '../../stores/session'
  * page shows another one by the time of the save.
  *
  * The text is somebody's work: only Save, Cancel or a confirmed question lets
- * go of it, never a click beside the dialog.
+ * go of it, never a click beside the dialog, and leaving the page asks first.
  */
 const props = defineProps<{ sessionId: string; entry: string; path: string; tier: 'project' | 'personal' }>()
 const emit = defineEmits<{ close: []; stale: [] }>()
@@ -38,6 +39,10 @@ const error = ref<string | null>(null)
 const changed = ref(false)
 
 const dirty = computed(() => opened.value !== null && text.value !== inTextarea(opened.value.content))
+
+const drafts = useDraftsStore()
+watch(dirty, (on) => drafts.hold('instruction', on))
+onBeforeUnmount(() => drafts.hold('instruction', false))
 
 const panel = ref<HTMLElement | null>(null)
 const area = ref<HTMLTextAreaElement | null>(null)

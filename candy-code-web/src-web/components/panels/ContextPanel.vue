@@ -2,9 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useConnectionStore } from '../../stores/connection'
+import { useInstructionEditStore } from '../../stores/instructionEdit'
 import { useContextSourcesStore, type ContextSourcesResult } from '../../stores/contextSources'
 import { ProtocolError } from '../../protocol/jsonrpc'
-import InstructionEditor from './InstructionEditor.vue'
 
 /**
  * WEB-3a: the session's context panel over `context.sources` — what the next
@@ -61,18 +61,17 @@ async function answer(askId: string, decision: 'grant' | 'reject', remember: 'se
 
 /**
  * Each listed file with an `entry` can be edited by a client that may write
- * ({@see InstructionEditor}). A landed save announces `context.changed`
- * (reason "instructions") and the store's debounced reload re-measures. What
- * is open is kept with the session it was listed for: the panel follows the
- * session on screen, an edit does not.
+ * (`InstructionEditor.vue`, which the shell mounts). A landed save announces
+ * `context.changed` (reason "instructions") and the store's debounced reload
+ * re-measures.
  */
 const canWrite = computed(() => connection.scopes.includes('write'))
 type InstructionRow = NonNullable<ContextSourcesResult['instructionFiles']>[number]
-const editing = ref<{ sessionId: string; entry: string; path: string; tier: InstructionRow['tier'] } | null>(null)
+const instruction = useInstructionEditStore()
 
 function openEdit(file: InstructionRow): void {
   if (file.entry === undefined) return
-  editing.value = { sessionId: props.sessionId, entry: file.entry, path: file.path, tier: file.tier }
+  instruction.open({ sessionId: props.sessionId, entry: file.entry, path: file.path, tier: file.tier })
 }
 
 const bytes = ref(0)
@@ -341,16 +340,6 @@ watch(() => props.sessionId, (id) => void context.load(id), { immediate: true })
         </div>
       </section>
     </template>
-
-    <InstructionEditor
-      v-if="editing !== null"
-      :session-id="editing.sessionId"
-      :entry="editing.entry"
-      :path="editing.path"
-      :tier="editing.tier"
-      @close="editing = null"
-      @stale="context.load(props.sessionId)"
-    />
   </div>
 </template>
 

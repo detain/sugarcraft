@@ -1,8 +1,11 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Wire } from '../../../stores/agents/__tests__/harness'
-import ContextPanel from '../ContextPanel.vue'
+import SessionTools from '../SessionTools.vue'
+import { usePanelsStore } from '../../../stores/agents/panels'
+import { useDraftsStore } from '../../../stores/drafts'
+import { eraseKey } from '../../../stores/storage'
 
 /**
  * Editing an instruction file from the Context panel. The editor starts from
@@ -10,6 +13,8 @@ import ContextPanel from '../ContextPanel.vue'
  * saves under the revision that text had. A client without the write scope is
  * offered no Edit, and neither is a row that is no file on the server.
  */
+
+enableAutoUnmount(afterEach)
 
 let wire: Wire
 
@@ -56,7 +61,9 @@ const BACKDROP = '[data-testid="instruction-edit-backdrop"]'
 
 async function openPanel(scopes: string[] = ['read', 'write', 'approve', 'admin']) {
   await wire.connect(() => {}, { principal: { kind: 'owner', scopes } })
-  const wrapper = mount(ContextPanel, { props: { sessionId: 's1' } })
+  usePanelsStore().show('context')
+  // The drawer with the panel in it and the editor beside it, as the shell mounts them.
+  const wrapper = mount(SessionTools, { props: { activeId: 's1' }, global: { stubs: { CommandPalette: true } }, attachTo: document.body })
   await flushPromises()
   await wire.answer('context.sources', SOURCES)
   await flushPromises()
@@ -207,7 +214,7 @@ describe('ContextPanel instruction editing', () => {
     const wrapper = await openPanel()
     await openEditor(wrapper)
     await wrapper.find(TEXT).setValue('mine')
-    await wrapper.setProps({ sessionId: 's2' })
+    await wrapper.setProps({ activeId: 's2' })
     await flushPromises()
     expect(wire.sent('context.sources').at(-1)?.params).toEqual({ sessionId: 's2' })
     expect(value(wrapper)).toBe('mine')
@@ -254,5 +261,71 @@ describe('leaving the instruction editor', () => {
     confirm.mockReturnValue(true)
     await wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })
     expect(wrapper.find(MODAL).exists()).toBe(false)
+  })
+
+  const DRAWER = '[data-testid="side-panels"]'
+
+  it('a No to the question stays, in the drawer too: the key goes no further', async () => {
+    vi.stubGlobal('confirm', () => false)
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
+    await wrapper.find(TEXT).trigger('keydown', { key: 'Escape' })
+    expect(value(wrapper)).toBe('mine')
+    expect(wrapper.find(DRAWER).exists()).toBe(true)
+  })
+
+  it.each<[string, (wrapper: Panel) => unknown]>([
+    ['the drawer closes', () => usePanelsStore().toggle(false)],
+    ['another panel is shown', () => usePanelsStore().show('rules')],
+    ['another session is shown', (wrapper) => wrapper.setProps({ activeId: 's2' })],
+    ['no session is shown', (wrapper) => wrapper.setProps({ activeId: null })],
+    ['the connection drops and comes back', async () => {
+      wire.socket().drop()
+      await flushPromises()
+    }],
+  ])('the text stays when %s', async (_, happens) => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
+    await happens(wrapper)
+    await flushPromises()
+    expect(value(wrapper)).toBe('mine')
+  })
+
+  it('an Escape something inside the drawer has answered does not close the drawer as well', async () => {
+    const wrapper = await openPanel()
+    const inner = wrapper.find('[data-testid="panel-tab-context"]').element
+    inner.addEventListener('keydown', (event) => event.preventDefault(), { once: true })
+    await wrapper.find('[data-testid="panel-tab-context"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find(DRAWER).exists()).toBe(true)
+    await wrapper.find('[data-testid="panel-tab-context"]').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find(DRAWER).exists()).toBe(false)
+  })
+
+  it('leaving the page asks while text is unsaved, and only then', async () => {
+    const leave = () => {
+      const event = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    expect(leave()).toBe(false)
+    await wrapper.find(TEXT).setValue('mine')
+    expect(useDraftsStore().unsaved).toBe(true)
+    expect(leave()).toBe(true)
+    await wrapper.find(CANCEL).trigger('click')
+    expect(leave()).toBe(false)
+  })
+
+  it('a sign-out closes it: the text is not for whoever signs in next', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
+    eraseKey('drafts')
+    await flushPromises()
+    expect(wrapper.find(MODAL).exists()).toBe(false)
+    expect(useDraftsStore().unsaved).toBe(false)
   })
 })
