@@ -172,7 +172,8 @@ final class AgentsMethods
         $run = self::runs($call, $sessionId, $host)[$agentId] ?? null;
         $stored = SessionRuns::of($call->server->hub()->workspace());
 
-        $path = self::logPath($sessionId, $agentId, $run, $stored->card($sessionId, $agentId));
+        $card = $stored->card($sessionId, $agentId);
+        $path = self::logPath($sessionId, $agentId, $run, $card);
         // Without an event of it, its stored record says whether it still goes.
         $finished = $run !== null ? self::isFinished($run) : self::isStoredFinished($stored->one($sessionId, $agentId)['items']);
         if ($path === null) {
@@ -184,7 +185,7 @@ final class AgentsMethods
 
         $limit = $params->int('limit', self::TRANSCRIPT_PAGE_BYTES, 1024, self::TRANSCRIPT_PAGE_BYTES);
 
-        return self::page($agentId, $path, $offset, $limit, $finished);
+        return self::page($agentId, $path, \max($offset, RunTranscripts::start($path, $card)), $limit, $finished);
     }
 
     /** @return array<string, mixed> */
@@ -434,8 +435,8 @@ final class AgentsMethods
 
     /**
      * The log of run $agentId: the path its beats announced when it is one
-     * this class would have written, else where a run of this session writes
-     * one, else where its card says a background run did — whichever exists.
+     * this class would have written, else where the run or its card says it
+     * writes ({@see RunTranscripts::find()}) — whichever exists.
      *
      * @param array<string, mixed>|null $run
      * @param array<string, mixed>|null $card

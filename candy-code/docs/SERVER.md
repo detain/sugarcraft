@@ -1168,7 +1168,9 @@ and `refusal` why not (`workflow`, `starting`, `finished`, `session_over`,
 `fork_over`, `no_mailbox`). `agents.transcript` reads a run's own transcript (the log the TUI's Agent View
 tails) a page at a time from a byte offset, whole lines only, every string
 scrubbed of terminal escapes and control bytes. A background run's log is found
-through the run's card. Neither method opens the session: one a terminal has
+through the run's card, and so is that of a run that continues an earlier one:
+both write one log, and the later run's transcript starts where it went on, so
+its first `offset` is not 0. Neither method opens the session: one a terminal has
 open answers too, with `open: false` on `agents.subtree`, and its runs can then
 be read but not messaged or controlled. A finished run whose log was swept is
 refused `transcript_expired`, any other without one `transcript_not_found`; so

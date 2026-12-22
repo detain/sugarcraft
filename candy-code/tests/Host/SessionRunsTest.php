@@ -255,6 +255,9 @@ final class SessionRunsTest extends TestCase
             self::assertNull(RunTranscripts::find('s1', 'run', ['inboxSession' => $inbox], $this->dir . '/logs'), $inbox);
         }
         self::assertNull(RunTranscripts::find('s1', '../secret/run', null, $this->dir . '/logs'));
+        foreach (['/secret/run.jsonl', '/logs/../secret/run.jsonl', '/logs/linked/run.jsonl', '/run.jsonl'] as $log) {
+            self::assertNull(RunTranscripts::find('s1', 'run', ['inboxSession' => 's1', 'log' => $this->dir . $log], $this->dir . '/logs'), $log);
+        }
     }
 
     /** @param array<string, mixed> $with */

@@ -220,6 +220,27 @@ final class AgentsWorkflowMethodsTest extends TestCase
         self::assertSame('session_not_found', $client->request('agents.subtree', ['sessionId' => 'nobody'])['error']['data']['kind']);
     }
 
+    /** A resumed run goes on in the log of the run it continues; only its card says where. */
+    public function testAResumedRunsTranscriptStartsWhereItWentOn(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $log = SubAgentTranscriptLog::forRun($sessionId, 'run-first');
+        $log->user('port it');
+        $log->assistant('ported');
+        $from = (int) \filesize($log->path());
+        $log->user('now test it');
+        $log->assistant('tested');
+        $this->card($sessionId, 'run-first', ['status' => 'complete']);
+        $this->card($sessionId, 'run-again', ['status' => 'complete', 'startedAt' => 2, 'log' => $log->path(), 'logFrom' => $from]);
+
+        self::assertSame(['available', 'available'], \array_column($client->call('session.children', ['sessionId' => $sessionId])['items'], 'transcript'));
+        $page = $client->call('agents.transcript', ['sessionId' => $sessionId, 'agentId' => 'run-again', 'offset' => 0]);
+        self::assertSame(['now test it', 'tested'], \array_column($page['items'], 'text'));
+        self::assertSame(\filesize($log->path()), $page['offset']);
+        self::assertSame([], $client->call('agents.transcript', ['sessionId' => $sessionId, 'agentId' => 'run-again', 'offset' => $page['offset']])['items']);
+    }
+
     public function testATranscriptThatWasSweptIsSaidToBeGone(): void
     {
         $client = $this->fixture->client();
