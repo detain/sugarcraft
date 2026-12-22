@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\RemoteFeedPumpMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Async\CancellationSource;
@@ -15,6 +16,8 @@ use SugarCraft\Code\Backend\AdoptableTurn;
 use SugarCraft\Code\Backend\RemoteBackend;
 use SugarCraft\Code\Cli\Attach;
 use SugarCraft\Code\Host\RemoteSessionHost;
+use SugarCraft\Code\Providers\EchoProvider;
+use SugarCraft\Code\Tui\FirstRunWizard\OpenFirstRunWizardMsg;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
@@ -418,6 +421,43 @@ final class AttachRemoteCommandsTest extends TestCase
         self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the other prompt never ran');
         $this->fixture->backend->settle(Message::assistant('done too'));
         self::assertSame('done too', $this->await($other)->content);
+    }
+
+    public function testAProviderChosenInAnAttachedWindowIsTheServersToSwitch(): void
+    {
+        $host = $this->attached();
+        [$chat, $backend] = $this->window($host, 'a draft');
+
+        [$chat, $cmd] = $chat->switchProvider('no-such-provider');
+        self::assertSame($backend, $chat->backend(), 'the window stays on the server');
+        self::assertSame('a draft', $chat->inputBuf);
+        $landed = $this->start($cmd);
+        self::assertTrue($this->until(static fn (): bool => $landed->getArrayCopy() !== []));
+        [$chat] = $chat->update($landed[0]);
+        self::assertSame($backend, $chat->backend());
+        self::assertStringContainsString('no-such-provider', $chat->history[\count($chat->history) - 1]->content, 'and says what the server answered');
+
+        $own = $backend->completeInteractive([Message::user('still there')]);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the prompt did not reach the server');
+        $this->fixture->backend->settle(Message::assistant('yes'));
+        self::assertSame('yes', $this->await($own)->content);
+    }
+
+    public function testAnAttachedTerminalIsNotOfferedAProviderOfItsOwn(): void
+    {
+        [$chat, $backend] = $this->window($this->attached());
+        $app = App::new(new EchoProvider(), 'test-model');
+        $stamp = $this->sandbox . '/no-stamp';
+        self::assertNotNull($app->firstRunWizardOfferCmd(true, $stamp), 'a local launch on this machine is offered the form');
+
+        $attached = $app->withChat($chat);
+        self::assertNull($attached->firstRunWizardOfferCmd(true, $stamp));
+
+        // Nor does the palette row put it up.
+        [$asked] = $attached->update(new OpenFirstRunWizardMsg());
+        self::assertNull($asked->firstRunWizard);
+        self::assertSame($backend, $asked->chat?->backend());
+        self::assertStringContainsString('attached to a server', $asked->status);
     }
 
     public function testACommandBesideATurnLeavesItRunningAndTheDraftAlone(): void

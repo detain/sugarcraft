@@ -54,6 +54,22 @@ trait HandlesRemoteCommands
     }
 
     /**
+     * A provider chosen in an attached window (the palette, or `/model` before
+     * the server has listed its commands) is chosen for the server's session.
+     * Built here, it would take the place of the connection, and every later
+     * prompt would run on this machine.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function switchProviderOnServer(RemoteBackend $backend, string $name, ?string $model): array
+    {
+        $args = \trim($name . ' ' . ($model ?? ''));
+        [$next, $cmd] = $this->mutate(['palette' => null])->runOnServer($backend, 'model', $args, '/model ' . $args);
+
+        return [$next->mutate(['input' => $this->input]), $cmd];
+    }
+
+    /**
      * Drain the attached window's feed: the answers of the commands it sent,
      * through the same {@see applyCommandResult()} a local command lands
      * through, then the turns other clients ran to completion, as rows.

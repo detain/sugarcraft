@@ -38,6 +38,7 @@ use SugarCraft\Code\App\Tabs\TabScopedMsg;
 use SugarCraft\Code\App\Tabs\TabScope;
 use SugarCraft\Code\App\Tabs\TabStatus;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Backend\RemoteBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
@@ -2528,6 +2529,10 @@ final class App implements Model, RevisionCapable
         }
 
         MenuBar::closeMenu();
+        if ($this->chat?->backend() instanceof RemoteBackend) {
+            // What it stores is this machine's, and the provider is the server's.
+            return $this->withStatus(Lang::t('keys.wizard.attached'));
+        }
 
         $stored = \SugarCraft\Code\Cli\Bootstrap::readUserConfig()['providers'] ?? null;
         $stored = is_array($stored) ? $stored : [];
@@ -2565,6 +2570,10 @@ final class App implements Model, RevisionCapable
      */
     public function firstRunWizardOfferCmd(?bool $isInteractiveTty = null, ?string $stampPath = null): ?\Closure
     {
+        if ($this->chat?->backend() instanceof RemoteBackend) {
+            // An attached terminal needs no provider of its own.
+            return null;
+        }
         $config = \SugarCraft\Code\Cli\Bootstrap::readUserConfig();
         $providers = $config['providers'] ?? null;
         $hasConfigured = false;

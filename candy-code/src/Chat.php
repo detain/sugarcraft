@@ -18333,6 +18333,9 @@ final class Chat implements Model
     private function selectPaletteProvider(string $name, ?string $model = null): array
     {
         $model = $model === null || trim($model) === '' ? null : trim($model);
+        if ($this->backend instanceof Backend\RemoteBackend) {
+            return $this->switchProviderOnServer($this->backend, $name, $model);
+        }
         $saved = null;
         // Whether $saved reports a choice that WAS written — kept apart from
         // the (translated) wording so the failure note below never parses it.
