@@ -325,6 +325,8 @@ export interface SessionSnapshot {
   spentUsd?: number
   /** True only when the session billed a model with no price on file; spentUsd is then a lower bound. Absent means priced. */
   spendUnpriced?: boolean
+  /** What the session may spend before the server refuses a turn. Absent means no cap. */
+  spendCapUsd?: number
   lastSeq: number
   permissionMode?: PermissionMode | null
   pendingAsks: PendingAsk[]
@@ -380,6 +382,10 @@ export interface SessionSummary {
   name?: string | null
   provider?: string | null
   model?: string | null
+  /** The reasoning effort `/effort` turns, `auto` when none is set; null when the model has no such dial or the session is closed. */
+  effort?: string | null
+  /** Whether `/fast` is on; null when the model has no fast lane or the session is closed. */
+  fast?: boolean | null
   agent?: string | null
   kind?: string | null
   parentId?: string | null
@@ -794,6 +800,18 @@ export interface Methods {
         argumentHint?: string | null
         source: "builtin" | "file" | "mcp" | "skill"
         runsIn: "server" | "client"
+        /** A menu's words for the command. */
+        label?: string
+        /** Other spellings `command.exec` takes. */
+        aliases?: string[]
+        /** What a web client does itself for the bare `/name`. With arguments the command goes to `command.exec`, whose `ui_only` refusal repeats it when the server cannot do it. */
+        action?: "new-session" | "find-session" | "delete-session" | "rename-session" | "rewind-session" | "export-session" | "share-session" | "close-tab" | "close-other-tabs" | "copy-reply" | "pick-model" | "pick-mode" | "generate" | "play-media" | "change-theme" | "open-settings" | "show-keys" | "open-docs"
+        /** What to do where the command can do nothing: on the web, for one that only a terminal has. */
+        instead?: string
+        /** What a principal needs for the bare command. */
+        scope?: "read" | "write"
+        /** False for a row that has no `/name`: a palette lists it, a slash menu does not. */
+        slash?: boolean
       })[]
     }
   }
@@ -1159,6 +1177,23 @@ export interface Methods {
       commit?: string | null
     }
   }
+  /** The models a session can be switched to, by provider. */
+  "models.list": {
+    params: {
+      sessionId: SessionId
+    }
+    result: {
+      /** By provider; within one, the running, saved and configured models first. */
+      items: {
+        provider: string
+        /** What `/model <provider> <model>` takes; empty for a provider that names no model, where `/model <provider>` alone switches to it. */
+        model: string
+        current: boolean
+        /** Names of yours for it (`modelAliases`). */
+        aliases?: string[]
+      }[]
+    }
+  }
   /** Recent tool-call decisions from this user's redacted audit log tail; a bounded read, every session unless one is named. */
   "permission.audit": {
     params: {
@@ -1385,6 +1420,8 @@ export interface Methods {
       commands?: string[]
       permissionModes: PermissionMode[]
       defaultPermissionMode: PermissionMode
+      /** What `/effort` takes, least first after `auto`. */
+      effortLevels?: string[]
       limits?: Record<string, number>
     }
   }
@@ -2291,6 +2328,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "memory.log": "read",
   "memory.search": "read",
   "memory.undo": "write",
+  "models.list": "read",
   "permission.audit": "approve",
   "permission.forget": "approve",
   "permission.pending": "read",
@@ -2783,6 +2821,8 @@ export interface Events {
   "turn.completed": {
     stopReason: "end_turn" | "max_steps" | "length" | "cancelled" | "spend_cap" | "loop_guard" | "error"
     error?: string
+    /** What a failed provider call asks of the user: set up the access, shorten the conversation, wait, or check the model. Absent when nothing classified the failure. */
+    errorKind?: "access" | "overflow" | "busy" | "request"
     messageId?: string
   }
   /** A queued prompt left the queue (sent or removed). */

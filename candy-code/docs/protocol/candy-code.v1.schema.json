@@ -1229,6 +1229,11 @@
                     "type": "boolean",
                     "description": "True only when the session billed a model with no price on file; spentUsd is then a lower bound. Absent means priced."
                 },
+                "spendCapUsd": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "What the session may spend before the server refuses a turn. Absent means no cap."
+                },
                 "lastSeq": {
                     "type": "integer",
                     "minimum": 0
@@ -1427,6 +1432,20 @@
                         "string",
                         "null"
                     ]
+                },
+                "effort": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "description": "The reasoning effort `/effort` turns, `auto` when none is set; null when the model has no such dial or the session is closed."
+                },
+                "fast": {
+                    "type": [
+                        "boolean",
+                        "null"
+                    ],
+                    "description": "Whether `/fast` is on; null when the model has no fast lane or the session is closed."
                 },
                 "agent": {
                     "type": [
@@ -2930,6 +2949,55 @@
                                         "server",
                                         "client"
                                     ]
+                                },
+                                "label": {
+                                    "type": "string",
+                                    "description": "A menu's words for the command."
+                                },
+                                "aliases": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "description": "Other spellings `command.exec` takes."
+                                },
+                                "action": {
+                                    "enum": [
+                                        "new-session",
+                                        "find-session",
+                                        "delete-session",
+                                        "rename-session",
+                                        "rewind-session",
+                                        "export-session",
+                                        "share-session",
+                                        "close-tab",
+                                        "close-other-tabs",
+                                        "copy-reply",
+                                        "pick-model",
+                                        "pick-mode",
+                                        "generate",
+                                        "play-media",
+                                        "change-theme",
+                                        "open-settings",
+                                        "show-keys",
+                                        "open-docs"
+                                    ],
+                                    "description": "What a web client does itself for the bare `/name`. With arguments the command goes to `command.exec`, whose `ui_only` refusal repeats it when the server cannot do it."
+                                },
+                                "instead": {
+                                    "type": "string",
+                                    "description": "What to do where the command can do nothing: on the web, for one that only a terminal has."
+                                },
+                                "scope": {
+                                    "enum": [
+                                        "read",
+                                        "write"
+                                    ],
+                                    "description": "What a principal needs for the bare command."
+                                },
+                                "slash": {
+                                    "type": "boolean",
+                                    "description": "False for a row that has no `/name`: a palette lists it, a slash menu does not."
                                 }
                             },
                             "required": [
@@ -4109,6 +4177,61 @@
                 ]
             }
         },
+        "models.list": {
+            "description": "The models a session can be switched to, by provider.",
+            "scope": "read",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    }
+                },
+                "required": [
+                    "sessionId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "provider": {
+                                    "type": "string"
+                                },
+                                "model": {
+                                    "type": "string",
+                                    "description": "What `/model <provider> <model>` takes; empty for a provider that names no model, where `/model <provider>` alone switches to it."
+                                },
+                                "current": {
+                                    "type": "boolean"
+                                },
+                                "aliases": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    },
+                                    "description": "Names of yours for it (`modelAliases`)."
+                                }
+                            },
+                            "required": [
+                                "provider",
+                                "model",
+                                "current"
+                            ]
+                        },
+                        "description": "By provider; within one, the running, saved and configured models first."
+                    }
+                },
+                "required": [
+                    "items"
+                ]
+            }
+        },
         "permission.audit": {
             "description": "Recent tool-call decisions from this user's redacted audit log tail; a bounded read, every session unless one is named.",
             "scope": "approve",
@@ -4936,6 +5059,13 @@
                     },
                     "defaultPermissionMode": {
                         "$ref": "#/$defs/PermissionMode"
+                    },
+                    "effortLevels": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "What `/effort` takes, least first after `auto`."
                     },
                     "limits": {
                         "type": "object",
@@ -9400,6 +9530,15 @@
                     },
                     "error": {
                         "type": "string"
+                    },
+                    "errorKind": {
+                        "enum": [
+                            "access",
+                            "overflow",
+                            "busy",
+                            "request"
+                        ],
+                        "description": "What a failed provider call asks of the user: set up the access, shorten the conversation, wait, or check the model. Absent when nothing classified the failure."
                     },
                     "messageId": {
                         "type": "string"
