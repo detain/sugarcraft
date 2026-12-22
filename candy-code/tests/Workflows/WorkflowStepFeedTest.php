@@ -33,6 +33,7 @@ use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunSidecars;
 use SugarCraft\Code\Workflows\WorkflowStep;
 use SugarCraft\Code\Workflows\WorkflowStepFeed;
@@ -448,7 +449,6 @@ final class WorkflowStepFeedTest extends TestCase
         $journal->agentStarted('a', 's');
         $feed = WorkflowStepFeed::at($journal->path())->drain();
         self::assertTrue($feed->steps()[0]->isRunning());
-        self::assertSame(WorkflowStep::INTERRUPTED, $feed->steps(writerGone: true)[0]->status, 'the caller knows the process is gone');
 
         // A later leg of the run, with no end line of the killed one.
         $journal->runStarted('plan-00000001-1', 'demo', ['s']);
@@ -460,6 +460,70 @@ final class WorkflowStepFeedTest extends TestCase
         $feed->drain();
         self::assertSame(WorkflowStep::INTERRUPTED, $feed->step('b')?->status);
         self::assertSame(0, $feed->progress()->running);
+    }
+
+    /** The run of a killed process has no last line; its feed must not go on saying that it works. */
+    public function testAKilledRunsStepsAreInterruptedAtTheNextPoll(): void
+    {
+        if (!\function_exists('pcntl_fork')) {
+            self::markTestSkipped('ext-pcntl kills the run');
+        }
+        $marker = $this->h->dir . '/working';
+        $this->h->rules = ['go' => static function () use ($marker): string {
+            touch($marker);
+            sleep(60);
+
+            return 'too late';
+        }];
+        $pid = pcntl_fork();
+        if ($pid === 0) {
+            try {
+                $this->runFeed("name: killed\nstages:\n  - {name: one, prompt: go}\n");
+            } finally {
+                posix_kill((int) getmypid(), \SIGKILL);
+            }
+        }
+        self::assertGreaterThan(0, $pid);
+        try {
+            for ($i = 0; $i < 2000 && !file_exists($marker); $i++) {
+                usleep(10_000);
+                clearstatcache();
+            }
+            $directory = $this->engine()->runRecordDirectory();
+            $runId = basename((string) (glob($directory . '/*' . WorkflowProgressJournal::SUFFIX) ?: [''])[0], WorkflowProgressJournal::SUFFIX);
+            $feed = WorkflowStepFeed::forRun($directory, $runId)->drain();
+            self::assertSame([WorkflowStep::RUNNING, 1], [$feed->steps()[0]->status, $feed->progress()->running]);
+            self::assertSame($pid, WorkflowRunLease::liveHolder($directory, $runId), 'a saved workflow\'s run has a lease too');
+
+            unlink(WorkflowRunLease::pathFor($directory, $runId));
+            self::assertFalse($feed->poll(), 'the record says it as well');
+            self::assertTrue($feed->steps()[0]->isRunning());
+        } finally {
+            posix_kill($pid, \SIGKILL);
+            pcntl_waitpid($pid, $status);
+        }
+
+        $revision = $feed->revision();
+        self::assertTrue($feed->poll(), 'though the journal gained nothing');
+        self::assertGreaterThan($revision, $feed->revision());
+        self::assertSame([WorkflowStep::INTERRUPTED, 0, ''], [$feed->steps()[0]->status, $feed->progress()->running, $feed->ended()]);
+        self::assertFalse($feed->poll(), 'and that is all there is to say');
+    }
+
+    public function testASavedWorkflowsRunGivesItsLeaseBack(): void
+    {
+        $runId = '';
+        $held = null;
+        $this->h->rules = ['go' => function () use (&$runId, &$held): string {
+            $held = WorkflowRunLease::isHeldHere($this->engine()->runRecordDirectory(), $runId);
+
+            return 'done';
+        }];
+
+        $this->runFeed("name: leased\nstages:\n  - {name: one, prompt: go}\n", runId: $runId);
+
+        self::assertTrue($held);
+        self::assertFileDoesNotExist(WorkflowRunLease::pathFor($this->engine()->runRecordDirectory(), $runId));
     }
 
     public function testRotationKeepsTheRunsHeaderAndEachEndsLabel(): void
@@ -578,6 +642,9 @@ final class WorkflowStepFeedTest extends TestCase
 
     private function journal(): WorkflowProgressJournal
     {
+        // This process is the one driving it.
+        WorkflowRunLease::acquire($this->h->dir, 'plan-00000001-1');
+
         return WorkflowProgressJournal::forRun($this->h->dir, 'plan-00000001-1');
     }
 

@@ -23,6 +23,9 @@ final class WorkflowFeedAttachment
 {
     private ?WorkflowProgressJournal $journal = null;
 
+    /** The saved workflow's run whose lease this attachment took; a plan run's is the engine's. */
+    private ?string $leased = null;
+
     /**
      * @param ?\Closure(string, Workflow, string): void $onStarted told the run's id, workflow and journal path once
      *        the run has them
@@ -64,6 +67,10 @@ final class WorkflowFeedAttachment
                 $result->totalTokens ?? 0,
                 $result->totalCost ?? 0.0,
             );
+            // After the end line, so a reader that finds it free has the whole journal.
+            if ($feed->leased !== null) {
+                WorkflowRunLease::release($engine->runRecordDirectory(), $feed->leased);
+            }
         }
     }
 
@@ -76,6 +83,17 @@ final class WorkflowFeedAttachment
         }
         $journal = $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $runId);
         $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session);
+        if (!WorkflowRunId::isValid($runId)) {
+            // After the first line, which makes the directory on the first run.
+            // Its record is named for the workflow and may be another run's by
+            // now; the lease is what says this one still has a process.
+            try {
+                WorkflowRunLease::acquire($this->engine->runRecordDirectory(), $runId);
+                $this->leased = $runId;
+            } catch (WorkflowNotRunningException) {
+                // Whether the run may start is the engine's to say, not the feed's.
+            }
+        }
         $this->engine->setProgressSink($journal->sink());
         $this->engine->setAgentObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot));
         if ($this->onStarted !== null) {

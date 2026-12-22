@@ -485,11 +485,12 @@ final class SubagentsToolTest extends TestCase
             tags: ['workflow', 'workflow-run:plan-0000000a-1', 'workflow-journal:' . $journal->path(), BackgroundSession::PARENT_TAG_PREFIX . $this->session],
             status: BackgroundSessionStatus::Running,
         );
+        $list = fn (BackgroundSession $session): string => SubagentsTool::new()->withDaemon($this->daemonWith($session))->withEngine($this->engine(new ScriptedProvider([]), []))
+            ->execute(['action' => 'list', 'status' => 'all'])->content();
 
-        $listed = SubagentsTool::new()->withDaemon($this->daemonWith($session))->withEngine($this->engine(new ScriptedProvider([]), []))
-            ->execute(['action' => 'list'])->content();
-
-        self::assertStringContainsString('running · scan 1/2 · 1 running · 1 ok · 1.2k tokens · "workflow: demo"', $listed);
+        self::assertStringContainsString('running · scan 1/2 · 1 running · 1 ok · 1.2k tokens · "workflow: demo"', $list($session));
+        // Its process was stopped, so the journal has no end for the agent that was working.
+        self::assertStringContainsString('timed_out · scan 1/2 · 1 ok · 1.2k tokens · "workflow: demo"', $list($session->withStatus(BackgroundSessionStatus::TimedOut)));
     }
 
     /**

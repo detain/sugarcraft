@@ -12,7 +12,8 @@ namespace SugarCraft\Code\Workflows;
  *
  * It starts at the oldest line still kept (the rotated generation first), so
  * the first {@see drain()} knows the whole run and each {@see poll()} after it
- * costs one `stat` when nothing was written. {@see revision()} moves when the
+ * costs one `stat` when nothing was written, and one small read more while a
+ * step is running. {@see revision()} moves when the
  * steps changed, so a view can keep what it rendered.
  *
  * Runs of every kind have the same journal: a `Workflow` tool run in the turn
@@ -22,15 +23,19 @@ namespace SugarCraft\Code\Workflows;
  *
  * A STEP WITH NO END is reported running only while somebody can still be
  * running it. The journal's own `end`, or a later leg of the run, settles it as
- * interrupted; a run whose process was killed has neither, so a caller that
- * knows the writer is gone (its lease is free, its session settled) says so to
- * {@see steps()}.
+ * interrupted. A run whose process was killed has neither, so while a step is
+ * running each poll also asks whether the run still has a process
+ * ({@see WorkflowEngine::isDriven()}); a journal that is not named for a run is
+ * taken at its word.
  */
 final class WorkflowStepFeed
 {
     private readonly WorkflowJournalFold $fold;
 
     private int $revision = 0;
+
+    /** Whether the run has no process any more, as of the last poll. */
+    private bool $writerGone = false;
 
     private function __construct(
         private readonly WorkflowJournalCursor $cursor,
@@ -62,10 +67,18 @@ final class WorkflowStepFeed
     /** Read one window of what the journal gained; true when something changed. */
     public function poll(int $maxBytes = WorkflowProgressTail::POLL_BYTES): bool
     {
+        // Asked before the read: a process that is gone now has written all it
+        // ever will. Until all of that is read, a step without an end may
+        // still have one.
+        $gone = $this->fold->hasRunning() && $this->lostItsProcess();
+        $from = $this->cursor->consumed();
         $changed = false;
         foreach ($this->cursor->read($maxBytes) as $event) {
             $changed = $this->fold->add($event) || $changed;
         }
+        $gone = $gone && $this->cursor->consumed() === $from;
+        $changed = $changed || $gone !== $this->writerGone;
+        $this->writerGone = $gone;
         $this->revision += $changed ? 1 : 0;
 
         return $changed;
@@ -133,30 +146,38 @@ final class WorkflowStepFeed
     /** The same run as the status chip words it. */
     public function progress(): WorkflowProgress
     {
-        return $this->fold->progress();
+        $progress = $this->fold->progress();
+
+        return $this->writerGone ? $progress->withoutRunning() : $progress;
     }
 
     /**
      * Every step in the order they started.
      *
-     * @param bool $writerGone the process that ran the steps is known to be
-     *        gone, so one with no end is interrupted, not running
      * @return list<WorkflowStep>
      */
-    public function steps(bool $writerGone = false): array
+    public function steps(): array
     {
-        return $this->fold->steps($writerGone);
+        return $this->fold->steps($this->writerGone);
     }
 
     /** The step $id names, by step id or agent id; null when there is none. */
-    public function step(string $id, bool $writerGone = false): ?WorkflowStep
+    public function step(string $id): ?WorkflowStep
     {
-        foreach ($this->steps($writerGone) as $step) {
+        foreach ($this->steps() as $step) {
             if ($step->id === $id || $step->agentId === $id) {
                 return $step;
             }
         }
 
         return null;
+    }
+
+    private function lostItsProcess(): bool
+    {
+        $runId = basename($this->path(), WorkflowProgressJournal::SUFFIX);
+
+        return WorkflowRunId::isRun($runId)
+            && !WorkflowEngine::isDriven(\dirname($this->path()), $runId, $this->fold->name());
     }
 }

@@ -502,7 +502,9 @@ final readonly class SubagentsTool implements Tool, BuildsFromCatalog, Delegates
         }
         $rows = [];
         foreach ($runs as $run) {
-            $progress = $run->journal === null ? '' : WorkflowProgressTail::at($run->journal)->drain()->summary();
+            $progress = $run->journal === null ? null : WorkflowProgressTail::at($run->journal)->drain();
+            // A settled session's process is gone, whatever its journal last said of its agents.
+            $progress = ($run->live ? $progress : $progress?->withoutRunning())?->summary() ?? '';
             $rows[] = $run->live
                 ? sprintf(
                     '- %s · agent "workflow" · running%s · "%s" · run id %s · cancel by the session id or the run id; a stopped run resumes with `resumeFrom: "%s"`',

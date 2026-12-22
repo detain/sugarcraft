@@ -137,7 +137,7 @@ final class WorkflowRunProjection
                 $registry->apply($this->frame($id, SubAgentActivity::OP_STARTED, $session));
                 $folded = true;
             }
-            if (isset($this->tails[$id]) && $this->tails[$id]->poll()) {
+            if (!$settled && isset($this->tails[$id]) && $this->tails[$id]->poll()) {
                 $registry->apply($this->frame($id, SubAgentActivity::OP_PROGRESS, $session));
                 $folded = true;
             }
@@ -207,7 +207,6 @@ final class WorkflowRunProjection
         if ($id === null) {
             return;
         }
-        $this->tails[$id]->poll();
         $registry->advance();
         $registry->apply($this->frame($id, SubAgentActivity::OP_FINISHED, null, $outcome, $error));
         $this->forget($id);
@@ -341,7 +340,10 @@ final class WorkflowRunProjection
         $seq = $run['seq'] + 1;
         $this->runs[$id]['seq'] = $seq;
         $parent = $session?->parentSessionId() ?? $this->local[$id] ?? null;
-        $progress = isset($this->tails[$id]) ? $this->tails[$id]->snapshot() : null;
+        $tail = $this->tails[$id] ?? null;
+        // The last frame is the row's last word: all the journal says, however
+        // much that is, and nobody of a run that is over still running.
+        $progress = $op === SubAgentActivity::OP_FINISHED ? $tail?->drain()->withoutRunning() : $tail?->snapshot();
         $summary = $progress === null ? '' : \SugarCraft\Code\Tui\WorkflowChip::progressText($progress);
 
         return new SubAgentActivity(

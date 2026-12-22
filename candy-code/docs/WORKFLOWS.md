@@ -2594,7 +2594,9 @@ and an optional `resumeFrom` run ID:
   which piece of the run it is: its `stage`, and where they apply its `item`
   (with its `index`), `step`, `role` (`reviewer 2`, `judge`, `fix`,
   `verifier`), `round` and `attempt`, with the `model` it runs on. An agent
-  whose process is killed still gets an end line, written by the engine.
+  whose process is killed still gets an end line, written by the engine; when
+  the whole run's process is killed there is nobody to write one, and its
+  agents read as interrupted as soon as no live process holds the run.
   The journal, the record and the stored plan also name the `session` that
   started the run, which stays the first one whoever resumes it; a run from
   before this was written down has none.

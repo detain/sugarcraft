@@ -10,7 +10,9 @@ use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\LocalWorkflowRun;
 use SugarCraft\Code\Host\Commands\WorkflowCommand;
@@ -20,6 +22,8 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowProgressTail;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunEntry;
@@ -93,6 +97,28 @@ final class LocalWorkflowRunTest extends TestCase
         $status = (new WorkflowCommand())->run($context, '/workflow status ' . $rows[0]->workflowRunId);
         self::assertStringContainsString('1 ok', $status->rows[1]->content);
         self::assertStringNotContainsString('running', $status->rows[1]->content);
+    }
+
+    /** The row's last word covers the whole journal, however much of it came since the last look. */
+    public function testTheFinishedRowSaysAllTheJournalSays(): void
+    {
+        $journal = WorkflowProgressJournal::forRun($this->h->dir, 'plan-0000000a-1');
+        $runs = WorkflowRunProjection::of($this->registry);
+        $runs->openLocal($this->registry, 'plan-0000000a-1', 'demo', $journal->path(), null);
+        $journal->runStarted('plan-0000000a-1', 'demo', ['one']);
+        $journal->stage('one', 'started', 1);
+        for ($i = 0; $i < 300; $i++) {
+            $journal->agentStarted('a-' . $i, 'one');
+            $journal->agentSettled('a-' . $i, 'one', 'completed', 1, 0.0, str_repeat('x', 200));
+        }
+        $journal->agentStarted('killed', 'one');
+        self::assertGreaterThan(WorkflowProgressTail::POLL_BYTES, filesize($journal->path()));
+
+        $runs->closeLocal($this->registry, 'plan-0000000a-1', SubAgentActivity::OUTCOME_CANCELLED);
+
+        $row = $this->registry->get('plan-0000000a-1');
+        self::assertStringContainsString('300 ok', (string) $row?->description);
+        self::assertStringNotContainsString('running', (string) $row?->description);
     }
 
     public function testAFailedRunEndsItsRowWithTheReason(): void

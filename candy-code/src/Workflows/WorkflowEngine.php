@@ -1965,6 +1965,27 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * Whether a live process, this one included, is executing run $runId of
+     * the record directory $recordDirectory: it holds the run's lease, or, for
+     * one that could not write a lease, it signed the run's record.
+     *
+     * @param string $workflow a saved workflow's name, which its record is filed under; '' for a plan run
+     */
+    public static function isDriven(string $recordDirectory, string $runId, string $workflow = ''): bool
+    {
+        if (WorkflowRunLease::liveHolder($recordDirectory, $runId, true) !== null) {
+            return true;
+        }
+        $record = rtrim($recordDirectory, '/') . '/' . (WorkflowRunId::isValid($runId) || $workflow === '' ? $runId : $workflow) . '.json';
+        $data = self::readOwnJson($record);
+
+        return $data !== null
+            && ($data['workflowId'] ?? $runId) === $runId
+            && self::recordNeedsLivenessJudgement($data)
+            && !self::crashRecordIsOrphaned($data, $record);
+    }
+
+    /**
      * Delete the old runs that need not be kept ({@see WorkflowRunRetention}),
      * now that run $current starts. That start never fails over an old run:
      * what cannot be deleted stays for the next one.
@@ -1973,13 +1994,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         $directory = $this->runRecordDirectory();
         try {
-            WorkflowRunRetention::configured($directory, static function (string $runId) use ($directory): bool {
-                $record = $directory . '/' . $runId . '.json';
-                $data = self::readOwnJson($record);
-
-                return ($data !== null && self::recordNeedsLivenessJudgement($data) && !self::crashRecordIsOrphaned($data, $record))
-                    || WorkflowRunLease::liveHolder($directory, $runId, true) !== null;
-            })->prune($current, $this->session);
+            WorkflowRunRetention::configured($directory, static fn (string $runId): bool => self::isDriven($directory, $runId))
+                ->prune($current, $this->session);
         } catch (\Throwable $e) {
             Log::channel(Log::APP, 'old workflow runs were not pruned: ' . $e->getMessage());
         }

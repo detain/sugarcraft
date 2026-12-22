@@ -138,6 +138,11 @@ final class WorkflowJournalFold
         );
     }
 
+    public function hasRunning(): bool
+    {
+        return \in_array(WorkflowStep::RUNNING, array_column($this->agents, 'status'), true);
+    }
+
     /**
      * Every step, in the order they started.
      *
