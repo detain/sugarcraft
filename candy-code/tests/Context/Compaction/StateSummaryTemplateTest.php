@@ -241,4 +241,14 @@ final class StateSummaryTemplateTest extends TestCase
             $this->assertSame($row, StateSummaryTemplate::carriedStepSummary($row));
         }
     }
+
+    public function testADatedBlockSaysHowManyExchangesAgoItWasWritten(): void
+    {
+        $block = StateSummaryTemplate::new()->render();
+        $time = date('Y-m-d H:i T', 1_790_000_000);
+
+        foreach ([0 => "As of {$time}.\n", 1 => "As of {$time}, 1 exchange ago; ", 4 => "As of {$time}, 4 exchanges ago; "] as $since => $line) {
+            $this->assertStringStartsWith("Session state (compacted):\n{$line}", StateSummaryTemplate::dated($block, 1_790_000_000, $since));
+        }
+    }
 }

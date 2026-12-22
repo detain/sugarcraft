@@ -277,15 +277,14 @@ final class StateSummaryTemplate
 
     /**
      * $rendered with a line under its {@see HEADER} saying when it was written,
-     * as Unix time $at, and how many exchanges of the conversation it does not
-     * cover. {@see parse()} drops the line, so a later merge never keeps it.
+     * as Unix time $at, and how many exchanges ago that was. {@see parse()} drops the line, so a later merge never keeps it.
      */
     public static function dated(string $rendered, int $at, int $exchangesSince): string
     {
         $line = 'As of ' . date(self::TIME_FORMAT, $at) . match ($exchangesSince) {
             0 => '.',
-            1 => ', 1 exchange before the most recent ones below; it does not cover that one.',
-            default => ", {$exchangesSince} exchanges before the most recent ones below; it does not cover those.",
+            1 => ', 1 exchange ago; what came after is not in it.',
+            default => ", {$exchangesSince} exchanges ago; what came after is not in it.",
         };
 
         return str_starts_with($rendered, self::HEADER)
