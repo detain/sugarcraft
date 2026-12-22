@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { askKey } from '../lib/askContent'
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Composer from '../components/Composer.vue'
 import type { McpMention } from '../lib/mentions'
@@ -8,6 +8,7 @@ import RunningAgentsLine from '../components/agents/RunningAgentsLine.vue'
 import { useAgentsStore } from '../stores/agents/agents'
 import { provideClientAction } from '../lib/clientActions'
 import { replyToCopy } from '../lib/copyReply'
+import { unsentText } from '../lib/unsentText'
 import { findPlayable, playing } from '../lib/playMedia'
 import { usePanelsStore } from '../stores/agents/panels'
 import { t } from '../lib/i18n'
@@ -34,7 +35,8 @@ const layout = useLayoutStore()
 const error = ref<string | null>(null)
 // The server's persistence verdict for the last answer attempted here.
 const notice = ref<string | null>(null)
-const sending = ref(false)
+/** The sessions a message sent from here is on its way to. */
+const sending = reactive(new Set<string>())
 
 const session = computed<SessionStore>(() => useSessionStore(props.id))
 const state = computed(() => session.value.state)
@@ -112,18 +114,19 @@ const composer = ref<InstanceType<typeof Composer> | null>(null)
 async function send(text: string, delivery: Delivery, images: PastedImage[] = [], documents: PastedDocument[] = []): Promise<void> {
   // The page may show another session by the time the answer comes.
   const id = props.id
-  sending.value = true
+  const typed = layout.draft(id)
+  sending.add(id)
   error.value = null
   try {
     const result = await session.value.send(text, delivery, images, documents)
     // `/undo` and `/rewind` hand back the prompt they took out, to edit and
     // send again, as in the terminal.
-    layout.setDraft(id, restoredPrompt(result))
+    layout.setDraft(id, unsentText(layout.draft(id), typed, restoredPrompt(result)))
     composer.value?.accepted(id, images, documents)
   } catch (failure) {
     error.value = describe(failure)
   } finally {
-    sending.value = false
+    sending.delete(id)
   }
 }
 
@@ -414,7 +417,8 @@ async function fetchOlderTranscript(): Promise<string | null> {
         :busy="session.busy"
         :stopping="state.stopping"
         :queued="state.queue.length"
-        :disabled="sending || !connection.connected || session.readOnly !== null"
+        :disabled="session.readOnly !== null"
+        :waiting="sending.has(id) || !connection.connected"
         :commands="session.commands"
         :default-delivery="connection.defaultDelivery"
         :search-files="searchFiles"

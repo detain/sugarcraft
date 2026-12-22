@@ -47,6 +47,8 @@ const props = defineProps<{
     modelValue: string;
     busy: boolean;
     disabled?: boolean;
+    /** Nothing can be sent right now: the last message is under way, or the connection is down. Typing goes on. */
+    waiting?: boolean;
     commands: CommandInfo[];
     /** The turn was asked to stop at the end of its step. */
     stopping?: boolean;
@@ -397,7 +399,7 @@ onBeforeUnmount(stopHistoryCleared);
 
 function submit(): void {
     const text = props.modelValue.trim();
-    if (text === "" || props.disabled || blockedReason.value !== "") return;
+    if (text === "" || props.disabled || props.waiting || blockedReason.value !== "") return;
     // C-CTX-3.c: a `#` draft is answered by the quick-add offer, not sent.
     if (answerQuickAdd()) return;
     // C-WEB-4.a: the wire and the ring carry the expanded text — the model
@@ -1260,7 +1262,7 @@ defineExpose({ focus: () => input.value?.focus(), accepted });
                 type="button"
                 class="primary"
                 :disabled="
-                    disabled || modelValue.trim() === '' || blockedReason !== ''
+                    disabled || waiting || modelValue.trim() === '' || blockedReason !== ''
                 "
                 :title="blockedReason"
                 :aria-describedby="blockedReason !== '' ? 'composer-send-blocked' : undefined"

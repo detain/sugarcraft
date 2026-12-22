@@ -6,6 +6,7 @@ import LiveReply from '../LiveReply.vue'
 import PermissionCard, { type PolicyScope, type Reply } from '../PermissionCard.vue'
 import { sessionLabel } from '../../lib/format'
 import { keyArgument, oneLine, spendLabel } from '../../lib/format'
+import { unsentText } from '../../lib/unsentText'
 import { useApprovalsStore } from '../../stores/approvals'
 import { useConnectionStore } from '../../stores/connection'
 import { useDraft, useDraftsStore } from '../../stores/drafts'
@@ -84,12 +85,14 @@ async function send(): Promise<void> {
   const key = `tile:${props.id}`
   const typed = text.value
   const prompt = typed.trim()
-  if (prompt === '' || sending.value) return
+  if (prompt === '' || sending.value || !connection.connected) return
   sending.value = true
   error.value = null
   try {
     await session.value.send(prompt, 'steer')
-    drafts.sent(key, typed)
+    const since = unsentText(drafts.texts[key] ?? '', typed)
+    if (since === '') drafts.drop(key)
+    else drafts.put(key, since)
   } catch (failure) {
     error.value = describe(failure)
   } finally {
@@ -162,7 +165,7 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note: strin
         v-model="text"
         type="text"
         :placeholder="session.busy ? t('web.grid.tile_steer_ph') : t('web.grid.tile_prompt_ph')"
-        :disabled="sending || !connection.connected || session.readOnly !== null"
+        :disabled="session.readOnly !== null"
         :aria-label="t('web.grid.tile_prompt_aria', {name: title})"
         data-testid="tile-input"
       >

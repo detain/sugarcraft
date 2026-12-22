@@ -70,6 +70,55 @@ describe('/play', () => {
   })
 })
 
+describe('typing while a message is on its way', () => {
+  const input = (wrapper: ReturnType<typeof mount>) => wrapper.find('[data-testid="composer-input"]')
+
+  it('goes on in the same field, and only what was sent leaves it', async () => {
+    const wrapper = await openSession()
+    await input(wrapper).setValue('first')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    expect(wire.sent('session.send')).toHaveLength(1)
+
+    expect(input(wrapper).attributes('disabled')).toBeUndefined()
+    await input(wrapper).setValue('first and second')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    expect(wire.sent('session.send'), 'one at a time').toHaveLength(1)
+
+    wire.answer('session.send', { turnId: 't1', queued: false })
+    await flushPromises()
+    expect(useLayoutStore().draft('s1')).toBe(' and second')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    expect(wire.sent('session.send').pop()?.params).toMatchObject({ text: 'and second' })
+  })
+
+  it('goes on while the connection is down, and nothing is sent until it is back', async () => {
+    const wrapper = await openSession()
+    await input(wrapper).setValue('half')
+    wire.socket.drop(1001, 'gone')
+    await flushPromises()
+    expect(input(wrapper).attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="composer-send"]').attributes('disabled')).toBeDefined()
+    await input(wrapper).setValue('half a prompt')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    expect(useLayoutStore().draft('s1')).toBe('half a prompt')
+    expect(wire.sent('session.send')).toHaveLength(0)
+  })
+
+  it('holds back no other session the page turns to', async () => {
+    const wrapper = await openSession()
+    await input(wrapper).setValue('for s1')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    await wrapper.setProps({ id: 's2' })
+    await input(wrapper).setValue('for s2')
+    expect(wrapper.find('[data-testid="composer-send"]').attributes('disabled')).toBeUndefined()
+
+    wire.answer('session.send', { turnId: 't1', queued: false })
+    await flushPromises()
+    expect(useLayoutStore().draft('s1')).toBe('')
+    expect(useLayoutStore().draft('s2')).toBe('for s2')
+  })
+})
+
 describe('a session whose directory is gone', () => {
   const orphan = {
     reset: true,
