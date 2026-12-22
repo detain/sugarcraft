@@ -99,9 +99,10 @@ final class WorkflowJournalCursor
 
         $end = strrpos($chunk, "\n");
         if ($end === false) {
-            // A line longer than the window, or one still being written:
-            // skip a full window of it rather than stall on it forever.
-            if (\strlen($chunk) >= $maxBytes) {
+            // A line longer than the window, or one still being written: skip a
+            // full window of it rather than stall on it forever. In a rotated
+            // file nobody is writing: it is what a killed writer left.
+            if (\strlen($chunk) >= $maxBytes || $file !== $this->path) {
                 $this->offset += \strlen($chunk);
                 $this->consumed += \strlen($chunk);
             }

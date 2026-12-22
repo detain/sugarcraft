@@ -220,13 +220,29 @@ final class WorkflowProgressJournal
                 }
             }
 
-            return LineAppends::append($this->path, $line . "\n");
+            // A writer killed in the middle of its line left no newline, and
+            // would take this line with it.
+            $torn = $lock !== null && self::endsMidLine($this->path);
+
+            return LineAppends::append($this->path, ($torn ? "\n" : '') . $line . "\n");
         } finally {
             if ($lock !== null) {
                 flock($lock, LOCK_UN);
                 fclose($lock);
             }
         }
+    }
+
+    private static function endsMidLine(string $path): bool
+    {
+        $handle = is_file($path) && !is_link($path) ? @fopen($path, 'rb') : false;
+        if ($handle === false) {
+            return false;
+        }
+        $last = @fseek($handle, -1, SEEK_END) === 0 ? fgetc($handle) : false;
+        fclose($handle);
+
+        return $last !== false && $last !== "\n";
     }
 
     /**

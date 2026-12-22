@@ -1819,6 +1819,7 @@ final class ReadPathCensusTest extends TestCase
                 . 'data, a malformed line skipped',
         ],
         'Workflows/WorkflowProgressJournal.php|fopen' => [
+            'SELF_LOCATED — endsMidLine(): the journal\'s own last byte, for whether a killed writer left it torn',
             'SELF_LOCATED — header(): the journal\'s own first lines, for the `run` line a rotation repeats',
             'SELF_LOCATED — lock(): opens (`c`) the journal\'s own `.lock` beside it to flock the '
                 . 'rotation; nothing is read through the handle',

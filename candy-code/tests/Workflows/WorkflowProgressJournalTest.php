@@ -222,6 +222,37 @@ final class WorkflowProgressJournalTest extends TestCase
      * lock, so a writer waits while another holds it — two writers can never
      * both rotate, and no line lands in a file already renamed away.
      */
+    /** A killed writer, or a full disk, leaves part of a line: the next one, often the run's last word, must stand. */
+    public function testALineAfterATornOneIsRead(): void
+    {
+        $path = $this->dir . '/plan-0000000a-1.progress.jsonl';
+        $journal = WorkflowProgressJournal::at($path);
+        $journal->agentStarted('a', 'x');
+        file_put_contents($path, '{"e":"agent","t":17', FILE_APPEND);
+        $tail = WorkflowProgressTail::at($path);
+        self::assertSame(1, $tail->drain()->running);
+
+        $journal->agentSettled('a', 'x', 'failed', 5, 0.0, 'killed');
+        $journal->runEnded('failed', 5, 0.0);
+
+        self::assertSame(['failed', 1], [$tail->drain()->ended, $tail->snapshot()->failed]);
+        self::assertSame(1, WorkflowProgressTail::at($path)->drain()->failed);
+    }
+
+    public function testARotatedFileThatEndsInATornLineIsReadPast(): void
+    {
+        $path = $this->dir . '/plan-0000000a-1.progress.jsonl';
+        $journal = WorkflowProgressJournal::at($path);
+        $journal->agentStarted('a', 'x');
+        file_put_contents($path, '{"e":"agent","t":17', FILE_APPEND);
+        rename($path, $path . '.1');
+        $journal->agentSettled('a', 'x', 'completed', 5, 0.0);
+
+        $progress = WorkflowProgressTail::fromOldest($path)->drain();
+
+        self::assertSame([0, 1], [$progress->running, $progress->ok]);
+    }
+
     public function testAWriterWaitsForTheJournalLock(): void
     {
         if (!\function_exists('proc_open')) {
