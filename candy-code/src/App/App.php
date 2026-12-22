@@ -2032,13 +2032,32 @@ final class App implements Model, RevisionCapable
         // condition (armDeck arms on exactly it), and withTabHosted is
         // identity-preserving, so a factory-less launch keeps its historic
         // object flow byte-identically.
-        // A prompt that comes up over a full-band view finds the user typing
-        // into that view: the next letter is meant for it, not an answer.
-        if ($v?->pendingPermission() !== null && $this->viewInFront() !== null) {
-            $v = $v->withPromptDisarmed();
+        $changes = ['chat' => $v?->withTabHosted($this->tabFactory !== null)];
+        if ($v?->pendingPermission() !== null && $this->chat?->pendingPermission() === null) {
+            // A prompt that comes up while the user types somewhere else: the
+            // next letter is meant for that, not an answer.
+            if ($this->keysAreTaken()) {
+                $changes['chat'] = $changes['chat']?->withPromptDisarmed();
+            }
+            // The mode list hangs over the chat pane, and so over the prompt.
+            $changes['modeMenu'] = null;
         }
 
-        return $this->mutate(['chat' => $v === null ? null : $v->withTabHosted($this->tabFactory !== null)]);
+        return $this->mutate($changes);
+    }
+
+    /**
+     * Whether the next key is meant for something other than a prompt that
+     * comes up now: a view over the chat, an open list or menu, a focused
+     * side pane, or the chat's own draft.
+     */
+    private function keysAreTaken(): bool
+    {
+        return $this->viewInFront() !== null
+            || $this->modeMenu !== null
+            || MenuBar::activeMenu() > 0
+            || $this->pane !== Pane::Chat
+            || $this->chat?->isTakingKeys() === true;
     }
 
     /**

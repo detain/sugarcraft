@@ -3276,7 +3276,9 @@ final class Chat implements Model
      *
      *   * it goes up ARMED, and every newly-raised queued ask arms afresh
      *     ({@see requestPermission()} is the sole writer of a non-null
-     *     `$pendingPermission` and sets the stage in the same `mutate()`);
+     *     `$pendingPermission` and sets the stage in the same `mutate()`),
+     *     except that the shell disarms one that comes up while the user types
+     *     somewhere else ({@see \SugarCraft\Code\App\App::withChat()});
      *   * one keystroke that is not an answer DISARMS it, because a person
      *     typing prose or a command is not a person answering;
      *   * while disarmed `y`/`n`/`a` do nothing at all;
@@ -3340,7 +3342,7 @@ final class Chat implements Model
      *
      * ── THE RESIDUAL, stated rather than apologised for ──
      *
-     * A message that BEGINS with `y`, `n`, `a` or `p` still answers on its
+     * A message BEGUN at the prompt with `y`, `n`, `a` or `p` still answers on its
      * first keystroke — `yes`, `no`, `nay`, `also`, `please` above. That is
      * not a hole in the arm rule, it is the rule working: those keys ARE the
      * answers, and the first keystroke is the only one at which the prompt has

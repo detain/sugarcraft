@@ -115,6 +115,43 @@ final class CoveringViewTest extends TestCase
         self::assertNull($answered->chat?->pendingPermission());
     }
 
+    /** @return iterable<string, array{\Closure(App): App}> */
+    public static function elsewhere(): iterable
+    {
+        yield 'a draft' => [static fn (App $app): App => self::type($app, 'please st')];
+        yield 'the palette' => [static fn (App $app): App => self::type($app->update(new KeyMsg(KeyType::Char, 'p', ctrl: true))[0], 's')];
+        yield 'the key reference' => [static fn (App $app): App => $app->withChat($app->chat?->withKeyHelp(0))];
+        yield 'a focused side pane' => [static fn (App $app): App => $app->withPane(Pane::Skills)->withSkillPickerOptions([self::skill('one')])];
+    }
+
+    /**
+     * @param \Closure(App): App $typing
+     */
+    #[DataProvider('elsewhere')]
+    public function testAKeyMeantForSomethingElseAnswersNoPrompt(\Closure $typing): void
+    {
+        $asked = $this->ask($typing($this->app(80, 24)));
+        self::assertStringContainsString('make install', self::frame($asked));
+        foreach (['a', 'y', 'n', 'p'] as $key) {
+            [$typed] = $asked->update(new KeyMsg(KeyType::Char, $key));
+            self::assertNotNull($typed->chat?->pendingPermission(), $key);
+        }
+        [$armed] = $asked->update(new KeyMsg(KeyType::Enter));
+        [$answered] = $armed->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertNull($answered->chat?->pendingPermission(), 'Enter makes the answer keys live');
+        self::assertSame($asked->chat?->inputBuf, $answered->chat?->inputBuf, 'and the draft is kept');
+    }
+
+    /** A tab whose prompt has its scope open for editing comes to the front as it was left. */
+    public function testAChatThatComesBackWithItsScopeEditorOpenKeepsIt(): void
+    {
+        [$editing] = $this->ask($this->app(80, 24))->update(new KeyMsg(KeyType::Char, 'e'));
+        self::assertSame(PermissionPromptStage::EditingScope, $editing->chat?->permissionStage(), 'fixture');
+
+        $other = $this->app(80, 24)->withPane(Pane::Agents)->withChat($editing->chat);
+        self::assertSame(PermissionPromptStage::EditingScope, $other->chat?->permissionStage());
+    }
+
     /** What stands in front is what the keys go to: two views open at once agree on it. */
     public function testTheKeysGoToTheViewThatIsPainted(): void
     {
@@ -183,6 +220,15 @@ final class CoveringViewTest extends TestCase
             [$app] = $app->update(new ToolEventPumpMsg());
         }
         self::assertNotNull($app->chat?->pendingPermission(), 'fixture: the prompt is open');
+
+        return $app;
+    }
+
+    private static function type(App $app, string $text): App
+    {
+        foreach (str_split($text) as $char) {
+            [$app] = $app->update($char === ' ' ? new KeyMsg(KeyType::Space, ' ') : new KeyMsg(KeyType::Char, $char));
+        }
 
         return $app;
     }

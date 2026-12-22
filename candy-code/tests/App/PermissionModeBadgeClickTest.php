@@ -280,6 +280,22 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertSame(PermissionReply::Once, $ask->resolution()?->reply, 'answered once, exactly as a bare y would');
     }
 
+    /** The list would hide part of what is asked, and the next key was meant for it. */
+    public function testAPromptThatComesUpClosesTheListAndIsNotAnsweredByTheNextKey(): void
+    {
+        $app = $this->clickBadge($this->app(PermissionMode::Plan));
+        self::assertNotNull($app->modeMenu, 'fixture: the list is open');
+        [$asking, $ask] = $this->askingChat();
+
+        $app = $app->withChat($asking->withSize(self::FRAME_COLS, self::FRAME_ROWS));
+        self::assertNull($app->modeMenu, 'the prompt is not behind the list');
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'a'));
+        self::assertNull($ask->resolution());
+        [$app] = $app->update(new KeyMsg(KeyType::Enter));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertSame(PermissionReply::Once, $ask->resolution()?->reply);
+    }
+
     public function testTheOpenListStaysModalWhenNothingAwaitsAnAnswer(): void
     {
         $app = $this->clickBadge($this->app(PermissionMode::Plan));

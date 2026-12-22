@@ -1450,9 +1450,23 @@ trait HandlesKeys
      * This Chat with its open prompt waiting for `Enter` before a letter
      * answers it, as after a key that was no answer. For a prompt that comes
      * up while the user types somewhere else ({@see \SugarCraft\Code\App\App::withChat()}).
+     * A prompt whose scope or note is being typed stays in that editor.
      */
     public function withPromptDisarmed(): self
     {
-        return $this->mutate(['permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Disarmed, 'permissionPolicyDirArmed' => null]);
+        return $this->flow->pendingPermission === null || $this->flow->stage !== \SugarCraft\Code\Permissions\PermissionPromptStage::Armed
+            ? $this
+            : $this->mutate(['permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Disarmed, 'permissionPolicyDirArmed' => null]);
+    }
+
+    /** Whether the next key is meant for something the user is in the middle of: a draft, or a list opened over the chat. */
+    public function isTakingKeys(): bool
+    {
+        return $this->inputBuf !== ''
+            || $this->palette !== null
+            || $this->sessionPicker !== null
+            || $this->dirPicker !== null
+            || $this->historySearch !== null
+            || $this->keyHelp !== null;
     }
 }
