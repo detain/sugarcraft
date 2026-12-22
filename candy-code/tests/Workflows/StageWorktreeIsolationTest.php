@@ -139,6 +139,54 @@ final class StageWorktreeIsolationTest extends TestCase
         self::assertSame("clean\n", file_get_contents($this->repo . '/work.txt'), 'the shared file was never touched');
     }
 
+    /** Its output is a document with no room for a note, so a path in it has to stay valid. */
+    public function testTheFileASchemaStageNamesInItsAnswerIsStillThere(): void
+    {
+        file_put_contents($this->repo . '/.git/info/exclude', "*.log\n");
+        $file = $this->trees . '/iso-schema-1/report.log';
+        $answer = json_encode(['report' => $file], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+        $provider = new ScriptedProvider([
+            static function (CompleteRequest $request) use ($file, $answer): CompleteResponse {
+                file_put_contents($file, 'the only copy');
+
+                return new CompleteResponse(content: $answer);
+            },
+        ]);
+        $schema = ['type' => 'object', 'properties' => ['report' => ['type' => 'string']], 'required' => ['report']];
+
+        $run = (new EngineExecutor(EngineBackend::new($provider, 'm')))
+            ->executeStream($this->isolatedAgent('iso-schema-1', schema: $schema), $this->stageWire());
+        $live = '';
+        $result = null;
+        foreach ($run as $result) {
+            $live .= $result->status === AgentStatus::Streaming ? (string) $result->output : '';
+        }
+
+        self::assertInstanceOf(AgentResult::class, $result);
+        self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
+        self::assertSame(['report' => $file], json_decode((string) $result->output, true));
+        self::assertStringEqualsFile($file, 'the only copy');
+        self::assertStringContainsString('1 ignored file: report.log', $live, 'the note goes to the live stream');
+    }
+
+    public function testAStageThatLeavesAFileWithAnyNameStillHasValidOutput(): void
+    {
+        $tree = $this->trees . '/iso-bytes-1';
+        $provider = new ScriptedProvider([
+            static function (CompleteRequest $request) use ($tree): CompleteResponse {
+                file_put_contents($tree . "/caf\xe9.txt", 'x');
+
+                return new CompleteResponse(content: 'stage report');
+            },
+        ]);
+
+        $result = (new EngineExecutor(EngineBackend::new($provider, 'm')))
+            ->execute($this->isolatedAgent('iso-bytes-1'), $this->stageWire());
+
+        self::assertStringContainsString('1 untracked file: caf', (string) $result->output);
+        self::assertNotFalse(json_encode($result->output));
+    }
+
     public function testTwoIsolatedStagesGetTheirOwnDistinctTrees(): void
     {
         $treesDir = $this->trees;
@@ -471,7 +519,8 @@ final class StageWorktreeIsolationTest extends TestCase
 
     // ------------------------------------------------------------------ helpers
 
-    private function isolatedAgent(string $id, ?string $root = null): SubAgent
+    /** @param array<string, mixed>|null $schema */
+    private function isolatedAgent(string $id, ?string $root = null, ?array $schema = null): SubAgent
     {
         return new SubAgent(
             id: $id,
@@ -479,6 +528,7 @@ final class StageWorktreeIsolationTest extends TestCase
             task: 'do the thing',
             timeout: 30,
             isolation: Isolation::Worktree,
+            outputSchema: $schema,
         );
     }
 
