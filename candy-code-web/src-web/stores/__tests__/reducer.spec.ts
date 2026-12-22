@@ -264,6 +264,15 @@ describe('reducer: turn, status, questions, queue', () => {
     expect(state.items[1]).toMatchObject({ kind: 'notice', content: 'Turn cancelled.' })
   })
 
+  it('keeps what a failed provider call asks of the reader, live and after a reload', () => {
+    const live = run(createState('s1'), [ev('turn.completed', { stopReason: 'error', error: 'HTTP 401: no such key', errorKind: 'access' })])
+    expect(live.items[0]).toMatchObject({ kind: 'notice', level: 'error', content: 'Turn failed: HTTP 401: no such key', errorKind: 'access' })
+    const row = { role: 'assistant', content: '_[error: HTTP 429]_', error: true, uiOnly: true }
+    expect(itemsFromRow({ ...row, errorKind: 'busy' }, 0)[0]).toMatchObject({ errorKind: 'busy' })
+    // A newer server may name a kind this page has no advice for.
+    expect(itemsFromRow({ ...row, errorKind: 'quota' }, 0)[0]).toMatchObject({ errorKind: undefined })
+  })
+
   it('adds and removes questions by askId', () => {
     const ask: PendingAsk = { askId: 'a1', toolCallId: 'c1', tool: 'Bash', arguments: {}, options: ['once', 'always', 'reject'] }
     const state = run(createState('s1'), [ev('permission.requested', ask), ev('permission.requested', ask)])

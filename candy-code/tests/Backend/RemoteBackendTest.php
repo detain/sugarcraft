@@ -29,6 +29,8 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Protocol\RpcError;
+use SugarCraft\Code\Providers\ProviderFailureKind;
+use SugarCraft\Code\Providers\WorkerFailureException;
 use SugarCraft\Code\Server\Auth\AuthContext;
 use SugarCraft\Code\Server\Auth\TokenStore;
 use SugarCraft\Code\Server\DiscoveryFile;
@@ -168,6 +170,27 @@ final class RemoteBackendTest extends TestCase
         self::assertCount(1, $steps);
         self::assertInstanceOf(StepStarted::class, $steps[0]);
         self::assertSame(8, $steps[0]->maxSteps);
+    }
+
+    public function testAFailedTurnComesBackWithItsReasonAndWhatItAsks(): void
+    {
+        $host = $this->attached();
+        $ends = [];
+        $host->onEvent(static function (array $envelope) use (&$ends): void {
+            if ($envelope['type'] === SessionEvent::TURN_COMPLETED) {
+                $ends[] = $envelope['data'];
+            }
+        });
+
+        $reply = RemoteBackend::new($host)->completeInteractive([Message::user('go')]);
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->sent !== []), 'the server never ran the prompt');
+        $this->fixture->backend->fail(new WorkerFailureException('HTTP 401: no such key', ProviderFailureKind::Access));
+
+        $failure = $this->await($reply);
+        self::assertInstanceOf(\RuntimeException::class, $failure);
+        self::assertSame('HTTP 401: no such key', $failure->getMessage());
+        self::assertSame(ProviderFailureKind::Access, ProviderFailureKind::of($failure));
+        self::assertSame(['HTTP 401: no such key', 'access'], [$ends[0]['error'], $ends[0]['errorKind']]);
     }
 
     public function testATextTheHarnessWroteReachesTheServerAsANotice(): void

@@ -93,6 +93,7 @@ const agents = computed(() => {
     <template v-else-if="item.kind === 'assistant'">
       <ReasoningFold v-if="item.reasoning" :text="item.reasoning" />
       <MessageMarkdown :class="{ failed: item.error }" :text="item.content" />
+      <p v-if="item.errorKind" class="flag" data-testid="error-hint">{{ t(`web.transcript.error_hint_${item.errorKind}`) }}</p>
       <p v-if="secureContext" class="row-actions">
         <button type="button" data-testid="copy-message" :title="t('web.transcript.copy_aria')" @click="copyText(item.content)">{{ copyLabel }}</button>
       </p>
@@ -101,6 +102,7 @@ const agents = computed(() => {
     </template>
     <template v-else-if="item.kind === 'notice'">
       <p class="notice" :class="item.level">{{ noticeText(item) }}</p>
+      <p v-if="item.errorKind" class="flag" data-testid="error-hint">{{ t(`web.transcript.error_hint_${item.errorKind}`) }}</p>
     </template>
     <ToolCard v-else-if="item.kind === 'tool'" :item="item" :subagents="agents" :session-id="sessionId" @load-full="(tool) => emit('loadFull', tool)" />
   </div>

@@ -57,6 +57,26 @@ afterEach(() => {
   clip.mockReset()
 })
 
+describe('a failed provider call', () => {
+  it.each([
+    ['access', 'candy-code login'],
+    ['overflow', '/compact'],
+    ['busy', 'Wait a moment'],
+    ['request', '/model'],
+  ] as const)('says what to do about %s', (errorKind, advice) => {
+    const notice: TranscriptItemModel = { kind: 'notice', key: 'stop:t1', level: 'error', content: 'Turn failed: no', errorKind }
+    const row: TranscriptItemModel = { kind: 'assistant', key: 'r1', content: '_[error: no]_', error: true, uiOnly: true, errorKind }
+    for (const item of [notice, row]) {
+      expect(mount(TranscriptItem, { props: { item } }).find('[data-testid="error-hint"]').text()).toContain(advice)
+    }
+  })
+
+  it('says nothing about a failure nobody classified', () => {
+    const item: TranscriptItemModel = { kind: 'notice', key: 'stop:t1', level: 'error', content: 'Turn failed.' }
+    expect(mount(TranscriptItem, { props: { item } }).find('[data-testid="error-hint"]').exists()).toBe(false)
+  })
+})
+
 describe('row buttons', () => {
   it('a user row offers exactly the two checkpoint actions', () => {
     const row = mount(TranscriptItem, { props: { item: user('r1', 'first prompt') } })

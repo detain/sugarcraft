@@ -189,4 +189,12 @@ final class ScriptedTurnBackend implements InteractiveTurn
         $this->deferred = null;
         $deferred?->resolve($reply);
     }
+
+    /** End the running turn with a failure. */
+    public function fail(\Throwable $failure): void
+    {
+        $deferred = $this->deferred;
+        $this->deferred = null;
+        $deferred?->reject($failure);
+    }
 }

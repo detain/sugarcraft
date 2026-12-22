@@ -27,6 +27,8 @@ use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\DenialKind;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Protocol\RpcError;
+use SugarCraft\Code\Providers\ProviderFailureKind;
+use SugarCraft\Code\Providers\WorkerFailureException;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 use SugarCraft\Code\Usage;
@@ -795,7 +797,10 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 case SessionEvent::TURN_COMPLETED:
                     $stop = (string) ($data['stopReason'] ?? SessionEvent::STOP_END_TURN);
                     if ($stop === SessionEvent::STOP_ERROR) {
-                        $finish(null, new \RuntimeException(\is_string($data['error'] ?? null) && $data['error'] !== '' ? $data['error'] : 'the turn failed on the server'));
+                        $finish(null, new WorkerFailureException(
+                            \is_string($data['error'] ?? null) && $data['error'] !== '' ? $data['error'] : 'the turn failed on the server',
+                            \is_string($data['errorKind'] ?? null) ? ProviderFailureKind::tryFrom($data['errorKind']) : null,
+                        ));
 
                         return;
                     }

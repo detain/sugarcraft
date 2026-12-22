@@ -10,6 +10,7 @@ use SugarCraft\Code\Host\SessionEvent as E;
 use SugarCraft\Code\Host\TranscriptProjector;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\Schema\Definitions as D;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 
 /**
  * The `data` of every `candy-code.v1` event type (roadmap O-3c). Every type
@@ -117,6 +118,7 @@ final class EventSchemas
             E::TURN_COMPLETED => Schema::object([
                 'stopReason' => Schema::enum([E::STOP_END_TURN, E::STOP_MAX_STEPS, E::STOP_LENGTH, E::STOP_CANCELLED, E::STOP_SPEND_CAP, E::STOP_LOOP_GUARD, E::STOP_ERROR]),
                 'error' => Schema::string(),
+                'errorKind' => Schema::enum(\array_column(ProviderFailureKind::cases(), 'value'))->describe('What a failed provider call asks of the user: set up the access, shorten the conversation, wait, or check the model. Absent when nothing classified the failure.'),
                 'messageId' => Schema::string(),
             ], ['stopReason']),
             E::ASSISTANT_DELTA => $delta,

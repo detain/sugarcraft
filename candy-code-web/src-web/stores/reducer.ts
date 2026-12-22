@@ -20,6 +20,9 @@ import { isPainted, isSettledNarration, leadContext, paintedIndexes } from './st
  * - `assistant.completed` lands the reply as a row and clears the live text.
  */
 
+export type ErrorKind = NonNullable<Events['turn.completed']['errorKind']>
+const ERROR_KINDS: readonly ErrorKind[] = ['access', 'overflow', 'busy', 'request']
+
 export type ToolStatus = 'running' | 'done' | 'error' | 'denied' | 'interrupted'
 
 export interface UserItem {
@@ -46,6 +49,8 @@ export interface AssistantItem {
   error?: boolean
   /** A command's answer: shown here, never part of the model's conversation. */
   uiOnly?: boolean
+  /** What a failed provider call asks of the reader. */
+  errorKind?: ErrorKind
 }
 
 export interface NoticeItem {
@@ -53,6 +58,7 @@ export interface NoticeItem {
   key: string
   level: 'info' | 'warn' | 'error'
   content: string
+  errorKind?: ErrorKind
 }
 
 export interface ToolItem {
@@ -310,6 +316,7 @@ export function itemsFromRow(row: Row, index: number): TranscriptItem[] {
     stepsTruncated: row.stepsTruncated === true,
     error: row.error === true || undefined,
     uiOnly: row.uiOnly === true || undefined,
+    errorKind: errorKind(row.errorKind),
   }]
 }
 
@@ -898,6 +905,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
           key: `stop:${turnId ?? envelope.seq ?? '-'}`,
           level: data.stopReason === 'error' ? 'error' : 'warn',
           content: stopText(data.stopReason, data.error),
+          errorKind: errorKind(data.errorKind),
         })
       }
       if (state.turnUsage?.costUsd) state.spentUsd += state.turnUsage.costUsd
@@ -1000,6 +1008,11 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       void _exhaustive
     }
   }
+}
+
+/** A kind this page has advice for; one from a newer server has none. */
+function errorKind(value: unknown): ErrorKind | undefined {
+  return ERROR_KINDS.find((kind) => kind === value)
 }
 
 export function stopText(stopReason: string, error?: string): string {

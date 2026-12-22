@@ -1049,7 +1049,9 @@ final class TurnRunner
         if ($failed) {
             $this->record($state, SessionEvent::new(SessionEvent::TURN_COMPLETED, array_filter([
                 'stopReason' => SessionEvent::STOP_ERROR,
-                'error' => $reply->content,
+                // The row's text is markdown for a transcript; a client words its own.
+                'error' => \preg_match('/\A_\[error: (.*)\]_\z/s', $reply->content, $said) === 1 ? $said[1] : $reply->content,
+                'errorKind' => $reply->errorKind?->value,
                 'messageId' => $identity[0] ?? null,
             ], static fn (mixed $value): bool => $value !== null), $state['sessionId'], $state['turnId']));
 
