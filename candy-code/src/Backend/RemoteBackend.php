@@ -324,14 +324,16 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 return;
 
             case SessionEvent::TURN_DEQUEUED:
-                // Our queued prompt became the next thing to run: the NEXT
-                // `turn.started` is ours (the same edge runTurn()'s own
-                // admission logic reads — see its $takeNextStart).
+                // Our queued prompt became the turn this names, or, where it
+                // names none, the one the next `turn.started` does (the same
+                // edge runTurn()'s own admission logic reads).
                 if ($this->feedOwnQueueId !== null
                     && ($data['queueId'] ?? null) === $this->feedOwnQueueId
                     && ($data['reason'] ?? 'sent') === 'sent'
                 ) {
-                    $this->feedOwnStartPending = true;
+                    $this->feedOwnTurnId = $eventTurn;
+                    $this->feedOwnStartPending = $eventTurn === null;
+                    unset($this->feedForeign[$eventTurn ?? '']);
                 }
 
                 return;
@@ -703,8 +705,16 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
 
                         return;
                     }
-                    $takeNextStart = true;
-                    $mirrorPending = true;
+                    if ($eventTurn === null) {
+                        $takeNextStart = true;
+                        $mirrorPending = true;
+
+                        return;
+                    }
+                    // Said after the turn's own `turn.started`, and names it.
+                    $turnId = $eventTurn;
+                    $mirrorOwn = $eventTurn;
+                    unset($mirrorForeign[$eventTurn]);
 
                     return;
                 }

@@ -278,6 +278,26 @@ final class AttachForeignTurnTest extends TestCase
         self::assertSame([], $ran->rows, 'an answer that ran adds no notice of its own');
     }
 
+    public function testAPromptQueuedBehindAnotherClientsTurnGetsItsAnswer(): void
+    {
+        $host = $this->attached();
+        [, $backend] = $this->window($host);
+        $this->fixture->hub->get((string) $host->sessionId())?->submit('from elsewhere');
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the other turn never started');
+
+        $own = $backend->completeInteractive([Message::user('mine')]);
+        $this->fixture->run(0.05);
+        $this->fixture->backend->settle(Message::assistant('theirs'));
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the queued prompt never ran');
+        $this->fixture->run(0.05);
+        $this->fixture->backend->settle(Message::assistant('for you'));
+
+        self::assertSame('for you', $this->await($own)->content);
+        $drawn = \array_map(static fn (Message $m): string => $m->content, $backend->drainRemoteFeed());
+        self::assertContains('theirs', $drawn);
+        self::assertNotContains('for you', $drawn, 'the window\'s own turn is not another client\'s');
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
 
     /** @return array{0: Chat, 1: RemoteBackend} */
