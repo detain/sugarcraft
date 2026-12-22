@@ -18,7 +18,8 @@ export type MessageMode = 'steer' | 'interrupt'
 export interface PendingMessage {
   text: string
   msgId?: string
-  status: 'sending' | 'queued' | 'resuming' | 'failed'
+  /** `undelivered`: what it was for ended before reading it; `kept`: the same, and whoever resumes the workflow step reads it. */
+  status: 'sending' | 'queued' | 'resuming' | 'failed' | 'undelivered' | 'kept'
   error?: string
   /** The delivery mode the message was sent with; `interrupt` rows badge `⚡`. */
   mode?: MessageMode
@@ -48,6 +49,9 @@ export interface RunTranscript {
 
 /** How a run can end; a status line with another outcome is a note on the way. */
 const OUTCOMES: readonly unknown[] = ['complete', 'empty', 'failed', 'cancelled', 'backgrounded', 'step_cap']
+
+/** The outcome of a note in a transcript about a message its run did not read, but whoever resumes the work will. */
+const LEFT_UNREAD = 'left a message unread'
 
 /** Pages one {@see useAgentsStore.loadTranscript} call reads at most. */
 const MAX_PAGES_PER_LOAD = 16
@@ -343,9 +347,18 @@ export const useAgentsStore = defineStore('agents', () => {
         }
         if (!result.more || result.items.length === 0) break
       }
-      // What the run has read is no longer pending.
-      const arrived = new Set(view.items.filter((item) => item.t === 'inbox' && typeof item.msgId === 'string').map((item) => item.msgId))
-      setPending(sessionId, target, (pending) => pending.filter((message) => message.msgId === undefined || !arrived.has(message.msgId) || message.status === 'failed'))
+      // What the run has read is no longer pending; the last note about one it did not says what became of it.
+      const fates = new Map<string, 'read' | 'undelivered' | 'kept'>()
+      for (const item of view.items) {
+        if (typeof item.msgId !== 'string') continue
+        if (item.t === 'inbox') fates.set(item.msgId, 'read')
+        else if (item.t === 'status' && item.status === 'inbox') fates.set(item.msgId, item.outcome === LEFT_UNREAD ? 'kept' : 'undelivered')
+      }
+      setPending(sessionId, target, (pending) => pending.flatMap((message) => {
+        const fate = message.msgId === undefined ? undefined : fates.get(message.msgId)
+        if (fate === 'read') return []
+        return fate === undefined ? [message] : [{ ...message, status: fate }]
+      }))
     } catch (failure) {
       const expired = failure instanceof ProtocolError && failure.kind === 'transcript_expired'
       view = expired ? { ...view, expired, finished: true } : { ...view, error: describe(failure) }
@@ -417,6 +430,11 @@ export const useAgentsStore = defineStore('agents', () => {
     if (status === 'resuming') beginContinuation(sessionId, agentId)
   }
 
+  /** What $target was sent and its transcript, read past its end, says nothing of: nobody read it. */
+  function giveUpUnread(sessionId: string, target: RunTarget): void {
+    setPending(sessionId, target, (pending) => pending.map((message) => (message.status === 'queued' ? { ...message, status: 'undelivered' } : message)))
+  }
+
   function dismissPending(sessionId: string, target: RunTarget, index: number): void {
     setPending(sessionId, target, (pending) => pending.filter((_, i) => i !== index))
   }
@@ -427,5 +445,5 @@ export const useAgentsStore = defineStore('agents', () => {
     if (at !== -1) dismissPending(sessionId, target, at)
   }
 
-  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, endContinuation, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
+  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, endContinuation, giveUpUnread, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
 })

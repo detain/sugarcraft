@@ -5,6 +5,7 @@ import { BACKGROUND_POLL_MS, useAgentsStore } from '../../../stores/agents/agent
 import { usePanelsStore } from '../../../stores/agents/panels'
 import { Wire } from '../../../stores/agents/__tests__/harness'
 import AgentsPanel from '../AgentsPanel.vue'
+import { READS_AFTER_END } from '../useFollowedTranscript'
 
 /**
  * Background agents, `/bg` sessions and workflow runs are rows of the runs'
@@ -106,7 +107,7 @@ describe('AgentsPanel and the runs outside the turns', () => {
     const limits = () => wrapper.find('[data-testid="agent-limits"]').text()
     await pick('sess_ok')
     expect(limits()).toContain('never in the middle of a call')
-    expect(limits()).toContain('nobody read it')
+    expect(limits()).toContain('is marked as not delivered')
     expect(limits()).not.toContain('approves nothing')
     await pick('sess_old')
     expect(limits()).toContain('approves nothing')
@@ -137,7 +138,7 @@ describe('a workflow row', () => {
     expect(wire.sent('workflow.transcript')[0]?.params).toMatchObject({ sessionId: 's1', runId: 'plan-1', stepId: 'tests', offset: 0 })
     await wire.answer('workflow.transcript', { agentId: 'tests', offset: 9, items: [{ t: 'user', text: 'port the tests' }], more: false, finished: false })
     expect(wrapper.find('[data-testid="agent-transcript"]').text()).toContain('port the tests')
-    expect(wrapper.find('[data-testid="agent-limits"]').text()).toContain('waits for the agent that resumes this step')
+    expect(wrapper.find('[data-testid="agent-limits"]').text()).toContain('it waits for the agent that resumes this step')
     await wrapper.find('[data-testid="agent-input"]').setValue('only the unit tests')
     await wrapper.find('[data-testid="agent-send"]').trigger('click')
     expect(wire.sent('workflow.message')[0]?.params).toMatchObject({ sessionId: 's1', runId: 'plan-1', stepId: 'tests', text: 'only the unit tests' })
@@ -171,6 +172,59 @@ describe('a workflow row', () => {
     expect(wrapper.find('.message-box').exists()).toBe(false)
     const sent = wire.socket().sent.map((frame) => String(frame.method))
     expect(sent.filter((method) => /message|control|pause|resume/.test(method))).toEqual([])
+  })
+})
+
+describe('a message nobody read', () => {
+  const working = row('sess_a')
+  const ended = row('sess_a', { op: 'finished', outcome: 'complete', controls: [], acceptsMessages: false, refusal: 'session_over' })
+  const page = (items: Record<string, unknown>[]) => ({ agentId: 'sess_a', offset: 10, items, more: false, finished: true })
+  const badge = (wrapper: Awaited<ReturnType<typeof open>>) => wrapper.find('[data-testid="agent-pending-badge"]').text()
+
+  /** The run ended after it was sent a message, before it read it. */
+  async function endedUnread() {
+    const wrapper = await open([working])
+    await pick('sess_a')
+    await wire.answer('agents.transcript', { ...page([]), finished: false })
+    await wrapper.find('[data-testid="agent-input"]').setValue('skip the changelog')
+    await wrapper.find('[data-testid="agent-send"]').trigger('click')
+    await wire.answer('agents.message', { agentId: 'sess_a', status: 'queued', msgId: 'm1', from: 'user' })
+    expect(badge(wrapper)).toBe('⧗ waiting for its next step')
+    await vi.advanceTimersByTimeAsync(BACKGROUND_POLL_MS)
+    await wire.answer('agents.subtree', { items: [ended] })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('is marked as not delivered when the transcript says so, after the end too', async () => {
+    const wrapper = await endedUnread()
+    await wire.answer('agents.transcript', page([{ t: 'status', outcome: 'complete' }]))
+    expect(badge(wrapper)).toBe('⧗ waiting for its next step')
+    await vi.advanceTimersByTimeAsync(1600)
+    await wire.answer('agents.transcript', page([{ t: 'status', status: 'inbox', outcome: 'dropped a message', msgId: 'm1' }]))
+    expect(badge(wrapper)).toBe('✗ not delivered: it ended before reading this')
+    const reads = wire.sent('agents.transcript').length
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(wire.sent('agents.transcript')).toHaveLength(reads)
+    await wrapper.find('.pending button').trigger('click')
+    expect(wrapper.find('[data-testid="agent-pending"]').exists()).toBe(false)
+  })
+
+  it('says that the one who resumes the step reads it', async () => {
+    const wrapper = await endedUnread()
+    await wire.answer('agents.transcript', page([{ t: 'status', status: 'inbox', outcome: 'left a message unread', msgId: 'm1' }]))
+    expect(badge(wrapper)).toBe('⧗ not read: waiting for the workflow to be resumed')
+  })
+
+  it('counts as not delivered when the transcript never mentions it', async () => {
+    const wrapper = await endedUnread()
+    await wire.answer('agents.transcript', page([]))
+    for (let read = 0; read < READS_AFTER_END; read++) {
+      expect(badge(wrapper)).toBe('⧗ waiting for its next step')
+      await vi.advanceTimersByTimeAsync(1500)
+      await wire.answer('agents.transcript', page([]))
+    }
+    expect(badge(wrapper)).toBe('✗ not delivered: it ended before reading this')
   })
 })
 

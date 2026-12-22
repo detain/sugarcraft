@@ -43,6 +43,9 @@ const REASONS: Record<MessageRefusal, () => string> = {
   no_mailbox: () => t('web.agents.refused_no_mailbox'),
 }
 
+/** Nothing more happens to these: the reader takes them away. */
+const SETTLED: PendingMessage['status'][] = ['failed', 'undelivered', 'kept']
+
 const drafts = useDraftsStore()
 const draft = useDraft(() => props.draftKey)
 const error = ref<string | null>(null)
@@ -73,7 +76,7 @@ async function submit(mode?: MessageMode): Promise<void> {
   // One-shot either way: any send that rode the armed toggle releases it
   // (an explicit Ctrl/⌘+Enter send clears a stale arm too, never arms one).
   if (interrupt) interruptMode.value = false
-  if (result.status === 'failed') error.value = result.error ?? 'could not send'
+  if (result.status === 'failed') error.value = result.error ?? t('web.agents.send_failed')
   // What was typed while it went is not part of it.
   else drafts.sent(key, typed)
 }
@@ -93,8 +96,18 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function badge(message: PendingMessage): string {
-  if (message.status === 'resuming') return '↻ ' + t('web.agents.pending_continuing')
-  if (message.status !== 'queued') return message.status
+  switch (message.status) {
+    case 'resuming':
+      return '↻ ' + t('web.agents.pending_continuing')
+    case 'sending':
+      return t('web.agents.pending_sending')
+    case 'failed':
+      return '✗ ' + t('web.agents.pending_failed')
+    case 'undelivered':
+      return '✗ ' + t('web.agents.pending_undelivered')
+    case 'kept':
+      return '⧗ ' + t('web.agents.pending_kept')
+  }
   const waiting = message.mode === 'interrupt' ? '⚡ ' + t('web.agents.interrupt') : '⧗ ' + t('web.agents.pending_waiting')
   return message.from === 'parent' ? `${waiting} · ${t('web.agents.sent_as_parent')}` : waiting
 }
@@ -106,7 +119,7 @@ function badge(message: PendingMessage): string {
       <li v-for="(message, i) in pending" :key="i" :class="message.status">
         {{ t('web.agents.who_you') }} → {{ message.text }} <span class="badge" data-testid="agent-pending-badge">{{ badge(message) }}</span>
         <span v-if="message.error"> — {{ message.error }}</span>
-        <button v-if="message.status === 'failed'" type="button" class="link" @click="emit('dismiss', i)">{{ t('web.agents.dismiss') }}</button>
+        <button v-if="SETTLED.includes(message.status)" type="button" class="link" @click="emit('dismiss', i)">{{ t('web.agents.dismiss') }}</button>
       </li>
     </ul>
     <p v-if="error" class="error" role="alert" data-testid="agent-error">{{ error }}</p>
@@ -159,7 +172,8 @@ function badge(message: PendingMessage): string {
   padding-left: 1rem;
   font-size: 0.875rem;
 }
-.pending .failed {
+.pending .failed,
+.pending .undelivered {
   color: var(--error);
 }
 .badge {
