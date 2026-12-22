@@ -306,6 +306,30 @@ export interface QueueEntry {
   position: number
 }
 
+/** A repeating prompt. */
+export interface Schedule {
+  name: string
+  enabled: boolean
+  /** `loop`: a session's /loop, which ends with the server. */
+  kind: "task" | "heartbeat" | "loop"
+  /** False for a row that names no project: it never fires, and its prompt is left out. */
+  bound: boolean
+  everySeconds: number
+  /** Unix seconds. */
+  nextDue: number
+  prompt: string
+  /** What this server did when the row was last due; null when it was not since the server started. */
+  last: {
+    action: "fired" | "error" | "skipped-foreign" | "skipped-busy" | "skipped-locked" | "skipped-stale"
+    at: number
+  } | null
+  /** The run still going; the row does not fire again until it ends. */
+  busy: {
+    bgId: string
+    since?: number | null
+  } | null
+}
+
 /** A session id: letters, digits, ".", "_" and "-". */
 export type SessionId = string
 
@@ -473,7 +497,7 @@ export interface WorkflowRun {
   /** The declared stages, in order. */
   stages: ({
     name: string
-    /** pending until the stage starts. */
+    /** pending, `started` while it works, then how it ended; interrupted when its process ended first. */
     status: string
     round: number
     error: string | null
@@ -485,6 +509,10 @@ export interface WorkflowStep {
   stepId: string
   kind: "agent" | "command"
   stage: string
+  /** The stage of the run it counts to: `stage`, or for a step of an included workflow the stage that includes it. */
+  topStage: string
+  /** The round of that stage it ran in. */
+  topRound: number
   /** The fan-out item it works on. */
   item: string | null
   /** The nested step, when the stage has some. */
@@ -493,6 +521,7 @@ export interface WorkflowStep {
   role: string
   /** stage, item, step and role on one line. */
   label: string
+  /** The round of the innermost loop it is in, which may be one inside the stage. */
   round: number
   attempt: number
   /** What its task is called. */
@@ -538,7 +567,9 @@ export interface Methods {
   }
   /** The agents a turn can delegate to. */
   "agents.list": {
-    params: Record<string, unknown>
+    params: {
+      sessionId?: SessionId
+    }
     result: {
       items: ({
         name: string
@@ -579,6 +610,8 @@ export interface Methods {
   "agents.subtree": {
     params: {
       sessionId: SessionId
+      /** Only the runs outside the session's turns, which no `subagent.*` event tells of: cheap to ask again while one works. */
+      background?: boolean
     }
     result: {
       items: Record<string, unknown>[]
@@ -683,7 +716,9 @@ export interface Methods {
   }
   /** The background sessions this server supervises, running and settled. */
   "bg.list": {
-    params: Record<string, unknown>
+    params: {
+      sessionId?: SessionId
+    }
     result: {
       items: BackgroundSession[]
     }
@@ -691,6 +726,7 @@ export interface Methods {
   /** A background session's output from an offset. */
   "bg.output": {
     params: {
+      sessionId?: SessionId
       bgId: string
       offset?: number
       limit?: number
@@ -703,9 +739,10 @@ export interface Methods {
       status: string
     }
   }
-  /** Start a background session on a task, as /bg does. */
+  /** Start a background session on a task, as /bg does; with a sessionId, as typed in that session, which gets the result. */
   "bg.spawn": {
     params: {
+      sessionId?: SessionId
       task: string
       agent?: string
       name?: string
@@ -719,6 +756,7 @@ export interface Methods {
   /** Stop a background session. */
   "bg.stop": {
     params: {
+      sessionId?: SessionId
       bgId: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
@@ -1347,6 +1385,47 @@ export interface Methods {
       publicKey: string
     }
   }
+  /** The repeating prompts of the project (of the session named, when one is) and the loops of that session. */
+  "schedules.list": {
+    params: {
+      sessionId?: SessionId
+    }
+    result: {
+      items: Schedule[]
+      /** Schedules of other projects, which only `/schedules` spells out. */
+      elsewhere: number
+      /** Notes about rows of schedules.json that were refused, changed or cannot fire; `/schedules` spells them out. */
+      problems: number
+    }
+  }
+  /** Enable, disable, delete or add a schedule, as /schedules does; answers the list as it now stands. */
+  "schedules.set": {
+    params: {
+      sessionId?: SessionId
+      action: "enable" | "disable" | "delete" | "add"
+      name: string
+      /** For `add`: seconds, or 90s, 15m, 2h, 1d. */
+      interval?: string
+      /** For `add`. */
+      prompt?: string
+      /** For `add`: a run that finds nothing to report says nothing. */
+      heartbeat?: boolean
+      /** For `add`: never looser than the session's mode, and never one that answers questions without a human. */
+      permissionMode?: string
+      /** For `add`. */
+      provider?: string
+      /** A retry with the same key gets the original answer (5 min). */
+      idempotencyKey?: string
+    }
+    result: {
+      message: string
+      items: Schedule[]
+      /** Schedules of other projects, which only `/schedules` spells out. */
+      elsewhere: number
+      /** Notes about rows of schedules.json that were refused, changed or cannot fire; `/schedules` spells them out. */
+      problems: number
+    }
+  }
   /** Liveness and load. */
   "server.health": {
     params: Record<string, unknown>
@@ -1668,6 +1747,8 @@ export interface Methods {
       runs?: boolean
       /** Another project root: the serve gateway routes the call to that root's workspace host. */
       root?: string
+      /** Answer about these sessions only. A gateway sends it for a client whose token is pinned to them, being the owner itself to the host it asks. */
+      sessions?: SessionId[]
     }
     result: {
       items: SessionSummary[]
@@ -2096,8 +2177,10 @@ export interface Methods {
     params: {
       /** Required when scope is "session" (the ledger half of the answer is that session's rows); ignored for scope "all". */
       sessionId?: SessionId
-      /** "session" folds one session's rows; "all" spans every session the durable ledger holds — the same pair `/usage` and `/usage all` answer. */
+      /** "session" folds one session's rows; "all" spans every session the durable ledger holds — the same pair `/usage` and `/usage all` answer — or, for a viewer pinned to sessions, those. */
       scope: "session" | "all"
+      /** Answer about these sessions only. A gateway sends it for a client whose token is pinned to them, being the owner itself to the host it asks. */
+      sessions?: SessionId[]
       /** Trim to the last N whole UTC days inclusive of today; omitted spans the whole ledger. Anything but 7 or 30 is refused, never folded into the whole history. */
       days?: 7 | 30
     }
@@ -2136,7 +2219,9 @@ export interface Methods {
   }
   /** The workflows /workflow run can start. */
   "workflow.list": {
-    params: Record<string, unknown>
+    params: {
+      sessionId?: SessionId
+    }
     result: {
       available: boolean
       items: {
@@ -2167,9 +2252,10 @@ export interface Methods {
       status: "queued" | "resuming"
     }
   }
-  /** Pause a workflow run before its next stage. */
+  /** Pause a workflow run before its next stage; with a sessionId, also one the daemon runs for that session. */
   "workflow.pause": {
     params: {
+      sessionId?: SessionId
       workflowId: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
@@ -2215,7 +2301,7 @@ export interface Methods {
       effects: string[]
     }
   }
-  /** The workflow runs a session's transcript holds: /workflow reports and Workflow tool calls. */
+  /** The workflow runs of a session as they stand now: /workflow runs and Workflow tool calls, in the background too. */
   "workflow.runs": {
     params: {
       sessionId: SessionId
@@ -2228,15 +2314,21 @@ export interface Methods {
         name: string
         status: string
         running: boolean
+        /** The run id `workflow.steps`, `workflow.status` and `workflow.pause` take. */
         workflowId?: string
         toolCallId?: string
+        /** The background session working on it, or that last did. */
+        bgId?: string
+        /** Whether `workflow.pause` can reach it now. */
+        pausable?: boolean
         report?: string
       })[]
     }
   }
-  /** A workflow run's status. */
+  /** A workflow run's status; with a sessionId, also of one the daemon runs for that session. */
   "workflow.status": {
     params: {
+      sessionId?: SessionId
       workflowId: string
     }
     result: {
@@ -2259,6 +2351,8 @@ export interface Methods {
       items: WorkflowStep[]
       cursor: number
       more: boolean
+      /** Whose word a message to one of its steps counts as; a `parent`'s approves nothing. */
+      messagesAs: "user" | "parent"
     }
   }
   /** The transcript of one step of a workflow run, read from a byte offset. */
@@ -2417,6 +2511,8 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "push.subscribe": "write",
   "push.unsubscribe": "write",
   "push.vapidKey": "read",
+  "schedules.list": "read",
+  "schedules.set": "write",
   "server.health": "read",
   "server.hello": "read",
   "server.info": "read",
@@ -2495,6 +2591,7 @@ export const IDEMPOTENT_METHODS: readonly MethodName[] = [
   "permission.respond",
   "push.subscribe",
   "push.unsubscribe",
+  "schedules.set",
   "server.shutdown",
   "session.archive",
   "session.cancel",
