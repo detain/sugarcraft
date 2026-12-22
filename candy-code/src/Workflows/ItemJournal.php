@@ -16,7 +16,8 @@ namespace SugarCraft\Code\Workflows;
  *
  * ONE LINE says which item, its row without its steps, and only the steps that
  * are new since the item's last line (all of them, marked `whole`, when an
- * earlier one went away). `dispatched` is the run's agent count at that moment.
+ * earlier one went away). `dispatched`, `tokens` and `cost` are the run's agent
+ * count and spend at that moment.
  *
  * WHAT SURVIVES A KILL. A line is written with one call, before the caller goes
  * on, so an outcome is here before the plan board or the next item can depend
@@ -105,13 +106,14 @@ final class ItemJournal
      * or the line could not be written.
      *
      * @param array<string, mixed> $row its ledger row ({@see MapItemLedger})
+     * @param array{dispatched: int, tokens: int, cost: float} $spent the whole run's, so far
      */
-    public function append(int $index, array $row, int $dispatched): bool
+    public function append(int $index, array $row, array $spent): bool
     {
         if ($this->base === null || $this->bytes >= $this->limit) {
             return false;
         }
-        $line = $this->encode(self::change($this->known[$index] ?? null, $row) + ['i' => $index, 'dispatched' => $dispatched]);
+        $line = $this->encode(self::change($this->known[$index] ?? null, $row) + ['i' => $index] + $spent);
         if ($line === null || !$this->open()) {
             return false;
         }
@@ -158,6 +160,11 @@ final class ItemJournal
                 $items[$change['i']] = $change['row'] + ['steps' => array_replace(\is_array($before) ? $before : [], $change['steps'])];
                 if (\is_int($change['dispatched'] ?? null)) {
                     $record['agentsDispatched'] = $change['dispatched'];
+                }
+                foreach (['tokens' => 'totalTokens', 'cost' => 'totalCost'] as $spent => $total) {
+                    if (\is_int($change[$spent] ?? null) || \is_float($change[$spent] ?? null)) {
+                        $record[$total] = max(is_numeric($record[$total] ?? null) ? $record[$total] : 0, $change[$spent]);
+                    }
                 }
             }
             $record['mapProgress']['items'] = $items;

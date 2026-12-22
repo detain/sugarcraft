@@ -98,7 +98,8 @@ final class LedgerWriterTest extends TestCase
         file_put_contents($journal, substr((string) file_get_contents($journal), 0, -9));
 
         self::assertSame([0, 1], array_keys($this->read()['mapProgress']['items']));
-        self::assertSame(2, $this->read()['agentsDispatched'], 'the count of the last whole line');
+        $read = $this->read();
+        self::assertSame([2, 20, 0.5], [$read['agentsDispatched'], $read['totalTokens'], $read['totalCost']], 'the count and the spend of the last whole line');
     }
 
     /** Killed between the record's rename and the removal of the journal it replaced. */
@@ -122,7 +123,7 @@ final class LedgerWriterTest extends TestCase
         $this->put($writer, 1, ['status' => 'running', 'steps' => []]);
 
         $journal->detach();
-        self::assertFalse($journal->append(2, [], 0));
+        self::assertFalse($journal->append(2, [], ['dispatched' => 0, 'tokens' => 0, 'cost' => 0.0]));
         self::assertSame([0, 1], array_keys($this->read()['mapProgress']['items']));
 
         $journal->drop();
@@ -151,7 +152,7 @@ final class LedgerWriterTest extends TestCase
     private function put(LedgerWriter $writer, int $index, array $row): void
     {
         $this->items[$index] = $row;
-        $writer->item($index, $row, \count($this->items));
+        $writer->item($index, $row, ['dispatched' => \count($this->items), 'tokens' => 10 * \count($this->items), 'cost' => 0.5]);
     }
 
     private function writer(?ItemJournal $journal = null): LedgerWriter

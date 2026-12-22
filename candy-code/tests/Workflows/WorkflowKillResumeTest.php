@@ -198,6 +198,19 @@ final class WorkflowKillResumeTest extends TestCase
         yield 'an older one' => [true];
     }
 
+    /** A saved workflow's resume counts what the whole run spent, so each finished item must say so when it is written down. */
+    public function testAKilledSavedRunIsStillChargedForItsFinishedItems(): void
+    {
+        $this->files('a', 'b', 'c');
+        file_put_contents($this->root . '/workflows/sweep.yaml', self::SWEEP_PLAN);
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run('sweep'), 'run work files/c.txt');
+
+        $resumed = $this->engine()->resume('sweep');
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(3, $resumed->totalTokens, 'two before the kill, one after it');
+    }
+
     /** @dataProvider ledgerAges */
     public function testLooseningMinSuccessRunsOnlyTheItemThatFailed(bool $older): void
     {

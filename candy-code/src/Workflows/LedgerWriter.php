@@ -46,11 +46,11 @@ final class LedgerWriter
 
     /**
      * @param array<string, mixed> $row the item's ledger row, already in the ledger the record is written from
-     * @param int $dispatched the run's agent count so far
+     * @param array{dispatched: int, tokens: int, cost: float} $spent the run's agent count and spend so far
      */
-    public function item(int $index, array $row, int $dispatched): void
+    public function item(int $index, array $row, array $spent): void
     {
-        if ($this->owedSince !== null || !$this->journal->append($index, $row, $dispatched)) {
+        if ($this->owedSince !== null || !$this->journal->append($index, $row, $spent)) {
             $this->now();
         }
     }

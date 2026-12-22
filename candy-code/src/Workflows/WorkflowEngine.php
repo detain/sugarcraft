@@ -836,6 +836,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->agentObserver?->settledInParent($result);
     }
 
+    /** @return array{dispatched: int, tokens: int, cost: float} what the run has used, for a line of its item journal */
+    private function spentSoFar(): array
+    {
+        return ['dispatched' => $this->agentsDispatched, 'tokens' => $this->spentTokens, 'cost' => $this->spentCost];
+    }
+
     /**
      * The model every stage's agent is dispatched on.
      */
@@ -6681,16 +6687,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Collect all results from the generator
         foreach ($results as $agentResult) {
             $agentResults[] = $agentResult;
+            // M-11 (cc-fix-1111): fold each wave member's self-report so the
+            // NEXT stage's render sees whether anything in this wave wrote.
+            // Before its row, which carries what the run has spent.
+            $this->noteSettled($agentResult);
             $index = $places[$agentResult->agentId] ?? null;
             $row = $index === null ? null : ParallelAgentLedger::row($resultKeys[$agentResult->agentId]['key'], $index, $asked[$index], $agentResult);
             if ($row !== null) {
                 $agentLedger['items'][$index] = $row;
-                $this->ledgerWriter?->item($index, $row, $this->agentsDispatched);
+                $this->ledgerWriter?->item($index, $row, $this->spentSoFar());
                 $this->checkpoint('agent-recorded');
             }
-            // M-11 (cc-fix-1111): fold each wave member's self-report so the
-            // NEXT stage's render sees whether anything in this wave wrote.
-            $this->noteSettled($agentResult);
         }
         $this->agentObserver?->dispatched($pending);
         $dispatched = [...$dispatched, ...self::recordsInDeclarationOrder($resultKeys, $agentResults)];
@@ -7362,7 +7369,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $mapProgress['items'][$i] = ['item' => $itemIdentities[$i]] + ($outcome['ledger'] ?? $outcome['row']);
             // Before the board is told: a row that reads done must never be
             // ahead of the record a resume carries the item from.
-            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->agentsDispatched);
+            $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar());
             $this->checkpoint('item-recorded');
             if ($settleRow !== null) {
                 $settleRow($i, $outcome);
@@ -7478,7 +7485,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // ledger as each step, or review-fix round, settles.
                     $onStep = function (array $ledgerSteps) use (&$mapProgress, $i, $keys, $itemIdentities, $ledgerWriter): void {
                         $mapProgress['items'][$i] = ['item' => $itemIdentities[$i], 'key' => $keys[$i], 'index' => $i, 'status' => 'running', 'steps' => $ledgerSteps];
-                        $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->agentsDispatched);
+                        $ledgerWriter?->item($i, $mapProgress['items'][$i], $this->spentSoFar());
                     };
                     // A full closure: the chain must see $halt flip while it runs.
                     $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep, $stageName, $round): array {
