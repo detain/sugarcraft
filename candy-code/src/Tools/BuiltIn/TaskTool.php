@@ -311,6 +311,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
      */
     private const AGENT_DESCRIPTION_CLIPS = [self::AGENT_LINE_MAX_BYTES, 300, 120];
 
+    /** Opens the row that names the user's own agents the byte budget has no line for. */
+    public const AGENTS_NAMES_ONLY = '- More agents, by name only: ';
+
     /** Tail row naming how many agents the byte budget could not carry. */
     public const AGENTS_OMITTED_FORMAT = '- (%d more agents omitted)';
 
@@ -844,8 +847,14 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         foreach ($agents as $agent) {
             $line = $this->agentPromptLine($agent, $agent->source === SkillSource::Native ? $clip : min(self::AGENT_DESCRIPTION_CLIPS));
             if ($used + strlen($line) + 1 > self::AGENTS_LISTING_MAX_BYTES) {
-                $omitted = count($agents) - count($lines);
-                $lines[] = sprintf(self::AGENTS_OMITTED_FORMAT, $omitted);
+                $rest = array_slice($agents, count($lines));
+                [$names, $named] = self::nativeNames($rest);
+                if ($named > 0) {
+                    $lines[] = self::AGENTS_NAMES_ONLY . $names;
+                }
+                if (count($rest) > $named) {
+                    $lines[] = sprintf(self::AGENTS_OMITTED_FORMAT, count($rest) - $named);
+                }
                 break;
             }
 
@@ -855,6 +864,32 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
 
         return self::AGENTS_OPEN . "\n" . self::AGENTS_CAPTION . "\n\n"
             . implode("\n", $lines) . "\n" . self::AGENTS_CLOSE;
+    }
+
+    /**
+     * The names of the user's own agents among those the budget left out, and
+     * how many they are: an agent without a line could be started, but nothing
+     * would tell the model it exists. The row is bounded like any other line;
+     * past it, a checkout that ships hundreds has them counted.
+     *
+     * @param list<Agent> $agents
+     *
+     * @return array{string, int}
+     */
+    private static function nativeNames(array $agents): array
+    {
+        $names = [];
+        $used = strlen(self::AGENTS_NAMES_ONLY);
+        foreach ($agents as $agent) {
+            $name = self::neutraliseAgentsFence(SkillPromptLine::field($agent->name));
+            if ($agent->source !== SkillSource::Native || $used + strlen($name) + 2 > self::AGENT_LINE_MAX_BYTES) {
+                break;
+            }
+            $used += strlen($name) + 2;
+            $names[] = $name;
+        }
+
+        return [implode(', ', $names), count($names)];
     }
 
     /**

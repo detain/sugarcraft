@@ -223,7 +223,7 @@ final class TaskToolTest extends TestCase
             $this->createMock(ProviderInterface::class),
             new SkillRegistry(),
         );
-        for ($i = 0; $i < 40; ++$i) {
+        for ($i = 0; $i < 200; ++$i) {
             $manager->register(new Agent(
                 name: sprintf('agent-%02d', $i),
                 description: str_repeat('d', 300),
@@ -253,7 +253,7 @@ final class TaskToolTest extends TestCase
             'the whole fenced block stays inside its stated envelope',
         );
         $this->assertStringContainsString('agent-00', $listing);
-        $this->assertStringNotContainsString('agent-39', $listing, 'tail agents fall to the omitted count');
+        $this->assertStringNotContainsString('agent-199', $listing, 'tail agents fall to the omitted count');
     }
 
     public function testAnUnboundTaskRefusesLoudlyAndNeverThrows(): void
@@ -500,6 +500,28 @@ final class TaskToolTest extends TestCase
         ], array_slice($m[1], 0, 11));
         $this->assertStringContainsString(sprintf(TaskTool::AGENTS_OMITTED_FORMAT, 40 - count($m[1])), $tool->promptGuidance());
         $this->assertMatchesRegularExpression('/- \[opencode\] a-import-00 \([^)]*\): d{100,}[^\n]*clipped/', $tool->promptGuidance());
+    }
+
+    public function testEveryAgentOfTheUsersOwnIsNamed(): void
+    {
+        $manager = new AgentManager($this->createMock(ProviderInterface::class), new SkillRegistry());
+        $register = static function (string $name, \SugarCraft\Code\Skills\SkillSource $source) use ($manager): void {
+            $manager->register(new Agent(
+                name: $name, description: str_repeat('d', 400), prompt: 'x', model: 'm', provider: 'test', tools: [],
+                skillNames: [], hooks: [], isActive: true, source: $source, sourcePath: '/p/x.md',
+            ));
+        };
+        for ($i = 0; $i < 30; ++$i) {
+            $register(sprintf('own-%02d', $i), \SugarCraft\Code\Skills\SkillSource::Native);
+        }
+        $register('from-claude', \SugarCraft\Code\Skills\SkillSource::Claude);
+        $guidance = (new TaskTool($manager, new AgentWorkerPool(maxConcurrent: 1, executor: $this->createMock(ExecutorInterface::class))))->promptGuidance();
+
+        $this->assertMatchesRegularExpression('/^' . TaskTool::AGENTS_NAMES_ONLY . 'own-\d\d(, own-\d\d)*$/m', $guidance);
+        preg_match_all('/\bown-\d\d\b/', $guidance, $named);
+        $this->assertCount(30, $named[0], 'each once, with a line or by name');
+        $this->assertSame(30, count(array_unique($named[0])));
+        $this->assertStringContainsString(sprintf(TaskTool::AGENTS_OMITTED_FORMAT, 1), $guidance);
     }
 
     public function testABashAgentWithoutWriteOrEditIsNotCalledReadOnly(): void
