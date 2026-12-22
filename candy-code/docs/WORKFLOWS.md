@@ -2525,12 +2525,13 @@ and an optional `resumeFrom` run ID:
   starts: record, plan, captures, journal, report, stage transcripts and
   mailboxes. A run always stays for **7 days** after it last wrote anything,
   while a process drives it, while the session that started it is open, and
-  while it is a pause you may resume: a plan run whose record says it was
-  paused (by you or at its budget), and any saved workflow's run whose record
-  is still there. Of the others the latest stay, up to `workflow.keepRuns`
-  runs (default **100**) and 2 GiB in the whole directory. When something
-  cannot be told, the run stays: a record or transcript that cannot be read
-  keeps its own run, and a settings file that does not parse, or a
+  while it is a pause you may resume: one whose record says it was paused (by
+  you or at its budget). A run whose process was killed is not a pause: it
+  counts like a failed one, so it can be resumed for 7 days, and after that
+  for as long as there is room for it. Of these others the latest stay, up to
+  `workflow.keepRuns` runs (default **100**) and 2 GiB in the whole directory.
+  When something cannot be told, the run stays: a record or transcript that
+  cannot be read keeps its own run, and a settings file that does not parse, or a
   `workflow.keepRuns` that is not a whole number from 0 up, keeps every run,
   with a notice that says so. A saved workflow's run from before runs had a
   journal is not known to be a run, so nothing of it is deleted. Resuming a deleted run says it `was pruned`.

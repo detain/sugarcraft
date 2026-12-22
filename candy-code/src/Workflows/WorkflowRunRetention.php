@@ -226,6 +226,14 @@ final class WorkflowRunRetention
 
             return false;
         }
+        if (!$run->isPlanRun()) {
+            // What a killed run left; one that failed took its record with it.
+            foreach ($this->savedRecords() as $file => $record) {
+                if (($record['workflowId'] ?? null) === $runId) {
+                    @unlink($file);
+                }
+            }
+        }
         WorkflowRunSidecars::remove($this->recordDirectory, $runId);
 
         return true;
@@ -293,7 +301,11 @@ final class WorkflowRunRetention
         $ids = [];
         foreach ($this->savedRecords() as $file => $record) {
             $id = $record['workflowId'] ?? null;
-            $ids[is_string($id) ? $id : basename($file)] = true;
+            if (!is_string($id) || !is_string($record['status'] ?? null)) {
+                $ids[is_string($id) ? $id : basename($file)] = true;
+            } elseif (self::isPause($record)) {
+                $ids[$id] = true;
+            }
         }
 
         return $ids;

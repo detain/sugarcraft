@@ -157,6 +157,21 @@ final class WorkflowRunRetentionTest extends TestCase
         yield 'another workflow\'s, damaged' => ['review-all.json', '{"workflowId": "rev', false];
     }
 
+    /** A killed run counts like a failed one, whichever kind of workflow it ran. */
+    public function testAKilledRunOfASavedWorkflowGoesWithItsRecord(): void
+    {
+        $this->saved('review-0000000b', 30);
+        $this->saved('build-0000000c', 6);
+        foreach (['review' => 'review-0000000b', 'build' => 'build-0000000c'] as $name => $run) {
+            $this->write($name . '.json', ['workflowId' => $run, 'status' => 'running', 'pid' => 999_999_999], 30);
+        }
+
+        self::assertSame([], $this->prune(keep: 2), 'there is room');
+        self::assertSame(['review-0000000b'], $this->prune(keep: 0));
+        self::assertFileDoesNotExist($this->dir . '/review.json');
+        self::assertFileExists($this->dir . '/build.json', 'it is not seven days old');
+    }
+
     /** A plan run whose stored plan is gone is known by its record alone. */
     public function testARunKnownByItsRecordAloneIsJudgedLikeTheOthers(): void
     {
