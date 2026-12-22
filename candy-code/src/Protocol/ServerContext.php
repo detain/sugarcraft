@@ -278,7 +278,7 @@ final class ServerContext
             $host?->announce(SessionEvent::new(SessionEvent::WORKFLOW_PROGRESS, $progress, $sessionId));
 
             return $host !== null;
-        });
+        }, fn (string $sessionId): ?SessionHost => $this->hub->get($sessionId));
     }
 
     /**

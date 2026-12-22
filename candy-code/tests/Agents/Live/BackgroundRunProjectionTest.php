@@ -6,9 +6,12 @@ namespace SugarCraft\Code\Tests\Agents\Live;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\AgentRunCards;
+use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
@@ -169,6 +172,26 @@ final class BackgroundRunProjectionTest extends TestCase
         $this->sync($registry, $supervisor);
 
         self::assertSame(SubAgentActivity::OUTCOME_CANCELLED, $registry->get($id)?->outcome);
+    }
+
+    /** A daemon that was killed cannot say which messages it never read: the parent agent's count as well. */
+    public function testAKilledRunsLogNamesTheMessagesItDidNotRead(): void
+    {
+        $id = self::sessionId();
+        $supervisor = $this->supervisorWith($id);
+        $log = $this->log($id, 'subagent_9_ff');
+        $log->toolCall('c1', 'Bash', ['command' => 'vendor/bin/phpunit']);
+        $registry = $this->registry();
+        $this->sync($registry, $supervisor);
+        $inbox = AgentInbox::forSession($id, null, $this->cards);
+        $message = $inbox?->send('subagent_9_ff', AgentMessage::fromParent('only the docs'));
+
+        $supervisor->addSession($supervisor->session($id)->withStatus(BackgroundSessionStatus::Stopped));
+        $this->sync($registry, $supervisor);
+
+        $last = array_slice(AgentTranscriptTail::readAll($log->path()), -1)[0];
+        self::assertSame(['inbox', $message?->msgId], [$last['status'] ?? null, $last['msgId'] ?? null]);
+        self::assertSame([], $inbox?->unread('subagent_9_ff'));
     }
 
     /**

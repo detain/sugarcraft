@@ -138,6 +138,7 @@ final class MailboxTurnInbox implements TurnInbox
                 'status' => 'inbox',
                 'outcome' => 'dropped a message',
                 'error' => sprintf('%s (id %s, claimed sender %s)%s', $read ? self::LOST_WITH_WORK : self::LOST_TOO_LATE, $msgId, $from, $text),
+                'msgId' => $msgId,
             ]);
         }
 
@@ -180,6 +181,7 @@ final class MailboxTurnInbox implements TurnInbox
                 'status' => 'inbox',
                 'outcome' => 'dropped a message',
                 'error' => sprintf('%s (id %s, claimed sender %s)%s', $reason, $msgId, $from, $note),
+                'msgId' => $msgId,
             ]);
         };
         $due = [];

@@ -1114,6 +1114,14 @@ delegated) is `agent_nested`. On a background run `cancel` is `bg.stop`
 (`status: "stopping"`), and a verb it does not take is `agent_control_refused`.
 A message a row's `refusal` rules out is `run_<refusal>`.
 
+`status: "queued"` is not the last word. A run can end before its next step, and
+the message with it: with its reply, at its time limit, or killed. The
+conversation then gets a notice (`message.created`) that the message was not
+delivered, and the run's transcript an item with its `msgId`: `t: "inbox"` for
+one that was read, `t: "status"` with `status: "inbox"` for one that nobody
+read. The unread message to a step of a workflow run that stopped is kept: when
+the run is resumed, the agent that goes on with the step gets it.
+
 **Workflows.** `workflow.list` names the workflows `/workflow run` can start
 (`available: false` when the workspace has no engine). `workflow.run`
 (`{sessionId, name, vars}`) and `workflow.resume` run exactly as typing the

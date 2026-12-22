@@ -211,6 +211,44 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertSame([['user', 'skip the changelog']], array_map(static fn (AgentMessage $m): array => [$m->from, $m->text], $read));
     }
 
+    /** Its row said `queued`; now that the run is over it says so there, and in the conversation for whoever has the view closed. */
+    public function testAMessageAKilledRunDidNotReadIsReportedAsNotDelivered(): void
+    {
+        $this->startedHere();
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+        [$app, $cmd] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::MESSAGE, [$this->id], 'skip the changelog'));
+        [$app] = $app->update($cmd === null ? self::fail() : $cmd());
+        self::assertStringContainsString('⧗ queued', self::sentRow($app, $this->id));
+
+        $this->supervisor->addSession($this->session(BackgroundSessionStatus::Stopped));
+        for ($poll = 0; $poll < 2; $poll++) {
+            self::assertNotNull(self::producer($app->subscriptions(), 'code.background-poll'), 'a poll is due until the user was told');
+            [$app, $cmd] = $app->update(new BackgroundTickMsg());
+        }
+        $sent = null;
+        for ($pending = [$cmd ?? self::fail()]; $pending !== [] && $sent === null;) {
+            $msg = array_shift($pending)();
+            $sent = $msg instanceof AgentMessageSentMsg ? $msg : null;
+            array_push($pending, ...($msg instanceof \SugarCraft\Core\BatchMsg ? $msg->cmds : []));
+        }
+        self::assertInstanceOf(AgentMessageSentMsg::class, $sent);
+        [$app] = $app->update($sent);
+
+        self::assertStringContainsString('✗ ' . Lang::t('host.runs.message_unread'), self::sentRow($app, $this->id));
+        $said = Lang::t('host.runs.message_lost', ['name' => 'coder', 'text' => 'skip the changelog']);
+        self::assertCount(1, array_filter($app->chat->history, static fn (\SugarCraft\Code\Message $row): bool => $row->content === $said));
+        self::assertNull(self::producer($app->subscriptions(), 'code.background-poll'));
+    }
+
+    /** The one row the view draws for what the user sent run $id. */
+    private static function sentRow(App $app, string $id): string
+    {
+        $rows = array_filter($app->openAgentView($id)->agentViewFrame()['rows'] ?? [], static fn (\SugarCraft\Code\Message $row): bool => str_starts_with($row->content, 'you → '));
+        self::assertCount(1, $rows);
+
+        return array_values($rows)[0]->content;
+    }
+
     /** Nobody here has the key of a daemon an earlier launch started, so the message claims nothing it cannot prove. */
     public function testAMessageToARunOfAnEarlierLaunchGoesAsTheMainAgentsAndSaysSo(): void
     {

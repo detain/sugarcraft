@@ -273,6 +273,7 @@ trait HandlesSessionSurface
         if ($msg instanceof BackgroundTickMsg) {
             [$next, $cmd] = $this->pumpBackgroundWithShellEnds();
             [$next, $cmd] = $this->pumpRelayedPermissionAsks($next, $cmd);
+            [$next, $cmd] = $next->tellOfLostMessages($cmd);
 
             return [$next, $this->rewakeWhileStopWaits($msg, $cmd)];
         }
@@ -480,6 +481,28 @@ trait HandlesSessionSurface
         }
 
         return null;
+    }
+
+    /**
+     * Tell the user which messages to delegated runs nobody read: a row here,
+     * and for the run's Agent View the message's own row turned into a failed one.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function tellOfLostMessages(?\Closure $cmd): array
+    {
+        $sent = \SugarCraft\Code\Host\Runs\SentMessages::of($this->agentLive());
+        $lost = $sent->waiting() ? $sent->settle() : [];
+        if ($lost === []) {
+            return [$this, $cmd];
+        }
+        $cmds = array_map(static fn (\SugarCraft\Code\Host\Runs\LostMessage $message): \Closure => static fn (): AgentMessageSentMsg
+            => new AgentMessageSentMsg($message->runId, $message->name, $message->text, AgentMessageSentMsg::FAILED, $message->msgId, $message->reason()), $lost);
+
+        return [
+            $this->mutate(['history' => [...$this->history, ...array_map(static fn (\SugarCraft\Code\Host\Runs\LostMessage $message): Message => Message::notice($message->notice()), $lost)]]),
+            Cmd::batch(...($cmd === null ? $cmds : [$cmd, ...$cmds])),
+        ];
     }
 
     /**

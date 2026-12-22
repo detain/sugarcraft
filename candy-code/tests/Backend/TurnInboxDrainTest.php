@@ -294,6 +294,37 @@ final class TurnInboxDrainTest extends TestCase
         self::assertGreaterThan($harnessLine, strpos($content, 'Note: during this run'), 'the harness\'s note, after the fenced report');
     }
 
+    /** Nobody reads the mailbox after the last reply began, so the run's own transcript says what came then. */
+    public function testAMessageThatComesDuringARunsLastReplyIsNamedInItsTranscript(): void
+    {
+        $session = 'p-d1-' . bin2hex(random_bytes(4));
+        $this->sessions[] = $session;
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry());
+        $manager->register(RosterAgent::named('coder', maxTurns: 5));
+        $workspaceInbox = \SugarCraft\Code\Host\WorkspaceContext::new()->agentInbox($session);
+        self::assertNotNull($workspaceInbox, 'the suite pins an owned root');
+        $run = '';
+        $late = null;
+        $provider = new ScriptedProvider([
+            static function (CompleteRequest $request) use ($manager, $workspaceInbox, &$run, &$late): CompleteResponse {
+                $run = $manager->subAgentsOf('coder')[0]->id;
+                $late = $workspaceInbox->send($run, AgentMessage::fromUser('skip the vendor directory'));
+
+                return new CompleteResponse(content: 'Audited.');
+            },
+        ]);
+        $engine = EngineBackend::new($provider, 'm')->withoutHooks()->withSessionId($session);
+
+        (new TaskTool($manager))->withEngine($engine)->execute(['description' => 'Audit', 'prompt' => 'Audit the module', 'agent' => 'coder']);
+
+        $status = array_values(array_filter(
+            \SugarCraft\Code\Agents\Live\AgentTranscriptTail::readAll(SubAgentTranscriptLog::forRun($session, $run)->path()),
+            static fn (array $item): bool => $item['t'] === SubAgentTranscriptLog::T_STATUS,
+        ));
+        self::assertSame([['inbox', $late?->msgId], ['complete', null]], array_map(static fn (array $item): array => [$item['status'], $item['msgId'] ?? null], $status), 'before the line that ends the run');
+        self::assertSame([], $workspaceInbox->unread($run));
+    }
+
     /**
      * The rows of a request, without the `<turn-context>` row.
      *

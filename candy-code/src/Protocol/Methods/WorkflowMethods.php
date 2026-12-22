@@ -205,7 +205,7 @@ final class WorkflowMethods
         [$runId, $feed] = self::feed($call, $params);
         $step = self::step($feed, $params);
 
-        return AgentsMethods::send($call->server->runs()->stepAddress($runId, $step), $step->id, $step->name, $text, AgentsMethods::mode($params));
+        return AgentsMethods::send($call->server->runs()->stepAddress(SessionMethods::sessionId($params), $runId, $feed, $step), $step->id, $step->name, $text, AgentsMethods::mode($params));
     }
 
     // ── helpers ────────────────────────────────────────────────────────

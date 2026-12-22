@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Host\Runs;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
@@ -50,8 +51,9 @@ final class RunMessenger
      * Where a message to $state goes, a run $registry holds.
      *
      * @param ?string $sessionId the conversation $state was delegated by
+     * @param (\Closure(): bool)|null $over whether the run is over, asked when $registry does not hold it
      */
-    public function addressOf(AgentLiveRegistry $registry, AgentLiveState $state, ?string $sessionId): RunAddress
+    public function addressOf(AgentLiveRegistry $registry, AgentLiveState $state, ?string $sessionId, ?\Closure $over = null): RunAddress
     {
         if ($state->workflowRunId !== null) {
             return RunAddress::refused($state->isFinished() ? RunAddress::FINISHED : RunAddress::WORKFLOW);
@@ -65,12 +67,16 @@ final class RunMessenger
                 default => RunAddress::refused(RunAddress::FINISHED),
             };
         }
+        $live = \WeakReference::create($registry);
+        $end = static fn (): RunEnd => ($live->get()?->get($state->id)?->isFinished() ?? ($over === null || $over())) ? RunEnd::Over : RunEnd::Going;
+        $follow = static fn (AgentInbox $inbox, string $mailbox): \Closure => SentMessages::of($registry)
+            ->follow($inbox, $mailbox, $state->id, $state->name, (string) $sessionId, $state->transcriptLog, $end);
         if (!$state->isBackground()) {
             $inbox = $sessionId === null
                 ? null
                 : ($this->workspace?->agentInbox($sessionId, $this->root) ?? AgentInbox::forSession($sessionId, null, $this->root));
 
-            return $inbox === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : RunAddress::mailbox($inbox, $state->id, true, true);
+            return $inbox === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : RunAddress::mailbox($inbox, $state->id, true, true, $follow($inbox, $state->id));
         }
 
         $runId = $projection->runIdOf($state->id);
@@ -79,18 +85,22 @@ final class RunMessenger
         }
 
         // A session that is its own agent reads messages, and nothing in it waits for a pause.
-        return $this->box($state->id, $this->supervisor?->inboxKey($state->id), $runId, !$projection->isOwnAgent($state->id));
+        return $this->box($state->id, $this->supervisor?->inboxKey($state->id), $runId, !$projection->isOwnAgent($state->id), $follow);
     }
 
-    /** Where a message to $step of workflow run $runId goes, whose record is kept in $recordDirectory. */
-    public function addressOfStep(string $recordDirectory, string $runId, WorkflowStep $step): RunAddress
+    /**
+     * Where a message to $step of workflow run $runId goes, whose record is kept in $recordDirectory.
+     *
+     * @param (\Closure(AgentInbox, string): (\Closure(AgentMessage): void))|null $follow what follows a message to that mailbox ({@see SentMessages::follow()})
+     */
+    public function addressOfStep(string $recordDirectory, string $runId, WorkflowStep $step, ?\Closure $follow = null): RunAddress
     {
         $refusal = self::stepRefusal($step);
         if ($refusal !== null) {
             return RunAddress::refused($refusal);
         }
 
-        return $this->box($runId, $this->stepKey($recordDirectory, $runId), $step->id, false);
+        return $this->box($runId, $this->stepKey($recordDirectory, $runId), $step->id, false, $follow);
     }
 
     /**
@@ -109,13 +119,14 @@ final class RunMessenger
         };
     }
 
-    private function box(string $scope, ?string $key, string $agentId, bool $takesControls): RunAddress
+    /** @param (\Closure(AgentInbox, string): (\Closure(AgentMessage): void))|null $follow */
+    private function box(string $scope, ?string $key, string $agentId, bool $takesControls, ?\Closure $follow): RunAddress
     {
         $inbox = AgentInbox::forSession($scope, $key, $this->root);
 
         return $inbox === null
             ? RunAddress::refused(RunAddress::NO_MAILBOX)
-            : RunAddress::mailbox($inbox, $agentId, $key !== null, $takesControls);
+            : RunAddress::mailbox($inbox, $agentId, $key !== null, $takesControls, $follow === null ? null : $follow($inbox, $agentId));
     }
 
     /** The key the process driving run $runId verifies the user with, or null when it is not one of this launch's. */

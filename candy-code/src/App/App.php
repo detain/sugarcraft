@@ -1859,6 +1859,10 @@ final class App implements Model, RevisionCapable
                 }
             }
         }
+        if ($sent->msgId !== null) {
+            // Said to be waiting before, and lost since.
+            $kept = array_values(array_filter($kept, static fn (\SugarCraft\Code\App\AgentMessageSentMsg $earlier): bool => $earlier->msgId !== $sent->msgId));
+        }
         $kept[] = $sent;
 
         return $this->mutate(['agentMessages' => \array_slice($kept, -self::AGENT_MESSAGES_KEPT)]);

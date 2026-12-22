@@ -14,9 +14,12 @@ use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\Runs\HostRuns;
 use SugarCraft\Code\Host\Runs\RunAddress;
 use SugarCraft\Code\Host\Runs\TranscriptPage;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Schema\Definitions;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
 use SugarCraft\Code\Protocol\Schema\Schema;
@@ -141,6 +144,57 @@ final class HostRunsMethodsTest extends TestCase
 
         self::assertSame('parent', $sent['from']);
         self::assertSame(['parent:skip the changelog'], self::words(AgentInbox::forSession($this->agentRun, str_repeat('k', 32))?->drain('subagent_1') ?? []));
+    }
+
+    /** A client was told `queued`; when nobody read the message, the conversation it came from says so. */
+    public function testAMessageAKilledBackgroundRunDidNotReadIsToldToTheConversation(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->background($this->agentRun, ['agent:coder'], startedHere: true);
+        SubAgentTranscriptLog::forRun($this->agentRun, 'subagent_1')->user('port it');
+        $sent = $this->client->call('agents.message', ['sessionId' => $this->session, 'agentId' => $this->agentRun, 'text' => 'skip the changelog']);
+
+        $this->background($this->agentRun, ['agent:coder'], status: BackgroundSessionStatus::Stopped);
+        $this->fixture->context->runs()->poll();
+        $this->fixture->context->runs()->poll();
+
+        self::assertSame([Lang::t('host.runs.message_lost', ['name' => 'coder', 'text' => 'skip the changelog'])], $this->notices());
+        $items = $this->client->call('agents.transcript', ['sessionId' => $this->session, 'agentId' => $this->agentRun])['items'];
+        self::assertSame(['inbox', $sent['msgId']], [$items[1]['status'], $items[1]['msgId']], 'by the id the answer gave');
+    }
+
+    /** Whoever cancels a turn kills its runs, which then say nothing themselves. */
+    public function testAMessageToARunThatIsKilledWithItsTurnIsToldToTheConversation(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->client->call('session.send', ['sessionId' => $this->session, 'text' => 'delegate it']);
+        $this->fixture->backend->emit(new SubAgentActivity(op: SubAgentActivity::OP_STARTED, id: 'run-1', name: 'reviewer', task: 'fix it', seq: 1, tail: '', parentCallId: 'c1'));
+        $this->fixture->run(0.08);
+        $this->client->call('agents.message', ['sessionId' => $this->session, 'agentId' => 'run-1', 'text' => 'skip the changelog']);
+        $this->fixture->context->runs()->poll();
+        self::assertSame([], $this->notices());
+
+        $this->fixture->backend->settle(Message::assistant('done'));
+        $this->fixture->run(0.08);
+        $this->fixture->context->runs()->poll();
+
+        self::assertSame([Lang::t('host.runs.message_lost', ['name' => 'reviewer', 'text' => 'skip the changelog'])], $this->notices());
+    }
+
+    public function testAMessageToAStepOfARunThatStoppedIsKeptForTheResumedRun(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->startRun();
+        $this->agent('step-a', 'docs');
+        $this->client->call('workflow.message', ['sessionId' => $this->session, 'runId' => $this->run, 'stepId' => 'step-a', 'text' => 'only the docs']);
+        $this->fixture->context->runs()->poll();
+        self::assertSame([], $this->notices());
+
+        WorkflowRunLease::release($this->engine->runRecordDirectory(), $this->run);
+        $this->fixture->context->runs()->poll();
+
+        self::assertSame([Lang::t('host.runs.message_kept', ['name' => 'port', 'text' => 'only the docs'])], $this->notices());
+        self::assertCount(1, AgentInbox::forSession($this->run)?->unread('step-a') ?? []);
     }
 
     public function testAnEndedSessionSaysItIsOverAndAFinishedAgentIsContinued(): void
@@ -385,6 +439,15 @@ final class HostRunsMethodsTest extends TestCase
     private function steps(array $params = []): array
     {
         return $this->client->call('workflow.steps', ['sessionId' => $this->session, 'runId' => $this->run, ...$params]);
+    }
+
+    /** @return list<string> the notices the conversation got about messages */
+    private function notices(): array
+    {
+        $this->fixture->run();
+        $texts = array_map(static fn (array $event): string => (string) ($event['data']['message']['content'] ?? $event['data']['content'] ?? ''), $this->client->events('message.created'));
+
+        return array_values(array_filter($texts, static fn (string $text): bool => str_contains($text, 'skip the changelog') || str_contains($text, 'only the docs')));
     }
 
     /** @return list<array<string, mixed>> */

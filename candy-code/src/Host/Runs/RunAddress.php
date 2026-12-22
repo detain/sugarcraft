@@ -49,13 +49,18 @@ final readonly class RunAddress
         public bool $takesControls = false,
         public ?string $resumeId = null,
         public ?string $refusal = null,
+        /** @var (\Closure(AgentMessage): void)|null */
+        private ?\Closure $onSent = null,
     ) {
     }
 
-    /** @param bool $takesControls whether the run also reads pause and resume */
-    public static function mailbox(AgentInbox $inbox, string $agentId, bool $asUser, bool $takesControls): self
+    /**
+     * @param bool $takesControls whether the run also reads pause and resume
+     * @param (\Closure(AgentMessage): void)|null $onSent told of each message {@see send()} wrote ({@see SentMessages::follow()})
+     */
+    public static function mailbox(AgentInbox $inbox, string $agentId, bool $asUser, bool $takesControls, ?\Closure $onSent = null): self
     {
-        return new self($inbox, $agentId, $asUser, $takesControls);
+        return new self($inbox, $agentId, $asUser, $takesControls, onSent: $onSent);
     }
 
     public static function followUp(string $resumeId): self
@@ -116,7 +121,12 @@ final readonly class RunAddress
      */
     public function send(string $text, MessageMode $mode = MessageMode::Steer): AgentMessage
     {
-        return $this->box()->send($this->agentId, $this->asUser ? AgentMessage::fromUser($text, $mode) : AgentMessage::fromParent($text, $mode));
+        $message = $this->box()->send($this->agentId, $this->asUser ? AgentMessage::fromUser($text, $mode) : AgentMessage::fromParent($text, $mode));
+        if ($this->onSent !== null) {
+            ($this->onSent)($message);
+        }
+
+        return $message;
     }
 
     /**

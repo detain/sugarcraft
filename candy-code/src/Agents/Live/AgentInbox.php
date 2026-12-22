@@ -313,6 +313,17 @@ final class AgentInbox
         return false;
     }
 
+    /**
+     * The ids of the messages in $agentId's mailbox nobody has read, whatever
+     * they are. It hands nothing out.
+     *
+     * @return list<string>
+     */
+    public function unread(string $agentId): array
+    {
+        return array_map(static fn (array $row): string => $row[2]->id, $this->rows($agentId, read: false));
+    }
+
     /** The size of $agentId's mailbox file in bytes (0 when it has none); a stat, not a read. */
     public function size(string $agentId): int
     {

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Runs;
 
+use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Workflows\StepLabel;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -51,6 +54,9 @@ final class HostRuns
     /** Steps in one page, and in one progress event. */
     public const STEPS_PER_PAGE = 200;
 
+    /** Lost messages kept for conversations that are not open. */
+    private const MAX_UNTOLD = 50;
+
     /** Characters of a step's or a stage's error a client gets. */
     private const MAX_ERROR = 2_000;
 
@@ -62,23 +68,31 @@ final class HostRuns
 
     private int $rowsBuilt = 0;
 
-    /** @param \Closure(string, array<string, mixed>): bool $emit */
+    /** @var list<LostMessage> found while the conversation they were sent from was not open */
+    private array $untold = [];
+
+    /**
+     * @param \Closure(string, array<string, mixed>): bool $emit
+     * @param \Closure(string): ?SessionHost $host
+     */
     private function __construct(
         private readonly WorkspaceContext $workspace,
         private readonly AgentLiveRegistry $registry,
         private readonly \Closure $emit,
+        private readonly \Closure $host,
     ) {
     }
 
     /**
      * @param \Closure(string, array<string, mixed>): bool $emit given a session and what changed of one of its
      *        workflow runs; answers false when that session is not open any more
+     * @param \Closure(string): ?SessionHost $host the open session of that id
      */
-    public static function new(WorkspaceContext $workspace, \Closure $emit): self
+    public static function new(WorkspaceContext $workspace, \Closure $emit, \Closure $host): self
     {
         $registry = $workspace->service(AgentLiveRegistry::class);
 
-        return new self($workspace, $registry instanceof AgentLiveRegistry ? $registry : AgentLiveRegistry::new(), $emit);
+        return new self($workspace, $registry instanceof AgentLiveRegistry ? $registry : AgentLiveRegistry::new(), $emit, $host);
     }
 
     /**
@@ -89,6 +103,7 @@ final class HostRuns
     public function poll(): void
     {
         $this->sync();
+        $this->tellOfLostMessages();
         foreach ($this->followed as $runId => $followed) {
             $runId = (string) $runId;
             $feed = $followed['feed'];
@@ -177,7 +192,26 @@ final class HostRuns
             $state = AgentLiveState::fromActivity($beat, 0.0);
         }
 
-        return $this->messenger()->addressOf($this->registry, $state, $sessionId);
+        return $this->messenger()->addressOf($this->registry, $state, $sessionId, function () use ($sessionId, $id): bool {
+            // A run of a turn is over with it at the latest: whoever killed the run did not settle its card.
+            return ($this->host)($sessionId)?->isBusy() !== true
+                || (AgentRunCards::card($sessionId, $id)['status'] ?? AgentRunCards::STATUS_RUNNING) !== AgentRunCards::STATUS_RUNNING;
+        });
+    }
+
+    /** Say in each conversation which of the messages sent from it nobody read. */
+    private function tellOfLostMessages(): void
+    {
+        $untold = [];
+        foreach ([...$this->untold, ...SentMessages::of($this->registry)->settle()] as $lost) {
+            $host = ($this->host)($lost->sessionId);
+            if ($host === null) {
+                $untold[] = $lost;
+            } else {
+                $host->appendNotice($lost->notice());
+            }
+        }
+        $this->untold = \array_slice($untold, -self::MAX_UNTOLD);
     }
 
     /** Whether run $id of session $sessionId is a background session, which is stopped as one. */
@@ -236,12 +270,25 @@ final class HostRuns
         }
     }
 
-    /** Where a message to $step of run $runId goes. */
-    public function stepAddress(string $runId, WorkflowStep $step): RunAddress
+    /** Where a message to $step of session $sessionId's run $runId goes, whose steps are $feed's. */
+    public function stepAddress(string $sessionId, string $runId, WorkflowStepFeed $feed, WorkflowStep $step): RunAddress
     {
         $directory = $this->recordDirectory();
+        $end = static function () use ($runId, $feed): RunEnd {
+            return match (self::status($runId, $feed->drain())) {
+                WorkflowStep::RUNNING => RunEnd::Going,
+                WorkflowStep::COMPLETED => RunEnd::Over,
+                default => RunEnd::Resumable,
+            };
+        };
 
-        return $directory === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : $this->messenger()->addressOfStep($directory, $runId, $step);
+        return $directory === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : $this->messenger()->addressOfStep(
+            $directory,
+            $runId,
+            $step,
+            fn (AgentInbox $inbox, string $mailbox): \Closure => SentMessages::of($this->registry)
+                ->follow($inbox, $mailbox, $step->id, $step->name, $sessionId, self::transcriptOf($step), $end),
+        );
     }
 
     /** The transcript of $step when it keeps one, checked to be one before anyone opens it. */

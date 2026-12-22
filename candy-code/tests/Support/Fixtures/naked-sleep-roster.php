@@ -102,6 +102,7 @@ return [
     'Sessions/BackgroundSupervisorReapTest.php' => 5,
     'Sessions/BackgroundSupervisorStopTest.php' => 1,
     'Sessions/BackgroundSupervisorTest.php' => 7,
+    'Sessions/DaemonKeyTheftTest.php' => 1,
     'Sessions/ForkCarriesHistoryTest.php' => 1,
     'Sessions/ScheduleRegistryTest.php' => 1,
     'Sessions/StoppableDaemonFixtureTrait.php' => 2,

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents\Live;
 
+use SugarCraft\Code\Backend\MailboxTurnInbox;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Host\Runs\SentMessages;
 
 /**
  * Background sessions, folded into the live-agent registry as runs of
@@ -171,6 +173,7 @@ final class BackgroundRunProjection
                 $folded = true;
             }
             if ($settled) {
+                $this->noteUnread($id, $supervisor, $cardRoot);
                 $end = $this->finish($id, $session, $parent, $cardRoot);
                 $registry->apply($end);
                 $this->settleCard($id, $end, $cardRoot);
@@ -211,13 +214,15 @@ final class BackgroundRunProjection
 
     /**
      * Whether $registry holds a run only a further {@see sync()} can end: one
-     * followed here or by {@see WorkflowRunProjection}. A session can settle
+     * followed here or by {@see WorkflowRunProjection}, or a message to one. A session can settle
      * between two polls (a stop does), and a poll that then went away would
      * leave its run going, and the animation clock with it, for good.
      */
     public static function followsAny(AgentLiveRegistry $registry): bool
     {
-        return self::of($registry)->runs !== [] || WorkflowRunProjection::of($registry)->followsAny();
+        return self::of($registry)->runs !== [] || WorkflowRunProjection::of($registry)->followsAny()
+            // What the user sent a run is told to be lost on that poll too.
+            || SentMessages::of($registry)->waiting();
     }
 
     /**
@@ -456,6 +461,21 @@ final class BackgroundRunProjection
                 'finishedAt' => (int) floor(microtime(true) * 1000),
             ] + $card;
         }, $cardRoot);
+    }
+
+    /**
+     * Say in the log of run $id which messages nobody read: its daemon does it
+     * too, but one that was killed did not, and one may have come after.
+     */
+    private function noteUnread(string $id, BackgroundSupervisor $supervisor, ?string $mailboxRoot): void
+    {
+        $run = $this->runs[$id];
+        $inbox = $run['tail'] === null || $run['runId'] === '' ? null : AgentInbox::forSession($id, $supervisor->inboxKey($id), $mailboxRoot);
+        if ($inbox === null) {
+            return;
+        }
+        $this->reads++;
+        MailboxTurnInbox::undelivered($inbox, $run['runId'], SubAgentTranscriptLog::at($run['tail']->path()), read: false);
     }
 
     /** The frame that ends run $id, its session having settled (or gone), with the id that continues it. */

@@ -362,7 +362,9 @@ step boundary, with your authority — "go ahead and edit X" means what it says
 — and the view shows `you → explore · … ⧗ queued` until it does. `Ctrl+X` `i`
 sends the same draft as an **interrupt** instead: the run takes it at the same
 step boundary, but the calls of the current step that have not started yet are
-skipped — the row reads `you → explore · … ⚡ interrupt`. A finished
+skipped — the row reads `you → explore · … ⚡ interrupt`. If the agent ends
+before it read the message, the row says `✗ not delivered` and the conversation
+gets a notice with the text, so you can send it again. A finished
 agent is **continued** instead: a follow-up run of the same conversation that
 streams into the view (`↻ follow-up running`, then `↩ replied`), with one
 `you → explore · … (follow-up)` row left in the main transcript for you; the

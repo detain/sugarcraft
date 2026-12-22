@@ -1974,6 +1974,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                             'status' => 'inbox',
                             'outcome' => 'dropped a message',
                             'error' => sprintf('%s (id %s, claimed sender %s)', $reason, $msgId, $from),
+                            'msgId' => $msgId,
                         ]];
                     });
                 } catch (\InvalidArgumentException | \RuntimeException) {
@@ -2373,12 +2374,16 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // story of what it got through — rather than going blank on the
         // dashboard at exactly the moment a human looks.
         $finish = function (string $status, string $report, ?string $error, string $outcome, ?string $resumeId) use (
-            $subAgent, $emit, $foldThink, $frame, $flushLog, $log, $cardScope, $onSettle,
+            $subAgent, $emit, $foldThink, $frame, $flushLog, $log, $cardScope, $onSettle, $agentInbox,
         ): void {
             $foldThink();
             // The log is complete BEFORE the finished frame leaves: the
             // parent reads it into the child session the moment it lands.
             $flushLog();
+            if ($agentInbox !== null) {
+                // What came during the last reply is said to be lost, not left to look delivered.
+                \SugarCraft\Code\Backend\MailboxTurnInbox::undelivered($agentInbox, $subAgent->id, $log, read: false);
+            }
             $log?->status($status, $outcome, $error);
             if ($onSettle !== null) {
                 $onSettle($outcome, $error ?? '', $resumeId);
