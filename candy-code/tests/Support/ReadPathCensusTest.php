@@ -1845,14 +1845,13 @@ final class ReadPathCensusTest extends TestCase
                 . 'engine wrote under `.running/` (P1-8)',
             'SELF_LOCATED — a pause file this engine wrote',
             'SELF_LOCATED — the same, on resume',
-            'SELF_LOCATED — the same, while listing paused runs',
         ],
         'Workflows/WorkflowEngine.php|fopen' => [
             'SELF_LOCATED — claimPlanRunId(): exclusive create (`x`) of its own '
                 . '`.running/<runId>.plan` to claim a Workflow-tool run ID; nothing is read',
         ],
-        'Workflows/WorkflowEngine.php|glob' => [
-            'SELF_LOCATED — its own `.running/*.json`. RESIDUAL, stated: the pause directory is '
+        'Workflows/WorkflowRunRecords.php|glob' => [
+            'NAMES_ONLY — find(): the engine\'s own `.running/*.json`, each read through WorkflowRecordFacts. RESIDUAL, stated: the pause directory is '
                 . 'built from the registry\'s CONFIGURED workflowsPath(), not from the anchored '
                 . 'readableUserDir(), so a link on the workflows directory relocates the pause '
                 . 'files with it. What that yields is this engine\'s own JSON, not code',
@@ -1866,13 +1865,9 @@ final class ReadPathCensusTest extends TestCase
         ],
         'Workflows/WorkflowLinter.php|file_get_contents' => [
             'SELF_LOCATED — readPauseLedger(): `/workflow status` re-reads the engine\'s own '
-                . '`.running/<id>.json` record (identifier-sanitized name, or content-matched). '
+                . '`.running/` record WorkflowRunRecords found for a path-free identifier. '
                 . 'RESIDUAL, stated: the directory comes from the registry\'s CONFIGURED '
                 . 'workflowsPath(), the same residual the engine\'s rows above declare',
-        ],
-        'Workflows/WorkflowLinter.php|glob' => [
-            'NAMES_ONLY — readPauseLedger(): lists the pause directory to match a ledger whose '
-                . 'workflowId equals the requested identifier; nothing is read through the listing',
         ],
         'Workflows/WorkflowJournalCursor.php|fopen' => [
             'SELF_LOCATED — read(): a run\'s own `.running/<runId>.progress.jsonl` journal (or its `.1`), named '

@@ -24,6 +24,7 @@ use SugarCraft\Code\Workflows\Queue\QueueWave;
 use SugarCraft\Code\Workflows\WorkflowAgentObserver;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
+use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
@@ -211,24 +212,166 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(3, $resumed->totalTokens, 'two before the kill, one after it');
     }
 
-    /** Both keep their progress under the workflow's name, and the first to end takes its files along. */
-    public function testARunGoesOnKeepingItsItemsWhenAnotherRunOfItsWorkflowEnds(): void
+    /** As a run of a version whose runs of a workflow all use the one record does when it ends. */
+    public function testARunGoesOnKeepingItsItemsWhenItsRecordIsTakenAway(): void
     {
         file_put_contents($this->root . '/workflows/sweep.yaml', str_replace(['glob: "files/*.txt"', '{{path}}'], ['context: rows', '{{item}}'], self::SWEEP_PLAN));
         $this->interfere = function (string $reached): void {
             if ($reached === 'run work c') {
-                $this->engine()->run('sweep', ['rows' => ['x', 'y']]);
-                file_put_contents($this->root . '/left', implode(',', glob($this->root . '/workflows/.running/sweep*') ?: []));
+                foreach (['sweep.json', 'sweep.items.jsonl'] as $file) {
+                    self::assertTrue(unlink($this->root . '/workflows/.running/' . $file));
+                }
             }
         };
         $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run('sweep', ['rows' => range('a', 'f')]), 'run work e');
-        self::assertSame('', file_get_contents($this->root . '/left'), 'the short run had taken the record');
         unlink($this->root . '/prompts');
 
         $resumed = $this->engine()->resume('sweep');
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
         self::assertSame(['work e', 'work f'], $this->prompts());
+    }
+
+    /** @return array<string, string> run ID by record name */
+    private function records(): array
+    {
+        $ids = [];
+        foreach (glob($this->root . '/workflows/.running/*.json') ?: [] as $file) {
+            $ids[basename($file, '.json')] = json_decode((string) file_get_contents($file), true)['workflowId'];
+        }
+        ksort($ids);
+
+        return $ids;
+    }
+
+    private function pausedRelease(string $version): string
+    {
+        $paused = $this->engine()->run('release', ['version' => $version], budgetTokens: 1);
+        self::assertSame(WorkflowStatus::Paused, $paused->status);
+
+        return $paused->workflowId;
+    }
+
+    public function testEveryPausedRunOfAWorkflowStaysResumable(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $first = $this->pausedRelease('1');
+        $second = $this->pausedRelease('2');
+        $third = $this->pausedRelease('3');
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->run('release', ['version' => '4'])->status);
+        self::assertEquals(['release' => $first, $second => $second, $third => $third], $this->records());
+        touch($this->root . "/workflows/.running/{$second}.json", time() + 9);
+
+        // Its own record is all that a resume uses up, whatever pauses meanwhile.
+        $fifth = null;
+        $this->observer = function (string $reached) use (&$fifth): void {
+            if ($reached === 'run ship 1 ok') {
+                $fifth = $this->pausedRelease('5');
+            }
+        };
+        self::assertSame($first, $this->engine()->resume($first)->workflowId);
+        $this->observer = null;
+        self::assertSame($second, $this->engine()->resume('release')->workflowId, 'the name is the record written last');
+        self::assertSame($third, $this->engine()->resume($third)->workflowId);
+        self::assertSame([$fifth => $fifth], $this->records());
+        self::assertSame($fifth, $this->engine()->resume('release')->workflowId);
+
+        self::assertSame(['build 1', 'build 2', 'build 3', 'build 4', 'ship 4 ok', 'ship 1 ok', 'build 5', 'ship 2 ok', 'ship 3 ok', 'ship 5 ok'], $this->prompts());
+        self::assertSame([], $this->records());
+        self::assertSame([], glob($this->root . '/workflows/.running/*.lease'));
+    }
+
+    /** A record is first written as the first stage starts, and a start does more than that. */
+    public function testARunStartedBeforeAnotherHasWrittenItsRecordKeepsItsOwn(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $this->killedAt(function (WorkflowEngine $engine): WorkflowResult {
+            $engine->setRunStartedSink(fn (): string => $this->pausedRelease('2'));
+
+            return $engine->run('release', ['version' => '1']);
+        }, 'run ship 1 ok');
+        $records = $this->records();
+        self::assertCount(2, $records);
+        self::assertArrayHasKey('release', $records);
+
+        foreach ($records as $runId) {
+            self::assertSame($runId, $this->engine()->resume($runId)->workflowId);
+        }
+        self::assertEqualsCanonicalizing(['build 1', 'build 2', 'ship 1 ok', 'ship 1 ok', 'ship 2 ok'], $this->prompts());
+    }
+
+    public function testARunInAnotherProcessHasTheNameBeforeItWritesARecord(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        mkdir($this->root . '/workflows/.running', 0700);
+        $lease = $this->root . '/workflows/.running/release.lease';
+        // The parent of this process is alive and is not this one.
+        file_put_contents($lease, $held = (string) json_encode(['runId' => 'release', 'pid' => posix_getppid()]));
+
+        $runId = $this->pausedRelease('1');
+
+        self::assertSame([$runId => $runId], $this->records());
+        self::assertSame($held, file_get_contents($lease));
+        self::assertSame($runId, $this->engine()->resume('release')->workflowId);
+    }
+
+    public function testPausingByNameReachesTheRunThatFoundTheNameTaken(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $first = $this->pausedRelease('1');
+        $engine = $this->engine();
+        $this->observer = static function (string $reached) use ($engine): void {
+            if ($reached === 'run build 2') {
+                self::assertSame(WorkflowStatus::Running, $engine->status('release'));
+                $engine->pause('release');
+            }
+        };
+
+        $second = $engine->run('release', ['version' => '2']);
+
+        self::assertSame(WorkflowStatus::Paused, $second->status);
+        self::assertSame(['release' => $first, $second->workflowId => $second->workflowId], $this->records());
+    }
+
+    /** Pausing a run that has ended records it, but not over a run that has the name by now. */
+    public function testAnEndedRunIsPausedUnderItsOwnIdOnceTheNameIsTaken(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $engine = $this->engine();
+        $ended = $engine->run('release', ['version' => '1'])->workflowId;
+        $paused = $this->pausedRelease('2');
+
+        $engine->pause($ended);
+
+        self::assertSame(['release' => $paused, $ended => $ended], $this->records());
+        foreach ([$ended, $paused] as $runId) {
+            self::assertSame($runId, $this->engine()->resume($runId)->workflowId);
+        }
+        $engine->run('release', ['version' => '3']);
+        $this->expectException(WorkflowNotRunningException::class);
+        $engine->pause($ended);
+    }
+
+    /** The lease on the name is the live run's, and a refused resume must not give it back. */
+    public function testAResumeRefusedByARunInThisProcessLeavesItTheName(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $refusal = '';
+        $lease = null;
+        $this->observer = function (string $reached) use (&$refusal, &$lease): void {
+            if ($reached === 'run ship 1 ok') {
+                try {
+                    $this->engine()->resume('release');
+                } catch (\Throwable $e) {
+                    $refusal = $e->getMessage();
+                }
+                $lease = is_file($this->root . '/workflows/.running/release.lease');
+            }
+        };
+
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->run('release', ['version' => '1'])->status);
+        self::assertStringContainsString('live in another process', $refusal);
+        self::assertTrue($lease);
     }
 
     public function testARunThatFailsLeavesThePauseOfAnotherRunOfItsWorkflow(): void

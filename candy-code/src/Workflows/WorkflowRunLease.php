@@ -10,8 +10,9 @@ use SugarCraft\Code\Support\ProcessTree;
 /**
  * The one-driver lease of a run that can be resumed: `<runId>.lease` beside
  * the run record, naming the process that is executing the run right now. Every
- * Workflow-tool plan run has one; a saved workflow's run has one while it is
- * being resumed, under the name of its record.
+ * Workflow-tool plan run has one. A saved workflow's run has the one of its
+ * record, unless that is named for the run ({@see WorkflowEngine::run()}), and
+ * one of its own from its feed ({@see WorkflowFeedAttachment}).
  *
  * WHY A LEASE AND NOT THE RECORD. The run record is first written when a
  * stage settles, so for the whole of the first stage — which can run for
@@ -63,7 +64,12 @@ final class WorkflowRunLease
         return self::liveOther($data);
     }
 
-    /** Whether this process holds $runId's lease; {@see acquire()} does not say when it could not be written. */
+    /**
+     * Whether this process holds $runId's lease; {@see acquire()} does not say
+     * when it could not be written.
+     *
+     * @phpstan-impure
+     */
     public static function isHeldHere(string $recordDirectory, string $runId): bool
     {
         return self::liveHolder($recordDirectory, $runId, true) === (int) getmypid();

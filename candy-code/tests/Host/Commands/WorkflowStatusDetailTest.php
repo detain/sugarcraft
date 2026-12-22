@@ -96,6 +96,33 @@ final class WorkflowStatusDetailTest extends TestCase
         self::assertNull(WorkflowLinter::readPauseLedger($root, 'run-9'));
     }
 
+    /** Several runs of one workflow can be paused at once; its name means the newest record, an ID one run. */
+    public function testAWorkflowsNameReadsTheNewestOfItsRecords(): void
+    {
+        $record = static fn (string $runId, string $path, string $startedAt = '2026-11-06T10:00:00+00:00', bool $plan = false): array => ['workflowId' => $runId, 'workflowPath' => $path, 'startedAt' => $startedAt, 'stageResults' => []] + ($plan ? ['planRun' => true] : []);
+        $files = [
+            'release.json' => $record('release-00000001', 'release'),
+            'release-00000002.json' => $record('release-00000002', 'release'),
+            'release-00000003.json' => $record('release-00000003', 'release', '2026-11-06T09:00:00+00:00'),
+            'plan-0000000a-1.json' => $record('plan-0000000a-1', 'release', '2026-11-06T11:00:00+00:00', true),
+            'other.json' => $record('other-00000001', 'other', '2026-11-06T11:00:00+00:00'),
+        ];
+        $root = $this->makeStatusDir($files);
+        $written = static function (string $file, int $time) use ($root): void {
+            self::assertTrue(touch($root . '/.running/' . $file, $time));
+        };
+        array_map($written, array_keys($files), [100, 100, 100, 200, 200]);
+        $read = static fn (string $identifier): ?string => WorkflowLinter::readPauseLedger($root, $identifier)['workflowId'] ?? null;
+
+        self::assertSame('release-00000002', $read('release'), 'written in one second: the run that began last, and had to find the name taken');
+        self::assertSame('release-00000001', $read('release-00000001'));
+        self::assertSame('plan-0000000a-1', $read('plan-0000000a-1'));
+        $written('release-00000003.json', 101);
+        self::assertSame('release-00000003', $read('release'));
+        $written('release.json', 102);
+        self::assertSame('release-00000001', $read('release'));
+    }
+
     public function testPathShapedIdentifiersAreRefusedBeforeTheFilesystem(): void
     {
         $root = $this->makeStatusDir(['run-1.json' => ['workflowId' => 'run-1', 'stageResults' => []]]);

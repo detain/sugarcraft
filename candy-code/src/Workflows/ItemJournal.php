@@ -31,9 +31,9 @@ namespace SugarCraft\Code\Workflows;
  * dropping the journal it replaces, the two names differ, and what the journal
  * says is already in the record.
  *
- * NOT ALONE. A saved workflow's record is named for the workflow, so two runs of
- * it share the record and this file, and each write or end of one takes both
- * from the other. A line in a file that is gone, or that continues a record
+ * NOT ALONE. A version that names every record of a saved workflow for the
+ * workflow can run beside this one; two runs then share the record and this
+ * file, and each write or end of one takes both from the other. A line in a file that is gone, or that continues a record
  * that is no longer there, saves nothing: {@see append()} then asks for the
  * record, and the latest of the runs to get further is the one on the disk.
  */

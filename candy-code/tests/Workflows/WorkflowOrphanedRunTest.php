@@ -214,6 +214,7 @@ final class WorkflowOrphanedRunTest extends TestCase
         // cannot be this pid's real one — the exact pid-reuse shape.
         $this->writeRecord($this->writerStampedRecord(deadLike: true));
         $this->assertSame(WorkflowStatus::Orphaned, $this->engine->status('three'));
+        $orphan = file_get_contents($this->pauseFile());
 
         $this->prompts = [];
         $run = $this->engine->run('three');
@@ -224,7 +225,9 @@ final class WorkflowOrphanedRunTest extends TestCase
             $this->prompts,
             'the one-live-run decision is in-memory; an on-disk orphan must never gate a fresh run',
         );
-        $this->assertFileDoesNotExist($this->pauseFile(), 'the fresh run supersedes the orphan record');
+        $this->assertSame($orphan, file_get_contents($this->pauseFile()), 'the fresh run leaves the orphan record alone');
+        $this->assertSame(WorkflowStatus::Completed, $this->engine->resume('three')->status);
+        $this->assertFileDoesNotExist($this->pauseFile());
     }
 
     // ----------------------------------------------------------- cooperative
@@ -299,13 +302,18 @@ final class WorkflowOrphanedRunTest extends TestCase
             // here would have driven a second copy of the run concurrently.
             $this->assertSame(WorkflowStatus::Running, $this->engine->status('three'));
 
+            // By the lease on the record, and by the record itself, for a
+            // writer of a version that takes none.
             $this->prompts = [];
-            try {
-                $this->engine->resume('three');
-                $this->fail('a crash record whose writer is live elsewhere must refuse resume');
-            } catch (WorkflowNotRunningException $refusal) {
-                $this->assertStringContainsString('live in another process', $refusal->getMessage());
-                $this->assertStringContainsString((string) $childPid, $refusal->getMessage());
+            foreach (['running in another process', 'live in another process'] as $says) {
+                try {
+                    $this->engine->resume('three');
+                    $this->fail('a crash record whose writer is live elsewhere must refuse resume');
+                } catch (WorkflowNotRunningException $refusal) {
+                    $this->assertStringContainsString($says, $refusal->getMessage());
+                    $this->assertStringContainsString((string) $childPid, $refusal->getMessage());
+                }
+                @unlink(dirname($this->pauseFile()) . '/three.lease');
             }
             $this->assertSame([], $this->prompts, 'the refusal must land before any stage replays');
         } finally {

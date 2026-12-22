@@ -86,8 +86,8 @@ final class WorkflowFeedAttachment
         $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session);
         if (!WorkflowRunId::isValid($runId)) {
             // After the first line, which makes the directory on the first run.
-            // Its record is named for the workflow and may be another run's by
-            // now; the lease is what says this one still has a process.
+            // Its record is first written as its first stage starts; until then
+            // the lease is what says this run has a process.
             try {
                 WorkflowRunLease::acquire($this->engine->runRecordDirectory(), $runId);
                 $this->leased = $runId;

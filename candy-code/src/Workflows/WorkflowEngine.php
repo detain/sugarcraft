@@ -258,6 +258,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private array $loadPathsByKey = [];
 
+    /** @var array<string, string> the reverse, for the run of a workflow that ended last */
+    private array $latestKeyByPath = [];
+
     /**
      * SIGINT/SIGTERM dispositions as they were before each run installed its
      * own — one frame per live {@see runFromWorkflow()}, pushed by
@@ -1383,6 +1386,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * Load a workflow from the registry and execute it with the given context.
      *
+     * The run's record is named for the workflow when that name is free, and
+     * for the run otherwise ({@see takeRecordName()}): an earlier run that was
+     * paused or killed stays resumable beside this one.
+     *
      * @param string $workflowPath Workflow name (loaded from registry).
      * @param array  $context      Key-value pairs for {{variable}} interpolation.
      * @return WorkflowResult
@@ -1394,14 +1401,60 @@ final class WorkflowEngine implements WorkflowEngineInterface
     {
         self::refuseReservedContextKeys($context);
         $workflow = $this->registry->load($workflowPath);
-        $this->startedBy[$workflowPath] = $this->session;
-        $result = $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->underCancellation(
-            $cancellation,
-            fn(): WorkflowResult => $this->runFromWorkflow($workflow, $context, 0, null, $workflowPath, $workflowPath),
-        ));
-        $this->rememberResult($workflowPath, $result, $workflowPath);
+        $runId = $this->generateWorkflowId($workflow);
+        $key = $this->takeRecordName($workflowPath, $runId);
+        try {
+            $this->startedBy[$key] = $this->session;
+            $result = $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->underCancellation(
+                $cancellation,
+                fn(): WorkflowResult => $this->runFromWorkflow($workflow, $context, 0, $runId, $key, $workflowPath),
+            ));
+        } finally {
+            if ($key === $workflowPath && WorkflowRunId::isRun($runId)) {
+                WorkflowRunLease::release($this->runRecordDirectory(), $key);
+            }
+        }
+        $this->rememberResult($key, $result, $workflowPath);
 
         return $result;
+    }
+
+    /**
+     * What the record of a fresh run of $workflowPath is named: that, with the
+     * lease on it taken, or $runId when another run's record has the name or is
+     * about to. The lease answers for the time before a run's first write, in
+     * which two starts at the same moment would both find the name free.
+     */
+    private function takeRecordName(string $workflowPath, string $runId): string
+    {
+        $record = $this->getPauseFilePath($workflowPath);
+        $directory = \dirname($record);
+        if (!WorkflowRunId::isRun($runId)) {
+            // It would not make a safe file name, so there is only the one.
+            return $workflowPath;
+        }
+        clearstatcache(true, $record);
+        if ($this->liveRunFor($workflowPath) !== null || is_file($record) || WorkflowRunLease::isHeldHere($directory, $workflowPath)) {
+            return $runId;
+        }
+        if (!is_dir($directory)) {
+            @mkdir($directory, 0o700, true);
+        }
+        try {
+            WorkflowRunLease::acquire($directory, $workflowPath);
+        } catch (WorkflowNotRunningException) {
+            return $runId;
+        }
+        clearstatcache(true, $record);
+        if (is_file($record) || !WorkflowRunLease::isHeldHere($directory, $workflowPath)) {
+            // Written by a run that gave the lease back since the first look,
+            // or this took the very file that such a run was deleting.
+            WorkflowRunLease::release($directory, $workflowPath);
+
+            return $runId;
+        }
+
+        return $workflowPath;
     }
 
     /**
@@ -2111,19 +2164,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * signed the run's record, for a run of a version that took no lease or
      * whose lease could not be written.
      *
-     * Not seen is a saved workflow's run without a lease once a later run of
-     * that workflow has written the record, which is named for the workflow
-     * and speaks of one run only.
-     *
-     * @param string $workflow a saved workflow's name, which its record is filed under; '' for a plan run
+     * @param string $workflow a saved workflow's name, which its record may be filed under; '' for a plan run
      */
     public static function isDriven(string $recordDirectory, string $runId, string $workflow = ''): bool
     {
         if (WorkflowRunLease::liveHolder($recordDirectory, $runId, true) !== null) {
             return true;
         }
-        $record = rtrim($recordDirectory, '/') . '/' . (WorkflowRunId::isValid($runId) || $workflow === '' ? $runId : $workflow) . '.json';
+        $record = rtrim($recordDirectory, '/') . '/' . $runId . '.json';
         $data = WorkflowRecordFacts::of($record);
+        if ($data === null && $workflow !== '' && !WorkflowRunId::isValid($runId)) {
+            $record = rtrim($recordDirectory, '/') . '/' . $workflow . '.json';
+            $data = WorkflowRecordFacts::of($record);
+        }
 
         return $data !== null
             && ($data['workflowId'] ?? $runId) === $runId
@@ -2264,10 +2317,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * sub-stage.
      *
      * EITHER IDENTIFIER WORKS: the workflow name/path {@see run()} was called
-     * with, or the `<name>-<hash>` run ID the transcript printed for it. The
-     * pause FILE is named by the former, because that is the string
-     * {@see resume()} has to hand back to `load()`, and {@see pauseFileFor()}
-     * is what makes the latter find it again.
+     * with, or the `<name>-<hash>` run ID the transcript printed for it.
+     * {@see pauseFileFor()} says which record each of them means.
      *
      * @param string $workflowId The workflow name/path used when calling run(),
      *        or the run ID printed for that run.
@@ -2291,7 +2342,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
             );
         }
 
-        $this->writePauseFile($key, $this->resultsByName[$key], $this->loadPathsByKey[$key] ?? null, true);
+        $result = $this->resultsByName[$key];
+        $loadPath = $this->loadPathsByKey[$key] ?? null;
+        if ($key === $loadPath && WorkflowRunId::isRun($result->workflowId) && self::isRecordOfAnotherRun($this->getPauseFilePath($key), $result->workflowId)) {
+            // Another run has taken the name since this one ended.
+            $key = $result->workflowId;
+        }
+        $this->writePauseFile($key, $result, $loadPath, true);
     }
 
     /**
@@ -2360,11 +2417,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // One driver, as for a plan run: until something of this resume has
         // settled, the record still reads as free to take.
         $recordKey = basename($pauseFile, '.json');
+        // Not to be given back by a resume that is refused because the run is
+        // live in this very process.
+        $held = WorkflowRunLease::isHeldHere(\dirname($pauseFile), $recordKey);
         WorkflowRunLease::acquire(\dirname($pauseFile), $recordKey);
         try {
             return $this->resumeSaved($workflowId, $pauseFile, $cancellation, $budgetTokens);
         } finally {
-            WorkflowRunLease::release(\dirname($pauseFile), $recordKey);
+            if (!$held) {
+                WorkflowRunLease::release(\dirname($pauseFile), $recordKey);
+            }
         }
     }
 
@@ -2440,8 +2502,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         // A pause requested during this resume rewrote (or withdrew) the file
         // itself, and that file is the newer truth. Otherwise the file is the
-        // one this call consumed, unless another run of the workflow has
-        // written it since.
+        // one this call consumed, unless an older version beside this one, whose
+        // runs of a workflow share one record, has written it since.
         $consumed = !$pauseRequested && !self::isRecordOfAnotherRun($pauseFile, $result->workflowId);
         if ($consumed && is_file($pauseFile) && !@unlink($pauseFile) && is_file($pauseFile)) {
             throw new \RuntimeException(
@@ -2744,73 +2806,46 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         if ($loadPath !== null) {
             $this->loadPathsByKey[$key] = $loadPath;
+            $this->latestKeyByPath[$loadPath] = $key;
         }
     }
 
     /**
      * The {@see $resultsByName} key an identifier names, or null for one this
-     * engine has no run for.
-     *
-     * Exact key first, so a workflow literally named `safe-252630d0` still means
-     * itself.
+     * engine has no run for: a run ID means that run and no later one of its
+     * workflow, a workflow's name the last of its runs to end here.
      */
     private function runKeyFor(string $identifier): ?string
     {
-        if (isset($this->resultsByName[$identifier])) {
-            return $identifier;
+        $key = $this->runKeysById[$identifier] ?? null;
+        if ($key !== null && ($this->resultsByName[$key] ?? null)?->workflowId === $identifier) {
+            return $key;
         }
+        $key = $this->latestKeyByPath[$identifier] ?? $identifier;
 
-        return $this->runKeysById[$identifier] ?? null;
+        return isset($this->resultsByName[$key]) ? $key : null;
     }
 
     /**
      * The pause file an identifier names, or null when there is none.
      *
-     * THREE LOOKUPS, in cost order, because the identifier a user types comes
-     * from a transcript that may belong to a previous process:
+     * What the records themselves say decides ({@see WorkflowRunRecords}),
+     * because the identifier a user types comes from a transcript that may
+     * belong to a previous process. {@see $runKeysById} only answers for a
+     * record of a run of this process that says nothing, a damaged one.
      *
-     *  1. `<identifier>.json` — the name it was paused under.
-     *  2. this process's own {@see $runKeysById}, for the run ID of a run it
-     *     performed itself.
-     *  3. the recorded `workflowId` INSIDE each pause file, which is the only
-     *     thing that can map a printed run ID back to a file after the process
-     *     that printed it has exited. Bounded by the number of paused workflows,
-     *     and each candidate is decoded rather than pattern-matched — deriving
-     *     the name by stripping a trailing `-[0-9a-f]{8}` would guess at
-     *     {@see generateWorkflowId()}'s shape and get a workflow named
-     *     `deploy-1a2b3c4d` wrong.
-     *
-     * {@see getPauseFilePath()} is still what builds every candidate, so its
-     * refusal of `/` and `..` in an identifier applies here unchanged.
+     * {@see getPauseFilePath()} refuses `/` and `..` in an identifier.
      */
     private function pauseFileFor(string $identifier): ?string
     {
-        $exact = $this->getPauseFilePath($identifier);
-        if (file_exists($exact)) {
-            return $exact;
-        }
-
+        $file = WorkflowRunRecords::find(\dirname($this->getPauseFilePath($identifier)), $identifier);
         $key = $this->runKeysById[$identifier] ?? null;
-        if ($key !== null) {
-            $byKey = $this->getPauseFilePath($key);
-            if (file_exists($byKey)) {
-                return $byKey;
-            }
+        if ($file !== null || $key === null) {
+            return $file;
         }
+        $byKey = $this->getPauseFilePath($key);
 
-        $candidates = glob($this->registry->workflowsPath() . '/' . self::PAUSE_DIR . '/*.json') ?: [];
-        // Sorted, because two pause files recording the same run ID must resolve
-        // the same way on every machine — readdir order is not a contract.
-        sort($candidates);
-
-        foreach ($candidates as $candidate) {
-            $data = json_decode((string) file_get_contents($candidate), true);
-            if (is_array($data) && ($data['workflowId'] ?? null) === $identifier) {
-                return $candidate;
-            }
-        }
-
-        return null;
+        return is_file($byKey) && !self::isRecordOfAnotherRun($byKey, $identifier) ? $byKey : null;
     }
 
     /**
@@ -3139,7 +3174,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * (completed / failed / cancelled with no pause standing). A vanished
      * file is success: an explicit resume() may have consumed it in the
      * meantime, and the run's remembered result then carries the truth. So is
-     * one that by now is another run's of the same workflow: that run needs it.
+     * one that by now is another run's of the same workflow, as a version
+     * whose runs share one record leaves it: that run needs it.
      */
     private function withdrawPauseRecord(string $key, string $runId): void
     {
@@ -3154,7 +3190,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         @unlink(ItemJournal::pathFor($pauseFile));
     }
 
-    /** Whether the record $file, which is named for the workflow, was last written by a run other than $runId. */
+    /** Whether the record $file, which may be named for the workflow, was last written by a run other than $runId. */
     private static function isRecordOfAnotherRun(string $file, string $runId): bool
     {
         $owner = WorkflowRecordFacts::of($file)['workflowId'] ?? null;
@@ -3257,18 +3293,23 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * The {@see $liveRuns} key of the live run an identifier names — its pause
-     * key (the name) or its run ID — innermost first, or null when none is
+     * key or its run ID, or else its workflow's name, which is not the key of a
+     * run that found the name taken — innermost first, or null when none is
      * live.
      */
     private function liveRunFor(string $identifier): ?int
     {
+        $named = null;
         foreach (array_reverse($this->liveRuns, true) as $token => $frame) {
             if ($frame['key'] === $identifier || $frame['workflowId'] === $identifier) {
                 return $token;
             }
+            if ($named === null && $frame['loadPath'] === $identifier) {
+                $named = $token;
+            }
         }
 
-        return null;
+        return $named;
     }
 
     /**
@@ -10098,7 +10139,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // installInterruptHandlers()'s doc-block.
             $pauseFilePath = null;
             try {
-                $pauseFilePath = $this->pauseFileFor($interruptId);
+                $pauseFilePath = $this->getPauseFilePath($interruptId);
+                $pauseFilePath = is_file($pauseFilePath) ? $pauseFilePath : null;
             } catch (\Throwable) {
                 // The path is a courtesy for the observer; the record write
                 // above is what matters, and its absence must not change

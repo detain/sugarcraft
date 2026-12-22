@@ -315,15 +315,12 @@ final class WorkflowLinter
     }
 
     /**
-     * Read the paused-run ledger for an identifier the way the engine's own
-     * pauseFileFor lookup does, minus the in-process memo it cannot share:
-     * exact `<id>.json` first, then a per-file match on the recorded
-     * `workflowId` (run ids are re-minted per process, so a file whose NAME
-     * is a stale id but whose CONTENT records the asked-for id must still be
-     * found). Returns null when no readable file names that run — a live
-     * run's per-stage detail lives in the engine's private result memo, not
-     * on the file plane, and the command prints its plain status line instead
-     * (reported seam).
+     * The decoded record of the run or workflow $identifier names, the one the
+     * engine's own lookup finds ({@see WorkflowRunRecords}). Null when there
+     * is none: a live run's per-stage detail lives in the engine's private
+     * result memo, not on the file plane, and the command prints its plain
+     * status line instead (reported seam). A file that merely has the
+     * identifier for its name and says it is another run's is not returned.
      *
      * @return ?array<string,mixed> the decoded document
      */
@@ -333,39 +330,10 @@ final class WorkflowLinter
             return null;
         }
 
-        $directory = rtrim($workflowsPath, '/') . '/.running';
-        if (!is_dir($directory)) {
-            return null;
-        }
+        $file = WorkflowRunRecords::find(rtrim($workflowsPath, '/') . '/.running', $identifier);
+        $decoded = $file === null ? null : self::decodeLedger($file);
 
-        $direct = $directory . '/' . $identifier . '.json';
-        $decodedDirect = self::decodeLedger($direct);
-        if ($decodedDirect !== null && ($decodedDirect['workflowId'] ?? null) === $identifier) {
-            return $decodedDirect;
-        }
-
-        $files = glob($directory . '/*.json');
-        if ($files === false) {
-            return null;
-        }
-        sort($files);
-        foreach ($files as $file) {
-            if ($file === $direct) {
-                continue;
-            }
-            $decoded = self::decodeLedger($file);
-            if ($decoded !== null && ($decoded['workflowId'] ?? null) === $identifier) {
-                return $decoded;
-            }
-        }
-
-        // A file named after the id that records a DIFFERENT id is still the
-        // closest thing the user asked for ONLY when nothing matched; the
-        // engine itself would not read it for this id, so neither do we —
-        // return the direct hit solely on its own content match above.
-        return $decodedDirect !== null && ($decodedDirect['workflowId'] ?? null) === null
-            ? $decodedDirect
-            : null;
+        return ($decoded['workflowId'] ?? $identifier) === $identifier || ($decoded['workflowPath'] ?? null) === $identifier ? $decoded : null;
     }
 
     /**

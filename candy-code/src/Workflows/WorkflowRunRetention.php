@@ -181,7 +181,8 @@ final class WorkflowRunRetention
 
         $locks = $this->orphanLocks();
         try {
-            WorkflowRunNumbers::in($this->recordDirectory)->remember([...array_map('strval', array_keys($over)), ...array_values($locks)]);
+            // A saved workflow's run whose lock is all that is left ended by itself.
+            WorkflowRunNumbers::in($this->recordDirectory)->remember([...array_map('strval', array_keys($over)), ...array_values(array_filter($locks, WorkflowRunId::isValid(...)))]);
         } catch (\Throwable) {
             // A number nobody wrote down could be given out again: keep the evidence.
             return [];
@@ -244,9 +245,9 @@ final class WorkflowRunRetention
     }
 
     /**
-     * Take the lease of every record of $run that is not named for the run:
-     * a saved workflow's resume holds the one of its record, and has it before
-     * the run's own.
+     * Take the lease of every record of $run that is not named for the run,
+     * whose lease is held already: a saved workflow's resume holds the one of
+     * its record, and has it before the run's own.
      *
      * @return ?array<string, string> lease names by record file; null when a resume holds one, and none is held here then
      */
@@ -254,10 +255,10 @@ final class WorkflowRunRetention
     {
         $held = [];
         foreach ($run->isPlanRun() ? [] : $this->savedRecords() as $file => $record) {
-            if (($record['workflowId'] ?? null) !== $run->id) {
+            $name = basename($file, '.json');
+            if (($record['workflowId'] ?? null) !== $run->id || $name === $run->id) {
                 continue;
             }
-            $name = basename($file, '.json');
             // Held here already: this process is resuming it.
             $own = WorkflowRunLease::isHeldHere($this->recordDirectory, $name);
             try {
@@ -310,7 +311,7 @@ final class WorkflowRunRetention
             $saved = $this->standingRecords();
 
             // `<workflow>-<8 hex>`: a damaged record does not say which of the workflow's runs it is.
-            return isset($saved[$runId]) || isset($saved[substr($runId, 0, (int) strrpos($runId, '-')) . '.json']);
+            return isset($saved[$runId]) || isset($saved[$runId . '.json']) || isset($saved[substr($runId, 0, (int) strrpos($runId, '-')) . '.json']);
         }
         $file = $this->recordDirectory . '/' . $runId . '.json';
         $record = WorkflowRecordFacts::of($file);
@@ -337,8 +338,8 @@ final class WorkflowRunRetention
     }
 
     /**
-     * The runs of saved workflows whose record is a pause. It is named for the
-     * workflow, not for the run, so the run's id is read out of it; one that
+     * The runs of saved workflows whose record is a pause. It may be named for
+     * the workflow, not for the run, so the run's id is read out of it; one that
      * cannot be read is listed under its file name.
      *
      * @return array<string, true>
@@ -395,7 +396,8 @@ final class WorkflowRunRetention
     }
 
     /**
-     * The lock files of plan runs that are gone.
+     * The lock files of runs that are gone, or whose record is: a saved
+     * workflow's run takes its record along when it ends, not the lock.
      *
      * @return array<string, string> lock file name => run id
      */
@@ -403,13 +405,23 @@ final class WorkflowRunRetention
     {
         $locks = [];
         foreach (is_dir($this->recordDirectory) ? (scandir($this->recordDirectory) ?: []) : [] as $entry) {
-            $runId = $entry[0] === '.' && str_ends_with($entry, '.lock') ? WorkflowRunNumbers::runOf($entry) : null;
-            if ($runId !== null && !is_file($this->recordDirectory . '/' . $runId . '.plan') && !is_file($this->recordDirectory . '/' . $runId . '.json')) {
+            $runId = $entry[0] === '.' && str_ends_with($entry, '.lock') ? WorkflowRunNumbers::runOf($entry) ?? self::savedRunOf($entry) : null;
+            if ($runId !== null && !is_file($this->recordDirectory . '/' . $runId . '.plan') && !is_file($this->recordDirectory . '/' . $runId . '.json')
+                && (WorkflowRunId::isValid($runId) || WorkflowRunLease::liveHolder($this->recordDirectory, $runId, true) === null)
+            ) {
                 $locks[$entry] = $runId;
             }
         }
 
         return $locks;
+    }
+
+    /** The saved workflow's run $entry is the lock of a record of, or null. */
+    private static function savedRunOf(string $entry): ?string
+    {
+        $runId = str_ends_with($entry, '.json.lock') ? substr($entry, 1, -\strlen('.json.lock')) : '';
+
+        return WorkflowRunId::isRun($runId) ? $runId : null;
     }
 
     /** What run $runId takes up on disk, or null when part of it cannot be read. */

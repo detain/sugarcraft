@@ -400,6 +400,40 @@ final class WorkflowRunRetentionTest extends TestCase
         self::assertFileExists($this->dir . '/plan-0000000a-2.plan');
     }
 
+    /** One that found its workflow's name taken has a record of its own name. */
+    public function testASavedWorkflowsRunWithARecordOfItsOwnIsJudgedByIt(): void
+    {
+        foreach ([1 => ['status' => 'paused', 'pausedCleanly' => true], 2 => ['status' => 'running', 'pid' => 0], 3 => ['workflowPath' => 'review'], 4 => ['status' => 'running']] as $n => $record) {
+            $this->saved('review-0000000' . $n, 40);
+            $this->write("review-0000000{$n}.json", $record + ['workflowId' => 'review-0000000' . $n], 40);
+            touch($this->dir . "/.review-0000000{$n}.json.lock");
+        }
+        file_put_contents($this->dir . '/review-00000004.json', '{');
+        touch($this->dir . '/review-00000004.json', self::NOW - 40 * 86_400);
+        touch($this->dir . '/.review-00000005.json.lock');
+        touch($this->dir . '/.review-00000006.json.lock');
+        WorkflowRunLease::acquire($this->dir, 'review-00000006');
+
+        self::assertSame(['review-00000002'], $this->prune(keep: 0), 'a pause and what cannot be read stay');
+
+        $left = array_map(basename(...), glob($this->dir . '/{,.}review-*', GLOB_BRACE) ?: []);
+        self::assertSame([], preg_grep('/0000000[25]/', $left), 'and a lock whose run is over goes');
+        self::assertCount(3 * 3 + 2, $left);
+        self::assertFileExists($this->dir . '/.review-00000006.json.lock', 'a run about to write its first record');
+        self::assertFalse(WorkflowRunNumbers::in($this->dir)->wasPruned('review-00000005'), 'it ended by itself');
+        self::assertTrue(WorkflowRunNumbers::in($this->dir)->wasPruned('review-00000002'));
+    }
+
+    public function testASavedWorkflowsRunIsDrivenWhenTheProcessItsOwnRecordNamesIsAlive(): void
+    {
+        $record = ['workflowId' => 'review-00000001', 'status' => 'running', 'pid' => getmypid(), 'pidStartedAt' => BackgroundSupervisor::procStartTime((int) getmypid())];
+        file_put_contents($this->dir . '/review-00000001.json', json_encode($record));
+        file_put_contents($this->dir . '/review.json', json_encode(['workflowId' => 'review-00000002', 'status' => 'paused', 'pausedCleanly' => true]));
+
+        self::assertTrue(WorkflowEngine::isDriven($this->dir, 'review-00000001', 'review'));
+        self::assertFalse(WorkflowEngine::isDriven($this->dir, 'review-00000002', 'review'));
+    }
+
     #[DataProvider('settings')]
     public function testSettingsNobodyCanReadDeleteNothingAndSaySo(string $config, int $pruned, string $notice): void
     {
