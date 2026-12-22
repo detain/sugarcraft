@@ -36,6 +36,21 @@ describe('the card shows what will run', () => {
     expect(wrapper.text()).not.toMatch(/[\u200b\u202e\u001b\r]/)
   })
 
+  // The same calls as in the terminal's PermissionModalWrapTest.
+  it('reads each argument by itself, whatever stands beside it', () => {
+    const over = { tool: 'mcp__x__run' }
+    const alike = '\u0441\u043e\u0440\u0443'
+    const program = card({ program: alike, content: 'это файл' }, over)
+    expect([listed(program, 'program'), listed(program, 'content')]).toEqual(['<U+0441><U+043E><U+0440><U+0443>', 'это файл'])
+    const path = card({ path: `/etc/${alike}`, task: 'это файл' }, over)
+    expect([listed(path, 'path'), listed(path, 'task')]).toEqual(['/etc/<U+0441><U+043E><U+0440><U+0443>', 'это файл'])
+    expect(listed(card({ content: '\u0441\u043e\nэто \u0441\u043e' }, over), 'content')).toBe('<U+0441><U+043E>\nэто \u0441\u043e')
+    expect(listed(card({ prompt: 'don\u2019t \u0441\u043e' }, over), 'prompt')).toBe('don\u2019t \u0441\u043e')
+    const edits = listed(card({ edits: [{ old: '\u0441\u043e', new: 'это' }, { old: 'a' }] }, over), 'edits')
+    expect(edits).toContain('"old": "<U+0441><U+043E>"')
+    expect(edits).toContain('"new": "это"')
+  })
+
   it('writes them out in a change, a choice, a scope and a policy path too, and answers with the option as it was', async () => {
     const diff = '--- a/x\n+++ b/x\n@@ -1,1 +1,2 @@\n a\n+b\u202ec\n'
     const wrapper = card({ file_path: 'x' }, { tool: 'Edit', diff, alwaysScope: { pattern: 'x\u200b' } })

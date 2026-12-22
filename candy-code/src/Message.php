@@ -478,19 +478,27 @@ final class Message implements \JsonSerializable
      * With $bounded false (the approval prompt) a value longer than
      * $detailedMax characters keeps both its ends, and says how many
      * characters are left out between them.
+     *
+     * $rewrite is given every text of the call before it is quoted and cut:
+     * the text, the argument it is the value of (null for the tool's name, an
+     * argument's, and a tally of them), and the value itself when that is not
+     * a string.
+     *
+     * @param (\Closure(string, ?string, mixed): string)|null $rewrite
      */
-    public static function describeToolCall(ToolCall $call, bool $bounded = true, int $detailedMax = self::DETAILED_VALUE_MAX): string
+    public static function describeToolCall(ToolCall $call, bool $bounded = true, int $detailedMax = self::DETAILED_VALUE_MAX, ?\Closure $rewrite = null): string
     {
+        $rewrite ??= static fn (string $text): string => $text;
         $described = $call->arguments['description'] ?? null;
         if (is_string($described)) {
             $described = self::singleLine($described);
             if ($described !== '') {
-                return $described;
+                return $rewrite($described, 'description', null);
             }
         }
 
         if ($call->arguments === []) {
-            return $call->name . '()';
+            return $rewrite($call->name, null, null) . '()';
         }
 
         // ISS-100: tools whose arguments are a pure list structure (Todo,
@@ -500,7 +508,7 @@ final class Message implements \JsonSerializable
         // through to the mechanical argument dump.
         $summary = self::summariseToolArguments($call->name, $call->arguments);
         if ($summary !== null) {
-            return $summary;
+            return $rewrite($summary, null, null);
         }
 
         $parts = [];
@@ -520,6 +528,7 @@ final class Message implements \JsonSerializable
                 // gets the invisible-character sweep below, no re-quoting.
                 $structural = $rendered !== '' && ($rendered[0] === '{' || $rendered[0] === '[');
             }
+            $rendered = $rewrite($rendered, (string) $key, is_string($value) ? null : $value);
             if (mb_strlen($rendered) > self::DESCRIPTION_MAX) {
                 $rendered = $bounded
                     ? mb_substr($rendered, 0, self::DESCRIPTION_MAX) . '…'
@@ -531,10 +540,10 @@ final class Message implements \JsonSerializable
             }
             $parts[] = is_int($key)
                 ? $rendered
-                : "{$key}: " . ($structural ? self::escapeInvisible($rendered) : self::encodeArgument($rendered));
+                : $rewrite($key, null, null) . ': ' . ($structural ? self::escapeInvisible($rendered) : self::encodeArgument($rendered));
         }
 
-        return $call->name . '(' . implode(', ', $parts) . ')';
+        return $rewrite($call->name, null, null) . '(' . implode(', ', $parts) . ')';
     }
 
     /** Detailed (approval-modal) per-value budget: both ends, never the head alone (ISS-003). */

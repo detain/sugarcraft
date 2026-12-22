@@ -346,16 +346,15 @@ final class PermissionModalLayout
             ];
             $sections[] = new BodySection($block(\PHP_INT_MAX), SectionShrink::Middle, 2, refit: $block);
         } elseif ($preview !== null && !$expanded) {
-            $sections[] = new BodySection(self::paint($subject, PermissionText::wrap(self::fileHeader($call, $arguments), $inner, kind: TextKind::Exact)), SectionShrink::Keep);
+            $sections[] = new BodySection(self::paint($subject, PermissionText::wrap(self::fileHeader($call, $arguments), $inner)), SectionShrink::Keep);
         } else {
             // Detailed (ISS-003): the approval view never head-cuts the thing
             // it asks you to approve; absurd values keep both ends.
-            $described = Message::describeToolCall(
+            $described = ArgumentTexts::describe(
                 new ToolCall($call->name, $arguments, $call->id),
-                false,
-                $expanded ? Message::WHOLE_VALUE_MAX : Message::DETAILED_VALUE_MAX,
+                detailedMax: $expanded ? Message::WHOLE_VALUE_MAX : Message::DETAILED_VALUE_MAX,
             );
-            $dump = static fn (?int $maxRows): array => self::paint($subject, PermissionText::wrap($described, $inner, $maxRows, self::kindOf($arguments)));
+            $dump = static fn (?int $maxRows): array => self::paint($subject, PermissionText::wrap($described, $inner, $maxRows));
             $rows = $dump($expanded ? null : PermissionText::PROMPT_MAX_ROWS);
             $sections[] = new BodySection(
                 $rows,
@@ -555,28 +554,15 @@ final class PermissionModalLayout
         if (ShellSubjectTools::covers($call->name) && \is_string($command)) {
             $widest = PermissionText::naturalWidth($command, kind: TextKind::Exact) + 2;
         } elseif ($preview !== null && !$expanded) {
-            $widest = PermissionText::naturalWidth(self::fileHeader($call, $arguments), true, TextKind::Exact);
+            $widest = PermissionText::naturalWidth(self::fileHeader($call, $arguments), true);
         } else {
-            $widest = PermissionText::naturalWidth(Message::describeToolCall(new ToolCall($call->name, $arguments, $call->id), false), true, self::kindOf($arguments));
+            $widest = PermissionText::naturalWidth(ArgumentTexts::describe(new ToolCall($call->name, $arguments, $call->id)), true);
         }
         foreach (ShellSubjectTools::stepTexts($call->name, $arguments) as $step) {
             $widest = max($widest, PermissionText::naturalWidth($step, kind: TextKind::Exact) + 2);
         }
 
         return $preview === null ? $widest : max($widest, PermissionText::naturalWidth($preview, kind: TextKind::Code));
-    }
-
-    /**
-     * How the list of $arguments is read: all of it to the letter, unless it
-     * holds a text for a file or something said to a person or an agent.
-     *
-     * @param array<string, mixed> $arguments
-     */
-    public static function kindOf(array $arguments): TextKind
-    {
-        $said = ['question', 'summary', 'task', 'prompt', 'content', 'old_string', 'new_string', 'edits', 'patch', 'new_source'];
-
-        return array_intersect_key($arguments, array_flip($said)) === [] ? TextKind::Exact : TextKind::Code;
     }
 
     /** @param list<PermissionAnswer> $answers */
@@ -592,7 +578,8 @@ final class PermissionModalLayout
 
     /**
      * A file tool's collapsed subject: the tool and its path, then every
-     * argument the diff below does not itself show (`replace_all: true`).
+     * argument the diff below does not itself show (`replace_all: true`), with
+     * look-alikes written out.
      *
      * @param array<string, mixed> $arguments
      */
@@ -600,15 +587,16 @@ final class PermissionModalLayout
     {
         $path = $arguments[self::PATH_ARGUMENT] ?? null;
         $rest = array_diff_key($arguments, array_flip([self::PATH_ARGUMENT, ...(self::DIFF_REPRESENTED[$call->name] ?? [])]));
-        $header = $call->name . (\is_string($path) && $path !== '' ? ' ' . $path : '');
+        $name = PermissionText::spellLookAlikes($call->name, TextKind::Exact);
+        $header = $name . (\is_string($path) && $path !== '' ? ' ' . PermissionText::spellLookAlikes($path, TextKind::Exact) : '');
         if ($rest === []) {
             return $header;
         }
 
         // describeToolCall() owns how an argument value is quoted and bounded;
         // only its "Name(" … ")" frame is dropped here.
-        $described = Message::describeToolCall(new ToolCall($call->name, $rest, $call->id), false);
-        $frame = $call->name . '(';
+        $described = ArgumentTexts::describe(new ToolCall($call->name, $rest, $call->id));
+        $frame = $name . '(';
         if (str_starts_with($described, $frame) && str_ends_with($described, ')')) {
             $described = substr($described, \strlen($frame), -1);
         }

@@ -1,4 +1,4 @@
-import type { PendingAsk } from '../protocol/generated'
+import { ARGUMENT_KINDS, type PendingAsk } from '../protocol/generated'
 import { visibleParts, type TextKind } from './visibleText'
 
 /** One argument of the call a question is about, as the card lists it. */
@@ -11,8 +11,8 @@ export interface AskArgument {
 
 /** The argument that says what the call does goes first; the rest keep their order. */
 const LEADS = ['command', 'question', 'file_path', 'path', 'pattern', 'url', 'query', 'task', 'prompt']
-const PROSE = new Set(['question', 'description', 'summary', 'task', 'prompt'])
-const CODE = new Set(['content', 'old_string', 'new_string', 'edits', 'patch', 'new_source'])
+const PROSE = new Set(ARGUMENT_KINDS.prose)
+const CODE = new Set(ARGUMENT_KINDS.code)
 
 function asText(value: unknown): string {
   return typeof value === 'string' ? value : (JSON.stringify(value, null, 2) ?? String(value))

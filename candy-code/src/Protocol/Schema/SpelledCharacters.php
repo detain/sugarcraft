@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Schema;
 
+use SugarCraft\Code\Tui\PermissionModal\ArgumentTexts;
 use SugarCraft\Code\Tui\PermissionModal\LookAlikes;
 use SugarCraft\Code\Tui\PermissionModal\PermissionText;
 use SugarCraft\Code\Tui\PermissionModal\TextKind;
@@ -35,7 +36,7 @@ final class SpelledCharacters
     /**
      * What the schema document carries.
      *
-     * @return array{description: string, ranges: list<array{int, int}>, emoji: string, lookAlikes: array{description: string, letters: list<int>, punctuation: list<int>}, samples: list<array{codes: list<int>, exact: string, prose: string, code: string}>}
+     * @return array{description: string, ranges: list<array{int, int}>, emoji: string, lookAlikes: array{description: string, letters: list<int>, punctuation: list<int>}, arguments: array{description: string, prose: list<string>, code: list<string>}, samples: list<array{codes: list<int>, exact: string, prose: string, code: string}>}
      */
     public static function document(): array
     {
@@ -49,6 +50,11 @@ final class SpelledCharacters
                 'description' => 'Code points a permission prompt writes out because they are drawn like ASCII ones: letters in a word that mixes them with ASCII letters, and in a command, a path or a name also a word of them alone; punctuation in a command, a path, a name or code. Not a complete list: letters of whole scripts, and what Unicode compatibility maps to ASCII, count as well.',
                 'letters' => self::codes(LookAlikes::LETTERS),
                 'punctuation' => self::codes(LookAlikes::PUNCTUATION),
+            ],
+            'arguments' => [
+                'description' => 'How the arguments of a call are read, each by itself: these as something said, these as the text of a file, every other one to the letter.',
+                'prose' => ArgumentTexts::PROSE,
+                'code' => ArgumentTexts::CODE,
             ],
             'samples' => self::samples(),
         ];

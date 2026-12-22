@@ -208,7 +208,7 @@ final class PermissionText
     }
 
     /** Done to the text as it came: a control written out as `^M` would join the word behind it. */
-    private static function spellLookAlikes(string $text, ?TextKind $kind): string
+    public static function spellLookAlikes(string $text, ?TextKind $kind): string
     {
         return $kind === null ? $text : LookAlikes::spelled(mb_check_encoding($text, 'UTF-8') ? $text : Sanitize::visibleControls($text), $kind);
     }

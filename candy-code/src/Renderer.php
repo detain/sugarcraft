@@ -10909,8 +10909,7 @@ final class Renderer
     private static function permissionVisibleOneLine(\SugarCraft\Code\ToolCall $call): string
     {
         return \SugarCraft\Code\Tui\PermissionModal\PermissionText::visibleOneLine(
-            Message::describeToolCall($call),
-            \SugarCraft\Code\Tui\PermissionModal\PermissionModalLayout::kindOf($call->arguments),
+            \SugarCraft\Code\Tui\PermissionModal\ArgumentTexts::describe($call, bounded: true),
         );
     }
 

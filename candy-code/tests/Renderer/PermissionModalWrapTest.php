@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Renderer;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tui\PermissionModal\ArgumentTexts;
 use SugarCraft\Code\Tui\PermissionModal\PermissionAnswers;
 use SugarCraft\Code\Tui\PermissionModal\PermissionModalLayout;
 use SugarCraft\Code\Permissions\PermissionPromptStage;
@@ -83,11 +84,35 @@ final class PermissionModalWrapTest extends TestCase
 
         self::assertStringContainsString('$ <U+0455>udo ls', $body('Bash', ['command' => "\u{455}udo ls"]));
         self::assertStringContainsString('<U+0441><U+043E>.txt', $body('Read', ['file_path' => "\u{441}\u{43E}.txt"]));
+        self::assertStringContainsString('a.sh · note: "<U+0441><U+043E>"', $body('Edit', ['file_path' => 'a.sh', 'old_string' => 'x', 'new_string' => 'y', 'note' => "\u{441}\u{43E}"], '-x'));
         $edit = $body('Edit', ['file_path' => 'a.sh', 'old_string' => 'x', 'new_string' => 'y'], "@@ -1 +1 @@\n-x\n+rm \u{2013}rf y # как файл");
         self::assertStringContainsString('+rm <U+2013>rf y # как файл', $edit);
 
         $answers = PermissionAnswers::for(PermissionPromptStage::Armed, null, [], "Bash(\u{455}udo *)", true, null, null, false, false);
         self::assertStringContainsString('Bash(<U+0455>udo *)', implode("\n", array_map(static fn ($answer): string => $answer->text(), $answers)));
+    }
+
+    /**
+     * What the browser's card shows for the same arguments, one by one.
+     *
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function listed(): iterable
+    {
+        yield 'a program beside a text for a file' => [['program' => "\u{441}\u{43E}\u{440}\u{443}", 'content' => 'это файл'], 'x(program: "<U+0441><U+043E><U+0440><U+0443>", content: "это файл")'];
+        yield 'a path beside something said' => [['path' => "/etc/\u{441}\u{43E}\u{440}\u{443}", 'task' => 'это файл'], 'x(path: "/etc/<U+0441><U+043E><U+0440><U+0443>", task: "это файл")'];
+        yield 'each line of a text by itself, before its breaks are written as \\n' => [['content' => "\u{441}\u{43E}\nэто \u{441}\u{43E}"], 'x(content: "<U+0441><U+043E>\\nэто ' . "\u{441}\u{43E}" . '")'];
+        yield 'something said keeps its own punctuation' => [['prompt' => "don\u{2019}t \u{441}\u{43E}"], "x(prompt: \"don\u{2019}t \u{441}\u{43E}\")"];
+        yield 'a list, entry by entry' => [['edits' => [['old' => "\u{441}\u{43E}", 'new' => 'это'], ['old' => 'a']]], 'x(edits: [{"old": "<U+0441><U+043E>","new": "это"},{"old": "a"}])'];
+        yield 'a list with nothing in it' => [['edits' => [['old' => 'b']]], 'x(edits: [{"old":"b"}])'];
+        yield 'an argument\'s name' => [["p\u{430}th" => 'a', 'path' => 'b'], 'x(p<U+0430>th: "a", path: "b")'];
+    }
+
+    /** @param array<string, mixed> $arguments */
+    #[DataProvider('listed')]
+    public function testEachArgumentIsReadByItselfWhateverStandsBesideIt(array $arguments, string $shown): void
+    {
+        self::assertSame($shown, PermissionText::visible(ArgumentTexts::describe(new ToolCall('x', $arguments, 'c1'))));
     }
 
     // ---- the private wrapper ----------------------------------------------
