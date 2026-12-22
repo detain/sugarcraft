@@ -884,7 +884,10 @@ unless the server runs with `--allow-bypass`.
   context is (`contextTokens` of `contextWindow`), and the live stream follows
   from `throughSeq`. Mid-turn it also has `step`, `maxSteps`, `turnStartedAt`
   and `live {partId, offset, text}`, the reply streamed since the last row; the
-  next `assistant.delta` continues it at the byte where `text` ends.
+  next `assistant.delta` continues it at the byte where `text` ends. `reasoning`
+  is the same for `reasoning.delta`, and `steps [{toolCallId, offset, text,
+  reasoning}]` is what streamed ahead of each tool call: no saved row has it
+  until the turn ends.
 
 The subscription is registered **before** the catch-up is read, so an event
 logged meanwhile is delivered once, after the catch-up, never twice and never

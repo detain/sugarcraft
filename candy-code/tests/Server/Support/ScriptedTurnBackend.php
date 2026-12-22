@@ -41,6 +41,8 @@ final class ScriptedTurnBackend implements InteractiveTurn
 
     private ?\Closure $onStep = null;
 
+    private ?\Closure $onReasoning = null;
+
     private ?CancellationSource $cancellation = null;
 
     public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
@@ -67,6 +69,7 @@ final class ScriptedTurnBackend implements InteractiveTurn
         $this->onEvent = $onEvent === null ? null : \Closure::fromCallable($onEvent);
         $this->onToken = $onToken === null ? null : \Closure::fromCallable($onToken);
         $this->onStep = $onStep === null ? null : \Closure::fromCallable($onStep);
+        $this->onReasoning = $onReasoning === null ? null : \Closure::fromCallable($onReasoning);
         $this->cancellation = $cancellation;
         $cancellation?->onCancel(static function () use ($deferred): void {
             $deferred->reject(new \RuntimeException('cancelled'));
@@ -106,6 +109,14 @@ final class ScriptedTurnBackend implements InteractiveTurn
     {
         if ($this->onToken !== null) {
             ($this->onToken)($text);
+        }
+    }
+
+    /** Stream $text as reasoning. */
+    public function think(string $text): void
+    {
+        if ($this->onReasoning !== null) {
+            ($this->onReasoning)($text);
         }
     }
 

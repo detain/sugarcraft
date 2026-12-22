@@ -260,6 +260,31 @@ final class ConformanceTest extends TestCase
         self::assertSame([100_000, true], [$settled['contextWindow'], $settled['contextWindowAssumed']], 'a backend that reports no window is measured against an assumed one, and that is said');
     }
 
+    public function testASnapshotTakenMidTurnCarriesWhatWasSaidAndThoughtAheadOfEachToolCall(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'first']);
+        $backend = $this->fixture->backend;
+        $backend->think('Where is it?');
+        $backend->token('I will look. ');
+        $backend->emit(new \SugarCraft\Code\Events\ToolStarted('call_1', 'Grep', ['pattern' => 'x']));
+        $backend->think('Found it.');
+        $backend->token('There ');
+        $this->fixture->run(0.08);
+
+        $snapshot = $this->fixture->client('late')->call('session.subscribe', ['sessionId' => $sessionId])['snapshot'];
+
+        self::assertSame([['toolCallId' => 'call_1', 'offset' => 0, 'text' => 'I will look. ', 'reasoning' => 'Where is it?']], $snapshot['steps']);
+        self::assertContains('call_1', \array_column($snapshot['messages'], 'pendingToolCallId'), 'the row it stands before');
+        self::assertSame(['partId' => $snapshot['turnId'] . ':text', 'offset' => 13, 'text' => 'There '], $snapshot['live']);
+        self::assertSame(['partId' => $snapshot['turnId'] . ':reasoning', 'offset' => 12, 'text' => 'Found it.'], $snapshot['reasoning']);
+
+        $backend->settle(Message::assistant('There it is'));
+        $this->fixture->run();
+        self::assertSame([], \array_intersect(['live', 'reasoning', 'steps'], \array_keys($client->call('session.get', ['sessionId' => $sessionId]))));
+    }
+
     public function testASteeredMessageShowsInTheTranscriptWhereTheTurnReadIt(): void
     {
         $client = $this->fixture->client();

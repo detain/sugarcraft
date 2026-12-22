@@ -334,6 +334,20 @@ export interface SessionSnapshot {
     text: string
     truncated?: boolean
   }
+  /** Mid-turn only: the same for the reasoning; the next reasoning.delta continues it. */
+  reasoning?: {
+    partId: string
+    offset: number
+    text: string
+    truncated?: boolean
+  }
+  /** Mid-turn only: what streamed ahead of the running turn's tool calls, in order. No saved row has it; the calls themselves are in `messages`. Each names the call it stands before and the byte offset its text starts at. The oldest are left out when they are too long to carry. */
+  steps?: {
+    toolCallId: string
+    offset: number
+    text: string
+    reasoning: string
+  }[]
   subagents?: Record<string, unknown>[]
   /** Subagent rows the display cap evicted that have not since reported a terminal beat; named only while that count is non-zero. Absent can mean nothing was trimmed, or that every trimmed row has since finished. */
   subagentsDropped?: number

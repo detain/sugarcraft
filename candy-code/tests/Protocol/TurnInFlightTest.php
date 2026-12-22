@@ -41,6 +41,25 @@ final class TurnInFlightTest extends TestCase
         self::assertSame('', $turn->tail(100)['text'], 'a cancelled reply is not handed out as live');
     }
 
+    public function testEarlierStepsAreKeptWithinABoundThatDropsTheOldest(): void
+    {
+        $turn = TurnInFlight::new();
+        $this->hear($turn, SessionEvent::TURN_STARTED);
+        for ($i = 0; $i < 12; ++$i) {
+            $this->stream($turn, \str_repeat('ü', 40_000));
+            $turn->hear(SessionEvent::new(SessionEvent::TOOL_STARTED, ['toolCallId' => 'c' . $i], 's1', 't1'));
+            // A second call of the same step has nothing of its own ahead of it.
+            $turn->hear(SessionEvent::new(SessionEvent::TOOL_STARTED, ['toolCallId' => 'd' . $i], 's1', 't1'));
+        }
+
+        $steps = $turn->facts()['steps'];
+        self::assertSame(['c8', 'c9', 'c10', 'c11'], \array_column($steps, 'toolCallId'));
+        foreach ($steps as $n => $step) {
+            self::assertSame(TurnInFlight::MAX_STEP_BYTES, \strlen($step['text']));
+            self::assertSame(80_000 * (9 + $n), $step['offset'] + \strlen($step['text']), 'the text still ends where the call came');
+        }
+    }
+
     public function testAVeryLongReplyKeepsItsEndAndSaysItWasCut(): void
     {
         $turn = TurnInFlight::new();

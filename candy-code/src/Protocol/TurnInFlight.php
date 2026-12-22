@@ -8,26 +8,36 @@ use SugarCraft\Code\Host\SessionEvent;
 
 /**
  * What only the events of the running turn say about it: when it started, the
- * step it is on, how full that step's request was, and the reply streamed so
- * far. None of it is in the saved rows, so a client that loads the session
- * mid-turn has to be told ({@see facts()}); one that was already following
- * worked it out from the same events.
+ * step it is on, how full that step's request was, and the reply and reasoning
+ * streamed so far. None of it is in the saved rows, which hold only the turn's
+ * tool calls, so a client that loads the session mid-turn has to be told
+ * ({@see facts()}); one that was already following worked it out from the same
+ * events.
  *
  * MUTABLE ON PURPOSE: the live half of one session's {@see SessionFeed}.
  */
 final class TurnInFlight
 {
-    /** Most bytes of the reply kept, so the snapshot carrying them stays within one frame. */
+    /** Most bytes of the reply, of the reasoning and of all earlier steps kept, so the snapshot carrying them stays within one frame. */
     public const MAX_TEXT_BYTES = 262_144;
+
+    /** Most bytes kept of the text, and of the reasoning, ahead of one tool call; all of them together stay within {@see MAX_TEXT_BYTES}. */
+    public const MAX_STEP_BYTES = 65_536;
+
+    /** The delta types and the suffix of the part each streams into. */
+    private const PARTS = [SessionEvent::ASSISTANT_DELTA => ':text', SessionEvent::REASONING_DELTA => ':reasoning'];
 
     /** @var array<string, int> delta type => bytes streamed into the current part */
     private array $offsets = [];
 
-    /** The reply since the last row a client froze it into. */
-    private string $text = '';
+    /** @var array<string, string> delta type => what streamed since the last row a client froze it into */
+    private array $texts = [];
 
-    /** Whether the start of {@see $text} was dropped to stay within {@see MAX_TEXT_BYTES}. */
-    private bool $cut = false;
+    /** @var array<string, true> the delta types whose text lost its start to stay within {@see MAX_TEXT_BYTES} */
+    private array $cut = [];
+
+    /** @var list<array{toolCallId: string, offset: int, text: string, reasoning: string}> what streamed ahead of a tool call, in order */
+    private array $steps = [];
 
     private ?string $turnId = null;
 
@@ -54,6 +64,7 @@ final class TurnInFlight
                 $this->step = [];
                 $this->turnId = $event->turnId;
                 $this->startedAt = $event->ts;
+                $this->steps = [];
                 $this->forgetText();
                 break;
 
@@ -68,26 +79,33 @@ final class TurnInFlight
                 break;
 
             case SessionEvent::ASSISTANT_DELTA:
+            case SessionEvent::REASONING_DELTA:
                 $this->turnId = $event->turnId ?? $this->turnId;
-                $this->text .= (string) ($event->data['text'] ?? '');
+                $text = ($this->texts[$event->type] ?? '') . (string) ($event->data['text'] ?? '');
                 // At twice the cap, so a long reply is not copied per delta.
-                if (\strlen($this->text) > 2 * self::MAX_TEXT_BYTES) {
-                    $this->text = \substr($this->text, -self::MAX_TEXT_BYTES);
-                    $this->cut = true;
+                if (\strlen($text) > 2 * self::MAX_TEXT_BYTES) {
+                    $text = \substr($text, -self::MAX_TEXT_BYTES);
+                    $this->cut[$event->type] = true;
                 }
+                $this->texts[$event->type] = $text;
                 break;
 
-            case SessionEvent::ASSISTANT_COMPLETED:
             case SessionEvent::TOOL_STARTED:
                 // A client freezes the text streamed so far into a row at a
                 // tool call and lands the reply as one: what streams next
                 // starts after either, never repeating what is already a row.
+                $this->freeze((string) ($event->data['toolCallId'] ?? ''));
+                $this->forgetText();
+                break;
+
+            case SessionEvent::ASSISTANT_COMPLETED:
                 $this->forgetText();
                 break;
 
             case SessionEvent::TURN_COMPLETED:
                 $this->startedAt = null;
                 $this->step = [];
+                $this->steps = [];
                 $this->forgetText();
                 break;
         }
@@ -105,7 +123,7 @@ final class TurnInFlight
         $this->offsets[$delta->type] = $offset + \strlen((string) ($delta->data['text'] ?? ''));
 
         return [
-            'partId' => ($delta->turnId ?? 'turn') . ($delta->type === SessionEvent::REASONING_DELTA ? ':reasoning' : ':text'),
+            'partId' => ($delta->turnId ?? 'turn') . self::PARTS[$delta->type],
             'offset' => $offset,
         ];
     }
@@ -116,22 +134,19 @@ final class TurnInFlight
     }
 
     /**
-     * The last $bytes of the reply since its last row, starting on a character
-     * boundary, with the part and the byte `offset` it starts at.
+     * The last $bytes of the reply (or of the $type part) since its last row,
+     * starting on a character boundary, with the part and the byte `offset` it
+     * starts at.
      *
      * @return array{partId: string, offset: int, text: string}
      */
-    public function tail(int $bytes): array
+    public function tail(int $bytes, string $type = SessionEvent::ASSISTANT_DELTA): array
     {
-        $text = $this->text;
-        if (\strlen($text) > $bytes) {
-            // The byte cut may split a character: drop its continuation bytes.
-            $text = (string) \preg_replace('/^[\x80-\xBF]+/', '', \substr($text, -$bytes));
-        }
+        $text = self::lastBytes($this->texts[$type] ?? '', $bytes);
 
         return [
-            'partId' => ($this->turnId ?? 'turn') . ':text',
-            'offset' => \max(0, ($this->offsets[SessionEvent::ASSISTANT_DELTA] ?? 0) - \strlen($text)),
+            'partId' => ($this->turnId ?? 'turn') . self::PARTS[$type],
+            'offset' => \max(0, ($this->offsets[$type] ?? 0) - \strlen($text)),
             'text' => $text,
         ];
     }
@@ -141,7 +156,8 @@ final class TurnInFlight
      *
      * `live` is present once the reply has streamed anything, with an empty
      * text right after a tool call: its offset is what lets the next delta
-     * continue the part instead of reading as a gap.
+     * continue the part instead of reading as a gap. `reasoning` is the same
+     * for the thinking. `steps` is what streamed ahead of each tool call.
      *
      * @return array<string, mixed>
      */
@@ -151,19 +167,57 @@ final class TurnInFlight
             return [];
         }
         $facts = ['turnStartedAt' => $this->startedAt] + $this->step;
-        if (($this->offsets[SessionEvent::ASSISTANT_DELTA] ?? 0) > 0) {
-            $facts['live'] = $this->tail(self::MAX_TEXT_BYTES);
-            if ($this->cut || \strlen($this->text) > self::MAX_TEXT_BYTES) {
-                $facts['live']['truncated'] = true;
+        foreach ([SessionEvent::ASSISTANT_DELTA => 'live', SessionEvent::REASONING_DELTA => 'reasoning'] as $type => $field) {
+            if (($this->offsets[$type] ?? 0) === 0) {
+                continue;
             }
+            $facts[$field] = $this->tail(self::MAX_TEXT_BYTES, $type);
+            if (isset($this->cut[$type]) || \strlen($this->texts[$type] ?? '') > self::MAX_TEXT_BYTES) {
+                $facts[$field]['truncated'] = true;
+            }
+        }
+        if ($this->steps !== []) {
+            $facts['steps'] = $this->steps;
         }
 
         return $facts;
     }
 
+    /** Keep what streamed ahead of the tool call $toolCallId, and of all steps no more than fits the snapshot. */
+    private function freeze(string $toolCallId): void
+    {
+        $text = $this->texts[SessionEvent::ASSISTANT_DELTA] ?? '';
+        $reasoning = $this->texts[SessionEvent::REASONING_DELTA] ?? '';
+        if (\trim($text) === '' && \trim($reasoning) === '') {
+            return;
+        }
+        ['offset' => $offset, 'text' => $text] = $this->tail(self::MAX_STEP_BYTES);
+        $this->steps[] = [
+            'toolCallId' => $toolCallId,
+            'offset' => $offset,
+            'text' => $text,
+            'reasoning' => self::lastBytes($reasoning, self::MAX_STEP_BYTES),
+        ];
+        $held = 0;
+        foreach (\array_reverse($this->steps, true) as $index => $step) {
+            $held += \strlen($step['text']) + \strlen($step['reasoning']);
+            if ($held > self::MAX_TEXT_BYTES) {
+                $this->steps = \array_slice($this->steps, $index + 1);
+                break;
+            }
+        }
+    }
+
+    /** The end of $text, at most $bytes of it and starting on a character. */
+    private static function lastBytes(string $text, int $bytes): string
+    {
+        // The byte cut may split a character: drop its continuation bytes.
+        return \strlen($text) > $bytes ? (string) \preg_replace('/^[\x80-\xBF]+/', '', \substr($text, -$bytes)) : $text;
+    }
+
     private function forgetText(): void
     {
-        $this->text = '';
-        $this->cut = false;
+        $this->texts = [];
+        $this->cut = [];
     }
 }

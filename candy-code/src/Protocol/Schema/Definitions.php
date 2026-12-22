@@ -42,6 +42,12 @@ final class Definitions
     public static function all(): array
     {
         $relayedBy = Schema::string()->describe('Set by the serve gateway when another project root\'s workspace host answered; absent for a viewer token.');
+        $streamed = Schema::object([
+            'partId' => Schema::string(),
+            'offset' => Schema::integer(0),
+            'text' => Schema::string(),
+            'truncated' => Schema::boolean(),
+        ], ['partId', 'offset', 'text']);
         $defs = [
             self::SESSION_ID => Schema::string(128)->describe('A session id: letters, digits, ".", "_" and "-".'),
             self::PERMISSION_MODE => Schema::enum(\array_map(static fn (PermissionMode $mode): string => $mode->value, PermissionMode::cases())),
@@ -169,12 +175,14 @@ final class Definitions
                 'step' => Schema::integer(0)->describe('Mid-turn only: the step the running turn is on.'),
                 'maxSteps' => Schema::integer(0)->describe('Mid-turn only: the running turn\'s step ceiling.'),
                 'turnStartedAt' => Schema::integer(0)->describe('Mid-turn only: when the running turn started, in epoch milliseconds.'),
-                'live' => Schema::object([
-                    'partId' => Schema::string(),
+                'live' => $streamed->describe('Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry.'),
+                'reasoning' => $streamed->describe('Mid-turn only: the same for the reasoning; the next reasoning.delta continues it.'),
+                'steps' => Schema::arrayOf(Schema::object([
+                    'toolCallId' => Schema::string(),
                     'offset' => Schema::integer(0),
                     'text' => Schema::string(),
-                    'truncated' => Schema::boolean(),
-                ], ['partId', 'offset', 'text'])->describe('Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry.'),
+                    'reasoning' => Schema::string(),
+                ], ['toolCallId', 'offset', 'text', 'reasoning']))->describe('Mid-turn only: what streamed ahead of the running turn\'s tool calls, in order. No saved row has it; the calls themselves are in `messages`. Each names the call it stands before and the byte offset its text starts at. The oldest are left out when they are too long to carry.'),
                 'subagents' => Schema::arrayOf(Schema::map(Schema::any())),
                 // The snapshot side of the G4-C subagent-row cap (CWPD-2):
                 // SessionFeed trims rows past MAX_SUBAGENT_ROWS and names the

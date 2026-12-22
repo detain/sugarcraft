@@ -350,16 +350,9 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   state.permissionMode = snapshot.permissionMode ?? null
   state.queue = [...snapshot.queue]
   state.asks = [...snapshot.pendingAsks]
-  // The reply streamed so far: the next delta starts at the byte it ends on.
-  state.live = snapshot.live === undefined
-    ? null
-    : {
-        partId: snapshot.live.partId,
-        bytes: snapshot.live.offset + utf8Length(snapshot.live.text),
-        text: snapshot.live.text,
-        gap: snapshot.live.truncated === true,
-      }
-  state.reasoning = null
+  state.live = streamedPart(snapshot.live)
+  state.reasoning = streamedPart(snapshot.reasoning)
+  restoreSteps(state, snapshot)
   // C-CTX-2.d: the suggestion is live-only — a snapshot never carries one.
   state.suggestedPrompt = null
   state.lastSteerId = null
@@ -393,6 +386,35 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // CW-COVER-B F4: the trim counter rides the snapshot alone. Absent means the
   // server trimmed nothing, so a RESET over an older dropped count clears it.
   state.subagentsDropped = snapshot.subagentsDropped ?? 0
+}
+
+/** What streamed so far, as a snapshot has it: the next delta starts at the byte it ends on. */
+function streamedPart(part: SessionSnapshot['live']): LivePart | null {
+  if (part === undefined) return null
+  return { partId: part.partId, bytes: part.offset + utf8Length(part.text), text: part.text, gap: part.truncated === true }
+}
+
+/**
+ * Put back what the running turn said ahead of its tool calls, where a client
+ * that was following holds it ({@see freezeLive}): the text as a row above the
+ * call, the reasoning on the call. One whose call is on an older page stays out.
+ */
+function restoreSteps(state: SessionState, snapshot: SessionSnapshot): void {
+  for (const step of snapshot.steps ?? []) {
+    // The last one: call ids repeat across turns.
+    const at = state.items.map((item) => item.kind === 'tool' ? item.toolCallId : null).lastIndexOf(step.toolCallId)
+    const call = state.items[at]
+    if (call?.kind !== 'tool') continue
+    if (step.reasoning.trim() !== '') call.reasoning = step.reasoning
+    if (step.text.trim() === '') continue
+    state.items.splice(at, 0, {
+      kind: 'assistant',
+      key: stepKey(snapshot.live?.partId ?? '-', step.offset + utf8Length(step.text)),
+      turnId: snapshot.turnId,
+      content: step.text,
+      step: true,
+    })
+  }
 }
 
 /** Open questions the server reported on (re)subscribe: authoritative, whatever the cursor. */
@@ -547,6 +569,8 @@ function appendDelta(part: LivePart | null, partId: string, offset: number, text
   return current
 }
 
+const stepKey = (partId: string, bytes: number): string => `step:${partId}:${bytes}`
+
 /** Freeze the text streamed so far into a step row (a tool call is about to show). */
 function freezeLive(state: SessionState, turnId: string | undefined): string | undefined {
   const reasoning = state.reasoning?.text.trim() ? state.reasoning.text : undefined
@@ -555,7 +579,7 @@ function freezeLive(state: SessionState, turnId: string | undefined): string | u
   if (live && live.text.trim() !== '') {
     upsert(state, {
       kind: 'assistant',
-      key: `step:${live.partId}:${live.bytes}`,
+      key: stepKey(live.partId, live.bytes),
       turnId,
       content: live.text,
       step: true,

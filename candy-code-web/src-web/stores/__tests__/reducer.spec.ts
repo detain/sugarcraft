@@ -389,6 +389,37 @@ describe('reducer: snapshot', () => {
     expect(state.live?.gap, 'a start too long to carry is shown as a gap').toBe(true)
   })
 
+  it('a snapshot taken mid-turn shows what following the turn would have', () => {
+    const prompt = { ref: 1, id: 'u1', role: 'user', content: 'go' }
+    const call = { ref: 2, id: 'r2', role: 'system', content: '', pendingToolCallId: 'c1', pendingToolName: 'Grep', pendingToolArguments: { pattern: 'x' } }
+    const base = { sessionId: 's1', status: 'busy' as const, turnId: 't1', lastSeq: 9, pendingAsks: [], queue: [] }
+    const deltas = { seq: undefined, durable: false }
+
+    const following = createState('s1')
+    applySnapshot(following, { ...base, messages: [prompt] })
+    run(following, [
+      ev('reasoning.delta', { partId: 't1:reasoning', offset: 0, text: 'Where is it?' }, deltas),
+      ev('assistant.delta', { partId: 't1:text', offset: 0, text: 'Ich prüfe. ' }, deltas),
+      ev('tool.started', { toolCallId: 'c1', name: 'Grep', arguments: { pattern: 'x' } }),
+      ev('reasoning.delta', { partId: 't1:reasoning', offset: 12, text: 'Found it.' }, deltas),
+      ev('assistant.delta', { partId: 't1:text', offset: 12, text: 'There ' }, deltas),
+    ])
+    const reloaded = createState('s1')
+    applySnapshot(reloaded, {
+      ...base, messages: [prompt, call],
+      steps: [{ toolCallId: 'gone', offset: 0, text: 'On an older page.', reasoning: '' }, { toolCallId: 'c1', offset: 0, text: 'Ich prüfe. ', reasoning: 'Where is it?' }],
+      live: { partId: 't1:text', offset: 12, text: 'There ' },
+      reasoning: { partId: 't1:reasoning', offset: 12, text: 'Found it.' },
+    })
+    const shown = (state: typeof reloaded): unknown => [state.live, state.reasoning, state.items.map((item) => [item.kind, item.content || undefined, item.kind === 'tool' ? item.reasoning : undefined])]
+    expect(shown(reloaded)).toEqual(shown(following))
+    expect(reloaded.items[1]).toEqual(following.items[1])
+
+    // The reply that repeats the step's text takes its row, after a reload too.
+    run(reloaded, [ev('assistant.completed', { messageId: 'a1', content: 'Ich prüfe. There it is.', lengthStopped: false, stepsTruncated: false }, { turnId: 't1' })])
+    expect(reloaded.items.map((item) => item.kind)).toEqual(['user', 'tool', 'assistant'])
+  })
+
   it('a refused row keeps its denial', () => {
     const [item] = itemsFromRow({ role: 'assistant', content: 'x', toolResults: [{ name: 'Write', result: '', error: 'refused', id: 'c', denial: 'UserRejected' }] }, 0)
     expect(item).toMatchObject({ kind: 'tool', status: 'denied', denial: { kind: 'UserRejected', reason: 'refused' } })
