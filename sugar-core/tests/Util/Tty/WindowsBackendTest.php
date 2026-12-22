@@ -527,6 +527,11 @@ final class WindowsBackendTest extends TestCase
         $this->backend($fake)->enableRawMode();
 
         $this->assertSame([10, 1], \array_column($fake->getSetConsoleModeCalls(), 0));
+        $this->assertSame(
+            Kernel32Interface::GENERIC_READ | Kernel32Interface::GENERIC_WRITE,
+            $fake->createFileAccess['CONOUT$'],
+            'a write-only handle refuses the mode and the size',
+        );
     }
 
     public function testOpenTtyReturnsNullWhenConinFails(): void

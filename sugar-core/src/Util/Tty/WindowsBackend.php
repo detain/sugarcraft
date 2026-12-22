@@ -260,10 +260,11 @@ final class WindowsBackend implements Backend
             self::$coninHandle = $conin;
             self::$keyDecoder  = new WindowsConsoleInput($conin, $k);
 
-            // Open CONOUT$ (console output) for raw write access.
+            // Open CONOUT$ (console output). Read access as well: Windows
+            // answers a console's mode and size only through a handle with it.
             $conout = $k->createFile(
                 'CONOUT$',
-                Kernel32Interface::GENERIC_WRITE,
+                Kernel32Interface::GENERIC_READ | Kernel32Interface::GENERIC_WRITE,
                 Kernel32Interface::FILE_SHARE_READ | Kernel32Interface::FILE_SHARE_WRITE,
             );
             if ($conout === false) {
@@ -624,9 +625,9 @@ final class WindowsBackend implements Backend
     /**
      * The record reader of the console behind $stream, when $stream is the
      * input side of a pair {@see openTty()} handed out; null for any other
-     * stream, so always null off Windows. A Program that reads its keyboard from the
-     * opened console polls this instead of the stream, whose fread() would
-     * block the loop on a non-key record.
+     * stream, so always null off Windows. A Program that reads its keyboard
+     * from the opened console polls this instead of the stream, whose fread()
+     * would block the loop on a non-key record.
      *
      * @param resource $stream
      */

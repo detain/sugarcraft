@@ -48,7 +48,7 @@ final class ProgramWindowsConsoleKeysTest extends TestCase
             ['type' => Kernel32Interface::KEY_EVENT, 'keyDown' => true, 'repeat' => 1, 'vk' => 0x51, 'char' => 0x71, 'ctrl' => 0],
         ]);
 
-        $model = new class implements Model {
+        $model = new class () implements Model {
             use SubscriptionCapable;
 
             public string $typed = '';
