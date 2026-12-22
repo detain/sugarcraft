@@ -484,10 +484,10 @@ final class KeyHelpTest extends TestCase
             $landed[bin2hex($byte)] = $chat->inputBuf;
         }
         $this->assertSame(
-            ['20' => ' ', '09' => '', '0a' => '', '0d' => '', '00' => '', '0b' => ''],
+            ['20' => ' ', '09' => '', '0a' => "\n", '0d' => '', '00' => '', '0b' => ''],
             $landed,
-            'of the six bytes trim() strips, only space is TYPEABLE (the decoder drops NUL, sc-04): Tab puts nothing in the box, '
-            . 'CR and LF submit, and Ctrl+K drives a chord instead of typing its letter (ISS-047). The '
+            'of the six bytes trim() strips, only space and the line feed are TYPEABLE (the decoder drops NUL, sc-04): Tab puts nothing in the box, '
+            . 'LF is Ctrl+J, a newline, CR submits, and Ctrl+K drives a chord instead of typing its letter (ISS-047). The '
             . 'other four reach a draft only through the Up arm, which is what the README row now says',
         );
 
@@ -1193,8 +1193,10 @@ final class KeyHelpTest extends TestCase
         // fitting at 100x218. `chat.newest` and `chat.session-slot`: 215 lines,
         // 188 -> 190 at 100x30, fitting at 100x220. The provider setup's forms
         // declared `wizard.field-move`: 216 lines, 190 -> 191 at 100x30,
-        // fitting at 100x221.
-        foreach ([[100, 30, 191], [100, 221, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // fitting at 100x221. Ctrl+J as a newline declared
+        // `chat.newline-any-terminal`: 217 lines, 191 -> 192 at 100x30,
+        // fitting at 100x222.
+        foreach ([[100, 30, 192], [100, 222, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1258,8 +1260,9 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 221 rows, not 80: the list is 216 content lines now (181 live
-            // rows, 18 headers, 17 separators; 215 before `wizard.field-move`,
+            // 222 rows, not 80: the list is 217 content lines now (182 live
+            // rows, 18 headers, 17 separators; 216 before
+            // `chat.newline-any-terminal`, 215 before `wizard.field-move`,
             // 213 before `chat.newest` and
             // `chat.session-slot`, 212 before `permission.always_dir`,
             // 211 before `permission.scroll`,
@@ -1276,7 +1279,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 221))),
+                Width::of($this->footer($this->chat('', $cols, 222))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }

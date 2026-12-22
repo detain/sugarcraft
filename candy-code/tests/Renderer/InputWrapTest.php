@@ -286,6 +286,20 @@ final class InputWrapTest extends TestCase
         return (new Chat(inputBuf: $draft, backend: new EchoBackend()))->withSize($cols, 24);
     }
 
+    /** The hint names what cannot be guessed, stays on one row, and leaves with the first key. */
+    public function testAnEmptyBoxNamesTheNewlineKeyUntilTheFirstKey(): void
+    {
+        foreach ([80 => 'Ask anything · / commands · @ files · Ctrl+J newline', 40 => '@ files · Ctrl+J newline', 26 => 'Ctrl+J newline'] as $cols => $hint) {
+            $box = $this->inputBox($this->chat('', $cols));
+
+            self::assertCount(1, $box, "{$cols} columns");
+            self::assertStringContainsString($hint, $box[0], "{$cols} columns");
+            self::assertLessThanOrEqual($cols, Width::of($box[0]), "{$cols} columns");
+        }
+
+        self::assertStringNotContainsString('newline', implode("\n", $this->inputBox($this->chat('h', 80))));
+    }
+
     /**
      * The CONTENT rows of the input box, border rows dropped.
      *

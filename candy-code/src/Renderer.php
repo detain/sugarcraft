@@ -963,6 +963,22 @@ final class Renderer
         return '  ' . Lang::t('tui.input.accept_suggestion');
     }
 
+    /**
+     * What an empty box says when there is no suggestion to show. A narrow box
+     * drops its parts from the front: the newline key comes last, because it is
+     * the one a user cannot guess.
+     */
+    private static function emptyBoxHint(int $room): string
+    {
+        $parts = explode(' · ', Lang::t('tui.input.empty_hint'));
+        while (\count($parts) > 1 && Width::of(implode(' · ', $parts)) > $room) {
+            array_shift($parts);
+        }
+        $hint = implode(' · ', $parts);
+
+        return Width::of($hint) > $room ? '' : $hint;
+    }
+
     /** Fewest suggestion columns worth keeping the accept hint for. */
     private const SUGGESTION_MIN_COLS = 12;
 
@@ -10608,6 +10624,8 @@ final class Renderer
             if (trim($ghost) !== '') {
                 $draft = $cursor . Style::new()->foreground($theme->systemLabel)->faint()->render($ghost . $hint);
             }
+        } elseif ($composer === null && $chat->inputBuf === '') {
+            $draft = $cursor . Style::new()->foreground($theme->systemLabel)->faint()->render(self::emptyBoxHint($textWidth - Width::of($cursor)));
         }
 
         $rows = [];

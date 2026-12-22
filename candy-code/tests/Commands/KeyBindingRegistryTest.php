@@ -129,7 +129,7 @@ final class KeyBindingRegistryTest extends TestCase
         $runes = KeyBindingRegistry::chatCtrlRunes();
         sort($runes);
 
-        $this->assertSame(['a', 'b', 'c', 'f', 'g', 'l', 'o', 'p', 'r', 'v', 'w'], $runes);
+        $this->assertSame(['a', 'b', 'c', 'f', 'g', 'j', 'l', 'o', 'p', 'r', 'v', 'w'], $runes);
     }
 
     /**
@@ -180,12 +180,12 @@ final class KeyBindingRegistryTest extends TestCase
         // In DECLARED row order, which is the order the accessors build in —
         // the sorted spellings live in the two tests above.
         $this->assertSame(['r', 'g'], KeyBindingRegistry::chatCtrlRunesYieldedToShell(), 'cold call');
-        $this->assertSame(['w', 'p', 'o', 'f', 'l', 'v', 'r', 'g', 'a', 'b', 'c'], KeyBindingRegistry::chatCtrlRunes(), 'cold call');
+        $this->assertSame(['j', 'w', 'p', 'o', 'f', 'l', 'v', 'r', 'g', 'a', 'b', 'c'], KeyBindingRegistry::chatCtrlRunes(), 'cold call');
         $this->assertSame(['n', 'k', 's', ',', 'g'], KeyBindingRegistry::shellCtrlRunes(), 'cold call');
 
         // Warm: the same answer, and now out of the memo rather than rebuilt.
         $this->assertSame(['r', 'g'], KeyBindingRegistry::chatCtrlRunesYieldedToShell(), 'warm call');
-        $this->assertSame(['w', 'p', 'o', 'f', 'l', 'v', 'r', 'g', 'a', 'b', 'c'], KeyBindingRegistry::chatCtrlRunes(), 'warm call');
+        $this->assertSame(['j', 'w', 'p', 'o', 'f', 'l', 'v', 'r', 'g', 'a', 'b', 'c'], KeyBindingRegistry::chatCtrlRunes(), 'warm call');
         $this->assertSame(['n', 'k', 's', ',', 'g'], KeyBindingRegistry::shellCtrlRunes(), 'warm call');
 
         $byContext = (new \ReflectionProperty(KeyBindingRegistry::class, 'ctrlRuneMemo'))->getValue();
@@ -416,12 +416,14 @@ final class KeyBindingRegistryTest extends TestCase
      * (180 all), 18 groups, with `chat.newest` — the `End` the scroll readout
      * names — and `chat.session-slot`, the `Alt+1…9` that switches sessions
      * where `Ctrl+Tab` arrives as a bare Tab. The provider setup's forms: 180
-     * -> 181 live (181 all), 18 groups, with `wizard.field-move`.
+     * -> 181 live (181 all), 18 groups, with `wizard.field-move`. Ctrl+J as a
+     * newline: 181 -> 182 live (182 all), 18 groups, with
+     * `chat.newline-any-terminal`.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(181, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(181, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(182, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(182, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

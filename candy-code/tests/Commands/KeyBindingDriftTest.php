@@ -716,6 +716,10 @@ final class KeyBindingDriftTest extends TestCase
                 [$next] = $this->chat([], 'a')->update($k[0]);
                 $this->assertSame("a\n", $next->inputBuf);
             },
+            'chat.newline-any-terminal' => function (array $k): void {
+                [$next] = $this->chat([], 'a')->update($k[0]);
+                $this->assertSame("a\n", $next->inputBuf);
+            },
             // Both keys, with DIFFERENT expected answers, for the reason
             // picker.move gives below: the popup wraps, so "the highlight
             // moved" is satisfied by either direction and the label could be

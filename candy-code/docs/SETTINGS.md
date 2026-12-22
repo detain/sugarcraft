@@ -1861,7 +1861,8 @@ iTerm2, Option does not send meta bytes unless you turn it on — "Use Option
 as Meta key" in Terminal.app, "Left Option: Esc+" in iTerm2 — so the shipped
 Alt chords (newline on Alt+Enter, plan-mode on Alt+M, the agents strip on
 Alt+Down, agent-view paging on Alt+N and Alt+P) do nothing, and plain letters
-typed with Option arrive as accents instead. On a Mac whose terminal
+typed with Option arrive as accents instead. `Ctrl+J` inserts a newline there
+as everywhere. On a Mac whose terminal
 announces no Kitty protocol candy-code records a launch hint saying so
  — a notice row, not a refusal; every other
 key works.
@@ -1901,8 +1902,8 @@ keys, not registry rows, and the agent-slot row `agents.slot` (`Alt+1…9`) is
 a RANGE, which names no single chord to alias onto — the validator refuses it
 as an override target. On a non-Kitty Mac those are silently lost, with no
 preset to blame. The preset deliberately avoids Ctrl+H, Ctrl+I, Ctrl+J and
-Ctrl+M: on every legacy decoder those bytes *are* Backspace, Tab, Enter and
-Escape and can never reach a handler as Ctrl runes. Ctrl+B is taken by the
+Ctrl+M: on every legacy decoder those bytes *are* Backspace, Tab, the newline
+key and Enter and can never reach a handler as Ctrl runes. Ctrl+B is taken by the
 branch picker.
 
 ## When a file is ignored

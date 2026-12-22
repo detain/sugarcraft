@@ -95,7 +95,7 @@ final class KittyEnterNewlineTest extends TestCase
 
     public function testPlainEnterStillSubmitsOnBothSpellings(): void
     {
-        foreach (["\r", "\n", "\x1b[13u"] as $bytes) {
+        foreach (["\r", "\x1b[13u"] as $bytes) {
             $decoded = $this->parse($bytes);
             $this->assertCount(1, $decoded, "fixture ({$bytes})");
             $this->assertInstanceOf(KeyMsg::class, $decoded[0]);
@@ -104,6 +104,38 @@ final class KittyEnterNewlineTest extends TestCase
             $next = $this->drive($this->chat('hello'), $decoded[0]);
             $this->assertSame('', $next->inputBuf, "{$bytes}: submit consumes the draft, no newline inserted");
         }
+    }
+
+    /** Ctrl+J: a line feed on a plain terminal, the letter with its modifier under Kitty. */
+    public function testCtrlJInsertsANewlineOnEveryTerminal(): void
+    {
+        foreach (["\n", "\x1b[106;5u"] as $bytes) {
+            [$next, $cmd] = $this->chat('hello')->update($this->parse($bytes)[0]);
+
+            $this->assertSame("hello\n", $next->inputBuf);
+            $this->assertNull($cmd, 'nothing is sent');
+        }
+    }
+
+    public function testABackslashBeforeEnterBecomesTheNewline(): void
+    {
+        $enter = $this->parse("\r")[0];
+
+        $next = $this->drive($this->chat('one\\'), $enter);
+        $this->assertSame("one\n", $next->inputBuf);
+        $this->assertSame([], $next->history, 'nothing is sent');
+
+        $mid = $this->drive($this->chat('a\\b'), new KeyMsg(KeyType::Left), $enter);
+        $this->assertSame("a\nb", $mid->inputBuf);
+        $this->assertSame(2, $mid->inputCursorOffset(), 'the caret opens the new line');
+    }
+
+    public function testTwoBackslashesBeforeEnterSendOne(): void
+    {
+        $next = $this->drive($this->chat('C:\\\\'), $this->parse("\r")[0]);
+
+        $this->assertSame('', $next->inputBuf);
+        $this->assertSame('C:\\', $next->history[0]->content);
     }
 
     public function testLegacyByteStreamsBehaveExactlyAsBeforeTheNegotiation(): void

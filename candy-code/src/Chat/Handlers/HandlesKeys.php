@@ -667,16 +667,21 @@ trait HandlesKeys
             // Ctrl+Enter (`CSI 13;5u`) arrive as Enter KeyMsgs carrying their
             // modifier flags and land here. Alt+Enter stays the reliable one
             // everywhere (ESC+CR, decoded by sugar-core's Alt-prefixed-key
-            // fix); on legacy terminals the modified chords are physically
-            // indistinguishable from plain Enter — the terminal sends the same
-            // CR byte — so they submit, which is the honest degradation.
+            // fix); on legacy terminals Shift+Enter and Ctrl+Enter are
+            // physically indistinguishable from plain Enter — the terminal
+            // sends the same CR byte — so they submit, which is the honest
+            // degradation. Ctrl+J is its own byte on all of them and decodes to
+            // Ctrl+Enter; a Kitty-capable terminal reports it as the letter.
             //
             // Inserted AT the cursor rather than appended, which is the whole
             // point of the widget: before this arm went through
             // {@see TextArea::insertRune()} it appended to the end of the
             // draft, so splitting an existing line in two was impossible.
-            $msg->type === KeyType::Enter && ($msg->alt || $msg->shift || $msg->ctrl)
+            ($msg->type === KeyType::Enter && ($msg->alt || $msg->shift || $msg->ctrl))
+                || ($msg->type === KeyType::Char && $msg->ctrl && !$msg->alt && $msg->rune === 'j')
                 => [$this->withInput($this->input->insertRune("\n")), null],
+            $msg->type === KeyType::Enter && ($escaped = $this->enterAfterBackslash()) !== null
+                => $escaped,
             $msg->type === KeyType::Enter && $this->slashMenuShouldIntercept()
                 => $this->completeSlashMenuSelection(),
             // TUI-1: Enter accepts the highlighted `@` file while the popup
@@ -1412,5 +1417,31 @@ trait HandlesKeys
         );
 
         return $next === null ? null : [$this->mutate(['permissionScroll' => $next]), null];
+    }
+
+    /**
+     * Enter right after a backslash, as in a shell: the backslash turns into
+     * the newline it asks for. Two of them at the end of the draft are one
+     * literal backslash, and the draft is sent with it. Null for any other
+     * draft, whose Enter means what it always does.
+     *
+     * @return array{0: Model, 1: ?\Closure}|null
+     */
+    private function enterAfterBackslash(): ?array
+    {
+        $at = $this->inputCursorOffset();
+        $before = mb_substr($this->inputBuf, 0, $at, 'UTF-8');
+        $run = \strlen($before) - \strlen(rtrim($before, '\\'));
+        if ($run === 0) {
+            return null;
+        }
+
+        $kept = mb_substr($before, 0, -1, 'UTF-8');
+        $after = mb_substr($this->inputBuf, $at, null, 'UTF-8');
+        if ($run % 2 === 1) {
+            return [$this->withInput(self::seekInput($this->input->setValue($kept . "\n" . $after), $at)), null];
+        }
+
+        return $after === '' ? $this->withInput($this->input->setValue($kept))->recordInputHistory()->submit() : null;
     }
 }

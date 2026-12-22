@@ -63,6 +63,14 @@ final class InputReaderTest extends TestCase
         $this->assertSame('ctrl+c', $msgs[0]->string());
     }
 
+    /** A raw terminal sends CR for Enter, so an LF is a typed Ctrl+J. */
+    public function testALineFeedIsCtrlEnterAndACarriageReturnIsEnter(): void
+    {
+        $msgs = (new InputReader())->parse("\r\n\x1b\r\x1b\n");
+
+        $this->assertSame(['enter', 'ctrl+enter', 'alt+enter', 'ctrl+alt+enter'], array_map(static fn($msg): string => $msg->string(), $msgs));
+    }
+
     public function testTabEnterBackspaceSpace(): void
     {
         $msgs = (new InputReader())->parse("\t\r\x7f ");

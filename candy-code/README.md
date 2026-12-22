@@ -459,7 +459,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 
 Each row above that says *see the fine print* is expanded in full in [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md#the-fine-print). The rule for which chords the chat owns is not one of those entries; it stays in this README, below.
 
-`Ctrl+P`, `Ctrl+O`, `Ctrl+F`, `Ctrl+V`, `Ctrl+A`, `Ctrl+B`, `Ctrl+W`, `Ctrl+L` and `Ctrl+C` always belong to the chat
+`Ctrl+P`, `Ctrl+O`, `Ctrl+F`, `Ctrl+V`, `Ctrl+A`, `Ctrl+B`, `Ctrl+J`, `Ctrl+W`, `Ctrl+L` and `Ctrl+C` always belong to the chat
 content model — the shell never claims them, in any pane, so hosting chat
 inside the shell cannot silently steal a binding. `Ctrl+R` belongs to the chat
 too, with declared exceptions whose full reasoning lives on the registry
@@ -581,11 +581,12 @@ because of these notes." A list with nothing left open is never re-shown.
 
 ### Sending, steering and queueing
 
-`Enter` sends the draft; `Alt+Enter` (or `Shift+Enter` / `Ctrl+Enter` where
-the terminal reports them) starts a new line, and `/editor` composes a long
-prompt in `$VISUAL`/`$EDITOR`. `Up` on an empty box recalls earlier prompts,
-across sessions, and `Right` takes the greyed suggestion of what you might
-send next.
+`Enter` sends the draft; `Ctrl+J` or `Alt+Enter` (or `Shift+Enter` /
+`Ctrl+Enter` where the terminal reports them) starts a new line, and so does a
+`\` right before `Enter`. End a prompt in `\\` to send it with one real
+backslash. `/editor` composes a long prompt in `$VISUAL`/`$EDITOR`. `Up` on an
+empty box recalls earlier prompts, across sessions, and `Right` takes the
+greyed suggestion of what you might send next.
 
 While a turn is running, what you type is not lost and does not wait for you
 to cancel:

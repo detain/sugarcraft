@@ -1544,7 +1544,7 @@ final class KeyboardHandlerTest extends TestCase
         $this->resetMenuBarState();
         $this->assertSame(4940, $presses, '2 menu states x 13 panes x 95 runes x ctrl on/off');
         $this->assertSame(
-            [0 => 2470, 1 => 1308, 2 => 1162],
+            [0 => 2470, 1 => 1306, 2 => 1164],
             $histogram,
             'the distribution the memo docblock states, over the sweep it names',
         );
@@ -1588,7 +1588,7 @@ final class KeyboardHandlerTest extends TestCase
         $this->resetMenuBarState();
         $this->assertSame(1520, $subPresses, '8 keyboard-owning sub-states x 95 runes x ctrl on/off');
         $this->assertSame(
-            [0 => 760, 1 => 672, 2 => 88],
+            [0 => 760, 1 => 664, 2 => 96],
             $subHistogram,
             'the sub-state distribution: nothing for ordinary typing, one set for a Ctrl chord this '
             . 'registry does not give Chat, two when it does and the yielded set has to be consulted',
@@ -1659,9 +1659,9 @@ final class KeyboardHandlerTest extends TestCase
         }
 
         $this->assertSame(
-            ['Ctrl+a', 'Ctrl+b', 'Ctrl+c', 'Ctrl+f', 'Ctrl+l', 'Ctrl+o', 'Ctrl+p', 'Ctrl+v', 'Ctrl+w', 'Ctrl+Tab'],
+            ['Ctrl+a', 'Ctrl+b', 'Ctrl+c', 'Ctrl+f', 'Ctrl+j', 'Ctrl+l', 'Ctrl+o', 'Ctrl+p', 'Ctrl+v', 'Ctrl+w', 'Ctrl+Tab'],
             $escaped,
-            'these ten reach Chat in Pane::Agents and no others — none of them calls withKeyHelp(), '
+            'these eleven reach Chat in Pane::Agents and no others — none of them calls withKeyHelp(), '
             . 'which is what keeps that pane from consuming a stale overflow ceiling',
         );
 

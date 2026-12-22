@@ -916,7 +916,7 @@ final class KeyBindingRegistry
      * {@see chatCtrlRunesYieldedToShell()} only when it is TRUE. The two reads
      * are mutually exclusive. Swept exhaustively over 2 menu states × 13 panes ×
      * 95 printable runes × Ctrl on/off = 4940 keypresses: 2470 derive nothing,
-     * 1308 derive one set, 1162 derive two, none derive three. (The prose read
+     * 1306 derive one set, 1164 derive two, none derive three. (The prose read
      * "10 panes … 3800" long after the eleventh case made the sweep 4180, and
      * "12 panes … 4560" after the thirteenth made it 4940; `chat.detach-agents`
      * moved the split again, and the figures are restated from the measured
@@ -927,8 +927,8 @@ final class KeyBindingRegistry
      * `KeyboardHandler::shellOwnsKeyboard()`, which is the very predicate
      * choosing which set derives (`ctrl+r` there goes `{Chat}` → `{Chat,
      * YIELDED}`). So the same rune × Ctrl sweep is run again over a CORPUS of 8
-     * keyboard-owning sub-states = 1520 more keypresses: 760 derive nothing, 672
-     * derive one, 88 derive two, none derive three. A corpus, not an
+     * keyboard-owning sub-states = 1520 more keypresses: 760 derive nothing, 664
+     * derive one, 96 derive two, none derive three. A corpus, not an
      * enumeration: it covers `AgentViewMode` exhaustively but the agent view's
      * selection index only at -1 and 0, two skill options, and the menu strip's
      * first menu — `KeyboardHandlerTest::keyboardOwningSubStates()` states that
@@ -1015,6 +1015,8 @@ final class KeyBindingRegistry
             KeyBinding::new('chat.steer', 'Enter', Lang::t('keys.chat.steer'), $c),
             KeyBinding::new('chat.queue', 'Tab', Lang::t('keys.chat.queue'), $c),
             KeyBinding::new('chat.newline', 'Alt+Enter', Lang::t('keys.chat.newline'), $c),
+            // The one newline chord every terminal can send.
+            KeyBinding::new('chat.newline-any-terminal', 'Ctrl+J', Lang::t('keys.chat.newline-any-terminal'), $c),
             KeyBinding::new('chat.slash-menu', '↑ / ↓', Lang::t('keys.chat.slash-menu'), $c),
             // Declared in the SAME round the keystroke went live (W4), unlike
             // the editing rows below: without it the reference said Tab
