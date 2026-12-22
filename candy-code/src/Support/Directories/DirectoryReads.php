@@ -116,7 +116,9 @@ final class DirectoryReads
         $deferred = new Deferred();
         $answers = [];
         $done = false;
+        /** @var DirectoryRound|null $round */
         $round = null;
+        /** @var LoopDeadline|null $limit */
         $limit = null;
         $finish = static function () use (&$done, &$answers, &$round, &$limit, $deferred): void {
             if ($done) {

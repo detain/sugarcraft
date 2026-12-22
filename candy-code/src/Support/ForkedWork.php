@@ -83,7 +83,7 @@ final class ForkedWork
      * Where no child can be started the work runs here, blocking, and the
      * promise is settled when this returns.
      *
-     * @param \Closure(): mixed $work what to run. Its result must be scalars
+     * @param \Closure $work what to run, a `\Closure(): mixed`. Its result must be scalars
      *        and arrays; objects do not cross back
      * @param CancellationSource|null $cancellation stops the child; the promise
      *        then rejects with {@see OperationCancelledException} once it is gone
@@ -262,7 +262,7 @@ final class ForkedWork
     }
 
     /**
-     * @param \Closure(): mixed $work
+     * @param \Closure $work called with $progress when there is one
      * @param (\Closure(mixed): void)|null $progress
      * @return PromiseInterface<mixed>
      */
