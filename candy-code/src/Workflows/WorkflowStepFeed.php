@@ -73,7 +73,7 @@ final class WorkflowStepFeed
         // Asked before the read: a process that is gone now has written all it
         // ever will. Until all of that is read, a step without an end may
         // still have one.
-        $gone = $this->fold->hasRunning() && $this->lostItsProcess();
+        $gone = $this->ended() === '' && $this->lostItsProcess();
         $from = $this->cursor->consumed();
         $changed = false;
         foreach ($this->cursor->read($maxBytes) as $event) {

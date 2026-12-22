@@ -2568,8 +2568,12 @@ final class Renderer
         // too short to give it a row of its own.
         $workflow = $openView['workflow'] ?? null;
         $header = $openView === null || $rows < 4 ? [] : [\SugarCraft\Code\Tui\AgentViewHeader::render(
-            // A run opened from its record has no live state to say how it ended.
-            $openView['name'] . ($workflow !== null && $openView['state'] === null ? ' · ' . \SugarCraft\Code\Host\Commands\WorkflowCommand::endOf($workflow->feed()) : ''),
+            // A run this launch has no row of has no live state to say how it does.
+            $openView['name'] . match (true) {
+                $workflow === null || $openView['state'] !== null => '',
+                $workflow->over => ' · ' . \SugarCraft\Code\Host\Commands\WorkflowCommand::endOf($workflow->feed()),
+                default => ' · ' . implode(' · ', [Lang::t('tui.agent.running'), ...$workflow->progress]),
+            },
             $openView['state'],
             $openView['siblings'],
             $chat->cols(),

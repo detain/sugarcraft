@@ -15,9 +15,13 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Chat\AnimationClock;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tests\Support\WorkflowRunOnDisk;
 use SugarCraft\Code\Tui\Hover\HoverFrame;
+use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Core\Util\Ansi;
 
 /** An open Agent View reads its run's log on the one clock everything moves by, and only as long as there is something to read. */
 final class AgentViewTailTest extends TestCase
@@ -67,7 +71,7 @@ final class AgentViewTailTest extends TestCase
 
         $view = $this->tick($view, 0.1);
         self::assertSame(['one', 'two', 'three'], self::said($view));
-        self::assertTrue(AgentViewTail::behind($this->live, 'run-1'));
+        self::assertTrue(AgentViewTail::behind($this->live, 'run-1', true));
         $view = $this->tick($view, 0.2);
         self::assertFalse($view->subscriptions()?->has(AnimationClock::SUBSCRIPTION) ?? false);
 
@@ -80,18 +84,54 @@ final class AgentViewTailTest extends TestCase
         $app = $this->app();
         $this->finish();
         $view = $this->tick($app->openAgentView('run-1'), 0.0);
-        self::assertFalse(AgentViewTail::due($this->live, 'run-1'));
+        self::assertFalse(AgentViewTail::due($this->live, 'run-1', true));
 
         $view->closeAgentView()->openAgentView('run-1');
-        self::assertTrue(AgentViewTail::due($this->live, 'run-1'));
+        self::assertTrue(AgentViewTail::due($this->live, 'run-1', true));
     }
 
-    private function app(): App
+    /** Another candy-code or a daemon runs it: this process has no row of it, and its files say how it goes. */
+    public function testAWorkflowRunThisProcessDoesNotHoldIsFollowedToItsEnd(): void
+    {
+        $run = new WorkflowRunOnDisk(session: 'conversation');
+        try {
+            $run->start('step-1', 'plan', says: 'Planning.');
+            $app = $this->app($run->engine());
+            $this->finish();
+            $view = $this->tick($app->openAgentView($run->runId), 0.0);
+            self::assertNull($this->live->get($run->runId));
+            for ($i = 0; $i < 3; $i++) {
+                $view = $this->tick($view, 0.3);
+                self::assertTrue($view->subscriptions()?->has(AnimationClock::SUBSCRIPTION), 'also after a look that gained nothing');
+            }
+
+            $run->logs['step-1']->assistant('Planned.');
+            $view = $this->tick($view, 0.3);
+            self::assertSame(['Planning.', 'Planned.'], self::said($view));
+
+            $run->settle('step-1', 'plan');
+            $run->start('step-2', 'build', says: 'Building.');
+            $view = $this->tick($view, 0.3);
+            self::assertSame(['step-2', ['Building.']], [$view->workflowView?->step()?->id, self::said($view)]);
+            self::assertStringContainsString('release · ' . Lang::t('tui.agent.running'), self::plain($view));
+
+            $run->settle('step-2', 'build');
+            $run->journal->runEnded('completed', 0, 0.0);
+            $view = $this->tick($this->tick($view, 0.3), 0.3);
+            self::assertTrue($view->workflowView?->over);
+            self::assertStringContainsString('release · completed', self::plain($view));
+            self::assertFalse($view->subscriptions()?->has(AnimationClock::SUBSCRIPTION) ?? false, 'nothing is left to read');
+        } finally {
+            $run->remove();
+        }
+    }
+
+    private function app(?WorkflowEngine $engine = null): App
     {
         $inbox = new \ArrayObject();
         $this->live = AgentLiveRegistry::of($inbox, fn (): float => $this->now);
         $this->live->apply(new SubAgentActivity(SubAgentActivity::OP_STARTED, 'run-1', 'explore', 'a task', 1, '', parentCallId: 'call_1', transcriptLog: $this->log->path()));
-        $chat = new Chat(backend: new EchoBackend(), liveToolEvents: $inbox, backgroundSupervisor: new BackgroundSupervisor());
+        $chat = new Chat(backend: new EchoBackend(), liveToolEvents: $inbox, backgroundSupervisor: new BackgroundSupervisor(), currentSessionId: $engine === null ? null : 'conversation', workflowEngine: $engine);
 
         return App::new($this->createMock(ProviderInterface::class), 'm')->withChat($chat)->update(new WindowSizeMsg(120, 40))[0];
     }
@@ -106,6 +146,13 @@ final class AgentViewTailTest extends TestCase
         $this->now += $seconds;
 
         return $app->update(new AnimationTickMsg())[0];
+    }
+
+    private static function plain(App $app): string
+    {
+        $view = $app->view();
+
+        return Ansi::strip(\is_string($view) ? $view : $view->body);
     }
 
     /** @return list<string> */

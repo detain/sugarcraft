@@ -15,6 +15,9 @@ use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
  * over and its log read to the end. Until then {@see behind()} keeps the
  * clock going, also when no work does.
  *
+ * Whoever asks says whether the run is over: a run that another candy-code or
+ * a daemon drives is none this process holds, and its own files say it.
+ *
  * Kept per registry rather than on the App, whose every new instance is a new
  * frame.
  */
@@ -39,13 +42,13 @@ final class AgentViewTail
     }
 
     /** Whether the view of run $id is to be read on this tick. */
-    public static function due(AgentLiveRegistry $live, string $id): bool
+    public static function due(AgentLiveRegistry $live, string $id, bool $over): bool
     {
         $last = self::$last[$live] ?? null;
-        if ($last === null || $last['id'] !== $id || $last['over'] !== self::isOver($live, $id)) {
+        if ($last === null || $last['id'] !== $id || $last['over'] !== $over) {
             return true;
         }
-        if ($last['over'] && !$last['behind']) {
+        if ($over && !$last['behind']) {
             return false;
         }
 
@@ -53,24 +56,19 @@ final class AgentViewTail
         return abs($live->animatedNow() - $last['at']) >= self::EVERY_SECONDS - 0.05;
     }
 
-    /** The view of run $id was read, and $gained something. */
-    public static function read(AgentLiveRegistry $live, string $id, bool $gained): void
+    /** The view of run $id was read, and $gained something; $over is what is known of the run since. */
+    public static function read(AgentLiveRegistry $live, string $id, bool $gained, bool $over): void
     {
         self::$last ??= new \WeakMap();
-        self::$last[$live] = ['id' => $id, 'at' => $live->animatedNow(), 'over' => self::isOver($live, $id), 'behind' => $gained];
+        self::$last[$live] = ['id' => $id, 'at' => $live->animatedNow(), 'over' => $over, 'behind' => $gained];
     }
 
-    /** Whether the files of run $id may hold more than the view shows, with nobody writing to them any more. */
-    public static function behind(AgentLiveRegistry $live, string $id): bool
+    /** Whether the files of run $id may hold more than the view shows, with no work of this process to keep the clock going. */
+    public static function behind(AgentLiveRegistry $live, string $id, bool $over): bool
     {
         $last = self::$last[$live] ?? null;
 
-        return $last === null || $last['id'] !== $id || $last['over'] !== self::isOver($live, $id) || ($last['over'] && $last['behind']);
-    }
-
-    /** A run this registry does not know is a stored one. */
-    private static function isOver(AgentLiveRegistry $live, string $id): bool
-    {
-        return $live->get($id)?->isFinished() !== false;
+        return $last === null || $last['id'] !== $id || $last['over'] !== $over
+            || ($over ? $last['behind'] : $live->get($id)?->isFinished() !== false);
     }
 }

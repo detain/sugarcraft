@@ -1534,13 +1534,22 @@ final class App implements Model, RevisionCapable
     {
         $live = $this->chat?->agentLive();
         $id = $this->agentViewTarget;
-        if ($live === null || $id === null || !AgentViewTail::due($live, $id)) {
+        if ($live === null || $id === null || !AgentViewTail::due($live, $id, $this->agentViewIsOver())) {
             return $this;
         }
         $next = $this->refreshAgentView();
-        AgentViewTail::read($live, $id, $next !== $this);
+        AgentViewTail::read($live, $id, $next !== $this, $next->agentViewIsOver());
 
         return $next;
+    }
+
+    /**
+     * Whether the open view's run is over. A workflow's own record says it,
+     * whoever drives the run; an agent this launch does not hold is a stored one.
+     */
+    private function agentViewIsOver(): bool
+    {
+        return $this->workflowView->over ?? $this->chat?->agentLive()->get((string) $this->agentViewTarget)?->isFinished() !== false;
     }
 
     private function showTranscript(\SugarCraft\Code\Agents\Live\RunTranscript $transcript): self
@@ -1765,6 +1774,17 @@ final class App implements Model, RevisionCapable
      */
     public function deliverAgentControl(\SugarCraft\Code\App\AgentControlMsg $control): array
     {
+        // What the run wrote since the last look decides who reads a message
+        // and whether there is anything left to stop.
+        $view = $this->workflowView;
+        $view?->feed()->drain();
+
+        return ($view === null ? $this : $this->showWorkflow($view->refreshed(false)))->deliverControl($control);
+    }
+
+    /** @return array{0: self, 1: ?\Closure} */
+    private function deliverControl(\SugarCraft\Code\App\AgentControlMsg $control): array
+    {
         if ($control->agentIds === []) {
             return [$this->withStatus(match ($control->verb) {
                 \SugarCraft\Code\App\AgentControlMsg::RESUME => Lang::t('tui.app.no_agent.resume'),
@@ -1799,7 +1819,7 @@ final class App implements Model, RevisionCapable
             if ($rest === []) {
                 return [$app, $cmd];
             }
-            [$app, $more] = $app->deliverAgentControl(new \SugarCraft\Code\App\AgentControlMsg($control->verb, $rest, $control->text));
+            [$app, $more] = $app->deliverControl(new \SugarCraft\Code\App\AgentControlMsg($control->verb, $rest, $control->text));
 
             return [$app, $cmd === null ? $more : ($more === null ? $cmd : CoreCmd::batch($cmd, $more))];
         }
@@ -7637,7 +7657,7 @@ final class App implements Model, RevisionCapable
         // going ({@see tailAgentView()}); a run that is over needs it until
         // the log is read to its end.
         $id = $this->agentViewTarget;
-        if ($id !== null && $this->chat !== null && !$this->chat->inFlight && AgentViewTail::behind($this->chat->agentLive(), $id)) {
+        if ($id !== null && $this->chat !== null && !$this->chat->inFlight && AgentViewTail::behind($this->chat->agentLive(), $id, $this->agentViewIsOver())) {
             // Work that goes has declared it already.
             $subscriptions = $subscriptions?->has(AnimationClock::SUBSCRIPTION) === true ? $subscriptions : AnimationClock::tick($subscriptions);
         }
