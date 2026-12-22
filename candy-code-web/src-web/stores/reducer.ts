@@ -163,6 +163,8 @@ export interface SessionState {
    * nothing else follows from it.
    */
   turnStartedAt: number | null
+  /** This page asked the running turn to stop at the end of its step. */
+  stopping: boolean
   /** The newest message handed to the running turn; live-only. */
   lastSteerId: string | null
 }
@@ -194,6 +196,7 @@ export function createState(sessionId: string): SessionState {
     leadRows: [],
     suggestedPrompt: null,
     turnStartedAt: null,
+    stopping: false,
     lastSteerId: null,
   }
 }
@@ -357,6 +360,9 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // C-CTX-2.d: the suggestion is live-only — a snapshot never carries one.
   state.suggestedPrompt = null
   state.lastSteerId = null
+  // The snapshot does not say, so a turn asked to stop reads as running after
+  // a reload; the ask itself still stands on the server.
+  state.stopping = false
   // CW-QUAL-A MINOR1 (m28): the turn-cost carrier is live-turn state on the
   // same law — the snapshot already bills its spend into spentUsd. A carrier
   // that survived the RESET boundary let a replayed turn.completed fold the
@@ -614,6 +620,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       state.step = 0
       // C-WEB-4.d: the elapsed timer counts from this envelope's ts.
       state.turnStartedAt = envelope.ts
+      state.stopping = false
       state.turnUsage = null
       state.live = null
       state.reasoning = null
@@ -865,6 +872,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       state.turnId = null
       // C-WEB-4.d: the turn is over; the timer hides with it.
       state.turnStartedAt = null
+      state.stopping = false
       break
     }
 

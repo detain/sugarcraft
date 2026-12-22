@@ -139,3 +139,51 @@ describe('terminal refusal disposes the card (candy-code-web-033)', () => {
     expect(wire.sent('permission.respond')).toHaveLength(2)
   })
 })
+
+describe('stopping the running turn', () => {
+  async function running(): Promise<ReturnType<typeof mount>> {
+    const wrapper = await openSession()
+    // The harness numbers from 1, which the snapshot already covers.
+    wire.event('s1', 'session.status', { status: 'busy' })
+    wire.event('s1', 'turn.started', { turnId: 't1' })
+    wire.event('s1', 'turn.step', { step: 3, maxSteps: 40 })
+    await flushPromises()
+    return wrapper
+  }
+
+  it('can wait for the step to end, and says so until the turn does', async () => {
+    const wrapper = await running()
+    await wrapper.find('[data-testid="composer-stop-step"]').trigger('click')
+    expect(wire.sent('session.cancel').at(-1)?.params).toMatchObject({ mode: 'soft', clearQueue: false })
+    wire.answer('session.cancel', { cancelled: true, mode: 'soft', cleared: 0 })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="status-bar"] .state').text()).toContain('stopping after step 3')
+    expect(wrapper.find('[data-testid="composer-stop-step"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="composer-stop"]').attributes('disabled'), 'a plain Stop still works meanwhile').toBeUndefined()
+
+    wire.event('s1', 'turn.completed', { stopReason: 'cancelled' })
+    wire.event('s1', 'turn.started', { turnId: 't2' })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="status-bar"] .state').text()).toContain('working')
+  })
+
+  it('offers to drop the queue too, only while something waits in it', async () => {
+    const wrapper = await running()
+    expect(wrapper.find('[data-testid="composer-stop-clear"]').exists()).toBe(false)
+    wire.event('s1', 'turn.queued', { queueId: 'q1', text: 'later', position: 1 })
+    await flushPromises()
+    await wrapper.find('[data-testid="composer-stop-clear"]').trigger('click')
+    expect(wire.sent('session.cancel').at(-1)?.params).toMatchObject({ mode: 'hard', clearQueue: true })
+  })
+
+  it('Esc Esc and Stop end it at once and keep the queue', async () => {
+    const wrapper = await running()
+    await wrapper.find('[data-testid="composer-stop"]').trigger('click')
+    expect(wire.sent('session.cancel').at(-1)?.params).toMatchObject({ mode: 'hard', clearQueue: false })
+    wire.answer('session.cancel', { cancelled: true, mode: 'hard', cleared: 0 })
+    const input = wrapper.find('[data-testid="composer-input"]')
+    await input.trigger('keydown', { key: 'Escape' })
+    await input.trigger('keydown', { key: 'Escape' })
+    expect(wire.sent('session.cancel').at(-1)?.params).toMatchObject({ mode: 'hard', clearQueue: false })
+  })
+})

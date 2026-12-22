@@ -170,12 +170,19 @@ const elapsedLabel = computed(() => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 })
 
+/** What a turn asked to stop at the end of its step says, as in the TUI. */
+const stoppingText = computed(() => {
+  if (!props.state.stopping) return null
+  return props.state.step > 0 ? t('web.chrome.status.stopping_after_step', { step: props.state.step }) : t('web.chrome.status.stopping')
+})
+
 const statusText = computed(() => {
   switch (props.state.status) {
     case 'busy': {
-      const bits = [t('web.chrome.status.working')]
+      const bits = [stoppingText.value ?? t('web.chrome.status.working')]
       const elapsed = elapsedLabel.value
       if (elapsed !== null) bits.push(elapsed)
+      if (stoppingText.value !== null) return bits.join(' · ')
       if (props.state.maxSteps > 0) bits.push(t('web.chrome.status.step', { step: props.state.step, max: props.state.maxSteps }))
       return bits.join(' · ')
     }
@@ -201,7 +208,7 @@ const statusText = computed(() => {
 const announcedState = computed(() => {
   switch (props.state.status) {
     case 'busy':
-      return t('web.chrome.status.working')
+      return stoppingText.value ?? t('web.chrome.status.working')
     case 'waiting_permission':
       return t('web.chrome.status.waiting')
     default:

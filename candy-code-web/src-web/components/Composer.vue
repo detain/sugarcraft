@@ -47,6 +47,10 @@ const props = defineProps<{
     busy: boolean;
     disabled?: boolean;
     commands: CommandInfo[];
+    /** The turn was asked to stop at the end of its step. */
+    stopping?: boolean;
+    /** How many prompts wait behind the running turn. */
+    queued?: number;
     /** The delivery offered first while a turn runs — the server's `queueMode` (`steer` unless set). */
     defaultDelivery?: Delivery;
     /** `fs.search` behind the `@` popup (WEB-5b); without it the composer is text-only. */
@@ -69,7 +73,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     "update:modelValue": [value: string];
     send: [text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[]];
-    stop: [];
+    stop: [mode?: "hard" | "soft", clearQueue?: boolean];
 }>();
 
 // C-CTX-2.d: the ghost prompt. A served `prompt.suggested` lives on the
@@ -1139,6 +1143,28 @@ defineExpose({ focus: () => input.value?.focus() });
             <p class="sr-only" role="status" aria-live="polite" data-testid="composer-announce-quick-add">
                 {{ quickAdd ? t("web.composer.quick_add_note", { line: quickAdd.line.trim() }) : "" }}
             </p>
+            <!-- Beside the box, not in the button column: the labels are long and
+                 would squeeze the text on a phone. -->
+            <div v-if="busy" class="stop-more">
+                <button
+                    type="button"
+                    data-testid="composer-stop-step"
+                    :title="t('web.composer.stop_after_step_title')"
+                    :disabled="stopping"
+                    @click="emit('stop', 'soft')"
+                >
+                    {{ t("web.composer.stop_after_step") }}
+                </button>
+                <button
+                    v-if="(queued ?? 0) > 0"
+                    type="button"
+                    data-testid="composer-stop-clear"
+                    :title="t('web.composer.stop_clear_queue_title')"
+                    @click="emit('stop', 'hard', true)"
+                >
+                    {{ t("web.composer.stop_clear_queue") }}
+                </button>
+            </div>
         </div>
         <div class="controls">
             <button
@@ -1265,6 +1291,12 @@ textarea {
 textarea:focus {
     outline: 2px solid var(--accent);
     outline-offset: -1px;
+}
+.stop-more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    font-size: 0.8125rem;
 }
 .controls {
     display: flex;

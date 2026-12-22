@@ -484,8 +484,12 @@ function setup(sessionId: string) {
     return answer.matches
   }
 
-  function cancel(mode: 'hard' | 'soft' = 'hard', clearQueue = false): Promise<MethodResult<'session.cancel'>> {
-    return connection.request('session.cancel', { sessionId, mode, clearQueue })
+  async function cancel(mode: 'hard' | 'soft' = 'hard', clearQueue = false): Promise<MethodResult<'session.cancel'>> {
+    const turnId = state.turnId
+    const answer = await connection.request('session.cancel', { sessionId, mode, clearQueue })
+    // The turn may have ended, and the next begun, while the answer travelled.
+    if (mode === 'soft' && answer.cancelled && turnId !== null && state.turnId === turnId) state.stopping = true
+    return answer
   }
 
   /**

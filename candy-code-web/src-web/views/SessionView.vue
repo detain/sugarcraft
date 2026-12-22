@@ -140,9 +140,10 @@ const searchMcpResources = (query: string): Promise<McpMention[]> => {
   )
 }
 
-async function stop(): Promise<void> {
+async function stop(mode: 'hard' | 'soft' = 'hard', clearQueue = false): Promise<void> {
+  error.value = null
   try {
-    await session.value.cancel('hard')
+    await session.value.cancel(mode, clearQueue)
   } catch (failure) {
     error.value = describe(failure)
   }
@@ -335,6 +336,8 @@ async function fetchOlderTranscript(): Promise<string | null> {
         v-model="draft"
         :session-id="id"
         :busy="session.busy"
+        :stopping="state.stopping"
+        :queued="state.queue.length"
         :disabled="sending || !connection.connected"
         :commands="session.commands"
         :default-delivery="connection.defaultDelivery"
