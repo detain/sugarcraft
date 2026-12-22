@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Git\Tests;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Git\Tests\Concerns\GitSpawn;
 use SugarCraft\Git\Tests\Concerns\RecursiveDirCleanup;
 use SugarCraft\Git\Git;
 
@@ -15,6 +16,7 @@ use SugarCraft\Git\Git;
  */
 final class StashRecoveryIntegrationTest extends TestCase
 {
+    use GitSpawn;
     use RecursiveDirCleanup;
 
     private string $cwd;
@@ -30,6 +32,8 @@ final class StashRecoveryIntegrationTest extends TestCase
         exec('git init -q -b main ' . escapeshellarg($this->cwd) . ' 2>/dev/null');
         exec('git -C ' . escapeshellarg($this->cwd) . " config user.email 'test@test.com' 2>/dev/null");
         exec('git -C ' . escapeshellarg($this->cwd) . " config user.name 'Test' 2>/dev/null");
+        // Worktree bytes are compared: the machine must not convert line ends.
+        self::gitMust(['-C', $this->cwd, 'config', 'core.autocrlf', 'false']);
         file_put_contents($this->cwd . '/f.txt', "seed\n");
         exec('git -C ' . escapeshellarg($this->cwd) . ' add f.txt 2>/dev/null');
         exec('git -C ' . escapeshellarg($this->cwd) . ' commit -q -m seed 2>/dev/null');
