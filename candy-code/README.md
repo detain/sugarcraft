@@ -453,7 +453,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Ctrl+L` | Repaint the whole frame — clears and redraws chat, transcript and every pane from current state (registry row `chat.repaint`) |
 | `F10` | Open the menu bar |
 | `y` / `n` / `a` / `p` / `e` / `r` / `x` | Answer a permission prompt: allow once, refuse, allow for the session, save a rule, edit the scope first, refuse with a note, refuse and stop — see the fine print below. |
-| First-run wizard (`←` / `→`, `Enter`, `Tab`, `s`, `Esc`) | On a launch with no provider chosen or configured, `Enter` the highlighted provider, type the key (masked), `Enter` stores it and switches the live session to it (the same path as `/model`); `Tab` defers to `candy-code login <provider>`, `s` skips, `Esc` cancels — any way you leave without storing a key stamps the wizard away for good |
+| First-run wizard (`↑` / `↓`, `Enter`, `Tab`, `s`, `Esc`) | On a launch with no provider chosen or configured, and from **Set up a provider** in the `Ctrl+P` palette. `↑` / `↓` pick a provider and `Enter` continues; step 2 asks for what that provider needs: an API key (masked), an address and a model for a server of your own, or nothing for one with its own login. `Enter` stores it and switches the live session to it (the same path as `/model`). `Tab` changes field when there are several, and with a single one leaves it for `candy-code login <provider>`; `s` in the list skips, `Esc` cancels. After either the wizard no longer opens by itself |
 
 #### The fine print
 
