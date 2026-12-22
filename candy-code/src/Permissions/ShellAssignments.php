@@ -16,6 +16,8 @@ namespace SugarCraft\Code\Permissions;
  * - `for NAME in`, `while read NAME`: by name, in {@see ShellCompound};
  * - `{NAME}<file` and every other redirection operator but `&>`: by name, in
  *   {@see ShellWords::isInertRedirection()};
+ * - `printf FORMAT NAME` with a `%n` in the format: by name, in
+ *   {@see formatReaches()};
  * - arithmetic, which assigns (`x=1`, `x++`), also inside a subscript, and also by
  *   evaluating the VALUE of a variable: `((…))`, `$((…))`, `$[…]`,
  *   `for ((…))` and `${…}` beyond a plain `${NAME}` (with it `${x:=y}` and
@@ -76,7 +78,7 @@ final class ShellAssignments
             $program === 'pushd', $program === 'popd' => true,
             \in_array($program, self::DECLARING, true) => self::declarationReaches($args, $argFlags, array_slice($dollars, 1), strpbrk($source ?: '"', '\'"\\') === false),
             isset(self::READING[$program]) => self::readingReaches($program, $args, $argFlags),
-            $program === 'printf' => self::namedByReaches('v', $args, $argFlags, !str_contains(($argFlags[0] ?? false) ? '-$`*?[{' : '-', $args[0][0] ?? '-')),
+            $program === 'printf' => self::printfReaches($args, $argFlags),
             $program === 'wait' => self::namedByReaches('p', $args, $argFlags, false),
             $program === 'getopts' => ($argFlags[1] ?? true) || !LoopNames::isPlain($args[1] ?? ''),
             // Arithmetic, which also evaluates what the variables in it hold.
@@ -174,6 +176,56 @@ final class ShellAssignments
         }
 
         return false;
+    }
+
+    /**
+     * @param list<string> $args
+     * @param list<bool>   $flags
+     */
+    private static function printfReaches(array $args, array $flags): bool
+    {
+        if (self::namedByReaches('v', $args, $flags, !str_contains(($flags[0] ?? false) ? '-$`*?[{' : '-', $args[0][0] ?? '-'))) {
+            return true;
+        }
+        while (str_starts_with($args[0] ?? '', '-')) {
+            $option = $args[0];
+            $taken = preg_match('/^-[^v-]*v$/D', $option) === 1 ? 2 : 1;
+            [$args, $flags] = [array_slice($args, $taken), array_slice($flags, $taken)];
+            if ($option === '--') {
+                break;
+            }
+        }
+
+        return self::formatReaches($args, $flags);
+    }
+
+    /**
+     * Can `printf FORMAT ARG…` set a name that is not plain? A `%n` in the
+     * format stores how much is written so far in the variable its argument
+     * names. Bash uses a format again while arguments are left, so any of them
+     * can be the one. Yes when the format cannot be read.
+     *
+     * @param list<string> $words the format and what follows it
+     * @param list<bool>   $flags whether bash can still change the word
+     */
+    public static function formatReaches(array $words, array $flags): bool
+    {
+        if ($words === []) {
+            return false;
+        }
+        if ($flags[0] ?? true) {
+            return true;
+        }
+        // `%%` is a percent sign. Between the `%` and the letter stand flags,
+        // width, precision and size; an escape there ends the conversion.
+        preg_match_all('/%(?:%|[^A-Za-z%\\\\]*[hjlLtz]*(n)?)/', $words[0], $found);
+        if (!\in_array('n', $found[1], true)) {
+            return false;
+        }
+
+        // A number, for a `*` or a `%d`, names nothing.
+        return \in_array(true, array_slice($flags, 1), true)
+            || !self::arePlain(preg_grep('/^\d+$/D', array_slice($words, 1), PREG_GREP_INVERT) ?: []);
     }
 
     /**

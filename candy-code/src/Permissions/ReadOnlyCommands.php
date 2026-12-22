@@ -1349,8 +1349,12 @@ final class ReadOnlyCommands
             'date' => self::dateIsReadOnly($args),
             // `printf -v NAME` assigns, and a NAME of `a[$(cmd)]` runs `cmd`
             // (the subscript is evaluated arithmetically — measured). Only a
-            // FORMAT may come first.
-            'printf' => $args === [] || $args[0] === '--' || !str_starts_with($args[0], '-'),
+            // FORMAT may come first, and its `%n` assigns too.
+            'printf' => ($args === [] || $args[0] === '--' || !str_starts_with($args[0], '-'))
+                && !ShellAssignments::formatReaches(
+                    $words = ($args[0] ?? '') === '--' ? array_slice($args, 1) : $args,
+                    array_map(static fn (string $word): bool => $word === self::UNKNOWN || $word === ReadTargets::OUTSIDE, $words),
+                ),
             // Bare `env` / `printenv` print the environment; any argument is
             // a command to run (`env rm x`) or an assignment in front of one.
             'no-arguments' => $args === [],
