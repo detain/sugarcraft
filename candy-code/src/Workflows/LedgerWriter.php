@@ -29,10 +29,23 @@ final class LedgerWriter
     /**
      * @param \Closure(): void $write rewrites the run record, and has $journal continue it
      * @param ?\Closure(): int $clock monotonic nanoseconds
+     * @param string $claim whose items {@see item()} is told of when it does not say, as for {@see ItemJournal::append()}
      */
-    public function __construct(private readonly \Closure $write, private readonly ItemJournal $journal, ?\Closure $clock = null)
+    public function __construct(private readonly \Closure $write, private readonly ItemJournal $journal, ?\Closure $clock = null, private readonly string $claim = '')
     {
         $this->clock = $clock ?? static fn (): int => hrtime(true);
+    }
+
+    /**
+     * One for the items of a map or parallel stage inside the `uses:` stage
+     * this one writes for. What the journal knows of the stage before it is
+     * forgotten: its lines must not be continued.
+     */
+    public function ofIncluded(): self
+    {
+        $this->journal->detach();
+
+        return new self($this->write, $this->journal, $this->clock, ItemJournal::INCLUDED);
     }
 
     public function now(): void
@@ -52,7 +65,7 @@ final class LedgerWriter
      */
     public function item(int $index, array $row, array $spent, string $claim = ''): void
     {
-        if ($this->owedSince !== null || !$this->journal->append($index, $row, $spent, $claim)) {
+        if ($this->owedSince !== null || !$this->journal->append($index, $row, $spent, $claim === '' ? $this->claim : $claim)) {
             $this->now();
         }
     }

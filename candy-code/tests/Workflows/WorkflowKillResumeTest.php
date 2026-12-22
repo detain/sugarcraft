@@ -1050,7 +1050,7 @@ final class WorkflowKillResumeTest extends TestCase
     }
 
     /**
-     * The stage is run again from its start, the finished items of its map are not.
+     * The finished items of its map are not run again, nor is the map when it had settled.
      *
      * @dataProvider includedReportPoints
      */

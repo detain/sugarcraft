@@ -8,7 +8,7 @@ use SugarCraft\Code\Workflows\Queue\QueueWave;
 
 /**
  * What a resumed stage keeps of the pass that stopped inside it, in words: the
- * rounds of a loop, the items of a fan-out.
+ * rounds of a loop, the stages of an included workflow, the items of a fan-out.
  */
 final class PlanResumeInside
 {
@@ -16,7 +16,7 @@ final class PlanResumeInside
 
     /**
      * @param mixed $stage the first stage that is not carried
-     * @param array<string, mixed> $prior the seed the resume starts from
+     * @param array<string, mixed> $prior the seed the resume starts from; `included` with the `carried` stages of how many `stages`
      * @param array<string, mixed> $data the run's record
      * @param array<array-key, mixed> $context what the resume runs with
      * @return ?string to follow the stage's name; null when it starts over
@@ -30,6 +30,12 @@ final class PlanResumeInside
         $rounds = $prior['loopRound']['completedRounds'] ?? $prior['loopRound']['reviewFix']['rounds'] ?? null;
         if (\is_int($rounds) && $rounds > 0) {
             $kept[] = "after round {$rounds}";
+        }
+        $included = $prior['included'] ?? null;
+        if (\is_int($included['carried'] ?? null) && ($included['begun'] ?? false) === true) {
+            $kept[] = $included['carried'] === 0
+                ? "inside the first stage of \"{$included['uses']}\""
+                : "with {$included['carried']} of {$included['stages']} stages of \"{$included['uses']}\" finished";
         }
         $items = self::items($stage, $prior, $data, $context);
         if ($items !== null) {

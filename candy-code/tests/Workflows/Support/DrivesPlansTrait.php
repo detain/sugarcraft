@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Workflows\Support;
 
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
@@ -46,6 +47,9 @@ trait DrivesPlansTrait
     protected ?PermissionGate $gate = null;
 
     protected ?HookManager $hooks = null;
+
+    /** @var list<Agent> what a `preset:` may name */
+    protected array $roster = [];
 
     protected function setUp(): void
     {
@@ -118,6 +122,9 @@ trait DrivesPlansTrait
         };
         $engine = new WorkflowEngine($this->plans(), $forked ? new AgentWorkerPool(forkedExecutor: $executor) : new AgentWorkerPool(1, $executor), permissionGate: $this->gate, environmentRoot: $this->root, hookDispatcher: $this->hooks?->dispatcher());
         $engine->setCheckpointObserver($this->observer);
+        if ($this->roster !== []) {
+            $engine->setAgentRoster($this->roster);
+        }
 
         return $engine;
     }

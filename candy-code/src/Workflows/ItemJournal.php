@@ -17,11 +17,11 @@ namespace SugarCraft\Code\Workflows;
  * ONE LINE says which item, its row without its steps, and only the steps that
  * are new since the item's last line (all of them, marked `whole`, when an
  * earlier one went away). `dispatched`, `tokens` and `cost` are the run's agent
- * count and spend at that moment. They also stand alone, for a `uses:` stage:
- * most of its items are on no record, but what they used is ({@see spent()}).
- * `claim` marks an item of a queue map inside such a stage: its ledger is the
- * `progress` of the wave the record keeps under that claim id
- * ({@see Queue\QueueWave}), not the record's own `mapProgress`.
+ * count and spend at that moment. They also stand alone, for what an agent
+ * inside a `uses:` stage used ({@see spent()}). `claim` marks an item inside
+ * such a stage: of a queue map its ledger is the `progress` of the wave the
+ * record keeps under that claim id ({@see Queue\QueueWave}), of any other one
+ * ({@see INCLUDED}) the `mapProgress` of the innermost `included` run.
  *
  * WHAT SURVIVES A KILL. A line is written with one call, before the caller goes
  * on, so an outcome is here before the plan board or the next item can depend
@@ -40,6 +40,9 @@ namespace SugarCraft\Code\Workflows;
 final class ItemJournal
 {
     public const SUFFIX = '.items.jsonl';
+
+    /** The `claim` of an item of the map or parallel stage in flight inside a `uses:` stage, which no claim id can be. */
+    public const INCLUDED = 'included';
 
     /** The record is written again when the journal is larger than it and than this. */
     public const MIN_BYTES = 262_144;
@@ -122,7 +125,8 @@ final class ItemJournal
      *
      * @param array<string, mixed> $row its ledger row ({@see MapItemLedger})
      * @param array{dispatched: int, tokens: int, cost: float} $spent the whole run's, so far
-     * @param string $claim the claim id of the included queue map it is an item of, '' for the record's own map
+     * @param string $claim the claim id of the included queue map it is an item of, {@see INCLUDED} for another
+     *        included map, '' for the record's own
      */
     public function append(int $index, array $row, array $spent, string $claim = ''): bool
     {
@@ -210,6 +214,8 @@ final class ItemJournal
                 }
                 if ($claim === '') {
                     $record['mapProgress']['items'] = $items;
+                } elseif ($claim === self::INCLUDED) {
+                    $record = self::withIncludedItems($record, $items);
                 } elseif (\is_array($record['dynamicWaves'][$claim]['progress'] ?? null)) {
                     $record['dynamicWaves'][$claim]['progress']['items'] = $items;
                 }
@@ -222,8 +228,7 @@ final class ItemJournal
     }
 
     /**
-     * The items $record keeps of the queue maps inside its `uses:` stage, by
-     * claim id.
+     * The items $record keeps of the maps inside its `uses:` stage, by claim.
      *
      * @param array<string, mixed> $record
      * @return array<array-key, array<int, array<string, mixed>>>
@@ -231,8 +236,48 @@ final class ItemJournal
     public static function claimedItems(array $record): array
     {
         $waves = \is_array($record['dynamicWaves'] ?? null) ? $record['dynamicWaves'] : [];
+        $claimed = array_filter(array_map(static fn (mixed $wave): mixed => \is_array($wave) ? ($wave['progress']['items'] ?? null) : null, $waves), \is_array(...));
+        while (\is_array($record['included']['record'] ?? null)) {
+            $record = $record['included']['record'];
+            if (!isset($record['included']) && \is_array($record['mapProgress']['items'] ?? null)) {
+                $claimed[self::INCLUDED] = $record['mapProgress']['items'];
+            }
+        }
 
-        return array_filter(array_map(static fn (mixed $wave): mixed => \is_array($wave) ? ($wave['progress']['items'] ?? null) : null, $waves), \is_array(...));
+        return $claimed;
+    }
+
+    /**
+     * $record with $items as those of the map in flight in its innermost
+     * included run; as it is when there is none.
+     *
+     * @param array<string, mixed> $record
+     * @param array<int, array<string, mixed>> $items
+     * @return array<string, mixed>
+     */
+    private static function withIncludedItems(array $record, array $items): array
+    {
+        if (\is_array($record['included']['record'] ?? null)) {
+            $record['included']['record'] = isset($record['included']['record']['included'])
+                ? self::withIncludedItems($record['included']['record'], $items)
+                : self::withItsItems($record['included']['record'], $items);
+        }
+
+        return $record;
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @param array<int, array<string, mixed>> $items
+     * @return array<string, mixed>
+     */
+    private static function withItsItems(array $record, array $items): array
+    {
+        if (\is_array($record['mapProgress'] ?? null)) {
+            $record['mapProgress']['items'] = $items;
+        }
+
+        return $record;
     }
 
     /**

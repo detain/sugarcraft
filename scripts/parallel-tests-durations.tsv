@@ -190,6 +190,7 @@ candy-code/tests/Tools/CapturedProcessDeadlineTest.php	5.192	10
 candy-code/tests/Bundles/BundleInstallScopeTest.php	5.190	31
 candy-code/tests/Server/AgentsWorkflowMethodsTest.php	5.175	11
 candy-code/tests/Tools/WorkflowToolResumeTest.php	5.137	7
+candy-code/tests/Workflows/IncludedResumeTest.php	5.100	23
 candy-code/tests/Protocol/ContextInstructionWriteTest.php	5.072	10
 candy-code/tests/Server/SendImagesTest.php	5.058	6
 candy-code/tests/Agents/AgentWorkerPoolCancelKeepsLoopLiveTest.php	5.053	7
