@@ -66,8 +66,12 @@ final class DisplayPath
 
     /**
      * $path in at most $cells cells. A path that is too long loses the end of
-     * its directory part first (`src/Tui/…/ToolsPane.php`); only a file name
-     * too long by itself is cut, in its middle, so its extension stays.
+     * its directory part first (`src/Tui/…/ToolsPane.php`), and after it the
+     * middle of the file name, so its extension stays.
+     *
+     * Two things are never dropped silently, because a bare name reads as a
+     * file in the project's root: that there was a directory leaves a `…`, and
+     * a path outside the project keeps the `/`, `~/` or `../` that says so.
      */
     public static function fit(string $path, int $cells): string
     {
@@ -78,17 +82,25 @@ final class DisplayPath
             return $path;
         }
 
-        $slash = strrpos(rtrim($path, '/'), '/');
+        $outside = preg_match('#^(?:~?/|\.\./)#', $path, $lead) === 1 ? $lead[0] : '';
+        $inside = substr($path, \strlen($outside));
+        $slash = strrpos(rtrim($inside, '/'), '/');
         if ($slash === false) {
-            return Width::truncateMiddle($path, $cells);
+            return self::afterMark($outside, $inside, $cells);
         }
-        $name = substr($path, $slash + 1);
+        $name = substr($inside, $slash + 1);
         $tail = Width::ELLIPSIS . '/' . $name;
-        $room = $cells - Width::of($tail);
+        $room = $cells - Width::of($outside) - Width::of($tail);
 
         return $room < 0
-            ? Width::truncateMiddle($name, $cells)
-            : Width::truncate(substr($path, 0, $slash), $room) . $tail;
+            ? self::afterMark($outside . Width::ELLIPSIS, $name, $cells)
+            : $outside . Width::truncate(substr($inside, 0, $slash), $room) . $tail;
+    }
+
+    /** $name behind $mark in at most $cells cells, the name cut in its middle and the mark last. */
+    private static function afterMark(string $mark, string $name, int $cells): string
+    {
+        return Width::truncate($mark, $cells) . Width::truncateMiddle($name, $cells - Width::of($mark));
     }
 
     /** The part of $path below $directory, '' for the directory itself, null when it is elsewhere. */

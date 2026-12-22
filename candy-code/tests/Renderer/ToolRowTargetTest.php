@@ -52,7 +52,15 @@ final class ToolRowTargetTest extends TestCase
         yield 'fits' => ['src/Tui/ToolsPane.php', 21, 'src/Tui/ToolsPane.php'];
         yield 'the directory gives way' => ['src/Tui/Components/ToolsPane.php', 22, 'src/Tui…/ToolsPane.php'];
         yield 'only the name is left' => ['src/Tui/Components/ToolsPane.php', 15, '…/ToolsPane.php'];
-        yield 'the name is cut in its middle' => ['src/Tui/Components/ToolsPane.php', 9, 'Tool….php'];
+        yield 'the name is cut in its middle' => ['src/Tui/Components/ToolsPane.php', 9, '…Too….php'];
+        yield 'a dropped directory leaves its mark' => ['src/Tui/ToolsPane.php', 14, '…ToolsPane.php'];
+        yield 'even when the name alone fits' => ['src/Tui/ToolsPane.php', 13, '…Tools…ne.php'];
+        yield 'outside, no directory left' => ['/etc/other/composer.json', 16, '/…/composer.json'];
+        yield 'outside, the name alone would fit' => ['/etc/other/composer.json', 13, '/…compo….json'];
+        yield 'home, the name alone would fit' => ['~/.candy-code/settings.json', 14, '~/…setti….json'];
+        yield 'home itself' => ['~/settings.json', 13, '~/setti….json'];
+        yield 'above the project' => ['../x/composer.json', 17, '../…composer.json'];
+        yield 'one cell' => ['/etc/hosts', 1, '/'];
         yield 'a bare name' => ['ToolsPane.php', 9, 'Tool….php'];
         yield 'wide characters' => ['src/日本語/挨拶.php', 12, 'sr…/挨拶.php'];
         yield 'a directory' => ['src/Tui/Components/', 14, 's…/Components/'];
@@ -64,6 +72,19 @@ final class ToolRowTargetTest extends TestCase
     {
         self::assertSame($expected, DisplayPath::fit($path, $cells));
         self::assertLessThanOrEqual($cells, Width::of($expected));
+    }
+
+    /** A bare name is how a file in the project's root is shown, so only that file may be shown as one. */
+    public function testNoWidthShowsAFileElsewhereAsTheProjectsOwn(): void
+    {
+        for ($cells = 1; $cells <= 30; $cells++) {
+            $own = [DisplayPath::fit('composer.json', $cells), DisplayPath::fit('sub/composer.json', $cells)];
+            foreach (['/etc/other/composer.json', '~/.config/composer.json', '~/composer.json', '../x/composer.json'] as $elsewhere) {
+                $shown = DisplayPath::fit($elsewhere, $cells);
+                self::assertNotContains($shown, $own, "{$elsewhere} at {$cells}");
+                self::assertLessThanOrEqual($cells, Width::of($shown));
+            }
+        }
     }
 
     public function testATranscriptRowKeepsTheFileNameAtFiftyColumns(): void
