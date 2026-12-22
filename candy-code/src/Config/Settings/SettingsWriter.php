@@ -8,6 +8,7 @@ use SugarCraft\Code\Support\TimedFileLock;
 use SugarCraft\Core\Util\AtomicJsonFile;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\LayeredSettings;
+use SugarCraft\Code\Config\SettingsFileWatch;
 use SugarCraft\Code\Config\Settings\Validator\AbsolutePathValidator;
 use SugarCraft\Code\Permissions\PermissionMode;
 
@@ -374,7 +375,9 @@ final class SettingsWriter
         }
 
         if ($tier === SettingsTier::Session) {
+            $ownKeys = SettingsFileWatch::settledKeys([...array_keys($set), ...$unset]);
             SessionSettings::apply($set, $unset);
+            SettingsFileWatch::acknowledge($ownKeys);
 
             return self::SESSION_TARGET;
         }
@@ -392,8 +395,10 @@ final class SettingsWriter
         }
 
         $next = self::patched($this->current($tier), $set, $unset);
+        $ownKeys = SettingsFileWatch::settledKeys([...array_keys($set), ...$unset]);
         try {
             AtomicJsonFile::new($path)->write($next);
+            SettingsFileWatch::acknowledge($ownKeys);
         } catch (\Throwable $e) {
             throw new \RuntimeException("{$path} could not be written (" . $e->getMessage() . ')', 0, $e);
         } finally {
@@ -455,7 +460,9 @@ final class SettingsWriter
             if ($decided === null) {
                 return null;
             }
+            $ownKeys = SettingsFileWatch::settledKeys([...array_keys($decided[0]), ...$decided[1]]);
             SessionSettings::apply($decided[0], $decided[1]);
+            SettingsFileWatch::acknowledge($ownKeys);
 
             return self::SESSION_TARGET;
         }
@@ -496,8 +503,10 @@ final class SettingsWriter
             if ($decided === null) {
                 return null;
             }
+            $ownKeys = SettingsFileWatch::settledKeys([...array_keys($decided[0]), ...$decided[1]]);
             try {
                 AtomicJsonFile::new($path)->write(self::patched($this->current($tier), $decided[0], $decided[1]));
+                SettingsFileWatch::acknowledge($ownKeys);
             } catch (\Throwable $e) {
                 throw new \RuntimeException("{$path} could not be written (" . $e->getMessage() . ')', 0, $e);
             } finally {

@@ -1741,7 +1741,9 @@ moved through the same `Chat::applySettings()` a save uses. A hand edit to a
 that are live through a DOOR are the exception, because a hand edit opens no
 door: `provider` is applied by "`/model`" and `layout` by the pane shell, so a
 file edit to either is counted with the keys that wait for the next launch, not
-as one that applies now. A key that rebuilds the engine waits for the running
+as one that applies now. A value candy-code saved itself is not reported as a
+change on disk; what another process wrote is, also into the same file and
+right after such a save. A key that rebuilds the engine waits for the running
 turn to end, exactly as on
 a save, and "`/settings reload`" runs the same check on the spot instead of
 waiting for the boundary, saying so when nothing moved. Still waiting for the

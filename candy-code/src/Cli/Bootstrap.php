@@ -5170,7 +5170,7 @@ public static function useMaxCost(?string $maxCost): void
                 return;
             }
             [$patch, $unset] = $decided;
-
+            $ownKeys = SettingsFileWatch::settledKeys([...array_keys($patch), ...$unset]);
             $merged = array_merge($existing, $patch);
             foreach ($unset as $key) {
                 unset($merged[$key]);
@@ -5231,10 +5231,10 @@ public static function useMaxCost(?string $maxCost): void
                 return;
             }
 
-            // tempnam() creates at 0600; the file this replaces was created at the
-            // process umask. 0600 is kept deliberately — this file now carries the
-            // launch's permission policy, so it is nobody else's business.
+            // tempnam()'s 0600 is kept deliberately, whatever the replaced file had: this
+            // file carries the launch's permission policy, so it is nobody else's business.
             @chmod($target, 0600);
+            SettingsFileWatch::acknowledge($ownKeys);
 
             // S-H10: tell the policy-freshness record this edit was ours.
             try {

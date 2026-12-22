@@ -8,6 +8,8 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Config\Settings\SessionSettings;
+use SugarCraft\Code\Config\Settings\SettingsTier;
+use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Config\SettingsFileWatch;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -65,6 +67,52 @@ final class SettingsFileWatchTest extends TestCase
         $this->writeWatched(['scrollWheelLines' => 4]);
 
         self::assertSame([], SettingsFileWatch::changedKeys(), 'the seed must never report the launch values as a change');
+    }
+
+    public function testAnOwnSaveIsSilentUntilAnotherProcessChangesTheSameKey(): void
+    {
+        $this->writeWatched(['theme' => 'dark', 'scrollWheelLines' => 4]);
+        SettingsFileWatch::seedAtLaunch();
+
+        Bootstrap::writeUserConfig(['theme' => 'light'], ['scrollWheelLines']);
+        self::assertSame([], SettingsFileWatch::changedKeys(), 'neither a written nor a removed key is news');
+
+        Bootstrap::writeUserConfig(['theme' => 'dark']);
+        $this->writeWatched(['theme' => 'dracula']);
+        self::assertSame(['theme'], SettingsFileWatch::changedKeys(), 'the other process wrote right after the save');
+    }
+
+    /** The save adds its entry to the other process's, which nobody has heard of yet. */
+    public function testAnUnreportedEntryInAListTheAppSavesIsStillReported(): void
+    {
+        $this->writeWatched(['providers' => ['a' => ['type' => 'openai']]]);
+        SettingsFileWatch::seedAtLaunch();
+
+        $this->writeWatched(['providers' => ['a' => ['type' => 'openai'], 'theirs' => ['type' => 'openai']]]);
+        Bootstrap::mutateUserConfig(static fn(array $now): array => [['providers' => $now['providers'] + ['ours' => ['type' => 'vertex']]], []]);
+
+        self::assertSame(['providers'], SettingsFileWatch::changedKeys());
+    }
+
+    public function testASaveToTheSessionOrAProjectFileIsSilent(): void
+    {
+        $root = $this->home . '/proj';
+        mkdir($root . '/' . LayeredSettings::dir(), 0o700, true);
+        $root = (string) realpath($root);
+        $this->writeWatched([LayeredSettings::PROJECT_SETTINGS_TRUST_KEY => [$root]]);
+        Bootstrap::useProjectRootForSettings($root);
+        SettingsFileWatch::seedAtLaunch();
+        $writer = SettingsWriter::new(Bootstrap::userConfigPath(), Bootstrap::writeUserConfig(...))->withProject($root, true);
+
+        $writer->write(SettingsTier::Session, ['scrollWheelLines' => 6]);
+        self::assertSame([], SettingsFileWatch::changedKeys(force: true));
+
+        $path = $writer->write(SettingsTier::ProjectLocal, ['theme' => 'dracula']);
+        self::assertSame('dracula', Bootstrap::readUserConfig()['theme'] ?? null, 'fixture: the merge reads the project file');
+        self::assertSame([], SettingsFileWatch::changedKeys(force: true));
+
+        file_put_contents($path, json_encode(['theme' => 'light']));
+        self::assertSame(['theme'], SettingsFileWatch::changedKeys());
     }
 
     public function testTheBootSeedMakesAnEditFromTheIdleWindowTheFirstReport(): void

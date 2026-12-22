@@ -69,11 +69,13 @@ use SugarCraft\Code\Cli\PermissionConfigException;
  *   are not "changes" the running session should adopt, and a fingerprint
  *   captured under one home must never produce a toast under another.
  *
- * A save made through the settings view re-applies identically at the next
- * settle: the values are already equal, so the re-apply changes nothing but
- * the summary shows once more. A fingerprint cannot tell its own writer from
- * a hand — only that the bytes moved after it last looked — and pretending
- * otherwise would mean every self-save path here reaching INTO this class.
+ * A save candy-code makes itself is not news: whoever saved has applied the
+ * value and said so. A fingerprint cannot tell that writer from a hand, so the
+ * two writers name their keys: {@see settledKeys()} before the write and
+ * {@see acknowledge()} after it, both under the writer's lock. Only the
+ * baseline of those keys moves. The fingerprint stays as it was, so the next
+ * look still derives the merge and finds what another process changed before
+ * or after the save, in the same file or in another one.
  */
 final class SettingsFileWatch
 {
@@ -165,6 +167,57 @@ final class SettingsFileWatch
     public static function seedAtLaunch(): void
     {
         self::seed(self::watchedFiles());
+    }
+
+    /**
+     * Which of `$keys` a save may acknowledge; ask before writing it.
+     *
+     * A list or map with an unreported change is left out: a save usually adds
+     * one entry to what the file holds, so the other process's entry lives on
+     * in the saved value and still has to be reported. A scalar is replaced
+     * whole, and nothing of the unreported change is left to report.
+     *
+     * @param list<int|string> $keys
+     * @return list<string>
+     */
+    public static function settledKeys(array $keys): array
+    {
+        if ($keys === [] || self::$fingerprint === []) {
+            return [];
+        }
+
+        $view = self::mergeView();
+        $settled = [];
+        foreach ($keys as $key) {
+            $key = (string) $key;
+            if (!\is_array($view[$key] ?? null) || $view[$key] == (self::$mergedSnapshot[$key] ?? null)) {
+                $settled[] = $key;
+            }
+        }
+
+        return $settled;
+    }
+
+    /**
+     * Take the current value of `$keys` into the baseline: this process has
+     * just written them ({@see settledKeys()} picks them).
+     *
+     * @param list<string> $keys
+     */
+    public static function acknowledge(array $keys): void
+    {
+        if ($keys === [] || self::$fingerprint === []) {
+            return;
+        }
+
+        $view = self::mergeView();
+        foreach ($keys as $key) {
+            if (\array_key_exists($key, $view)) {
+                self::$mergedSnapshot[$key] = $view[$key];
+            } else {
+                unset(self::$mergedSnapshot[$key]);
+            }
+        }
     }
 
     /**

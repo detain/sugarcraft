@@ -257,6 +257,41 @@ final class SettingsReloadTest extends TestCase
         }
     }
 
+    /** The app docks a pane, switches the provider and stores a key by itself; none of it is news. */
+    public function testTheAppsOwnSavesAreNotAnnouncedAsDiskChanges(): void
+    {
+        $this->writeDisk(['theme' => 'dark', 'providers' => ['a' => ['type' => 'openai']]]);
+        SettingsFileWatch::seedAtLaunch();
+
+        Bootstrap::writeUserConfig(['layout' => ['mode' => 'docked'], 'provider' => 'anthropic']);
+        Bootstrap::mutateUserConfig(static fn(array $now): array => [['providers' => $now['providers'] + ['b' => ['type' => 'vertex']]], []]);
+
+        [$done] = $this->settlingChat()->update(new AssistantMsg(Message::assistant('all done')));
+        self::assertSame('', self::reloadToast($done));
+    }
+
+    public function testAHandEditBesideAnOwnSaveIsAnnouncedAlone(): void
+    {
+        foreach (['before the save', 'right after it'] as $when) {
+            SettingsFileWatch::resetForTesting();
+            $this->writeDisk(['theme' => 'dark']);
+            SettingsFileWatch::seedAtLaunch();
+
+            if ($when === 'before the save') {
+                $this->writeDisk(['theme' => 'dracula']);
+                Bootstrap::writeUserConfig(['layout' => ['mode' => 'docked']]);
+            } else {
+                Bootstrap::writeUserConfig(['layout' => ['mode' => 'docked']]);
+                $this->writeDisk(['theme' => 'dracula', 'layout' => ['mode' => 'docked']]);
+            }
+
+            [$done] = $this->settlingChat()->update(new AssistantMsg(Message::assistant('all done')));
+            self::assertSame('dracula', $done->theme()->name, $when);
+            self::assertStringContainsString('1 applies now', self::reloadToast($done), $when);
+            self::assertStringNotContainsString('layout', self::reloadToast($done), $when);
+        }
+    }
+
     public function testARestartKeyReloadedStillOnlyRestarts(): void
     {
         $this->writeDisk(['titleModel' => 'fast']);
