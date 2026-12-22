@@ -51,6 +51,7 @@ final class UnrecordedFiles
         $files = [];
         $refused = [];
         $bytes = 0;
+        $tooMuch = false;
         foreach ($changes as [$status, $path]) {
             if ($status !== 'D' && $status !== 'T') {
                 continue;
@@ -66,7 +67,9 @@ final class UnrecordedFiles
                 }
                 $full = $workTree . '/' . $file;
                 $bytes += is_link($full) ? 0 : (int) @filesize($full);
-                if (!self::recordable($full, $file) || \count($files) >= self::MAX_FILES || $bytes > self::MAX_BYTES) {
+                $over = \count($files) >= self::MAX_FILES || $bytes > self::MAX_BYTES;
+                if ($over || !self::recordable($full, $file)) {
+                    $tooMuch = $tooMuch || $over;
                     $refused[$at] = true;
                     break;
                 }
@@ -76,7 +79,8 @@ final class UnrecordedFiles
 
         return $refused === []
             ? array_map(strval(...), array_keys($files))
-            : 'these are in the way and cannot be saved first: ' . self::named(array_map(strval(...), array_keys($refused)));
+            : 'these are in the way and cannot be saved first: ' . self::named(array_map(strval(...), array_keys($refused)))
+                . ($tooMuch ? \sprintf(' (more than the %s files or %d MB that are saved for one restore)', number_format(self::MAX_FILES), self::MAX_BYTES >> 20) : '');
     }
 
     /**

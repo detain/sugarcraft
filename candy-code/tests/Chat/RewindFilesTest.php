@@ -292,7 +292,7 @@ final class RewindFilesTest extends TestCase
         fclose($grown);
 
         $refused = $this->send($command, $chat);
-        self::assertStringContainsString('in the way and cannot be saved first: image', self::reply($refused));
+        self::assertStringContainsString('in the way and cannot be saved first: image (more than the 1,000 files or 50 MB that are saved for one restore)', self::reply($refused));
         self::assertSame("edited\n", $this->file('file.txt'));
         self::assertSame(UnrecordedFiles::MAX_BYTES + 1, filesize($this->repo . '/image'));
 
@@ -305,12 +305,32 @@ final class RewindFilesTest extends TestCase
         file_put_contents($this->repo . '/tool/work.txt', "work\n");
 
         $refused = $this->send($command, $chat);
-        self::assertStringContainsString('in the way and cannot be saved first: tool', self::reply($refused));
+        self::assertStringContainsString('in the way and cannot be saved first: tool.', self::reply($refused), 'no limit was the reason');
         self::assertSame(['first', 'one'], self::conversation($refused));
         self::assertSame("edited\n", $this->file('file.txt'));
         self::assertSame("work\n", $this->file('tool/work.txt'));
         self::assertNull($this->store->keptFiles('undo-session'));
         self::assertSame([], $this->store->redoStack('undo-session'));
+    }
+
+    public function testMoreFilesThanAreSavedForOneRestoreIsSaidToBeTheReason(): void
+    {
+        file_put_contents($this->repo . '/cache', "a file\n");
+        file_put_contents($this->repo . '/.git/info/exclude', "*.tmp\n");
+        $chat = $this->oneTurn("edited\n");
+        unlink($this->repo . '/cache');
+        mkdir($this->repo . '/cache');
+        for ($i = 0; $i <= UnrecordedFiles::MAX_FILES; $i++) {
+            touch($this->repo . '/cache/' . $i . '.tmp');
+        }
+
+        $refused = $this->send('/rewind --files', $chat);
+        self::assertStringContainsString('cannot be saved first: cache (more than the 1,000 files', self::reply($refused));
+        self::assertSame("edited\n", $this->file('file.txt'));
+
+        unlink($this->repo . '/cache/0.tmp');
+        $this->send('/rewind --files', $chat);
+        self::assertSame("a file\n", $this->file('cache'), 'exactly that many are');
     }
 
     /**
