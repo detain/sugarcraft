@@ -230,7 +230,7 @@ describe('stale window on the pane (m38)', () => {
     const row = wrapper.find('[data-testid="session-stale"]')
     expect(row.exists()).toBe(true)
     expect(row.attributes('role')).toBe('status')
-    expect(row.text()).toBe('Events dropped while this tab fell behind (5) — resynchronising from a fresh snapshot.')
+    expect(row.text()).toBe('Events dropped while this tab fell behind (5) — resynchronizing from a fresh snapshot.')
 
     wire.answer('session.subscribe', {
       reset: true,

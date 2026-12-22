@@ -1,23 +1,28 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { t } from '../../lib/i18n'
 import { readJson, writeJson } from '../storage'
 
 export const PANELS = ['agents', 'todo', 'background', 'workflows', 'memory', 'rules', 'catalog', 'changes', 'files', 'context', 'generate', 'usage'] as const
 export type PanelName = (typeof PANELS)[number]
 
-export const PANEL_LABELS: Record<PanelName, string> = {
-  agents: 'Agents',
-  todo: 'Todo',
-  background: 'Background',
-  workflows: 'Workflows',
-  memory: 'Memory',
-  rules: 'Rules',
-  catalog: 'Catalog',
-  changes: 'Changes',
-  files: 'Files',
-  context: 'Context',
-  generate: 'Generate',
-  usage: 'Usage',
+const LABELS: Record<PanelName, () => string> = {
+  agents: () => t('web.chrome.panels.name_agents'),
+  todo: () => t('web.chrome.panels.name_todo'),
+  background: () => t('web.chrome.panels.name_background'),
+  workflows: () => t('web.chrome.panels.name_workflows'),
+  memory: () => t('web.chrome.panels.name_memory'),
+  rules: () => t('web.chrome.panels.name_rules'),
+  catalog: () => t('web.chrome.panels.name_catalog'),
+  changes: () => t('web.chrome.panels.name_changes'),
+  files: () => t('web.chrome.panels.name_files'),
+  context: () => t('web.chrome.panels.name_context'),
+  generate: () => t('web.chrome.panels.name_generate'),
+  usage: () => t('web.chrome.panels.name_usage'),
+}
+
+export function panelLabel(panel: PanelName): string {
+  return LABELS[panel]()
 }
 
 /**

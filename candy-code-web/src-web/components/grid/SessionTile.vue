@@ -5,8 +5,7 @@ import { t } from '../../lib/i18n'
 import LiveReply from '../LiveReply.vue'
 import PermissionCard from '../PermissionCard.vue'
 import { answerOptions, type PolicyScope, type Refused, type Reply } from '../../lib/askAnswer'
-import { sessionLabel } from '../../lib/format'
-import { keyArgument, oneLine, spendLabel } from '../../lib/format'
+import { keyArgument, oneLine, sessionLabel, sessionStatus, spendLabel } from '../../lib/format'
 import { unsentText } from '../../lib/unsentText'
 import { useApprovalsStore } from '../../stores/approvals'
 import { useConnectionStore } from '../../stores/connection'
@@ -45,9 +44,9 @@ const canAnswer = computed(() => connection.scopes.includes('approve'))
 const asks = computed(() => approvals.countFor(props.id))
 const status = computed(() => state.value.status)
 const statusText = computed(() => {
-  if (status.value === 'waiting_permission') return 'waiting for you'
-  if (status.value === 'busy') return state.value.maxSteps > 0 ? `step ${state.value.step}/${state.value.maxSteps}` : 'working'
-  return state.value.queue.length > 0 ? `queued (${state.value.queue.length})` : 'idle'
+  if (status.value === 'busy' && state.value.maxSteps > 0) return t('web.chrome.status.step', { step: state.value.step, max: state.value.maxSteps })
+  if (status.value === 'idle' && state.value.queue.length > 0) return t('web.composer.queue_count', { n: state.value.queue.length })
+  return sessionStatus(status.value)
 })
 const spent = computed(() => state.value.spentUsd + (state.value.turnId !== null ? state.value.turnUsage?.costUsd ?? 0 : 0))
 const live = computed(() => state.value.live?.text ?? '')
@@ -55,7 +54,7 @@ const live = computed(() => state.value.live?.text ?? '')
 function line(item: TranscriptItem): string {
   switch (item.kind) {
     case 'user':
-      return `you ▸ ${oneLine(item.content, 140)}`
+      return `${t('web.grid.tile_you')} ▸ ${oneLine(item.content, 140)}`
     case 'assistant':
       return oneLine(item.content, 160)
     case 'notice':

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ago, oneLine } from '../lib/format'
+import { ago, oneLine, sessionStatus } from '../lib/format'
 import { t } from '../lib/i18n'
 import { useSlowPending } from '../lib/slowPending'
 import type { MethodResult } from '../protocol/generated'
@@ -81,7 +81,7 @@ async function create(): Promise<void> {
       <ul>
         <li v-for="summary in recent" :key="summary.id">
           <RouterLink :to="{ name: 'session', params: { id: summary.id } }">{{ summary.name || oneLine(summary.preview ?? summary.id, 80) }}</RouterLink>
-          <span class="meta"> · {{ summary.status.replace('_', ' ') }}<template v-if="summary.updatedAt"> · {{ ago(summary.updatedAt) }}</template></span>
+          <span class="meta"><template v-if="summary.status !== 'closed'"> · {{ sessionStatus(summary.status) }}</template><template v-if="summary.updatedAt"> · {{ ago(summary.updatedAt) }}</template></span>
         </li>
       </ul>
     </template>

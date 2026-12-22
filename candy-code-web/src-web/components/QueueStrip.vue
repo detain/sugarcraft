@@ -16,10 +16,7 @@ const emit = defineEmits<{ remove: [queueId: string]; refresh: [] }>()
  * budget, and the CSS ellipsis alone never told the reader how much text it
  * hid. A clipped row now carries the full text in its `title` and announces
  * the hidden tail — the count is measured on the flattened text against the
- * budget, so it matches what `oneLine` actually dropped. The tail is a
- * visible-only chrome token and stays unkeyed English: `strings.en.generated
- * .ts` is a gen:strings artifact and no existing `web.chrome.*` key covers
- * "more chars" (audited 2026-12-16).
+ * budget, so it matches what `oneLine` actually dropped.
  */
 const CLIP_CHARS = 160
 
@@ -43,7 +40,7 @@ function hiddenChars(text: string): number {
       <li v-for="entry in queue" :key="entry.queueId" data-testid="queue-entry" :title="hiddenChars(entry.text) > 0 ? entry.text : undefined">
         <span class="pos">{{ t('web.composer.queue_pos', { position: entry.position }) }}</span>
         <span class="text">{{ oneLine(entry.text, CLIP_CHARS) }}</span>
-        <span v-if="hiddenChars(entry.text) > 0" class="more" data-testid="queue-more">(+{{ hiddenChars(entry.text) }} more chars)</span>
+        <span v-if="hiddenChars(entry.text) > 0" class="more" data-testid="queue-more">{{ t('web.composer.queue_more', { n: hiddenChars(entry.text) }) }}</span>
         <button type="button" class="link" :aria-label="t('web.composer.queue_remove_aria', { position: entry.position })" @click="emit('remove', entry.queueId)">{{ t('web.composer.queue_remove') }}</button>
       </li>
     </ol>

@@ -132,7 +132,7 @@ const preview = computed(() => {
   const server = props.ask.diff
   if (typeof server === 'string' && server.trim() !== '') {
     const path = props.ask.arguments['file_path']
-    return { label: `${typeof path === 'string' ? path : props.ask.tool} (server diff)`, text: server, ...diffCounts(server) }
+    return { label: t('web.approvals.server_diff', { path: typeof path === 'string' ? path : props.ask.tool }), text: server, ...diffCounts(server) }
   }
   return askDiffPreview(props.ask.tool, props.ask.arguments)
 })

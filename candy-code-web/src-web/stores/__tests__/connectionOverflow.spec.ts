@@ -196,7 +196,7 @@ describe('server.overflow resubscribes (ISS-052, G4-C client contract)', () => {
     seq = 7
     event('s1', 'message.created', { messageId: 'm8', role: 'user', kind: 'user', content: 'held row' }, true)
     connectionFlush()
-    const lostLine = `The session's host was lost — reattaching.`
+    const lostLine = 'The session’s host was lost — reattaching.'
 
     event(null, 'server.overflow', { dropped: 0, action: 'host-lost', sessionId: 's1' })
     connectionFlush()
@@ -225,7 +225,7 @@ describe('server.overflow resubscribes (ISS-052, G4-C client contract)', () => {
     event(null, 'server.overflow', { dropped: 7, action: 'resubscribe', sessionId: 's1' })
     connectionFlush()
 
-    expect(session.staleNotice).toBe('Events dropped while this tab fell behind (7) — resynchronising from a fresh snapshot.')
+    expect(session.staleNotice).toBe('Events dropped while this tab fell behind (7) — resynchronizing from a fresh snapshot.')
   })
 })
 

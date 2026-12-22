@@ -1,5 +1,6 @@
 import type { Events, MediaRef, PendingAsk, PermissionMode, ProtocolEvent, QueueEntry, SessionSnapshot, Usage } from '../protocol/generated'
 import { cacheShare } from '../lib/format'
+import { t } from '../lib/i18n'
 import { utf8Length } from '../protocol/jsonrpc'
 import { keepStarted } from './agents/tree'
 import { isPainted, isSettledNarration, leadContext, paintedIndexes } from './stepNarration'
@@ -448,9 +449,9 @@ export function applyPendingAsks(state: SessionState, asks: PendingAsk[]): void 
 
 /**
  * The G4-C drop audit sentence, in one place (CW-DBA-1). The transcript row and
- * the m38 pane row paint the same copy — one source, no drift. Like the spend
- * and compaction notices it is data-text (an audit of what the server
- * declared), not chrome copy, so it stays the shipped English literal.
+ * the m38 pane row paint the same copy — one source, no drift. The server sends
+ * the figures; the words of this row, as of the spend, compaction and stop
+ * rows, are the page's, in the language it had when the row came.
  *
  * The server answers `server.overflow` for two reasons and the action says
  * which: this tab fell behind and its ephemeral feed was dropped, or the
@@ -461,8 +462,8 @@ export function applyPendingAsks(state: SessionState, asks: PendingAsk[]): void 
  */
 export const overflowNoticeCopy = (dropped: number, hostLost: boolean): string =>
   hostLost
-    ? `The session's host was lost — reattaching.`
-    : `Events dropped while this tab fell behind (${dropped}) — resynchronising from a fresh snapshot.`
+    ? t('web.transcript.host_lost')
+    : t('web.transcript.overflow', { n: dropped })
 
 export function noteOverflow(state: SessionState, dropped: number, key: string, hostLost: boolean): void {
   upsert(state, {
@@ -957,7 +958,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
         kind: 'notice',
         key: `compaction:${envelope.seq ?? envelope.ts}`,
         level: 'info',
-        content: `History compacted (${data.kind}): ${data.before} → ${data.after} tokens`,
+        content: t('web.transcript.compacted', { kind: data.kind, before: data.before, after: data.after }),
       })
       break
     }
@@ -968,7 +969,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
         kind: 'notice',
         key: `spend:${envelope.seq ?? envelope.ts}`,
         level: 'warn',
-        content: `Spend cap reached: $${data.spent.toFixed(2)} of $${data.cap.toFixed(2)}`,
+        content: t('web.transcript.spend_cap', { spent: `$${data.spent.toFixed(2)}`, cap: `$${data.cap.toFixed(2)}` }),
       })
       break
     }
@@ -1039,21 +1040,21 @@ function errorKind(value: unknown): ErrorKind | undefined {
 export function stopText(stopReason: string, error?: string): string {
   switch (stopReason) {
     case 'cancelled':
-      return 'Turn cancelled.'
+      return t('web.transcript.stop_cancelled')
     case 'max_steps':
-      return 'Turn stopped: it reached its step limit.'
+      return t('web.transcript.stop_max_steps')
     case 'length':
-      return 'Turn stopped: the reply hit the output limit.'
+      return t('web.transcript.stop_length')
     case 'spend_cap':
-      return 'Turn stopped: the spend cap was reached.'
+      return t('web.transcript.stop_spend_cap')
     case 'loop_guard':
       // ISS-113: was falling through to the generic `Turn ended (loop_guard).`
       // row; the TUI names the guard (chat.turn.loop_guard), so the web
       // transcript must not read it as an unexplained end.
-      return 'Turn stopped: the loop guard cut a repeating tool call.'
+      return t('web.transcript.stop_loop_guard')
     case 'error':
-      return error ? `Turn failed: ${error}` : 'Turn failed.'
+      return error ? t('web.transcript.stop_error_reason', { reason: error }) : t('web.transcript.stop_error')
     default:
-      return `Turn ended (${stopReason}).`
+      return t('web.transcript.stop_other', { reason: stopReason })
   }
 }

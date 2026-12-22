@@ -165,13 +165,13 @@ onMounted(() => void load())
         @change="chooseBase"
       >
         <option :value="0">HEAD</option>
-        <option v-for="k in choices" :key="k" :value="k">{{ k }} turn{{ k === 1 ? '' : 's' }} ago</option>
+        <option v-for="k in choices" :key="k" :value="k">{{ k === 1 ? t('web.panels.changes_turn_ago') : t('web.panels.changes_turns_ago', { n: k }) }}</option>
       </select>
       <label v-if="base > 0 && bases > 1" class="turn-only" :title="t('web.panels.changes_turn_only_title')">
         <input type="checkbox" :checked="turnOnly" :disabled="loading" data-testid="changes-turn-only" @change="toggleTurnOnly">
         {{ t('web.panels.changes_turn_only') }}
       </label>
-      <span v-if="loaded" class="count" data-testid="changes-count">{{ items.length }} changed</span>
+      <span v-if="loaded" class="count" data-testid="changes-count">{{ t('web.panels.changes_count', { n: items.length }) }}</span>
       <button type="button" class="link" data-testid="changes-reload" :disabled="loading" @click="load">{{ t('web.panels.reload') }}</button>
     </div>
     <p v-if="error" class="error" role="alert" data-testid="changes-error">{{ error }}</p>
@@ -200,12 +200,12 @@ onMounted(() => void load())
       <p v-if="diffTruncated" class="warn" data-testid="diff-truncated">{{ t('web.panels.changes_truncated_diff') }}</p>
       <!-- The stub precedes the untracked line in this chain: a refused diff is not an untracked file. -->
       <p v-if="diffError" class="error" role="alert" data-testid="changes-diff-error">{{ diffError }}</p>
-      <p v-else-if="untracked" class="empty" data-testid="changes-untracked">{{ selected }} is untracked — no diff for it in the workspace.</p>
+      <p v-else-if="untracked" class="empty" data-testid="changes-untracked">{{ t('web.panels.changes_untracked', { path: selected ?? '' }) }}</p>
       <template v-else-if="shownDiff">
         <div class="diff-head">
           <span v-if="selection" class="sel" data-testid="changes-selected">{{ selection.path }}</span>
           <span v-else class="sel" data-testid="changes-selected">{{ t('web.panels.changes_all_files') }}</span>
-          <span v-if="base > 0" class="hint" data-testid="changes-diff-ref">against {{ diffRef }}</span>
+          <span v-if="base > 0" class="hint" data-testid="changes-diff-ref">{{ t('web.panels.changes_against', { ref: diffRef }) }}</span>
           <span v-else-if="selection" class="hint">{{ t('web.panels.changes_hint') }}</span>
           <!-- The viewer-wide diff layout pref (`stores/settings.ts`, the state
                every DiffView mount reads) finally gets its control: a header

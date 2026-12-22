@@ -93,18 +93,18 @@ function openAgent(id: string): void {
  * values are frozen server-side (E347/E375), so this is the full pair, not a
  * growing list; an unmapped future spelling still degrades to camel-split words.
  */
-const DENIAL_KIND_NOUNS: Record<string, string> = {
-  Refused: 'permission',
-  Unanswered: 'no answer',
-  Hook: 'hook',
-  'Permission denied:': 'permission',
-  'Permission required:': 'no answer',
-  'Hook denied:': 'hook',
-}
-
 function humaniseDenialKind(kind: string): string {
-  const noun = DENIAL_KIND_NOUNS[kind]
-  if (noun !== undefined) return noun
+  switch (kind) {
+    case 'Refused':
+    case 'Permission denied:':
+      return t('web.transcript.denial_permission')
+    case 'Unanswered':
+    case 'Permission required:':
+      return t('web.transcript.denial_unanswered')
+    case 'Hook':
+    case 'Hook denied:':
+      return t('web.transcript.denial_hook')
+  }
   const spaced = kind.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase()
   return spaced.trim() === '' ? kind : spaced
 }

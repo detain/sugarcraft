@@ -84,7 +84,7 @@ function openHistory(): void {
 }
 
 async function undoTo(revision: MemoryRevision): Promise<void> {
-  if (typeof window !== 'undefined' && !window.confirm(`Undo the memory store to ${revision.shortSha} ("${revision.subject}")? The home store's notes are replaced by that commit's state.`)) return
+  if (typeof window !== 'undefined' && !window.confirm(t('web.panels.mem_undo_confirm', { sha: revision.shortSha, subject: revision.subject }))) return
   await act(async () => {
     await memory.undo(revision.sha)
     await memory.log()
@@ -99,7 +99,7 @@ async function add(): Promise<void> {
   await act(async () => {
     const receipt = await memory.add(text)
     if (receipt.fellBackToHome) {
-      notice.value = 'This project note could not be written into the repository; it was saved to your home memory instead, where teammates will not see it.'
+      notice.value = t('web.panels.mem_fell_back')
     }
     drafts.sent(key, typed)
   })
@@ -123,7 +123,7 @@ async function saveEdit(entry: MemoryEntry): Promise<void> {
 }
 
 async function remove(id: string): Promise<void> {
-  if (typeof window !== 'undefined' && !window.confirm('Delete this note?')) return
+  if (typeof window !== 'undefined' && !window.confirm(t('web.panels.mem_delete_confirm'))) return
   await act(() => memory.remove(id))
 }
 </script>
@@ -171,7 +171,7 @@ async function remove(id: string): Promise<void> {
         </div>
       </li>
     </ul>
-    <p v-if="memory.entries.length === 0 && !memory.loading" class="empty">{{ memory.query ? 'No note matches.' : `No ${memory.scope} notes.` }}</p>
+    <p v-if="memory.entries.length === 0 && !memory.loading" class="empty">{{ memory.query ? t('web.panels.mem_no_match') : t('web.panels.mem_none', { scope: memory.scope }) }}</p>
     <ul class="notes">
       <li v-for="entry in memory.entries" :key="entry.id" data-testid="memory-entry" :data-id="entry.id">
         <template v-if="drafts.texts[editKey(entry)] !== undefined">

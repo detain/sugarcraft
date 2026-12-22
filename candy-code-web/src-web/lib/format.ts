@@ -1,6 +1,7 @@
 /** Small display helpers shared by the cards and the status bar. */
 
 import type { SessionSummary, Usage } from '../protocol/generated'
+import { t } from './i18n'
 
 /** The one argument that says what a tool call does, for its card header. */
 export function keyArgument(args: Record<string, unknown>): string {
@@ -28,6 +29,20 @@ export function sessionLabel(summary: SessionSummary | undefined, sessionId: str
   if (summary?.name) return summary.name
   if (summary?.preview) return oneLine(summary.preview, 48)
   return sessionId
+}
+
+/** What a session is doing, in words; nothing for a closed one. */
+export function sessionStatus(status: SessionSummary['status']): string {
+  switch (status) {
+    case 'busy':
+      return t('web.chrome.status.working')
+    case 'waiting_permission':
+      return t('web.chrome.status.waiting')
+    case 'idle':
+      return t('web.chrome.status.idle')
+    case 'closed':
+      return ''
+  }
 }
 
 export function duration(ms: number | undefined): string {

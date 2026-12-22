@@ -118,7 +118,7 @@ describe('SidePanels', () => {
     const wrapper = mount(SidePanels, { props: { sessionId: null }, global: { plugins: [pinia] } })
     await wrapper.find('[data-testid="panels-toggle"]').trigger('click')
     expect(wrapper.find('[data-testid="side-panels"]').attributes('data-panel')).toBe('agents')
-    expect(wrapper.text()).toContain('Open a session to see its agents')
+    expect(wrapper.text()).toContain('Open a session to use this panel: Agents.')
     await wrapper.find('[data-testid="panel-tab-memory"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="memory-panel"]').exists()).toBe(true)

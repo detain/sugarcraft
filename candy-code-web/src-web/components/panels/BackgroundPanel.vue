@@ -124,11 +124,11 @@ function toggle(session: BackgroundSession): void {
           <span class="status" :class="session.status">{{ session.status.replace('_', ' ') }}</span>
           <span class="name">{{ session.name || session.task }}</span>
           <span v-if="background.isOwn(session)" class="mode" data-testid="bg-own">{{ t('web.panels.bg_this_session') }}</span>
-          <span v-if="spawnMode" class="mode" :class="{ bypass: isBypassClass }" data-testid="bg-mode">mode: {{ spawnMode }}</span>
+          <span v-if="spawnMode" class="mode" :class="{ bypass: isBypassClass }" data-testid="bg-mode">{{ t('web.chrome.status.mode', { mode: spawnMode }) }}</span>
           <span class="meta">{{ ago(session.createdAt) }}<template v-if="session.tokensUsed"> · {{ tokens(session.tokensUsed) }} tok</template><template v-if="session.costUsd || isUnpriced(session)"> · {{ spendLabel(session.costUsd, isUnpriced(session)) }}</template></span>
         </button>
         <p v-if="isBypassClass" class="bypass-warning" role="alert" data-testid="bg-bypass-warning">
-          Permission mode {{ spawnMode }}: nothing will ask a human before this run acts.
+          {{ t('web.panels.bg_bypass', { mode: spawnMode ?? '' }) }}
         </p>
         <div v-if="expanded === session.bgId" class="body">
           <p class="task">{{ session.task }}</p>

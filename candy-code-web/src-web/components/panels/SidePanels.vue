@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useBackgroundStore } from '../../stores/agents/background'
-import { PANEL_LABELS, PANELS, usePanelsStore, type PanelName } from '../../stores/agents/panels'
+import { panelLabel, PANELS, usePanelsStore, type PanelName } from '../../stores/agents/panels'
 import { activeCount, buildTree, foldRuns } from '../../stores/agents/tree'
 import { useAgentsStore } from '../../stores/agents/agents'
 import { useSessionStore } from '../../stores/session'
@@ -95,11 +95,11 @@ function onKey(event: KeyboardEvent): void {
         :class="{ on: panels.active === panel }"
         :data-testid="`panel-tab-${panel}`"
         @click="panels.show(panel)"
-      >{{ PANEL_LABELS[panel] }}<span v-if="badge(panel) > 0" class="dot">{{ badge(panel) }}</span></button>
+      >{{ panelLabel(panel) }}<span v-if="badge(panel) > 0" class="dot">{{ badge(panel) }}</span></button>
       <button type="button" class="close link" :aria-label="t('web.chrome.panels.close_aria')" data-testid="panels-close" @click="panels.toggle(false)">✕</button>
     </div>
     <div class="body" role="tabpanel">
-      <p v-if="needsSession" class="empty">{{ t('web.chrome.panels.empty', { label: PANEL_LABELS[panels.active].toLowerCase() }) }}</p>
+      <p v-if="needsSession" class="empty">{{ t('web.chrome.panels.empty', { label: panelLabel(panels.active) }) }}</p>
       <AgentsPanel v-else-if="panels.active === 'agents' && sessionId" :session-id="sessionId" />
       <TodoPanel v-else-if="panels.active === 'todo' && sessionId" :session-id="sessionId" />
       <WorkflowPanel v-else-if="panels.active === 'workflows' && sessionId" :session-id="sessionId" />

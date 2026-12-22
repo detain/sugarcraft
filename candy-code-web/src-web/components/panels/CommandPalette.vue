@@ -4,9 +4,9 @@ import { t } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
 import { useRouter } from 'vue-router'
 import { commandName, worksHere } from '../../lib/commandRows'
-import { oneLine } from '../../lib/format'
+import { oneLine, sessionStatus } from '../../lib/format'
 import { bindingFor, captureActive, matchesBinding } from '../../lib/keymap'
-import { PANEL_LABELS, PANELS, usePanelsStore } from '../../stores/agents/panels'
+import { panelLabel, PANELS, usePanelsStore } from '../../stores/agents/panels'
 import { useLayoutStore } from '../../stores/layout'
 import { useConnectionStore } from '../../stores/connection'
 import { describe, restoredPrompt, useSessionStore, type CommandInfo } from '../../stores/session'
@@ -118,7 +118,7 @@ const entries = computed<Entry[]>(() => {
   list.push({ id: 'clear-history', group: actionsGroup, label: t('web.panels.palette_clear'), hint: t('web.panels.palette_clear_hint'), run: clearHistory })
   list.push({ id: 'panels', group: actionsGroup, label: panels.open ? t('web.panels.palette_panels_close') : t('web.panels.palette_panels_open'), run: () => panels.toggle() })
   for (const panel of PANELS) {
-    list.push({ id: `panel-${panel}`, group: t('web.panels.palette_group_panels'), label: t('web.panels.palette_panel_entry', { label: PANEL_LABELS[panel] }), run: () => panels.show(panel) })
+    list.push({ id: `panel-${panel}`, group: t('web.panels.palette_group_panels'), label: t('web.panels.palette_panel_entry', { label: panelLabel(panel) }), run: () => panels.show(panel) })
   }
   if (props.sessionId !== null) {
     const session = useSessionStore(props.sessionId)
@@ -156,7 +156,7 @@ const entries = computed<Entry[]>(() => {
       id: `session-${summary.id}`,
       group: t('web.panels.palette_group_sessions'),
       label: summary.name || (summary.preview ? oneLine(summary.preview, 60) : summary.id),
-      hint: summary.status === 'closed' ? '' : summary.status.replace('_', ' '),
+      hint: sessionStatus(summary.status),
       run: () => router.push({ name: 'session', params: { id: summary.id } }),
     })
   }

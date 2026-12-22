@@ -38,15 +38,8 @@ const ROOT = resolve(process.cwd(), 'src-web')
 
 /** Frozen offenders: `file|shape|flattened text`, sorted. */
 const KNOWN_RAWS = [
-  "src-web/components/panels/BackgroundPanel.vue|text|Permission mode : nothing will ask a human before this run acts.",
-  "src-web/components/panels/ChangesPanel.vue|text|is untracked — no diff for it in the workspace.",
   "src-web/components/panels/GeneratePanel.vue|script|Image generation and video generation are not enabled on this server.",
   "src-web/components/panels/GeneratePanel.vue|script|This server does not report media capability, so generation is not offered.",
-  "src-web/components/panels/MemoryPanel.vue|interp|No note matches.",
-  "src-web/components/panels/MemoryPanel.vue|interp|No notes.",
-  "src-web/components/panels/MemoryPanel.vue|script|Delete this note?",
-  "src-web/components/panels/MemoryPanel.vue|script|This project note could not be written into the repository; it was saved to your home memory instead, where teammates will not see it.",
-  "src-web/components/panels/MemoryPanel.vue|script|Undo the memory store to (\" \")? The home store's notes are replaced by that commit's state.",
   "src-web/components/panels/ProcessesSection.vue|script|No output yet.",
   "src-web/components/panels/UsagePanel.vue|text|Sessions kept day",
   "src-web/components/settings/SettingsView.vue|script|Saved setting to",
@@ -75,13 +68,6 @@ const KNOWN_RAWS = [
   "src-web/stores/clientTools.ts|ts|the tool did not finish before its deadline",
   "src-web/stores/clientTools.ts|ts|this tab no longer implements that tool",
   "src-web/stores/clientTools.ts|ts|tools.client.register answered without a registration id",
-  "src-web/stores/reducer.ts|ts|Events dropped while this tab fell behind ( ) — resynchronising from a fresh snapshot.",
-  "src-web/stores/reducer.ts|ts|Spend cap reached: $ of $",
-  "src-web/stores/reducer.ts|ts|The session's host was lost — reattaching.",
-  "src-web/stores/reducer.ts|ts|Turn stopped: it reached its step limit.",
-  "src-web/stores/reducer.ts|ts|Turn stopped: the loop guard cut a repeating tool call.",
-  "src-web/stores/reducer.ts|ts|Turn stopped: the reply hit the output limit.",
-  "src-web/stores/reducer.ts|ts|Turn stopped: the spend cap was reached.",
   "src-web/stores/session.ts|ts|documents ride a prose prompt; a /command or !bang takes none",
   "src-web/stores/session.ts|ts|images ride a prose prompt; a /command or !bang takes none",
   "src-web/stores/session.ts|ts|the older page carried no rows",
@@ -167,8 +153,8 @@ describe('raw-copy census (MA-17)', () => {
     // (CanvasCard, attention.ts and the Composer/StatusBar/Banner copy all moved
     // behind web.* keys). The floor is the MEASURED figure, re-derived — the
     // set-equality leg above stays exact, so this tightens the ratchet, never loosens it.
-    // 2026-12-22: 56, the refusal of a terminal-only command is worded by the server, and the workflow panel's badge is translated.
-    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(56)
+    // 2026-12-22: 42, the reducer's own rows and the panels' last sentences are catalog keys.
+    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(42)
   })
 
   test('the shipped tree matches the frozen offender roster exactly', () => {
