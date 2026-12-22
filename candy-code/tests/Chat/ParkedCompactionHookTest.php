@@ -14,7 +14,13 @@ use SugarCraft\Code\Backend;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\App\GoalJudgedMsg;
 use SugarCraft\Code\App\HistoryCompactedMsg;
+use SugarCraft\Code\Context\RowOrigin;
+use SugarCraft\Code\Goal\GoalJudge;
+use SugarCraft\Code\Goal\GoalMode;
+use SugarCraft\Code\Goal\GoalState;
+use SugarCraft\Code\Goal\GoalVerdict;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Hooks\HookInterface;
@@ -173,6 +179,32 @@ final class ParkedCompactionHookTest extends TestCase
         $this->assertSame(Role::System, $wire[$promptAt - 1]->role);
         $this->assertSame(1, $this->countSaying($wire, self::PARKED_NOTE), 'carried once, not duplicated by the landing');
         $this->assertSame(1, $this->countSaying($dispatched->history, self::PARKED_NOTE));
+    }
+
+    /** A goal's follow-up goes through the same door, and stays the harness's text on this route too. */
+    public function testAGoalFollowUpParkedForACompactionIsStillANotice(): void
+    {
+        $goal = GoalState::new(GoalMode::Goal, 'the suite passes');
+        $chat = $this->chat([...self::compactablePairs(), $goal->toMessage()], $this->mainBackend(), $this->summarizer(), HookResult::allow());
+        $chat = (new \ReflectionMethod(Chat::class, 'mutate'))->invoke($chat, ['inFlight' => true, 'inputBuf' => '']);
+        $verdict = new GoalJudgedMsg(
+            (new \ReflectionProperty(Chat::class, 'generation'))->getValue($chat),
+            (new \ReflectionProperty(Chat::class, 'currentSessionId'))->getValue($chat),
+            GoalVerdict::new(false, 40, ['the run is not shown']),
+            null,
+            null,
+        );
+
+        [$parked, $cmd] = $chat->update($verdict);
+        $this->assertNotNull($this->latchOf($parked), 'the follow-up waits for the summaries');
+        [$landed] = $parked->update($this->resolve($cmd));
+
+        $followup = GoalJudge::followupPrompt($goal->withRound(1), GoalVerdict::new(false, 40, ['the run is not shown']));
+        foreach (['parked' => $parked, 'landed' => $landed] as $when => $state) {
+            $at = $this->lastIndexOfUser($state->history, $followup);
+            $this->assertNotSame(-1, $at, $when);
+            $this->assertSame(RowOrigin::Notice, $state->history[$at]->origin, $when);
+        }
     }
 
     // =====================================================================
