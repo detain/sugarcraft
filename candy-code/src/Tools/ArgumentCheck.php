@@ -179,7 +179,8 @@ final class ArgumentCheck
      * there is the best sign of a cut between two arguments. A lost OPTIONAL
      * one leaves no sign, so it is only accepted where the result shows it and
      * nothing was started: reading, and editing files. A Workflow without the
-     * `dryRun` it was sent with would be the real, paid run.
+     * `dryRun` it was sent with would be the real, paid run. A Skill only reads
+     * for the permission gate; it can start an agent of its own.
      *
      * @param array<array-key, mixed> $args
      */
@@ -193,7 +194,7 @@ final class ArgumentCheck
         if ($missing !== []) {
             return 'lack ' . self::quoted($missing);
         }
-        if (\in_array($tool->name(), [...ToolCatalog::namesOf(ToolPermissionClass::Read), ...self::FILE_EDITS], true)) {
+        if (\in_array($tool->name(), [...array_diff(ToolCatalog::namesOf(ToolPermissionClass::Read), ['Skill']), ...self::FILE_EDITS], true)) {
             return null;
         }
         $optional = array_map('strval', array_keys(\is_array($schema['properties'] ?? null) ? $schema['properties'] : []));

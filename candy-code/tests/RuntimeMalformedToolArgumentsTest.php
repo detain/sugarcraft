@@ -416,6 +416,7 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
             ['Write', '{"file_path": "out.txt", "content": "part one"', new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir), 'and lack `description`'],
             ['Workflow', '{"name": "review"', $spy('Workflow', $workflow), 'may have lost an optional parameter (`dryRun`)'],
             ['Bash', '{"command": "touch ' . $started . '", "description": "x"', new \SugarCraft\Code\Tools\BuiltIn\Bash($this->markerDir), 'may have lost an optional parameter ('],
+            ['Skill', '{"name": "deep-dive"', $spy('Skill', ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'args' => ['type' => 'string'], 'asset' => ['type' => 'string']], 'required' => ['name']]), 'may have lost an optional parameter (`args`, `asset`)'],
             ['mcp__x__y', '{"name": "review"', $spy('mcp__x__y', $workflow), 'may have lost an optional parameter (`dryRun`)'],
         ] as [$name, $raw, $tool, $why]) {
             $call = ToolCall::fromUnclosedWire('call_1', $name, $raw);
