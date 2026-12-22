@@ -2558,17 +2558,15 @@ final class App implements Model, RevisionCapable
      */
     private function deferFirstRunWizard(string $provider): array
     {
-        self::selectProviderForNextLaunch($provider);
+        $refusal = ProviderKeyStore::select($provider);
+        if ($refusal !== null) {
+            return [$this->closeFirstRunWizard()->withStatus($refusal), null];
+        }
 
         return $this->dismissFirstRunWizard(status: Lang::t('keys.wizard.selected_later', [
             'provider' => $provider,
             'command' => 'candy-code login ' . $provider,
         ]));
-    }
-
-    private static function selectProviderForNextLaunch(string $provider): void
-    {
-        \SugarCraft\Code\Cli\Bootstrap::writeUserConfig(['provider' => $provider]);
     }
 
     /**
@@ -2595,16 +2593,15 @@ final class App implements Model, RevisionCapable
         if ($this->chat === null) {
             // No hosted chat to switch (a bare shell): the next launch
             // picks the choice up — say exactly that.
-            self::selectProviderForNextLaunch($provider);
+            $refusal = ProviderKeyStore::select($provider);
 
-            return [$closed->withStatus(Lang::t('keys.wizard.stored', ['provider' => $provider])), null];
+            return [$closed->withStatus($refusal ?? Lang::t('keys.wizard.stored', ['provider' => $provider])), null];
         }
 
         [$nextChat, $cmd] = $this->chat->switchProvider($provider);
         $closed = $closed->mutate(['chat' => $nextChat]);
         if ($nextChat->backend() === $this->chat->backend()) {
-            self::selectProviderForNextLaunch($provider);
-            $closed = $closed->withStatus(Lang::t('keys.wizard.selected_incomplete', ['provider' => $provider]));
+            $closed = $closed->withStatus(ProviderKeyStore::select($provider) ?? Lang::t('keys.wizard.selected_incomplete', ['provider' => $provider]));
         }
 
         return [$closed, $cmd];

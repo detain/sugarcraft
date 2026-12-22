@@ -54,9 +54,6 @@ use PHPUnit\Framework\TestCase;
 final class SettingsWriterCensusTest extends TestCase
 {
     private const EXPECTED_USER_CONFIG_WRITERS = [
-        // The setup wizard's `provider` choice when the live session cannot
-        // switch to it yet; a switch that works persists through onConfigChange.
-        'App/App.php::selectProviderForNextLaunch' => 1,
         // 2026-10-27: chat()'s body lives in buildChat() since the tab-factory
         // extraction (P-TABS.d); the writer credit follows the body.
         'Cli/Bootstrap.php::buildChat' => 1,
@@ -74,6 +71,9 @@ final class SettingsWriterCensusTest extends TestCase
         // instead of persisting a dead `[]`, and the disable arm's append.
         // A glob-shaped name is refused before any of the three is reached.
         'Commands/McpAuthCommand.php::persistSessionToggle' => 3,
+        // The setup wizard's `provider` choice when the live session cannot
+        // switch to it yet; a switch that works persists through onConfigChange.
+        'Config/ProviderKeyStore.php::select' => 1,
         // S-O20: ProviderKeyStore::store no longer calls writeUserConfig; it
         // merges inside Bootstrap::mutateUserConfig so the read is under the lock.
     ];

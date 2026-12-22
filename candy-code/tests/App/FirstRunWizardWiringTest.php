@@ -207,6 +207,25 @@ final class FirstRunWizardWiringTest extends TestCase
         self::assertStringContainsString('GCP_PROJECT_ID', $history[array_key_last($history)]->content);
     }
 
+    /** A file that cannot be merged is never written, and the wizard must not claim otherwise. */
+    public function testAChoiceThatCouldNotBeSavedIsReported(): void
+    {
+        $path = Bootstrap::userConfigPath();
+        @mkdir(\dirname($path), 0700, true);
+        file_put_contents($path, '{"theme": ');
+
+        $open = static fn (App $app, string $type): App => $app->withFirstRunWizard(FirstRunWizard::open([$type]))->update(new KeyMsg(KeyType::Enter))[0];
+        $later = $open($this->app()->withChat($this->chat()), 'openai')->update(new KeyMsg(KeyType::Tab))[0];
+        $bare = $open($this->app(), 'claude-code')->update(new KeyMsg(KeyType::Enter))[0];
+
+        foreach ([[$later, 'openai'], [$bare, 'claude-code']] as [$app, $type]) {
+            self::assertNull($app->firstRunWizard);
+            self::assertStringContainsString($type . ' was not saved as the provider', (string) $app->status);
+        }
+        self::assertFalse(FirstRunWizard::isDismissed(), 'the next launch offers the wizard again');
+        self::assertSame('{"theme": ', file_get_contents($path));
+    }
+
     /**
      * Lay a user config into the sandbox before the first read: the
      * launcher memoises the parse per config path, so the write has to

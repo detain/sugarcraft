@@ -620,6 +620,8 @@ final class ReadPathCensusTest extends TestCase
             'CALLER_SUPPLIED — `store()`\'s write-back re-read: the SAME path, re-read only to confirm '
                 . 'the slot settled before any success is promised (writeUserConfig() can bail '
                 . 'unwritten); the never-fabricate law lifted from Subcommands::loginStoreKey',
+            'CALLER_SUPPLIED — `select()`\'s re-read of the same path, for the same reason: the chosen '
+                . 'provider is announced only once the file holds it',
         ],
         'Config/SettingsFileWatch.php|file_get_contents' => [
             'CALLER_SUPPLIED — hashOf() fingerprints one settings path so a hand edit reaches '

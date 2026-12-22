@@ -129,6 +129,23 @@ final class ProviderKeyStore
     }
 
     /**
+     * Make $provider the one the next launch starts with.
+     *
+     * @return string|null as {@see store()}
+     */
+    public static function select(string $provider): ?string
+    {
+        Bootstrap::writeUserConfig(['provider' => $provider]);
+
+        $path = Bootstrap::userConfigPath();
+        $settled = \json_decode((string) @\file_get_contents($path), true);
+
+        return \is_array($settled) && ($settled['provider'] ?? null) === $provider
+            ? null
+            : Lang::t('keys.wizard.not_saved', ['path' => $path, 'provider' => $provider]);
+    }
+
+    /**
      * Whether $settings point the block at another server than the stored one.
      * A path or a trailing slash is still the same server. A block without an
      * address does not count: its key was stored for whatever comes.
