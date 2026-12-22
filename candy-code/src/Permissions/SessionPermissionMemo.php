@@ -730,8 +730,10 @@ final class SessionPermissionMemo
             if ($index === 0 && $program === 'cd') {
                 $directories = ReadOnlyCommands::leavingRoot($directories, $parsed->terminators[$index]);
             }
-            // A `cd` only a grant covers may lead anywhere: no later part is a read of the project.
-            $readOnlyCovers = $readOnlyCovers && ($covered || $program !== 'cd');
+            // A `cd` only a grant covers may lead anywhere, and `printf -v PATH` changes
+            // what `ls` is: no later part is a read of the project.
+            $readOnlyCovers = $readOnlyCovers && ($covered || ($program !== 'cd'
+                && !ShellAssignments::reachesLaterCommands($words, $parsed->expandable[$index] ?? [], $parsed->dollars[$index] ?? [], $source)));
             if (!$covered && !self::ruleCoversSource($rules, $source, $projectRoot)) {
                 return false;
             }
@@ -757,6 +759,10 @@ final class SessionPermissionMemo
             return false;
         }
         $root = $projectRoot === '' ? null : $projectRoot;
+        // A loop comes back to the commands in front of the one that sets the name.
+        foreach (ShellCompound::simpleCommands($items) as $node) {
+            $readOnlyCovers = $readOnlyCovers && !ShellAssignments::reachesLaterCommands($node['words'], $node['flags'], $node['dollars'], $node['source']);
+        }
         // The loop's own words (`for f in .env`) are in no body command's
         // source, so the auto-allow's two whole-line refusals are made here.
         $bodiesReadOnly = $readOnlyCovers && !ProtectFilesHook::namesProtectedFile($command)

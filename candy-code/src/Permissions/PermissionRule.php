@@ -974,6 +974,9 @@ final class PermissionRule
 
         $rawOnly = false;
         foreach ([...$parsed->substitutions, ...$parsed->parameterExpansions] as $opener) {
+            if ($opener === '((' && $argumentPattern === '*') {
+                continue; // arithmetic is no command of another name to a grant on all of them
+            }
             if (!str_contains($argumentPattern, $opener)) {
                 return false;
             }

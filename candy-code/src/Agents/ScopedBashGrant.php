@@ -9,6 +9,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
+use SugarCraft\Code\Permissions\ShellAssignments;
 use SugarCraft\Code\Permissions\ShellCompound;
 use SugarCraft\Code\Permissions\ShellWords;
 use SugarCraft\Code\ToolCall;
@@ -218,11 +219,16 @@ final class ScopedBashGrant
     {
         $parsed = ShellWords::parse($command);
         foreach ($parsed->commands as $index => $words) {
+            $flags = $parsed->expandable[$index] ?? [];
+            $dollars = $parsed->dollars[$index] ?? [];
             while ($words !== [] && in_array($words[0], self::LEADING_KEYWORDS, true)) {
                 array_shift($words);
+                array_shift($flags);
+                array_shift($dollars);
             }
             $program = $words[0] ?? '';
-            if (!in_array($program, self::SHELL_STATE, true) && preg_match('/^\w+(?:\[[^]]*\])?\+?=/', $program) !== 1) {
+            if (!in_array($program, self::SHELL_STATE, true) && preg_match('/^\w+(?:\[[^]]*\])?\+?=/', $program) !== 1
+                && !ShellAssignments::reachesLaterCommands($words, $flags, $dollars, $parsed->sources[$index] ?? '')) {
                 continue;
             }
             if (!ReadOnlyCommands::autoAllows(trim($parsed->sources[$index] ?? ''), $projectRoot)) {

@@ -4587,9 +4587,10 @@ final class DocFigureProseDriftTest extends TestCase
         // — the vendor's own word for its per-checkout override, a fourth
         // unrelated vocabulary. The page's memory-scoped claim still holds.
         // ScopedBashGrant is the fifth: `local` the shell builtin, in its list
-        // of builtins that change the shell's own state.
+        // of builtins that change the shell's own state; ShellAssignments, the
+        // sixth, lists the same builtin among those that set a variable.
         self::assertSame(
-            ['src/Agents/MemoryScope.php', 'src/Agents/ScopedBashGrant.php', 'src/Hooks/ClaudeSettingsHooks.php', 'src/MCP/McpForeignTranslate.php', 'src/Tui/MediaForm/ImportPng.php'],
+            ['src/Agents/MemoryScope.php', 'src/Agents/ScopedBashGrant.php', 'src/Hooks/ClaudeSettingsHooks.php', 'src/MCP/McpForeignTranslate.php', 'src/Permissions/ShellAssignments.php', 'src/Tui/MediaForm/ImportPng.php'],
             array_keys($sites),
             sprintf('the page enumerates every live `%s` carrier by name — a new one appeared, or a judged one moved', $needle),
         );

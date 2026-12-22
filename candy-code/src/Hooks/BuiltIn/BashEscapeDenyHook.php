@@ -445,7 +445,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
         foreach ($parsed->commands as $index => $words) {
             $inputs = [];
             foreach ($parsed->redirections as $redirection) {
-                if ($redirection['command'] === $index && str_starts_with($redirection['op'], '<')) {
+                if ($redirection['command'] === $index && str_starts_with($redirection['op'], '<') && !isset($redirection['variable'])) {
                     $inputs[] = [$redirection['op'], $redirection['target'] ?? ''];
                 }
             }

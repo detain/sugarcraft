@@ -342,6 +342,14 @@ or a program obeys (`PATH`, `IFS`, `HOME`, `LC_ALL`, `GIT_PAGER`, `LD_PRELOAD`,
 any name in the environment the shell is started with), `until`, `case`, `select`,
 `while` on anything but `read`, `for ((…))`, and a loop in the background.
 
+**Setting a variable** any other way follows the same rule for names.
+`echo x {log}</dev/null`, where bash stores a descriptor's number in `log`,
+runs unasked; `{PATH}</dev/null` asks, because the `ls` after it would be
+the project's own. Arithmetic (`((…))`, `$((…))`, `$[…]`) always asks: it can
+assign through the value of any variable it reads. After a command you granted
+that sets such a name (`printf -v PATH …`, `read HOME`, `export PATH=…`), the
+read-only commands behind it on the line are no longer covered by themselves.
+
 **`cd`** is allowed only into an existing directory **inside the project**
 (resolved like the leading `cd` an "always" grant strips — symlinks followed,
 no `~`, no `-`, and with `CDPATH` set a bare relative name does not count);

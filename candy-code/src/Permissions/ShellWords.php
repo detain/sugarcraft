@@ -68,10 +68,13 @@ final readonly class ShellWords
      *        quote removal, with redirections removed. A command consisting only
      *        of redirections (`> f`) is present as an empty list so the indices
      *        in {@see $redirections} stay meaningful.
-     * @param list<array{command: int, fd: ?string, op: string, target: ?string}> $redirections
+     * @param list<array{command: int, fd: ?string, op: string, target: ?string, variable?: string}> $redirections
      *        Every redirection, keyed to the index of the command it belongs to.
      *        `fd` is the explicit descriptor (`2` in `2>f`), `target` the
-     *        quote-removed word after the operator (the delimiter for `<<`).
+     *        quote-removed word after the operator (the delimiter for `<<`),
+     *        `variable` the name bash stores a descriptor of its own choice in
+     *        (`{log}>f`). A name with a subscript (`{a[i]}>f`) is there too, and
+     *        its word stays among the command's: only bash knows if it is one.
      * @param list<string> $substitutions The opener of every substitution in
      *        source order: `$(`, `` ` ``, `<(` or `>(`.
      * @param list<string> $operators Every control operator in source order.
@@ -85,7 +88,8 @@ final readonly class ShellWords
      *        second hands find a `-delete`. A caller that judges ARGUMENTS
      *        (rather than only the command name) cannot judge a flagged word.
      * @param list<string> $parameterExpansions The opener of every `${…}` and
-     *        `$[…]` in source order. Recorded separately from
+     *        `$[…]` in source order, and `((` for a `((…))` command: what looks
+     *        like words there is arithmetic. Recorded separately from
      *        {@see $substitutions} because they are not substitutions — and
      *        yet they can run one: an array subscript or a substring offset is
      *        evaluated ARITHMETICALLY, `${x@P}` is prompt-expanded, and both
@@ -118,7 +122,7 @@ final readonly class ShellWords
      *        substitutes, and whether the result is then split on whitespace.
      * @param list<string> $parameterExpansionBodies Parallel to
      *        {@see $parameterExpansions}: the raw text of each `${…}` / `$[…]`
-     *        group from its opener, so a caller can tell a plain `${name}`
+     *        group from its opener (`((` alone for a command), so a caller can tell a plain `${name}`
      *        (which evaluates nothing) from `${x:=…}` / `${a[i]}` / `${x@P}`.
      * @param bool $mixesQuotedGlobs Whether some word holds a quoted glob or
      *        brace character beside a live one (`\[x]*`, `"{a"{,b}`). Quote
@@ -195,6 +199,8 @@ final readonly class ShellWords
         $literal = '';
         $live = '';
         $mixesQuotedGlobs = false;
+        /** @var ?int $lastClose where the line's last `))` ends, once asked for */
+        $lastClose = null;
         /** @var ?int $pendingRedirect index into $redirections awaiting a target */
         $pendingRedirect = null;
         /** @var list<array{delimiter: string, stripTabs: bool}> $pendingHeredocs */
@@ -356,10 +362,23 @@ final readonly class ShellWords
 
             if ($char === '<' || $char === '>' || ($char === '&' && $next === '>')) {
                 $fd = null;
+                $variable = null;
                 if ($inWord && !$quoted && $current !== '' && ctype_digit($current) && $pendingRedirect === null) {
                     $fd = $current;
                     $current = '';
                     $inWord = false;
+                } elseif ($char !== '&' && $pendingRedirect === null
+                    && preg_match('/^\{([A-Za-z_][A-Za-z0-9_]*(\[.*\])?)\}$/Ds', $current, $match) === 1
+                    && (!$quoted || isset($match[2]))) {
+                    // `{name}<f`: not a word, the variable that gets the descriptor's number.
+                    $variable = $match[1];
+                    if (!isset($match[2])) {
+                        $current = '';
+                        $live = '';
+                        $inWord = false;
+                        $expands = false;
+                    }
+                    $endWord();
                 } else {
                     $endWord();
                 }
@@ -367,7 +386,8 @@ final readonly class ShellWords
                     $complete = false; // `> >f`
                 }
                 $op = self::readRedirectOperator($line, $i);
-                $redirections[] = ['command' => count($commands), 'fd' => $fd, 'op' => $op, 'target' => null];
+                $redirections[] = ['command' => count($commands), 'fd' => $fd, 'op' => $op, 'target' => null]
+                    + ($variable === null ? [] : ['variable' => $variable]);
                 $hasRedirect = true;
                 $pendingRedirect = count($redirections) - 1;
                 continue;
@@ -392,6 +412,14 @@ final readonly class ShellWords
                 }
                 $endCommand(substr($line, $segmentStart, $opStart - $segmentStart), $op);
                 $operators[] = $op;
+                if ($char === '(' && ($line[self::skipContinuations($line, $i + 1)] ?? '') === '(') {
+                    // Arithmetic if a `))` ends it; `((a); b)` is two subshells.
+                    $lastClose ??= preg_match('/.*\)(?:\\\\\n)*\)/s', $line, $match) === 0 ? 0 : strlen($match[0] ?? $line);
+                    if ($i < $lastClose) {
+                        $parameterExpansions[] = '((';
+                        $parameterExpansionBodies[] = '((';
+                    }
+                }
                 if ($char === "\n" && $pendingHeredocs !== []) {
                     if (!self::skipHeredocBodies($line, $i, $pendingHeredocs)) {
                         $complete = false;
@@ -835,14 +863,19 @@ final readonly class ShellWords
      * - NOT inert: `<>` opens read-WRITE (creating the file), and `<<`/`<<-`
      *   here-doc bodies are expanded by bash (`$(…)` in a body runs) but are
      *   skipped, unparsed, by {@see parse()} — so nothing has looked at them.
+     * - NOT inert either: `{PATH}<f`, which sets a variable that something
+     *   obeys ({@see LoopNames}). `{log}<f` is judged by the rest.
      *
      * Shared by Plan mode's read-only Bash check and the fail-closed `Allow`
      * arm of {@see PermissionRule}; both GRANT on a true answer.
      *
-     * @param array{command: int, fd: ?string, op: string, target: ?string} $redirection
+     * @param array{command: int, fd: ?string, op: string, target: ?string, variable?: string} $redirection
      */
     public static function isInertRedirection(array $redirection): bool
     {
+        if (isset($redirection['variable']) && !LoopNames::isPlain($redirection['variable'])) {
+            return false;
+        }
         $target = $redirection['target'] ?? '';
 
         return match ($redirection['op'] ?? '') {

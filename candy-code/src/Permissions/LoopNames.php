@@ -7,7 +7,8 @@ namespace SugarCraft\Code\Permissions;
 use SugarCraft\Code\Support\ProcessContainment;
 
 /**
- * Which names a loop may have when the line runs unasked.
+ * Which names a loop, or anything else that sets a variable
+ * ({@see ShellAssignments}), may have when the line runs unasked.
  *
  * `for f in …` sets a variable, and some variables steer bash or the programs
  * it starts: `for PATH in ./tools; do ls; done` runs the project's own `ls`, a

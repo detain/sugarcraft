@@ -62,6 +62,7 @@ candy-code/tests/Support/WindowsTaskKillTest.php	10.909	60
 candy-code/tests/Chat/ReadOnlySessionTest.php	10.817	25
 candy-code/tests/LSP/LspConnectionForkSafetyTest.php	10.779	13
 candy-code/tests/Config/ReadmeJsonErrorContractDriftTest.php	10.761	19
+candy-code/tests/Permissions/ShellAssignmentsTest.php	10.500	98
 candy-code/tests/ChatTest.php	10.265	254
 candy-code/tests/Memory/MemoryStoreTest.php	10.171	69
 candy-code/tests/Cli/BootstrapTest.php	10.079	27
