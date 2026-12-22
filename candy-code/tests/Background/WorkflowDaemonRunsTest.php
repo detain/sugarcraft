@@ -61,6 +61,28 @@ final class WorkflowDaemonRunsTest extends TestCase
         self::assertSame([], (new WorkflowDaemonRuns($this->indexedSupervisor()))->forScope('conv-2'), 'another conversation\'s run is not listed');
     }
 
+    /** A page that shows a run asks for it every two seconds, whatever else the index holds. */
+    public function testARecordThatDidNotChangeIsReadOnce(): void
+    {
+        for ($n = 1; $n <= 5; $n++) {
+            $id = "sess_20261218120000_bbbbbbb{$n}";
+            $this->record($id, "plan-0000000{$n}-1", 'conv-' . $n, posix_getppid());
+            touch($this->indexDir() . "/{$id}.json", 1_766_000_000);
+        }
+        $supervisor = $this->indexedSupervisor();
+        $runs = new WorkflowDaemonRuns($supervisor);
+        for ($poll = 0; $poll < 10; $poll++) {
+            self::assertCount(1, $runs->forScope('conv-3'));
+        }
+        self::assertSame(5, $supervisor->indexReads());
+
+        $this->record('sess_20261218120000_bbbbbbb3', 'plan-00000003-1', 'conv-3', posix_getppid(), settled: ['status' => 'completed']);
+        self::assertFalse($runs->forScope('conv-3')[0]->live, 'what is written is seen at once');
+        self::assertSame(6, $supervisor->indexReads());
+        unlink($this->indexDir() . '/sess_20261218120000_bbbbbbb3.json');
+        self::assertSame([], $runs->forScope('conv-3'));
+    }
+
     public function testASettledOrDeadRunIsNotLive(): void
     {
         $this->record('sess_20261218120000_aaaaaaa2', 'plan-0000000b-1', 'conv-1', posix_getppid(), settled: ['status' => 'completed']);

@@ -371,6 +371,11 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      */
     private array $stopsAskedHere = [];
 
+    /** @var array<string, array{stamp: list<int>, record: array<string, mixed>}> the index as last read, by session id */
+    private array $indexKnown = [];
+
+    private int $indexReads = 0;
+
     /**
      * Id of the rewake chain that keeps the TUI's stop rungs advancing, or null when
      * none runs. {@see advanceRewakeChain()} owns it.
@@ -3365,6 +3370,12 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      * every process of the user shares, so a run started in an earlier turn
      * is still found here.
      *
+     * A client that watches a run asks every few seconds, and the index keeps
+     * a record for each session until its result was announced: one that did
+     * not change since it was read is not read again. A record written within
+     * the last second may be written once more with the same stamps, so that
+     * one is.
+     *
      * Null when there is no index to read (no ext-posix, or the directory was
      * never made or is not private): the caller then has only its own table.
      *
@@ -3378,18 +3389,38 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
         }
 
         $records = [];
+        $known = $this->indexKnown;
+        $this->indexKnown = [];
+        clearstatcache();
         foreach (glob($dir . '/sess_*.json', GLOB_NOSORT) ?: [] as $path) {
             $id = basename($path, '.json');
             if (preg_match(self::SESSION_ID_PATTERN, $id) !== 1 || is_link($path)) {
                 continue;
             }
-            $record = json_decode((string) @file_get_contents($path), true);
-            if (is_array($record) && ($record['id'] ?? null) === $id) {
-                $records[] = $record;
+            $stat = @stat($path);
+            $stamp = $stat === false ? null : [$stat['ino'], $stat['size'], $stat['mtime'], $stat['ctime']];
+            if ($stamp !== null && ($known[$id]['stamp'] ?? null) === $stamp) {
+                $record = $known[$id]['record'];
+            } else {
+                $this->indexReads++;
+                $record = json_decode((string) @file_get_contents($path), true);
             }
+            if (!is_array($record) || ($record['id'] ?? null) !== $id) {
+                continue;
+            }
+            if ($stamp !== null && $stat['mtime'] < time() - 1) {
+                $this->indexKnown[$id] = ['stamp' => $stamp, 'record' => $record];
+            }
+            $records[] = $record;
         }
 
         return $records;
+    }
+
+    /** Index records {@see indexRecords()} opened so far. */
+    public function indexReads(): int
+    {
+        return $this->indexReads;
     }
 
     /**
