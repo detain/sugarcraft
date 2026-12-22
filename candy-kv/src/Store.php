@@ -240,7 +240,7 @@ final class Store
     public function get(string $key, string $fallback = ''): string
     {
         [$dbName, $entryKey] = $this->parseKey($key);
-        $db = $this->database($dbName);
+        $db = $this->readDatabase($dbName);
         $entry = $db?->get($entryKey);
 
         if ($entry !== null) {
@@ -281,7 +281,7 @@ final class Store
     public function entry(string $key): ?Entry
     {
         [$dbName, $entryKey] = $this->parseKey($key);
-        return $this->database($dbName)?->get($entryKey);
+        return $this->readDatabase($dbName)?->get($entryKey);
     }
 
     /**
@@ -342,7 +342,7 @@ final class Store
             return [];
         }
 
-        $db = $this->database($dbName ?? $this->defaultDb);
+        $db = $this->readDatabase($dbName ?? $this->defaultDb);
         if ($db === null) {
             return [];
         }
@@ -373,7 +373,7 @@ final class Store
      */
     private function suggestSimilar(string $key, string $dbName): ?string
     {
-        $db = $this->database($dbName);
+        $db = $this->readDatabase($dbName);
         if ($db === null) {
             return null;
         }
@@ -543,7 +543,7 @@ final class Store
         string $mode = 'all',
         string $delimiter = "\t",
     ): \Generator {
-        $db = $this->database($dbName ?? $this->defaultDb);
+        $db = $this->readDatabase($dbName ?? $this->defaultDb);
         if ($db === null) {
             return;
         }
@@ -785,7 +785,7 @@ final class Store
      */
     public function encryptionCensus(string $dbName): array
     {
-        $db = $this->database($dbName);
+        $db = $this->readDatabase($dbName);
 
         return $db?->encryptionCensus() ?? ['sealed' => 0, 'plaintext' => 0];
     }
@@ -857,8 +857,11 @@ final class Store
      *
      * @param bool $create When true (write paths) the file — and the data
      *                     directory — are created on first touch. When false
-     *                     (read paths) a missing file yields null and NOTHING
-     *                     is created, not even the directory.
+     *                     the door is write-CAPABLE but never creates: a
+     *                     missing file yields null and NOTHING is created,
+     *                     not even the directory. Pure-read verbs come
+     *                     through {@see self::readDatabase()} instead, which
+     *                     tries the read-only door first.
      */
     private function database(string $name, bool $create = false): ?Database
     {
@@ -866,7 +869,14 @@ final class Store
             $this->assertWritableDatabase($name);
         }
         if (isset($this->databases[$name])) {
-            return $this->databases[$name];
+            if (!$create || !$this->databases[$name]->isReadOnly()) {
+                return $this->databases[$name];
+            }
+            // A cached read-only handle cannot serve a write: close it and
+            // re-open through the read-write door below. The migration the
+            // read door refused is paid here, once.
+            $this->databases[$name]->close();
+            unset($this->databases[$name]);
         }
         $path = $this->dbPath($name);
         if (!$create && !\is_file($path)) {
@@ -900,6 +910,63 @@ final class Store
         }
 
         return $this->databases[$name] = new Database($path, $name, $create, $this->cipher());
+    }
+
+    /**
+     * The pure-read door (candy-kv-STEP-56, owner ruling C2).
+     *
+     * get/entry/list/fuzzy/census — and through them the CLI's read verbs
+     * get/list/export — come here: the handle opens SQLITE3_OPEN_READONLY,
+     * so a read never writes the vault. No chmod of the file, no migration
+     * dispatch, no schema or index build. That is what lets a backup user,
+     * an audit tool or a read-only home run read verbs at all; today's
+     * open path mutates metadata and migrates before it reads.
+     *
+     * Auto-correct, per the ruling — this is not a flag and nothing new
+     * for a normal operator to learn: when the file's shape TRULY requires
+     * migrating, the door falls back to the write-capable open, which
+     * pays the migration and tightens the file exactly as before. Only a
+     * legacy file that cannot be migrated refuses, and it refuses with a
+     * sentence naming the migration, not SQLite's raw error. A handle
+     * cached by either door answers both callers: the write door upgrades
+     * a cached read-only handle rather than lying to it.
+     */
+    private function readDatabase(string $name): ?Database
+    {
+        if (isset($this->databases[$name])) {
+            return $this->databases[$name];
+        }
+        $path = $this->dbPath($name);
+        if (!\is_file($path)) {
+            return null;
+        }
+        try {
+            return $this->databases[$name] = new Database($path, $name, false, $this->cipher(), readOnly: true);
+        } catch (MigrationRequiredException) {
+            try {
+                return $this->databases[$name] = new Database($path, $name, false, $this->cipher());
+            } catch (\Throwable $whyNot) {
+                // Throwable, not RuntimeException: a migration the mount
+                // forbids detonates as SQLite3Exception (which extends
+                // Exception), and any door failure here means the same
+                // thing — the migration cannot be paid.
+                throw new \RuntimeException(
+                    \sprintf(
+                        "Database '%s' predates the current schema and must be migrated before it can be read; this process cannot migrate it in place (%s).",
+                        $name,
+                        $whyNot->getMessage(),
+                    ),
+                    0,
+                    $whyNot
+                );
+            }
+        } catch (\RuntimeException $e) {
+            // The read door could not even read the file (a WAL database on
+            // a mount that forbids its sidecars). Fall back to the
+            // write-capable door so the operator sees the sentence that
+            // open has always produced, not a read-door artifact.
+            return $this->database($name);
+        }
     }
 
     /**

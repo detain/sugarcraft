@@ -519,7 +519,14 @@ point every accessor meets the database.
 close` — `count(?pattern)` counts live entries, `raw()` skips the expiry
 filter (the documented bypass: a live-only read never shows residue, `raw`
 and `pruneExpired` are how you see and clear it), and pattern operations
-share the case-sensitive, character-wise semantics of exact ones.
+share the case-sensitive, character-wise semantics of exact ones. A
+`Database` can also come through the read-only door —
+`new Database($path, $name, create: false, readOnly: true)` — which serves
+the read verbs from an `SQLITE3_OPEN_READONLY` handle and throws
+`MigrationRequiredException` when the file's shape still requires
+migrating; `Store` takes that door for pure reads automatically (see
+Privacy & file modes), and `isReadOnly()` reports which door a handle
+came through.
 
 ## Privacy & file modes
 
@@ -529,12 +536,29 @@ share the case-sensitive, character-wise semantics of exact ones.
   value lands as plaintext.
 - A fresh database file is born under the process umask — SQLite offers no
   creation mode — and only schema pages are written at that mode before the
-  file is tightened. On open, the file and its `*-wal` / `*-shm` sidecars are
-  tightened to `0600` (owner-only); pre-existing looser files are tightened
-  too, so no user-value byte ever lands on a looser file. A chmod that cannot
-  be applied fails the open loudly. The data directory is created `0700` and
-  its mode is re-asserted on every open. `saveTo()` likewise writes through a
-  private temporary file into a `0600` target.
+  file is tightened. On a write-path open, the file and its `*-wal` / `*-shm`
+  sidecars are tightened to `0600` (owner-only); pre-existing looser files
+  are tightened too, so no user-value byte ever lands on a looser file. A
+  chmod that cannot be applied fails the open loudly. The data directory is
+  created `0700` and its mode is re-asserted on every write-path open.
+  `saveTo()` likewise writes through a private temporary file into a `0600`
+  target.
+- **Pure reads never write the vault.** `get`, `list`, `export` and the
+  library's `entry()`/`fuzzyFilter()`/`encryptionCensus()` open the file
+  `SQLITE3_OPEN_READONLY` and skip migration dispatch entirely: no chmod of
+  the database file, no schema or index build — so a backup user, an audit
+  tool or a read-only home can run read verbs against a file this process
+  may not modify, and a deliberate `0444` vault keeps its mode (and every
+  byte) across a read. `list-dbs` was always pure: it scans the directory
+  and opens nothing. The door is auto-correcting, not a flag — nothing new
+  for a normal operator to learn: when the on-disk shape truly predates the
+  current schema, the read falls back to the write-path open above, which
+  pays the one-time migration and tightens the file exactly as before; only
+  when that migration cannot happen does the read refuse, naming the
+  migration and the reason. SQLite's own law still bounds the door: a WAL
+  database must mint its `-wal`/`-shm` sidecars to be read at all, so a
+  mount that forbids even that is unreadable by any path — and the sidecars
+  a read does mint are tightened to `0600` whenever this process owns them.
 - `get` on a typo prints the closest key to stderr. On shared machines,
   remember key names can themselves be sensitive — stderr is still a log.
   Suggestions fire only within half the query's codepoint count (floored at

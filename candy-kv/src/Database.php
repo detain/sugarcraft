@@ -66,16 +66,29 @@ final class Database
     private bool $closed = false;
     private bool $inTransaction = false;
     private ?ValueCipher $cipher;
+    private bool $readOnly = false;
 
     /**
      * @param bool $create When false the file MUST already exist: opening a
      *     missing database throws instead of silently creating an empty one.
      *     Read paths pass false so a typo'd "@dbname" cannot litter the data
      *     directory; only writes create.
+     * @param bool $readOnly Open the pure-read door (candy-kv-STEP-56, owner
+     *     ruling C2): SQLITE3_OPEN_READONLY, no migration dispatch, and no
+     *     chmod of the database file. Requires $create false. A file whose
+     *     on-disk shape still requires migrating refuses with
+     *     {@see MigrationRequiredException} so the caller can fall back to
+     *     the read-write door instead of being half-served.
      */
-    public function __construct(string $path, string $name, bool $create = true, ?ValueCipher $cipher = null)
+    public function __construct(string $path, string $name, bool $create = true, ?ValueCipher $cipher = null, bool $readOnly = false)
     {
+        if ($readOnly && $create) {
+            throw new \InvalidArgumentException(
+                'A read-only database open cannot also create the file: pass create: false or drop readOnly.'
+            );
+        }
         $this->cipher = $cipher;
+        $this->readOnly = $readOnly;
         // A secrets path must be the file itself, never a pointer at
         // someone else's file: SQLite follows symlinks happily, so a
         // planted link at a database path would redirect every write —
@@ -85,7 +98,9 @@ final class Database
                 \sprintf('Refusing to use symlinked key-value store file: %s', $path)
             );
         }
-        $flags = \SQLITE3_OPEN_READWRITE | ($create ? \SQLITE3_OPEN_CREATE : 0);
+        $flags = $readOnly
+            ? \SQLITE3_OPEN_READONLY
+            : \SQLITE3_OPEN_READWRITE | ($create ? \SQLITE3_OPEN_CREATE : 0);
         try {
             $this->db = new \SQLite3($path, $flags);
         } catch (\Exception $e) {
@@ -104,6 +119,15 @@ final class Database
         $this->db->enableExceptions(true);
         $this->db->busyTimeout(5000);
         $this->name = $name;
+        if ($readOnly) {
+            // The read door never touches the database file's mode: the
+            // chmod sweep IS a write, and the operator's whole claim is
+            // that this process may not modify the vault. initReadOnly()
+            // proves the shape answers the current schema, then tightens
+            // only the sidecars SQLite minted for this connection.
+            $this->initReadOnly($path);
+            return;
+        }
         // Tighten BEFORE the first write. init() migrates legacy schemas
         // — migrateExpiryColumn UPDATEs every row that carries an expiry —
         // so a legacy 0644 database would otherwise stay world-readable
@@ -151,6 +175,96 @@ final class Database
                     \sprintf('Cannot set 0600 permissions on key-value store file: %s', $file)
                 );
             }
+        }
+    }
+
+    /**
+     * Validate the read door's shape claim, then carry only the
+     * connection-local pragmas the read verbs need.
+     *
+     * Why a refusal instead of a repair: every write init() performs —
+     * CREATE TABLE, the expiry migrations, the WAL switch, the partial
+     * index — mutates a vault this door exists not to touch. A file that
+     * still needs them cannot be served here at all: the current read SQL
+     * against a pre-column database is "no such column", and a
+     * TEXT-affinity expiry read through the numeric `>= :now` predicate is
+     * the lexicographic lie rebuildForIntegerAffinity() exists to retire.
+     * So the shape is checked from metadata only (sqlite_master, PRAGMA
+     * user_version, pragma_table_info — no row walk), and anything below
+     * the bar refuses with MigrationRequiredException: the caller's
+     * auto-correct re-opens through the write door, which pays the
+     * migration exactly as it always did.
+     */
+    private function initReadOnly(string $path): void
+    {
+        try {
+            $present = (bool) $this->db->querySingle(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'entries'"
+            );
+            $version = $present ? $this->schemaVersion() : -1;
+            $expiryType = $present && $version >= self::SCHEMA_VERSION
+                ? $this->db->querySingle("SELECT type FROM pragma_table_info('entries') WHERE name = 'expires_at'")
+                : null;
+        } catch (\Throwable $e) {
+            // A WAL database whose sidecars the mount forbids detonates
+            // here, on the connection's first page read. The domain
+            // sentence mirrors the open-failure wrapper: the operator
+            // needs "cannot read", not SQLite's bare wording.
+            $this->db->close();
+            throw new \RuntimeException(
+                "Cannot read the key-value database '{$this->name}': {$e->getMessage()}",
+                0,
+                $e
+            );
+        }
+        if (!$present || $version < self::SCHEMA_VERSION || \strcasecmp((string) $expiryType, 'INTEGER') !== 0) {
+            $this->db->close();
+            throw new MigrationRequiredException(\sprintf(
+                "Database '%s' predates the current schema: reading it requires the one-time migration this read-only door never performs.",
+                $this->name
+            ));
+        }
+        // Connection-local pragmas only — neither writes the file. The
+        // pattern law must match init()'s or a glob through the read door
+        // would fold case where the same verb through the write door does
+        // not; the cache cap is the same per-connection ceiling.
+        $this->db->exec('PRAGMA case_sensitive_like = ON');
+        $this->db->exec('PRAGMA cache_size = -64000');
+        // A read connection cannot checkpoint, so the -wal/-shm SQLite
+        // minted for it stay behind; they carry value bytes and must not
+        // sit at the process umask.
+        \clearstatcache(true, $path);
+        $this->tightenSidecarsQuietly($path);
+    }
+
+    /**
+     * Best-effort 0600 on the WAL sidecars — never on the database file.
+     *
+     * The loud law stays where the write is: the write door refuses an
+     * un-tightenable file (secureFilePermissions). On the read door a
+     * failed chmod must not brick the read it guards — the residue it
+     * could not tighten was planted by someone else, and refusing would
+     * put the operator back to no read at all, the defect this door
+     * exists to close. A symlinked sidecar still refuses outright:
+     * that is the planted-pointer gate, not a tightening.
+     */
+    private function tightenSidecarsQuietly(string $path): void
+    {
+        foreach ([$path . '-wal', $path . '-shm'] as $sidecar) {
+            if (\is_link($sidecar)) {
+                throw new \RuntimeException(
+                    \sprintf('Refusing to use symlinked key-value store file: %s', $sidecar)
+                );
+            }
+            if (!\is_file($sidecar)) {
+                continue;
+            }
+            \clearstatcache(true, $sidecar);
+            $perms = @\fileperms($sidecar);
+            if ($perms !== false && ($perms & 0o7777) === 0o600) {
+                continue;
+            }
+            @\chmod($sidecar, 0o600);
         }
     }
 
@@ -1095,6 +1209,17 @@ final class Database
         } finally {
             $this->inTransaction = false;
         }
+    }
+
+    /**
+     * Whether this handle came through the read-only door
+     * (candy-kv-STEP-56). Store uses it to refuse handing a read-only
+     * connection to a write verb; the door itself is chosen by
+     * {@see Store::readDatabase()}, so callers never set it by hand.
+     */
+    public function isReadOnly(): bool
+    {
+        return $this->readOnly;
     }
 
     /**

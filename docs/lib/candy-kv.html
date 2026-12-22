@@ -315,7 +315,7 @@ $store->transaction('work', function () use ($store): void {
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(string $path, string $name, bool $create = true, ?ValueCipher $cipher = null)</code></td><td></td></tr>
+<tr><td><code>__construct(string $path, string $name, bool $create = true, ?ValueCipher $cipher = null, bool $readOnly = false)</code></td><td></td></tr>
 <tr><td><code>get(string $key): ?Entry</code></td><td>Get a single entry by key. Returns null if not found or if the entry has expired.</td></tr>
 <tr><td><code>raw(string $key): ?Entry</code></td><td>Get a single entry by key, bypassing TTL / expiry filter. Returns null if not found.</td></tr>
 <tr><td><code>set(string $key, string $value, bool $binary = false, ?int $ttlSeconds = null): Entry</code></td><td>Set a value, creating or overwriting the entry.</td></tr>
@@ -329,6 +329,7 @@ $store->transaction('work', function () use ($store): void {
 <tr><td><code>encryptionCensus(): array</code></td><td>Count sealed vs plaintext rows WITHOUT TTL filtering — the migration census. Expired-but-still-stored rows are counted because a later sealPlaintextRows() pass seals them too; the point of the census is bytes on disk, not visibility.</td></tr>
 <tr><td><code>sealPlaintextRows(): array</code></td><td>One-shot loud migration: re-seal every plaintext row in this file.</td></tr>
 <tr><td><code>transaction(callable $fn, bool $write = true): mixed</code></td><td></td></tr>
+<tr><td><code>isReadOnly(): bool</code></td><td>Whether this handle came through the read-only door (candy-kv-STEP-56). Store uses it to refuse handing a read-only connection to a write verb; the door itself is chosen by Store::readDatabase(), so callers never set it by hand.</td></tr>
 <tr><td><code>close(): void</code></td><td>Close the database connection.</td></tr>
 </tbody>
 </table>
@@ -346,6 +347,8 @@ $store->transaction('work', function () use ($store): void {
 </table>
 <h4 id="api-sugarcraft-kv-lang"><code>Lang</code> <small>final class</small></h4>
 <p>Per-library translation facade for candy-kv.</p>
+<h4 id="api-sugarcraft-kv-migrationrequiredexception"><code>MigrationRequiredException</code> <small>final class</small></h4>
+<p>The read-only door&#039;s &quot;this file still needs its migration&quot; signal (candy-kv-STEP-56, owner ruling C2).</p>
 <h4 id="api-sugarcraft-kv-store"><code>Store</code> <small>final class</small></h4>
 <p>Main entry point for the candy-kv key/value store.</p>
 <table class="api-table">
