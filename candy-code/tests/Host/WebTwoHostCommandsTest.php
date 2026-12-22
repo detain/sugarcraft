@@ -35,6 +35,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Providers\RebindsModel;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\Compress;
 use SugarCraft\Code\Usage;
@@ -88,19 +89,24 @@ final class WebTwoHostCommandsTest extends TestCase
 
     public function testTheRunsInMarkerDerivesFromTheHostBodyAlone(): void
     {
-        // WEB-2 may not change the wire shape; the marker's rule must stay
-        // "server iff the spec has a host body", read off the source.
-        $source = (string) file_get_contents(__DIR__ . '/../../src/Protocol/Methods/CommandMethods.php');
-        self::assertStringContainsString(
-            'hostCommand !== null ? self::RUNS_IN_SERVER : self::RUNS_IN_CLIENT',
-            $source,
-            'the runsIn marker must derive from hostCommand — a body-less spec stays client by construction',
-        );
+        $fixture = ProtocolFixture::new();
+        try {
+            $client = $fixture->client();
+            $rows = array_column($client->call('command.list', ['sessionId' => $fixture->session($client)])['items'], 'runsIn', 'name');
+        } finally {
+            $fixture->tearDown();
+        }
 
-        // ...and the body-less half of that construction, live:
-        $theme = BuiltInCommands::forSpelling('theme');
-        self::assertNotNull($theme);
-        self::assertNull($theme->hostCommand, '/theme is still terminal-only: no body, no server marker');
+        $checked = [];
+        foreach ($rows as $name => $runsIn) {
+            $spec = BuiltInCommands::forSpelling(ltrim((string) $name, '/'));
+            if ($spec === null) {
+                continue;
+            }
+            self::assertSame($spec->hostCommand !== null ? 'server' : 'client', $runsIn, (string) $name);
+            $checked[$runsIn] = true;
+        }
+        self::assertCount(2, $checked, 'the catalogue has commands of both kinds');
     }
 
     public function testAPlainCompactFoldsThroughTheSharedEngine(): void

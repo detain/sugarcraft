@@ -82,6 +82,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * a running turn has read) was added the same way, taking it to 111.
      * The refusal of a turn whose primary agent is gone added
      * `lostPrimaryAgent` and `primaryAgentProblem` the same way, two more.
+     * `activeBackend` (the backend a session summary reads its effort and fast
+     * lane from) was added the same way, taking it to 115 methods and 45 public
+     * signatures.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
@@ -242,6 +245,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private RESOLUTIONS_KEPT = 64\n",
             "METHODS 116\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
+            "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitExpanded(string \$typed, ?string \$expanded, ?SugarCraft\\Code\\Commands\\CommandSpec \$spec = null): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitPrompt(string \$text, bool \$resolveMentions, string \$draft, ?array \$verdicts = null, array \$attachments = [], ?SugarCraft\\Code\\Permissions\\PermissionMode \$modeCeiling = null, ?string \$oneTurnModel = null, ?string \$commandModelNotice = null, bool \$notice = false): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -357,7 +361,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private unknownCommand(string \$text): ?SugarCraft\\Code\\Commands\\UnknownCommand hidden\n",
             "  private usageRecordSink(): ?Closure hidden\n",
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
-            "PUBLIC_SIGNATURES 44\n",
+            "PUBLIC_SIGNATURES 45\n",
+            "  activeBackend(): ?SugarCraft\\Code\\Backend\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
             "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false, string \$pattern = \"\"): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
             "  appendNotice(string \$text): void\n",
