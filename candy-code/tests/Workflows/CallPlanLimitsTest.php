@@ -260,6 +260,18 @@ final class CallPlanLimitsTest extends TestCase
         self::assertDirectoryDoesNotExist($this->root . '/made', 'refused before the first stage');
     }
 
+    /** The author may run it there, once it is there; the session may not. */
+    public function testTheGatesRefusalInADirectoryToComeIsSaidEarly(): void
+    {
+        $lead = RosterAgent::named('lead', ['Read', 'Workflow', 'Bash(touch *)', 'Bash(mkdir *)']);
+        $gate = new PermissionGate(PermissionMode::DontAsk, [new PermissionRule('Bash(mkdir *)', PermissionAction::Allow)]);
+        $plan = "stages:\n  - {name: make, type: command, command: [mkdir, made]}\n  - {name: use, type: command, command: [touch, x], cwd: made}\n";
+        $said = $this->tool(new ScriptedProvider([]), $lead, self::bash(), gate: $gate)->execute(['plan' => $plan, 'dryRun' => true])->content();
+
+        self::assertStringContainsString('command refused by the permission gate (deny): cd ./made && touch x', $said);
+        self::assertStringNotContainsString('outside the tool grant', $said);
+    }
+
     public function testTheAuthorsListsAndTheGateReadTheSameLine(): void
     {
         mkdir($this->root . '/-P');

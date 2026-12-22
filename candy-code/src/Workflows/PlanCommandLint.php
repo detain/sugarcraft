@@ -108,13 +108,13 @@ final class PlanCommandLint
      */
     private function judge(array $command, string $stage, bool $reached, bool $written, bool $now): ?array
     {
-        $start = CommandStart::problem($command, $this->root, $written);
+        $start = CommandStart::problem($command, $this->root, $written && !$now);
         $line = CommandStageRunner::literalLine($command, $this->root);
         $filled = $line === null;
+        // Any one word stands for what the tokens become: a rule that
+        // allows it with this one is a rule on the words around them.
+        $plain = static fn (mixed $part): mixed => is_string($part) ? preg_replace('/\{\{[^{}]*\}\}/', 'x', $part) : $part;
         if ($filled) {
-            // Any one word stands for what the tokens become: a rule that
-            // allows it with this one is a rule on the words around them.
-            $plain = static fn (mixed $part): mixed => is_string($part) ? preg_replace('/\{\{[^{}]*\}\}/', 'x', $part) : $part;
             $line = CommandStageRunner::literalLine([
                 'command' => array_map($plain, is_array($command['command'] ?? null) ? $command['command'] : []),
                 'cwd' => $plain($command['cwd'] ?? null),
@@ -126,10 +126,12 @@ final class PlanCommandLint
         $limits = $this->limits?->bind($argv, $stage) === true ? $this->limits : null;
         $held = fn (string $line): ?string => $limits?->refusalOfCommand($line, $this->root);
         $why = (string) $line === '' ? null : $held($line);
-        if ($why !== null) {
-            $open = !$now && $this->dependsOnFiles((string) $line, $cwd, $limits?->patterns() ?? [], static fn (string $part): bool => $held($part) === null);
-
-            return $open && $this->runsOnceMade($cwd, $held(CommandStageRunner::commandLine($argv)) === null) ? ($start === null ? null : ['warning', $start]) : [
+        $once = 'cd ./. && ' . CommandStageRunner::commandLine(array_map($plain, $argv)); // as in a directory that is there
+        $open = $why !== null && !$now && $this->dependsOnFiles((string) $line, $cwd, $limits?->patterns() ?? [], static fn (string $part): bool => $held($part) === null);
+        // A directory that is not there yet is all that is in the way of the
+        // author's lists: the gate has its say then.
+        if ($why !== null && !($open && $this->runsOnceMade($cwd, $held($once) === null))) {
+            return [
                 $reached && !$filled && !$open ? 'error' : 'warning',
                 "command \"{$line}\" {$why}" . ($open ? ', with the files as they are now' : '')
                     . ($limits?->saved() === true
@@ -143,7 +145,7 @@ final class PlanCommandLint
         }
 
         $open = !$now && !$this->ruledOut($line) && $this->dependsOnFiles($line, $cwd, array_map(static fn (PermissionRule $rule): string => $rule->pattern, $this->gate?->rules() ?? []), fn (string $part): bool => $this->verdict($part) === null);
-        if ($open && $this->runsOnceMade($cwd, $this->verdict(CommandStageRunner::commandLine($argv)) === null)) {
+        if ($open && $this->runsOnceMade($cwd, $this->verdict($once) === null)) {
             return $start === null ? null : ['warning', $start];
         }
         $shown = $filled ? CommandStageRunner::commandLine($argv) : $line;
@@ -209,7 +211,7 @@ final class PlanCommandLint
         return $rules->foresee(new ToolCall(Bash::NAME, ['command' => $line]), $this->root ?? (getcwd() ?: null)) !== PermissionDecision::Allow;
     }
 
-    /** Whether all that is in the way of a command is a directory that is not there yet; $elsewhere: it may run in the root. */
+    /** Whether all that is in the way of a command is a directory that is not there yet; $elsewhere: it may run in one that is. */
     private function runsOnceMade(?string $cwd, bool $elsewhere): bool
     {
         return $elsewhere && $cwd !== null && $this->root !== null && !str_contains($cwd, '{{')
