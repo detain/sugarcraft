@@ -12,6 +12,7 @@ use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
+use SugarCraft\Code\Protocol\InstructionDocument;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
@@ -60,7 +61,8 @@ final class ContextMethods
     {
         $registry->add(MethodSpec::new('context.sources', Scope::Read, 'What the session\'s context is built from: instruction files, memory notes, skills, declared MCP servers, refused paths, the token breakdown, and this root\'s pending project-trust prompts.', self::sources(...)));
         $registry->add(MethodSpec::new('context.trust', Scope::Approve, 'Answer one project-trust prompt (permission.asked with kind "trust") by its askId: grant or reject; a user-tier remember writes the answering prompt\'s target list (trustedProjectMcp for an mcp or mcp-pin row, the matching trustedProject* key for the others) in your own config, a project-tier one is refused.', self::trust(...)));
-        $registry->add(MethodSpec::new('context.instructionWrite', Scope::Write, 'Write one instruction document the session already reads — replace it by spelling content, or append raw bytes by spelling append (exactly one). The jail is the listing itself: path must equal a context.sources instructionFiles row, or "personal" for your own ~/.candy-code/AGENTS.md. A replace whose expectBytes no longer matches the file on disk refuses instruction_changed; a document past the loader\'s size cap refuses instruction_too_large; a path that now resolves through a symlink outside its jail refuses instruction_symlink. A landed write announces context.changed (reason "instructions") so the panel re-measures.', self::instructionWrite(...), true));
+        $registry->add(MethodSpec::new('context.instructionRead', Scope::Write, 'The text of one instruction document context.sources listed, named by its row\'s entry (no path is accepted), with the revision a save must name. A document past the loader\'s size cap refuses instruction_too_large, one that is not UTF-8 text instruction_not_text, a link instruction_symlink, and a name the listing no longer holds instruction_not_listed.', self::instructionRead(...)));
+        $registry->add(MethodSpec::new('context.instructionWrite', Scope::Write, 'Write one instruction document the session already reads — replace it by spelling content, or append raw bytes by spelling append (exactly one). The jail is the listing itself: entry names a context.sources instructionFiles row, and path takes only "personal", for your own ~/.candy-code/AGENTS.md. A write whose expectRevision or expectBytes no longer matches the file on disk refuses instruction_changed; a document past the loader\'s size cap refuses instruction_too_large; a path that now resolves through a symlink outside its jail refuses instruction_symlink. A landed write announces context.changed (reason "instructions") so the panel re-measures.', self::instructionWrite(...), true));
     }
 
     /** @return array<string, mixed> */
@@ -114,18 +116,54 @@ final class ContextMethods
     }
 
     /**
+     * `context.instructionRead`: the text of one listed instruction document,
+     * so an edit starts from what is there. It asks for the write scope: only
+     * a client that may replace the file has a use for it, and a viewer is
+     * never sent the user's own instructions.
+     *
+     * @return array{entry: string, bytes: int, revision: string, content: string}
+     */
+    private static function instructionRead(CallContext $call, Params $params): array
+    {
+        $host = $call->host(SessionMethods::sessionId($params));
+        $entry = $params->string('entry', 64);
+
+        return ['entry' => $entry] + InstructionDocument::listed($host->workspace()->root, $entry)->read();
+    }
+
+    /**
+     * The listed document a write names, judged; null for the `personal`
+     * sentinel, whose file need not exist yet.
+     *
+     * @throws RpcError
+     */
+    private static function writtenDocument(?string $root, Params $params): ?InstructionDocument
+    {
+        if ($params->has('entry') === $params->has('path')) {
+            throw RpcError::invalidParams('spell exactly one of entry or path', 'instruction_mode');
+        }
+        if ($params->has('path')) {
+            $params->enum('path', [self::PERSONAL_PATH]);
+
+            return null;
+        }
+        $document = InstructionDocument::listed($root, $params->string('entry', 64));
+        $document->verify();
+
+        return $document;
+    }
+
+    /**
      * `context.instructionWrite` (C-CTX-3.c): the write half of the panel.
-     * The jail is the read answer — a spelled path must equal an
-     * `instructionFiles` row the loader itself listed (equality, not a prefix
-     * walk, because the listing already carries the loader's containment), and
-     * the personal file is spelled through the sentinel the browser can
-     * resolve even when it does not exist yet, mirroring the TUI's
-     * `/instructions`-open laws ({@see \SugarCraft\Code\Chat}). Containment
-     * is re-checked at write time through the one routed compare
-     * ({@see \SugarCraft\Core\Util\PathJail}) so a listing that raced into a symlink cannot
-     * write outside its tier's boundary. The size cap is the loader's own
-     * constant — writing bytes it would later refuse to read back would only
-     * teach the session a silent truncation.
+     * The jail is the read answer — the document is named by the `entry` of an
+     * `instructionFiles` row, never by a path, and the personal file is
+     * spelled through the sentinel the browser can resolve even when it does
+     * not exist yet, mirroring the TUI's `/instructions`-open laws
+     * ({@see \SugarCraft\Code\Chat}). Containment is re-checked at write time
+     * ({@see InstructionDocument::verify()}) so a listing that raced into a
+     * symlink cannot write outside its tier's boundary. The size cap is the
+     * loader's own constant — writing bytes it would later refuse to read back
+     * would only teach the session a silent truncation.
      *
      * @return array{path: string, bytes: int, mode: string}
      */
@@ -143,46 +181,9 @@ final class ContextMethods
 
         $root = $host->workspace()->root;
         $home = HomeDirectory::owned();
-        $spelled = $params->string('path', 4096);
-        $boundaries = $home === null ? [$root] : [$root, $home];
-
-        if ($spelled === self::PERSONAL_PATH) {
-            $target = self::personalWriteTarget($home);
-            $isPersonal = true;
-        } else {
-            $target = $spelled;
-            $isPersonal = false;
-            if (is_link($target)) {
-                // Checked before the listing: the brief names this refusal,
-                // and a loader re-scan would otherwise re-classify it as the
-                // row vanishing from the list.
-                throw RpcError::of(ErrorCode::Forbidden, 'that instruction path resolves through a symlink and will not be written through', 'instruction_symlink');
-            }
-            $listed = $host->contextSources()['instructionFiles'] ?? [];
-            $known = false;
-            foreach ($listed as $row) {
-                if (($row['path'] ?? null) === $spelled) {
-                    $known = true;
-                    break;
-                }
-            }
-            if (!$known) {
-                throw RpcError::of(
-                    ErrorCode::NotFound,
-                    'instruction documents this session may write are the ones context.sources lists (or "personal")',
-                    'instruction_not_listed'
-                );
-            }
-            if (!is_file($target)) {
-                throw RpcError::of(ErrorCode::NotFound, 'that instruction document is no longer a listed read — spell a path from a fresh context.sources answer (or "personal")', 'instruction_not_listed');
-            }
-            if (!self::held($target, $boundaries)) {
-                // The listing was true when read; a path whose realpath has
-                // since escaped (a swapped directory symlink) is no longer in
-                // the jail the read answer described.
-                throw RpcError::of(ErrorCode::Forbidden, 'that instruction path no longer resolves inside its jail', 'instruction_symlink');
-            }
-        }
+        $document = self::writtenDocument($root, $params);
+        $target = $document === null ? self::personalWriteTarget($home) : $document->path;
+        $isPersonal = $document === null || $document->tier === 'personal';
 
         // Round-1 fix (MAJOR-1): the sentinel resolves WITHOUT creating (see
         // personalWriteTarget). The latch below therefore still measures an
@@ -196,6 +197,9 @@ final class ContextMethods
         $currentBytes = is_file($target) ? (int) filesize($target) : 0;
         if ($params->has('expectBytes') && $params->int('expectBytes', 0, 0) !== $currentBytes) {
             throw RpcError::of(ErrorCode::Conflict, 'the file on disk now holds a different byte count than the panel measured', 'instruction_changed');
+        }
+        if ($params->has('expectRevision') && $params->string('expectRevision', 64) !== InstructionDocument::revisionAt($target)) {
+            throw RpcError::of(ErrorCode::Conflict, 'the file on disk is no longer the one that was opened', 'instruction_changed');
         }
         $resulting = $hasAppend ? $currentBytes + strlen($payload) : strlen($payload);
         if ($resulting > InstructionFileLoader::MAX_DOCUMENT_BYTES) {

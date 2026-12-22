@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
-import { useDialog } from '../../lib/useDialog'
 import { useConnectionStore } from '../../stores/connection'
 import { useContextSourcesStore, type ContextSourcesResult } from '../../stores/contextSources'
 import { ProtocolError } from '../../protocol/jsonrpc'
+import InstructionEditor from './InstructionEditor.vue'
 
 /**
  * WEB-3a: the session's context panel over `context.sources` — what the next
@@ -60,71 +60,19 @@ async function answer(askId: string, decision: 'grant' | 'reject', remember: 'se
 }
 
 /**
- * C-CTX-3.c: the write side of the panel. Each listed row answers to Edit;
- * the save spells `context.instructionWrite` with the byte count THIS listing
- * measured, so a file someone else changed since is refused
- * (`instruction_changed`) instead of clobbered. The textarea starts empty on
- * purpose: the protocol never sends file content to the browser, and the
- * modal says so — saving replaces the file with what you type. A landed write
- * announces `context.changed` (reason "instructions") and the store's
- * debounced reload re-measures; on a conflict the panel reloads at once so
- * the next Edit carries fresh bytes. The personal row writes through the
- * `personal` sentinel, which the server resolves even before the file exists.
+ * Each listed file with an `entry` can be edited by a client that may write
+ * ({@see InstructionEditor}). A landed save announces `context.changed`
+ * (reason "instructions") and the store's debounced reload re-measures. What
+ * is open is kept with the session it was listed for: the panel follows the
+ * session on screen, an edit does not.
  */
 const canWrite = computed(() => connection.scopes.includes('write'))
 type InstructionRow = NonNullable<ContextSourcesResult['instructionFiles']>[number]
-const editing = ref<InstructionRow | null>(null)
-const editText = ref('')
-const editError = ref<string | null>(null)
-const saving = ref(false)
-const editModal = ref<HTMLElement | null>(null)
+const editing = ref<{ sessionId: string; entry: string; path: string; tier: InstructionRow['tier'] } | null>(null)
 
 function openEdit(file: InstructionRow): void {
-  editing.value = file
-  editText.value = ''
-  editError.value = null
-}
-
-function cancelEdit(): void {
-  editing.value = null
-  editError.value = null
-}
-
-// CW-UX-07: the edit modal is inline in the panel, so it has no backdrop
-// element; the pointerdown-outside dismissal stands in for one, and Escape —
-// which this modal never answered at all — closes it.
-const dialog = useDialog({
-  panel: editModal,
-  open: () => editing.value !== null,
-  onClose: cancelEdit,
-  outsidePointerClose: true,
-})
-
-async function saveEdit(): Promise<void> {
-  const file = editing.value
-  if (file === null || saving.value) return
-  saving.value = true
-  editError.value = null
-  try {
-    await connection.request('context.instructionWrite', {
-      sessionId: props.sessionId,
-      path: file.tier === 'personal' ? 'personal' : file.path,
-      content: editText.value,
-      expectBytes: file.bytes,
-    })
-    editing.value = null
-  } catch (failure) {
-    if (failure instanceof ProtocolError && failure.kind === 'instruction_changed') {
-      // Re-measure now: the fresh listing is the latch the retry needs, and
-      // no server announcement follows a refusal the session itself caused.
-      void context.load(props.sessionId)
-      editError.value = 'The file on disk no longer holds the bytes this listing measured — reopen Edit to save against the current file.'
-    } else {
-      editError.value = failure instanceof Error ? failure.message : String(failure)
-    }
-  } finally {
-    saving.value = false
-  }
+  if (file.entry === undefined) return
+  editing.value = { sessionId: props.sessionId, entry: file.entry, path: file.path, tier: file.tier }
 }
 
 const bytes = ref(0)
@@ -302,7 +250,7 @@ watch(() => props.sessionId, (id) => void context.load(id), { immediate: true })
             <span class="bytes">{{ file.bytes.toLocaleString() }} B</span>
             <span v-if="file.tier === 'personal'" class="badge">{{ t('web.panels.ctx_personal') }}</span>
             <span class="badge">{{ file.tier }}</span>
-            <button v-if="canWrite" type="button" class="link edit" :data-testid="`context-edit-${file.path}`" @click="openEdit(file)">{{ t('web.panels.edit') }}</button>
+            <button v-if="canWrite && file.entry" type="button" class="link edit" :data-testid="`context-edit-${file.path}`" @click="openEdit(file)">{{ t('web.panels.edit') }}</button>
           </li>
         </ul>
         <p v-if="context.sources.instructionFiles && bytes > 0" class="meta">{{ t('web.panels.ctx_spliced_total', {bytes: bytes.toLocaleString()}) }}</p>
@@ -394,17 +342,15 @@ watch(() => props.sessionId, (id) => void context.load(id), { immediate: true })
       </section>
     </template>
 
-    <div v-if="editing !== null" ref="editModal" class="edit-modal" role="dialog" aria-modal="true" :aria-label="t('web.panels.ctx_edit_aria')" data-testid="instruction-edit-modal" @keydown="dialog.onKeydown">
-      <h3>{{ editing.tier === 'personal' ? t('web.panels.ctx_personal_file') : t('web.panels.ctx_edit_modal_title') }}</h3>
-      <p class="meta path">{{ editing.path }}</p>
-      <p class="meta">{{ t('web.panels.ctx_edit_note', {bytes: editing.bytes.toLocaleString()}) }}</p>
-      <textarea v-model="editText" rows="10" :aria-label="t('web.panels.ctx_new_content_aria')" data-testid="instruction-edit-text"></textarea>
-      <p v-if="editError" class="error" role="alert" data-testid="instruction-edit-error">{{ editError }}</p>
-      <div class="actions">
-        <button type="button" class="link" data-testid="instruction-edit-save" :disabled="saving" @click="saveEdit">{{ t('web.panels.save') }}</button>
-        <button type="button" class="link" data-testid="instruction-edit-cancel" @click="cancelEdit">{{ t('web.panels.cancel') }}</button>
-      </div>
-    </div>
+    <InstructionEditor
+      v-if="editing !== null"
+      :session-id="editing.sessionId"
+      :entry="editing.entry"
+      :path="editing.path"
+      :tier="editing.tier"
+      @close="editing = null"
+      @stale="context.load(props.sessionId)"
+    />
   </div>
 </template>
 
@@ -580,23 +526,6 @@ li.cat {
   display: flex;
   gap: 0.4rem;
   flex-wrap: wrap;
-}
-.edit-modal {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-2);
-  padding: 0.6rem;
-  display: grid;
-  gap: 0.4rem;
-}
-.edit-modal textarea {
-  width: 100%;
-  font: inherit;
-  background: var(--bg);
-  color: inherit;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 0.4rem;
-  box-sizing: border-box;
 }
 .numbers {
   font-variant-numeric: tabular-nums;

@@ -40,7 +40,6 @@ const ROOT = resolve(process.cwd(), 'src-web')
 const KNOWN_RAWS = [
   "src-web/components/panels/BackgroundPanel.vue|text|Permission mode : nothing will ask a human before this run acts.",
   "src-web/components/panels/ChangesPanel.vue|text|is untracked — no diff for it in the workspace.",
-  "src-web/components/panels/ContextPanel.vue|script|The file on disk no longer holds the bytes this listing measured — reopen Edit to save against the current file.",
   "src-web/components/panels/GeneratePanel.vue|script|Image generation and video generation are not enabled on this server.",
   "src-web/components/panels/GeneratePanel.vue|script|This server does not report media capability, so generation is not offered.",
   "src-web/components/panels/MemoryPanel.vue|interp|No note matches.",

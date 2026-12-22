@@ -13,6 +13,7 @@ use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Memory\MemoryWriter;
+use SugarCraft\Code\Protocol\InstructionDocument;
 use SugarCraft\Code\Protocol\Methods\MemoryMethods;
 
 /**
@@ -192,7 +193,11 @@ final class ContextSources
         ?array $mcpInventory = null,
         ?array $mcpLiveness = null,
     ): array {
-        $files = $instructionFiles === null ? null : self::instructionRows($instructionFiles['files']);
+        $files = $instructionFiles === null ? null : \array_map(static function (array $row) use ($workspace): array {
+            $entry = InstructionDocument::entryOf($row['path'], $row['tier'], $workspace?->root);
+
+            return $entry === null ? $row : $row + ['entry' => $entry];
+        }, self::instructionRows($instructionFiles['files']) ?? []);
         $untrusted = $instructionFiles === null ? [] : $instructionFiles['refused'];
         $mcp = $mcpInventory ?? Bootstrap::mcpServerInventory($workspace?->root);
         $liveness = $mcpLiveness ?? Bootstrap::mcpLivenessSnapshot($workspace?->root);

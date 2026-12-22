@@ -206,7 +206,7 @@ describe('useDialog Escape and dismissal (CW-UX-07)', () => {
 describe('every shipped dialog consumes the spine (CW-UX-07)', () => {
   const DIALOGS = [
     'src-web/components/SessionSidebar.vue',
-    'src-web/components/panels/ContextPanel.vue',
+    'src-web/components/panels/InstructionEditor.vue',
     'src-web/components/approvals/ApprovalsDrawer.vue',
     'src-web/components/AboutModal.vue',
     'src-web/components/HelpOverlay.vue',

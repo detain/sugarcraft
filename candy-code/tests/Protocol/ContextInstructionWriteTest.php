@@ -17,8 +17,8 @@ use SugarCraft\Code\Tests\Support\HostFs;
 
 /**
  * C-CTX-3.c: `context.instructionWrite` is the panel's write half, and its
- * whole design is that the JAIL IS THE LISTING. A replace may spell only a
- * path `context.sources` itself listed (or the `personal` sentinel, so a
+ * whole design is that the JAIL IS THE LISTING. A write names the `entry` of
+ * a row `context.sources` itself listed (or the `personal` sentinel, so a
  * first quick-add works before the file exists), containment is re-checked
  * at write time so a swapped-in symlink cannot carry the write outside the
  * tier's boundary, `expectBytes` latches the conflict the panel measured
@@ -74,7 +74,7 @@ final class ContextInstructionWriteTest extends TestCase
 
         $result = $client->call('context.instructionWrite', [
             'sessionId' => $sessionId,
-            'path' => $row['path'],
+            'entry' => $row['entry'],
             'content' => "after\nmore\n",
         ]);
         self::assertSame(['path' => $row['path'], 'bytes' => 11, 'mode' => 'replace'], $result);
@@ -126,22 +126,6 @@ final class ContextInstructionWriteTest extends TestCase
         self::assertCount(2, $this->instructionChanges($client));
     }
 
-    public function testAPathTheListingNeverSpelledIsRefused(): void
-    {
-        \file_put_contents($this->fixture->root . '/notes.md', "mine\n");
-        $client = $this->fixture->client();
-        $sessionId = $this->fixture->session($client);
-
-        $reply = $client->request('context.instructionWrite', [
-            'sessionId' => $sessionId,
-            'path' => $this->fixture->root . '/notes.md',
-            'content' => "over\n",
-        ]);
-        self::assertSame(-32004, $reply['error']['code']);
-        self::assertSame('instruction_not_listed', $reply['error']['data']['kind']);
-        self::assertSame("mine\n", \file_get_contents($this->fixture->root . '/notes.md'), 'refusal costs the file nothing');
-    }
-
     public function testAListedPathSwappedForASymlinkIsRefused(): void
     {
         $projectFile = $this->fixture->root . '/AGENTS.md';
@@ -157,7 +141,7 @@ final class ContextInstructionWriteTest extends TestCase
 
         $reply = $client->request('context.instructionWrite', [
             'sessionId' => $sessionId,
-            'path' => $row['path'],
+            'entry' => $row['entry'],
             'content' => "escaped\n",
         ]);
         self::assertSame(-32003, $reply['error']['code']);
@@ -176,7 +160,7 @@ final class ContextInstructionWriteTest extends TestCase
 
         $reply = $client->request('context.instructionWrite', [
             'sessionId' => $sessionId,
-            'path' => $row['path'],
+            'entry' => $row['entry'],
             'content' => "ghost\n",
         ]);
         self::assertSame(-32004, $reply['error']['code']);
@@ -197,7 +181,7 @@ final class ContextInstructionWriteTest extends TestCase
 
         $reply = $client->request('context.instructionWrite', [
             'sessionId' => $sessionId,
-            'path' => $row['path'],
+            'entry' => $row['entry'],
             'content' => "mine instead\n",
             'expectBytes' => $row['bytes'],
         ]);
@@ -207,7 +191,7 @@ final class ContextInstructionWriteTest extends TestCase
 
         $ok = $client->call('context.instructionWrite', [
             'sessionId' => $sessionId,
-            'path' => $row['path'],
+            'entry' => $row['entry'],
             'content' => "mine instead\n",
             'expectBytes' => 23,
         ]);
@@ -273,7 +257,7 @@ final class ContextInstructionWriteTest extends TestCase
         $row = $this->listedRow($client, $sessionId, $projectFile);
 
         foreach (['both' => ['content' => 'a', 'append' => 'b'], 'neither' => []] as $label => $extra) {
-            $reply = $client->request('context.instructionWrite', ['sessionId' => $sessionId, 'path' => $row['path']] + $extra);
+            $reply = $client->request('context.instructionWrite', ['sessionId' => $sessionId, 'entry' => $row['entry']] + $extra);
             self::assertSame(-32602, $reply['error']['code'], $label . ' refuses');
             self::assertSame('instruction_mode', $reply['error']['data']['kind']);
         }
@@ -291,7 +275,7 @@ final class ContextInstructionWriteTest extends TestCase
 
         $reply = $client->request('context.instructionWrite', [
             'sessionId' => $sessionId,
-            'path' => $row['path'],
+            'entry' => $row['entry'],
             'append' => "overflow\n",
         ]);
         self::assertSame(-32602, $reply['error']['code']);

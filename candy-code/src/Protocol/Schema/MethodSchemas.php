@@ -638,14 +638,29 @@ final class MethodSchemas
                 ], ['askId', 'status', 'persisted']),
             ],
 
+            'context.instructionRead' => [
+                Schema::object([
+                    ...$sid,
+                    'entry' => Schema::string(64)->describe('The `entry` of a context.sources instructionFiles row.'),
+                ], ['sessionId', 'entry']),
+                Schema::object([
+                    'entry' => Schema::string(64),
+                    'bytes' => Schema::integer(0)->describe('The size of the file itself; the listing\'s figure counts its imports as well.'),
+                    'revision' => Schema::string(64)->describe('Digest of these bytes, for context.instructionWrite\'s `expectRevision`.'),
+                    'content' => Schema::string()->describe('The whole text, never a part of it.'),
+                ], ['entry', 'bytes', 'revision', 'content']),
+            ],
+
             'context.instructionWrite' => [
                 Schema::object([
                     ...$sid,
-                    'path' => Schema::string(4096)->describe('A path context.sources listed for this session (an instructionFiles row, spelled exactly), or the sentinel `personal` for your own ~/.candy-code/AGENTS.md — the jail is the listing, and `personal` resolves server-side so a first quick-add works before the file exists.'),
+                    'entry' => Schema::string(64)->describe('The `entry` of a context.sources instructionFiles row. Exactly one of `entry` / `path` must be spelled.'),
+                    'path' => Schema::enum(['personal'])->describe('Your own ~/.candy-code/AGENTS.md, which resolves server-side so a first quick-add works before the file exists. No other path is accepted.'),
                     'content' => Schema::string(InstructionFileLoader::MAX_DOCUMENT_BYTES)->describe('The full replacement text (the loader\'s per-document size cap; an instruction document larger than the prompt would ever read back is refused `instruction_too_large`). Exactly one of `content` / `append` must be spelled (`instruction_mode`).'),
                     'append' => Schema::string(InstructionFileLoader::MAX_DOCUMENT_BYTES)->describe('Raw bytes appended under a lock instead of replacing — the web Composer spells the TUI quick-add line (`- note\\n`) through this. The result must still fit the cap.'),
                     'expectBytes' => Schema::integer(0)->describe('Conflict latch: the byte count the editor measured. A different count on disk now refuses `instruction_changed` — the same law the memory note save follows — so two surfaces cannot silently overwrite each other.'),
-                ], ['sessionId', 'path']),
+                    'expectRevision' => Schema::string(64)->describe('Conflict latch: the `revision` context.instructionRead answered with. Any other content on disk now refuses `instruction_changed`, one of the same length as well.'),
+                ], ['sessionId']),
                 Schema::object([
                     'path' => Schema::string(4096)->describe('The resolved file actually written.'),
                     'bytes' => Schema::integer(0)->describe('The file\'s byte count after the write.'),

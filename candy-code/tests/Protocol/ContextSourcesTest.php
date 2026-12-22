@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\ContextSources;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Protocol\InstructionDocument;
 use SugarCraft\Code\Protocol\Methods\MemoryMethods;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
@@ -276,8 +277,8 @@ final class ContextSourcesTest extends TestCase
         );
 
         self::assertSame([
-            ['path' => '/repo/CLAUDE.md', 'bytes' => 2048, 'tier' => 'project'],
-            ['path' => '/home/op/.candy-code/AGENTS.md', 'bytes' => 512, 'tier' => 'personal'],
+            ['path' => '/repo/CLAUDE.md', 'bytes' => 2048, 'tier' => 'project', 'entry' => InstructionDocument::entryOf('/repo/CLAUDE.md', 'project', null)],
+            ['path' => '/home/op/.candy-code/AGENTS.md', 'bytes' => 512, 'tier' => 'personal', 'entry' => InstructionDocument::entryOf('/home/op/.candy-code/AGENTS.md', 'personal', null)],
         ], $answer['instructionFiles']);
         self::assertSame([['path' => '/repo/imported.md', 'reason' => 'over the size ceiling']], $answer['untrusted']);
         self::assertNull($answer['breakdown'], 'no session on screen: every session figure is honestly absent');

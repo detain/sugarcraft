@@ -1,17 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Wire } from '../../../stores/agents/__tests__/harness'
 import ContextPanel from '../ContextPanel.vue'
 
 /**
- * C-CTX-3.c: the Context panel's write side. Every listed instruction row
- * answers to Edit when the principal holds `write`; the save spells
- * `context.instructionWrite` with the byte count THIS listing measured (the
- * expectBytes latch), the personal row writes under the reserved `personal`
- * path, and an `instruction_changed` refusal keeps the modal open, shows why,
- * and reloads the listing so the next Edit carries fresh bytes. A read-only
- * principal never sees the affordance.
+ * Editing an instruction file from the Context panel. The editor starts from
+ * the file's text, names it by its row's `entry` and never by a path, and
+ * saves under the revision that text had. A client without the write scope is
+ * offered no Edit, and neither is a row that is no file on the server.
  */
 
 let wire: Wire
@@ -21,8 +18,9 @@ const PERSONAL = '/home/op/.candy-code/AGENTS.md'
 
 const SOURCES = {
   instructionFiles: [
-    { path: PROJECT, bytes: 2048, tier: 'project' },
-    { path: PERSONAL, bytes: 512, tier: 'personal' },
+    { path: PROJECT, bytes: 2048, tier: 'project', entry: 'e-project' },
+    { path: PERSONAL, bytes: 512, tier: 'personal', entry: 'e-personal' },
+    { path: 'https://example.org/rules.md', bytes: 64, tier: 'project' },
   ],
   memorySections: [],
   skills: [],
@@ -52,6 +50,9 @@ const MODAL = '[data-testid="instruction-edit-modal"]'
 const TEXT = '[data-testid="instruction-edit-text"]'
 const SAVE = '[data-testid="instruction-edit-save"]'
 const ERROR = '[data-testid="instruction-edit-error"]'
+const CANCEL = '[data-testid="instruction-edit-cancel"]'
+const AGAIN = '[data-testid="instruction-edit-again"]'
+const BACKDROP = '[data-testid="instruction-edit-backdrop"]'
 
 async function openPanel(scopes: string[] = ['read', 'write', 'approve', 'admin']) {
   await wire.connect(() => {}, { principal: { kind: 'owner', scopes } })
@@ -62,7 +63,21 @@ async function openPanel(scopes: string[] = ['read', 'write', 'approve', 'admin'
   return wrapper
 }
 
+type Panel = Awaited<ReturnType<typeof openPanel>>
+
+/** Edit on $path's row, and the file's text as the server answers it. */
+async function openEditor(wrapper: Panel, path = PROJECT, content = 'one\ntwo\n', revision = 'r1') {
+  await wrapper.find(`[data-testid="context-edit-${path}"]`).trigger('click')
+  await flushPromises()
+  await wire.answer('context.instructionRead', { entry: 'e', bytes: content.length, revision, content })
+  await flushPromises()
+}
+
+const value = (wrapper: Panel) => wrapper.find<HTMLTextAreaElement>(TEXT).element.value
+const lastSave = () => wire.sent('context.instructionWrite').at(-1)?.params as Record<string, unknown>
+
 beforeEach(() => {
+  vi.unstubAllGlobals()
   setActivePinia(createPinia())
   wire = new Wire()
   try {
@@ -72,113 +87,172 @@ beforeEach(() => {
   }
 })
 
-describe('ContextPanel instruction editing (C-CTX-3.c)', () => {
-  it('lists rows with an Edit affordance only for a principal that holds write', async () => {
+describe('ContextPanel instruction editing', () => {
+  it('offers Edit only to a client that may write, and only for a file of the server', async () => {
     const writable = await openPanel()
-    expect(writable.find(`[data-testid="context-edit-${PROJECT}"]`).exists()).toBe(true)
-    expect(writable.find(`[data-testid="context-edit-${PERSONAL}"]`).exists()).toBe(true)
+    expect(writable.findAll('[data-testid^="context-edit-"]').map((button) => button.attributes('data-testid'))).toEqual([`context-edit-${PROJECT}`, `context-edit-${PERSONAL}`])
 
     const readonly = await openPanel(['read'])
-    expect(readonly.find(`[data-testid="context-edit-${PROJECT}"]`).exists()).toBe(false)
-    expect(readonly.find(`[data-testid="context-edit-${PERSONAL}"]`).exists()).toBe(false)
+    expect(readonly.find('[data-testid^="context-edit-"]').exists()).toBe(false)
   })
 
-  it('saving a project row spells instructionWrite with the listed bytes and closes on success', async () => {
+  it('starts from the text of the file and saves under its revision', async () => {
     const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
-    expect(wrapper.find(MODAL).exists()).toBe(true)
-    // The textarea starts empty on purpose: the protocol never ships file
-    // content to the browser, so a save replaces what you type.
-    expect(wrapper.find<HTMLTextAreaElement>(TEXT).element.value).toBe('')
+    await openEditor(wrapper)
+    expect(wire.sent('context.instructionRead').at(-1)?.params).toEqual({ sessionId: 's1', entry: 'e-project' })
+    expect(value(wrapper)).toBe('one\ntwo\n')
+    expect(wrapper.find(SAVE).attributes('disabled'), 'nothing to save yet').toBeDefined()
 
-    await wrapper.find(TEXT).setValue('new content')
+    await wrapper.find(TEXT).setValue('one\n2\n')
     await wrapper.find(SAVE).trigger('click')
     await flushPromises()
-    // The store adds its `idempotencyKey` to every write-scope request; the
-    // latch the server judges is the four spelled fields.
-    expect(wire.sent('context.instructionWrite').at(-1)?.params).toMatchObject({
-      sessionId: 's1',
-      path: PROJECT,
-      content: 'new content',
-      expectBytes: 2048,
-    })
-    // Replace mode: the panel never spells `append`.
-    expect(wire.sent('context.instructionWrite').at(-1)?.params).not.toHaveProperty('append')
+    const sent = { ...lastSave() }
+    delete sent.idempotencyKey
+    expect(sent).toEqual({ sessionId: 's1', entry: 'e-project', content: 'one\n2\n', expectRevision: 'r1' })
 
-    await wire.answer('context.instructionWrite', { path: PROJECT, bytes: 11, mode: 'replace' })
+    await wire.answer('context.instructionWrite', { path: PROJECT, bytes: 6, mode: 'replace' })
     await flushPromises()
     expect(wrapper.find(MODAL).exists()).toBe(false)
   })
 
-  it('the personal row writes through the reserved personal path, not its listed path', async () => {
+  it('is unchanged again once the edit is taken back, and shows no text before it has it', async () => {
     const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PERSONAL}"]`).trigger('click')
+    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
+    await flushPromises()
+    expect(wrapper.find(TEXT).exists(), 'an empty box would look like an empty file').toBe(false)
+    expect(wrapper.find('[data-testid="instruction-edit-reading"]').exists()).toBe(true)
+    await wire.answer('context.instructionRead', { entry: 'e', bytes: 1, revision: 'r1', content: 'a' })
+    await flushPromises()
+    await wrapper.find(TEXT).setValue('ab')
+    expect(wrapper.find(SAVE).attributes('disabled')).toBeUndefined()
+    await wrapper.find(TEXT).setValue('a')
+    expect(wrapper.find(SAVE).attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the line endings of the file', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper, PROJECT, 'one\r\ntwo\r\n')
+    expect(wrapper.find(SAVE).attributes('disabled'), 'what a textarea does to line endings is no edit').toBeDefined()
+    await wrapper.find(TEXT).setValue('one\n2\n')
+    await wrapper.find(SAVE).trigger('click')
+    await flushPromises()
+    expect(lastSave().content).toBe('one\r\n2\r\n')
+  })
+
+  it('names a personal file by its own entry', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper, PERSONAL)
     await wrapper.find(TEXT).setValue('- keep secrets out of the logs\n')
     await wrapper.find(SAVE).trigger('click')
     await flushPromises()
-    const frame = wire.sent('context.instructionWrite').at(-1)?.params as Record<string, unknown>
-    expect(frame.path).toBe('personal')
-    expect(frame.expectBytes).toBe(512)
-    expect(frame.sessionId).toBe('s1')
+    expect(lastSave()).toMatchObject({ sessionId: 's1', entry: 'e-personal' })
+    expect(lastSave()).not.toHaveProperty('path')
   })
 
-  it('a changed-bytes refusal keeps the modal open, says why, and re-measures the listing', async () => {
+  it('a file that changed meanwhile is not overwritten: the text stays, and the file can be loaded again', async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
     const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
-    await wrapper.find(TEXT).setValue('stale save')
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
     await wrapper.find(SAVE).trigger('click')
     await flushPromises()
-
-    await wire.fail('context.instructionWrite', -32009, 'instruction_changed', 'the file changed since the listing')
+    await wire.fail('context.instructionWrite', -32009, 'instruction_changed', 'the file changed')
     await flushPromises()
-    expect(wrapper.find(MODAL).exists()).toBe(true)
-    expect(wrapper.find(ERROR).text()).toContain('no longer holds the bytes this listing measured')
-
-    // The refusal reloads at once: no announcement follows it, and the retry
-    // must carry the current bytes.
+    expect(wrapper.find(ERROR).text()).toContain('nothing was saved')
+    expect(value(wrapper)).toBe('mine')
+    // No announcement follows somebody else's change.
     expect(wire.sent('context.sources')).toHaveLength(2)
     await wire.answer('context.sources', SOURCES)
+
+    await wrapper.find(AGAIN).trigger('click')
     await flushPromises()
-    expect(wrapper.find(MODAL).exists()).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    await wire.answer('context.instructionRead', { entry: 'e', bytes: 6, revision: 'r2', content: 'theirs' })
+    await flushPromises()
+    expect(value(wrapper)).toBe('theirs')
+    expect(wrapper.find(ERROR).exists()).toBe(false)
+    await wrapper.find(TEXT).setValue('theirs and mine')
+    await wrapper.find(SAVE).trigger('click')
+    await flushPromises()
+    expect(lastSave().expectRevision).toBe('r2')
   })
 
-  it('cancel retires the modal without a write', async () => {
+  it.each([
+    ['instruction_too_large', 'at most'],
+    ['instruction_symlink', 'is a link'],
+    ['instruction_not_text', 'not UTF-8'],
+    ['instruction_not_listed', 'no longer in the list'],
+  ])('says why a file cannot be opened (%s), and offers nothing to save', async (kind, words) => {
     const wrapper = await openPanel()
     await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
-    await wrapper.find('[data-testid="instruction-edit-cancel"]').trigger('click')
-    expect(wrapper.find(MODAL).exists()).toBe(false)
+    await flushPromises()
+    await wire.fail('context.instructionRead', -32009, kind, 'raw')
+    await flushPromises()
+    expect(wrapper.find(ERROR).text()).toContain(words)
+    expect(wrapper.find(TEXT).exists()).toBe(false)
+    expect(wrapper.find(SAVE).attributes('disabled')).toBeDefined()
+  })
+
+  it('refuses a text over the size limit before sending it, counted in bytes', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('é'.repeat(30_721))
+    await wrapper.find(SAVE).trigger('click')
+    expect(wrapper.find(ERROR).text()).toContain('61,440')
     expect(wire.sent('context.instructionWrite')).toHaveLength(0)
+  })
+
+  it('an edit stays with the session it was opened in when the page shows another', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
+    await wrapper.setProps({ sessionId: 's2' })
+    await flushPromises()
+    expect(wire.sent('context.sources').at(-1)?.params).toEqual({ sessionId: 's2' })
+    expect(value(wrapper)).toBe('mine')
+    await wrapper.find(SAVE).trigger('click')
+    await flushPromises()
+    expect(lastSave()).toMatchObject({ sessionId: 's1', entry: 'e-project' })
   })
 })
 
-describe('ContextPanel edit modal dialog spine (CW-UX-07)', () => {
-  it('the edit modal declares itself modal', async () => {
+describe('leaving the instruction editor', () => {
+  it('declares itself modal', async () => {
     const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
+    await openEditor(wrapper)
     expect(wrapper.find(MODAL).attributes('aria-modal')).toBe('true')
   })
 
-  it('Escape closes the edit modal without a write', async () => {
+  it.each([
+    ['Escape', (wrapper: Panel) => wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })],
+    ['a click beside it', (wrapper: Panel) => wrapper.find(BACKDROP).trigger('click')],
+    ['Cancel', (wrapper: Panel) => wrapper.find(CANCEL).trigger('click')],
+  ])('%s closes it while nothing was changed', async (_, act) => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
     const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
-    await wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })
+    await openEditor(wrapper)
+    await act(wrapper)
     expect(wrapper.find(MODAL).exists()).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
     expect(wire.sent('context.instructionWrite')).toHaveLength(0)
   })
 
-  it('a pointerdown outside the modal dismisses it — the inline backdrop equivalent', async () => {
+  it('changed text is not lost to Escape without a question, nor to a click beside it', async () => {
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
     const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    await flushPromises()
-    expect(wrapper.find(MODAL).exists()).toBe(false)
-  })
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
+    await wrapper.find(BACKDROP).trigger('click')
+    expect(confirm).not.toHaveBeenCalled()
+    await wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(value(wrapper)).toBe('mine')
 
-  it('a pointerdown inside the modal keeps it open', async () => {
-    const wrapper = await openPanel()
-    await wrapper.find(`[data-testid="context-edit-${PROJECT}"]`).trigger('click')
-    wrapper.find(MODAL).element.dispatchEvent(new Event('pointerdown', { bubbles: true }))
-    await flushPromises()
-    expect(wrapper.find(MODAL).exists()).toBe(true)
+    confirm.mockReturnValue(true)
+    await wrapper.find(MODAL).trigger('keydown', { key: 'Escape' })
+    expect(wrapper.find(MODAL).exists()).toBe(false)
   })
 })

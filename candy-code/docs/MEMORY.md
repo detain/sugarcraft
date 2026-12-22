@@ -1167,11 +1167,15 @@ other write to it. A serve/headless launch has no terminal to hand over, so
 there `open` answers with that row instead. What you save travels to the
 model through the instruction diff above; the command adds no second channel.
 `context.instructionWrite` is that channel's write side and the same jail for
-every writer: the served Context panel's Edit affordance saves a row's whole
-content through it — carrying the byte count the listing showed, so a write
-that would land on bytes someone else changed is refused instead of clobbering
-it — and the personal file answers under the reserved `personal` path exactly
-as it does to `open`.
+every writer. The served Context panel's Edit opens a row's text with
+`context.instructionRead` and saves it with the revision that text had, so a
+file changed in the meantime is refused instead of overwritten. Both name the
+row by the `entry` its listing carries, never by a path; both need the write
+scope, so a viewer never gets the text. A file that has become a link, one
+over the 61,440-byte ceiling and one that is not UTF-8 text are refused. The
+personal file also answers under the reserved `personal` path, as it does to
+`open`, for a note added before the file exists; that is the one value a write takes
+as a path.
 
 ## On-disk layout summary
 

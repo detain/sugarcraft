@@ -349,7 +349,8 @@ final class Definitions
                     'path' => Schema::string(4096),
                     'bytes' => Schema::integer(0),
                     'tier' => Schema::enum(['project', 'personal']),
-                ], ['path', 'bytes', 'tier']))->nullable()->describe('The documents the system prompt splices — names and sizes, bodies never (on the roadmap); null when this server could not price them.'),
+                    'entry' => Schema::string(64)->describe('What context.instructionRead and context.instructionWrite know the row by; absent for a document that is no file here (one fetched from a URL).'),
+                ], ['path', 'bytes', 'tier']))->nullable()->describe('The documents the system prompt splices — names and sizes, never the text; null when this server could not price them.'),
                 'memorySections' => Schema::arrayOf(Schema::ref(self::MEMORY_ENTRY))->describe('Every note of both stores across all scopes, the `memory.list` grouping rule (repo rows first).'),
                 'skills' => Schema::arrayOf(Schema::object([
                     'name' => Schema::string(),

@@ -1045,6 +1045,11 @@ final class ReadPathCensusTest extends TestCase
                 . 'the file git itself reads for the command being judged; size-capped, and only the names of its '
                 . 'remotes are taken from it',
         ],
+        'Protocol/InstructionDocument.php|fopen' => [
+            'PATH_JAIL — `context.instructionRead`: a file of the loader\'s own listing (the client names a '
+                . 'row, never a path), judged by PathJail::within() against the directory it was listed from '
+                . 'before and after it is opened, never a link, size-capped',
+        ],
         'Protocol/Methods/FilesMethods.php|file_get_contents' => [
             'PATH_JAIL — `files.read` (roadmap O-3b): a path a server client named, resolved through '
                 . 'PathJail::resolve() against the served project root before it is read, size-capped',

@@ -184,7 +184,7 @@ candy-code/tests/Tools/CapturedProcessDeadlineTest.php	5.192	10
 candy-code/tests/Bundles/BundleInstallScopeTest.php	5.190	31
 candy-code/tests/Server/AgentsWorkflowMethodsTest.php	5.175	7
 candy-code/tests/Tools/WorkflowToolResumeTest.php	5.137	7
-candy-code/tests/Protocol/ContextInstructionWriteTest.php	5.072	11
+candy-code/tests/Protocol/ContextInstructionWriteTest.php	5.072	10
 candy-code/tests/Server/SendImagesTest.php	5.058	6
 candy-code/tests/Agents/AgentWorkerPoolCancelKeepsLoopLiveTest.php	5.053	7
 candy-code/tests/Session/TranscriptSchemaV2MigrationTest.php	5.047	10
@@ -524,6 +524,7 @@ candy-code/tests/MCP/McpConcurrentStartupTest.php	1.727	3
 candy-code/tests/Support/ProcessTreeKillAsyncTest.php	1.711	6
 candy-code/tests/Cli/BootstrapConfigPathOverrideTest.php	1.706	17
 candy-code/tests/Support/BoundedPollCensusTest.php	1.703	3
+candy-code/tests/Protocol/ContextInstructionReadTest.php	1.700	12
 candy-code/tests/Agents/AgentNoticeI18nTest.php	1.700	4
 candy-code/tests/Permissions/ReadOnlySedAndLoopsTest.php	1.700	97
 candy-code/tests/Workflows/StagePresetEffortTest.php	1.682	14
@@ -1356,6 +1357,7 @@ candy-code/tests/Agents/Live/AgentLiveRegistryTest.php	0.051	17
 candy-code/tests/Chat/ContextSnapshotScheduleTest.php	0.051	5
 candy-code/tests/RepoMap/RepoMapRendererBudgetTest.php	0.051	9
 candy-code/tests/Agents/AgentPresetHomeRootTest.php	0.051	16
+candy-code/tests/Protocol/SessionProjectTest.php	0.050	1
 candy-code/tests/Host/CheckpointPromptsTest.php	0.050	4
 candy-code/tests/Protocol/TurnInFlightTest.php	0.050	2
 candy-code/tests/Tui/Settings/SettingsTabStripBytesTest.php	0.050	5

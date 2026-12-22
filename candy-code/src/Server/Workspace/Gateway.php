@@ -139,7 +139,7 @@ final class Gateway implements MessageHandler
      */
     private const ANSWERS_WITH_CONTENT = [
         'session.get', 'session.subscribe', 'session.export', 'tool.output', 'agents.transcript',
-        'bg.output', 'shells.output', 'files.diff', 'files.read', 'media.fetch',
+        'bg.output', 'shells.output', 'files.diff', 'files.read', 'media.fetch', 'context.instructionRead',
     ];
 
     /** @var array<string, WorkspaceHostClient> root => its running host */
