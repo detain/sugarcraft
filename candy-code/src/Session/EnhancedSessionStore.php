@@ -803,6 +803,11 @@ final class EnhancedSessionStore
         if (!\in_array('prompt_id', $checkpointColumns, true)) {
             $this->pdo->exec('ALTER TABLE checkpoints ADD COLUMN prompt_id TEXT');
         }
+        // Counts a row's moves on and off the redo stack, for the trigger that
+        // tells an older build's rewind by its not counting (OlderBuildGuard).
+        if (!\in_array('undone_moves', $checkpointColumns, true)) {
+            $this->pdo->exec('ALTER TABLE checkpoints ADD COLUMN undone_moves INTEGER NOT NULL DEFAULT 0');
+        }
 
         $this->migrateCheckpointIndexUnique();
 
@@ -4504,12 +4509,12 @@ final class EnhancedSessionStore
 
             $hadStack = $this->redoStack($sessionId) !== [];
             $this->pdo->prepare('
-                UPDATE checkpoints SET undone = ? WHERE session_id = ? AND "index" >= ? AND undone = ?
+                UPDATE checkpoints SET undone = ?, undone_moves = undone_moves + 1 WHERE session_id = ? AND "index" >= ? AND undone = ?
             ')->execute([self::CHECKPOINT_UNDONE, $sessionId, $index, self::CHECKPOINT_LIVE]);
 
             if ($kept !== null && !$hadStack) {
                 $this->pdo->prepare('
-                    UPDATE checkpoints SET undone = ? WHERE session_id = ? AND "index" = ? AND undone = ?
+                    UPDATE checkpoints SET undone = ?, undone_moves = undone_moves + 1 WHERE session_id = ? AND "index" = ? AND undone = ?
                 ')->execute([self::CHECKPOINT_REDO_TIP, $sessionId, $kept, self::CHECKPOINT_FILES_KEPT]);
             } elseif ($redoTip !== null && !$hadStack) {
                 $tipIndex = $this->insertCheckpointRow($sessionId, $redoTip, self::CHECKPOINT_REDO_TIP);
@@ -4594,12 +4599,12 @@ final class EnhancedSessionStore
                 $tip = (int) $to['undone'] === self::CHECKPOINT_REDO_TIP;
 
                 $this->pdo->prepare('
-                    UPDATE checkpoints SET undone = ? WHERE session_id = ? AND undone = ? AND "index" < ?
+                    UPDATE checkpoints SET undone = ?, undone_moves = undone_moves + 1 WHERE session_id = ? AND undone = ? AND "index" < ?
                 ')->execute([self::CHECKPOINT_LIVE, $sessionId, self::CHECKPOINT_UNDONE, (int) $to['index']]);
                 $this->restoreCheckpointLedger($sessionId, 'id = ?', [(int) $to['id']]);
 
                 if ($tip && $filesLeftAt !== null) {
-                    $this->pdo->prepare('UPDATE checkpoints SET undone = ?, state_data = ? WHERE id = ?')->execute([
+                    $this->pdo->prepare('UPDATE checkpoints SET undone = ?, undone_moves = undone_moves + 1, state_data = ? WHERE id = ?')->execute([
                         self::CHECKPOINT_FILES_KEPT,
                         $this->withStateKey((string) $to['state_data'], self::FILES_RESTORED_TO_KEY, $filesLeftAt),
                         (int) $to['id'],

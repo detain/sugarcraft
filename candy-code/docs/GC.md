@@ -137,8 +137,9 @@ Unlike the other cleans it works inside live sessions, so a session that another
 candy-code process has open is skipped and named, unless you pass `--force`. A
 candy-code version from before this option cannot read a rewritten session, or one
 saved by a current version. It shows a notice in place of the messages, and the
-store refuses what it tries to save there, so nothing is lost. Update every copy
-that shares the store to go on with such a session.
+store refuses what it tries to save there, a `/rewind`, `/undo` or `/redo`
+included. It can still delete the session, or strip its checkpoints, when you
+tell it to. Update every copy that shares the store to go on with such a session.
 
 ## Vacuum: reclaim free pages
 

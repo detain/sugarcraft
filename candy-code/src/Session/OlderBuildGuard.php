@@ -21,9 +21,10 @@ use SugarCraft\Code\Lang;
  * messages: it reads the `messages` key at the top of a payload, which this
  * build ignores in an envelope. The triggers are what holds it back: they live
  * in the database file, so they bind every program that writes to it. A
- * payload written by a build that knows version 2 starts with {@see MARK};
- * once a session holds a version 2 payload, one without the mark is refused
- * and the transaction around it is undone. Every other session stays as open
+ * payload written by a build that knows version 2 starts with {@see MARK}, and
+ * its rewinds count themselves in `checkpoints.undone_moves`; once a session
+ * holds a version 2 payload, a write without either is refused and the
+ * transaction around it is undone. Every other session stays as open
  * to an older build as it was.
  */
 final class OlderBuildGuard
@@ -69,6 +70,15 @@ final class OlderBuildGuard
                 {$refuse}
             ");
         }
+        // A rewind and a redo start by moving rows on or off the redo stack,
+        // and an older redo ends by deleting the state it returned to: the
+        // last turn, when nothing else holds it. Refused at the first step,
+        // because the ones after it may write nothing the other triggers see.
+        $pdo->exec("
+            CREATE TRIGGER IF NOT EXISTS checkpoints_older_build_undone BEFORE UPDATE OF undone ON checkpoints
+            WHEN NEW.undone_moves = OLD.undone_moves AND ({$holdsUnreadable})
+            {$refuse}
+        ");
         // The pruning ledger belongs to the messages, so it is held with them.
         // And in any session, an older build's rewind copies a checkpoint's
         // ledger as it stands: the names of its pieces are no ledger.

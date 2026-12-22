@@ -77,6 +77,75 @@ final class OlderBuildGuardTest extends TestCase
         self::assertSame(1, $stmt->rowCount());
     }
 
+    /**
+     * What `/rewind`, `/undo` (a rewind by one step) and `/redo` run in the
+     * build before this guard, each inside one transaction, where the target
+     * has no ledger, or one that is short enough to be copied as it is.
+     *
+     * @return iterable<string, array{bool, bool, list<array{string, list<int|string>}>}>
+     */
+    public static function olderStepsAlongTheRedoStack(): iterable
+    {
+        $undo = static fn (int $index): array => ['
+                UPDATE checkpoints SET undone = ? WHERE session_id = ? AND "index" >= ? AND undone = ?
+            ', [1, 's', $index, 0]];
+        $ledger = ['
+            INSERT INTO context_ledgers (session_id, ledger_json, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(session_id) DO UPDATE SET ledger_json = excluded.ledger_json, updated_at = excluded.updated_at
+        ', ['s', '{"__cpw":2,"prunes":[]}', '2026-01-01 00:00:00']];
+        $redo = [
+            ['
+                    UPDATE checkpoints SET undone = ? WHERE session_id = ? AND undone = ? AND "index" < ?
+                ', [0, 's', 1, 2]],
+            // The third row is the state redo returned to, the fourth body its last reply.
+            ['DELETE FROM checkpoints WHERE id = ?', [3]],
+            ['DELETE FROM checkpoint_blobs WHERE session_id = ? AND id NOT IN (1,2,3)', ['s']],
+        ];
+        foreach ([true, false] as $withLedger) {
+            $name = $withLedger ? ', a short ledger' : ', no ledger';
+            yield 'undo' . $name => [$withLedger, false, [$undo(1), ...($withLedger ? [$ledger] : [])]];
+            yield 'rewind further back' . $name => [$withLedger, true, [$undo(0), ...($withLedger ? [$ledger] : [])]];
+            yield 'redo' . $name => [$withLedger, true, [$redo[0], ...($withLedger ? [$ledger] : []), $redo[1], $redo[2]]];
+        }
+    }
+
+    /** @param list<array{string, list<int|string>}> $steps */
+    #[DataProvider('olderStepsAlongTheRedoStack')]
+    public function testAnOlderBuildCannotMoveAlongTheRedoStack(bool $withLedger, bool $rewound, array $steps): void
+    {
+        if ($withLedger) {
+            $this->store->saveContextLedger('s', ContextLedger::new());
+        }
+        $rows = [Message::user('hidden', 1)->withUiOnly(), Message::user('shown', 2)];
+        $this->store->saveCheckpoint('s', ['messages' => $rows]);
+        $this->store->saveCheckpoint('s', ['messages' => [...$rows, Message::user('more', 3)]]);
+        $last = [...$rows, Message::user('more', 3), Message::assistant('the last reply', 4)];
+        $this->store->saveTranscript('s', $rows);
+        if ($rewound) {
+            $this->store->restoreCheckpoint('s', 1, ['messages' => $last]);
+        }
+        $before = $this->contents();
+
+        $pdo = $this->store->pdo();
+        $pdo->exec('BEGIN IMMEDIATE');
+        try {
+            foreach ($steps as [$sql, $params]) {
+                $pdo->prepare($sql)->execute($params);
+            }
+            $pdo->exec('COMMIT');
+            self::fail('The steps were let through.');
+        } catch (\PDOException $e) {
+            $pdo->exec('ROLLBACK');
+            self::assertStringContainsString('saved by a newer version of candy-code', $e->getMessage());
+        }
+
+        self::assertSame($before, $this->contents());
+        if ($rewound) {
+            $redone = $this->store->redoCheckpoint('s');
+            self::assertSame(['hidden', 'shown', 'more', 'the last reply'], array_column($redone['state']['messages'] ?? [], 'content'));
+        }
+    }
+
     public function testACheckpointAloneHoldsAnOlderBuildBack(): void
     {
         // The turn's checkpoint is written before the transcript is.
