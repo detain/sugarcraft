@@ -766,14 +766,14 @@ trait OpenAiResponsesWire
                     $error = is_array($event['response']['error'] ?? null) ? $event['response']['error'] : [];
                     throw new \RuntimeException(
                         'OpenAI responses stream failed: '
-                        . (is_string($error['message'] ?? null) ? $error['message'] : 'the endpoint reported a failure')
+                        . (is_string($error['message'] ?? null) ? \SugarCraft\Code\Providers\ProviderFailure::withoutCredentials($error['message'], $this->modelsApiKey ?? null, $this->apiKeyHeader ?? null) : 'the endpoint reported a failure')
                     );
 
                 case 'error':
                     $error = is_array($event['error'] ?? null) ? $event['error'] : [];
                     throw new \RuntimeException(
                         'OpenAI responses stream error: '
-                        . (is_string($error['message'] ?? null) ? $error['message'] : 'the endpoint reported an error')
+                        . (is_string($error['message'] ?? null) ? \SugarCraft\Code\Providers\ProviderFailure::withoutCredentials($error['message'], $this->modelsApiKey ?? null, $this->apiKeyHeader ?? null) : 'the endpoint reported an error')
                     );
 
                 default:
@@ -1096,7 +1096,7 @@ trait OpenAiResponsesWire
     {
         return new \RuntimeException(
             'OpenAI responses request failed: '
-            . (\SugarCraft\Code\Providers\SglangProvider::errorBodyMessage($e) ?? $e->getMessage()),
+            . \SugarCraft\Code\Providers\ProviderFailure::textOf($e),
             0,
             $e
         );

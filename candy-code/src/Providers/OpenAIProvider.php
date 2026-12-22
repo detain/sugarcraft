@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Providers;
 
 use OpenAI\Contracts\ClientContract;
+use OpenAI\Exceptions\ErrorException;
 use OpenAI\Exceptions\TransporterException;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Messages\Message;
@@ -780,7 +781,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
         try {
             $response = $this->client->chat()->create($params);
-        } catch (TransporterException $e) {
+        } catch (TransporterException | ErrorException $e) {
             // Openai-php hands the raw Guzzle transport failure
             // through unchanged, and its message is the cURL line plus a
             // help-doc URL — readable prose naming the endpoint is what the
@@ -789,7 +790,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
             // wrap), so TransientFailure::isTransient(), which walks
             // `getPrevious()`, still sees the TransporterException and the
             // retry classification is byte-untouched.
-            throw self::transportFailure($e);
+            throw $this->sdkFailure($e);
         }
 
         // Billing fix: the request's model is what the wire billed, so it is
@@ -858,8 +859,8 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
         try {
             $stream = $this->client->chat()->createStreamed($params);
-        } catch (TransporterException $e) {
-            throw self::transportFailure($e);
+        } catch (TransporterException | ErrorException $e) {
+            throw $this->sdkFailure($e);
         }
 
         $streamUsage = null;
@@ -876,7 +877,7 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
 
         // Mid-body transport death (dropped connection, failed read) rides the
         // same prose; `yield from` keeps the loop below byte-untouched.
-        foreach (self::guardStream($stream) as $chunk) {
+        foreach ($this->guardStream($stream) as $chunk) {
             $data = $chunk->toArray();
 
             // The include_usage terminal frame: usage present, choices empty.
@@ -958,6 +959,21 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
     }
 
     /**
+     * The SDK's two failures. A refusal carries the server's own sentence and
+     * is passed on as it is, unless that sentence quotes the key.
+     */
+    private function sdkFailure(TransporterException|ErrorException $e): \Exception
+    {
+        if ($e instanceof TransporterException) {
+            return self::transportFailure($e);
+        }
+
+        $text = ProviderFailure::withoutCredentials($e->getMessage(), $this->modelsApiKey, $this->apiKeyHeader);
+
+        return $text === $e->getMessage() ? $e : new \RuntimeException($text, 0, $e);
+    }
+
+    /**
      * Re-raise a mid-stream transport death as {@see transportFailure()}.
      *
      * A generator, so the call site's `foreach` body stays byte-identical;
@@ -966,12 +982,12 @@ final readonly class OpenAIProvider implements ProviderInterface, RebindsModel, 
      *
      * @param \Traversable<mixed> $stream
      */
-    private static function guardStream(\Traversable $stream): \Generator
+    private function guardStream(\Traversable $stream): \Generator
     {
         try {
             yield from $stream;
-        } catch (TransporterException $e) {
-            throw self::transportFailure($e);
+        } catch (TransporterException | ErrorException $e) {
+            throw $this->sdkFailure($e);
         }
     }
 

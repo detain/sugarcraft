@@ -64,6 +64,27 @@ final readonly class ProviderFailure
         );
     }
 
+    /**
+     * What a refused request says, for a provider that throws its own wording:
+     * the server's sentence if there is one, without this request's credentials.
+     */
+    public static function textOf(GuzzleException $failure): string
+    {
+        return self::redact(SglangProvider::errorBodyMessage($failure) ?? $failure->getMessage(), $failure);
+    }
+
+    /** $text without the credentials it quotes, whatever they look like. */
+    public static function withoutCredentials(string $text, #[\SensitiveParameter] ?string ...$credentials): string
+    {
+        foreach ($credentials as $credential) {
+            if ($credential !== null && strlen($credential) >= self::MIN_CREDENTIAL_LENGTH) {
+                $text = str_replace($credential, SecretRedactor::MARKER, $text);
+            }
+        }
+
+        return $text;
+    }
+
     /** The failure as the error response of a provider that reports rather than throws. */
     public function toResponse(): CompleteResponse
     {
@@ -111,9 +132,7 @@ final readonly class ProviderFailure
     private static function redact(string $text, \Throwable $failure): string
     {
         if ($failure instanceof RequestException) {
-            foreach (self::credentialsOf($failure->getRequest()) as $credential) {
-                $text = str_replace($credential, SecretRedactor::MARKER, $text);
-            }
+            $text = self::withoutCredentials($text, ...self::credentialsOf($failure->getRequest()));
         }
 
         return SecretRedactor::new()->redact($text);
@@ -125,10 +144,7 @@ final readonly class ProviderFailure
         $credentials = [];
         foreach (self::CREDENTIAL_HEADERS as $header) {
             foreach ($request->getHeader($header) as $value) {
-                $credential = trim((string) preg_replace('/^(?:Bearer|Basic|Token)\s+/i', '', $value));
-                if (strlen($credential) >= self::MIN_CREDENTIAL_LENGTH) {
-                    $credentials[] = $credential;
-                }
+                $credentials[] = trim((string) preg_replace('/^(?:Bearer|Basic|Token)\s+/i', '', $value));
             }
         }
 

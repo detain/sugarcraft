@@ -1238,7 +1238,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // TransientFailure::isTransient() classification (400 permanent,
             // 5xx/408/429 retried) is untouched.
             throw new \RuntimeException(
-                'SGLANG request failed: ' . (self::errorBodyMessage($e) ?? $e->getMessage()),
+                'SGLANG request failed: ' . ProviderFailure::textOf($e),
                 0,
                 $e
             );
@@ -1668,7 +1668,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             // TransientFailure::isTransient() classification (400 permanent,
             // 5xx/408/429 retried) is untouched.
             throw new \RuntimeException(
-                'SGLANG request failed: ' . (self::errorBodyMessage($e) ?? $e->getMessage()),
+                'SGLANG request failed: ' . ProviderFailure::textOf($e),
                 0,
                 $e
             );
@@ -1700,7 +1700,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             ]);
         } catch (GuzzleException $e) {
             throw new \RuntimeException(
-                'SGLANG embeddings request failed: ' . (self::errorBodyMessage($e) ?? $e->getMessage()),
+                'SGLANG embeddings request failed: ' . ProviderFailure::textOf($e),
                 0,
                 $e
             );

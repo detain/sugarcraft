@@ -4,11 +4,19 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Providers;
 
+use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
 use OpenAI\Exceptions\TransporterException;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Messages\UserMessage;
+use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\OpenAIProvider;
 use SugarCraft\Code\Providers\ProviderFactory;
+use SugarCraft\Code\Providers\ProviderFailureKind;
+use SugarCraft\Code\Providers\SglangProvider;
 
 /**
  * rv-enduser-3 (fix 6): provider errors were written for the log, not the
@@ -200,6 +208,45 @@ final class ProviderErrorCopyTest extends TestCase
             $converted->getPrevious(),
             'the chain must stay intact for TransientFailure classification — the wrapper substitutes copy, not diagnosis'
         );
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function throwingArms(): iterable
+    {
+        foreach (['openai', 'openai responses', 'sglang'] as $arm) {
+            yield $arm => [$arm, false];
+            yield $arm . ' streamed' => [$arm, true];
+        }
+    }
+
+    /** The key has no known shape, so only its value gives it away. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('throwingArms')]
+    public function testAKeyTheServerQuotesIsBlanked(string $arm, bool $streamed): void
+    {
+        $key = 'team-seven-local-credential';
+        $refusal = new Response(401, ['Content-Type' => 'application/json'], (string) json_encode(['error' => ['message' => "Incorrect API key provided: {$key}", 'type' => 'x', 'code' => 'y']]));
+        $http = new Client(['handler' => HandlerStack::create(new MockHandler([$refusal])), 'base_uri' => 'https://api.example.com', 'headers' => ['Authorization' => 'Bearer ' . $key]]);
+        $provider = $arm === 'sglang'
+            ? new SglangProvider('https://api.example.com', 'm', $key, $http)
+            : new OpenAIProvider(
+                \OpenAI::factory()->withApiKey($key)->withHttpClient($http)->make(),
+                'gpt-4o',
+                modelsBaseUrl: 'https://api.example.com',
+                modelsApiKey: $key,
+                api: $arm === 'openai' ? OpenAIProvider::API_CHAT : 'responses',
+                responsesClient: $http,
+            );
+        $request = new CompleteRequest(model: 'gpt-4o', messages: [new UserMessage('Hello')]);
+
+        $caught = null;
+        try {
+            $streamed ? iterator_to_array($provider->completeStream($request), false) : $provider->complete($request);
+        } catch (\Throwable $caught) {
+        }
+
+        $this->assertNotNull($caught);
+        $this->assertStringEndsWith('Incorrect API key provided: [REDACTED]', $caught->getMessage());
+        $this->assertSame(ProviderFailureKind::Access, ProviderFailureKind::of($caught));
     }
 
     public function testTheConversionSurvivesAMessageWithNoUrlAtAll(): void
