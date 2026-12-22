@@ -120,8 +120,24 @@ final class AnsweredQuestionTest extends TestCase
         foreach ([['1', 'SQLite'], ['A JSON file', 'A JSON file'], ['neither, a log', 'neither, a log'], ['', '']] as [$typed, $expected]) {
             self::assertSame($expected, AskUserTool::answerIn(AskUserTool::answer(ApprovalVerdict::rejectedByUser($typed), self::OPTIONS)->content()));
         }
-        self::assertSame('SQLite', AskUserTool::answerIn("The user chose option 1: SQLite\n\n[a hook's note]"));
         self::assertNull(AskUserTool::answerIn('something else'));
+    }
+
+    /** A hook may add a note to any result: it is not what the user said, however many lines they typed. */
+    public function testAHooksNoteIsNoPartOfTheAnswer(): void
+    {
+        $note = "\n\n[lint hook] 3 files need formatting";
+        foreach (['1', 'use Postgres', "use Postgres\nand keep the old file", "First:\n\n- Postgres\n\n\n- no file"] as $typed) {
+            $content = AskUserTool::answer(ApprovalVerdict::rejectedByUser($typed), self::OPTIONS)->content();
+            $expected = $typed === '1' ? 'SQLite' : $typed;
+            self::assertSame($expected, AskUserTool::answerIn($content));
+            self::assertSame($expected, AskUserTool::answerIn($content . $note));
+            self::assertSame($expected, AskUserTool::answerIn($content . $note . $note));
+        }
+
+        $rows = self::rows([self::settled('Which?', 'The user answered: use Postgres' . $note, [], 'q1')]);
+        self::assertContains('❓ Which? → use Postgres', $rows);
+        self::assertStringNotContainsString('lint hook', implode("\n", $rows));
     }
 
     /** @param list<string> $options */

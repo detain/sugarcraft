@@ -79,6 +79,13 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
     /** What the result says before the user's own words. */
     private const ANSWERED = 'The user answered: ';
 
+    /**
+     * The same for words with a blank line in them. A blank line is also what
+     * sets off a note a hook adds to the result, so the result says how many
+     * lines are the user's.
+     */
+    private const ANSWERED_LINES = 'The user answered, in %d lines: ';
+
     /** What it says before the option the user picked, with the option's number. */
     private const CHOSE = 'The user chose option %d: ';
 
@@ -237,7 +244,7 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
             $picked = self::pickedOption($typed, $options);
 
             return new ToolResult('', $picked === null
-                ? self::ANSWERED . $typed
+                ? (str_contains($typed, "\n\n") ? sprintf(self::ANSWERED_LINES, substr_count($typed, "\n") + 1) : self::ANSWERED) . $typed
                 : sprintf(self::CHOSE, $picked + 1) . $options[$picked]);
         }
 
@@ -255,20 +262,25 @@ final readonly class AskUserTool implements Tool, BuildsFromCatalog, DelegatesTo
      * The user's answer in a result {@see answer()} wrote: the option picked,
      * the words typed, '' for a declined question; null when $result holds no
      * answer. What the transcript shows, live and after a reload, since the
-     * result's text is all that is kept of it.
+     * result's text is all that is kept of it. A note a hook added to the
+     * result is not part of it.
      */
     public static function answerIn(string $result): ?string
     {
         if (str_starts_with($result, self::DECLINED)) {
             return '';
         }
-        if (str_starts_with($result, self::ANSWERED)) {
-            return trim(substr($result, \strlen(self::ANSWERED)));
+        $number = static fn (string $lead): string => str_replace('%d', '(\d+)', preg_quote($lead, '/'));
+        if (preg_match('/\A' . $number(self::ANSWERED_LINES) . '(.*)\z/s', $result, $match) === 1) {
+            return trim(implode("\n", \array_slice(explode("\n", $match[2]), 0, (int) $match[1])));
         }
-        $chose = str_replace('%d', '\d+', preg_quote(self::CHOSE, '/'));
+        foreach ([preg_quote(self::ANSWERED, '/'), $number(self::CHOSE)] as $lead) {
+            if (preg_match('/\A' . $lead . '/', $result, $match) === 1) {
+                return trim(explode("\n\n", substr($result, \strlen($match[0])), 2)[0]);
+            }
+        }
 
-        // An option is one line; a note a hook added follows on its own.
-        return preg_match('/\A' . $chose . '(.*)$/m', $result, $match) === 1 ? trim($match[1]) : null;
+        return null;
     }
 
     /** Why this call cannot be put to anyone, or null when it can. */
