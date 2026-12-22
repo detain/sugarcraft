@@ -291,6 +291,11 @@ final class WorkflowCommand implements HostCommand
             return $background;
         }
 
+        $busy = self::heldToSession($engine, $commandContext);
+        if ($busy !== null) {
+            return self::respond($inputText, Lang::t('host.workflow.error', ['error' => $busy]), true);
+        }
+
         // The run's Esc Esc: held as this turn's inFlightCancellation, so the
         // double-Escape arm's existing cancel() reaches the engine, which
         // kills the stage's agents and stops the run (see drive()).
@@ -764,6 +769,11 @@ final class WorkflowCommand implements HostCommand
             return self::help($inputText, Lang::t('host.workflow.usage.resume'));
         }
 
+        $busy = self::heldToSession($engine, $context);
+        if ($busy !== null) {
+            return self::respond($inputText, Lang::t('host.workflow.error', ['error' => $busy]), true);
+        }
+
         // Esc Esc stops a resumed run exactly as a fresh one; see start().
         $cancellation = CancellationSource::new();
 
@@ -1017,7 +1027,23 @@ final class WorkflowCommand implements HostCommand
     /** @param ?array<string, mixed> $runContext null when only the file is looked at */
     private static function surroundings(CommandContext $context, ?array $runContext): ?PlanSurroundings
     {
+        // The engine a run goes to the daemon from, under the mode in force
+        // now; the session's own engine keeps the launch's until it is bound.
+        if ($context->backend instanceof EngineBackend) {
+            return WorkflowTool::backgroundEngine($context->backend, $context->root ?? '', self::registryFor($context))->surroundings($runContext);
+        }
+
         return $context->workflowEngine instanceof WorkflowEngine ? $context->workflowEngine->surroundings($runContext) : null;
+    }
+
+    /** Hand the session's gate to the engine a run in this process uses; what to say when the engine cannot take it. */
+    private static function heldToSession(WorkflowEngineInterface $engine, ?CommandContext $context): ?string
+    {
+        $gate = $context?->backend instanceof EngineBackend ? $context->backend->permissionGate() : null;
+
+        return $gate === null || !$engine instanceof WorkflowEngine || $engine->judgeBy($gate)
+            ? null
+            : "another workflow is running in this process under a looser permission mode than {$gate->mode()->value}; start this one when it has ended, or without --wait.";
     }
 
     /**

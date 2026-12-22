@@ -748,7 +748,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         private ?AgentManager $agentManager = null,
         private readonly string $model = 'claude-sonnet-4-6',
         private readonly string $provider = 'anthropic',
-        private readonly ?PermissionGate $permissionGate = null,
+        private ?PermissionGate $permissionGate = null,
         private readonly ?string $environmentRoot = null,
         /**
          * The session's model-facing tool set — {@see Tool} instances, the
@@ -1459,13 +1459,34 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * The session's AgentManager, when one is set, rides along: it is what
      * judges each stage call against the stage's own `tools:` declaration
      * ({@see \SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook}).
+     *
+     * So does its permission gate: the one this engine was built with is the
+     * launch's, and the session may have switched modes since.
      */
     public function bindEngineBackend(EngineBackend $engine): void
     {
+        $gate = $engine->permissionGate();
+        $gate === null || $this->judgeBy($gate);
         $executor = $this->pool->forkedExecutor();
         if ($executor instanceof EngineExecutor) {
             $executor->bind($engine, $this->agentManager);
         }
+    }
+
+    /**
+     * Judge the runs that start from now on by $gate. A live run keeps the
+     * gate it started under, so while there is one the answer is whether that
+     * gate refuses at least as much as $gate: false means that a run started
+     * now would be allowed more than its session.
+     */
+    public function judgeBy(PermissionGate $gate): bool
+    {
+        if ($this->liveRuns !== []) {
+            return !$gate->mode()->isStricterThan($this->permissionGate?->mode() ?? PermissionMode::BypassPermissions);
+        }
+        $this->permissionGate = $gate;
+
+        return true;
     }
 
     /**

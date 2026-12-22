@@ -7,12 +7,18 @@ namespace SugarCraft\Code\Tests\Host\Commands;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Host\Commands\CommandContext;
 use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 
@@ -96,6 +102,59 @@ final class WorkflowRunLintTest extends TestCase
         self::settle((new WorkflowCommand())->run(CommandContext::new(workflowEngine: $engine, root: sys_get_temp_dir()), '/workflow run wf-d1-no-such-plan-anywhere'));
 
         self::assertSame('wf-d1-no-such-plan-anywhere', $engine->runs[0][0] ?? null, 'the lint does not invent a cannot-load verdict');
+    }
+
+    /** @return iterable<string, array{PermissionMode, PermissionMode, bool}> the launch's mode, the mode now, whether the command is refused */
+    public static function switchedModes(): iterable
+    {
+        yield 'launched asking, bypassing now' => [PermissionMode::Default, PermissionMode::BypassPermissions, false];
+        yield 'launched in bypass, asking now' => [PermissionMode::BypassPermissions, PermissionMode::Default, true];
+    }
+
+    /**
+     * The engine is the launch's; the run and its lint go by the mode in force.
+     *
+     * @dataProvider switchedModes
+     */
+    public function testACommandIsJudgedByTheModeInForceAndNotByTheLaunchs(PermissionMode $launch, PermissionMode $now, bool $refused): void
+    {
+        $name = $this->writePlan("stages:\n  - {name: go, type: command, command: [sh, -c, 'exit 0']}\n");
+        $engine = new WorkflowEngine(new WorkflowRegistry(\dirname($this->files[0])), permissionGate: new PermissionGate($launch));
+        $context = CommandContext::new(
+            workflowEngine: $engine,
+            root: sys_get_temp_dir(),
+            backend: EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate(new PermissionGate($now)),
+        );
+
+        $lint = (new WorkflowCommand())->run($context, "/workflow lint {$name}")->rows[1]->content;
+        self::assertSame($refused, str_contains($lint, 'command refused by the permission gate'), $lint);
+
+        $run = (new WorkflowCommand())->run($context, "/workflow run --wait {$name}");
+        if ($refused) {
+            self::assertStringContainsString('was not run: lint found 1 error(s)', $run->rows[1]->content);
+
+            return;
+        }
+        self::assertStringNotContainsString('refused', self::settle($run));
+        self::assertSame($now, $engine->permissionGate()?->mode());
+    }
+
+    /** Sessions of one server share the engine: none may start a run under another's looser mode. */
+    public function testARunIsNotStartedUnderALooserModeThanItsSession(): void
+    {
+        $name = $this->writePlan("stages:\n  - {name: go, type: command, command: [git, status]}\n");
+        $engine = new WorkflowEngine(new WorkflowRegistry(\dirname($this->files[0])), permissionGate: new PermissionGate(PermissionMode::BypassPermissions));
+        (new \ReflectionProperty(WorkflowEngine::class, 'liveRuns'))->setValue($engine, [1 => ['workflowId' => 'other']]);
+
+        $result = (new WorkflowCommand())->run(CommandContext::new(
+            workflowEngine: $engine,
+            root: sys_get_temp_dir(),
+            backend: EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate(new PermissionGate(PermissionMode::Default)),
+        ), "/workflow run --wait {$name}");
+
+        self::assertSame([], $result->effects);
+        self::assertStringContainsString('under a looser permission mode than default', $result->rows[1]->content);
+        self::assertTrue($engine->permissionGate()?->mode()->isBypass(), 'the live run keeps its gate');
     }
 
     public function testStartWithoutACommandContextKeepsThePreLintBehaviour(): void
