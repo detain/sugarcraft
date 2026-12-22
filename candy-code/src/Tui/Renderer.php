@@ -20,6 +20,7 @@ use SugarCraft\Style\Layout;
 use SugarCraft\Style\Position;
 use SugarCraft\Style\Style;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\CoveringView;
 use SugarCraft\Code\App\EmptyPanes;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Providers\ReportsServedModel;
@@ -835,11 +836,15 @@ final class Renderer
         // Pane::Agents is painted through renderSide()/AgentsPane while some
         // other pane holds focus — the side-by-side seam the sidebar
         // docblocks named — and focusing Agents still takes the full band.)
+        // Which of them it is, if any, is App::viewInFront()'s one answer: an
+        // open prompt puts the chat in front of all of them.
+        $front = $a->viewInFront();
+
         // The launch trust dialog takes the band ahead of every
         // other full-band modal: it covers the frame AT launch, and the only
         // way out is an answer or a dismissal — so the view it covers must
         // never paint while it stands.
-        if ($a->trustDialog !== null) {
+        if ($front === CoveringView::TrustDialog) {
             return self::renderTrustDialog($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
@@ -847,26 +852,26 @@ final class Renderer
         // dialog on the launch-modal law: both may stand at the very first
         // frame, and trust answers first. Like trust it is keyboard-only,
         // so it takes the band ahead of the settings view and every pane.
-        if ($a->firstRunWizard !== null) {
+        if ($front === CoveringView::FirstRunWizard) {
             return self::renderFirstRunWizard($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
         // The settings view (N-P1) takes the band the same way, ahead of any
         // pane focus: it is modal while open, Agents included.
-        if ($a->settingsEditor !== null) {
+        if ($front === CoveringView::Settings) {
             return self::renderSettingsEditor($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
         // The media generation form (crush-media W3.1, Shape A) takes the
         // band on the same modal law, right beside the settings view.
-        if ($a->mediaForm !== null) {
+        if ($front === CoveringView::MediaForm) {
             return self::renderMediaForm($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
         // The checkpoint-diff review (C-TUI-2.e) takes the band on the same
         // modal law — ahead of the player, so a review opened while a clip
         // is parked still paints, and of any pane focus.
-        if ($a->diffReview !== null) {
+        if ($front === CoveringView::DiffReview) {
             return self::renderDiffReview($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
@@ -874,19 +879,18 @@ final class Renderer
         // review it is dialled beside — the idle double-Escape's rewind
         // list, on the same centre-overlay law. D23 (plan :203) gave its
         // rows click ids and the wheel, as the folder picker has.
-        if ($a->messagePicker !== null) {
+        if ($front === CoveringView::MessagePicker) {
             return self::renderMessagePicker($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
         // The video player (crush-media W5.4) takes the band on the same
         // modal law, right beside the form it plays the form's artifacts
         // from — and like the form, ahead of any pane focus.
-        if ($a->videoPlayer !== null) {
+        if ($front === CoveringView::VideoPlayer) {
             return self::renderVideoPlayer($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
-        // An open prompt puts the chat in front instead.
-        if ($a->agentsViewInFront()) {
+        if ($front === CoveringView::Agents) {
             return self::renderAgentDashboard($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
@@ -2809,7 +2813,7 @@ final class Renderer
     /**
      * Whether the focused pane is shown beside the chat though it is not
      * docked. Not the agents view: it is a full-pane view, and on screen here
-     * it only stands back for a prompt ({@see App::agentsViewInFront()}),
+     * it only stands back for a prompt ({@see App::viewInFront()}),
      * which needs the width.
      */
     private static function focusOpensASlot(App $a): bool

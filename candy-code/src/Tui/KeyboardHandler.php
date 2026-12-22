@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tui;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\CoveringView;
 use SugarCraft\Code\App\SelectSkillMsg;
 use SugarCraft\Code\Context\ContextCategory;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
@@ -259,7 +260,7 @@ final class KeyboardHandler
 
         // A permission prompt or a question is modal for the whole screen, so
         // a focused pane has no key of its own while one is open (the agents
-        // view stands back for it, {@see App::agentsViewInFront()}): Escape
+        // view stands back for it, {@see App::viewInFront()}): Escape
         // answers it (or leaves its note), Enter sends the note, Space types
         // into it, as the prompt's rows and the status bar say. Tab still
         // moves the focus, and the shell's own Ctrl chords still work.
@@ -419,11 +420,14 @@ final class KeyboardHandler
     private static function shellOwnsKeyboard(App $app): bool
     {
         return MenuBar::activeMenu() > 0
-            || $app->agentsViewInFront()
-            || ($app->pane === Pane::Skills && $app->skillPickerOptions !== [])
-            || $app->settingsEditor !== null
-            || $app->mediaForm !== null
-            || $app->trustDialog !== null;
+            || $app->viewInFront() !== null
+            || self::skillPickerOwnsKeys($app);
+    }
+
+    /** Whether the open skill picker answers the keys: not while a prompt asks for them. */
+    private static function skillPickerOwnsKeys(App $app): bool
+    {
+        return $app->pane === Pane::Skills && $app->skillPickerOptions !== [] && $app->chat?->pendingPermission() === null;
     }
 
     /**
@@ -618,7 +622,7 @@ final class KeyboardHandler
         }
 
         // Agent view keyboard handling - before generic navigation
-        if ($app->agentsViewInFront()) {
+        if ($app->viewInFront() === CoveringView::Agents) {
             $result = $this->handleAgentViewKey($key, $app);
             if ($result !== null) {
                 return $result;
@@ -638,7 +642,7 @@ final class KeyboardHandler
         // claims up/down unconditionally and would otherwise make the picker
         // unmovable — which is exactly why the Skills pane could be OPENED but
         // never selected from.
-        if ($app->pane === Pane::Skills && $app->skillPickerOptions !== []) {
+        if (self::skillPickerOwnsKeys($app)) {
             $result = $this->handleSkillPickerKey($key, $app);
             if ($result !== null) {
                 return $result;
@@ -873,7 +877,7 @@ final class KeyboardHandler
     private static function agentStripKey(KeyMsg $msg, App $app): ?string
     {
         $chat = $app->chat;
-        if ($app->pane !== Pane::Chat || $chat === null || $app->settingsEditor !== null || $app->mediaForm !== null || MenuBar::activeMenu() > 0
+        if ($app->pane !== Pane::Chat || $chat === null || $app->viewInFront() !== null || MenuBar::activeMenu() > 0
             || $chat->pendingPermission() !== null || $chat->keyHelp() !== null
             || $chat->palette() !== null || $chat->sessionPicker() !== null || $chat->dirPicker() !== null) {
             return null;
@@ -976,7 +980,7 @@ final class KeyboardHandler
     {
         $chat = $app->chat;
         if ($app->agentViewTarget === null || $app->pane !== Pane::Chat || $chat === null
-            || $app->agentStripFocus !== null || $app->settingsEditor !== null || $app->mediaForm !== null || MenuBar::activeMenu() > 0
+            || $app->agentStripFocus !== null || $app->viewInFront() !== null || MenuBar::activeMenu() > 0
             || $chat->pendingPermission() !== null || $chat->keyHelp() !== null
             || $chat->palette() !== null || $chat->sessionPicker() !== null || $chat->dirPicker() !== null || $chat->titleEditor() !== null) {
             return null;

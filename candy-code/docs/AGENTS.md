@@ -402,7 +402,8 @@ not take these controls; a click on a docked background-session row opens its
 output tail in place, as a click on a run's row does.
 
 While a permission prompt or a question is open the chat is in front of the
-table, so you can read and answer it; the table is back once you have.
+table, so you can read and answer it (`Enter` first, so that a key meant for the
+table answers nothing); the table is back once you have.
 
 **The live-agent column.** On a terminal at least 80 columns wide, every agent
 that is running and has printed something gets a tile in a column on the

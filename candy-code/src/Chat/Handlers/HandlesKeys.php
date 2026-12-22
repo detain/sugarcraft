@@ -1445,4 +1445,14 @@ trait HandlesKeys
 
         return $after === '' ? $this->withInput($this->input->setValue($kept))->recordInputHistory()->submit() : null;
     }
+
+    /**
+     * This Chat with its open prompt waiting for `Enter` before a letter
+     * answers it, as after a key that was no answer. For a prompt that comes
+     * up while the user types somewhere else ({@see \SugarCraft\Code\App\App::withChat()}).
+     */
+    public function withPromptDisarmed(): self
+    {
+        return $this->mutate(['permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Disarmed, 'permissionPolicyDirArmed' => null]);
+    }
 }

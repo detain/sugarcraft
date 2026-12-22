@@ -85,6 +85,7 @@ use SugarCraft\Code\Tui\Menu\MenuPointer;
 use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Tui\KeyboardHandler;
 use SugarCraft\Code\Chat\AnimationClock;
 use SugarCraft\Code\Tui\LoopHealth;
@@ -1948,15 +1949,25 @@ final class App implements Model, RevisionCapable
     }
 
     /**
-     * Whether the full-pane agents view has the screen and the keyboard: it is
-     * focused and nothing asks the user anything. An open prompt or question
-     * lives in the chat, so for as long as one is open the chat is on screen
-     * and answers the keys, as it does over an open Agent View. The focus is
-     * not moved, so the agents view is back once the prompt is answered.
+     * The full-band view that has the screen, the keyboard and the mouse; null
+     * when the chat has them. An open prompt or question lives in the chat, so
+     * for as long as one is open the chat is in front of every such view, as
+     * it is over an open Agent View. The view itself is not closed or changed:
+     * it is back as it was, with what was typed and selected in it, once the
+     * prompt is answered.
      */
-    public function agentsViewInFront(): bool
+    public function viewInFront(): ?CoveringView
     {
-        return $this->pane === Pane::Agents && $this->chat?->pendingPermission() === null;
+        if ($this->chat?->pendingPermission() !== null) {
+            return null;
+        }
+        foreach (CoveringView::cases() as $view) {
+            if ($view->isOpen($this)) {
+                return $view;
+            }
+        }
+
+        return null;
     }
 
     public function withAgentViewMode(AgentViewMode $v): self
@@ -2021,6 +2032,12 @@ final class App implements Model, RevisionCapable
         // condition (armDeck arms on exactly it), and withTabHosted is
         // identity-preserving, so a factory-less launch keeps its historic
         // object flow byte-identically.
+        // A prompt that comes up over a full-band view finds the user typing
+        // into that view: the next letter is meant for it, not an answer.
+        if ($v?->pendingPermission() !== null && $this->viewInFront() !== null) {
+            $v = $v->withPromptDisarmed();
+        }
+
         return $this->mutate(['chat' => $v === null ? null : $v->withTabHosted($this->tabFactory !== null)]);
     }
 
@@ -4158,7 +4175,10 @@ final class App implements Model, RevisionCapable
             $msg instanceof OpenFirstRunWizardMsg => [$this->openFirstRunWizard(), null],
             // A pasted key belongs to the wizard's field. Without this arm it
             // went to the draft behind the wizard, one Enter from the model.
-            $msg instanceof PasteMsg && $this->firstRunWizard !== null && $this->trustDialog === null => $this->driveFirstRunWizard($msg),
+            // Also with a prompt over it, unless a note or a scope is typed
+            // there: what is pasted may be a key, and must not end up in the draft.
+            $msg instanceof PasteMsg && $this->firstRunWizard !== null && $this->trustDialog === null
+                && !\in_array($this->chat?->permissionStage(), [PermissionPromptStage::EditingScope, PermissionPromptStage::WritingNote], true) => $this->driveFirstRunWizard($msg),
             // crush-media W5.4: the player opens like the form — command
             // decides, shell owns the slot — and the Player's own tick /
             // rebuild messages are the shell's to route while it is up.
@@ -4168,7 +4188,7 @@ final class App implements Model, RevisionCapable
             // crush-media W4.2: with the form up, a clipboard paste lands in
             // the img2img slot, not in the input box. Form down → the msg
             // rides on to Chat's @mention arm untouched.
-            $msg instanceof ClipboardImagePastedMsg && $this->mediaForm !== null => $this->pasteIntoMediaForm($msg),
+            $msg instanceof ClipboardImagePastedMsg && $this->viewInFront() === CoveringView::MediaForm => $this->pasteIntoMediaForm($msg),
             // C-TUI-2.e: the review opens like the form and the player — the
             // command dials DiffReviewSource and answers this msg, the shell
             // owns the slot. A null review with a reason is the load failing
@@ -4497,10 +4517,12 @@ final class App implements Model, RevisionCapable
             return $this->delegateToChat($msg);
         }
 
+        $front = $this->viewInFront();
+
         // The settings view covers the band: the wheel moves its highlight, and
         // a click that lands on none of its zones (or the menu's) reaches no
         // chat — there is none on screen to receive it.
-        if ($this->settingsEditor !== null && $msg instanceof MouseWheelMsg) {
+        if ($front === CoveringView::Settings && $this->settingsEditor !== null && $msg instanceof MouseWheelMsg) {
             $notch = match ($msg->button) {
                 MouseButton::WheelDown => 1,
                 MouseButton::WheelUp => -1,
@@ -4512,7 +4534,7 @@ final class App implements Model, RevisionCapable
 
         // The media form covers the band the same way (W3.1): its rows take
         // the wheel while it is up.
-        if ($this->mediaForm !== null && $msg instanceof MouseWheelMsg) {
+        if ($front === CoveringView::MediaForm && $this->mediaForm !== null && $msg instanceof MouseWheelMsg) {
             $notch = match ($msg->button) {
                 MouseButton::WheelDown => 1,
                 MouseButton::WheelUp => -1,
@@ -4529,7 +4551,7 @@ final class App implements Model, RevisionCapable
         // the gesture rides the shared press/release leg below; on anything
         // else — the patch column, the chrome rails, empty cells — the
         // whole rest of the band stays inert over the review as before.
-        if ($this->diffReview !== null) {
+        if ($front === CoveringView::DiffReview) {
             if ($msg instanceof MouseWheelMsg) {
                 $key = match ($msg->button) {
                     MouseButton::WheelDown => new KeyMsg(KeyType::PageDown),
@@ -4563,7 +4585,7 @@ final class App implements Model, RevisionCapable
         // map says so: on a `msg-row:` zone the gesture rides the shared
         // press/release leg below; on anything else, including empty cells,
         // the whole rest of the band stays inert over the box as before.
-        if ($this->messagePicker !== null) {
+        if ($front === CoveringView::MessagePicker) {
             if ($msg instanceof MouseWheelMsg) {
                 $key = match ($msg->button) {
                     MouseButton::WheelDown => new KeyMsg(KeyType::Down),
@@ -4596,7 +4618,7 @@ final class App implements Model, RevisionCapable
         // player's own `vid:scrub:<digit>` zones falls through to the shared
         // chrome tracker below, and everything else over the band keeps the
         // whole-swallow it always had.
-        if ($this->videoPlayer !== null) {
+        if ($front === CoveringView::VideoPlayer) {
             if ($msg instanceof MouseWheelMsg) {
                 return [$this, null];
             }
@@ -4677,10 +4699,10 @@ final class App implements Model, RevisionCapable
         $click = self::chromeClickTracker()->track($event, $zone);
 
         if ($click === null) {
-            // C-TUI-5.e: with the wizard up, a stray click falls inert — the
-            // band it covers is not the chat's while it is asked of the user
-            // (the settings/media stand-down law; the wizard has no zones).
-            return $zone === null && $this->settingsEditor === null && $this->mediaForm === null && $this->firstRunWizard === null
+            // C-TUI-5.e: with a view over the band, a stray click falls inert
+            // — there is no chat on screen to receive it. The agents view
+            // hands it on, as it always did.
+            return $zone === null && ($front === null || $front === CoveringView::Agents)
                 ? $this->delegateToChat($msg)
                 : [$this, null];
         }
@@ -5681,7 +5703,8 @@ final class App implements Model, RevisionCapable
         // view or typing into the chat it covers. The component carries every
         // answer as a value; what it decides rides out as a Cmd through the
         // one grant door, answered as a status notice like every other write.
-        if ($this->trustDialog !== null && !self::trustDialogYields($msg)) {
+        $front = $this->viewInFront();
+        if ($front === CoveringView::TrustDialog && $this->trustDialog !== null && !self::trustDialogYields($msg)) {
             $next = $this->trustDialog->update($msg);
             if (!$next->isResolved()) {
                 return [$this->mutate(['trustDialog' => $next]), null];
@@ -5695,7 +5718,7 @@ final class App implements Model, RevisionCapable
         // at launch and every key except the gate exceptions is its own.
         // What it decides leaves as a FirstRunWizardAction — the store door
         // and the /model twin are the shell's, never the model's.
-        if ($this->firstRunWizard !== null && !self::firstRunWizardYields($msg)) {
+        if ($front === CoveringView::FirstRunWizard && $this->firstRunWizard !== null && !self::firstRunWizardYields($msg)) {
             return $this->driveFirstRunWizard($msg);
         }
 
@@ -5703,7 +5726,7 @@ final class App implements Model, RevisionCapable
         // so nothing types into a chat it covers. Three exceptions keep the
         // app drivable — Ctrl+C still quits (Chat's binding), and F10 and an
         // open menu keep the menu bar the view leaves on screen.
-        if ($this->settingsEditor !== null && !self::settingsEditorYields($msg)) {
+        if ($front === CoveringView::Settings && $this->settingsEditor !== null && !self::settingsEditorYields($msg)) {
             // The editor's keys that need the writer are the shell's, because
             // the writer is: `s` (preview), `y`/Enter (save the preview) and
             // `y` on the trust question (the confirmed trust action).
@@ -5720,7 +5743,7 @@ final class App implements Model, RevisionCapable
         // The media form is MODAL on the same law (crush-media W3.1,
         // mystage §6.2): every key except the gate exceptions below is its
         // own, and what it decides leaves as a MediaFormAction.
-        if ($this->mediaForm !== null && !self::mediaFormYields($msg)) {
+        if ($front === CoveringView::MediaForm && $this->mediaForm !== null && !self::mediaFormYields($msg)) {
             // crush-media W4.2: while the form is up, Ctrl+V belongs to the
             // image paste — the form's own key table answers ctrl runes to
             // no one, and the clipboard read runs off the update path as a
@@ -5746,7 +5769,7 @@ final class App implements Model, RevisionCapable
         // one screen, not the app). Ctrl+C stays the app-wide quit chord
         // the yields law lets through; the player rides out via the
         // shutdown teardown registered at open.
-        if ($this->videoPlayer !== null && !self::videoPlayerYields($msg)) {
+        if ($front === CoveringView::VideoPlayer && !self::videoPlayerYields($msg)) {
             if (VideoPlayerKeys::isClose($msg)) {
                 return [$this->closeVideoPlayer(), null];
             }
@@ -5759,7 +5782,7 @@ final class App implements Model, RevisionCapable
         // screen's. What the model decides leaves as a DiffReviewAction —
         // `Esc` closes, the base/turn keys come back as a reload the shell
         // dials against the store it holds.
-        if ($this->diffReview !== null && !self::diffReviewYields($msg)) {
+        if ($front === CoveringView::DiffReview && $this->diffReview !== null && !self::diffReviewYields($msg)) {
             [$next, $action] = $this->diffReview->update($msg);
 
             if ($action !== null) {
@@ -5773,7 +5796,7 @@ final class App implements Model, RevisionCapable
         // (the same quit/menu chords that pass through every shell slot
         // pass through it too); its own Esc/Enter/↑/↓/filter keys are
         // consumed, and Close/Accept land via applyMessagePickerAction().
-        if ($this->messagePicker !== null && !self::messagePickerYields($msg)) {
+        if ($front === CoveringView::MessagePicker && !self::messagePickerYields($msg)) {
             return $this->driveMessagePicker($msg);
         }
 
@@ -6780,8 +6803,7 @@ final class App implements Model, RevisionCapable
         // a-row equivalent the keyboard was missing; `Ctrl+O` on a settled
         // cursor then toggles exactly THAT row instead of the newest.
         if ($msg instanceof KeyMsg && (self::isToolWalkChord($msg) || self::isToolRowChord($msg))
-            && $this->settingsEditor === null && $this->mediaForm === null
-            && $this->videoPlayer === null && $this->diffReview === null && $this->messagePicker === null && $this->agentViewTarget === null
+            && \in_array($this->viewInFront(), [null, CoveringView::Agents], true) && $this->agentViewTarget === null
             && $this->chat?->palette() === null && $this->chat?->sessionPicker() === null
             && $this->chat?->dirPicker() === null
         ) {
