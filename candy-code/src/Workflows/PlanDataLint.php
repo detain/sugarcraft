@@ -37,12 +37,12 @@ final class PlanDataLint
     /** Whether the stage looked at is the first that is still to run. */
     private bool $first = false;
 
-    private function __construct(private readonly PlanSurroundings $around) {}
+    private function __construct(private readonly PlanSurroundings $around, private readonly ?int $width) {}
 
     /** @return list<array{severity: string, stage: string, message: string}> */
     public static function findings(Workflow $workflow, PlanSurroundings $around): array
     {
-        $lint = new self($around);
+        $lint = new self($around, $workflow->maxConcurrent > 0 ? $workflow->maxConcurrent : null);
         foreach (array_values($workflow->stages) as $i => $stage) {
             if (is_array($stage)) {
                 $lint->first = $i === $around->carried;
@@ -64,6 +64,11 @@ final class PlanDataLint
             default => null,
         };
         $texts = self::texts($stage);
+        $width = min($from['chunk'] ?? PHP_INT_MAX, $this->width ?? PHP_INT_MAX);
+        $count = count($items ?? []);
+        if ($count > 0 && $width < PHP_INT_MAX && $count * 2 <= $width) {
+            $this->add(false, $name, "{$count} item(s) for {$width} lanes (" . (($from['chunk'] ?? null) === $width ? 'chunk' : 'maxConcurrent') . ": {$width}): at most {$count} run at once and the other lanes stay empty until the stage ends. If more work is ready, hand it over in the same run.");
+        }
         if ($items !== null && $items !== []) {
             $this->itemPointers($name, $texts, $items);
         } elseif ($from !== []) {

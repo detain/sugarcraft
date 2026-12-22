@@ -74,17 +74,11 @@ final class PlanPromptLint
      */
     private static function judge(WorkflowTask $task, ?string $root, ?array $place): array
     {
-        if (preg_match_all(self::COMMAND, $task->prompt, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL | PREG_OFFSET_CAPTURE) < 1) {
+        $nothingElse = false;
+        $commands = self::orders($task, $nothingElse);
+        if ($commands === []) {
             return [];
         }
-        $commands = [];
-        foreach ($found as $match) {
-            $command = trim((string) ($match['quoted'][0] ?? $match['bare'][0]));
-            if ($command !== '') {
-                $commands[$command] = preg_match('/\b(?:exactly|only|one|single)\b/i', (string) $match['between'][0]) === 1;
-            }
-        }
-        $nothingElse = self::onlyHandsOn(substr($task->prompt, 0, $found[0][0][1]), substr($task->prompt, $found[0][0][1] + \strlen((string) $found[0][0][0])));
         $shell = array_values(array_filter($task->tools, static fn (string $tool): bool => PermissionRule::matchesToolName(WorkflowEngine::declaredToolName($tool), Bash::NAME)));
 
         if (count($commands) === 1 && $nothingElse && $task->outputSchema === null && $shell !== [] && count($shell) === count($task->tools)
@@ -101,6 +95,30 @@ final class PlanPromptLint
         }
 
         return $messages;
+    }
+
+    /**
+     * The commands the prompt orders its agent to run, each with whether it
+     * is said to be the only one.
+     *
+     * @param bool $nothingElse set to whether the prompt asks for no more than what the first of them prints
+     * @return array<array-key, bool>
+     */
+    public static function orders(WorkflowTask $task, bool &$nothingElse = false): array
+    {
+        if (preg_match_all(self::COMMAND, $task->prompt, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL | PREG_OFFSET_CAPTURE) < 1) {
+            return [];
+        }
+        $commands = [];
+        foreach ($found as $match) {
+            $command = trim((string) ($match['quoted'][0] ?? $match['bare'][0]));
+            if ($command !== '') {
+                $commands[$command] = preg_match('/\b(?:exactly|only|one|single)\b/i', (string) $match['between'][0]) === 1;
+            }
+        }
+        $nothingElse = self::onlyHandsOn(substr($task->prompt, 0, $found[0][0][1]), substr($task->prompt, $found[0][0][1] + \strlen((string) $found[0][0][0])));
+
+        return $commands;
     }
 
     /** Whether a prompt with $before and $after around its command asks for no more than what the command prints. */

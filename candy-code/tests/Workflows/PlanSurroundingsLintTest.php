@@ -19,7 +19,8 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
  * What the lint says once it is told what the run will meet: the data it is
  * handed, the boards under its root and the gate on its commands
  * ({@see \SugarCraft\Code\Workflows\PlanDataLint}, {@see \SugarCraft\Code\Workflows\PlanCommandLint},
- * {@see \SugarCraft\Code\Workflows\CommandRule}, {@see \SugarCraft\Code\Workflows\CommandStart},
+ * {@see \SugarCraft\Code\Workflows\CommandRule}, {@see \SugarCraft\Code\Workflows\PlanLedgerLint},
+ * {@see \SugarCraft\Code\Workflows\CommandStart},
  * {@see \SugarCraft\Code\Workflows\PlanPromptLint},
  * {@see \SugarCraft\Code\Workflows\PlanTokenLint}, {@see \SugarCraft\Code\Workflows\FanOutSource}).
  */
@@ -348,6 +349,37 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertStringNotContainsString('"pattern"', $asked[0]['message'], 'no rule for a line that has to change');
         $made = $this->findings($plan($keys, "  - {name: make, prompt: write it}\n"), new PlanSurroundings(root: $this->root));
         self::assertCount(str_contains($says, 'no program "') || str_contains($says, 'no directory') ? 0 : 1, $made, 'an earlier stage may still make it');
+    }
+
+    /** Reduced from a real pipeline: its board did not know the run, so a finished round could not be booked. */
+    public function testAPlanThatBooksUnderANameIsToldToCheckTheNameFirst(): void
+    {
+        $plan = static fn (string $first, string $book): string => "name: p\nstages:\n{$first}  - {name: drive, prompt: do it}\n  - {name: book, {$book}}\n";
+        $command = 'type: command, command: [php, tools/board.php, book, --run, "{{run}}"]';
+        $said = 'Before "drive" write `- {"name":"check","type":"command","command":["php","tools/board.php","<check>","--run","{{run}}"]}`, where <check> is';
+
+        foreach ([$command, 'tools: [Bash, Read], prompt: "Book it. Run: php tools/board.php book --from <path> --run {{run}} and fix what fails."'] as $book) {
+            $found = $this->findings($plan('', $book));
+            self::assertSame(['warning'], array_column($found, 'severity'));
+            self::assertStringContainsString($said, $found[0]['message']);
+            self::assertStringContainsString('Let it exit non-zero here too when it took nothing', $found[0]['message']);
+        }
+        preg_match('/`- (\{.*?\})`/', $said, $line);
+        self::assertSame([], $this->findings($plan('  - ' . str_replace('<check>', 'claim', $line[1]) . "\n", $command)));
+        foreach (['type: command, command: [php, tools/board.php, sweep]', 'type: command, command: [make, "{{run}}"]', 'type: command, command: [php, tools/board.php, "{{drive.output}}"]'] as $other) {
+            self::assertSame([], $this->findings($plan('', $other)), $other);
+        }
+    }
+
+    public function testAListFarShorterThanTheLanesIsMentioned(): void
+    {
+        $plan = static fn (string $from, string $config = ''): string => "name: p\n{$config}stages:\n  - {name: each, type: parallel, from: {context: rows{$from}}, prompt: 'Do {{item}}'}\n";
+        $rows = static fn (int $count): PlanSurroundings => new PlanSurroundings(['rows' => range(1, $count)]);
+
+        self::assertStringContainsString('4 item(s) for 15 lanes (chunk: 15): at most 4 run at once', $this->findings($plan(', chunk: 15'), $rows(4))[0]['message'] ?? '');
+        self::assertStringContainsString('2 item(s) for 6 lanes (maxConcurrent: 6)', $this->findings($plan(', chunk: 15', "config: {maxConcurrent: 6}\n"), $rows(2))[0]['message'] ?? '');
+        self::assertSame([], $this->findings($plan(', chunk: 15'), $rows(8)));
+        self::assertSame([], $this->findings($plan(''), $rows(1)));
     }
 
     /** Reduced from a real pipeline: an agent paid to run one line and to report its failure as an answer. */

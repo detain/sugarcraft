@@ -2130,6 +2130,8 @@ the run is handed. Each finding says what to write instead:
 | Braces that no rule fills in: `{{ find.output }}`, `{{find}}`, `{{stages.find.output}}`, `${find.output}`, `{{item.a.b}}` for `{{item.a/b}}`, `{{find.summary}}` where `find` has no `outputSchema`; in prompts, commands, `cwd:` and `with:` | warning |
 | A command stage the permission gate would refuse or ask about, with the narrowest rule that would allow it (none is offered when the program or its code is filled in at run time) | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
 | A command that would not start or not do what it says: a whole line in one word, `|`, `>`, `&&`, `~/` or `$HOME` among the words (no shell reads them), a program that is not on the `PATH`, a file that is not executable, a `cwd:` that is not there | warning; silent for a program or directory an earlier stage could make |
+| A list with half as many items as `chunk:` or `maxConcurrent:` has lanes, or fewer | warning |
+| A script that is handed `{{key}}` only after the agents are paid for, and by no command before them: it may not know the value | warning |
 | An agent with no tool but Bash whose prompt says to run exactly one command: it should be a `type: command` stage | warning |
 | A prompt that says to run a command which the task's own `tools:` does not allow | warning |
 
