@@ -48,10 +48,11 @@ watch(() => props.sessionId, (id, previous) => {
   // re-arms only if the new session's rows hold an open running one.
   stopPolling()
   if (previous !== undefined && previous !== id) workflows.unwatch(previous)
+  void workflows.load(id)
   void workflows.loadRuns(id)
 }, { immediate: true })
 watch(() => workflows.names, (names) => {
-  if (name.value === '' && names.length > 0) name.value = names[0] ?? ''
+  if (!names.includes(name.value)) name.value = names[0] ?? ''
 }, { immediate: true })
 
 /** The newest open running row the engine can answer about, or null. A `tool`
@@ -59,7 +60,7 @@ watch(() => workflows.names, (names) => {
 const polled = computed(() => runs.value.find((run) => run.running && run.workflowId)?.workflowId ?? null)
 
 async function pollStatus(workflowId: string): Promise<void> {
-  const status = await workflows.status(workflowId)
+  const status = await workflows.status(props.sessionId, workflowId)
   if (status === null || !TERMINAL_STATUSES.has(status)) return
   stopPolling()
   void workflows.loadRuns(props.sessionId)
@@ -133,7 +134,7 @@ function label(run: WorkflowRun): string {
           </div>
         </div>
         <div v-if="canWrite && run.running && run.workflowId" class="actions">
-          <button type="button" @click="act(() => workflows.pause(run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
+          <button type="button" @click="act(() => workflows.pause(sessionId, run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
         </div>
       </li>
     </ul>

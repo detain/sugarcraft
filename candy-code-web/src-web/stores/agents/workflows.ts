@@ -8,7 +8,8 @@ export type WorkflowRun = MethodResult<'workflow.runs'>['items'][number]
 
 /**
  * The workflows a session can run and the runs it has seen (roadmap O-6c):
- * `workflow.list` on every handshake; `workflow.runs` for a session while a
+ * `workflow.list` on every handshake and for each session a panel shows, since
+ * the workflows are its project's; `workflow.runs` for a session while a
  * panel shows it, and again whenever a watched session's turn ends or a
  * `Workflow` tool call starts or finishes — a `/workflow` run is a turn, and
  * the model's own `Workflow` tool runs are tool calls. The watch lives exactly
@@ -26,15 +27,20 @@ export const useWorkflowsStore = defineStore('workflows', () => {
   const runs = ref<Record<string, WorkflowRun[]>>({})
   const error = ref<string | null>(null)
   const watched = new Set<string>()
+  /** The session whose project's workflows are listed; null is the server's own. */
+  let shown: string | null = null
 
-  async function load(): Promise<void> {
+  async function load(sessionId: string | null = shown): Promise<void> {
+    if (sessionId !== shown) names.value = []
+    shown = sessionId
     try {
-      const result = await connection.request('workflow.list', {})
+      const result = await connection.request('workflow.list', sessionId === null ? {} : { sessionId })
+      if (sessionId !== shown) return
       available.value = result.available
       names.value = result.items.map((item) => item.name)
       error.value = null
     } catch (failure) {
-      error.value = describe(failure)
+      if (sessionId === shown) error.value = describe(failure)
     }
   }
 
@@ -68,9 +74,9 @@ export const useWorkflowsStore = defineStore('workflows', () => {
    * next event-driven `loadRuns` re-derives the row, and a panel left open
    * through a flaky moment would otherwise repeat the notice every poll.
    */
-  async function status(workflowId: string): Promise<MethodResult<'workflow.status'>['status'] | null> {
+  async function status(sessionId: string, workflowId: string): Promise<MethodResult<'workflow.status'>['status'] | null> {
     try {
-      return (await connection.request('workflow.status', { workflowId })).status
+      return (await connection.request('workflow.status', { sessionId, workflowId })).status
     } catch {
       return null
     }
@@ -82,8 +88,8 @@ export const useWorkflowsStore = defineStore('workflows', () => {
     void loadRuns(sessionId)
   }
 
-  async function pause(workflowId: string): Promise<string> {
-    return (await connection.request('workflow.pause', { workflowId })).status
+  async function pause(sessionId: string, workflowId: string): Promise<string> {
+    return (await connection.request('workflow.pause', { sessionId, workflowId })).status
   }
 
   async function resume(sessionId: string, workflowId: string): Promise<void> {

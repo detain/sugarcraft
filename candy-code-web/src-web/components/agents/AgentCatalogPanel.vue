@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import type { MethodResult } from '../../protocol/generated'
 import { useConnectionStore } from '../../stores/connection'
 import { describe } from '../../stores/session'
 
 /**
- * WEB-1c: the delegation catalog (`agents.list`) — every agent this server
- * can run a sub-session as, with its model, provider and permission mode.
+ * WEB-1c: the delegation catalog (`agents.list`) — every agent the project of
+ * the session on screen can run a sub-session as (without one, the server's own), with its model, provider and permission mode.
  * The Agents panel shows the runs of the session on screen; this shows the
  * roster the runs are drawn from, so picking a delegation can be informed
  * by what actually exists.
  */
+const props = defineProps<{ sessionId: string | null }>()
+
 type AgentRow = MethodResult<'agents.list'>['items'][number]
 
 const connection = useConnectionStore()
@@ -21,20 +23,26 @@ const loaded = ref(false)
 const error = ref<string | null>(null)
 
 async function load(): Promise<void> {
+  const asked = props.sessionId
   loading.value = true
   error.value = null
   try {
-    const result = await connection.request('agents.list', {})
+    const result = await connection.request('agents.list', asked === null ? {} : { sessionId: asked })
+    if (asked !== props.sessionId) return
     items.value = result.items
     loaded.value = true
   } catch (failure) {
-    error.value = describe(failure)
+    if (asked === props.sessionId) error.value = describe(failure)
   } finally {
-    loading.value = false
+    if (asked === props.sessionId) loading.value = false
   }
 }
 
-onMounted(() => void load())
+watch(() => props.sessionId, () => {
+  items.value = []
+  loaded.value = false
+  void load()
+}, { immediate: true })
 </script>
 
 <template>

@@ -30,6 +30,9 @@ use SugarCraft\Code\Background\BackgroundStopOutcome;
  * already settled (the supervisor itself only enumerates active ones), and a
  * session `bg.spawn` starts is announced (`bg.started`) before the answer.
  *
+ * They belong to a project: a `sessionId` names the one meant, that of the
+ * session a client is looking at, and none is the server's own.
+ *
  * `bg.spawn` is code execution, so it needs scope `write` like `session.send`
  * (§8.5). It answers once the daemon has authenticated its handshake: the
  * handler returns a promise the supervisor's loop settles, so the event loop
@@ -69,6 +72,7 @@ final class BgMethods
     /** @return array<string, mixed> */
     private static function list(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $events = $call->server->background();
         if ($events === null) {
             return ['items' => []];
@@ -83,6 +87,7 @@ final class BgMethods
         if ($call->server->isDraining()) {
             throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
         }
+        SessionProject::check($call, $params);
         $events = self::events($call);
         $task = \trim($params->string('task', ServerConfig::MAX_CLIENT_MESSAGE_BYTES));
         if ($task === '') {
@@ -158,6 +163,7 @@ final class BgMethods
     /** @return array<string, mixed> */
     private static function output(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $session = self::session($call, $params->string('bgId', 128));
         $offset = $params->int('offset', 0, 0);
         $limit = $params->int('limit', self::MAX_OUTPUT_BYTES, 1, self::MAX_OUTPUT_BYTES);
@@ -175,6 +181,7 @@ final class BgMethods
     /** @return PromiseInterface<array<string, mixed>> */
     private static function stop(CallContext $call, Params $params): PromiseInterface
     {
+        SessionProject::check($call, $params);
         $bgId = $params->string('bgId', 128);
 
         return self::events($call)->supervisor()->stopSessionAsync($bgId)->then(

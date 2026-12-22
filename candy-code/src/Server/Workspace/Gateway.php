@@ -533,6 +533,11 @@ final class Gateway implements MessageHandler
                     throw RpcError::of(ErrorCode::Forbidden, Lang::t('cli.serve.tokens.session_denied'), 'viewer_session_denied');
                 }
             }
+            // A workspace host answers these for its whole project and cannot
+            // know that the client it answers may see one session of it only.
+            if ($viewer && $root !== null && $connection->viewerSessions() !== null && \preg_match('/^(?:bg|schedules)\./', $method) === 1) {
+                throw RpcError::of(ErrorCode::Forbidden, Lang::t('cli.serve.tokens.session_denied'), 'viewer_session_denied');
+            }
             if ($viewer && $root !== null && !isset($this->hosts[$root])) {
                 throw RpcError::of(ErrorCode::Forbidden, 'a viewer may only reach a workspace that is already running', 'owner_only');
             }

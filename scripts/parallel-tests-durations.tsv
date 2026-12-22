@@ -259,6 +259,7 @@ candy-code/tests/Agents/SubAgentProviderErrorSurfacingTest.php	4.043	11
 candy-code/tests/Context/EnvironmentBlockGitTimeoutTest.php	4.041	3
 candy-code/tests/Commands/SlashDispatchTest.php	4.026	22
 candy-code/tests/Workflows/WorkflowOrphanedRunTest.php	4.008	7
+candy-code/tests/Server/ProjectPanelsAcrossRootsTest.php	4.000	12
 candy-code/tests/Tools/BuiltIn/MemoryRecallSourcesTest.php	3.987	14
 candy-code/tests/Integration/TeamLifecycleTest.php	3.974	8
 candy-code/tests/Protocol/FilesDiffCheckpointTest.php	3.971	9

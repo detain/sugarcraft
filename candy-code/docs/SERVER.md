@@ -1051,6 +1051,13 @@ diff, and saved in one write; a reset is staged the same way.
 ### Background sessions
 
 The workspace's background (`/bg`) sessions are reachable over the wire too.
+They belong to a project, not to a session: `bg.*`, `schedules.*`,
+`agents.list` and `workflow.list` / `pause` / `status` take an optional
+`sessionId` and then mean the project that session runs in (refused
+`session_root_missing` when its directory is gone); without one they mean the
+server's own. The `bg.*` events come from every project the server hosts and
+name no directory. A viewer pinned to sessions is refused `bg.*` and
+`schedules.*` of another project.
 `bg.list` lists them — running ones and the ones that have settled, so their
 answers stay reachable — and `bg.output` reads one's output from an offset.
 `bg.spawn` starts one on a task the way `/bg` does (scope `write`: it runs

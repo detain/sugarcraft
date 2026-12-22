@@ -14,6 +14,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
@@ -76,6 +77,7 @@ final class WorkflowMethods
     /** @return array<string, mixed> */
     private static function list(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $engine = $call->server->hub()->workspace()->workflowEngine;
 
         return [
@@ -121,6 +123,7 @@ final class WorkflowMethods
     /** @return array<string, mixed> */
     private static function pause(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $engine = self::engine($call);
         $workflowId = self::workflowId($params);
         try {
@@ -147,6 +150,7 @@ final class WorkflowMethods
     /** @return array<string, mixed> */
     private static function status(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $engine = self::engine($call);
         $workflowId = self::workflowId($params);
         try {

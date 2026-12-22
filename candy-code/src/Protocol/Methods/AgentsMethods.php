@@ -28,6 +28,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Tui\Window\AgentColor;
@@ -109,6 +110,7 @@ final class AgentsMethods
     /** @return array<string, mixed> */
     private static function list(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $agents = $call->server->hub()->workspace()->agentManager?->all() ?? [];
         $theme = Theme::dark();
 

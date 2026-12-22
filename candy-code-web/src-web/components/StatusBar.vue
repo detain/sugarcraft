@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { ago, cacheShare, money, spendLabel, tokens } from '../lib/format'
 import { provideClientAction } from '../lib/clientActions'
 import { t } from '../lib/i18n'
@@ -93,9 +93,7 @@ function pickEffort(event: Event): void {
  * nameless; unlike the model, it has no pair to label.
  */
 const agents = useAgentsStore()
-onMounted(() => {
-  void agents.refreshCatalogue()
-})
+watch(() => props.state.sessionId, (id) => void agents.refreshCatalogue(id), { immediate: true })
 const currentAgent = computed(() => props.summary?.agent ?? '')
 const selectableAgents = computed(() => {
   const names = [...agents.primaryRoster]

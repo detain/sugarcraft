@@ -87,7 +87,8 @@ export const useAgentsStore = defineStore('agents', () => {
   const roster = ref<Record<string, string>>({})
   /** Each seed's own `color` hex, keyed by run id — the live preset color. */
   const runColors = ref<Record<string, string>>({})
-  let catalogueLoaded = false
+  /** The session whose project's catalogue is held (or being read); undefined before the first. */
+  let catalogueOf: string | undefined
 
   /**
    * CWP-03 (PTV-P01 parity): the live stall detector's per-run threads, keyed
@@ -168,30 +169,41 @@ export const useAgentsStore = defineStore('agents', () => {
     }
   }
 
-  /** Read the delegation catalogue once; its colors name the runs' dots. */
-  async function refreshCatalogue(): Promise<void> {
-    if (catalogueLoaded) return
+  /**
+   * Read the delegation catalogue of $sessionId's project, once per session on
+   * screen: its agents are what that session can run, and their colors name
+   * the runs' dots.
+   */
+  async function refreshCatalogue(sessionId: string): Promise<void> {
+    if (catalogueOf === sessionId) return
+    catalogueOf = sessionId
     try {
-      const result = await connection.request('agents.list', {})
+      const result = await connection.request('agents.list', { sessionId })
+      if (catalogueOf !== sessionId) return
       const items = result.items as Record<string, unknown>[]
+      catalogue.value = {}
       indexColors(items, true)
       // C-AGT-4.c: index the same rows' modes beside their colors, one read
       // serving the Agents panel, the picker and the strip alike.
-      const modes: Record<string, string> = { ...roster.value }
+      const modes: Record<string, string> = {}
       for (const item of items) {
         const name = typeof item.name === 'string' ? item.name : ''
         if (name === '') continue
         modes[name] = typeof item.mode === 'string' ? item.mode : 'all'
       }
       roster.value = modes
-      catalogueLoaded = true
     } catch {
+      if (catalogueOf !== sessionId) return
+      // Another project's agents are not on offer here.
+      catalogueOf = undefined
+      catalogue.value = {}
+      roster.value = {}
       // The dots keep their status colors; the next refresh tries again.
     }
   }
 
   async function refresh(sessionId: string): Promise<void> {
-    void refreshCatalogue()
+    void refreshCatalogue(sessionId)
     try {
       const result = await connection.request('agents.subtree', { sessionId })
       seeds.value = { ...seeds.value, [sessionId]: result.items }

@@ -730,7 +730,9 @@ final class MethodSchemas
                 ], ['path', 'bytes', 'mode']),
             ],
 
-            'agents.list' => [$empty, $items(Schema::object([
+            // In `agents.list`, `bg.*`, `schedules.*` and `workflow.list`/`pause`/`status` a
+            // `sessionId` picks the project meant; none is the server's own.
+            'agents.list' => [Schema::object($sid), $items(Schema::object([
                 'name' => Schema::string(),
                 'description' => Schema::string(),
                 'model' => Schema::string(),
@@ -768,9 +770,9 @@ final class MethodSchemas
                 $agentControlled,
             ],
 
-            'bg.list' => [$empty, $items(Schema::ref(D::BACKGROUND_SESSION))],
+            'bg.list' => [Schema::object($sid), $items(Schema::ref(D::BACKGROUND_SESSION))],
             'bg.spawn' => [
-                Schema::object(['task' => Schema::string(ServerConfig::MAX_CLIENT_MESSAGE_BYTES), 'agent' => Schema::string(128), 'name' => Schema::string(256), 'timeoutSeconds' => Schema::integer(1)->describe('Wall-clock seconds before the session is stopped; omitted, it runs until it settles or is stopped.')], ['task']),
+                Schema::object([...$sid, 'task' => Schema::string(ServerConfig::MAX_CLIENT_MESSAGE_BYTES), 'agent' => Schema::string(128), 'name' => Schema::string(256), 'timeoutSeconds' => Schema::integer(1)->describe('Wall-clock seconds before the session is stopped; omitted, it runs until it settles or is stopped.')], ['task']),
                 Schema::ref(D::BACKGROUND_SESSION),
             ],
             'bg.inject' => [
@@ -791,11 +793,11 @@ final class MethodSchemas
                 Schema::object(['sessionId' => Schema::ref(D::SESSION_ID), 'enabled' => Schema::boolean()], ['sessionId', 'enabled']),
             ],
             'bg.output' => [
-                Schema::object(['bgId' => Schema::string(128), 'offset' => Schema::integer(0), 'limit' => Schema::integer(1)], ['bgId']),
+                Schema::object([...$sid, 'bgId' => Schema::string(128), 'offset' => Schema::integer(0), 'limit' => Schema::integer(1)], ['bgId']),
                 Schema::object(['bgId' => Schema::string(), 'offset' => Schema::integer(0), 'text' => Schema::string(), 'total' => Schema::integer(0), 'status' => Schema::string()], ['bgId', 'offset', 'text', 'total', 'status']),
             ],
             'bg.stop' => [
-                Schema::object(['bgId' => Schema::string(128)], ['bgId']),
+                Schema::object([...$sid, 'bgId' => Schema::string(128)], ['bgId']),
                 Schema::object(['bgId' => Schema::string(), 'outcome' => Schema::string()], ['bgId', 'outcome']),
             ],
 
@@ -859,7 +861,7 @@ final class MethodSchemas
                 ], ['shellId', 'found', 'wasRunning', 'confirmed', 'grouped', 'expired']),
             ],
 
-            'workflow.list' => [$empty, Schema::object([
+            'workflow.list' => [Schema::object($sid), Schema::object([
                 'available' => Schema::boolean(),
                 'items' => Schema::arrayOf(Schema::object(['name' => Schema::string()], ['name'])),
             ], ['available', 'items'])],
@@ -867,9 +869,9 @@ final class MethodSchemas
                 Schema::object([...$sid, 'name' => Schema::string(128), 'vars' => Schema::map(Schema::any())->describe('Context values for the run; each a string, number or boolean with no whitespace.')], ['sessionId', 'name']),
                 $commandRun,
             ],
-            'workflow.pause' => [Schema::object(['workflowId' => Schema::string(256)], ['workflowId']), $workflowStatus],
+            'workflow.pause' => [Schema::object([...$sid, 'workflowId' => Schema::string(256)], ['workflowId']), $workflowStatus],
             'workflow.resume' => [Schema::object([...$sid, 'workflowId' => Schema::string(256)], ['sessionId', 'workflowId']), $commandRun],
-            'workflow.status' => [Schema::object(['workflowId' => Schema::string(256)], ['workflowId']), $workflowStatus],
+            'workflow.status' => [Schema::object([...$sid, 'workflowId' => Schema::string(256)], ['workflowId']), $workflowStatus],
             'workflow.steps' => [
                 Schema::object([...$sid, 'runId' => $runId, 'cursor' => Schema::integer(0)->describe('How many steps to skip: the last answer\'s cursor.')], ['sessionId', 'runId']),
                 Schema::object([

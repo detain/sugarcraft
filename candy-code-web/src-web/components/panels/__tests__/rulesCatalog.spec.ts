@@ -90,7 +90,7 @@ describe('RulesPanel (WEB-1c)', () => {
 describe('AgentCatalogPanel (WEB-1c)', () => {
   it('lists the delegation roster with model, provider and mode', async () => {
     await wire.connect()
-    const wrapper = mount(AgentCatalogPanel)
+    const wrapper = mount(AgentCatalogPanel, { props: { sessionId: null } })
     await flushPromises()
     expect(wire.sent('agents.list').at(-1)?.params).toEqual({})
     await wire.answer('agents.list', {
@@ -123,7 +123,7 @@ describe('drawer wiring (WEB-1c)', () => {
     expect(wire.sent('permission.rules').at(-1)?.params).toEqual({ sessionId: 's1' })
     await wrapper.find('[data-testid="panel-tab-catalog"]').trigger('click')
     await flushPromises()
-    expect(wire.sent('agents.list').at(-1)?.params).toEqual({})
+    expect(wire.sent('agents.list').at(-1)?.params).toEqual({ sessionId: 's1' })
     expect(wrapper.find('[data-testid="side-panels"]').attributes('data-panel')).toBe('catalog')
   })
 })

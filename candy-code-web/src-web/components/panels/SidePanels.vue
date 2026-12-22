@@ -37,6 +37,8 @@ const SESSION_PANELS: PanelName[] = ['agents', 'todo', 'workflows']
 
 watch(() => props.sessionId, (id) => {
   panels.sessionId = id
+  // Before any panel is open: the badge counts this project's runs.
+  void background.show(id)
 }, { immediate: true })
 
 const needsSession = computed(() => SESSION_PANELS.includes(panels.active) && props.sessionId === null)
@@ -104,7 +106,7 @@ function onKey(event: KeyboardEvent): void {
       <BackgroundPanel v-else-if="panels.active === 'background'" :session-id="sessionId" />
       <MemoryPanel v-else-if="panels.active === 'memory'" :session-id="sessionId" />
       <RulesPanel v-else-if="panels.active === 'rules'" :session-id="sessionId" />
-      <AgentCatalogPanel v-else-if="panels.active === 'catalog'" />
+      <AgentCatalogPanel v-else-if="panels.active === 'catalog'" :session-id="sessionId" />
       <ChangesPanel v-else-if="panels.active === 'changes'" />
       <FilesPanel v-else-if="panels.active === 'files' && sessionId" :key="sessionId" :session-id="sessionId" />
       <ContextPanel v-else-if="panels.active === 'context' && sessionId" :session-id="sessionId" />

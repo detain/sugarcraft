@@ -22,17 +22,25 @@ export function isSettled(session: BackgroundSession): boolean {
 }
 
 /**
- * The workspace's background (`/bg`) sessions (roadmap O-4b, shown by O-6c):
- * `bg.list` on every handshake, then the server-scope `bg.started` /
- * `bg.status` / `bg.completed` events. Output is read on demand
- * (`bg.output`, from an offset); a settled session's answer can be sent into
- * a session (`bg.inject`).
+ * The background (`/bg`) sessions of the project on screen: `bg.list` on every
+ * handshake and whenever the session shown changes, then the server-scope
+ * `bg.started` / `bg.status` / `bg.completed` events. Those come from every
+ * project the server hosts and do not say which, so an event changes a row
+ * this list has, and one about a session it has not makes it ask again. Output
+ * is read on demand (`bg.output`, from an offset); a settled session's answer
+ * can be sent into a session (`bg.inject`).
  */
 export const useBackgroundStore = defineStore('background', () => {
   const connection = useConnectionStore()
   const byId = ref<Record<string, BackgroundSession>>({})
   const outputs = ref<Record<string, BackgroundOutput>>({})
   const error = ref<string | null>(null)
+  /** The session on screen, whose project is meant; null is the server's own. */
+  const sessionId = ref<string | null>(null)
+  // The newest list asked for; a slow answer for the project left behind is dropped.
+  let asked = 0
+  let asking = false
+  let again = false
 
   const items = computed(() => Object.values(byId.value).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.bgId.localeCompare(b.bgId)))
   const running = computed(() => items.value.filter((session) => !isSettled(session)).length)
@@ -41,16 +49,45 @@ export const useBackgroundStore = defineStore('background', () => {
     byId.value = { ...byId.value, [session.bgId]: { ...byId.value[session.bgId], ...session } }
   }
 
+  function named(): { sessionId?: string } {
+    return sessionId.value === null ? {} : { sessionId: sessionId.value }
+  }
+
+  /** Show the background work of $id's project; what another project's list held goes at once. */
+  async function show(id: string | null): Promise<void> {
+    if (id === sessionId.value) return
+    sessionId.value = id
+    byId.value = {}
+    outputs.value = {}
+    error.value = null
+    if (connection.hello !== null) await load()
+  }
+
   async function load(): Promise<void> {
+    const mine = ++asked
+    asking = true
+    again = false
     try {
-      const result = await connection.request('bg.list', {})
+      const result = await connection.request('bg.list', named())
+      if (mine !== asked) return
       const next: Record<string, BackgroundSession> = {}
       for (const session of result.items) next[session.bgId] = session
       byId.value = next
       error.value = null
     } catch (failure) {
-      error.value = describe(failure)
+      if (mine === asked) error.value = describe(failure)
+    } finally {
+      if (mine === asked) {
+        asking = false
+        if (again) void load()
+      }
     }
+  }
+
+  /** Ask again because of an event; many at once are one question more. */
+  function reload(): void {
+    if (asking) again = true
+    else void load()
   }
 
   function output(bgId: string): BackgroundOutput {
@@ -61,11 +98,12 @@ export const useBackgroundStore = defineStore('background', () => {
   async function loadOutput(bgId: string): Promise<void> {
     const current = output(bgId)
     if (current.loading) return
+    const mine = sessionId.value
     outputs.value = { ...outputs.value, [bgId]: { ...current, loading: true } }
     let next: BackgroundOutput = { ...current, loading: false, error: null }
     try {
       for (let page = 0; page < 8; page++) {
-        const result = await connection.request('bg.output', { bgId, offset: next.offset })
+        const result = await connection.request('bg.output', { ...named(), bgId, offset: next.offset })
         const text = next.text + result.text
         next = { ...next, text: text.length > OUTPUT_KEEP ? text.slice(text.length - OUTPUT_KEEP) : text, offset: result.offset + new TextEncoder().encode(result.text).length, total: result.total }
         if (result.text === '' || next.offset >= result.total) break
@@ -73,17 +111,18 @@ export const useBackgroundStore = defineStore('background', () => {
     } catch (failure) {
       next = { ...next, error: describe(failure) }
     }
-    outputs.value = { ...outputs.value, [bgId]: next }
+    if (mine === sessionId.value) outputs.value = { ...outputs.value, [bgId]: next }
   }
 
   async function spawn(task: string, agent?: string): Promise<BackgroundSession> {
-    const session = await connection.request('bg.spawn', agent ? { task, agent } : { task })
-    put(session)
+    const mine = sessionId.value
+    const session = await connection.request('bg.spawn', { ...named(), task, ...(agent ? { agent } : {}) })
+    if (mine === sessionId.value) put(session)
     return session
   }
 
   async function stop(bgId: string): Promise<void> {
-    await connection.request('bg.stop', { bgId })
+    await connection.request('bg.stop', { ...named(), bgId })
   }
 
   async function inject(bgId: string, sessionId: string, delivery: Delivery = 'queue'): Promise<void> {
@@ -95,20 +134,12 @@ export const useBackgroundStore = defineStore('background', () => {
   })
 
   connection.onEvent((envelope) => {
-    switch (envelope.type) {
-      case 'bg.started':
-      case 'bg.completed':
-        put(envelope.data as unknown as Events['bg.started'])
-        break
-      case 'bg.status': {
-        const data = envelope.data as unknown as Events['bg.status']
-        const current = byId.value[data.bgId]
-        if (current) put({ ...current, status: data.status as BackgroundSession['status'] })
-        else void load()
-        break
-      }
-    }
+    if (!['bg.started', 'bg.status', 'bg.completed'].includes(envelope.type)) return
+    const data = envelope.data as unknown as Events['bg.started'] | Events['bg.status']
+    const current = byId.value[data.bgId]
+    if (current === undefined) reload()
+    else put({ ...current, ...(data as Partial<BackgroundSession>) })
   })
 
-  return { byId, items, running, outputs, error, load, output, loadOutput, spawn, stop, inject }
+  return { byId, items, running, outputs, error, sessionId, show, load, output, loadOutput, spawn, stop, inject }
 })

@@ -13,6 +13,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\ScheduleRegistry;
 use SugarCraft\Code\Background\ScheduleSpawner;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Automation\WebhookDispatcher;
 use SugarCraft\Code\Automation\WebhookEvent;
 
@@ -446,7 +447,8 @@ final class BackgroundEvents
             'status' => $session->status->value,
             'agent' => $session->agent->name,
             'model' => $session->agent->model,
-            'tags' => \array_values(\array_map('strval', $session->tags)),
+            // The journal's place is a private path, and nothing a client can use.
+            'tags' => \array_values(\array_filter(\array_map('strval', $session->tags), static fn (string $tag): bool => !\str_starts_with($tag, WorkflowRunProjection::JOURNAL_TAG_PREFIX))),
             'workingDirectory' => $session->workingDirectory,
             'createdAt' => $session->createdAt->format(\DATE_ATOM),
             'completedAt' => $session->completedAt?->format(\DATE_ATOM),
@@ -467,6 +469,17 @@ final class BackgroundEvents
         ];
     }
 
+    /**
+     * {@see summary()} without the directory: these events reach every client,
+     * whatever project it may see, and `bg.list` says it to those who ask.
+     *
+     * @return array<string, mixed>
+     */
+    private function announced(BackgroundSession $session): array
+    {
+        return \array_diff_key($this->summary($session), ['workingDirectory' => true]);
+    }
+
     /** @return int how many events were emitted */
     private function report(BackgroundSession $session, ?string $previous): int
     {
@@ -474,14 +487,14 @@ final class BackgroundEvents
         $this->reported[$session->id] = $status;
 
         if ($previous === null || $previous === BackgroundSupervisor::ADOPTED_STATUS) {
-            ($this->emit)(self::STARTED, $this->summary($session));
+            ($this->emit)(self::STARTED, $this->announced($session));
         } else {
             ($this->emit)(self::STATUS, ['bgId' => $session->id, 'status' => $status, 'previous' => $previous]);
         }
         if (!$session->isSettled()) {
             return 1;
         }
-        ($this->emit)(self::COMPLETED, $this->summary($session));
+        ($this->emit)(self::COMPLETED, $this->announced($session));
         $target = $session->parentSessionId();
         if ($this->deliver !== null && $target !== null && $this->autoDelivers($target)
             // A run the person stopped is not announced, as in the TUI.
