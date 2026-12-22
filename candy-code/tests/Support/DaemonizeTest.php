@@ -151,7 +151,7 @@ final class DaemonizeTest extends TestCase
             . 'file_put_contents(' . $report . ' . ".part", $line); rename(' . $report . ' . ".part", ' . $report . ');'
             . 'for ($n = 0; $n < 3000 && !is_file(' . $release . '); $n++) { usleep(10000); }';
 
-        $launcher = \proc_open([\PHP_BINARY, '-r', $code], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        $launcher = \proc_open([\PHP_BINARY, '-r', $code], [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['pipe', 'w']], $pipes);
         self::assertIsResource($launcher);
         try {
             $facts = $this->awaitReport($this->dir . '/report');
@@ -159,9 +159,12 @@ final class DaemonizeTest extends TestCase
             self::assertContains((int) \proc_get_status($launcher)['pid'], $tree, 'fixture: the first launcher still runs');
         } finally {
             \touch($this->dir . '/release');
+            $stderr = (string) \stream_get_contents($pipes[2]);
+            \fclose($pipes[2]);
             \proc_close($launcher);
         }
 
+        self::assertSame('', $stderr);
         self::assertNotSame((int) \file_get_contents($this->dir . '/middle'), $facts['ppid'], 'the daemon reported below the process it was forked from');
         self::assertNotContains($facts['pid'], $tree, 'the daemon reported while it was in the tree of its starter');
     }
@@ -202,7 +205,7 @@ final class DaemonizeTest extends TestCase
             \usleep(5_000);
             \clearstatcache(true, $path);
         }
-        self::assertFileExists($path, 'the daemon never reported');
+        self::assertFileExists($path, 'the daemon never reported: ' . @\file_get_contents($this->dir . '/daemon.log'));
 
         return \json_decode((string) \file_get_contents($path), true);
     }
