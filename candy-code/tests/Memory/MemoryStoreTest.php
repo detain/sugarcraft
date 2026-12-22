@@ -48,6 +48,19 @@ final class MemoryStoreTest extends TestCase
         $this->assertStringContainsString('Test memory content', $content);
     }
 
+    public function testTheIndexFileNeverCutsACharacterInHalf(): void
+    {
+        $store = new MemoryStore($this->tempDir);
+        $start = str_repeat('a', MemoryStore::INDEX_PREVIEW_BYTES - 1);
+        $store->add($start . '— and the rest of the note', 'user');
+        $store->generateIndex('user');
+
+        $index = (string) file_get_contents($this->tempDir . '/user/MEMORY.md');
+
+        $this->assertTrue(mb_check_encoding($index, 'UTF-8'));
+        $this->assertStringContainsString($start . '...', $index);
+    }
+
     public function testNoteAndIndexLandOwnerOnlyWithNoOrphanTemps(): void
     {
         // Audit M3: notes/index went out via bare file_put_contents (0644

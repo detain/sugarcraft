@@ -855,7 +855,7 @@ final class MemoryStore
         $lines[] = '[' . strtoupper($entry->type()) . '] ' . $entry->id() . $tagLine;
 
         $preview = strlen($entry->content()) > self::INDEX_PREVIEW_BYTES
-            ? substr($entry->content(), 0, self::INDEX_PREVIEW_BYTES) . '...'
+            ? mb_strcut($entry->content(), 0, self::INDEX_PREVIEW_BYTES, 'UTF-8') . '...'
             : $entry->content();
         $lines[] = $preview;
         $lines[] = '';
