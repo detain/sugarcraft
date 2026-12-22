@@ -96,6 +96,34 @@ final class PaneDataWiringTest extends TestCase
     }
 
     /**
+     * @testdox ToolsPane::render() names the file a call touched, whatever directory it is in
+     */
+    public function testToolsPaneRowsKeepTheFileName(): void
+    {
+        $root = '/srv/' . str_repeat('directory/', 6) . 'proj';
+        $read = static fn (string $path, string $id): Message => Message::assistant('read')->withToolResults([
+            ToolResult::ok('Read', 'contents', $id)->withArguments(['file_path' => $path])->withDescription('Read(file_path: "' . $path . '")'),
+        ]);
+        $app = App::new($this->provider, 'test-model')->withPane(Pane::Tools)->withChat(new Chat([
+            $read($root . '/one.php', 'c1'),
+            $read($root . '/src/Tui/Components/two.php', 'c2'),
+            $read('/srv/' . str_repeat('elsewhere/', 6) . 'three.php', 'c3'),
+            Message::toolRunning(new ToolCall('Edit', ['file_path' => $root . '/four.php'], 'c4')),
+            Message::assistant('ran')->withToolResults([
+                ToolResult::ok('Bash', 'out', 'c5')->withArguments(['command' => 'ls'])->withDescription('Bash(command: "ls")'),
+            ]),
+        ], projectRoot: $root));
+
+        $plain = \SugarCraft\Core\Util\Ansi::strip(ToolsPane::render($app, 24, 20));
+
+        $this->assertStringContainsString('✔ Read one.php', $plain);
+        $this->assertMatchesRegularExpression('#✔ Read src\S*…/two\.php#u', $plain);
+        $this->assertMatchesRegularExpression('#✔ Read /srv\S*…/three\.php#u', $plain);
+        $this->assertStringContainsString('◌ Edit four.php', $plain);
+        $this->assertStringContainsString('✔ Bash $ ls', $plain);
+    }
+
+    /**
      * @testdox ToolsPane::render() marks a failed tool call with its error
      */
     public function testToolsPaneShowsErrorRow(): void

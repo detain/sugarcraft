@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Renderer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\DisplayPath;
 use SugarCraft\Code\Tui\ToolRowTarget;
+use SugarCraft\Core\Util\Width;
 
 /**
  * #4: a tool row says what ran. With no model `description` the row shows the
@@ -26,6 +29,68 @@ final class ToolRowTargetTest extends TestCase
         self::assertSame('src/a.php', ToolRowTarget::of('Edit', ['file_path' => 'src/a.php']));
         self::assertSame('TODO', ToolRowTarget::of('Grep', ['pattern' => 'TODO']));
         self::assertSame('*.php', ToolRowTarget::of('Glob', ['pattern' => '*.php']));
+    }
+
+    public function testAPathIsShownRelativeToTheProjectAndHomeAsATilde(): void
+    {
+        $paths = DisplayPath::new('/home/joe/proj', '/home/joe');
+        $of = static fn (string $path): ?string => ToolRowTarget::of('Read', ['file_path' => $path], $paths);
+
+        self::assertSame('src/a.php', $of('/home/joe/proj/src/a.php'));
+        self::assertSame('src/a.php', $of('src/a.php'));
+        self::assertSame('~/notes.md', $of('/home/joe/notes.md'));
+        self::assertSame('~/project-two/a.php', $of('/home/joe/project-two/a.php'), 'a sibling that shares the prefix is not inside');
+        self::assertSame('/etc/hosts', $of('/etc/hosts'));
+        self::assertSame('.', ToolRowTarget::of('Ls', ['path' => '/home/joe/proj'], $paths));
+        self::assertSame('~', ToolRowTarget::of('Ls', ['path' => '/home/joe/'], $paths));
+        self::assertSame('/a/b', ToolRowTarget::of('Read', ['file_path' => '/a/b'], DisplayPath::new('/', '')), 'the file system root shortens nothing');
+    }
+
+    /** @return iterable<string, array{string, int, string}> */
+    public static function narrowPaths(): iterable
+    {
+        yield 'fits' => ['src/Tui/ToolsPane.php', 21, 'src/Tui/ToolsPane.php'];
+        yield 'the directory gives way' => ['src/Tui/Components/ToolsPane.php', 22, 'src/Tui…/ToolsPane.php'];
+        yield 'only the name is left' => ['src/Tui/Components/ToolsPane.php', 15, '…/ToolsPane.php'];
+        yield 'the name is cut in its middle' => ['src/Tui/Components/ToolsPane.php', 9, 'Tool….php'];
+        yield 'a bare name' => ['ToolsPane.php', 9, 'Tool….php'];
+        yield 'wide characters' => ['src/日本語/挨拶.php', 12, 'sr…/挨拶.php'];
+        yield 'a directory' => ['src/Tui/Components/', 14, 's…/Components/'];
+        yield 'no room' => ['src/a.php', 0, ''];
+    }
+
+    #[DataProvider('narrowPaths')]
+    public function testANarrowRowCutsThePathBeforeTheFileName(string $path, int $cells, string $expected): void
+    {
+        self::assertSame($expected, DisplayPath::fit($path, $cells));
+        self::assertLessThanOrEqual($cells, Width::of($expected));
+    }
+
+    public function testATranscriptRowKeepsTheFileNameAtFiftyColumns(): void
+    {
+        $deep = '/srv/' . str_repeat('directory/', 12) . 'hello.php';
+        $read = new ToolResult('Read', 'contents', id: 'c_read', arguments: ['file_path' => $deep]);
+        $running = Message::toolRunning(new \SugarCraft\Code\ToolCall('Read', ['file_path' => $deep], 'c_run'));
+
+        foreach ([Message::assistant('')->withToolResults([$read]), $running] as $message) {
+            $plain = $this->plain(Renderer::render(new Chat(history: [$message], rows: 40, cols: 50)));
+
+            self::assertStringContainsString('…/hello.php', $plain);
+        }
+    }
+
+    public function testATranscriptRowNamesAProjectFileRelativeToTheSessionRoot(): void
+    {
+        $root = '/srv/' . str_repeat('directory/', 3) . 'proj';
+        $read = new ToolResult('Read', 'contents', id: 'c_read', arguments: ['file_path' => $root . '/src/hello.php']);
+        $chat = new Chat(history: [Message::assistant('')->withToolResults([$read])], rows: 40, cols: 100, projectRoot: $root);
+
+        self::assertStringContainsString('— src/hello.php', $this->plain(Renderer::render($chat)));
+
+        // The same message under another root is another row: the kept block
+        // must not answer for it.
+        $other = new Chat(history: $chat->history, rows: 40, cols: 100, projectRoot: $root . '/src');
+        self::assertStringContainsString('— hello.php', $this->plain(Renderer::render($other)));
     }
 
     public function testAToolItDoesNotKnowOrAnEmptyArgumentHasNoTarget(): void

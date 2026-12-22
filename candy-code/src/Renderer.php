@@ -22,6 +22,7 @@ use SugarCraft\Code\Media\Voice\TranscribeCmd;
 use SugarCraft\Code\Media\Voice\VoiceSession;
 use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\StartupSummary;
+use SugarCraft\Code\Tui\DisplayPath;
 use SugarCraft\Code\Tui\ScreenReaderMode;
 use SugarCraft\Code\Tui\ToolRowTarget;
 use SugarCraft\Code\Tui\Transcript\ActivityRun;
@@ -2039,6 +2040,7 @@ final class Renderer
         // A background run's question names a call of that run, not one of this transcript's.
         $drawing->noteWaitingCall($asked === null || $chat->permissionRelayed() ? null : $asked->pendingAsk->toolCallId ?? $asked->toolCall->id);
         $drawing->noteCtrlOThoughtKey($chat->latestThoughtKey());
+        $drawing->noteDisplayPath(DisplayPath::new($chat->projectRoot()));
         // One number, named once. Every producer that writes into $blocks below
         // is held to it, and fitToPane() is the backstop for the ones whose
         // own layout rules say otherwise (code blocks, tables, CJK runs).
@@ -4894,12 +4896,12 @@ final class Renderer
     /**
      * Everything a settled block's bytes read that is the same for every
      * block of the frame: theme, width, locale, the settings and modes the
-     * row painters consult, the color profile, and whether a live-run
-     * registry exists. Built once per frame, compared with each kept
-     * record's own. The block's own flags (condensed, open, ...) ride its
-     * slot instead.
+     * row painters consult, the color profile, whether a live-run registry
+     * exists, and the directories a file path is shortened by. Built once per
+     * frame, compared with each kept record's own. The block's own flags
+     * (condensed, open, ...) ride its slot instead.
      */
-    private static function blockContext(Theme $theme, int $width, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents): string
+    private static function blockContext(Theme $theme, int $width, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, RenderFrame $frame): string
     {
         $serials = self::$themeSerials ??= new \WeakMap();
         if (!isset($serials[$theme])) {
@@ -4918,6 +4920,7 @@ final class Renderer
             self::toolOutputPreviewLines(),
             self::toolOutputExpandedByDefault() ? '1' : '0',
             $agents === null ? '0' : '1',
+            $frame->displayPath()?->key() ?? '',
         ]);
     }
 
@@ -5951,7 +5954,7 @@ final class Renderer
         } else {
             ['runOf' => $runOf, 'ctrlOGroup' => $ctrlOGroup] = $plan;
         }
-        $context = $cache === null ? '' : self::blockContext($theme, $width, $agents);
+        $context = $cache === null ? '' : self::blockContext($theme, $width, $agents, $frame);
         $cache?->useContext($context);
         $toolDefault = $cache !== null && self::toolOutputExpandedByDefault();
         $blocks = [];
@@ -6980,7 +6983,7 @@ final class Renderer
             // know a tool row when it sees one even with the mouse off, or the
             // row is wrapped into a lookalike second line. See RenderFrame::$toolRowHeads.
             $frame->recordToolRowHead($head);
-            $row = $label . self::toolCallSuffix($result, $theme, $width, Width::of($label));
+            $row = $label . self::toolCallSuffix($result, $theme, $width, Width::of($label), $frame->displayPath());
             $rawBody = $result->isError() ? ($result->error ?? '') : $result->result;
             $isExpanded = self::expandedFor($expanded, $key);
             // §8 E5: the same key Ctrl+O toggles, so a click and the keystroke
@@ -7098,9 +7101,10 @@ final class Renderer
      *
      * @param int $used display columns the label already occupies on this row
      */
-    private static function toolCallSuffix(ToolResult $result, Theme $theme, int $width, int $used): string
+    private static function toolCallSuffix(ToolResult $result, Theme $theme, int $width, int $used, ?DisplayPath $paths = null): string
     {
-        $source = self::toolRowText($result);
+        $described = self::toolRowDescription($result);
+        $source = $described ?? ToolRowTarget::of($result->name, $result->arguments, $paths) ?? $result->description;
         if ($source === null) {
             return '';
         }
@@ -7111,7 +7115,10 @@ final class Renderer
             return '';
         }
 
-        $text = Width::truncate(self::oneLine($source), $room);
+        $line = self::oneLine($source);
+        $text = $described === null && ToolRowTarget::isPath($result->name, $result->arguments)
+            ? DisplayPath::fit($line, $room)
+            : Width::truncate($line, $room);
         if (trim($text) === '') {
             return '';
         }
@@ -7120,24 +7127,15 @@ final class Renderer
     }
 
     /**
-     * What a tool row says after its head: the model's own `description` when
-     * the model sent one, else the literal target the call acted on
-     * ({@see ToolRowTarget}, `$ ls -la` for a shell), else the mechanical
-     * one-liner. Null when there is nothing to say.
+     * The model's own `description` of a call, which a tool row says after its
+     * head in preference to the literal target ({@see ToolRowTarget},
+     * `$ ls -la` for a shell); null when the model sent none.
      */
-    private static function toolRowText(ToolResult $result): ?string
+    private static function toolRowDescription(ToolResult $result): ?string
     {
         $described = $result->arguments['description'] ?? null;
-        if (is_string($described) && trim($described) !== '' && $result->description !== null) {
-            return $result->description;
-        }
 
-        $target = ToolRowTarget::of($result->name, $result->arguments);
-        if ($target !== null) {
-            return $target;
-        }
-
-        return $result->description;
+        return is_string($described) && trim($described) !== '' ? $result->description : null;
     }
 
     /**
@@ -8330,8 +8328,10 @@ final class Renderer
                 default => AgentLiveRegistry::spinnerGlyph($agents?->spinnerFrame() ?? 0),
             },
         );
+        $state = $asked ? 'tui.tool.waiting' : ($queued ? 'tui.tool.queued' : 'tui.tool.running');
+        $room = $width - 2 - Width::of(Lang::t($state, ['call' => '']));
         $running = $spinner . ' ' . self::toolRowStyle($theme, self::isFocusedToolRow((string) $msg->pendingToolCallId, $frame))
-            ->render(Lang::t($asked ? 'tui.tool.waiting' : ($queued ? 'tui.tool.queued' : 'tui.tool.running'), ['call' => self::oneLine($msg->content)]));
+            ->render(Lang::t($state, ['call' => self::pendingPathCall($msg, $frame->displayPath(), $room) ?? self::oneLine($msg->content)]));
         $running .= self::agentLines($runs, $theme, $width, $agents, $frame);
         $running .= self::previewLines((string) $msg->pendingToolCallId, $theme, $width, $images, $mosaic, $imageRows);
         $running .= self::tailLines((string) $msg->pendingToolCallId, $theme, $width);
@@ -8345,6 +8345,28 @@ final class Renderer
         // Same key the finished row will compute (thoughtKey() reads the
         // text only), so a thought opened while the call runs stays open.
         return self::renderThought($msg->reasoning, $theme, $expanded, self::messageThoughtKey($msg), $frame) . "\n\n" . $running;
+    }
+
+    /**
+     * `Read src/x.php` for a running call on a file the model did not
+     * describe, in $room cells, so the row names the file and not the
+     * directories above it; null for every other call, whose one-liner is the
+     * row's text.
+     */
+    private static function pendingPathCall(Message $msg, ?DisplayPath $paths, int $room): ?string
+    {
+        $name = (string) $msg->pendingToolName;
+        $described = $msg->pendingToolArguments['description'] ?? null;
+        if ($room < 1 || (is_string($described) && trim($described) !== '')
+            || !ToolRowTarget::isPath($name, $msg->pendingToolArguments)) {
+            return null;
+        }
+        $name = self::oneLine($name) . ' ';
+
+        return $name . DisplayPath::fit(
+            self::oneLine((string) ToolRowTarget::of((string) $msg->pendingToolName, $msg->pendingToolArguments, $paths)),
+            max(1, $room - Width::of($name)),
+        );
     }
 
     /**

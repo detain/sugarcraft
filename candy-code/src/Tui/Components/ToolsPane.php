@@ -15,6 +15,8 @@ use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\DisplayPath;
+use SugarCraft\Code\Tui\ToolRowTarget;
 
 /**
  * The shell's tool-activity sidebar, fed from the hosted {@see
@@ -39,6 +41,9 @@ final class ToolsPane
 {
     /** Rows the rounded border's own top and bottom edges cost. */
     private const CHROME_ROWS = 2;
+
+    /** Cells a row's status mark and the space after it take. */
+    private const MARK_CELLS = 2;
 
     /** The {@see App::paneScroll()} id this pane scrolls under. */
     public const SCROLL_ID = 'pane:tools';
@@ -488,6 +493,7 @@ final class ToolsPane
     {
         $entries = [];
         $history = $a->chat?->history ?? [];
+        $paths = DisplayPath::new($a->chat?->projectRoot() ?? '');
 
         for ($i = count($history) - 1; $i >= 0 && count($entries) < $budget; $i--) {
             $message = $history[$i];
@@ -500,7 +506,8 @@ final class ToolsPane
                     continue;
                 }
                 $entries[] = [
-                    '◌ ' . PaneLabel::head($message->content, $cells), $theme->shellWarning, $message->createdAt, 0,
+                    '◌ ' . (self::target((string) $message->pendingToolName, $message->pendingToolArguments, $cells, $paths)
+                        ?? PaneLabel::head($message->content, $cells)), $theme->shellWarning, $message->createdAt, 0,
                     $message->pendingToolCallId, self::deferredDetail($message->pendingToolArguments, ''),
                 ];
 
@@ -514,7 +521,7 @@ final class ToolsPane
                 $key = $result->id ?? $result->name;
                 $detail = self::deferredDetail($result->arguments, $result->isError() ? (string) $result->error : $result->result, $result);
                 $entries[] = [
-                    self::rowLabel($result, $cells), $result->isError() ? $theme->shellError : $theme->shellSuccess,
+                    self::rowLabel($result, $cells, $paths), $result->isError() ? $theme->shellError : $theme->shellSuccess,
                     $message->createdAt, 0, $key, $detail,
                 ];
                 if (count($entries) >= $budget) {
@@ -568,13 +575,13 @@ final class ToolsPane
      * and for a failed call the head of its error — kept in
      * {@see $labelMemo} for the width it was last built at.
      */
-    private static function rowLabel(ToolResult $result, int $cells): string
+    private static function rowLabel(ToolResult $result, int $cells, DisplayPath $paths): string
     {
         self::$labelMemo ??= new \WeakMap();
         if ((self::$labelMemo[$result][0] ?? null) === $cells) {
             return self::$labelMemo[$result][1];
         }
-        $name = self::label($result, $cells);
+        $name = self::label($result, $cells, $paths);
         $label = $result->isError()
             ? '✖ ' . $name . ' — ' . PaneLabel::head((string) $result->error, $cells)
             : '✔ ' . $name;
@@ -587,14 +594,18 @@ final class ToolsPane
 
     /**
      * A finished call's label: what it did, not only which tool — the same
-     * one-liner the transcript's row carries ({@see ToolResult::$description}),
-     * prefixed with the tool's name when the one-liner is the model's own
-     * summary (`Bash: List files`) rather than an argument dump that already
-     * names it (`Read(path: "src/x.php")`). A result with no description
-     * falls back to the bare name, as every row did before.
+     * text the transcript's row carries. That is the model's own summary
+     * after the tool's name (`Bash: List files`), else what the call acted on
+     * (`Read src/x.php`, {@see target()}), else the argument dump, which
+     * names the tool itself (`Todo(…)`), else the bare name.
      */
-    private static function label(ToolResult $result, int $cells): string
+    private static function label(ToolResult $result, int $cells, DisplayPath $paths): string
     {
+        $target = self::target($result->name, $result->arguments, $cells, $paths);
+        if ($target !== null) {
+            return $target;
+        }
+
         $name = PaneLabel::head($result->name, $cells);
         $described = PaneLabel::head((string) $result->description, $cells);
         if ($described === '' || $described === $name) {
@@ -602,5 +613,31 @@ final class ToolsPane
         }
 
         return str_starts_with($described, $name . '(') ? $described : $name . ': ' . $described;
+    }
+
+    /**
+     * `Read src/x.php`, `Bash $ ls`: the tool and what it acted on, a path
+     * cut so that its file name stays on the row. Null when the model
+     * described the call, or the tool has no target a row knows how to show.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    private static function target(string $tool, array $arguments, int $cells, DisplayPath $paths): ?string
+    {
+        $described = $arguments['description'] ?? null;
+        if (is_string($described) && trim($described) !== '') {
+            return null;
+        }
+        $target = ToolRowTarget::of($tool, $arguments, $paths);
+        if ($target === null) {
+            return null;
+        }
+        $name = PaneLabel::head($tool, $cells) . ' ';
+        if (!ToolRowTarget::isPath($tool, $arguments)) {
+            return $name . PaneLabel::head($target, $cells);
+        }
+
+        // Flattened whole, not by its head: the file name is at the end.
+        return $name . DisplayPath::fit(PaneLabel::of($target), max(1, $cells - self::MARK_CELLS - Width::of($name)));
     }
 }

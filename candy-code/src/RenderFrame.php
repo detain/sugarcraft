@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code;
 
+use SugarCraft\Code\Tui\DisplayPath;
+
 /**
  * The per-frame mutable state of one {@see Renderer::renderView()} paint.
  *
@@ -65,6 +67,13 @@ final class RenderFrame
      * {@see Chat::latestThoughtKey()}.
      */
     private ?string $ctrlOThoughtKey = null;
+
+    /**
+     * How this frame's tool rows shorten a file path: the painted chat's
+     * session directory. Set at the top of the paint; without it a path is
+     * shown as the call gave it.
+     */
+    private ?DisplayPath $displayPath = null;
 
     /**
      * Palette rows this frame wants clickable, as the FULLY rendered box lines
@@ -336,6 +345,16 @@ final class RenderFrame
     public function ctrlOThoughtKey(): ?string
     {
         return $this->ctrlOThoughtKey;
+    }
+
+    public function noteDisplayPath(DisplayPath $paths): void
+    {
+        $this->displayPath = $paths;
+    }
+
+    public function displayPath(): ?DisplayPath
+    {
+        return $this->displayPath;
     }
 
     /**
