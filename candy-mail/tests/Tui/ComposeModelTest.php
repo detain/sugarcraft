@@ -6,6 +6,7 @@ namespace SugarCraft\Mail\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\AsyncCmd;
+use SugarCraft\Core\InputReader;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Model;
@@ -91,6 +92,20 @@ final class ComposeModelTest extends TestCase
         $this->assertNull($m->init());
         $this->assertNull($m->subscriptions());
         $this->assertSame('from', $m->focused());
+    }
+
+    /** Pasted text and Ctrl+J arrive as raw line feeds: the lines of a mail must not run together. */
+    public function testARawLineFeedBreaksTheBodyLine(): void
+    {
+        $m = $this->model();
+        while ($m->focused() !== 'body') {
+            $m = $this->press($m, 'tab');
+        }
+        foreach ((new InputReader())->parse("Dear X\nsecond") as $msg) {
+            [$m] = $m->update($msg);
+        }
+
+        $this->assertSame("Dear X\nsecond", $m->email()->body);
     }
 
     public function testPrefillFlowsIntoTheComposedEmail(): void

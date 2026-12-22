@@ -21,6 +21,8 @@ use SugarCraft\Core\Msg\FocusGainedMsg;
 use SugarCraft\Core\Msg\ForegroundColorMsg;
 use SugarCraft\Core\Msg\KeyboardEnhancementsMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\LineFeedMsg;
+use SugarCraft\Core\Keys\KeyBindings;
 use SugarCraft\Core\Msg\KeyPressMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\KeyRepeatMsg;
@@ -63,12 +65,14 @@ final class InputReaderTest extends TestCase
         $this->assertSame('ctrl+c', $msgs[0]->string());
     }
 
-    /** A raw terminal sends CR for Enter, so an LF is a typed Ctrl+J. */
-    public function testALineFeedIsCtrlEnterAndACarriageReturnIsEnter(): void
+    /** A raw terminal sends CR for Enter, so an LF is a typed Ctrl+J; only its class says so. */
+    public function testALineFeedIsAnEnterThatCanBeToldApart(): void
     {
         $msgs = (new InputReader())->parse("\r\n\x1b\r\x1b\n");
 
-        $this->assertSame(['enter', 'ctrl+enter', 'alt+enter', 'ctrl+alt+enter'], array_map(static fn($msg): string => $msg->string(), $msgs));
+        $this->assertSame(['enter', 'enter', 'alt+enter', 'alt+enter'], array_map(static fn($msg): string => $msg->string(), $msgs));
+        $this->assertSame([false, true, false, true], array_map(static fn($msg): bool => $msg instanceof LineFeedMsg, $msgs));
+        $this->assertTrue(KeyBindings::new()->bind('open', 'enter')->matches($msgs[1], 'open'), 'an enter binding answers it');
     }
 
     public function testTabEnterBackspaceSpace(): void

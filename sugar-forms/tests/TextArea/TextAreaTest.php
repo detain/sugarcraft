@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Forms\Tests\TextArea;
 
 use SugarCraft\Forms\TextArea\TextArea;
+use SugarCraft\Core\InputReader;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use PHPUnit\Framework\TestCase;
@@ -50,6 +51,17 @@ final class TextAreaTest extends TestCase
         $this->assertSame("he\nllo", $t->value());
         $this->assertSame(1, $t->row);
         $this->assertSame(0, $t->col);
+    }
+
+    /** The byte itself, as a pasted line end or Ctrl+J sends it, in plain and in vim insert mode. */
+    public function testARawLineFeedSplitsTheLine(): void
+    {
+        foreach ([$this->focused(), $this->focused()->withVimMode(true)->update(new KeyMsg(KeyType::Char, 'i'))[0]] as $t) {
+            foreach ((new InputReader())->parse("one\ntwo") as $msg) {
+                [$t] = $t->update($msg);
+            }
+            $this->assertSame("one\ntwo", $t->value());
+        }
     }
 
     public function testBackspaceMergesLines(): void

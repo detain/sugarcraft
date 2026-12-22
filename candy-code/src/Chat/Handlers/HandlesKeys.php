@@ -670,8 +670,8 @@ trait HandlesKeys
             // fix); on legacy terminals Shift+Enter and Ctrl+Enter are
             // physically indistinguishable from plain Enter — the terminal
             // sends the same CR byte — so they submit, which is the honest
-            // degradation. Ctrl+J is its own byte on all of them and decodes to
-            // Ctrl+Enter; a Kitty-capable terminal reports it as the letter.
+            // degradation. Ctrl+J is its own byte on all of them, read by
+            // {@see \SugarCraft\Code\Tui\CtrlJ}.
             //
             // Inserted AT the cursor rather than appended, which is the whole
             // point of the widget: before this arm went through

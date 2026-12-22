@@ -1310,7 +1310,7 @@ Invalid PCRE patterns throw `\InvalidArgumentException` at construction.
 
 `SugarCraft\Vcr\Msg\Registry::new()` is preloaded with:
 
-- **`BuiltinSerializer`** — covers 17 Msgs: `KeyMsg`,
+- **`BuiltinSerializer`** — covers 18 Msgs: `KeyMsg`, `LineFeedMsg`,
   `MouseClickMsg / MotionMsg / WheelMsg / ReleaseMsg`, `WindowSizeMsg`,
   `FocusGainedMsg / FocusLostMsg / BlurMsg`, `FocusInMsg / FocusOutMsg`,
   `PasteStartMsg`, `PasteEndMsg`, `PasteMsg`, `BackgroundColorMsg`, `ForegroundColorMsg`,

@@ -3933,7 +3933,7 @@ final class App implements Model, RevisionCapable
         // during a turn.
         $emptyPump = $msg instanceof ToolEventPumpMsg && $this->chat?->inFlight === true && !$this->chat->hasLiveEvents();
         HoverState::beginMessage();
-        [$next, $cmd] = $this->armDeck()->updateShell($msg);
+        [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         if ($next === $this && ($emptyPump || $parkedPump)) {
             $this->repaintForClock();
             if ($emptyPump && $cmd === null) {

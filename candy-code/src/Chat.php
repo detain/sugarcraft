@@ -2159,7 +2159,7 @@ final class Chat implements Model
             ];
         }
 
-        [$next, $cmd] = $this->route($msg);
+        [$next, $cmd] = $this->route(\SugarCraft\Code\Tui\CtrlJ::of($msg));
 
         // N-P3: a settings save that rebuilds the engine waited out the turn
         // that was running ({@see applySettings()}); the first message after

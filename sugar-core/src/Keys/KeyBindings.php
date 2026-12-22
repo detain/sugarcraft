@@ -49,7 +49,9 @@ declare(strict_types=1);
  * `ctrl+h`, `ctrl+i`, `ctrl+j`, `ctrl+m` and `ctrl+[`, because a terminal that
  * speaks the kitty keyboard protocol reports them as real chords, but on a
  * legacy terminal those bindings never fire. Bind the named key instead when
- * the app must work everywhere.
+ * the app must work everywhere. Only Ctrl+J can be told apart there: its byte
+ * arrives as a {@see \SugarCraft\Core\Msg\LineFeedMsg}, which every `enter`
+ * binding still answers.
  *
  * The same token across two actions is legal and meaningful: dispatch decides
  * which action matters on a given screen, and one physical key actuating a

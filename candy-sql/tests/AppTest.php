@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Sql\Tests;
 
+use SugarCraft\Core\InputReader;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\QuitMsg;
@@ -563,6 +564,22 @@ final class AppTest extends TestCase
             [$a, ] = $a->update(new KeyMsg(KeyType::Char, $c));
         }
         $this->assertSame('select', $a->editor()->value());
+    }
+
+    /** Ctrl+J and unbracketed pasted line ends are line feeds: running what is typed so far could be an UPDATE without its WHERE. */
+    public function testARawLineFeedInTheEditorBreaksTheLineAndRunsNothing(): void
+    {
+        $db = $this->db();
+        $a = App::start($db);
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));
+        [$a, ] = $a->update(new KeyMsg(KeyType::Tab, ''));   // → query
+        foreach ((new InputReader())->parse("UPDATE users SET name='x'\nWHERE id=1") as $msg) {
+            [$a, $cmd] = $a->update($msg);
+            $this->assertNull($cmd);
+        }
+
+        $this->assertSame("UPDATE users SET name='x'\nWHERE id=1", $a->editor()->value());
+        $this->assertSame([], $db->query("SELECT id FROM users WHERE name = 'x'"));
     }
 
     public function testCtrlREnterRunsQueryAndPopulatesRows(): void

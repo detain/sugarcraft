@@ -12,6 +12,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Tui\CtrlJ;
 
 /**
  * E705 behavior side: once the terminal honors the pushed DISAMBIGUATE flag,
@@ -114,6 +115,19 @@ final class KittyEnterNewlineTest extends TestCase
 
             $this->assertSame("hello\n", $next->inputBuf);
             $this->assertNull($cmd, 'nothing is sent');
+        }
+    }
+
+    public function testOnlyTheBareLineFeedByteIsReadAsCtrlJ(): void
+    {
+        [$lineFeed] = $this->parse("\n");
+        $read = CtrlJ::of($lineFeed);
+        $this->assertInstanceOf(KeyMsg::class, $read);
+        $this->assertSame('ctrl+j', $read->string());
+
+        foreach (["\r", "\x1b\n", "\x1b[13;5u", 'j'] as $bytes) {
+            [$other] = $this->parse($bytes);
+            $this->assertSame($other, CtrlJ::of($other), json_encode($bytes) . ' stays what it is');
         }
     }
 

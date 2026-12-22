@@ -15,6 +15,7 @@ use SugarCraft\Core\Msg\FocusGainedMsg;
 use SugarCraft\Core\Msg\FocusLostMsg;
 use SugarCraft\Core\Msg\ForegroundColorMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\LineFeedMsg;
 use SugarCraft\Vterm\Msg\FocusInMsg;
 use SugarCraft\Vterm\Msg\FocusOutMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
@@ -31,7 +32,7 @@ use SugarCraft\Vcr\Support\Scalars;
  * Serializer for the sugar-core Msg classes commonly produced by the
  * input parser. Coverage:
  *
- * - KeyMsg
+ * - KeyMsg / LineFeedMsg
  * - MouseClickMsg / MouseMotionMsg / MouseWheelMsg / MouseReleaseMsg
  * - WindowSizeMsg
  * - FocusGainedMsg / FocusLostMsg / BlurMsg
@@ -74,6 +75,10 @@ final class BuiltinSerializer implements MsgSerializer
                     ctrl: (bool) ($e['ctrl'] ?? false),
                     shift: (bool) ($e['shift'] ?? false),
                 ),
+            ],
+            LineFeedMsg::class => [
+                'encode' => static fn (LineFeedMsg $m): array => ['@type' => 'LineFeedMsg', 'alt' => $m->alt],
+                'decode' => static fn (array $e): LineFeedMsg => new LineFeedMsg(alt: (bool) ($e['alt'] ?? false)),
             ],
             MouseClickMsg::class => self::mouseHandler(MouseClickMsg::class, 'MouseClickMsg'),
             MouseMotionMsg::class => self::mouseHandler(MouseMotionMsg::class, 'MouseMotionMsg'),
@@ -205,6 +210,7 @@ final class BuiltinSerializer implements MsgSerializer
     {
         return [
             'KeyMsg',
+            'LineFeedMsg',
             'MouseClickMsg', 'MouseMotionMsg', 'MouseWheelMsg', 'MouseReleaseMsg',
             'WindowSizeMsg',
             'FocusGainedMsg', 'FocusLostMsg', 'BlurMsg',
@@ -220,6 +226,7 @@ final class BuiltinSerializer implements MsgSerializer
     {
         return match ($tag) {
             'KeyMsg' => KeyMsg::class,
+            'LineFeedMsg' => LineFeedMsg::class,
             'MouseClickMsg' => MouseClickMsg::class,
             'MouseMotionMsg' => MouseMotionMsg::class,
             'MouseWheelMsg' => MouseWheelMsg::class,

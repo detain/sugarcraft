@@ -1003,7 +1003,7 @@ first group, `use SugarCraft\Core\BatchMsg;` for the second — the
 
 | Group | Classes |
 |---|---|
-| Keyboard | `KeyMsg`, `KeyPressMsg`, `KeyReleaseMsg`, `KeyRepeatMsg` |
+| Keyboard | `KeyMsg`, `KeyPressMsg`, `KeyReleaseMsg`, `KeyRepeatMsg`, `LineFeedMsg` (a line feed byte: a plain Enter to every handler, and Ctrl+J to one that asks) |
 | Mouse | `MouseMsg`, `MouseClickMsg`, `MouseReleaseMsg`, `MouseMotionMsg`, `MouseWheelMsg` |
 | Paste | `PasteMsg`, `PasteStartMsg`, `PasteEndMsg` |
 | Lifecycle | `QuitMsg`, `SuspendMsg`, `ResumeMsg`, `InterruptMsg` |

@@ -10,6 +10,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\KeyPressMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\KeyRepeatMsg;
+use SugarCraft\Core\Msg\LineFeedMsg;
 use SugarCraft\Core\Msg\MouseMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMotionMsg;
@@ -84,7 +85,7 @@ final class MsgShapePinsTest extends TestCase
 
     public function testKeyFamilyExtendsTheDocumentedBase(): void
     {
-        foreach ([KeyPressMsg::class, KeyReleaseMsg::class, KeyRepeatMsg::class] as $class) {
+        foreach ([KeyPressMsg::class, KeyReleaseMsg::class, KeyRepeatMsg::class, LineFeedMsg::class] as $class) {
             $this->assertTrue(
                 is_subclass_of($class, KeyMsg::class),
                 "{$class} must keep extending KeyMsg (legacy instanceof KeyMsg handlers rely on it)",

@@ -15,6 +15,7 @@ use SugarCraft\Core\Msg\FocusGainedMsg;
 use SugarCraft\Core\Msg\ForegroundColorMsg;
 use SugarCraft\Core\Msg\KeyboardEnhancementsMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\LineFeedMsg;
 use SugarCraft\Core\Msg\KeyPressMsg;
 use SugarCraft\Core\Msg\KeyReleaseMsg;
 use SugarCraft\Core\Msg\KeyRepeatMsg;
@@ -789,11 +790,7 @@ final class InputReader
         return match (true) {
             $code === 0x09 => new KeyMsg(KeyType::Tab, alt: $alt),
             $code === 0x0d => new KeyMsg(KeyType::Enter, alt: $alt),
-            // In raw mode the Enter key sends CR, so an LF was typed as Ctrl+J.
-            // Every terminal sends it, which makes it the one Ctrl+Enter that
-            // works without the Kitty protocol; a caller that looks only at the
-            // key type still reads Enter.
-            $code === 0x0a => new KeyMsg(KeyType::Enter, alt: $alt, ctrl: true),
+            $code === 0x0a => new LineFeedMsg(alt: $alt),
             $code === 0x7f, $code === 0x08
                           => new KeyMsg(KeyType::Backspace, alt: $alt),
             $code === 0x20 => new KeyMsg(KeyType::Space, rune: ' ', alt: $alt),

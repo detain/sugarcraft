@@ -11,6 +11,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tui\Pane;
+use SugarCraft\Core\InputReader;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
@@ -72,6 +73,20 @@ final class KeybindingChordDispatchTest extends TestCase
 
         [$viaShipped] = $this->chatHostedApp()->update(new KeyMsg(KeyType::Char, 'k', ctrl: true));
         $this->assertNotNull($viaShipped->chat->palette(), 'and the shipped chord still does');
+    }
+
+    /** A plain terminal sends Ctrl+J as a line feed; an alias to that chord must work there too. */
+    public function testALineFeedIsCtrlJInTheShell(): void
+    {
+        $lineFeed = (new InputReader())->parse("\n")[0];
+
+        [$typed] = $this->chatHostedApp()->update(new KeyMsg(KeyType::Char, 'a'));
+        [$broken] = $typed->update($lineFeed);
+        $this->assertSame("a\n", $broken->chat->inputBuf);
+
+        KeyBindingRegistry::useOverrides(['chat.palette' => 'Ctrl+J']);
+        [$aliased] = $this->chatHostedApp()->update($lineFeed);
+        $this->assertNotNull($aliased->chat->palette());
     }
 
     /**

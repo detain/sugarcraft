@@ -15,6 +15,7 @@ use SugarCraft\Core\Msg\CursorPositionMsg;
 use SugarCraft\Core\Msg\FocusGainedMsg;
 use SugarCraft\Core\Msg\ForegroundColorMsg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\LineFeedMsg;
 use SugarCraft\Core\Msg\MouseClickMsg;
 use SugarCraft\Core\Msg\MouseMotionMsg;
 use SugarCraft\Core\Msg\MouseReleaseMsg;
@@ -47,6 +48,15 @@ final class BuiltinSerializerTest extends TestCase
         $this->assertTrue($decoded->alt);
         $this->assertFalse($decoded->ctrl);
         $this->assertTrue($decoded->shift);
+    }
+
+    /** A plain Enter in its place would send a draft that Ctrl+J only broke into lines. */
+    public function testALineFeedStaysALineFeed(): void
+    {
+        $decoded = (new BuiltinSerializer())->decode((new BuiltinSerializer())->encode(new LineFeedMsg(alt: true)));
+
+        $this->assertInstanceOf(LineFeedMsg::class, $decoded);
+        $this->assertTrue($decoded->alt);
     }
 
     public function testKeyMsgNamedKeyRoundTrip(): void
@@ -216,6 +226,7 @@ final class BuiltinSerializerTest extends TestCase
     {
         $tags = BuiltinSerializer::tags();
         $this->assertContains('KeyMsg', $tags);
+        $this->assertContains('LineFeedMsg', $tags);
         $this->assertContains('MouseClickMsg', $tags);
         $this->assertContains('MouseMotionMsg', $tags);
         $this->assertContains('MouseWheelMsg', $tags);
@@ -232,6 +243,6 @@ final class BuiltinSerializerTest extends TestCase
         $this->assertContains('BackgroundColorMsg', $tags);
         $this->assertContains('ForegroundColorMsg', $tags);
         $this->assertContains('CursorPositionMsg', $tags);
-        $this->assertCount(17, $tags);
+        $this->assertCount(18, $tags);
     }
 }
