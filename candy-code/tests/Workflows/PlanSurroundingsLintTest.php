@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Workflows;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Workflows\PlanSurroundings;
+use SugarCraft\Code\Workflows\WorkflowLinter;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+
+/**
+ * What the lint says once it is told what the run will meet: the data it is
+ * handed, the boards under its root and the gate on its commands.
+ */
+final class PlanSurroundingsLintTest extends TestCase
+{
+    private string $root;
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/plan-lint-' . bin2hex(random_bytes(6));
+        mkdir($this->root);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach (glob($this->root . '/*') ?: [] as $file) {
+            unlink($file);
+        }
+        rmdir($this->root);
+    }
+
+    private const MAP = <<<'YAML'
+        name: wave
+        stages:
+          - name: round
+            type: map
+            from: {context: steps, key: /id}
+            steps:
+              - {name: fix, prompt: 'Fix {{item.id}}: {{item.title}}'}
+        YAML;
+
+    /** @param array<string, mixed> $context */
+    #[DataProvider('contexts')]
+    public function testAFanOutIsHeldAgainstTheContextTheRunIsHanded(array $context, string $severity, string $says): void
+    {
+        self::assertSame([$severity], array_column($this->findings(self::MAP, new PlanSurroundings($context)), 'severity'));
+        $finding = $this->findings(self::MAP, new PlanSurroundings($context))[0];
+        self::assertSame('round', $finding['stage']);
+        self::assertStringContainsString($says, $finding['message']);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>, string, string}> */
+    public static function contexts(): iterable
+    {
+        $row = ['id' => 'a', 'title' => 'A'];
+        yield 'strings where objects are read' => [['steps' => ['candy-STEP-32']], 'error', 'item #1 has no string, number or bool key at "/id" (expected objects with "/id", got a string). Leave "key" out to fan out over plain values and read them as {{item}}, or hand over objects such as {"id": "candy-STEP-32"}.'];
+        yield 'one item without the key' => [['steps' => [$row, ['name' => 'b', 'title' => 'B']]], 'error', 'item #2 has no string, number or bool key at "/id" (expected objects with "/id", got an object with "/name", "/title"). The items have "/title": write one of those as "key", or leave "key" out.'];
+        yield 'a key that is no scalar' => [['steps' => [['id' => ['x'], 'title' => 'A']]], 'error', 'got an array there'];
+        yield 'no such key' => [[], 'error', 'from.context "steps" is not in the run\'s context, so this stage would fail with nothing to fan out over. Hand it over: context: {"steps": [...]}'];
+        yield 'a key spelled another way' => [['step' => [$row]], 'error', 'The context has "step": write from: {context: step, key: /id}, or rename the context key.'];
+        yield 'an object' => [['steps' => $row], 'error', 'which is an object, not an array. Hand over a JSON array: "steps": [...].'];
+        yield 'a list in a string' => [['steps' => '[{"id":"a"}]'], 'error', 'This one is JSON inside a string; pass the value itself (on the command line steps:=, not steps=).'];
+        yield 'nothing to do' => [['steps' => []], 'warning', 'is an empty list; the stage would run with no items'];
+        yield 'an item leaf no item has' => [['steps' => [['id' => 'a', 'titel' => 'A'], ['id' => 'b', 'titel' => 'B']]], 'warning', '{{item.title}} is in none of the 2 item(s), so every agent would read those braces as they are. Did you mean {{item.titel}}?'];
+        yield 'more items than a stage takes' => [['steps' => array_map(static fn (int $n): array => ['id' => $n, 'title' => 't'], range(1, 4097))], 'error', 'Add max: 4096 to its from:'];
+    }
+
+    public function testAGoodListAnUnknownContextAndAPartOfTheItemsAreSilent(): void
+    {
+        self::assertSame([], $this->findings(self::MAP, new PlanSurroundings(['steps' => [['id' => 'a', 'title' => 'A'], ['id' => 'b']]])));
+        self::assertSame([], $this->findings(self::MAP, new PlanSurroundings()), 'a file nobody has handed a context');
+    }
+
+    /** What is not sure to fail must not stop a run. */
+    public function testAStageThatMayBeSkippedAndAContextStillOpenWarn(): void
+    {
+        $guarded = str_replace("    type: map\n", "    type: map\n    when: {stage: probe, contains: 'yes'}\n", self::MAP);
+        $guarded = str_replace("stages:\n", "stages:\n  - {name: probe, prompt: look}\n", $guarded);
+
+        self::assertSame(['warning'], array_column($this->findings($guarded, new PlanSurroundings(['steps' => 'x'])), 'severity'));
+        self::assertSame(['warning'], array_column($this->findings(self::MAP, new PlanSurroundings([], contextIsFinal: false)), 'severity'));
+    }
+
+    public function testAQueueFileIsLookedForUnlessAnEarlierStageMayWriteIt(): void
+    {
+        $plan = static fn (string $before): string => "name: board\nstages:\n{$before}"
+            . "  - name: drive\n    type: map\n    from: {queue: board.jsonl}\n    steps:\n      - {name: go, prompt: 'Do {{item.id}} {{item.titel}}'}\n";
+        $around = new PlanSurroundings(root: $this->root);
+
+        $missing = $this->findings($plan(''), $around);
+        self::assertSame(['error'], array_column($missing, 'severity'));
+        self::assertStringContainsString('from.queue "board.jsonl" does not exist under the project root and no earlier stage could write it', $missing[0]['message']);
+        self::assertSame(['error'], array_column($this->findings($plan("  - {name: look, prompt: read, tools: [Read]}\n"), $around), 'severity'));
+        foreach (["  - {name: make, type: command, command: [php, board.php]}\n", "  - {name: make, prompt: write the board}\n"] as $writer) {
+            $later = $this->findings($plan($writer), $around);
+            self::assertSame(['warning'], array_column($later, 'severity'));
+            self::assertStringContainsString('fails unless an earlier stage writes it', $later[0]['message']);
+        }
+
+        file_put_contents($this->root . '/board.jsonl', '{"id":"a","title":"A","status":"pending"}' . "\n");
+        $there = $this->findings($plan(''), $around);
+        self::assertSame(['warning'], array_column($there, 'severity'));
+        self::assertStringContainsString('Did you mean {{item.title}}?', $there[0]['message']);
+
+        symlink(\dirname($this->root), $this->root . '/out');
+        self::assertStringContainsString('outside the project root', $this->findings(str_replace('board.jsonl', 'out/board.jsonl', $plan('')), $around)[0]['message']);
+    }
+
+    public function testALeafTheSchemaDoesNotDeclareWarns(): void
+    {
+        $plan = <<<'YAML'
+            name: typed
+            stages:
+              - name: a
+                prompt: land it
+                outputSchema: {type: object, properties: {sha: {type: string}, files: {type: array, items: {type: object, properties: {path: {type: string}}}}}}
+              - name: b
+                prompt: 'Review {{a.shaa}} {{a.sha}} {{a.files/0/path}} {{a.files/0/pth}} {{a.output}}'
+                when: {stage: a, pointer: /landed, equals: 'true'}
+            YAML;
+        $messages = array_column($this->findings($plan), 'message');
+
+        self::assertCount(3, $messages, implode("\n", $messages));
+        self::assertStringContainsString('{{a.shaa}} reads "shaa", which the outputSchema of "a" does not declare, so it would find nothing. Did you mean {{a.sha}}?', $messages[0]);
+        self::assertStringContainsString('Did you mean {{a.files/0/path}}?', $messages[1]);
+        self::assertStringContainsString('a condition on a at "/landed" reads "landed", which the outputSchema of "a" does not declare, so it would find nothing. It declares: sha, files.', $messages[2]);
+
+        foreach (['additionalProperties: true', 'anyOf: [{type: object}]'] as $open) {
+            self::assertSame([], $this->findings(str_replace(['outputSchema: {type: object,', '{type: object, properties: {path'], ["outputSchema: {{$open}, type: object,", "{{$open}, type: object, properties: {path"], $plan)), $open);
+        }
+    }
+
+    public function testACommandTheGateRefusesIsNamedWithTheRuleThatLetsItRun(): void
+    {
+        $plan = static fn (string $stage): string => "name: c\nstages:\n  - name: test\n    type: command\n{$stage}";
+        $gate = static fn (string ...$allow): PlanSurroundings => new PlanSurroundings(gate: new PermissionGate(
+            PermissionMode::Default,
+            array_map(static fn (string $rule): PermissionRule => new PermissionRule($rule, PermissionAction::Allow), $allow),
+        ));
+
+        $refused = $this->findings($plan("    command: [make, test]\n"), $gate());
+        self::assertSame(['error'], array_column($refused, 'severity'));
+        self::assertSame('command refused by the permission gate (ask): make test. A command stage cannot ask. To let it run, add this to "permissions" in the settings: {"pattern":"Bash(make test)","action":"allow"}.', $refused[0]['message']);
+        self::assertSame([], $this->findings($plan("    command: [make, test]\n"), $gate('Bash(make test)')));
+
+        $moved = $this->findings($plan("    command: [make, test]\n    cwd: sub\n"), $gate('Bash(make *)'));
+        self::assertStringContainsString('"Bash(cd ./sub && make test)"', $moved[0]['message']);
+        self::assertStringContainsString('a rule for the command alone does not match', $moved[0]['message']);
+        self::assertSame([], $this->findings($plan("    command: [make, test]\n    cwd: sub\n"), $gate('Bash(cd ./sub && make test)')));
+
+        $filled = $this->findings($plan("    command: [make, '{{target}}']\n"), $gate());
+        self::assertSame(['warning'], array_column($filled, 'severity'));
+        self::assertStringContainsString('"Bash(make *)"', $filled[0]['message']);
+        self::assertSame([], $this->findings($plan("    command: [make, '{{target}}']\n"), $gate('Bash(make *)')));
+        self::assertSame(['warning'], array_column($this->findings($plan("    command: [make]\n    when: {stage: x, contains: y}\n"), $gate()), 'severity'));
+        self::assertSame([], $this->findings($plan("    command: [make]\n")), 'no gate to ask');
+    }
+
+    /** Reduced from a real pipeline: an agent paid to run one line and to report its failure as an answer. */
+    public function testAnAgentThatRunsOneFixedCommandIsToldToBeACommandStage(): void
+    {
+        $plan = static fn (string $prompt, string $tools = '[Bash]'): string => "name: p\nstages:\n  - name: sweep\n    tools: {$tools}\n    prompt: >\n      {$prompt}\n";
+        $sweep = 'You run one command and report its output; you decide nothing. Run exactly: php /x/board.php sweep --run {{run}} and answer with its stdout verbatim. Do not run anything else.';
+
+        $found = $this->findings($plan($sweep));
+        self::assertSame(['warning'], array_column($found, 'severity'));
+        self::assertStringContainsString('In place of prompt: and tools: write `type: command` and `command: ["php","/x/board.php","sweep","--run","{{run}}"]`.', $found[0]['message']);
+        self::assertStringContainsString('where <path> stands', $this->findings($plan('Run exactly: php /x/board.php book --from <path> and answer with its stdout.'))[0]['message']);
+        self::assertStringContainsString('["bash","-c","make test | tail -5"]', $this->findings($plan('Run exactly `make test | tail -5`.'))[0]['message']);
+
+        foreach ([
+            [$sweep, '[Bash, Read]'],
+            ['Run `make test`, then find out why it fails and fix the cause.', '[Bash]'],
+            ['Run `make lint` and run `make test`. Decide which failure matters.', '[Bash]'],
+        ] as [$prompt, $tools]) {
+            self::assertSame([], $this->findings($plan($prompt, $tools)), $prompt);
+        }
+    }
+
+    public function testACommandInAPromptIsHeldAgainstTheTasksGrant(): void
+    {
+        $plan = static fn (string $prompt, string $tools): string => "name: p\nstages:\n  - {name: audit, tools: [{$tools}], prompt: \"{$prompt}\"}\n";
+
+        $found = $this->findings($plan('FIRST run: git fetch -q origin master. Then run `make check`.', "Read, 'Bash(git fetch *)'"));
+        self::assertCount(1, $found);
+        self::assertStringContainsString('the prompt says to run `make check`, which none of the Bash patterns in tools: allows (Bash(git fetch *)). Add "Bash(make *)" to tools:.', $found[0]['message']);
+        self::assertStringContainsString('grants no Bash. Add "Bash(make *)"', $this->findings($plan('Run `make check`.', 'Read'))[0]['message']);
+
+        foreach ([
+            ['Run `git log --oneline` first.', "Read, 'Bash(git fetch *)'"],
+            ['Do not run `make check`.', "Read, 'Bash(git fetch *)'"],
+            ['The author must never have run `make check`.', 'Read'],
+            ['Read what `make check` prints in CI.', 'Read'],
+            ['Run `make check`.', "Bash, 'Bash(git fetch *)'"],
+        ] as [$prompt, $tools]) {
+            self::assertSame([], $this->findings($plan($prompt, $tools)), $prompt);
+        }
+    }
+
+    /** @return list<array{severity: string, stage: string, message: string}> without what the plan's own text draws */
+    private function findings(string $yaml, ?PlanSurroundings $around = null): array
+    {
+        $workflow = (new WorkflowRegistry($this->root))->fromYamlString($yaml, 'plan');
+        $seed = ['run' => 1, 'target' => 1];
+        $before = 'matches no run-context seed';
+
+        return array_values(array_filter(
+            WorkflowLinter::lint($workflow, $seed, around: $around)->findings,
+            static fn (array $finding): bool => !str_contains($finding['message'], $before),
+        ));
+    }
+}

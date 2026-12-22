@@ -1116,6 +1116,30 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * The context the Workflow-tool run $runId was last handed; null when no
+     * such run has a stored plan here.
+     *
+     * @return ?array<array-key, mixed>
+     */
+    public function storedContext(string $runId): ?array
+    {
+        $stored = WorkflowRunId::isValid($runId) ? self::readOwnJson($this->planFilePath($runId)) : null;
+
+        return $stored === null ? null : (is_array($stored['context'] ?? null) ? $stored['context'] : []);
+    }
+
+    /**
+     * What a plan run by this engine will meet, for {@see WorkflowLinter::lint()}.
+     *
+     * @param ?array<array-key, mixed> $context what the run is handed, null when that is not known
+     * @param bool $contextIsFinal false for a look at the plan before its context is complete
+     */
+    public function surroundings(?array $context = null, bool $contextIsFinal = true): PlanSurroundings
+    {
+        return new PlanSurroundings($context, $contextIsFinal, $this->environmentRoot, $this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher);
+    }
+
+    /**
      * Why $workflow could put a permission question on this engine, or null
      * when none of its stages can: {@see PlanAskRisk}.
      */
@@ -3583,7 +3607,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // Whole-workflow pre-flight: a stage 5 that declares a refused tool
         // must not cost four stages of real agent work first. Reported as that
         // stage's failure rather than thrown — see preflightRefusal().
-        $refusalResult = $this->preflightRefusal($workflow, $resolvedWorkflowId, $stageResults, $context, $totalTokens, $totalCost, $startedAt);
+        $refusalResult = $this->preflightRefusal($workflow, $resolvedWorkflowId, $stageResults, $context, $totalTokens, $totalCost, $startedAt, $currentStageIndex);
 
         if ($refusalResult !== null) {
             return $refusalResult;
@@ -4394,11 +4418,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
         int $totalTokens,
         float $totalCost,
         \DateTimeImmutable $startedAt,
+        int $firstStage = 0,
     ): ?WorkflowResult {
         $refusal = $this->firstDeclarationRefusal($workflow)
             ?? $this->firstRejectMisuse($workflow)
             ?? $this->firstConfigRefusal($workflow)
-            ?? $this->firstIncludedRefusal($workflow);
+            ?? $this->commandLint()->firstRefusal($workflow, $firstStage)
+            ?? $this->firstIncludedRefusal($workflow, firstStage: $firstStage);
 
         if ($refusal === null) {
             return null;
@@ -6042,7 +6068,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /** A message as one control-free line, whole: an item's failure reason is read, not skimmed. */
-    private static function flatLine(string $text): string
+    public static function flatLine(string $text): string
     {
         return trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $text));
     }
@@ -7457,7 +7483,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $keys = [];
             foreach ($items as $item) {
                 $leaf = isset($from['key']) ? JsonPointer::resolve($item, (string) $from['key']) : ['found' => false, 'value' => null];
-                $keys[] = $leaf['found'] ? self::scalarKey($leaf['value']) : null;
+                $keys[] = $leaf['found'] ? FanOutSource::scalar($leaf['value']) : null;
             }
         }
         $truncation = $expansion['dropped'] === [] ? [] : ['matched' => $expansion['matched'], 'dropped' => $expansion['dropped']];
@@ -8283,7 +8309,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if (!$hit['found'] || !is_array($hit['value']) || !array_is_list($hit['value'])) {
                 return $fail(
                     "loop.accumulate: agent '{$record['key']}' of stage '{$stageName}' answered "
-                    . ($hit['found'] ? self::jsonKind($hit['value']) : 'nothing')
+                    . ($hit['found'] ? FanOutSource::kind($hit['value']) : 'nothing')
                     . " at \"{$pointer}\", not an array"
                 );
             }
@@ -8302,14 +8328,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($roundItems as $position => [$agent, $item]) {
             if ($keyPointer !== null) {
                 $leaf = JsonPointer::resolve($item, $keyPointer);
-                $identity = $leaf['found'] ? self::scalarKey($leaf['value']) : null;
+                $identity = $leaf['found'] ? FanOutSource::scalar($leaf['value']) : null;
                 if ($identity === null) {
                     return $fail(
                         "loop.accumulate: an item from agent '{$agent}' of stage '{$stageName}' has no string, number or bool key at \"{$keyPointer}\""
                     );
                 }
             } else {
-                $identity = self::scalarKey($item) ?? self::compactJson($item);
+                $identity = FanOutSource::scalar($item) ?? self::compactJson($item);
             }
             if (isset($accumulator['index'][$identity])) {
                 continue;
@@ -8659,32 +8685,26 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             $hit = JsonPointer::resolveJson($row, (string) $from['pointer']);
             $list = $hit['found'] ? $hit['value'] : null;
-            $what = $hit['found'] ? self::jsonKind($hit['value']) : 'nothing';
+            $missing = $hit['found'] ? null : 'nothing';
         } else {
             $present = array_key_exists($from['context'], $context);
             $list = $present ? $context[$from['context']] : null;
-            $what = $present ? self::jsonKind($list) : 'nothing (the run was handed no such key)';
+            $missing = $present ? null : 'nothing (the run was handed no such key)';
         }
-        if (!is_array($list) || !array_is_list($list)) {
-            return $fail("Stage '{$stageName}' fans out from {$sourceLabel}, which is {$what}, not an array");
+        $keyPointer = is_string($from['key'] ?? null) ? $from['key'] : null;
+        $refusal = FanOutSource::refusal($stageName, $sourceLabel, $list, $missing, $keyPointer);
+        if ($refusal !== null) {
+            return $fail($refusal);
         }
 
         $items = [];
         $names = [];
         $labels = [];
-        $keyPointer = $from['key'] ?? null;
-        if (is_string($keyPointer)) {
+        if ($keyPointer !== null) {
             $seen = [];
             $taken = [];
-            foreach ($list as $position => $item) {
-                $leaf = JsonPointer::resolve($item, $keyPointer);
-                $key = $leaf['found'] ? self::scalarKey($leaf['value']) : null;
-                if ($key === null) {
-                    return $fail(
-                        "Stage '{$stageName}' fans out from {$sourceLabel}: item #" . ($position + 1)
-                        . " has no string, number or bool key at \"{$keyPointer}\""
-                    );
-                }
+            foreach ($list as $item) {
+                $key = (string) FanOutSource::scalar(JsonPointer::resolve($item, $keyPointer)['value']);
                 if (isset($seen[$key])) {
                     continue;
                 }
@@ -8730,30 +8750,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
             'matched' => $matched,
             'dropped' => $dropped,
         ];
-    }
-
-    /** A JSON value's kind, for a refusal: "an object", "a string", "null", … */
-    private static function jsonKind(mixed $value): string
-    {
-        return match (true) {
-            is_array($value) => array_is_list($value) ? 'an array' : 'an object',
-            is_string($value) => 'a string',
-            is_bool($value) => 'a bool',
-            is_int($value), is_float($value) => 'a number',
-            $value === null => 'null',
-            default => 'a value of another kind',
-        };
-    }
-
-    /** A dedup key leaf as text: strings verbatim, numbers cast, bools true/false; null for anything else. */
-    private static function scalarKey(mixed $value): ?string
-    {
-        return match (true) {
-            is_string($value) => $value,
-            is_bool($value) => $value ? 'true' : 'false',
-            is_int($value), is_float($value) => (string) $value,
-            default => null,
-        };
     }
 
     /**
@@ -9245,6 +9241,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return null;
     }
 
+    /** Judges a plan's commands by the guards {@see executeCommandStage()} would run them under. */
+    private function commandLint(): PlanCommandLint
+    {
+        return new PlanCommandLint($this->permissionGate, $this->stageEngine()?->hookDispatcher() ?? $this->hookDispatcher, $this->environmentRoot);
+    }
+
     /**
      * Whole-workflow pre-flight for what a `uses:` stage's CHILD body holds.
      *
@@ -9263,13 +9265,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<int, string> $chain Chain walked so far, nearest-last, as
      *                                  executeIncludedWorkflow() computes it.
+     * @param int  $firstStage the stage this run starts from: the commands of
+     *                         those before it have run
+     * @param bool $reached    false inside a stage a `when:` may skip
      * @return array{0: string, 1: string}|null
      */
-    private function firstIncludedRefusal(Workflow $workflow, array $chain = []): ?array
+    private function firstIncludedRefusal(Workflow $workflow, array $chain = [], int $firstStage = 0, bool $reached = true): ?array
     {
         $chain = [...$chain, $workflow->name];
 
-        foreach ($workflow->stages as $stage) {
+        foreach (array_values($workflow->stages) as $index => $stage) {
             if (!is_array($stage) || !array_key_exists('uses', $stage)) {
                 continue;
             }
@@ -9292,10 +9297,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 )];
             }
 
+            $runs = $reached && $index >= $firstStage && !is_array($stage['when'] ?? null);
             $refusal = $this->firstDeclarationRefusal($inner)
                 ?? $this->firstRejectMisuse($inner)
                 ?? $this->firstConfigRefusal($inner)
-                ?? $this->firstIncludedRefusal($inner, $chain);
+                ?? ($runs ? $this->commandLint()->firstRefusal($inner) : null)
+                ?? $this->firstIncludedRefusal($inner, $chain, reached: $runs);
 
             if ($refusal !== null) {
                 return [$stageName, sprintf(

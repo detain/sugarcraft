@@ -2090,6 +2090,28 @@ reads neither an earlier step nor an earlier stage, and an `until:
 `{{fresh}}`, `{{item}}`, `{{index}}`, `{{path}}`, `{{lens}}`) are known in
 the scopes listed under [Interpolation](#interpolation) and warn outside them.
 
+**What the run will meet is judged too.** A lint in a session knows its project
+root and its permission gate, and one that comes before a run knows the context
+the run is handed. Each finding says what to write instead:
+
+| What is wrong | Severity |
+|---|---|
+| `from: {context: X}` where the run is handed no `X`, `X` is not a list, or an item has no string, number or bool at `key:`; more items than one stage takes with no `max:` | error |
+| `from: {context: X}` where `X` is an empty list | warning |
+| `from: {queue: file}` where the file is missing or is not a plan queue | error; warning when an earlier stage could write it |
+| `{{item.x}}` that is in none of the items (or none of the board's rows) | warning |
+| `{{a.shaa}}`, a `from.pointer` or a `when:`/`until:` pointer that the `outputSchema` of `a` does not declare (a schema with `additionalProperties`, `anyOf`, `$ref` and the like leaves room and says nothing) | warning |
+| A command stage the permission gate would refuse or ask about, with the rule that would allow it | error; warning for a map step, and for a command with `{{tokens}}` when the words around them are not allowed |
+| An agent with no tool but Bash whose prompt says to run exactly one command: it should be a `type: command` stage | warning |
+| A prompt that says to run a command which the task's own `tools:` does not allow | warning |
+
+A stage with a `when:` may be skipped, so for it the errors of this table are
+warnings. `/workflow lint <name>` and a `dryRun` without `context` do not know the
+data: the first says nothing of it, the second warns that a list is needed. The
+engine refuses a command stage by the same judgement before the first stage is
+dispatched, included workflows as well, so no agent is paid for ahead of a
+command that cannot run.
+
 **The shared-checkout warning** fires only when **two or more agents of one
 parallel stage can write AND are not `isolation: worktree`** — a lone writer,
 or a writer in its own worktree, does not count:
@@ -2380,7 +2402,7 @@ before exiting 3. `candy-code workflow resume <id>` picks it up. The TUI
 
 ### Lint before dispatch
 
-`run` lints before it builds the engine, exactly as `/workflow run` does: the
+`run` lints before it starts the engine, exactly as `/workflow run` does: the
 same tiers (`~/.candy-code/workflows`, then the project's
 `.candy-code/workflows`), the `--param` pairs as the context seed, the launch
 backend's tool names, `uses:` resolved through that registry, and — when the

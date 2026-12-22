@@ -16,6 +16,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tui\WorkflowChip;
+use SugarCraft\Code\Workflows\PlanSurroundings;
 use SugarCraft\Code\Workflows\RunContextValue;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
@@ -324,7 +325,7 @@ final class WorkflowCommand implements HostCommand
             return null;
         }
 
-        return WorkflowLinter::lint(self::lintView($workflow, $context), $runContext, self::toolUniverse($context), self::includeResolver($context), self::presetNames($workflow, $context), self::modelProbe($context));
+        return WorkflowLinter::lint(self::lintView($workflow, $context), $runContext, self::toolUniverse($context), self::includeResolver($context), self::presetNames($workflow, $context), self::modelProbe($context), self::surroundings($context, $runContext));
     }
 
     /**
@@ -886,7 +887,7 @@ final class WorkflowCommand implements HostCommand
         // neither tier holds is the error the run would meet at that stage.
         $includeResolver = self::includeResolver($context);
 
-        $report = WorkflowLinter::lint(self::lintView($workflow, $context), [], self::toolUniverse($context), $includeResolver, self::presetNames($workflow, $context), self::modelProbe($context));
+        $report = WorkflowLinter::lint(self::lintView($workflow, $context), [], self::toolUniverse($context), $includeResolver, self::presetNames($workflow, $context), self::modelProbe($context), self::surroundings($context, null));
 
         // The framing is localised (S-H08); the plan table, findings and
         // verdictLine() content stay machine-side English by design — they
@@ -990,6 +991,12 @@ final class WorkflowCommand implements HostCommand
     private static function modelProbe(CommandContext $context): ?\Closure
     {
         return $context->backend instanceof EngineBackend ? WorkflowEngine::modelProbeFor($context->backend) : null;
+    }
+
+    /** @param ?array<string, mixed> $runContext null when only the file is looked at */
+    private static function surroundings(CommandContext $context, ?array $runContext): ?PlanSurroundings
+    {
+        return $context->workflowEngine instanceof WorkflowEngine ? $context->workflowEngine->surroundings($runContext) : null;
     }
 
     /**

@@ -165,7 +165,7 @@ final class WorkflowDataFanOutTest extends TestCase
         $result = $this->engine()->run('keyless');
 
         self::assertSame(WorkflowStatus::Failed, $result->status);
-        self::assertSame("Stage 'v' fans out from stage 'find' at \"/f\": item #2 has no string, number or bool key at \"/id\"", $result->firstFailure()?->error);
+        self::assertSame('Stage \'v\' fans out from stage \'find\' at "/f": item #2 has no string, number or bool key at "/id" (expected objects with "/id", got an object with "/name"). Give every item a "/id", or leave "key" out.', $result->firstFailure()?->error);
         self::assertSame(['find'], $this->prompts, 'nothing of the fan-out dispatched');
     }
 

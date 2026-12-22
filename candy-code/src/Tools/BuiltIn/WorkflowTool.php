@@ -525,13 +525,16 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $lint = null;
         if (!$idOnlyResume) {
             $presetNames = WorkflowEngine::presetsNamedBy($workflow) === [] ? null : $workflows->presetNames();
+            // A resume that names no context runs on the one it stored.
+            $runsOn = $resumeFrom === null || $contextGiven ? $context : $workflows->storedContext($resumeFrom);
             $lint = WorkflowLinter::lint(
                 $workflows->lintView($workflow),
-                $context,
+                $runsOn ?? [],
                 self::toolNamesOf($engine),
                 self::includeResolver($registry),
                 $presetNames,
                 WorkflowEngine::modelProbeFor($engine),
+                $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven),
             );
 
             if ($dryRun) {

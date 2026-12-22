@@ -247,6 +247,30 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringContainsString("Carry on with other work meanwhile.\n\n1 lint warning:\n- warning [a] {{missing}} matches no run-context seed", $result->content());
     }
 
+    /** Found by the daemon instead, each of these ended a run three seconds after "is executing in the background". */
+    public function testDataTheFanOutCannotUseIsRefusedBeforeARunIsClaimed(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $tool = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned);
+        $plan = "name: round\nstages:\n  - name: round\n    type: map\n    from: {context: steps, key: /id}\n    steps:\n      - {name: fix, prompt: 'Fix {{item.id}}'}\n";
+
+        foreach ([['steps' => ['candy-STEP-32']], ['steps' => 'all'], ['other' => 1], []] as $context) {
+            $refused = $tool->execute(['plan' => $plan, 'context' => $context]);
+            self::assertTrue($refused->isError(), $refused->content());
+            self::assertStringContainsString('the plan was not run: lint found 1 error', $refused->content());
+            self::assertStringContainsString('steps', $refused->content());
+        }
+        self::assertSame([], $spawned);
+        self::assertSame([], glob($workflows . '/.running/*') ?: [], 'no run id is claimed');
+
+        self::assertFalse($tool->execute(['plan' => $plan, 'dryRun' => true])->isError(), 'a look at the plan needs no data yet');
+        self::assertFalse($tool->execute(['plan' => $plan, 'context' => ['steps' => [['id' => 'a']]]])->isError());
+        $runId = $spawned[0]['delegation']['workflowRun'];
+        $resumed = $tool->execute(['plan' => $plan, 'resumeFrom' => $runId]);
+        self::assertFalse($resumed->isError(), 'the run has its context already: ' . $resumed->content());
+    }
+
     public function testAResumeWithAnEditedPlanStagesTheEditForTheDaemon(): void
     {
         $workflows = $this->root();

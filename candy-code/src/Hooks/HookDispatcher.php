@@ -573,6 +573,18 @@ final class HookDispatcher
         return $this->registry->executeHooks(HookEvent::PreToolUse->value, $context, failClosedOnThrow: true);
     }
 
+    /** Whether a hook that is not built in could judge or rewrite a $toolName call: what it says is known only when it runs. */
+    public function hasForeignHookFor(string $toolName): bool
+    {
+        foreach ($this->registry->forEvent(HookEvent::PreToolUse->value) as $hook) {
+            if (!$this->registry->isDisabled($hook->name()) && !str_starts_with($hook::class, __NAMESPACE__ . '\\BuiltIn\\') && $this->matcherMatches($hook->matcher(), $toolName)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** The permission gate this chain consults for a tool call, or null when it carries none. */
     public function permissionGate(): ?PermissionGate
     {

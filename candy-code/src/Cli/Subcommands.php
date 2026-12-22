@@ -7600,12 +7600,12 @@ final class Subcommands
         // Workflow tool do. Errors refuse the run with nothing spent (exit
         // 1); warnings ride the report — `result.lint` in JSON, a
         // `lint warning:` line per finding under the text heading.
-        $lint = self::workflowPreRunLint($name, $context, $root, $backend);
+        $engine = self::workflowVerbEngine($root, $gate, $backend);
+        $lint = self::workflowPreRunLint($name, $context, $root, $backend, $engine->surroundings($context));
         if ($lint !== null && $lint->hasErrors()) {
             return self::workflowLintRefused($asJson, $name, $lint);
         }
 
-        $engine = self::workflowVerbEngine($root, $gate, $backend);
         $engine->setSignalPauseHandler(
             static fn (\SugarCraft\Code\Workflows\WorkflowResult $partial, ?string $pausePath): int
                 => self::workflowSignalPause($asJson, 'run', $partial, $pausePath),
@@ -7635,6 +7635,7 @@ final class Subcommands
         array $context,
         ?string $root,
         \SugarCraft\Code\Backend $backend,
+        \SugarCraft\Code\Workflows\PlanSurroundings $around,
     ): ?\SugarCraft\Code\Workflows\WorkflowLinter {
         $registry = Bootstrap::workflowRegistry($root);
 
@@ -7682,7 +7683,7 @@ final class Subcommands
             ? \SugarCraft\Code\Workflows\WorkflowEngine::modelProbeFor($backend)
             : null;
 
-        return \SugarCraft\Code\Workflows\WorkflowLinter::lint($linted, $context, $tools, $resolver, $presetNames, $modelProbe);
+        return \SugarCraft\Code\Workflows\WorkflowLinter::lint($linted, $context, $tools, $resolver, $presetNames, $modelProbe, $around);
     }
 
     /** @return array{errors: int, warnings: int, findings: list<string>} */

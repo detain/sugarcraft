@@ -395,6 +395,29 @@ final class WorkflowCommandStageTest extends TestCase
         self::assertStringContainsString('permission gate (ask): touch made', (string) $run->stageResults[0]->error);
     }
 
+    /** Known from the plan, so the agents before it are not paid first. */
+    public function testACommandTheGateRefusesStopsTheRunBeforeItsFirstAgent(): void
+    {
+        $run = function (array $command, ?PermissionGate $gate = null): WorkflowResult {
+            $this->prompts = [];
+            $registry = $this->registryWith('late', [['name' => 'think', 'prompt' => 'think'], ['name' => 'made', 'type' => 'command'] + $command]);
+
+            return $this->commandEngine($registry, $gate ?? new PermissionGate(PermissionMode::Default))->run('late');
+        };
+
+        $refused = $run(['command' => ['touch', 'made']]);
+        self::assertSame([], $this->prompts);
+        self::assertSame(['made'], array_column($refused->stageResults, 'stageName'));
+        self::assertStringContainsString('{"pattern":"Bash(touch made)","action":"allow"}. Nothing was dispatched.', (string) $refused->stageResults[0]->error);
+
+        $skipped = $run(['command' => ['touch', 'made'], 'when' => ['stage' => 'think', 'contains' => 'never said']]);
+        self::assertSame(WorkflowStatus::Completed, $skipped->status, 'a stage that is not reached refuses nothing');
+        self::assertSame(['think'], $this->prompts);
+
+        $run(['command' => ['touch', '{{think.output}}']]);
+        self::assertSame(['think'], $this->prompts, 'a line filled in at run time is judged then');
+    }
+
     /** The launch registers its one gate in the chain too; asked twice, one refusal costs two `auto` strikes. */
     public function testAGateTheChainCarriesIsAskedOnce(): void
     {
@@ -402,9 +425,10 @@ final class WorkflowCommandStageTest extends TestCase
         $hooks = new HookManager(new HookRegistry());
         $hooks->register(new PermissionGateHook($gate));
 
-        $run = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, gate: $gate, hooks: $hooks);
+        $refused = (new CommandStageRunner(CommandStageRunner::shellFrom(null, $this->tempDir), $gate, $hooks->dispatcher(), $this->tempDir))
+            ->run('only', ['touch', 'made']);
 
-        self::assertStringContainsString('refused by the permission gate (ask): touch made: Allow Bash to run?', (string) $run->stageResults[0]->error);
+        self::assertStringContainsString('refused by the permission gate (ask): touch made: Allow Bash to run?', (string) $refused->error);
     }
 
     public function testTheSessionsBashJailHoldsTheCommandToo(): void

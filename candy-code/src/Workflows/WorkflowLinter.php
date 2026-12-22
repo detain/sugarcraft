@@ -91,9 +91,12 @@ final class WorkflowLinter
      *        goes ahead on the session's model). Null skips that leg.
      *        Hand the linter the preset-merged plan ({@see WorkflowEngine::lintView()})
      *        so a preset's model and tools are judged too.
+     * @param ?PlanSurroundings $around what the run will meet ({@see WorkflowEngine::surroundings()}): the data
+     *        it is handed, its root and its permission gate. Null for a plan judged on its own text.
      */
-    public static function lint(Workflow $workflow, array $seedContext = [], ?array $toolNames = null, ?callable $resolver = null, ?array $presetNames = null, ?\Closure $modelProbe = null): self
+    public static function lint(Workflow $workflow, array $seedContext = [], ?array $toolNames = null, ?callable $resolver = null, ?array $presetNames = null, ?\Closure $modelProbe = null, ?PlanSurroundings $around = null): self
     {
+        $around ??= new PlanSurroundings();
         $findings = [];
         $planRows = [];
 
@@ -161,6 +164,12 @@ final class WorkflowLinter
         self::checkPresets($workflow, $presetNames, $findings);
         self::checkModels($workflow, $modelProbe, $findings);
         self::checkBudgetAndAnnounce($workflow, $findings);
+        $findings = [
+            ...$findings,
+            ...PlanDataLint::findings($workflow, $around),
+            ...(new PlanCommandLint($around->gate, $around->hooks, $around->root))->findings($workflow),
+            ...PlanPromptLint::findings($workflow, $around->root),
+        ];
 
         return new self($workflow->name, $findings, $planRows);
     }
@@ -1341,7 +1350,7 @@ final class WorkflowLinter
     }
 
     /** C6: whether a task's grant can write the checkout — see {@see checkIsolationSanity()}. */
-    private static function canWrite(WorkflowTask $task): bool
+    public static function canWrite(WorkflowTask $task): bool
     {
         if ($task->tools === []) {
             return !$task->declaresNoTools();
