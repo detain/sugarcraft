@@ -864,7 +864,7 @@ final class WorkflowKillResumeTest extends TestCase
     {
         array_map('unlink', glob($this->root . '/files/*') ?: []);
         @mkdir($this->root . '/files');
-        foreach (["a\xE8", "a\xE9", 'b', "c\xFF"] as $name) {
+        foreach (["0\xE7", "a\xE8", "a\xE9", 'b', "c\xFF"] as $name) {
             if (@file_put_contents("{$this->root}/files/{$name}.txt", 'x') === false) {
                 self::markTestSkipped('this file system refuses a file name that is not UTF-8');
             }
@@ -872,7 +872,8 @@ final class WorkflowKillResumeTest extends TestCase
         $plan = "name: names\nconfig: {maxConcurrent: 1}\nstages:\n  - name: each\n    type: map\n    from: {glob: \"files/*.txt\"}\n    steps: [{name: work, prompt: \"work {{path}}\"}]\n";
         $runId = $this->runKilledAt($plan, 'run work files/b.txt');
         unlink($this->root . '/prompts');
-        // The name at its place now is another file's.
+        // The first one stays and is not run again. The name at the second one's
+        // place is another file's now.
         unlink($this->root . "/files/a\xE8.txt");
         rename($this->root . "/files/a\xE9.txt", $this->root . "/files/a\xEA.txt");
 
