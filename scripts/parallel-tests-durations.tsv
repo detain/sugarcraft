@@ -626,6 +626,7 @@ candy-code/tests/Renderer/StatusLineSegmentTest.php	1.273	26
 candy-code/tests/Cli/BootstrapLaunchFormatConstantsTest.php	1.273	18
 candy-code/tests/ToolResultRenderModeTest.php	1.271	21
 candy-code/tests/Server/HelloSnapshotCapTest.php	1.268	2
+candy-code/tests/Workflows/OutputIsDataTest.php	1.264	7
 candy-code/tests/Skills/ProposedSkillsTest.php	1.253	14
 candy-code/tests/Workflows/WorkflowIncludeComposeTest.php	1.246	8
 candy-code/tests/Tools/TaskToolPromoteToBackgroundTest.php	1.245	7

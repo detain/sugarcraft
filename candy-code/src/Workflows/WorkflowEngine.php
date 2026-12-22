@@ -10887,10 +10887,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *   other value as compact JSON), an RFC 6901 leaf of it (same
      *   {@see JsonPointer} rules; a string verbatim, a scalar in its
      *   interpolated spelling, a container as compact JSON, a miss left
-     *   verbatim) and its 0-based position. They are spliced through
-     *   placeholders AFTER the other passes, so item data — which is usually
-     *   model output — is never itself re-scanned for tokens, and the item
-     *   wins over a context key or result named `item`/`index`.
+     *   verbatim) and its 0-based position. The item wins over a context
+     *   key or result named `item`/`index`.
      * - `{{name.results}}` is replaced with one agent's output, from the
      *   {@see RESULTS_CONTEXT_KEY} map ({@see resultKey()} names its entries).
      * - `{{name.<pointer>}}` addresses the agent's typed JSON row (the
@@ -10901,16 +10899,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *   for them, whichever way the run() ordering resolves.
      * - `{{stageName.capture}}` is the path of the file with that output, and
      *   `{{run.id}}`, `{{run.name}}` and `{{run.dir}}` are the run's own
-     *   ({@see RunTokens}); a typed answer that has such a member wins. Like
-     *   the item tokens they are not scanned again.
+     *   ({@see RunTokens}); a typed answer that has such a member wins.
      * - `{{stageName.output}}` is replaced with the output of a prior stage result.
      * - `{{variable}}` is replaced with $context['variable'].
      *
-     * Substitution runs in that order, and every pass re-scans what the
-     * pass before it emitted: a typed leaf containing `{{stage.output}}`
-     * is therefore resolved by the stage pass that follows, while an
-     * emitted `{{name.results}}` (which had its pass already) survives
-     * verbatim.
+     * Substitution runs in that order. Every value is spliced in through a
+     * placeholder after the last pass, so what an agent answered, a command
+     * printed or the context holds is data: a `{{token}}` in it stays as it
+     * is, whoever wrote it.
      *
      * An unresolved token is left as written. A bare `{{variable}}` whose
      * context value is an ARRAY (or a JSON-serializable object) renders as
@@ -10936,11 +10932,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // P1-1: lift the item tokens out before any other pass sees them.
         $spliced = [];
         $nonce = "\x00" . bin2hex(random_bytes(6)) . ':';
+        $splice = static function (string $value) use ($nonce, &$spliced): string {
+            $placeholder = $nonce . count($spliced) . "\x00";
+            $spliced[$placeholder] = $value;
+
+            return $placeholder;
+        };
         $fanOut = $context[self::FAN_OUT_ITEM_CONTEXT_KEY] ?? null;
         if (is_array($fanOut) && array_key_exists('item', $fanOut)) {
             $text = (string) preg_replace_callback(
                 '/\{\{(?:item(?:\.([A-Za-z0-9_~\/.\-]+))?|index)\}\}/',
-                static function (array $matches) use ($fanOut, $nonce, &$spliced): string {
+                static function (array $matches) use ($fanOut, $splice): string {
                     if ($matches[0] === '{{index}}') {
                         $value = (string) (int) ($fanOut['index'] ?? 0);
                     } elseif (($matches[1] ?? '') === '') {
@@ -10952,10 +10954,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         }
                         $value = self::itemText($hit['value']);
                     }
-                    $placeholder = $nonce . count($spliced) . "\x00";
-                    $spliced[$placeholder] = $value;
 
-                    return $placeholder;
+                    return $splice($value);
                 },
                 $text,
             );
@@ -10971,33 +10971,34 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $text = preg_replace_callback(
             '/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.results\}\}/',
-            static fn (array $matches): string => self::interpolatable($results[$matches[1]] ?? null) ?? (isset($context[self::ABSENT_CONTEXT_KEY][$matches[1]]) ? '' : $matches[0]),
+            static function (array $matches) use ($results, $context, $splice): string {
+                $value = self::interpolatable($results[$matches[1]] ?? null);
+
+                return $value !== null ? $splice($value) : (isset($context[self::ABSENT_CONTEXT_KEY][$matches[1]]) ? '' : $matches[0]);
+            },
             $text
         );
 
         $text = preg_replace_callback(
             '/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.([A-Za-z0-9_~\/.\-]+)\}\}/',
-            function (array $matches) use ($typedRows, $context, $nonce, &$spliced): string {
+            function (array $matches) use ($typedRows, $context, $splice): string {
                 if ($matches[2] === 'results' || $matches[2] === 'output') {
                     return $matches[0];
                 }
                 $own = $this->runTokenValue($matches[1], $matches[2], $typedRows, $context);
                 if ($own !== null) {
-                    $placeholder = $nonce . count($spliced) . "\x00";
-                    $spliced[$placeholder] = $own;
-
-                    return $placeholder;
+                    return $splice($own);
                 }
                 // P1-3: `{{<stage>.failed}}` reads a minSuccess stage's
                 // casualty list; only a stage that recorded one claims the
                 // tail, so a typed row's own `failed` leaf still resolves.
                 if ($matches[2] === 'failed' && is_string($context[$matches[1] . '.failed'] ?? null)) {
-                    return $context[$matches[1] . '.failed'];
+                    return $splice($context[$matches[1] . '.failed']);
                 }
                 // P1-4: `{{<stage>.votes}}` reads a verifier panel's votes
                 // the same way — only a stage that convened one claims it.
                 if ($matches[2] === 'votes' && is_string($context[$matches[1] . '.votes'] ?? null)) {
-                    return $context[$matches[1] . '.votes'];
+                    return $splice($context[$matches[1] . '.votes']);
                 }
                 $typed = $typedRows[$matches[1]] ?? null;
                 if (!is_string($typed)) {
@@ -11007,22 +11008,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if (is_bool($leaf)) {
                     return $leaf ? 'true' : 'false';
                 }
-                if (is_array($leaf)) {
-                    // Spliced like an item: what stands in a list is data, not a template.
-                    $placeholder = $nonce . count($spliced) . "\x00";
-                    $spliced[$placeholder] = self::itemText($leaf);
+                $value = is_array($leaf) ? self::itemText($leaf) : self::interpolatable($leaf);
 
-                    return $placeholder;
-                }
-
-                return self::interpolatable($leaf) ?? $matches[0];
+                return $value === null ? $matches[0] : $splice($value);
             },
             $text
         );
 
         $text = preg_replace_callback(
             '/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.output\}\}/',
-            static fn (array $matches): string => self::interpolatable($context[$matches[1] . '.output'] ?? null) ?? $matches[0],
+            static function (array $matches) use ($context, $splice): string {
+                $value = self::interpolatable($context[$matches[1] . '.output'] ?? null);
+
+                return $value === null ? $matches[0] : $splice($value);
+            },
             $text
         );
 

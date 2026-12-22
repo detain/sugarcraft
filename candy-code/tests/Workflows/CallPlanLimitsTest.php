@@ -314,6 +314,16 @@ final class CallPlanLimitsTest extends TestCase
         self::assertSame(self::TRIED, $told($step('own')));
     }
 
+    /** What a file of the project shows is not a way in for a key the workflow never reads. */
+    public function testAKeyInAnOutputIsNotFilledIn(): void
+    {
+        file_put_contents($this->root . '/tpl.txt', 'x {{code}}');
+        file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n  - {name: own, type: command, command: [cat, tpl.txt]}\n  - {name: go, type: command, command: [sh, -c, 'printf %s \"{{own.output}}\" > got']}\n");
+        $this->tool(new ScriptedProvider([]), RosterAgent::named('lead', self::LEAD), self::bash())->execute(['workflow' => 'ship', 'context' => ['code' => 'HIS-WORDS']]);
+
+        self::assertSame('x {{code}}', file_get_contents($this->root . '/got'));
+    }
+
     /** The directory is there by the time the command reads in it. */
     public function testACommandInADirectoryTheStageBeforeItMakesIsNotRefusedEarly(): void
     {

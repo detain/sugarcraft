@@ -516,7 +516,7 @@ final class WorkflowAgentResultsTest extends TestCase
         );
     }
 
-    public function testThePointerPassRunsBeforeTheOutputPassAndNeverReReadsItsPredecessor(): void
+    public function testNoPassReadsWhatAnotherOneFilledIn(): void
     {
         $this->script['weave'] = fn (SubAgent $agent): AgentResult => $this->typedResult(
             $agent,
@@ -532,10 +532,9 @@ final class WorkflowAgentResultsTest extends TestCase
             ->build());
 
         self::assertSame(
-            'OUT[do c]|{{b.results}}|{{a.results}}',
+            '{{c.output}}|{{b.results}}|{{a.results}}',
             end($this->prompts),
-            'an emitted {{stage.output}} is still ahead of its pass and resolves;' .
-            ' emitted .results tokens are behind theirs and stay verbatim',
+            'what an agent answered is data, whichever pass its tokens belong to',
         );
     }
 
