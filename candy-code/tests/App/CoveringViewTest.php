@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\App;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\ClipboardImagePastedMsg;
 use SugarCraft\Code\App\CoveringView;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -104,6 +105,22 @@ final class CoveringViewTest extends TestCase
             self::assertNull($refused->chat?->pendingPermission(), 'the first Escape answers');
             self::assertSame($before, self::state($refused), 'and closes nothing else');
         }
+    }
+
+    /** The clipboard is read in the background: a prompt that comes up meanwhile does not move the image into the chat's draft. */
+    public function testAnImagePastedIntoTheMediaFormStaysInItWhenAPromptComesUp(): void
+    {
+        $image = $this->home . '/pasted.png';
+        file_put_contents($image, (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', true));
+        try {
+            $asked = $this->ask($this->with(CoveringView::MediaForm, $this->app(80, 24)));
+            [$pasted] = $asked->update(new ClipboardImagePastedMsg($image));
+        } finally {
+            @unlink($image);
+        }
+
+        self::assertNotEquals($asked->mediaForm, $pasted->mediaForm, 'the form has it');
+        self::assertSame('', $pasted->chat?->inputBuf);
     }
 
     /** Over the chat itself nothing changes: the prompt answers at once. */

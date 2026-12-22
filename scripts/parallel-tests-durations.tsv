@@ -549,7 +549,7 @@ candy-code/tests/Tools/BuiltIn/TaskToolLedgerTest.php	1.473	6
 candy-code/tests/Agents/WorktreeRemovalReportingTest.php	1.465	10
 candy-code/tests/DenialPrefixRosterTest.php	1.464	17
 candy-code/tests/Cli/SubcommandsSessionLockGateTest.php	1.463	16
-candy-code/tests/App/CoveringViewTest.php	1.460	16
+candy-code/tests/App/CoveringViewTest.php	1.460	17
 candy-code/tests/Workflows/WorkflowIncludedPreflightTest.php	1.458	6
 candy-code/tests/Workflows/WorkflowStageHookEventsTest.php	1.444	13
 candy-code/tests/Tools/TaskToolBackgroundTest.php	1.441	5

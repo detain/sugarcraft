@@ -4207,7 +4207,9 @@ final class App implements Model, RevisionCapable
             // crush-media W4.2: with the form up, a clipboard paste lands in
             // the img2img slot, not in the input box. Form down → the msg
             // rides on to Chat's @mention arm untouched.
-            $msg instanceof ClipboardImagePastedMsg && $this->viewInFront() === CoveringView::MediaForm => $this->pasteIntoMediaForm($msg),
+            // By whether the form is open, not in front: the clipboard is
+            // read off the update path, and a prompt may have come up since.
+            $msg instanceof ClipboardImagePastedMsg && $this->mediaForm !== null => $this->pasteIntoMediaForm($msg),
             // C-TUI-2.e: the review opens like the form and the player — the
             // command dials DiffReviewSource and answers this msg, the shell
             // owns the slot. A null review with a reason is the load failing
