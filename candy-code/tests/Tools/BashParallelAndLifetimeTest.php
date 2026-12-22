@@ -35,6 +35,20 @@ final class BashParallelAndLifetimeTest extends TestCase
         self::assertSame(21600, BackgroundShellRegistry::clampLifetime(999_999));
     }
 
+    /** The texts once said the wall was fixed and advised a restart, which loses the run. */
+    public function testEveryTextAboutTheWallNamesTheParameterThatMovesIt(): void
+    {
+        foreach ([Bash::COMPANIONS_ALL, Bash::COMPANIONS_NO_SEND] as $companions) {
+            $bash = new Bash(registry: BackgroundShellRegistry::forSession('lifetime-text'), companions: $companions);
+            $texts = [$bash->description(), $bash->inputSchema()['properties']['run_in_background']['description']];
+            foreach ($texts as $text) {
+                self::assertStringContainsString('after `lifetime_seconds` (default 1800, at most 21600)', $text);
+                self::assertStringContainsString('set it higher for a longer run', $text);
+                self::assertStringNotContainsString('restart', $text);
+            }
+        }
+    }
+
     public function testTheSchemaAdvertisesTheLifetimeBounds(): void
     {
         $schema = (new Bash())->inputSchema();

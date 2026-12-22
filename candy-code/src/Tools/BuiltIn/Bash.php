@@ -396,9 +396,9 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
                 $this->maxTimeoutSeconds,
             )
             . ($this->registry === null || $this->companions === self::COMPANIONS_NONE ? '' : sprintf(
-                ' `run_in_background: true` starts the command detached and answers a shell_id at once: read it with ShellOutput (cursor-offset tail), end it with ShellStop;%s a background shell is killed with its whole group after %d seconds.%s',
+                ' `run_in_background: true` starts the command detached and answers a shell_id at once: read it with ShellOutput (cursor-offset tail), end it with ShellStop;%s a background shell is %s%s',
                 $this->companions === self::COMPANIONS_ALL ? ' with `interactive: true` as well it starts a live terminal you type into with ShellSend;' : '',
-                BackgroundShellRegistry::MAX_LIFETIME_SECONDS,
+                self::lifetimeRule(),
                 $this->shellEndNotice(),
             ))
             . ($this->sandbox === null ? '' : ' ' . $this->sandbox->describe($this->writableRoot()));
@@ -559,13 +559,27 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
             unset($schema['properties']['run_in_background'], $schema['properties']['lifetime_seconds']);
         } else {
             $schema['properties']['run_in_background']['description'] = sprintf(
-                'Return immediately with a shell_id instead of waiting for the command. Read its output with ShellOutput(shell_id, cursor) and end it with ShellStop(shell_id). Not with interactive: true. A background shell is killed with its whole process group after %d seconds whether or not anything reads it; raise `timeout` is not an option here — restart it if it needs to live longer.%s Default false.',
-                BackgroundShellRegistry::MAX_LIFETIME_SECONDS,
+                'Return immediately with a shell_id instead of waiting for the command. Read its output with ShellOutput(shell_id, cursor) and end it with ShellStop(shell_id). Not with interactive: true. A background shell is %s%s Default false.',
+                self::lifetimeRule(),
                 $this->shellEndNotice(),
             );
         }
 
         return $schema;
+    }
+
+    /**
+     * What ends a background shell on its own and how to give it longer, in
+     * one spelling. The three texts that say it once advised a restart, which
+     * loses the very run that needed the time.
+     */
+    private static function lifetimeRule(): string
+    {
+        return sprintf(
+            'killed with its whole process group after `lifetime_seconds` (default %d, at most %d), whether or not anything reads it; set it higher for a longer run. `timeout` does not apply.',
+            BackgroundShellRegistry::MAX_LIFETIME_SECONDS,
+            BackgroundShellRegistry::MAX_LIFETIME_CEILING_SECONDS,
+        );
     }
 
     /**
@@ -633,13 +647,13 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
             // SHL-1: the background opt-in. Off (the default, and the shape a
             // caller that never heard of it sends) is the synchronous capture
             // path, byte for byte; on returns a shell id the same launch's
-            // ShellOutput/ShellStop address. The wall figure is stated so a
-            // deliberate long-runner is restarted by asking, not discovered.
+            // ShellOutput/ShellStop address. The wall is stated so a
+            // deliberate long-runner asks for its time up front.
             'run_in_background' => [
                 'type' => 'boolean',
                 'description' => sprintf(
-                    'Return immediately with a shell_id instead of waiting for the command. Read its output with ShellOutput(shell_id, cursor) and end it with ShellStop(shell_id). Together with interactive: true it starts an INTERACTIVE background shell — a live terminal the model types into with ShellSend(shell_id, keys). A background shell is killed with its whole process group after %d seconds whether or not anything reads it; raise `timeout` is not an option here — restart it if it needs to live longer.%s Default false.',
-                    BackgroundShellRegistry::MAX_LIFETIME_SECONDS,
+                    'Return immediately with a shell_id instead of waiting for the command. Read its output with ShellOutput(shell_id, cursor) and end it with ShellStop(shell_id). Together with interactive: true it starts an INTERACTIVE background shell — a live terminal the model types into with ShellSend(shell_id, keys). A background shell is %s%s Default false.',
+                    self::lifetimeRule(),
                     $this->shellEndNotice(),
                 ),
             ],

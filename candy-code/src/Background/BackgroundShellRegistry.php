@@ -177,7 +177,8 @@ final class BackgroundShellRegistry
      * cannot accumulate across a day-long session (the row cap and the
      * per-shell files bound the debris; this bounds the processes). The
      * model is TOLD the number in Bash's schema, so a deliberate long-runner
-     * is restarted by asking, and `ShellStop` is the polite exit ramp.
+     * asks for more with `lifetime_seconds`, and `ShellStop` is the polite
+     * exit ramp.
      */
     public const MAX_LIFETIME_SECONDS = 1800;
 
