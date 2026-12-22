@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace SugarCraft\Markdown\Tests\Render;
 
+use League\CommonMark\Event\DocumentParsedEvent;
+use League\CommonMark\Event\DocumentPreParsedEvent;
+use League\CommonMark\Input\MarkdownInput;
 use League\CommonMark\Node\Block\Document;
 use League\CommonMark\Node\Inline\Newline;
 use League\CommonMark\Node\Inline\Text;
 use League\CommonMark\Node\Node;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Markdown\ParserBundle;
 use SugarCraft\Markdown\Render\ParagraphBatch;
 use SugarCraft\Markdown\Renderer;
 
@@ -266,6 +270,52 @@ final class ParagraphBatchTest extends TestCase
             $this->renderer->render($doc),
             implode('', iterator_to_array($this->renderer->stream(str_split($doc, 7)), false)),
         );
+    }
+
+    /** Batched or handed back: a listener hears of each parse once, before and after. */
+    public function testEveryRenderAnnouncesItsParseOnce(): void
+    {
+        $events = [];
+        $record = static function (object $e) use (&$events): void {
+            $events[] = $e::class;
+        };
+        $renderer = Renderer::ansi();
+        $this->listen($renderer, DocumentPreParsedEvent::class, $record);
+        $this->listen($renderer, DocumentParsedEvent::class, $record);
+
+        foreach (["plain\n\ntext\n", "# head\n\npara\n", "plain first\n\n- then a list\n", '', "\n\n"] as $doc) {
+            $events = [];
+            $renderer->render($doc);
+            $this->assertSame([DocumentPreParsedEvent::class, DocumentParsedEvent::class], $events, json_encode($doc));
+        }
+    }
+
+    public function testAListenerMayReplaceTheText(): void
+    {
+        $text = '';
+        $renderer = Renderer::ansi();
+        $bundle = $this->listen($renderer, DocumentPreParsedEvent::class, static function (DocumentPreParsedEvent $e) use (&$text): void {
+            $e->replaceMarkdown(new MarkdownInput($text));
+        });
+        $batch = new ParagraphBatch($bundle->environment);
+
+        $text = "other\n\nwords\n";
+        $mine = $batch->parse('para');
+        $this->assertNotNull($mine);
+        $this->assertSame($this->serialize($bundle->parser->parse('para')), $this->serialize($mine));
+        foreach (["# other\n", ''] as $text) {
+            $this->assertNull($batch->parse('para'), json_encode($text));
+        }
+    }
+
+    /** Listeners must be in place before the first parse freezes the environment. */
+    private function listen(Renderer $renderer, string $event, \Closure $listener): ParserBundle
+    {
+        (new \ReflectionMethod(Renderer::class, 'parser'))->invoke($renderer);
+        $bundle = (new \ReflectionProperty(Renderer::class, 'bundle'))->getValue($renderer);
+        $bundle->environment->addEventListener($event, $listener);
+
+        return $bundle;
     }
 
     /**

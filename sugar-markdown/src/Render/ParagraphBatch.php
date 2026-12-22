@@ -8,6 +8,7 @@ use League\CommonMark\Environment\Environment;
 use League\CommonMark\Event\DocumentParsedEvent;
 use League\CommonMark\Event\DocumentPreParsedEvent;
 use League\CommonMark\Input\MarkdownInput;
+use League\CommonMark\Input\MarkdownInputInterface;
 use League\CommonMark\Node\Block\Document;
 use League\CommonMark\Node\Block\Paragraph;
 use League\CommonMark\Node\Inline\Newline;
@@ -66,7 +67,9 @@ use League\CommonMark\Reference\ReferenceMap;
  * The tree is built on the environment the shared parser was assembled from,
  * and the two document events league dispatches per parse are dispatched here
  * as well, so an extension whose listener seeds the reference map or
- * post-processes blocks sees this parse the way it sees any other.
+ * post-processes blocks sees this parse the way it sees any other. A document
+ * that is handed back is announced by league alone: a listener may count on
+ * one event per parse.
  *
  * @internal Owned by {@see \SugarCraft\Markdown\Renderer}; the document is
  *           league/commonmark's and may change with it.
@@ -137,9 +140,20 @@ final class ParagraphBatch
         // parser would have read.
         $input = new MarkdownInput($markdown);
 
+        // Decided before the event goes out: league announces the parse itself
+        // when it gets the document, and one parse is one event.
+        if (! self::accepts($input)) {
+            return null;
+        }
+
         $document = new Document(new ReferenceMap());
         $pre      = new DocumentPreParsedEvent($document, $input);
         $this->environment->dispatch($pre);
+        if ($pre->getMarkdown() !== $input && ! self::accepts($pre->getMarkdown())) {
+            // A listener put another text in place, and it is not plain. No
+            // listener of ours does; the caller's parse announces it again.
+            return null;
+        }
 
         // league substitutes a NUL per line before it reads one; the sweep is
         // byte-local, so the document-wide test below decides for every line.
@@ -154,48 +168,23 @@ final class ParagraphBatch
         $last    = 0;
         $docLast = 0;
         $plain   = true;
-        $lines  = [];
-        $closed = 0;
+        $lines   = [];
 
         foreach ($pre->getMarkdown()->getLines() as $number => $line) {
             $docLast = $number;
 
-            if (($line[0] ?? ' ') === ' ' || $line[0] === "\t") {
-                $spaces = \strspn($line, ' ');
-                if (\strspn($line, " \t") !== $spaces) {
-                    return null; // a tab inside the leading whitespace
+            $body = ($line[0] ?? ' ') === ' ' ? \ltrim($line, ' ') : $line;
+            if ($body === '') {
+                // league's cursor calls this blank, and a blank line closes
+                // the open run.
+                if ($lines !== []) {
+                    $this->flush($document, $lines, $first, $last, $plain, $engine, \strlen($markdown));
+                    $lines = [];
                 }
-                if ($spaces === \strlen($line)) {
-                    // Spaces and tabs only: league's cursor calls this blank,
-                    // and a blank line closes the open run.
-                    if ($lines !== []) {
-                        $this->flush($document, $lines, $first, $last, $plain, $engine, \strlen($markdown));
-                        $closed++;
-                        $lines = [];
-                    }
-                    continue;
-                }
-                if ($lines === [] && $spaces >= 4) {
-                    return null; // four spaces open an indented code block
-                }
-                $body = \substr($line, $spaces);
-            } else {
-                // The common shape: no leading whitespace at all, so the body
-                // is the line and nothing is allocated to prove it.
-                $body = $line;
+                continue;
             }
-
             if ($hasNul && \str_contains($body, "\0")) {
                 $body = \str_replace("\0", "\u{FFFD}", $body);
-            }
-            if (isset(self::LINE_START_MARKERS[$body[0]])) {
-                return null;
-            }
-            if ($body[0] >= '0' && $body[0] <= '9'
-                && \preg_match('/^[0-9]{1,9}[.)]/', $body) === 1) {
-                // An ordered list marker: at a run's start any number opens
-                // the list, and mid-paragraph league lets "1." interrupt it.
-                return null;
             }
 
             if ($lines === []) {
@@ -212,10 +201,6 @@ final class ParagraphBatch
 
         if ($lines !== []) {
             $this->flush($document, $lines, $first, $last, $plain, $engine, \strlen($markdown));
-            $closed++;
-        }
-        if ($closed === 0) {
-            return null;
         }
 
         // league stamps the document's end line when it closes the root
@@ -224,6 +209,49 @@ final class ParagraphBatch
         $this->environment->dispatch(new DocumentParsedEvent($document));
 
         return $document;
+    }
+
+    /**
+     * Whether every line belongs to a plain paragraph or is blank, and at
+     * least one is not blank.
+     */
+    private static function accepts(MarkdownInputInterface $input): bool
+    {
+        $any  = false;
+        $open = false;
+        foreach ($input->getLines() as $line) {
+            if (($line[0] ?? ' ') === ' ' || $line[0] === "\t") {
+                $spaces = \strspn($line, ' ');
+                if (\strspn($line, " \t") !== $spaces) {
+                    return false; // a tab inside the leading whitespace
+                }
+                if ($spaces === \strlen($line)) {
+                    $open = false;
+                    continue;
+                }
+                if (! $open && $spaces >= 4) {
+                    return false; // four spaces open an indented code block
+                }
+                $lead = $line[$spaces];
+            } else {
+                // The common shape: no leading whitespace at all.
+                $spaces = 0;
+                $lead   = $line[0];
+            }
+
+            if (isset(self::LINE_START_MARKERS[$lead])) {
+                return false;
+            }
+            if ($lead >= '0' && $lead <= '9'
+                && \preg_match('/\G[0-9]{1,9}[.)]/', $line, $match, 0, $spaces) === 1) {
+                // An ordered list marker: at a run's start any number opens
+                // the list, and mid-paragraph league lets "1." interrupt it.
+                return false;
+            }
+            $any = $open = true;
+        }
+
+        return $any;
     }
 
     /**
