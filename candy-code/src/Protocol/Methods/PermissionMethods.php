@@ -22,6 +22,7 @@ use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\SessionFeed;
+use SugarCraft\Code\Protocol\SessionProject;
 
 /**
  * Permission questions over the wire (Appendix O §6.7).
@@ -332,12 +333,19 @@ final class PermissionMethods
             }
         }
 
+        if ($items === []) {
+            // Only now: a background question is asked for by its background
+            // id, which is no session of the store.
+            SessionProject::known($call, $params);
+        }
+
         return ['items' => $items];
     }
 
     /** @return array<string, mixed> */
     private static function rules(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $workspace = $call->server->hub()->workspace();
         $backend = $workspace->backend;
         $gate = $backend instanceof EngineBackend ? $backend->permissionGate() : $workspace->permissionGate;
@@ -435,6 +443,7 @@ final class PermissionMethods
      */
     private static function audit(CallContext $call, Params $params): array
     {
+        SessionProject::known($call, $params);
         $sessionId = $params->has('sessionId') ? SessionMethods::sessionId($params) : null;
         $limit = $params->optionalInt('limit', 1, AuditLogReader::MAX_ROWS) ?? AuditLogReader::DEFAULT_ROWS;
 

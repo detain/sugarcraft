@@ -305,7 +305,7 @@ final class ShellsInputTest extends TestCase
         }
     }
 
-    public function testTheUnusableTableRefusesLoudlyAndStillLogsOneLineWithEmptyFields(): void
+    public function testTheUnusableTableRefusesLoudlyAndStillLogsOneLineWithoutAShell(): void
     {
         $this->dispatcher->stop('replaced');
         $this->hub->closeAll();
@@ -317,7 +317,7 @@ final class ShellsInputTest extends TestCase
 
         $lines = $this->c6lAuditLines();
         self::assertCount(1, $lines, 'the finally arm audits even the table-less refusal');
-        self::assertStringStartsWith('shells.input: session= shell= client=c6l-c1 principal=bearer bytes=0', $lines[0]);
+        self::assertStringStartsWith('shells.input: session=s1 shell= client=c6l-c1 principal=bearer bytes=0', $lines[0]);
     }
 
     public function testALaunchWithoutALogSinkStaysSilentWithoutThrowing(): void
@@ -403,6 +403,11 @@ final class ShellsInputTest extends TestCase
     private function c6lServe(bool $withRegistry): void
     {
         $store = new EnhancedSessionStore($this->dir . '/session.db');
+        foreach (['s1', 's2'] as $id) {
+            if ($store->session($id) === null) {
+                $store->createSession($id, 'p', 'm', cwd: $this->dir . '/project');
+            }
+        }
         $workspace = WorkspaceContext::new(
             root: $this->dir . '/project',
             sessionStore: $store,

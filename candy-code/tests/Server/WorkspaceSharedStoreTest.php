@@ -323,6 +323,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         foreach ($questions as $method => $params) {
             self::assertSame(['kind' => 'session_root_missing', 'root' => $gone], $client->request($method, ['sessionId' => 'orphan', ...$params])['error']['data'] ?? null, $method);
             self::assertSame(['kind' => 'session_elsewhere', 'root' => $this->beta], $direct->request($method, ['sessionId' => 'b1', ...$params])['error']['data'] ?? null, $method);
+            self::assertSame(['kind' => 'session_not_found'], $client->request($method, ['sessionId' => 'never-was', ...$params])['error']['data'] ?? null, $method);
         }
         self::assertSame(['kind' => 'session_root_missing'], $viewer->request('fs.search', ['sessionId' => 'orphan'])['error']['data'] ?? null);
         self::assertSame(['here.txt'], $client->call('fs.search')['matches'], 'a question that names no session is about the server\'s own project');

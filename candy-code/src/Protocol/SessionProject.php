@@ -24,25 +24,47 @@ final class SessionProject
     }
 
     /**
-     * Refuse a request that names a session of another project. One that names
-     * none, or one this server has no row for, is about the server's own.
+     * Refuse a request that names a session of another project, or one that is
+     * not known. Only a request that names no session is about the server's own.
      *
-     * @throws RpcError session_root_missing / session_elsewhere
+     * @throws RpcError session_not_found / session_root_missing / session_elsewhere
      */
     public static function check(CallContext $call, Params $params): void
     {
+        $directory = self::known($call, $params);
+        $refusal = $directory === null ? null : self::refusal($directory, $call->server->hub()->workspace()->root);
+        if ($refusal !== null) {
+            throw $call->withoutRootForViewer($refusal);
+        }
+    }
+
+    /**
+     * Refuse a request that names a session there is no row for: another client
+     * deleted it, or it never was, and nobody can tell which project was meant.
+     * Enough for what is stored about a session itself (its usage, its
+     * decisions), which outlives the directory it ran in.
+     *
+     * @return SessionDirectory|null where the session was started; null when none is named or it is open here
+     *
+     * @throws RpcError session_not_found
+     */
+    public static function known(CallContext $call, Params $params): ?SessionDirectory
+    {
         if (!$params->has('sessionId')) {
-            return;
+            return null;
         }
         $sessionId = SessionMethods::sessionId($params);
         $hub = $call->server->hub();
         if ($hub->isOpen($sessionId)) {
-            return;
+            return null;
         }
-        $refusal = self::refusal(SessionDirectory::of($hub->workspace()->sessionStore?->session($sessionId)), $hub->workspace()->root);
-        if ($refusal !== null) {
-            throw $call->withoutRootForViewer($refusal);
+        $store = $hub->workspace()->sessionStore;
+        $row = $store?->session($sessionId);
+        if ($store !== null && $row === null) {
+            throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
         }
+
+        return SessionDirectory::of($row);
     }
 
     /** Why a process serving $root does not answer for a session of $directory; null when it does. */

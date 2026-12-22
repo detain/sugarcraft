@@ -364,6 +364,7 @@ candy-code/tests/Tools/BuiltIn/UnifiedDiffBoundedMemoryTest.php	2.931	5
 candy-code/tests/RendererImageTest.php	2.924	22
 candy-code/tests/Runtime/AgentHardCancelTest.php	2.924	7
 candy-code/tests/Tools/Sandbox/EgressProxyProcessTest.php	2.919	6
+candy-code/tests/Server/UnknownSessionTest.php	2.900	2
 candy-code/tests/Tui/Transcript/OutputToggleShellTest.php	2.900	14
 candy-code/tests/Session/EnhancedSessionStoreTest.php	2.895	24
 candy-code/tests/Acp/AcpCancelTest.php	2.888	4

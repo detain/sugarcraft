@@ -15,6 +15,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundStopOutcome;
@@ -193,6 +194,7 @@ final class BgMethods
         if ($call->server->isDraining()) {
             throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
         }
+        SessionProject::check($call, $params);
         $session = self::session($call, $params->string('bgId', 128));
         if (!$session->isSettled()) {
             throw RpcError::of(ErrorCode::Conflict, \sprintf('background session %s is still %s', $session->id, $session->status->value), 'bg_not_settled');

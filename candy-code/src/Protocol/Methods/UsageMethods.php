@@ -12,6 +12,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 
 /**
  * `usage.rollup` (C-SES-8.a): the durable spend ledger as structure — the
@@ -60,6 +61,7 @@ final class UsageMethods
     private static function rollup(CallContext $call, Params $params): array
     {
         $scope = $params->enum('scope', ['session', 'all']);
+        SessionProject::known($call, $params);
         $sessionId = $scope === 'session' ? SessionMethods::sessionId($params) : null;
         $windowDays = null;
         if ($params->has('days')) {

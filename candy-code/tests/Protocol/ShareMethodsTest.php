@@ -180,13 +180,11 @@ final class ShareMethodsTest extends TestCase
         self::assertSame([], $client->call('session.shares')['items'], 'a revoked token is gone from every listing');
     }
 
-    public function testSharesOfASessionThatNeverExistedIsTheEmptyList(): void
+    public function testSharesOfASessionThatNeverExistedAreRefused(): void
     {
-        $client = $this->fixture->client();
+        $answer = $this->fixture->client()->request('session.shares', ['sessionId' => 'ses3-no-such']);
 
-        $answer = $client->call('session.shares', ['sessionId' => 'ses3-no-such']);
-
-        self::assertSame([], $answer['items'], 'the listing states the shares table, which holds nothing for it');
+        self::assertSame('session_not_found', $answer['error']['data']['kind']);
     }
 
     /** @param list<Message> $messages */

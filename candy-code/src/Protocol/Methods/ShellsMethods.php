@@ -12,6 +12,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Tools\BuiltIn\PtyRun;
 
 /**
@@ -128,6 +129,7 @@ final class ShellsMethods
     /** @return array<string, mixed> */
     private static function list(CallContext $call, Params $params): array
     {
+        SessionProject::known($call, $params);
         $registry = self::registry($call, soft: true);
         if ($registry === null) {
             return ['items' => []];
@@ -151,6 +153,7 @@ final class ShellsMethods
     /** @return array<string, mixed> */
     private static function output(CallContext $call, Params $params): array
     {
+        SessionProject::known($call, $params);
         $registry = self::registry($call, soft: false);
         $owner = SessionMethods::sessionId($params);
         $shellId = $params->string('shellId', 128);
@@ -204,8 +207,9 @@ final class ShellsMethods
         $shellId = '';
         $typed = 0;
         try {
-            $registry = self::registry($call, soft: false);
             $owner = SessionMethods::sessionId($params);
+            SessionProject::known($call, $params);
+            $registry = self::registry($call, soft: false);
             $shellId = $params->string('shellId', 128);
 
             $text = $params->optionalString('text', self::MAX_TEXT_BYTES);
@@ -287,6 +291,7 @@ final class ShellsMethods
     /** @return array<string, mixed> */
     private static function stop(CallContext $call, Params $params): array
     {
+        SessionProject::known($call, $params);
         $registry = self::registry($call, soft: false);
         $owner = SessionMethods::sessionId($params);
         $shellId = $params->string('shellId', 128);

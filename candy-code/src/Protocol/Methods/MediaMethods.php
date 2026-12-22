@@ -25,6 +25,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Support\MediaStore;
 use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\ToolCall;
@@ -537,6 +538,7 @@ final class MediaMethods
             throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
         }
 
+        SessionProject::check($call, $params);
         $voice = self::configuredVoice();
 
         $sessionId = SessionMethods::sessionId($params);
@@ -656,6 +658,7 @@ final class MediaMethods
      */
     private static function transcribeStatus(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         self::configuredVoice();
 
         $sessionId = SessionMethods::sessionId($params);

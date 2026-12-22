@@ -1247,7 +1247,11 @@ lists, the MCP clients started once per launch). So a second root runs in a
   `session_root_missing {root}`. Neither falls back to the server's own
   project, and naming the server's `root` for such a session is refused too
   (`-32009` `session_elsewhere`). That holds for what is asked about a
-  session's project as well: `files.*`, `fs.search` and `memory.*`. Renaming, archiving, forking, sharing,
+  session's project as well: `files.*`, `fs.search` and `memory.*`. A
+  `sessionId` there is no row for, because the session was deleted or never
+  was, is `-32004` `session_not_found` in every method that takes one, except
+  that closing or unsubscribing from it answers that nothing was done and
+  `permission.respond` answers `ask_not_found`. Renaming, archiving, forking, sharing,
   exporting and deleting need only the stored row, so they start no host and
   still work when the directory is gone. So does reading it: `session.get`,
   `session.subscribe` and `tool.output` answer from the saved rows, and the

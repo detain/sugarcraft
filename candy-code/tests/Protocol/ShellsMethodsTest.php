@@ -242,6 +242,11 @@ final class ShellsMethodsTest extends TestCase
     private function serve(bool $withRegistry): void
     {
         $store = new EnhancedSessionStore($this->dir . '/session.db');
+        foreach (['s1', 's2'] as $id) {
+            if ($store->session($id) === null) {
+                $store->createSession($id, 'p', 'm', cwd: $this->dir . '/project');
+            }
+        }
         $workspace = WorkspaceContext::new(
             root: $this->dir . '/project',
             sessionStore: $store,

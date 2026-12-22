@@ -692,6 +692,10 @@ final class SessionMethods
     {
         $sessionId = $params->has('sessionId') ? self::sessionId($params) : null;
 
+        if ($sessionId !== null && $call->server->store()?->session($sessionId) === null) {
+            throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
+        }
+
         $rows = self::shareStore($call)->liveAll();
         if ($sessionId !== null) {
             $rows = \array_values(\array_filter(
