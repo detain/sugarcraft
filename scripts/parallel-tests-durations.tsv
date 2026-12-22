@@ -197,7 +197,7 @@ candy-code/tests/Protocol/ContextSourcesTest.php	4.806	9
 candy-code/tests/Cli/TabChatFactoryTest.php	4.805	9
 candy-code/tests/Tools/SendMessageCrossSessionTest.php	4.787	8
 candy-code/tests/ClaudeCodeMcpClientShutdownTest.php	4.767	7
-candy-code/tests/Cli/GcPurgeSubcommandTest.php	4.756	30
+candy-code/tests/Cli/GcPurgeSubcommandTest.php	4.756	31
 candy-code/tests/Workflows/WorkflowStageResourceLockTest.php	4.744	9
 candy-code/tests/Session/DebouncedTranscriptPersistenceTest.php	4.717	9
 candy-code/tests/Tools/OutputTruncationTest.php	4.713	28
@@ -221,7 +221,7 @@ candy-code/tests/Cli/ServeForegroundSigtermTest.php	4.510	3
 candy-code/tests/Tools/ToolOutputBudgetTest.php	4.507	35
 candy-code/tests/App/DockDragBytePathTest.php	4.506	14
 candy-code/tests/Server/SnapshotPagingTest.php	4.505	7
-candy-code/tests/Renderer/TranscriptTailTest.php	4.500	21
+candy-code/tests/Renderer/TranscriptTailTest.php	4.500	23
 candy-code/tests/Workflows/WorkflowLivePaneTest.php	4.498	21
 candy-code/tests/Tui/KeyboardHandlerTest.php	4.477	86
 candy-code/tests/Workflows/WorkflowSafetyRailsTest.php	4.408	16
@@ -401,7 +401,7 @@ candy-code/tests/Workflows/WorkflowPlanRunRecordTest.php	2.618	9
 candy-code/tests/Backend/ProviderErrorSurfacingTest.php	2.616	10
 candy-code/tests/Bundles/BundleUpdateTest.php	2.604	10
 candy-code/tests/Host/TurnRunnerEventLogTest.php	2.602	6
-candy-code/tests/Session/NewerFormatGuardTest.php	2.600	22
+candy-code/tests/Session/NewerFormatGuardTest.php	2.600	24
 candy-code/tests/Agents/AgentWorkerPoolRetryTest.php	2.597	14
 candy-code/tests/Workflows/WorkflowLoopUntilTest.php	2.578	14
 candy-code/tests/LSP/LspLauncherTest.php	2.550	11
