@@ -20,7 +20,7 @@ final class SpawnedTreeGuardTest extends TestCase
         if (!\function_exists('posix_kill')) {
             self::markTestSkipped('needs ext-posix');
         }
-        $child = proc_open(['sleep', '300'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        $child = proc_open(['sleep', '300'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['pipe', 'w']], $pipes);
         self::assertIsResource($child);
         $this->child = $child;
         $this->pid = proc_get_status($child)['pid'];

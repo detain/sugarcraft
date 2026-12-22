@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
@@ -29,6 +30,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  */
 final class WorkflowKillResumeTest extends TestCase
 {
+    use ReapsForkedChildrenTrait;
+
     private const QUEUE_PLAN = <<<'YAML'
         name: drive
         stages:
@@ -63,6 +66,7 @@ final class WorkflowKillResumeTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->reapTrackedForkedChildren();
         if (!isset($this->root)) {
             return;
         }
@@ -127,7 +131,7 @@ final class WorkflowKillResumeTest extends TestCase
     {
         $this->boardLines(self::CHAIN);
 
-        $result = $this->engine()->runPlan($this->registry()->fromYamlString(self::CHAIN_PLAN), self::CHAIN_PLAN, ['round' => 'mine']);
+        $result = $this->engine()->runPlan($this->plans()->fromYamlString(self::CHAIN_PLAN), self::CHAIN_PLAN, ['round' => 'mine']);
 
         self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
         self::assertSame(['work A in 1', 'work B in 2', 'work C in 3', 'after mine'], $this->prompts());
@@ -180,10 +184,10 @@ final class WorkflowKillResumeTest extends TestCase
     {
         $this->files('a', 'b', 'c');
         $this->failures = ['work files/b.txt' => 9];
-        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
+        $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
         self::assertSame(WorkflowStatus::Failed, $failed->status);
         if ($older) {
-            $stage = $this->registry()->fromYamlString(self::SWEEP_PLAN)->stages[0];
+            $stage = $this->plans()->fromYamlString(self::SWEEP_PLAN)->stages[0];
             unset($stage['steps']);
             $this->editRecord($failed->workflowId, static fn (array $record): array => array_replace_recursive($record, [
                 'mapProgress' => ['hash' => hash('sha256', (string) json_encode($stage, \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION))],
@@ -192,7 +196,7 @@ final class WorkflowKillResumeTest extends TestCase
         unlink($this->root . '/prompts');
 
         $edited = str_replace('type: map', "type: map\n    minSuccess: 1", self::SWEEP_PLAN);
-        $resumed = $this->engine()->resumePlan($failed->workflowId, $this->registry()->fromYamlString($edited), $edited);
+        $resumed = $this->engine()->resumePlan($failed->workflowId, $this->plans()->fromYamlString($edited), $edited);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
         self::assertSame(['work files/b.txt'], $this->prompts());
@@ -202,7 +206,7 @@ final class WorkflowKillResumeTest extends TestCase
     {
         $this->files('b', 'c');
         $this->failures = ['work files/c.txt' => 1];
-        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
+        $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
         unlink($this->root . '/prompts');
         $this->files('a');
 
@@ -230,12 +234,12 @@ final class WorkflowKillResumeTest extends TestCase
     {
         $this->answers = ['do a0' => 'zero', 'do a2' => 'two'];
         $this->failures = ['do a2' => 1];
-        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::PARALLEL_PLAN), self::PARALLEL_PLAN);
+        $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::PARALLEL_PLAN), self::PARALLEL_PLAN);
         self::assertSame("Parallel stage 'fan': 1 of 4 agents failed: a2 (provider error)", $failed->firstFailure()?->error);
         unlink($this->root . '/prompts');
 
         $edited = str_replace('timeout: 60', 'timeout: 600', self::PARALLEL_PLAN);
-        $resumed = $this->engine()->resumePlan($failed->workflowId, $this->registry()->fromYamlString($edited), $edited);
+        $resumed = $this->engine()->resumePlan($failed->workflowId, $this->plans()->fromYamlString($edited), $edited);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
         self::assertSame(['do a2', 'after zero two'], $this->prompts());
@@ -245,11 +249,11 @@ final class WorkflowKillResumeTest extends TestCase
     public function testAnAgentAskedSomethingElseRunsAgain(): void
     {
         $this->failures = ['do a2' => 1];
-        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::PARALLEL_PLAN), self::PARALLEL_PLAN);
+        $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::PARALLEL_PLAN), self::PARALLEL_PLAN);
         unlink($this->root . '/prompts');
 
         $edited = str_replace('"do a1"', '"redo a1"', self::PARALLEL_PLAN);
-        $this->engine()->resumePlan($failed->workflowId, $this->registry()->fromYamlString($edited), $edited);
+        $this->engine()->resumePlan($failed->workflowId, $this->plans()->fromYamlString($edited), $edited);
 
         self::assertSame(['redo a1', 'do a2', 'after ok ok'], $this->prompts());
     }
@@ -281,7 +285,7 @@ final class WorkflowKillResumeTest extends TestCase
     public function testARowResetOnTheBoardRunsAgain(): void
     {
         $this->failures = ['work D' => 1];
-        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
+        $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
         $this->board(['B' => 'pending', 'D' => 'pending', 'F' => 'done']);
         unlink($this->root . '/prompts');
 
@@ -327,7 +331,7 @@ final class WorkflowKillResumeTest extends TestCase
         $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run work D');
         $edited = str_replace('queue: board.tsv,', 'queue: board.tsv, take: 1,', self::QUEUE_PLAN);
 
-        $resumed = $this->engine()->resumePlan($runId, $this->registry()->fromYamlString($edited), $edited);
+        $resumed = $this->engine()->resumePlan($runId, $this->plans()->fromYamlString($edited), $edited);
 
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
         self::assertSame(['D' => 'completed'], self::itemStatuses($resumed));
@@ -338,7 +342,7 @@ final class WorkflowKillResumeTest extends TestCase
     public function testAStageThatFailedReadsTheBoardAfresh(): void
     {
         $this->failures = ['work B' => 1];
-        $failed = $this->engine()->runPlan($this->registry()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
+        $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
         self::assertSame(WorkflowStatus::Failed, $failed->status);
         $this->board(['B' => 'pending', 'D' => 'done', 'F' => 'done', 'G' => 'pending']);
 
@@ -386,7 +390,7 @@ final class WorkflowKillResumeTest extends TestCase
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {
-        $plan = $this->registry()->fromYamlString(self::QUEUE_PLAN);
+        $plan = $this->plans()->fromYamlString(self::QUEUE_PLAN);
         $paused = $this->engine()->runPlan($plan, self::QUEUE_PLAN, budgetTokens: 3);
         self::assertSame(WorkflowStatus::Paused, $paused->status);
         self::assertSame(['B' => 'done by ok', 'D' => 'pending', 'F' => 'pending'], $this->rows());
@@ -406,27 +410,42 @@ final class WorkflowKillResumeTest extends TestCase
      */
     private function runKilledAt(string $plan, string $point, int $pass = 1, array $context = []): string
     {
-        $pid = pcntl_fork();
+        $pid = $this->forkTracked();
         self::assertNotSame(-1, $pid);
         if ($pid === 0) {
-            try {
-                $observer = static function (string $reached) use ($point, &$pass): void {
-                    if ($reached === $point && --$pass === 0) {
-                        posix_kill((int) getmypid(), \SIGKILL);
-                    }
-                };
-                $this->observer = $observer;
-                $engine = $this->engine();
-                $engine->setCheckpointObserver($observer);
-                $engine->runPlan($this->registry()->fromYamlString($plan), $plan, $context);
-            } finally {
-                ForkedChild::exitNow(0);
-            }
+            $this->runToThePoint($plan, $point, $pass, $context);
         }
         pcntl_waitpid($pid, $status);
-        self::assertTrue(pcntl_wifsignaled($status) && pcntl_wtermsig($status) === \SIGKILL, "the run ended without reaching \"{$point}\"");
+        $this->forgetForkedChild($pid);
+        self::assertTrue(pcntl_wifsignaled($status));
+        self::assertFileDoesNotExist($this->root . '/ended', (string) @file_get_contents($this->root . '/ended'));
 
         return 'plan-' . substr(hash('sha256', $plan), 0, 8) . '-1';
+    }
+
+    /**
+     * The child's half of {@see runKilledAt()}: a run that never reaches the
+     * point leaves a note, which the parent refuses. (Its exit says nothing:
+     * a forked child leaves by SIGKILL either way.)
+     *
+     * @param array<string, mixed> $context
+     */
+    private function runToThePoint(string $plan, string $point, int $pass, array $context): never
+    {
+        try {
+            $this->observer = static function (string $reached) use ($point, &$pass): void {
+                if ($reached === $point && --$pass === 0) {
+                    posix_kill((int) getmypid(), \SIGKILL);
+                }
+            };
+            $engine = $this->engine();
+            $engine->setCheckpointObserver($this->observer);
+            $ended = $engine->runPlan($this->plans()->fromYamlString($plan), $plan, $context)->status->value;
+        } catch (\Throwable $e) {
+            $ended = $e->getMessage();
+        }
+        file_put_contents($this->root . '/ended', "{$ended} without reaching \"{$point}\"");
+        ForkedChild::exitNow(0);
     }
 
     /** @param \Closure(array<string, mixed>): array<string, mixed> $edit */
@@ -501,7 +520,7 @@ final class WorkflowKillResumeTest extends TestCase
         );
     }
 
-    private function registry(): WorkflowRegistry
+    private function plans(): WorkflowRegistry
     {
         return new WorkflowRegistry($this->root . '/workflows');
     }
@@ -526,6 +545,6 @@ final class WorkflowKillResumeTest extends TestCase
             public function cancelAll(): void {}
         };
 
-        return new WorkflowEngine($this->registry(), new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
+        return new WorkflowEngine($this->plans(), new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
     }
 }

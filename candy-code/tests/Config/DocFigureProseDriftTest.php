@@ -667,7 +667,9 @@ final class DocFigureProseDriftTest extends TestCase
             // verification arm past +14,300, and P1-4 gave that arm a trailing
             // `, null, $votes`. The other `$workflow->timeout` spellings in the
             // file never close on `);`, so the wider window still admits three.
-            // The record written as each stage starts took it past 20000.
+            // 2026-12-21 widened 20000 -> 24000: the record written as each
+            // stage starts, the looped queue map's round slot and the loop's
+            // merged row shifted the last arm.
             preg_match_all('/\$workflow->timeout(?:, null, \$votes)?\);/', self::bodyExcerpt($engine, 'runGuardedFromWorkflow', 24_000)),
             'runGuardedFromWorkflow() no longer hands Workflow::$timeout to the stage, pipeline and verification executors',
         );
