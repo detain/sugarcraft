@@ -47,6 +47,9 @@ final class PermissionText
 
     public const COMMAND_TAIL_ROWS = 3;
 
+    /** The fewest rows an elided command takes: its head, the count, its tail. */
+    public const COMMAND_MIN_ROWS = 3;
+
     /**
      * Gutter of a diff row's continuation: a wrapped changed line keeps its
      * `+` / `-` column readable, and the arrow says the row is the tail of the
@@ -91,10 +94,36 @@ final class PermissionText
         if ($maxRows !== null && \count($rows) > $maxRows) {
             $hidden = \count($rows) - $maxRows;
             $rows = \array_slice($rows, 0, $maxRows);
-            $rows[] = Lang::t('tui.tool.more_lines', ['count' => $hidden]);
+            $rows[] = self::moreLines($hidden, $cols);
         }
 
         return implode("\n", $rows);
+    }
+
+    /**
+     * The row standing in for $hidden rows that the collapsed modal leaves
+     * out: how many they are and which key shows them, whatever the width.
+     */
+    public static function moreLines(int $hidden, int $cells): string
+    {
+        return self::firstThatFits(
+            $cells,
+            Lang::t('tui.permission.more_lines', ['count' => $hidden]),
+            Lang::t('tui.permission.more_short', ['count' => $hidden]),
+        );
+    }
+
+    /** The first of $texts that $cells can hold whole, else the last one clipped to them. */
+    public static function firstThatFits(int $cells, string ...$texts): string
+    {
+        $last = '';
+        foreach ($texts as $last) {
+            if (Width::of($last) <= $cells) {
+                return $last;
+            }
+        }
+
+        return self::clip($last, $cells);
     }
 
     /**
@@ -189,9 +218,11 @@ final class PermissionText
      * under it, wrapped to $inner cells. Collapsed ($capped), a command taller
      * than {@see COMMAND_MAX_ROWS} loses rows from its MIDDLE, with a row
      * saying how many: the head says what starts, and the tail is where
-     * `| sh` or `&& rm …` would be. The `v` full view passes $capped false.
+     * `| sh` or `&& rm …` would be. The `v` full view passes $capped false; a
+     * short pane passes fewer $maxRows, so the count is always of everything
+     * that is left out.
      */
-    public static function commandBlock(string $command, int $inner, string $marker = '$ ', bool $capped = true): string
+    public static function commandBlock(string $command, int $inner, string $marker = '$ ', bool $capped = true, int $maxRows = self::COMMAND_MAX_ROWS): string
     {
         $text = trim(self::visible(str_replace(["\r\n", "\r"], "\n", $command)), "\n");
         // The gutter only where it leaves room for the command itself.
@@ -206,13 +237,18 @@ final class PermissionText
             }
         }
 
-        if ($capped && \count($rows) > self::COMMAND_MAX_ROWS) {
-            $tail = self::COMMAND_TAIL_ROWS;
-            $head = self::COMMAND_MAX_ROWS - $tail - 1;
+        $maxRows = max(self::COMMAND_MIN_ROWS, min(self::COMMAND_MAX_ROWS, $maxRows));
+        if ($capped && \count($rows) > $maxRows) {
+            $tail = max(1, min(self::COMMAND_TAIL_ROWS, intdiv($maxRows - 1, 3)));
+            $head = $maxRows - $tail - 1;
             $hidden = \count($rows) - $head - $tail;
             $rows = [
                 ...\array_slice($rows, 0, $head),
-                Width::truncate('  ' . Lang::t('tui.permission.more_command_lines', ['count' => $hidden]), $inner),
+                self::firstThatFits(
+                    $inner,
+                    '  ' . Lang::t('tui.permission.more_command_lines', ['count' => $hidden]),
+                    Lang::t('tui.permission.more_short', ['count' => $hidden]),
+                ),
                 ...\array_slice($rows, -$tail),
             ];
         }
@@ -375,7 +411,13 @@ final class PermissionText
      */
     private static function diffMarker(int $hidden, bool $named, int $inner): string
     {
-        return self::clip(Lang::t($named ? 'tui.tool.more_diff_lines' : 'tui.permission.more_diff_lines', ['count' => $hidden]), $inner);
+        return $named
+            ? self::clip(Lang::t('tui.tool.more_diff_lines', ['count' => $hidden]), $inner)
+            : self::firstThatFits(
+                $inner,
+                Lang::t('tui.permission.more_diff_lines', ['count' => $hidden]),
+                Lang::t('tui.permission.more_short', ['count' => $hidden]),
+            );
     }
 
     /**

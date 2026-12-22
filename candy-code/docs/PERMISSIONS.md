@@ -1259,9 +1259,11 @@ question's is `gate`, a hook's `hook:<names>`), so it is titled for the
 question, words its keys as answers and does not offer `a`. An `AskUser`
 question is laid out as a form: the question once, then every choice in full,
 numbered, the recommended one marked, then one or two rows of keys. The choices
-are never cut; a question too tall for the screen scrolls with `↑`/`↓` (and
-`PgUp`/`PgDn` or the wheel) while the choices stay put, and they stay on screen
-while you type an answer after `r`. An answer in your
+are never cut; a question too tall for the screen first takes the form's blank
+rows, then scrolls with `↑`/`↓` (and `PgUp`/`PgDn` or the wheel) while the
+choices stay put, and they stay on screen while you type an answer after `r`.
+On a pane too short to show three rows of the question beside them, the choices
+scroll with it. An answer in your
 own words goes back as `once` with the words as its note, and a server client
 answers the same way: `permission.respond` with `reply: "once"` and a `note`
 is an answer, which `AskUser` reads as the user's words (a bare number picks

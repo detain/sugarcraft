@@ -111,7 +111,7 @@ final class PermissionModalFrame
                 case SectionShrink::Tail:
                     $target = max(self::TAIL_MIN_ROWS, $count - $excess);
                     if ($target < $count) {
-                        $sections[$index] = $section->withRows([
+                        $sections[$index] = $section->withRows($section->refit !== null ? ($section->refit)($target) : [
                             ...\array_slice($rows, 0, $target - 1),
                             self::marker($count - $target + 1, $theme, $inner),
                         ]);
@@ -160,12 +160,12 @@ final class PermissionModalFrame
      * @param list<string> $body
      * @param list<string> $bottom
      */
-    public static function compose(array $top, array $body, array $bottom, int $budget, int $scroll, Theme $theme, int $inner): PermissionModalView
+    public static function compose(array $top, array $body, array $bottom, int $budget, int $scroll, Theme $theme, int $inner, bool $padded = true): PermissionModalView
     {
         $budget = max(1, $budget);
         $all = [...$top, ...$body, ...$bottom];
         if (\count($all) <= $budget) {
-            return new PermissionModalView($all, inner: $inner);
+            return new PermissionModalView($all, inner: $inner, padded: $padded);
         }
 
         $room = $budget - \count($bottom);
@@ -173,7 +173,7 @@ final class PermissionModalFrame
             // Even the answers cannot be pinned without eating the window:
             // nothing is dropped. The whole frame joins the scroll and the
             // answers wait at its end, reachable with the scroll keys.
-            return self::compose([], [...$top, ...$body, ...$bottom], [], $budget, $scroll, $theme, $inner);
+            return self::compose([], [...$top, ...$body, ...$bottom], [], $budget, $scroll, $theme, $inner, $padded);
         }
 
         // The title is worth keeping over a one-row window; with no room for
@@ -184,14 +184,15 @@ final class PermissionModalFrame
         if (\count($top) + 2 > $room) {
             if ($room < 2) {
                 if ($bottom !== []) {
-                    return self::compose([], [...$top, ...$body, ...$bottom], [], $budget, $scroll, $theme, $inner);
+                    return self::compose([], [...$top, ...$body, ...$bottom], [], $budget, $scroll, $theme, $inner, $padded);
                 }
                 $stream = [...$top, ...$body];
                 $maxScroll = \count($stream) - 1;
                 $from = max(0, min($scroll, $maxScroll));
 
-                return new PermissionModalView(\array_slice($stream, $from, 1), $maxScroll, 1, $inner);
+                return new PermissionModalView(\array_slice($stream, $from, 1), $maxScroll, 1, $inner, $padded);
             }
+            $body = [...$top, ...$body];
             $top = [];
         }
 
@@ -200,16 +201,14 @@ final class PermissionModalFrame
         $from = max(0, min($scroll, $maxScroll));
         $shown = \array_slice($body, $from, $window);
 
-        $hint = Style::new()->foreground($theme->systemLabel)->faint()->render(PermissionText::clip(
-            Lang::t('tui.permission.scroll_hint', [
-                'from' => $from + 1,
-                'to' => $from + \count($shown),
-                'total' => \count($body),
-            ]),
+        $range = ['from' => $from + 1, 'to' => $from + \count($shown), 'total' => \count($body)];
+        $hint = Style::new()->foreground($theme->systemLabel)->faint()->render(PermissionText::firstThatFits(
             $inner,
+            Lang::t('tui.permission.scroll_hint', $range),
+            Lang::t('tui.permission.scroll_hint_short', $range),
         ));
 
-        return new PermissionModalView([...$top, ...$shown, $hint, ...$bottom], $maxScroll, max(1, $window - 1), $inner);
+        return new PermissionModalView([...$top, ...$shown, $hint, ...$bottom], $maxScroll, max(1, $window - 1), $inner, $padded);
     }
 
     /**
@@ -224,7 +223,6 @@ final class PermissionModalFrame
 
     private static function marker(int $hidden, Theme $theme, int $inner): string
     {
-        return Style::new()->foreground($theme->systemLabel)->faint()
-            ->render(PermissionText::clip(Lang::t('tui.tool.more_lines', ['count' => $hidden]), $inner));
+        return Style::new()->foreground($theme->systemLabel)->faint()->render(PermissionText::moreLines($hidden, $inner));
     }
 }

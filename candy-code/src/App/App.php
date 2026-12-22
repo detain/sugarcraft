@@ -6789,7 +6789,7 @@ final class App implements Model, RevisionCapable
                 : $this->walkToolOutput($msg);
         }
 
-        [$next, $cmd] = $this->chat->update($msg);
+        [$next, $cmd] = PaneSizedChat::update($this->chat, $msg, $this->paintedDockFrame, $this->cols, $this->rows);
 
         // P-TABS.e: a Cmd the foreground Chat returns is tagged with the
         // deck key that owns it, so its produced Msgs come back wrapped and
@@ -6928,7 +6928,7 @@ final class App implements Model, RevisionCapable
             $lead = $units[0][0];
             $answered = count($units) > 1 && str_starts_with($lead, ActivityRuns::KEY_PREFIX)
                 && $this->chat->isToolOutputExpanded($lead) ? 1 : 0;
-            [$next, $cmd] = $this->chat->update($msg);
+            [$next, $cmd] = PaneSizedChat::update($this->chat, $msg, $this->paintedDockFrame, $this->cols, $this->rows);
             $app = $next instanceof Chat && $next !== $this->chat
                 ? $this->withChat($next)->autoEnablePanes()
                 : $this;

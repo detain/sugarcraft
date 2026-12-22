@@ -96,7 +96,7 @@ final class AskUserModalLayoutTest extends TestCase
 
     public function testAQuestionTooTallForThePaneScrollsAndTheOptionsStayPut(): void
     {
-        $chat = $this->asking(self::QUESTION, self::OPTIONS, 80, 24);
+        $chat = $this->asking(self::QUESTION, self::OPTIONS, 80, 20);
         $text = self::unboxed($this->box($chat));
         self::assertStringContainsString('↑/↓ or PgUp/PgDn to scroll', $text, 'the question says it scrolls');
         self::assertStringContainsString('lines 1–', $text);
@@ -135,7 +135,7 @@ final class AskUserModalLayoutTest extends TestCase
                 [$chat] = $chat->update(new KeyMsg(KeyType::Down));
                 $frame = PermissionModal::view($chat, $chat->theme());
                 self::assertNotNull($frame);
-                $content = self::contentRows($frame->rows);
+                $content = self::contentRows($frame->rows, true);
                 // One Down scrolls exactly one row: the frame's last content
                 // row is the one that just slid into view. Frames landing on
                 // a blank spacer row bring no new words, and skip harmlessly.
@@ -305,18 +305,25 @@ final class AskUserModalLayoutTest extends TestCase
 
     /**
      * The view's rows with the scroll hint and blanks taken out: what a
-     * frame actually shows of the question itself.
+     * frame actually shows of the question itself. With $scrolled only the
+     * rows above the hint: the ones below it are pinned.
      *
      * @param list<string> $rows
      *
      * @return list<string>
      */
-    private static function contentRows(array $rows): array
+    private static function contentRows(array $rows, bool $scrolled = false): array
     {
         $kept = [];
         foreach ($rows as $row) {
             $plain = trim((string) preg_replace('/\x{1b}\[[0-9;]*m/u', '', $row));
-            if ($plain === '' || preg_match('/lines \d+–\d+ of \d+/u', $plain) === 1) {
+            if (preg_match('~\d+–\d+(?: of |/)\d+~u', $plain) === 1) {
+                if ($scrolled) {
+                    break;
+                }
+                continue;
+            }
+            if ($plain === '') {
                 continue;
             }
             $kept[] = $plain;

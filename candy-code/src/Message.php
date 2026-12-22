@@ -474,8 +474,12 @@ final class Message implements \JsonSerializable
      *
      * Used both for the running placeholder and (via Renderer) the finished
      * marker's label.
+     *
+     * With $bounded false (the approval prompt) a value longer than
+     * $detailedMax characters keeps both its ends, and says how many
+     * characters are left out between them.
      */
-    public static function describeToolCall(ToolCall $call, bool $bounded = true): string
+    public static function describeToolCall(ToolCall $call, bool $bounded = true, int $detailedMax = self::DETAILED_VALUE_MAX): string
     {
         $described = $call->arguments['description'] ?? null;
         if (is_string($described)) {
@@ -523,7 +527,7 @@ final class Message implements \JsonSerializable
                     // asks you to approve is not an approval view. The detailed
                     // shape keeps BOTH ends of an absurd value and elides the
                     // middle — the transcript one-liner keeps its 80-char cap.
-                    : self::middleElide($rendered);
+                    : self::middleElide($rendered, $detailedMax);
             }
             $parts[] = is_int($key)
                 ? $rendered
@@ -534,21 +538,28 @@ final class Message implements \JsonSerializable
     }
 
     /** Detailed (approval-modal) per-value budget: both ends, never the head alone (ISS-003). */
-    private const DETAILED_VALUE_MAX = 2000;
-    private const DETAILED_VALUE_HEAD = 1400;
-    private const DETAILED_VALUE_TAIL = 400;
+    public const DETAILED_VALUE_MAX = 2000;
 
-    private static function middleElide(string $value): string
+    /**
+     * The same budget for the approval prompt's full view, which says that it
+     * shows everything: only past what a terminal can wrap without stalling is
+     * a middle still left out, and counted.
+     */
+    public const WHOLE_VALUE_MAX = 100_000;
+
+    private static function middleElide(string $value, int $max): string
     {
-        if (mb_strlen($value) <= self::DETAILED_VALUE_MAX) {
+        $length = mb_strlen($value);
+        if ($length <= $max) {
             return $value;
         }
 
-        $omitted = mb_strlen($value) - self::DETAILED_VALUE_HEAD - self::DETAILED_VALUE_TAIL;
+        $head = intdiv($max * 7, 10);
+        $tail = intdiv($max, 5);
 
-        return mb_substr($value, 0, self::DETAILED_VALUE_HEAD)
-            . sprintf(' …[%d more characters]… ', $omitted)
-            . mb_substr($value, -self::DETAILED_VALUE_TAIL);
+        return mb_substr($value, 0, $head)
+            . sprintf(' …[%d more characters]… ', $length - $head - $tail)
+            . mb_substr($value, -$tail);
     }
 
     /**

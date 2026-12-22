@@ -31,8 +31,9 @@ final readonly class BodySection
      * @param int           $order  lower shrinks first
      * @param bool          $spaced whether a blank row separates it from the section above
      * @param (\Closure(int): list<string>)|null $refit the section re-laid to aim at
-     *        that many rows, keeping its own floor; null: a Middle section's
-     *        middle is sliced out instead
+     *        that many rows, keeping its own floor, so that a row counting what
+     *        is hidden counts from the whole text; null: a Middle section's
+     *        middle, or a Tail section's end, is sliced out instead
      */
     public function __construct(
         public array $rows,

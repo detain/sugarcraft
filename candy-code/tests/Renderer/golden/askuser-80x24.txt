@@ -1,10 +1,12 @@
 ╭ the agent asks ────────────────────────────────────────────────────╮
-│                                                                    │
 │  I found two places where the session state could be persisted,    │
 │  and they have different trade-offs that matter for long           │
 │  sessions. The first keeps everything in one file and is simple    │
 │  to reason about, but it rewrites a large file on every turn. The  │
-│  … lines 1–4 of 8 — ↑/↓ or PgUp/PgDn to scroll                     │
+│  second is fast, but it introduces a second store that can drift   │
+│  from the transcript. Which one should I build, given that resume  │
+│  speed matters more to you than disk use, and that we already      │
+│  ship a compaction pass that shrinks the transcript?               │
 │                                                                    │
 │  1. Persist in the session JSONL file alongside the transcript,    │
 │     which keeps one source of truth but rewrites a large file on   │
@@ -15,8 +17,6 @@
 │     resume, which costs startup time on long sessions              │
 │  4. Do not persist it at all and accept that a restart loses the   │
 │     state, which is the cheapest option by far                     │
-│                                                                    │
 │  1–4 pick · y recommended · r own words · n / Esc decline          │
 │  x decline and stop                                                │
-│                                                                    │
 ╰────────────────────────────────────────────────────────────────────╯

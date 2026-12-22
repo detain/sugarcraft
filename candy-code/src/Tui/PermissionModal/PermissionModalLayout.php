@@ -44,6 +44,12 @@ use SugarCraft\Style\Style;
  * the full argument dump comes back, and the body scrolls
  * ({@see PermissionModalFrame}) instead of being cut.
  *
+ * On a pane too short for the answer list and a readable part of the subject
+ * the answers are pinned as a compact footer ({@see compactView()}), so they
+ * are on screen from the first frame, and the full list follows the subject in
+ * the scrolled body. Nothing is left out without a row that counts it and
+ * names `v`.
+ *
  * Every row goes through {@see PermissionText}: nothing here is stripped,
  * every byte shows as visible text (audit 15b-19).
  *
@@ -64,6 +70,13 @@ final class PermissionModalLayout
         'Write' => ['content'],
         'ApplyPatch' => ['patch'],
     ];
+
+    /**
+     * The fewest rows of the subject the full answer list may leave in view.
+     * With less, the answers are pinned as a compact footer instead
+     * ({@see compactView()}).
+     */
+    private const MIN_SUBJECT_ROWS = 6;
 
     /** The path argument a file tool's one-row header leads with. */
     private const PATH_ARGUMENT = 'file_path';
@@ -146,21 +159,23 @@ final class PermissionModalLayout
             }
             $sections[] = new BodySection(self::paint(Style::new()->foreground($theme->systemLabel)->faint(), implode("\n", $rows)), SectionShrink::Drop, 1, true);
         }
-        $sections[] = new BodySection(self::paint(Style::new()->foreground($theme->systemLabel), $prompt), SectionShrink::Tail, 4, true);
+        $sections[] = self::proseSection($request->prompt, $prose, $cap, $theme, 4, true);
         // Which rule decided this ask, and where it was written, so the user
         // can see what an "always" would be added beside and what to edit to
         // change it. Absent when no rule speaks (the gate is asking by default).
-        $sections[] = new BodySection(self::paint(Style::new()->foreground($theme->systemLabel), PermissionText::wrap($matchedText, $prose, $cap)), SectionShrink::Tail, 5);
-        $sections[] = new BodySection(self::paint(Style::new()->foreground($theme->systemLabel), PermissionText::wrap($alwaysAsksText, $prose, $cap)), SectionShrink::Tail, 6, true);
+        $sections[] = self::proseSection($matchedText, $prose, $cap, $theme, 5, false);
+        $sections[] = self::proseSection($alwaysAsksText, $prose, $cap, $theme, 6, true);
 
-        $bottom = [...self::interactionRows($chat, $theme, $inner, $question), '', ...self::answerRows($answers, $theme, $inner)];
+        $list = self::answerRows($answers, $theme, $inner);
 
         // ISS-003: the view-only key, offered on every armed prompt. `v`
         // toggles the full view — it rides the transcript's existing expansion
         // map, so no second expansion mechanism was minted, and it answers
         // nothing: no grant, no refusal, no disarm.
         if ($stage === PermissionPromptStage::Armed) {
-            $bottom = [...$bottom, ...self::keyRow('v', Lang::t('tui.permission.expand_view'), $theme, $inner)];
+            $view = new PermissionAnswer('v', 'tui.permission.expand_view');
+            $answers[] = $view;
+            $list = [...$list, ...self::keyRow($view->keys, $view->text(), $theme, $inner)];
         }
 
         // One faint row, the short form on a narrow box, ellipsised with the
@@ -170,13 +185,23 @@ final class PermissionModalLayout
             if (Width::of($hint) > $inner) {
                 $hint = Lang::t('tui.permission.mode_hint_short', ['mode' => $mode]);
             }
-            $bottom[] = '';
-            $bottom[] = Style::new()->foreground($theme->systemLabel)->faint()->render(PermissionText::clip($hint, $inner));
+            $list[] = '';
+            $list[] = Style::new()->foreground($theme->systemLabel)->faint()->render(PermissionText::clip($hint, $inner));
         }
 
         $budget = $geometry->rowBudget();
+        $bottom = [...self::interactionRows($chat, $theme, $inner, $question), '', ...$list];
+        $room = $budget - \count($top) - \count($bottom);
+        $height = PermissionModalFrame::height($sections);
+        if ($height > $room && $height <= $room + PermissionModalGeometry::PADDING_ROWS) {
+            // Only the padding is in the way.
+            return new PermissionModalView([...$top, ...PermissionModalFrame::flatten($sections), ...$bottom], inner: $inner, padded: false);
+        }
+        if ($height > $room && $room - 1 < self::MIN_SUBJECT_ROWS) {
+            return self::compactView($chat, $theme, $geometry, $top, $sections, $answers, $list, $question, $expanded);
+        }
         if (!$expanded) {
-            $sections = PermissionModalFrame::shrink($sections, $budget - \count($top) - \count($bottom), $theme, $inner);
+            $sections = PermissionModalFrame::shrink($sections, $room, $theme, $inner);
         }
 
         return PermissionModalFrame::compose(
@@ -187,6 +212,85 @@ final class PermissionModalLayout
             $chat->permissionScroll(),
             $theme,
             $inner,
+        );
+    }
+
+    /**
+     * The modal on a short pane: the answers pinned in their short wording,
+     * the subject above them, and the full answer list ($list, with the scope
+     * each `always` names) after the subject in the scrolled body.
+     *
+     * The footer falls back to the bare keys (but for one that waits for its
+     * second press, which must say so) where its labels would leave the
+     * window fewer than two rows, and on a pane too short even for that the
+     * whole modal scrolls, led by what the prompt's stage has to say; only the
+     * row being typed on stays pinned.
+     *
+     * @param list<string>           $top
+     * @param list<BodySection>      $sections
+     * @param list<PermissionAnswer> $answers
+     * @param list<string>           $list
+     */
+    private static function compactView(Chat $chat, Theme $theme, PermissionModalGeometry $geometry, array $top, array $sections, array $answers, array $list, ?string $question, bool $expanded): PermissionModalView
+    {
+        $inner = $geometry->inner();
+        $budget = $geometry->tightRowBudget();
+        // Without its leading spacer: on this pane a blank row is one of the
+        // subject's.
+        $state = \array_slice(self::interactionRows($chat, $theme, $inner, $question, max(1, intdiv($budget, 3))), 1);
+
+        $bottom = [];
+        foreach ([
+            array_map(static fn (PermissionAnswer $answer): array => [$answer->keys, $answer->shortText($inner)], $answers),
+            array_map(static fn (PermissionAnswer $answer): array => [$answer->keys, $answer->awaitsConfirmation() ? $answer->shortText($inner) : ''], $answers),
+        ] as $segments) {
+            $rows = [...$state, ...AnswerFooter::rows($segments, $theme, $inner)];
+            if ($budget - \count($rows) - 1 >= 2) {
+                $bottom = $rows;
+                break;
+            }
+        }
+
+        if ($bottom === [] && \in_array($chat->permissionStage(), [PermissionPromptStage::EditingScope, PermissionPromptStage::WritingNote], true)) {
+            // Whoever is typing sees the row they type on, whatever else has
+            // to scroll for it.
+            $bottom = \array_slice($state, -1);
+            $state = [];
+        }
+
+        $room = $budget - \count($top) - \count($bottom) - 1;
+        if (!$expanded && $room >= self::MIN_SUBJECT_ROWS) {
+            $sections = PermissionModalFrame::shrink($sections, $room, $theme, $inner);
+        }
+
+        return PermissionModalFrame::compose(
+            $top,
+            [...($bottom === [] ? $state : []), ...PermissionModalFrame::flatten($sections), '', ...$list],
+            $bottom,
+            $budget,
+            $chat->permissionScroll(),
+            $theme,
+            $inner,
+            false,
+        );
+    }
+
+    /**
+     * One paragraph of the modal, cut from its end when rows are short.
+     *
+     * It wraps again from the whole text when it gives rows back, so the row
+     * that counts what is hidden counts all of it.
+     */
+    private static function proseSection(string $text, int $measure, ?int $cap, Theme $theme, int $order, bool $spaced): BodySection
+    {
+        $style = Style::new()->foreground($theme->systemLabel);
+
+        return new BodySection(
+            self::paint($style, PermissionText::wrap($text, $measure, $cap)),
+            SectionShrink::Tail,
+            $order,
+            $spaced,
+            static fn (int $rows): array => self::paint($style, PermissionText::wrap($text, $measure, max(1, min($cap ?? \PHP_INT_MAX, $rows - 1)))),
         );
     }
 
@@ -231,35 +335,53 @@ final class PermissionModalLayout
         $isShell = ShellSubjectTools::covers($call->name);
         $command = $isShell ? ($arguments['command'] ?? null) : null;
         if (\is_string($command) && trim($command) !== '') {
-            $sections[] = new BodySection([
-                ...($askStated ? [] : self::paint($header, PermissionText::wrap(Lang::t('tui.permission.run_command'), $inner))),
-                ...self::paint($subject, PermissionText::commandBlock($command, $inner, '$ ', !$expanded)),
-            ], SectionShrink::Middle, 2);
+            $lead = $askStated ? [] : self::paint($header, PermissionText::wrap(Lang::t('tui.permission.run_command'), $inner));
+            $block = static fn (int $maxRows): array => [
+                ...$lead,
+                ...self::paint($subject, PermissionText::commandBlock($command, $inner, '$ ', !$expanded, $maxRows - \count($lead))),
+            ];
+            $sections[] = new BodySection($block(\PHP_INT_MAX), SectionShrink::Middle, 2, refit: $block);
         } elseif ($preview !== null && !$expanded) {
             $sections[] = new BodySection(self::paint($subject, PermissionText::wrap(self::fileHeader($call, $arguments), $inner)), SectionShrink::Keep);
         } else {
             // Detailed (ISS-003): the approval view never head-cuts the thing
             // it asks you to approve; absurd values keep both ends.
-            $sections[] = new BodySection(self::paint($subject, PermissionText::wrap(
-                Message::describeToolCall(new ToolCall($call->name, $arguments, $call->id), false),
-                $inner,
-                $expanded ? null : PermissionText::PROMPT_MAX_ROWS,
-            )), SectionShrink::Middle, 2);
+            $described = Message::describeToolCall(
+                new ToolCall($call->name, $arguments, $call->id),
+                false,
+                $expanded ? Message::WHOLE_VALUE_MAX : Message::DETAILED_VALUE_MAX,
+            );
+            $dump = static fn (?int $maxRows): array => self::paint($subject, PermissionText::wrap($described, $inner, $maxRows));
+            $rows = $dump($expanded ? null : PermissionText::PROMPT_MAX_ROWS);
+            $sections[] = new BodySection(
+                $rows,
+                SectionShrink::Middle,
+                2,
+                // A dump that is already cut is cut again from the whole text:
+                // slicing out its middle would drop rows its own count names.
+                refit: \count($rows) > PermissionText::PROMPT_MAX_ROWS
+                    ? static fn (int $maxRows): array => $dump(max(1, min(PermissionText::PROMPT_MAX_ROWS, $maxRows - 1)))
+                    : null,
+            );
         }
 
         // Typed keystrokes, decoded exactly as the driver will send them, each
         // behind a `> ` gutter. Control bytes ride through the visible
         // transform, so an ESC-sequence step reads as `<Esc>` rather than
         // vanishing.
-        $steps = [];
-        foreach (ShellSubjectTools::stepTexts($call->name, $arguments) as $index => $step) {
-            if ($index === 0) {
-                $steps = self::paint($header, PermissionText::wrap(Lang::t('tui.permission.type_steps'), $inner));
-            }
-            array_push($steps, ...self::paint($subject, PermissionText::commandBlock($step, $inner, '> ', !$expanded)));
-        }
-        if ($steps !== []) {
-            $sections[] = new BodySection($steps, SectionShrink::Middle, 2);
+        $texts = ShellSubjectTools::stepTexts($call->name, $arguments);
+        if ($texts !== []) {
+            $lead = self::paint($header, PermissionText::wrap(Lang::t('tui.permission.type_steps'), $inner));
+            $steps = static function (int $maxRows) use ($texts, $lead, $subject, $inner, $expanded): array {
+                $each = intdiv($maxRows - \count($lead), \count($texts));
+                $rows = $lead;
+                foreach ($texts as $step) {
+                    array_push($rows, ...self::paint($subject, PermissionText::commandBlock($step, $inner, '> ', !$expanded, $each)));
+                }
+
+                return $rows;
+            };
+            $sections[] = new BodySection($steps(\PHP_INT_MAX), SectionShrink::Middle, 2, refit: $steps);
         }
 
         if ($preview !== null) {
@@ -303,12 +425,13 @@ final class PermissionModalLayout
      * The rows the prompt's current stage adds above the answers: the scope
      * being edited and why Enter refused it, the note being typed (both in the
      * modal itself, since the draft box they are typed into sits under the
-     * overlay; a long draft keeps its end in view, where the typing is), or
-     * the notice that a disarmed prompt is not listening.
+     * overlay; a long draft keeps its end in view, where the typing is, in at
+     * most $draftRows rows), or the notice that a disarmed prompt is not
+     * listening.
      *
      * @return list<string>
      */
-    public static function interactionRows(Chat $chat, Theme $theme, int $inner, ?string $question): array
+    public static function interactionRows(Chat $chat, Theme $theme, int $inner, ?string $question, int $draftRows = PermissionText::PROMPT_MAX_ROWS): array
     {
         $lead = Style::new()->foreground($theme->userLabel)->bold();
 
@@ -319,6 +442,7 @@ final class PermissionModalLayout
                     Lang::t('tui.permission.scope_lead', ['tool' => PermissionText::visibleOneLine((string) $chat->pendingPermission()?->toolCall->name)])
                         . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_scope')),
                     $inner,
+                    $draftRows,
                 )),
                 ...self::paint(Style::new()->foreground($theme->systemLabel)->bold(), PermissionText::wrap((string) $chat->permissionScopeError(), $inner)),
             ],
@@ -328,7 +452,7 @@ final class PermissionModalLayout
                     AskUserTool::NAME => Lang::t('tui.permission.lead_answer'),
                     PlanExitTool::NAME => Lang::t('tui.permission.lead_feedback'),
                     default => Lang::t('tui.permission.lead_refusal'),
-                } . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_note')), $inner)),
+                } . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_note')), $inner, $draftRows)),
             ],
             PermissionPromptStage::Disarmed => [
                 '',

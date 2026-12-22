@@ -59,7 +59,7 @@ final class PermissionModal
             })))
             ->borderForeground($theme->border)
             ->background($theme->shellSeparator)
-            ->padding(1, 2)
+            ->padding($view->padded ? 1 : 0, 2)
             ->width($view->inner)
             ->render(implode("\n", $rows));
     }

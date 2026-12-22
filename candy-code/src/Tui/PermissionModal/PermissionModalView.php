@@ -18,12 +18,15 @@ final readonly class PermissionModalView
      * @param int          $maxScroll the largest body scroll that still shows rows; 0 when the body fits
      * @param int          $page      body rows one screenful shows (what PgUp/PgDn move)
      * @param int          $inner     the box's content width the rows were laid out at
+     * @param bool         $padded    whether the box keeps its blank padding rows
+     *        ({@see PermissionModalGeometry::tightRowBudget()})
      */
     public function __construct(
         public array $rows,
         public int $maxScroll = 0,
         public int $page = 1,
         public int $inner = PermissionModalGeometry::MIN_INNER,
+        public bool $padded = true,
     ) {
     }
 }

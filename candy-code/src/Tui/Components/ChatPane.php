@@ -68,6 +68,16 @@ final class ChatPane
     private const CHROME_ROWS = self::BODY_ROW_INSET * 2;
 
     /**
+     * The size the hosted chat is laid out at in a pane of $cols x $rows.
+     *
+     * @return array{0: int, 1: int} columns, rows
+     */
+    public static function innerSize(int $cols, int $rows): array
+    {
+        return [max(20, $cols - self::CHROME_COLS), max(1, $rows - self::CHROME_ROWS)];
+    }
+
+    /**
      * The pane's text bytes only.
      *
      * Kept as the entry point for callers that compose the pane into something
@@ -109,8 +119,7 @@ final class ChatPane
      */
     public static function renderView(App $a, int $cols, int $rows): array
     {
-        $width = max(20, $cols - self::CHROME_COLS);
-        $innerRows = max(1, $rows - self::CHROME_ROWS);
+        [$width, $innerRows] = self::innerSize($cols, $rows);
 
         $theme = $a->theme();
         $images = [];

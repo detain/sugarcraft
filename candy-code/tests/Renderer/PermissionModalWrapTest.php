@@ -181,7 +181,7 @@ final class PermissionModalWrapTest extends TestCase
 
         self::assertCount(9, $rows);
         self::assertSame('line 8', $rows[7]);
-        self::assertSame('… 12 more lines', $rows[8]);
+        self::assertSame('… 12 more · v …', $rows[8], 'the count, and the key that shows them');
     }
 
     /**

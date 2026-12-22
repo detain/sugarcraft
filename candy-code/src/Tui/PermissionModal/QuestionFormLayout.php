@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tui\PermissionModal;
 
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tui\ScreenReaderMode;
@@ -30,7 +31,8 @@ use SugarCraft\Style\Style;
  * The OPTIONS are pinned and never cut: each is a numbered row wrapped under
  * a hanging indent, with option 1 marked recommended. The question takes the
  * rows that are left and scrolls when it needs more
- * ({@see PermissionModalFrame::compose()}). Only on a terminal too short for
+ * ({@see PermissionModalFrame::compose()}); blank rows give way before it
+ * does. Only on a terminal too short for
  * the options themselves do they join the question in the scrolled body,
  * still whole. While the user types an answer after `r`, the options stay on
  * screen above the note, so `2` can be typed while reading option 2.
@@ -42,8 +44,8 @@ use SugarCraft\Style\Style;
  */
 final class QuestionFormLayout
 {
-    /** Between a footer key segment and the next. */
-    private const SEGMENT_SEPARATOR = ' · ';
+    /** Rows of a longer question that stay in view before the options scroll with it. */
+    private const MIN_QUESTION_ROWS = 3;
 
     /** Choices a single digit key can pick: 1 to 9. */
     private const DIGIT_KEYS = 9;
@@ -68,14 +70,13 @@ final class QuestionFormLayout
         // widest segment: it must not stretch a yes/no question's box.
         $natural = PermissionText::naturalWidth($question, true);
         foreach ($answers as $answer) {
-            $natural = max($natural, PermissionText::naturalWidth(self::segmentText($answer), true));
+            $natural = max($natural, PermissionText::naturalWidth(AnswerFooter::segment($answer->keys, $answer->text()), true));
         }
         foreach ($choices as $index => $choice) {
             $natural = max($natural, Width::of(self::number($index)) + PermissionText::naturalWidth(self::choiceText($index, $choice)));
         }
         $geometry = PermissionModalGeometry::for($chat->cols(), $chat->rows(), $natural);
         $inner = $geometry->inner();
-        $budget = $geometry->rowBudget();
 
         $body = PermissionModalLayout::paint(
             Style::new()->foreground($theme->assistantLabel),
@@ -88,27 +89,52 @@ final class QuestionFormLayout
                 $inner,
             ));
         }
-        $tail = [
-            ...PermissionModalLayout::interactionRows($chat, $theme, $inner, AskUserTool::NAME),
-            '',
-            ...self::footer($answers, $theme, $inner),
-        ];
+        $state = PermissionModalLayout::interactionRows($chat, $theme, $inner, AskUserTool::NAME);
+        $footer = AnswerFooter::rows(
+            array_map(static fn (PermissionAnswer $answer): array => [$answer->keys, $answer->text()], $answers),
+            $theme,
+            $inner,
+        );
 
-        // The options are pinned while they leave the question a row and the
-        // scroll line; on a shorter pane they scroll with it, whole. When even
-        // the answer footer cannot be pinned within that room, it scrolls too:
-        // no row of a question is ever unreachable.
-        $pinned = $options === [] ? $tail : ['', ...$options, ...$tail];
-        if ($options !== [] && $body !== [] && \count($pinned) + 2 > $budget) {
-            $body = [...$body, '', ...$options];
-            $pinned = $tail;
-        }
-        if ($body !== [] && \count($pinned) + 2 > $budget) {
-            $body = [...$body, ...$pinned];
-            $pinned = [];
+        $budget = $geometry->rowBudget();
+        $pinned = [...($options === [] ? [] : ['', ...$options]), ...$state, '', ...$footer];
+        if (\count($body) + \count($pinned) <= $budget) {
+            return new PermissionModalView([...$body, ...$pinned], inner: $inner);
         }
 
-        return PermissionModalFrame::compose([], $body, $pinned, $budget, $chat->permissionScroll(), $theme, $inner);
+        // It does not fit, so no row is spent on being blank: the box's
+        // padding and the spacers between the blocks go to the question.
+        $budget = $geometry->tightRowBudget();
+        $state = \array_slice(PermissionModalLayout::interactionRows($chat, $theme, $inner, AskUserTool::NAME, max(1, min(PermissionText::PROMPT_MAX_ROWS, intdiv($budget, 3)))), 1);
+        $pinned = [...$options, ...$state, ...$footer];
+        $spare = $budget - \count($body) - \count($pinned);
+        if ($spare >= 0) {
+            $gap = static fn (bool $spared): array => $spared ? [''] : [];
+
+            return new PermissionModalView(
+                [...$body, ...$gap($spare >= 1), ...$options, ...$state, ...$gap($spare >= 2 && $options !== []), ...$footer],
+                inner: $inner,
+                padded: false,
+            );
+        }
+        $enough = min(\count($body), self::MIN_QUESTION_ROWS);
+
+        // The options are pinned while they leave the question its rows and
+        // the scroll line; on a shorter pane they scroll with it, whole. When
+        // even the answer footer cannot be pinned within that room, it scrolls
+        // too: no row of a question is ever unreachable.
+        if ($options !== [] && \count($pinned) + $enough + 1 > $budget) {
+            $body = [...$body, ...$options];
+            $pinned = [...$state, ...$footer];
+        }
+        if ($body !== [] && \count($pinned) + 3 > $budget) {
+            // Whoever is typing sees the row they type on.
+            $typed = $chat->permissionStage() === PermissionPromptStage::WritingNote ? \array_slice($state, -1) : [];
+            $body = [...($typed === [] ? $state : []), ...$body, ...\array_slice($pinned, \count($state))];
+            $pinned = $typed;
+        }
+
+        return PermissionModalFrame::compose([], $body, $pinned, $budget, $chat->permissionScroll(), $theme, $inner, false);
     }
 
     /**
@@ -137,58 +163,6 @@ final class QuestionFormLayout
         }
 
         return $rows;
-    }
-
-    /**
-     * The answer keys as one line of `keys label` segments, wrapped between
-     * segments: one or two rows where five full rows were spent before, read
-     * linearly by a screen reader. A segment too wide for a row on its own
-     * gets rows of its own, its label wrapped beside its keys.
-     *
-     * @param list<PermissionAnswer> $answers
-     *
-     * @return list<string>
-     */
-    private static function footer(array $answers, Theme $theme, int $inner): array
-    {
-        $keys = Style::new()->foreground($theme->userLabel)->bold();
-        $label = Style::new()->foreground($theme->systemLabel)->faint();
-        $separator = $label->render(self::SEGMENT_SEPARATOR);
-
-        $rows = [];
-        $row = '';
-        $width = 0;
-        foreach ($answers as $answer) {
-            $cells = Width::of(self::segmentText($answer));
-            if ($cells > $inner) {
-                if ($row !== '') {
-                    $rows[] = $row;
-                    $row = '';
-                    $width = 0;
-                }
-                array_push($rows, ...PermissionModalLayout::keyRow($answer->keys, $answer->text(), $theme, $inner));
-                continue;
-            }
-            $gap = $row === '' ? 0 : Width::of(self::SEGMENT_SEPARATOR);
-            if ($width + $gap + $cells > $inner) {
-                $rows[] = $row;
-                $row = '';
-                $width = 0;
-                $gap = 0;
-            }
-            $row .= ($gap > 0 ? $separator : '') . $keys->render($answer->keys) . ' ' . $label->render(PermissionText::visibleOneLine($answer->text()));
-            $width += $gap + $cells;
-        }
-        if ($row !== '') {
-            $rows[] = $row;
-        }
-
-        return $rows;
-    }
-
-    private static function segmentText(PermissionAnswer $answer): string
-    {
-        return $answer->keys . ' ' . PermissionText::visibleOneLine($answer->text());
     }
 
     /** The number gutter of choice $index (0-based): `1. `. */

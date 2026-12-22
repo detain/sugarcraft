@@ -69,6 +69,9 @@ final readonly class PermissionModalGeometry
      */
     public const CHROME_ROWS = 4;
 
+    /** The blank rows among {@see CHROME_ROWS}: given to the content when it does not fit. */
+    public const PADDING_ROWS = 2;
+
     /**
      * Rows the modal always leaves outside its own box (owner ruling OD-4),
      * so the user keeps a visible grip on the transcript above and the input
@@ -79,6 +82,7 @@ final readonly class PermissionModalGeometry
     private function __construct(
         private int $inner,
         private int $rowBudget,
+        private int $tightRowBudget,
     ) {
     }
 
@@ -87,6 +91,7 @@ final readonly class PermissionModalGeometry
         return new self(
             OverlayWidth::inner($cols, $naturalInner, self::MIN_INNER, self::MAX_INNER, self::CHROME_COLS, self::MARGIN_COLS, self::WIDTH_SHARE_PERCENT),
             max(1, $rows - self::VIEWPORT_ROWS - self::CHROME_ROWS),
+            max(1, $rows - self::VIEWPORT_ROWS - self::CHROME_ROWS + self::PADDING_ROWS),
         );
     }
 
@@ -100,5 +105,15 @@ final readonly class PermissionModalGeometry
     public function rowBudget(): int
     {
         return $this->rowBudget;
+    }
+
+    /**
+     * Content rows of a box drawn without its blank padding rows, for content
+     * that does not fit {@see rowBudget()}: a blank row must not hold a place
+     * a row of the question could have. The box is no taller for it.
+     */
+    public function tightRowBudget(): int
+    {
+        return $this->tightRowBudget;
     }
 }
