@@ -209,20 +209,25 @@ final class ReadOnlySedAndLoopsTest extends TestCase
     #[DataProvider('shellsOfTheBashTool')]
     public function testNoLoopMayHaveANameTheShellExports(array $shape): void
     {
-        if (isset($shape['interactive']) && !ProcessContainment::interactiveAvailable()) {
-            self::markTestSkipped('there is no terminal to give the shell');
+        if (!\function_exists('posix_mkfifo') || (isset($shape['interactive']) && !ProcessContainment::interactiveAvailable())) {
+            self::markTestSkipped('needs a named pipe, and a terminal to give the shell');
         }
         $registry = BackgroundShellRegistry::forSession('rosl', $this->base . '/shells');
         $file = $this->root . '/names';
+        self::assertTrue(posix_mkfifo($file, 0o600));
+        $pipe = fopen($file, 'r+'); // open for both, so neither side waits for the other
+        $names = [];
         try {
-            $result = (new Bash($this->root, registry: $registry))->execute(['command' => 'compgen -e > names.part && mv names.part names'] + $shape);
+            $result = (new Bash($this->root, registry: $registry))->execute(['command' => '{ compgen -e; echo .; } > names'] + $shape);
             self::assertFalse($result->isError(), $result->content());
-            $deadline = hrtime(true) + 30_000_000_000;
-            while (!is_file($file) && hrtime(true) < $deadline) {
-                usleep(10_000);
+            stream_set_blocking($pipe, false);
+            for ($text = ''; !str_ends_with($text, "\n.\n"); $text .= stream_get_contents($pipe)) {
+                [$read, $write, $except] = [[$pipe], null, null];
+                self::assertSame(1, stream_select($read, $write, $except, 30), 'the shell names what it exports');
             }
-            $names = file($file, FILE_IGNORE_NEW_LINES);
+            $names = array_slice(explode("\n", $text), 0, -2);
         } finally {
+            fclose($pipe);
             $registry->teardown();
             @unlink($file);
             array_map(unlink(...), glob($this->base . '/shells/rosl/{,.}[!.]*', GLOB_BRACE) ?: []);
