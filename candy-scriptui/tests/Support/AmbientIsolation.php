@@ -6,6 +6,7 @@ namespace SugarCraft\ScriptUi\Tests\Support;
 
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\ScriptUi\Runtime\ColourGate;
+use SugarCraft\ScriptUi\Runtime\InteractiveRuntime;
 use SugarCraft\Style\Style;
 
 /**
@@ -20,6 +21,12 @@ use SugarCraft\Style\Style;
  * ambient and hand back whatever it found, so files no longer ride each
  * other's residue. (Trait property names are per-file-unique by PHPUnit
  * composition; the two traits coexist safely in one class.)
+ *
+ * The terminal is ambient too. A test that runs an interactive command and
+ * expects the no-terminal refusal got it only on a host without one: with a
+ * controlling terminal (or a Windows CI runner's console) the command started
+ * for real and waited for a key, forever. So the runtime sees no terminal
+ * here; a test about terminals sets its own probes after isolateAmbient().
  */
 trait AmbientIsolation
 {
@@ -29,11 +36,13 @@ trait AmbientIsolation
     {
         $this->savedAmbientForIsolation = Style::defaultProfile();
         ColourGate::resetAmbient();
+        InteractiveRuntime::setTerminalProbesForTesting(['stdin' => false, 'stdout' => false, 'stderr' => false, 'tty' => null]);
     }
 
     protected function releaseAmbient(): void
     {
         Style::setDefaultProfile($this->savedAmbientForIsolation);
         $this->savedAmbientForIsolation = null;
+        InteractiveRuntime::setTerminalProbesForTesting(null);
     }
 }

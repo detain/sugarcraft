@@ -338,8 +338,8 @@ final class InteractiveRuntime
     private static ?array $ownedTtyPair = null;
 
     /**
-     * The /dev/tty read/write pair, or null when there is no controlling
-     * terminal. scriptui-70 (finding 091): exactly one pair is opened per
+     * The /dev/tty read/write pair (the console's on Windows), or null when
+     * there is no controlling terminal. scriptui-70 (finding 091): exactly one pair is opened per
      * process and reused by every prompt and every paint() — an embedder
      * looping 100 prompts pays one fd, not two hundred. The pair's read
      * side (and the write side whenever it is the paint output) then

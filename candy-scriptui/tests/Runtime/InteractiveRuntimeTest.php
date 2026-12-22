@@ -29,13 +29,14 @@ final class InteractiveRuntimeTest extends TestCase
         $options = InteractiveRuntime::programOptions(useAltScreen: true, hideCursor: true, loop: \React\EventLoop\Loop::get());
 
         if (!$stdoutIsTty) {
-            // Two honest shapes under a captured stdout: paint-to-STDERR when
-            // a terminal is reachable, outright refusal when it is not. What
-            // is NEVER allowed is painting to the captured STDOUT or reading
-            // keys from a data pipe.
+            // Two honest shapes under a captured stdout: a paint on a stream
+            // that is a terminal (STDERR, or the opened terminal when STDERR
+            // is redirected too) when one is reachable, outright refusal when
+            // it is not. What is NEVER allowed is painting to the captured
+            // STDOUT or reading keys from a data pipe.
             self::assertTrue(
-                $options === null || $options->output === STDERR,
-                'captured stdout must push the UI frame to stderr or refuse outright (CC2/CC1)',
+                $options === null || ($options->output !== null && $options->output !== STDOUT && @stream_isatty($options->output)),
+                'captured stdout must push the UI frame to a terminal or refuse outright (CC2/CC1)',
             );
             if ($options !== null) {
                 self::assertTrue(

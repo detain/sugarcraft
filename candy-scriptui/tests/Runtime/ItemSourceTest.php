@@ -7,6 +7,7 @@ namespace SugarCraft\ScriptUi\Tests\Runtime;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\ScriptUi\Application;
 use SugarCraft\ScriptUi\Runtime\ItemSource;
+use SugarCraft\ScriptUi\Tests\Support\AmbientIsolation;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -17,6 +18,18 @@ use Symfony\Component\Console\Output\BufferedOutput;
  */
 final class ItemSourceTest extends TestCase
 {
+    use AmbientIsolation;
+
+    protected function setUp(): void
+    {
+        $this->isolateAmbient();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->releaseAmbient();
+    }
+
     public function testPositionalsComeFirstThenItemChunks(): void
     {
         self::assertSame(

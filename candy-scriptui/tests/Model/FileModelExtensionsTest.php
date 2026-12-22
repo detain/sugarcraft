@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\ScriptUi\Application;
 use SugarCraft\ScriptUi\Model\FileModel;
 use SugarCraft\ScriptUi\Runtime\OptionList;
+use SugarCraft\ScriptUi\Tests\Support\AmbientIsolation;
 use Symfony\Component\Console\Input\ArgvInput;
 use Symfony\Component\Console\Output\BufferedOutput;
 
@@ -17,10 +18,18 @@ use Symfony\Component\Console\Output\BufferedOutput;
  */
 final class FileModelExtensionsTest extends TestCase
 {
+    use AmbientIsolation;
+
     private string $dir = '';
+
+    protected function setUp(): void
+    {
+        $this->isolateAmbient();
+    }
 
     protected function tearDown(): void
     {
+        $this->releaseAmbient();
         if ($this->dir !== '') {
             exec('rm -rf ' . escapeshellarg($this->dir));
             $this->dir = '';
