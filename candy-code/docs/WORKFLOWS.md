@@ -1642,7 +1642,8 @@ plan they belong to.
   leads out of the root, or names no existing directory, fails the stage before
   anything runs. The permission gate and the hooks judge the line `cd ./<dir> &&
   <command>` with the resolved directory, so `Bash(make *)` alone does not allow
-  it: write `Bash(cd ./libs/core && make *)`.
+  it: write `Bash(cd ./libs/core && make *)`. A line a hook puts in its place
+  runs from the project root, where the hook read it, so it has to keep the `cd`.
 - **`retries:`** — a whole number, 0 or more: how often the command runs again
   after a non-zero exit, a signal or its own `timeout:`. Off unless written,
   because a command may already have pushed or sent something when it failed;
