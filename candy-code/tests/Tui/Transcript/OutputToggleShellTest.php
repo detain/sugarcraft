@@ -129,6 +129,46 @@ final class OutputToggleShellTest extends TestCase
         self::assertStringStartsWith('│ fail-one 1 ', $this->screen($open)[$line]);
     }
 
+    /** The row in view says "ctrl+o to expand", so a cursor settled elsewhere must not take the key. */
+    public function testASettledCursorAnswersTheKeyOnlyWhileItsRowIsInView(): void
+    {
+        $app = $this->app(100, 30, 15, 40);
+        $ctrlF = new KeyMsg(KeyType::Char, 'f', ctrl: true);
+        [$app] = $app->update($ctrlF);
+        [$app] = $app->update($ctrlF);
+        self::assertSame('two', $app->toolWalkState['key'] ?? null, 'fixture: the cursor is on the newest call');
+
+        $back = $this->ctrlO($this->scrolledTo($app, 'fail-one 59'));
+
+        self::assertTrue($back->chat?->isToolOutputExpanded('one'));
+        self::assertFalse($back->chat->isToolOutputExpanded('two'));
+
+        // The cursor is still there, and speaks again once its row is in view.
+        $near = $this->ctrlO($this->scrolledTo($back, 'fail-two 59'));
+        self::assertTrue($near->chat?->isToolOutputExpanded('two'));
+        self::assertGreaterThan(0, $near->chat->scrollOffset());
+    }
+
+    public function testASettledCursorInViewIsNotReplacedByALowerRow(): void
+    {
+        $app = $this->shell(100, 40, new Chat([
+            ...self::prose('intro', 30),
+            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::lines('fail-one'), 'one')]),
+            Message::assistant('between'),
+            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::lines('fail-two'), 'two')]),
+            Message::assistant('done'),
+        ]));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'f', ctrl: true));
+        self::assertSame('one', $app->toolWalkState['key'] ?? null, 'fixture');
+        $app = $app->withChat($app->chat->withScrollOffset(1));
+        $app->view();
+
+        $open = $this->ctrlO($app);
+
+        self::assertTrue($open->chat?->isToolOutputExpanded('one'));
+        self::assertFalse($open->chat->isToolOutputExpanded('two'));
+    }
+
     /** An open thought is as tall as the pane wraps it, so its last rows are still its own. */
     public function testTheLastRowsOfAnOpenThoughtBelongToIt(): void
     {

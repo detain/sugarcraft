@@ -36,9 +36,31 @@ final class OutputToggle
             return self::toggle($chat, self::newestIds($chat));
         }
 
-        $key = self::lastKeyInView($chat, $painted);
+        $key = self::rowsInView($chat, $painted)->current()['key'] ?? null;
 
         return $key === null ? $chat : self::hold($chat, $chat->toggleToolOutput($key), $key);
+    }
+
+    /**
+     * Whether the reader can see a row of $keys, which is what lets a settled
+     * row cursor speak for the key. Always so at the bottom, where the key
+     * may walk to rows above the view, and before the first paint.
+     *
+     * @param list<string> $keys
+     */
+    public static function reaches(Chat $chat, array $keys): bool
+    {
+        $painted = $chat->scrollOffset() > 0 ? Renderer::paintedTranscript() : null;
+        if ($painted === null) {
+            return true;
+        }
+        foreach (self::rowsInView($chat, $painted) as $row) {
+            if (\in_array($row['key'], $keys, true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -130,11 +152,13 @@ final class OutputToggle
     }
 
     /**
-     * The key of the last expandable row with any of its lines in the view, or null.
+     * The expandable rows with any of their lines in the view, the last one first.
      *
      * @param Painted $painted
+     *
+     * @return \Generator<int, ToolRow>
      */
-    private static function lastKeyInView(Chat $chat, array $painted): ?string
+    private static function rowsInView(Chat $chat, array $painted): \Generator
     {
         ['layout' => $layout, 'top' => $top, 'rows' => $rows] = $painted;
         $end = array_sum($layout->pieceLines);
@@ -143,15 +167,13 @@ final class OutputToggle
             if ($start < $top + $rows) {
                 foreach (array_reverse(self::blockRows($chat, $painted, $block, $start)) as $row) {
                     if ($row['row'] < $top + $rows && $row['end'] > $top) {
-                        return $row['key'];
+                        yield $row;
                     }
                 }
             }
             // The blank row between two blocks is a piece of its own.
             $end = $start - ($layout->pieceLines[2 * $block - 1] ?? 0);
         }
-
-        return null;
     }
 
     /**

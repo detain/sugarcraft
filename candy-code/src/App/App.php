@@ -6810,7 +6810,7 @@ final class App implements Model, RevisionCapable
      * named one — the press toggles exactly THAT row unit and nothing else:
      * the older-row expand the mouse always had, now on the keyboard.
      *
-     * With the transcript scrolled back and no cursor, every press is Chat's
+     * With the transcript scrolled back and no cursor in view, every press is Chat's
      * own, which answers the last row in view ({@see OutputToggle}).
      *
      * Otherwise the FIRST press of a burst is delegated to Chat untouched —
@@ -6835,7 +6835,9 @@ final class App implements Model, RevisionCapable
         $state = $this->toolWalkState;
         $focused = $this->focusedUnitIndex($units);
 
-        if ($focused !== null) {
+        // Scrolled back, a cursor out of view does not speak for the row the
+        // reader is looking at, whose own hint names this key.
+        if ($focused !== null && OutputToggle::reaches($this->chat, $units[$focused])) {
             $chat = $this->chat;
             $expand = !$chat->isToolOutputExpanded($units[$focused][0]);
             foreach ($units[$focused] as $id) {
@@ -6863,7 +6865,8 @@ final class App implements Model, RevisionCapable
                 ? $this->withChat($next)->autoEnablePanes()
                 : $this;
 
-            return [$app->mutate(['toolWalkState' => null]), $cmd];
+            // The cursor stays settled for when its row is in view again.
+            return [$app->mutate(['toolWalkState' => $focused === null ? null : $state]), $cmd];
         }
 
         $index = ($state !== null && $now - $state['at'] <= self::TOOL_WALK_WINDOW_SECONDS
