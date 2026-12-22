@@ -46,7 +46,7 @@ final class ProgramExceptionGuard
 
     /**
      * A failure from the same line repeats its notice only after this long.
-     * Every row joins the conversation, and a tick that fails every six
+     * Every row stays in the transcript, and a tick that fails every six
      * seconds never reaches {@see MAX_FAILURES}.
      */
     public const NOTICE_REPEAT_SECONDS = 60.0;

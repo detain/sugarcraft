@@ -58,7 +58,7 @@ use SugarCraft\Code\Tests\Support\SplitsTopLevelArgumentsTrait;
  * It is also answering a narrower question than its readers have been taking
  * it to answer, and the gap is a matter of ALPHABET rather than of arithmetic:
  *
- *  1. `fwrite(STDERR, …)` — sixty-one sites (2026-12-18: +2 in the `candy-code workflow` not-found refusal — the two 'workflow tiers:' lines naming a tier the launch never constructed or one it refused after construction, stderr-alone by the same one-shot detached-verb decision as the funnel's own writer; W-1 cc-eval-1106 2026-11-09: +2 in the `candy-code workflow` refusal funnel + signal-pause mirror, stderr alone; BM-1 RS-DRIVER 2026-11-07: +4 in the `NonInteractive::run()` --batch continuation loop — per-row mirrors of the single-run failure arms, stderr alone; gc-cli-1106 2026-11-06: +4 in
+ *  1. `fwrite(STDERR, …)` — sixty-three sites (2026-12-21: +2 in `bin/candy-code` — the exception guard's exit report and the resume line; 2026-12-18: +2 in the `candy-code workflow` not-found refusal — the two 'workflow tiers:' lines naming a tier the launch never constructed or one it refused after construction, stderr-alone by the same one-shot detached-verb decision as the funnel's own writer; W-1 cc-eval-1106 2026-11-09: +2 in the `candy-code workflow` refusal funnel + signal-pause mirror, stderr alone; BM-1 RS-DRIVER 2026-11-07: +4 in the `NonInteractive::run()` --batch continuation loop — per-row mirrors of the single-run failure arms, stderr alone; gc-cli-1106 2026-11-06: +4 in
  *     `Subcommands` — the gc verb family writers: the vacuum headroom notice, the
  *     live-seat lock-refusal pair and the corrupt-store funnel, each a one-shot
  *     notice printed by a detached CLI verb and Stderr alone by the same
@@ -195,8 +195,8 @@ use SugarCraft\Code\Tests\Support\SplitsTopLevelArgumentsTrait;
  *     {@see \SugarCraft\Code\Cli\Bootstrap::STDERR_LINE_FORMAT}, to a
  *     message that does not carry it.
  *  6. Call sites of
- *     {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()} — FIFTY-FIVE
- *     of them, in TWENTY-THREE files. THE SECOND EMITTER-SIDE FUNNEL, and the same
+ *     {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()} — FIFTY-SIX
+ *     of them, in TWENTY-FOUR files. THE SECOND EMITTER-SIDE FUNNEL, and the same
  *     alphabet trap as channel 5 one round later: `warn()` writes
  *     `error_log()` from inside the sink, so channel 3 credits the whole family
  *     with the ONE site in `src/Diagnostics/RuntimeNoticeSink.php` and cannot
@@ -369,7 +369,10 @@ final class StderrEmitterCensusTest extends TestCase
         // X-CORE1 2026-11-04: -1 — the guard's abnormal-exit restore line
         // retired with the hand-rolled byte list (OD-17); sugar-core owns the
         // release. The TTY-guard refusal line and the fatal writer stand.
-        'bin/candy-code' => 3,
+        // 2026-12-21: +2 — the exit report of a TUI the exception guard gave up
+        // on, and the resume line after the fatal writer's reason. Both are
+        // written once the terminal is the operator's again, so stderr alone.
+        'bin/candy-code' => 5,
         // CC-QA-2 2026-11-05: +1 — the abandon-trait's quit-mid-turn announce.
         'src/Backend/AbandonsActiveChildren.php' => 1,
         // C-TOOL-6.j 2026-10-31: +9 — the forked pty relay's own report lines:
@@ -724,6 +727,8 @@ final class StderrEmitterCensusTest extends TestCase
         // prefix's bytes without its space. Counted so the roster stays a
         // census of the literal; nothing here reaches stderr.
         'src/Protocol/Schema/ProtocolSchema.php' => 1,
+        // The first line of the exit report `bin/candy-code` writes (above).
+        'src/Tui/FatalExit.php' => 1,
         // 3 until audit 15a A9 - the same coerceValue() site as channel 3.
 
     ];
@@ -931,6 +936,9 @@ final class StderrEmitterCensusTest extends TestCase
         // Neither is recoverable by this process, and in the TUI error_log()
         // alone lands in a file the user never sees.
         'src/Providers/SglangProvider.php' => 7,
+        // A reply cut where the model wrote its template's control tokens: the
+        // person sees an answer end early, or a pause while it is asked again.
+        'src/Providers/TemplateLeak.php' => 1,
         'src/Providers/ToolCallParser/DsmlToolCallParser.php' => 4,
         'src/Providers/ToolCallParser/MinimaxXmlFallbackToolCallParser.php' => 4,
         // ISS-074 (W1 review fix): a honoured Retry-After is announced through
@@ -1207,7 +1215,7 @@ final class StderrEmitterCensusTest extends TestCase
         'thirty-seven' => 37, 'thirty-eight' => 38, 'thirty-nine' => 39, 'forty' => 40,
         'forty-one' => 41, 'forty-two' => 42, 'forty-three' => 43, 'forty-four' => 44, 'forty-five' => 45,
         'forty-six' => 46, 'forty-seven' => 47, 'forty-eight' => 48, 'forty-nine' => 49,
-        'fifty' => 50, 'fifty-one' => 51, 'fifty-two' => 52, 'fifty-three' => 53, 'fifty-four' => 54, 'fifty-five' => 55, 'fifty-six' => 56, 'fifty-seven' => 57, 'fifty-eight' => 58, 'fifty-nine' => 59, 'sixty' => 60, 'sixty-one' => 61,
+        'fifty' => 50, 'fifty-one' => 51, 'fifty-two' => 52, 'fifty-three' => 53, 'fifty-four' => 54, 'fifty-five' => 55, 'fifty-six' => 56, 'fifty-seven' => 57, 'fifty-eight' => 58, 'fifty-nine' => 59, 'sixty' => 60, 'sixty-one' => 61, 'sixty-two' => 62, 'sixty-three' => 63,
     ];
 
     public function testTheDirectFwriteStderrRosterIsUnchanged(): void

@@ -69,6 +69,18 @@ final class LogTest extends TestCase
         );
     }
 
+    public function testAMultiLineRawMessageIsOneEntryOnOneLine(): void
+    {
+        $captured = self::withErrorLogDiscarded(
+            static function (): void {
+                Log::raw("first part\r\n\n  second part\nthird part\n");
+            },
+            prefix: 'log_raw_fold_',
+        );
+
+        self::assertSame(['first part second part third part'], self::payloads($captured));
+    }
+
     public function testTheAppEnvelopeIsTheOneTheE154LineageSpelled(): void
     {
         // `sub()` is envelope + label + ': ' — the two literals the call

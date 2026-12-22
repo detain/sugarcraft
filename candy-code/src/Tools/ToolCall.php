@@ -39,6 +39,9 @@ final readonly class ToolCall
      *                                broken, scalar or list payload - or one a
      *                                caller paired with different arguments -
      *                                is dropped here and never replayed.
+     * @param ?bool   $braceAdded     true when the wire arguments lacked only
+     *                                their final `}` and were read with it
+     *                                ({@see fromUnclosedWire()}).
      */
     public function __construct(
         private string $id,
@@ -46,6 +49,7 @@ final readonly class ToolCall
         private array $arguments,
         private ?string $argumentsError = null,
         ?string $rawArguments = null,
+        private ?bool $braceAdded = null,
     ) {
         $this->rawArguments = self::faithfulRaw($rawArguments, $arguments);
     }
@@ -85,7 +89,7 @@ final readonly class ToolCall
      */
     public function withArgumentsError(?string $argumentsError): self
     {
-        return new self($this->id, $this->name, $this->arguments, $argumentsError, $this->rawArguments());
+        return new self($this->id, $this->name, $this->arguments, $argumentsError, $this->rawArguments(), $this->braceAdded());
     }
 
     /**
@@ -96,7 +100,7 @@ final readonly class ToolCall
      */
     public function withId(string $id): self
     {
-        return new self($id, $this->name, $this->arguments, $this->argumentsError(), $this->rawArguments());
+        return new self($id, $this->name, $this->arguments, $this->argumentsError(), $this->rawArguments(), $this->braceAdded());
     }
 
     /**
@@ -110,7 +114,7 @@ final readonly class ToolCall
      */
     public function withArguments(array $arguments): self
     {
-        return new self($this->id, $this->name, $arguments, $this->argumentsError(), $this->rawArguments());
+        return new self($this->id, $this->name, $arguments, $this->argumentsError(), $this->rawArguments(), $this->braceAdded());
     }
 
     /**
@@ -137,6 +141,61 @@ final readonly class ToolCall
     public function rawArguments(): ?string
     {
         return $this->rawArguments ?? null;
+    }
+
+    /**
+     * Whether the arguments were read with a final `}` the model left off.
+     * Runtime then checks the required parameters of any tool, and the result
+     * tells the model what was read.
+     *
+     * `??` for the same reason as {@see argumentsError()}.
+     */
+    public function braceAdded(): bool
+    {
+        return $this->braceAdded ?? false;
+    }
+
+    /**
+     * The object $raw spells once its final `}` is added, or null when
+     * anything else is wrong with it.
+     *
+     * One brace, the outermost, and nothing more. The other endings that a few
+     * closing characters would make decodable all leave something to guess: a
+     * string cut inside its value, an open list that may have had more items,
+     * a trailing comma, a number that may have had more digits.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function unclosedObject(mixed $raw): ?array
+    {
+        if (!is_string($raw)) {
+            return null;
+        }
+        $raw = trim($raw);
+        if (!str_starts_with($raw, '{') || ctype_digit(substr($raw, -1))) {
+            return null;
+        }
+        json_decode($raw);
+        if (json_last_error() === JSON_ERROR_NONE) {
+            return null;
+        }
+        $decoded = json_decode($raw . '}', true);
+
+        return is_array($decoded) && $decoded !== [] ? $decoded : null;
+    }
+
+    /**
+     * The call $raw stands for when it is an {@see unclosedObject()}, else
+     * null. Only for a call the server declared complete: on any other end the
+     * missing brace may be the least of what is missing.
+     */
+    public static function fromUnclosedWire(string $id, string $name, mixed $raw): ?self
+    {
+        $arguments = self::unclosedObject($raw);
+
+        return $arguments === null || self::nameErrorFor($name) !== null
+            ? null
+            : new self($id, $name, $arguments, null, trim((string) $raw) . '}', true);
     }
 
     /**
@@ -312,12 +371,13 @@ final readonly class ToolCall
             arguments: $data['arguments'] ?? [],
             argumentsError: $error,
             rawArguments: is_string($raw = $data['rawArguments'] ?? null) ? $raw : null,
+            braceAdded: ($data['braceAdded'] ?? false) === true,
         );
     }
 
     /**
-     * `argumentsError` and `rawArguments` are written only when set, so a
-     * call without them keeps the exact three-key shape every existing reader
+     * `argumentsError`, `rawArguments` and `braceAdded` are written only when
+     * set, so a call without them keeps the exact three-key shape every existing reader
      * was written against.
      */
     public function toArray(): array
@@ -334,6 +394,10 @@ final readonly class ToolCall
 
         if ($this->rawArguments() !== null) {
             $array['rawArguments'] = $this->rawArguments();
+        }
+
+        if ($this->braceAdded()) {
+            $array['braceAdded'] = true;
         }
 
         return $array;

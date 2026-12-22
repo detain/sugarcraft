@@ -1817,7 +1817,7 @@ final readonly class ProviderFactory
      */
     private function toolCallParser(mixed $name, string $model): ToolCallParserInterface
     {
-        $openAi = OpenAiArrayToolCallParser::new(SglangProvider::argumentDecoder());
+        $openAi = OpenAiArrayToolCallParser::new(SglangProvider::argumentDecoder($model));
 
         return match ($name) {
             null, '' => $this->defaultToolCallParserFor($model),

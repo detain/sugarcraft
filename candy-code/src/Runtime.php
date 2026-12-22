@@ -337,6 +337,9 @@ final class Runtime
      */
     public const MALFORMED_RESAMPLE_NOTICE_FORMAT = 'Provider replied only with undecodable tool calls, retrying the request (resample %d of %d).';
 
+    /** Joins the result of a call that ran with the final `}` its arguments lacked ({@see ToolCall::braceAdded()}). */
+    private const BRACE_ADDED_NOTE = '[Arguments: the closing `}` was missing and was added. Every required parameter was there; if you meant to send another one, it did not arrive.]';
+
     /** The counted-not-dropped tail of the instruction deferral fence. */
     private const INSTRUCTION_DEFERRED_NOTE = '... [%d further instruction file(s) deferred: budget; not rendered in this prompt.]';
 
@@ -1925,10 +1928,12 @@ final class Runtime
         // method - a sequence ending in an error chunk never reaches the
         // gate. The bound is a COUNT, not a timeout (E646).
         $malformedResamples = 0;
+        $leakReasked = false;
         /** @var list<?Usage> $discardedUsages */
         $discardedUsages = [];
 
         for (;;) {
+            $templateLeaked = false;
             // N-P4a: `providerRetryAttempts`, read once per sequence.
             $maxAttempts = TransientFailure::maxAttempts();
             for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
@@ -1952,6 +1957,7 @@ final class Runtime
                 // retried one that completed cleanly. ORed across the attempt's
                 // chunks because the stop arrives on one frame of many.
                 $lengthStopped = false;
+                $templateLeaked = false;
 
                 // True once a byte has been handed to $onToken. NOT "the only
                 // channel out of this loop" - $onProgress is a second one since
@@ -1975,7 +1981,7 @@ final class Runtime
                     // the model on the next step and what lands in the transcript, and
                     // that has to be the WHOLE turn. $onToken is an additional live
                     // observer of the same bytes, not a replacement for assembling them.
-                    foreach ($this->provider->completeStream($request) as $response) {
+                    foreach (\SugarCraft\Code\Providers\TemplateLeak::stream($this->provider, $this->provider->completeStream($request)) as $response) {
                         $buffer .= $response->content;
                         // Forwarded before the tool-call/reasoning bookkeeping below so a
                         // chunk carrying both text and the start of a tool call still
@@ -2033,6 +2039,7 @@ final class Runtime
                         // Folded alongside the usage above: whatever frame carried
                         // the ceiling verdict, the turn is marked (E707, round 81).
                         $lengthStopped = $lengthStopped || $response->truncated;
+                        $templateLeaked = $templateLeaked || $response->templateLeaked;
 
                         // Folded in above BEFORE being noted as a failure, so the
                         // chunk's usage and length-stop are accounted exactly as
@@ -2094,6 +2101,15 @@ final class Runtime
             // transient, so an outer retry loop does not re-run it.
             if ($errorChunk !== null) {
                 throw ProviderResponseException::fromResponse($errorChunk);
+            }
+
+            // A reply cut before it said anything is asked for once more; a
+            // second one like it stands as the empty reply it is.
+            if ($templateLeaked && !$leakReasked && $carried === null && $toolCalls === [] && trim($buffer) === '') {
+                $leakReasked = true;
+                $discardedUsages = [...$discardedUsages, ...$usages];
+
+                continue;
             }
 
             // Gate: mixed replies keep today's path (the
@@ -2198,6 +2214,7 @@ final class Runtime
         // so the re-issue is invisible except for the one-line notice. The
         // bound is a COUNT, not a timeout (E646): no timer is armed here.
         $malformedResamples = 0;
+        $leakReasked = false;
         /** @var list<?Usage> $discardedUsages */
         $discardedUsages = [];
 
@@ -2210,7 +2227,7 @@ final class Runtime
                 $lastAttempt = $attempt === $maxAttempts;
 
                 try {
-                    $response = $this->provider->complete($request);
+                    $response = \SugarCraft\Code\Providers\TemplateLeak::reply($this->provider, $this->provider->complete($request));
                 } catch (\Throwable $e) {
                     if ($lastAttempt || !TransientFailure::isTransient($e)) {
                         throw $e;
@@ -2240,6 +2257,15 @@ final class Runtime
             // resample door below so an error reply is never thrown away.
             if ($response->isError) {
                 throw ProviderResponseException::fromResponse($response);
+            }
+
+            // The streaming path's one re-ask of a reply cut before it said
+            // anything ({@see \SugarCraft\Code\Providers\TemplateLeak}).
+            if ($response->templateLeaked && !$leakReasked && ($response->toolCalls ?? []) === [] && trim($response->content) === '') {
+                $leakReasked = true;
+                $discardedUsages[] = self::foldUsage($response);
+
+                continue;
             }
 
             if ($malformedResamples >= self::MAX_MALFORMED_RESAMPLES
@@ -4856,6 +4882,13 @@ final class Runtime
     {
 
         $error = $toolCall->argumentsError();
+        if ($toolCall->braceAdded()) {
+            // The added brace is safe only while nothing else is missing.
+            $missing = \SugarCraft\Code\Tools\ArgumentCheck::missing($tool, $toolCall->arguments());
+            if ($missing !== []) {
+                $error = 'arguments end without their closing `}` and lack ' . implode(', ', array_map(static fn (string $name): string => "`{$name}`", $missing));
+            }
+        }
         if ($error === null) {
             // Decodable, but a built-in's required parameter may still be
             // absent — a misspelt key reads as an empty path inside the tool,
@@ -4903,12 +4936,13 @@ final class Runtime
         if ($toolCall->argumentsError() !== null) {
             return [$toolCall, ''];
         }
+        $brace = $toolCall->braceAdded() ? self::BRACE_ADDED_NOTE : '';
         [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($tool, $toolCall->arguments());
         if ($args === $toolCall->arguments()) {
-            return [$toolCall, ''];
+            return [$toolCall, $brace];
         }
 
-        return [$toolCall->withArguments($args), \SugarCraft\Code\Tools\ArgumentCheck::noteText($notes)];
+        return [$toolCall->withArguments($args), self::withShapeNote($brace, \SugarCraft\Code\Tools\ArgumentCheck::noteText($notes))];
     }
 
     /** $preContext with a shape note ahead of it, joined as settle()'s annotate() joins notes. */

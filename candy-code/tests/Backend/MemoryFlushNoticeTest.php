@@ -73,6 +73,18 @@ final class MemoryFlushNoticeTest extends TestCase
         self::assertStringContainsString($row, $drained[0]);
     }
 
+    public function testOnlyTheFirstLineOfARowIsShownAndTheLogEntryIsOneLine(): void
+    {
+        $this->gapebSurface(["Saved note one (scope: global, /tmp/a).\n\n[Argument shape: `tags` was split]\nhook context"]);
+
+        $drained = RuntimeNoticeSink::drain();
+        self::assertCount(1, $drained);
+        self::assertStringContainsString('/tmp/a).', $drained[0]);
+        self::assertStringNotContainsString('Argument shape', $drained[0], 'a note addressed to the model is not for the person');
+        self::assertStringNotContainsString('hook context', $drained[0]);
+        self::assertSame(1, substr_count((string) file_get_contents($this->errorLog), "\n"));
+    }
+
     public function testSeveralRowsRideOneNoticeWithThePlural(): void
     {
         $this->gapebSurface([

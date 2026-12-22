@@ -67,8 +67,9 @@ final class ArgumentCheck
 
     /**
      * $args with the shape slips {@see self} undoes applied, and one note per
-     * parameter it changed (empty when nothing changed, and always for a tool
-     * that is not built in).
+     * slip (empty when nothing changed, and always for a tool that is not
+     * built in). A comma-separated string for a {@see self::COMMA_LIST} list
+     * is a form the schema accepts, so it is split without a note.
      *
      * An `array` parameter that arrived as a string is decoded when the text
      * is a JSON list. Any other non-empty string is split on commas when the
@@ -107,17 +108,10 @@ final class ArgumentCheck
             }
             if (($property[self::COMMA_LIST] ?? false) === true) {
                 $list = str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']') ? substr($trimmed, 1, -1) : $trimmed;
-                $parts = array_values(array_filter(
+                $args[$name] = array_values(array_filter(
                     array_map(static fn (string $part): string => trim(trim($part), '"\''), explode(',', $list)),
                     static fn (string $part): bool => $part !== '',
                 ));
-                $args[$name] = $parts;
-                $notes[] = sprintf(
-                    '`%s` arrived as one comma-separated string and was split into %d %s',
-                    $name,
-                    \count($parts),
-                    \count($parts) === 1 ? 'item' : 'items',
-                );
                 continue;
             }
             $args[$name] = [$trimmed];
@@ -170,6 +164,29 @@ final class ArgumentCheck
     }
 
     /**
+     * The required parameters of $tool that $args lacks, read off the schema
+     * of any tool, built in or not. For arguments whose end was missing: a
+     * server's own validation would name a parameter the model believes it
+     * sent, not the broken JSON that lost it.
+     *
+     * @param array<array-key, mixed> $args
+     * @return list<string>
+     */
+    public static function missing(Tool $tool, array $args): array
+    {
+        $required = $tool->inputSchema()['required'] ?? null;
+
+        return array_values(array_filter(
+            \is_array($required) ? $required : [],
+            // A null value is how a model says "I have nothing for this", and
+            // the tool's `?? ''` default would read it exactly like absence.
+            static fn (mixed $name): bool => \is_string($name)
+                && !\in_array($name, self::LABEL_ONLY, true)
+                && ($args[$name] ?? null) === null,
+        ));
+    }
+
+    /**
      * Why $args cannot run on $tool, or null when they can (or when $tool is
      * not a built-in tool, whose schema this check does not police).
      *
@@ -182,20 +199,9 @@ final class ArgumentCheck
         }
 
         $schema = $tool->inputSchema();
-        $required = \is_array($schema['required'] ?? null) ? $schema['required'] : [];
         $properties = \is_array($schema['properties'] ?? null) ? array_keys($schema['properties']) : [];
 
-        $missing = [];
-        foreach ($required as $name) {
-            if (!\is_string($name) || \in_array($name, self::LABEL_ONLY, true)) {
-                continue;
-            }
-            // A null value is how a model says "I have nothing for this", and
-            // the tool's `?? ''` default would read it exactly like absence.
-            if (!\array_key_exists($name, $args) || $args[$name] === null) {
-                $missing[] = $name;
-            }
-        }
+        $missing = self::missing($tool, $args);
         if ($missing === []) {
             return null;
         }

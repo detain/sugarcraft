@@ -86,7 +86,13 @@ trait ReassemblesStreamedToolCalls
                 ]));
                 continue;
             }
-            $toolCalls[] = ToolCall::fromArray([
+            // The server has declared this call complete, so arguments that
+            // lack only the closing brace are whole.
+            $toolCalls[] = ToolCall::fromUnclosedWire(
+                (string) ($tc['id'] ?? ''),
+                (string) ($tc['name'] ?? ''),
+                $tc['arguments'] ?? null,
+            ) ?? ToolCall::fromArray([
                 'id' => $tc['id'] ?? '',
                 'name' => $tc['name'] ?? '',
                 'arguments' => \is_array($decoded = json_decode($tc['arguments'] ?? '{}', true)) ? $decoded : [],

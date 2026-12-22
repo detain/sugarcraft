@@ -168,6 +168,12 @@ final readonly class CompleteResponse
          * foldable into a round trip.
          */
         public array $thinkingBlocks = [],
+        /**
+         * The reply was cut at a chat-template token the model wrote into it
+         * ({@see TemplateLeak}). Runtime asks again, once, when nothing usable
+         * came before the cut.
+         */
+        public bool $templateLeaked = false,
     ) {}
 
     /**

@@ -4107,7 +4107,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      * the host drains the seam into the conversation, where audit 15b-03
      * keeps it UI-only — visible to the person, never resent to the model.
      * Three rows are named, the rest collapse into a count, and the seam
-     * clips the whole row at its own MAX_CHARS.
+     * clips the whole row at its own MAX_CHARS. Of each row only the first
+     * line is shown: what follows it is addressed to the model (shape notes,
+     * hook context).
      *
      * @param list<string> $rows one Memory-tool result sentence per saved note
      */
@@ -4117,7 +4119,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             return;
         }
 
-        $shown = array_slice($rows, 0, 3);
+        $shown = array_map(static fn (string $row): string => trim(strtok($row, "\r\n") ?: ''), array_slice($rows, 0, 3));
         if (\count($rows) > \count($shown)) {
             $shown[] = sprintf('and %d more', \count($rows) - \count($shown));
         }

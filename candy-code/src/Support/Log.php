@@ -119,10 +119,13 @@ final class Log
      * whose text is already complete before it reaches here — a translated
      * launch format, or the transcript seam's copy, which carries its own
      * envelope by construction.
+     *
+     * Folded onto one line: only the first line of an entry gets a timestamp,
+     * so a multi-line message left rows nothing dates or attributes.
      */
     public static function raw(string $message): void
     {
-        self::sink($message);
+        self::sink((string) \preg_replace('/\s*[\r\n]+\s*/', ' ', \trim($message, "\r\n")));
     }
 
     /** Whether {@see QUIET_LOGS_ENV} suppresses every write, so no reader is sent to a log that has nothing. */

@@ -69,14 +69,14 @@ final class ArgumentCheckTest extends TestCase
 
         [$args, $notes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => 'red, green ,blue']);
         $this->assertSame(['red', 'green', 'blue'], $args['tags']);
-        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 3 items'], $notes);
+        $this->assertSame([], $notes, 'the schema offers the comma form, so using it is not a slip');
 
         [$bracketed] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => "[red, 'green']"]);
         $this->assertSame(['red', 'green'], $bracketed['tags'], 'the list intent survives a non-JSON bracket');
 
         [$one, $oneNote] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => 'solo']);
         $this->assertSame(['solo'], $one['tags']);
-        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 1 item'], $oneNote);
+        $this->assertSame([], $oneNote);
 
         [$decoded, $jsonNotes] = ArgumentCheck::coerce($tool, ['action' => 'save', 'tags' => '["red, green", "blue"]']);
         $this->assertSame(['red, green', 'blue'], $decoded['tags'], 'JSON is read as JSON, never re-split');

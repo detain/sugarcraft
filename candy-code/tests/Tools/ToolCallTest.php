@@ -305,4 +305,46 @@ final class ToolCallTest extends TestCase
         $this->assertLessThan(300, strlen($error));
         $this->assertTrue(mb_check_encoding($error, 'UTF-8'));
     }
+
+    /**
+     * @return iterable<string, array{mixed, ?array<string, mixed>}>
+     */
+    public static function unclosedObjectProvider(): iterable
+    {
+        yield 'a closed string' => ['{"a": "x"', ['a' => 'x']];
+        yield 'a closed nested object' => ['{"a": {"b": [1]}', ['a' => ['b' => [1]]]];
+        yield 'a literal' => ['{"a": true ', ['a' => true]];
+        yield 'braces and quotes inside a string' => ['{"a": "{\\"b\\""', ['a' => '{"b"']];
+        yield 'whole already' => ['{"a": "x"}', null];
+        yield 'cut inside a string' => ['{"a": "x', null];
+        yield 'a number that may go on' => ['{"a": 12', null];
+        yield 'a trailing comma' => ['{"a": "x",', null];
+        yield 'a key with no value' => ['{"a": "x", "b"', null];
+        yield 'an open list' => ['{"a": ["x"', null];
+        yield 'an open list of objects' => ['{"a": [{"b": "x"}', null];
+        yield 'two braces short' => ['{"a": {"b": "x"', null];
+        yield 'two objects run together' => ['{"a": "x"}{"b": "y"', null];
+        yield 'nothing but a brace' => ['{', null];
+        yield 'not a string' => [['a' => 'x'], null];
+    }
+
+    /** @param ?array<string, mixed> $expected */
+    #[\PHPUnit\Framework\Attributes\DataProvider('unclosedObjectProvider')]
+    public function testOnlyASingleMissingFinalBraceIsEverAdded(mixed $raw, ?array $expected): void
+    {
+        self::assertSame($expected, ToolCall::unclosedObject($raw));
+    }
+
+    public function testACallReadWithItsBraceAddedSaysSoAndReplaysValidJson(): void
+    {
+        $call = ToolCall::fromUnclosedWire('id', 'Read', '{"file_path": "x"');
+        self::assertNotNull($call);
+        self::assertNull($call->argumentsError());
+        self::assertSame('{"file_path": "x"}', $call->rawArguments());
+        foreach ([$call, $call->withId('b'), $call->withArguments(['file_path' => 'y']), ToolCall::fromArray($call->toArray())] as $copy) {
+            self::assertTrue($copy->braceAdded());
+        }
+        self::assertFalse((new ToolCall('id', 'Read', []))->braceAdded());
+        self::assertNull(ToolCall::fromUnclosedWire('id', "B\n<tool_call", '{"a": "x"'), 'two calls run together are not repaired');
+    }
 }

@@ -104,14 +104,16 @@ final class SglangProviderTruncationGuardTest extends TestCase
     public function testArgumentsTruncatedWithoutTheDelimiterAreStillFlaggedAsTruncation(): void
     {
         // Same failure shape (no closing structure), no marker in the payload -
-        // the warning still fires, but without claiming the delimiter was seen.
+        // the warning still fires, but names the model that wrote the call
+        // instead of a bug nothing in the payload points at.
         [$provider, $request] = $this->providerReturningToolCall('{"path":"a.php","content":"<?php');
 
         $provider->complete($request);
 
         $log = $this->capturedLog();
-        $this->assertStringContainsString('possible MiniMax XML-delimiter truncation', $log);
-        $this->assertStringNotContainsString('and contain the literal', $log);
+        $this->assertStringContainsString('so the call was cut short', $log);
+        $this->assertStringContainsString('from MiniMax-M2.7: arguments', $log);
+        $this->assertStringNotContainsString('possible MiniMax', $log);
     }
 
     public function testStructurallyClosedButMalformedArgumentsGetThePlainInvalidJsonWarning(): void
@@ -244,6 +246,24 @@ final class SglangProviderTruncationGuardTest extends TestCase
         $this->assertStringContainsString('possible MiniMax XML-delimiter truncation', $log);
         $this->assertStringContainsString('edit_file', $log);
         $this->assertSame([], $result->toolCalls[0]->arguments());
+    }
+
+    public function testAStreamedCallLackingOnlyItsBraceIsKeptAndLoggedAsRepaired(): void
+    {
+        $provider = new SglangProvider('https://api.example.com', 'Qwen3-Coder', null, $this->createMock(Client::class));
+        $parseChunk = new \ReflectionMethod($provider, 'parseChunk');
+        $buffer = [];
+        $parseChunk->invokeArgs($provider, [['choices' => [['delta' => ['tool_calls' => [[
+            'index' => 0,
+            'id' => 'call_stream',
+            'function' => ['name' => 'edit_file', 'arguments' => '{"body":"a"'],
+        ]]]]]], &$buffer]);
+        $result = $parseChunk->invokeArgs($provider, [['choices' => [['delta' => [], 'finish_reason' => 'tool_calls']]], &$buffer]);
+
+        $this->assertSame(['body' => 'a'], $result->toolCalls[0]->arguments());
+        $log = $this->capturedLog();
+        $this->assertStringContainsString('added the missing final } to the arguments of tool call "edit_file" from Qwen3-Coder', $log);
+        $this->assertStringNotContainsString('not valid JSON', $log);
     }
 
     public function testStreamedToolCallWithNoArgumentFragmentsLogsNothing(): void
@@ -532,10 +552,10 @@ final class SglangProviderTruncationGuardTest extends TestCase
         ));
 
         $log = $this->capturedLog();
-        $this->assertStringContainsString('possible MiniMax XML-delimiter truncation', $log);
-        // ...but attributed as a SHAPE match, not as a fact about this model.
-        $this->assertStringContainsString('matches the signature of', $log);
-        $this->assertStringNotContainsString('This is the known MiniMax', $log);
+        // ...and attributed to the model that wrote it, not to MiniMax.
+        $this->assertStringContainsString('from ' . self::DEEPSEEK_V4 . ': arguments', $log);
+        $this->assertStringContainsString('so the call was cut short', $log);
+        $this->assertStringNotContainsString('MiniMax', $log);
     }
 
     // -------------------------------------------------------------------------
@@ -611,7 +631,7 @@ final class SglangProviderTruncationGuardTest extends TestCase
         $this->assertTrue($withCalls[0]->truncated, 'the flush frame says so');
 
         $log = $this->capturedLog();
-        $this->assertStringContainsString('possible MiniMax XML-delimiter truncation', $log);
+        $this->assertStringContainsString('so the call was cut short', $log);
         $this->assertStringContainsString('edit_file', $log, 'the dropped call names itself');
         $this->assertStringContainsString('DROPPED, not executed', $log, 'the fate clause matches what §Q7 actually does');
         $this->assertStringNotContainsString('write_file', $log, 'the emitted call warned about nothing');

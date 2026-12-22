@@ -956,7 +956,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      */
     public static function defaultToolCallParserFor(string $model): ToolCallParserInterface
     {
-        $openAi = OpenAiArrayToolCallParser::new(self::argumentDecoder());
+        $openAi = OpenAiArrayToolCallParser::new(self::argumentDecoder($model));
 
         return self::isDeepSeekV4($model) ? DsmlToolCallParser::new($openAi) : $openAi;
     }
@@ -972,12 +972,14 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * a static seam rather than an accessor on a built provider. The decoding
      * itself reads no instance state, so nothing is lost by exposing it.
      *
+     * @param ?string $model named in a warning, when the caller knows it
+     *
      * @return \Closure(mixed, string): array<string, mixed>
      */
-    public static function argumentDecoder(): \Closure
+    public static function argumentDecoder(?string $model = null): \Closure
     {
         return static fn (mixed $raw, string $toolName): array
-            => self::decodeToolArguments($raw, $toolName);
+            => self::decodeToolArguments($raw, $toolName, $model);
     }
 
     public function name(): string
@@ -1546,6 +1548,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
                 ? self::flushTruncatedToolCalls(
                     $toolCallBuffer,
                     $streamEndedTruncated ? null : $streamFinishReason,
+                    $request->model,
                 )
                 : null;
 
@@ -2880,7 +2883,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             return self::defaultToolCallParserFor($servedModel);
         }
 
-        return OpenAiArrayToolCallParser::new(self::argumentDecoder());
+        return OpenAiArrayToolCallParser::new(self::argumentDecoder($servedModel ?? $this->model));
     }
 
     /**
@@ -3049,8 +3052,17 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         $this->reassembleStreamedToolCalls($delta, null, $toolCallBuffer);
         $declared = $finishReason === 'tool_calls' ? $toolCallBuffer : [];
         $toolCalls = $this->reassembleStreamedToolCalls([], $finishReason, $toolCallBuffer);
+        $model = is_string($data['model'] ?? null) && $data['model'] !== '' ? $data['model'] : $this->model;
         foreach ($declared as $fragment) {
-            self::decodeToolArguments($fragment['arguments'] ?? '', (string) ($fragment['name'] ?? ''));
+            $raw = $fragment['arguments'] ?? '';
+            $name = (string) ($fragment['name'] ?? '');
+            if (ToolCall::unclosedObject($raw) !== null) {
+                // The trait ran it with the brace added; the call's own result
+                // tells the model, so this is for the log only.
+                Log::sub(Log::SGLANG_PROVIDER, sprintf('added the missing final } to the arguments of tool call "%s" from %s', $name, $model));
+                continue;
+            }
+            self::decodeToolArguments($raw, $name, $model);
         }
 
         // W1.A2, applied per chunk here: Case 1 (delta.reasoning_content
@@ -3188,12 +3200,13 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      * @param ?string $cleanEndReason null for a truncated end (the §Q7
      *                                default); otherwise the clean
      *                                `finish_reason` the stream closed with
+     * @param ?string $model          named in a drop warning
      * @return ?list<ToolCall> null when NOTHING survived - every payload was
      *                         incomplete - so the caller yields no frame
      *                         (warnings already tell the story); an empty
      *                         array is not a possible return.
      */
-    private static function flushTruncatedToolCalls(array $toolCallBuffer, ?string $cleanEndReason = null): ?array
+    private static function flushTruncatedToolCalls(array $toolCallBuffer, ?string $cleanEndReason = null, ?string $model = null): ?array
     {
         $droppedFate = $cleanEndReason === null
             ? 'the call is being DROPPED, not executed, because the stream '
@@ -3264,7 +3277,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             $decoded = json_decode($rawString, true);
 
             if (json_last_error() !== JSON_ERROR_NONE) {
-                RuntimeNoticeSink::warn(self::malformedArgumentsWarning($name, $rawString, $droppedFate));
+                RuntimeNoticeSink::warn(self::malformedArgumentsWarning($name, $rawString, $droppedFate, $model));
                 continue;
             }
 
@@ -3314,6 +3327,8 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *                          some OpenAI-compatible servers pre-decode it
      * @param  string $toolName names the offending call in the warning; the
      *                          arguments alone rarely identify it
+     * @param ?string $model    the model that wrote the call, when known
+     *
      * Static because it reads no instance state and {@see argumentDecoder()}
      * must hand it to a parser built before any provider instance exists.
      *
@@ -3339,7 +3354,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
      *
      * @return array<mixed>
      */
-    private static function decodeToolArguments(mixed $raw, string $toolName): array
+    private static function decodeToolArguments(mixed $raw, string $toolName, ?string $model = null): array
     {
         if (is_array($raw)) {
             return $raw;
@@ -3376,69 +3391,50 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             return [];
         }
 
-        RuntimeNoticeSink::warn(self::malformedArgumentsWarning($toolName, $raw, self::REFUSED_FATE));
+        RuntimeNoticeSink::warn(self::malformedArgumentsWarning($toolName, $raw, self::REFUSED_FATE, $model));
 
         return [];
     }
 
     /**
-     * Classifies an `arguments` payload that failed to decode.
+     * The warning for an `arguments` payload that failed to decode.
      *
-     * A payload that stops without ever closing its outermost `{`/`[` is the
-     * signature of the MiniMax-M2.x truncation bug - the parser cut the value
-     * short, so the JSON simply runs out - and gets a distinguishable
-     * "possible MiniMax XML-delimiter truncation" warning. A payload that is
-     * malformed yet structurally closed is some other bug and is reported as
-     * plain invalid JSON, so the two never get confused in a log trawl.
+     * Three shapes, told apart so a log trawl never confuses them: a payload
+     * that is structurally closed yet malformed is plain invalid JSON; one
+     * that stops in the middle of a value was cut short; and one that was cut
+     * short AND carries a literal `</parameter>` matches the signature of the
+     * MiniMax-M2.x server-side parser bug.
      *
-     * DELIBERATELY NOT model-gated, unlike
-     * {@see flagTruncationRiskInLatestToolResults()}. That method predicts a
-     * failure from an intact payload and so may only speak about models the
-     * failure was measured on; this one DIAGNOSES a payload that has already
-     * failed to decode, and a broken payload is worth reporting whatever model
-     * produced it. What is gated is the CERTAINTY of the attribution: the text
-     * says the payload MATCHES THE SIGNATURE of the MiniMax bug rather than
-     * asserting it IS that bug, because on any other model - DeepSeek-V4-Flash
-     * included, measured 2026-08-20 as not having it - the same shape has some
-     * other cause and naming MiniMax as fact would send the reader to the
-     * wrong server.
+     * Only that last one names MiniMax, and then as a match, not a fact: the
+     * cause is read off the payload, whatever model produced it. $model is
+     * named instead, because that is what a reader can act on. Not
+     * model-gated, unlike {@see flagTruncationRiskInLatestToolResults()}:
+     * that method predicts a failure, this one reports one that happened.
      *
-     * §Q7 added the $fate clause: it replaces only the final "what happens
-     * to the call" sentence, per branch. The flush passes a "dropped, not
-     * executed" fate because that is what §Q7 does with an incomplete
-     * Payload. made it required: the default ("defaulting to
-     * no arguments") stopped being true once a declared-complete call with
-     * broken arguments became an error result instead of a `[]` run, so
-     * {@see decodeToolArguments()} now passes {@see REFUSED_FATE}.
+     * @param string  $fate  what happens to the call, per branch: refused with
+     *                       the JSON error, or dropped (§Q7)
+     * @param ?string $model the model that wrote the call, when known
      */
-    private static function malformedArgumentsWarning(string $toolName, string $raw, string $fate): string
+    private static function malformedArgumentsWarning(string $toolName, string $raw, string $fate, ?string $model = null): string
     {
+        $error = json_last_error_msg();
         $trimmed = rtrim($raw);
         $structurallyClosed = str_ends_with($trimmed, '}') || str_ends_with($trimmed, ']');
 
-        if ($structurallyClosed) {
-            return sprintf(
-                'SglangProvider: tool call "%s" arguments are not valid JSON (%s); %s. Raw payload: %s',
-                $toolName,
-                json_last_error_msg(),
-                $fate,
-                self::excerpt($raw),
-            );
-        }
-
         return sprintf(
-            'SglangProvider: possible MiniMax XML-delimiter truncation in tool call "%s" - '
-            . 'arguments are not valid JSON (%s) and end mid-value without a closing structure%s. '
-            . 'That matches the signature of the known MiniMax-M2.x "%s" tool-call bug '
-            . '(server-side, not fixable client-side) - the CAUSE is inferred from the shape, not '
-            . 'from the model, so on a non-MiniMax model look for another truncation source; %s. '
-            . 'Raw payload: %s',
+            'SglangProvider: tool call "%s"%s: arguments are not valid JSON (%s)%s; %s. Raw payload: %s',
             $toolName,
-            json_last_error_msg(),
-            str_contains($raw, self::XML_PARAM_CLOSE_TAG)
-                ? sprintf(', and contain the literal "%s"', self::XML_PARAM_CLOSE_TAG)
-                : '',
-            self::XML_PARAM_CLOSE_TAG,
+            $model === null || $model === '' ? '' : " from {$model}",
+            $error,
+            match (true) {
+                $structurallyClosed => '',
+                str_contains($raw, self::XML_PARAM_CLOSE_TAG) => sprintf(
+                    ' - possible MiniMax XML-delimiter truncation: they end mid-value and contain the literal "%s", '
+                    . 'which matches the signature of the MiniMax-M2.x server-side tool-call bug',
+                    self::XML_PARAM_CLOSE_TAG,
+                ),
+                default => ' - they end before the JSON is complete, so the call was cut short',
+            },
             $fate,
             self::excerpt($raw),
         );

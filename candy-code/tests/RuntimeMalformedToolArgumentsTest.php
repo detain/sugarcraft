@@ -331,7 +331,7 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
         $memory = new \SugarCraft\Code\Tools\BuiltIn\MemoryTool();
         [$args, $notes] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => 'review-pipeline, lost-lane,, stale ']);
         $this->assertSame(['review-pipeline', 'lost-lane', 'stale'], $args['tags']);
-        $this->assertSame(['`tags` arrived as one comma-separated string and was split into 3 items'], $notes);
+        $this->assertSame([], $notes, 'the schema accepts a comma-separated string, so there is nothing to correct');
 
         [$same, $none] = \SugarCraft\Code\Tools\ArgumentCheck::coerce($memory, ['action' => 'save', 'tags' => ['a']]);
         $this->assertSame(['a'], $same['tags']);
@@ -349,6 +349,96 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
             public function execute(array $args): ToolResult { return new ToolResult(toolCallId: 'foreign', content: 'ran'); }
         };
         $this->assertSame([['ids' => 'a,b'], []], \SugarCraft\Code\Tools\ArgumentCheck::coerce($foreign, ['ids' => 'a,b']));
+    }
+
+    /**
+     * The two shapes seen live, shortened: arguments that end on a closed
+     * string and lack only the final brace. The server declared the call
+     * complete, so nothing is guessed: it runs, once, and says what was read.
+     */
+    public function testArgumentsLackingOnlyTheFinalBraceRunWithIt(): void
+    {
+        $client = $this->createMock(Client::class);
+        $client->method('post')->willReturnCallback(static fn (): Response => new Response(200, [], self::stream('Write', '{"file_path": "out.txt", "content": "a {brace} and a \\"quote\\""')));
+        [$results] = $this->runTurn($this->firstFrom(new CustomProvider('custom', 'https://api.example.com', 'm', null, $client, true, true)), [
+            new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir),
+        ]);
+
+        $toolResults = array_values(array_filter($results, static fn (mixed $m): bool => $m instanceof ToolResultMessage));
+        $this->assertCount(1, $toolResults);
+        $this->assertFalse($toolResults[0]->isError(), $toolResults[0]->content());
+        $this->assertStringContainsString('the closing `}` was missing and was added', $toolResults[0]->content());
+        $this->assertSame('a {brace} and a "quote"', file_get_contents($this->markerDir . '/out.txt'));
+        $this->assertSame([], RuntimeNoticeSink::drain(), 'a call that ran is no warning, and no reply was re-asked');
+    }
+
+    /**
+     * With a required parameter missing the lost end held more than a brace.
+     * Any tool's schema is read here, not only a built-in's.
+     */
+    public function testAnAddedBraceNeverHidesAMissingRequiredParameter(): void
+    {
+        $spy = new class implements Tool {
+            public function name(): string { return 'mcp_like'; }
+            public function description(): string { return 'not built in'; }
+            public function inputSchema(): array { return ['type' => 'object', 'required' => ['path', 'mode']]; }
+            public function execute(array $args): ToolResult { return new ToolResult(toolCallId: 'mcp_like', content: 'ran'); }
+        };
+        $cut = ToolCall::fromUnclosedWire('call_1', 'mcp_like', '{"path": "a"');
+        $whole = ToolCall::fromUnclosedWire('call_2', 'mcp_like', '{"path": "a", "mode": "r"');
+        $this->assertNotNull($cut);
+        $this->assertNotNull($whole);
+
+        $messages = $this->dispatch([$cut, $whole], [$spy]);
+
+        $this->assertTrue($messages[0]->isError());
+        $this->assertStringContainsString('arguments end without their closing `}` and lack `mode`', $messages[0]->content());
+        $this->assertFalse($messages[1]->isError());
+    }
+
+    /** On any end but `tool_calls` the missing brace may be the least of what is missing. */
+    public function testAnUndeclaredEndIsNeverRepaired(): void
+    {
+        foreach (['stop', 'length'] as $finish) {
+            $client = $this->createMock(Client::class);
+            $client->method('post')->willReturnCallback(static fn (): Response => new Response(200, [], self::stream('Write', '{"file_path": "out.txt", "content": "x"', $finish)));
+            $this->runTurn($this->firstFrom(new CustomProvider('custom', 'https://api.example.com', 'm', null, $client, true, true)), [
+                new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir),
+            ]);
+            $this->assertFileDoesNotExist($this->markerDir . '/out.txt', $finish);
+        }
+    }
+
+    /** One streamed call of $tool with $arguments, ended by $finish. */
+    private static function stream(string $tool, string $arguments, string $finish = 'tool_calls'): string
+    {
+        return 'data: ' . json_encode(['choices' => [['index' => 0, 'delta' => ['tool_calls' => [[
+            'index' => 0,
+            'id' => 'call_1',
+            'type' => 'function',
+            'function' => ['name' => $tool, 'arguments' => $arguments],
+        ]]], 'finish_reason' => null]]]) . "\n\n"
+            . 'data: ' . json_encode(['choices' => [['index' => 0, 'delta' => [], 'finish_reason' => $finish]]]) . "\n\n"
+            . "data: [DONE]\n\n";
+    }
+
+    /** $wire's first reply, then a plain answer, so the turn ends. */
+    private function firstFrom(CustomProvider $wire): ProviderInterface
+    {
+        $calls = 0;
+        $provider = $this->createMock(ProviderInterface::class);
+        $provider->method('name')->willReturn('once-stub');
+        $provider->method('supportsStreaming')->willReturn(true);
+        $provider->method('completeStream')->willReturnCallback(static function (CompleteRequest $request) use ($wire, &$calls): \Generator {
+            if ($calls++ === 0) {
+                yield from $wire->completeStream($request);
+
+                return;
+            }
+            yield new CompleteResponse(content: 'done', reasoning: '', toolCalls: null, tokensUsed: 0, costUsd: 0.0);
+        });
+
+        return $provider;
     }
 
     /**
