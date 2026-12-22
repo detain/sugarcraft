@@ -1008,7 +1008,7 @@ final class WorkspaceCheckpointer
         }
 
         $stash = $git->run('stash', 'create', $label);
-        if (!$stash['ok']) {
+        if (!$stash['ok'] && !self::hadNothingToStash($git, $stash)) {
             return self::failed('git stash create failed: ' . self::why($stash), $stash['timedOut']);
         }
         $stashSha = trim($stash['stdout']);
@@ -1051,6 +1051,23 @@ final class WorkspaceCheckpointer
         }
 
         return $this->pin($git, 'repo', 'stash', $sha, $base, $ref, $gitDir, $workTree, \count($paths), $skipped);
+    }
+
+    /**
+     * Whether `git stash create` failed only for want of a change: it exits 1
+     * without a word, rather than 0, when a file was written again with the
+     * content it had.
+     *
+     * @param array{ok: bool, stdout: string, stderr: string, exitCode: int, timedOut: bool} $stash
+     */
+    private static function hadNothingToStash(GitRunner $git, array $stash): bool
+    {
+        if ($stash['timedOut'] || $stash['exitCode'] !== 1 || trim($stash['stdout'] . $stash['stderr']) !== '') {
+            return false;
+        }
+        $status = $git->run('status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all');
+
+        return $status['ok'] && trim($status['stdout']) === '';
     }
 
     /**

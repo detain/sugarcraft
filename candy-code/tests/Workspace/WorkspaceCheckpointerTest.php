@@ -114,6 +114,17 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertSame($workspace['base'], $workspace['sha']);
     }
 
+    public function testAFileWrittenAgainWithTheSameContentIsNoFailure(): void
+    {
+        // Long before the index was written, so git asks the file's times.
+        self::assertTrue(touch($this->repo . '/tracked.txt', 1_000_000_000));
+
+        $workspace = WorkspaceCheckpointer::new($this->repo)->capture('sess-a', 0);
+
+        self::assertSame('captured', $workspace['status'], (string) ($workspace['reason'] ?? ''));
+        self::assertSame('head', $workspace['layout']);
+    }
+
     public function testAnUnbornBranchIsRecordedAsOneParentlessSnapshot(): void
     {
         $fresh = $this->tmp . '/fresh';
