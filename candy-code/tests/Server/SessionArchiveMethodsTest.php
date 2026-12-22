@@ -110,6 +110,35 @@ final class SessionArchiveMethodsTest extends TestCase
         self::assertSame(['secret'], $this->listIds($client, ['query' => 'body', 'archived' => true]), 'and reads the tray on request');
     }
 
+    public function testPinSaysTheStateItWantsAndKeepsTheSessionsPlaceByActivity(): void
+    {
+        $fixture = $this->fixture = ProtocolFixture::new();
+        $this->storedSession($fixture->store, 'kept');
+        $client = $fixture->client();
+        $before = $client->call('session.list')['items'][0];
+        self::assertFalse($before['pinned']);
+
+        $pinned = $client->call('session.pin', ['sessionId' => 'kept', 'pinned' => true]);
+        self::assertTrue($pinned['pinned']);
+        self::assertSame($before['updatedAt'], $pinned['updatedAt'], 'pinning is not using the session');
+        self::assertSame($pinned, $client->call('session.pin', ['sessionId' => 'kept', 'pinned' => true]), 'asking again keeps it pinned');
+        self::assertTrue($client->call('session.list')['items'][0]['pinned']);
+        self::assertSame([true, true], \array_map(static fn (array $event): bool => $event['data']['pinned'], $client->events('session.updated')), 'every client hears of it');
+
+        self::assertFalse($client->call('session.pin', ['sessionId' => 'kept', 'pinned' => false])['pinned']);
+        self::assertSame(0, (int) $fixture->store->session('kept')['pinned']);
+    }
+
+    public function testPinRefusesAnUnknownSessionAndACallThatDoesNotSayTheState(): void
+    {
+        $fixture = $this->fixture = ProtocolFixture::new();
+        $this->storedSession($fixture->store, 'kept');
+        $client = $fixture->client();
+
+        self::assertSame('session_not_found', $client->request('session.pin', ['sessionId' => 'never-was', 'pinned' => true])['error']['data']['kind'] ?? null);
+        self::assertSame(-32602, $client->request('session.pin', ['sessionId' => 'kept'])['error']['code'] ?? null);
+    }
+
     public function testArchiveOfAnUnknownSessionAnswersNotFound(): void
     {
         $fixture = $this->fixture = ProtocolFixture::new();

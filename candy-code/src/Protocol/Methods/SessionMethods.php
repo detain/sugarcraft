@@ -133,6 +133,7 @@ final class SessionMethods
         $registry->add(MethodSpec::new('session.import', Scope::Write, 'Import an external agent transcript carried in the request; byte-identical re-sends land in the same session.', self::import(...), true));
         $registry->add(MethodSpec::new('session.archive', Scope::Write, 'Move a session to the archive tray; it leaves the default listing.', self::archive(...), true));
         $registry->add(MethodSpec::new('session.unarchive', Scope::Write, 'Restore an archived session to the live listing.', self::unarchive(...), true));
+        $registry->add(MethodSpec::new('session.pin', Scope::Write, 'Pin a session, or unpin it: clients list pinned sessions first, and pruning spares them.', self::pin(...), true));
         $registry->add(MethodSpec::new('session.setMode', Scope::Write, 'The permission mode the session\'s next turns run in.', self::setMode(...), true));
         $registry->add(MethodSpec::new('session.share', Scope::Write, 'Publish an HTML snapshot of a session as a self-hosted share page at /s/{token}.', self::share(...), true));
         $registry->add(MethodSpec::new('session.shares', Scope::Read, 'The live share pages of one session, or of every session when sessionId is absent.', self::shares(...)));
@@ -697,6 +698,26 @@ final class SessionMethods
         } else {
             $store->unarchive($sessionId);
         }
+
+        return self::announce($call, $sessionId, EventType::SESSION_UPDATED);
+    }
+
+    /**
+     * `session.pin` — the state wanted, not a toggle, so two clients asking
+     * for the same thing get it. The session's place by activity is left
+     * alone: pinning is not using it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function pin(CallContext $call, Params $params): array
+    {
+        $sessionId = self::sessionId($params);
+        $pinned = $params->bool('pinned');
+        $store = $call->server->hub()->workspace()->sessionStore;
+        if ($store === null || $store->session($sessionId) === null) {
+            throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
+        }
+        $store->setPinned($sessionId, $pinned);
 
         return self::announce($call, $sessionId, EventType::SESSION_UPDATED);
     }

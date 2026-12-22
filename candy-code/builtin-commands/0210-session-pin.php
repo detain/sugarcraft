@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SugarCraft\Code\Commands\Specs\CommandArguments;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -20,4 +21,4 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::PinSession,
     paletteLabel: Lang::t('cmd.session-pin.label'),
 ))->withHandler('togglePinCurrentSession', CommandArguments::None)
-    ->withoutWeb(Lang::t('cmd.session-pin.web'));
+    ->withWebAction(WebAction::PinSession);

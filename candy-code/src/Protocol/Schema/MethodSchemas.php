@@ -319,6 +319,7 @@ final class MethodSchemas
             ],
             'session.archive' => [$sessionOnly, $summary],
             'session.unarchive' => [$sessionOnly, $summary],
+            'session.pin' => [Schema::object([...$sid, 'pinned' => Schema::boolean()], ['sessionId', 'pinned']), $summary],
             'session.share' => [
                 Schema::object([...$sid, 'days' => Schema::integer(1, ShareStore::MAX_EXPIRY_DAYS)], ['sessionId']),
                 Schema::object([

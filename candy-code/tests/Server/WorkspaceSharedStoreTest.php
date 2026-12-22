@@ -189,6 +189,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         $client = $this->client();
 
         self::assertTrue($client->call('session.archive', ['sessionId' => 'b1'])['archived']);
+        self::assertTrue($client->call('session.pin', ['sessionId' => 'b1', 'pinned' => true])['pinned']);
         $fork = $client->call('session.fork', ['sessionId' => 'b1']);
         self::assertSame($this->beta, $fork['cwd'], 'a branch belongs where its source does');
 

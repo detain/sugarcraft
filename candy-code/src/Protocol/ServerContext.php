@@ -664,10 +664,7 @@ final class ServerContext
             // trace — that is the point).
             'archived' => ($row['archived_at'] ?? null) !== null,
             'ephemeral' => $host?->isEphemeral() === true,
-            // ccweb-parity-STEP-05: the pin flag rides the row — 0210-session-pin
-            // flips it TUI-side with zero wire presence today, so a pinned
-            // session is invisible in the browser. Read with SessionRow's own
-            // law: the ranked/search paths hand a bool through
+            // The pin flag rides the row. Read with SessionRow's own law: the ranked/search paths hand a bool through
             // SessionRow::toArray(), the raw store paths the int column.
             'pinned' => (int) ($row['pinned'] ?? 0) !== 0,
         ];

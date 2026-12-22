@@ -100,6 +100,68 @@ describe('session-row menu (WEB-1a)', () => {
     expect(useSessionsStore().byId.s1).toBeUndefined()
   })
 
+  it('offers to stop a running turn and delete anyway, and leaves the session alone on a no', async () => {
+    const { wire, wrapper } = await mountSidebar(['s1'])
+    const asked: string[] = []
+    let anyway = false
+    vi.stubGlobal('confirm', (question: string) => {
+      asked.push(question)
+      return question.includes('turn is running') ? anyway : true
+    })
+    const remove = async (): Promise<void> => {
+      await wrapper.find('[data-testid="row-menu-s1"]').trigger('click')
+      await wrapper.find('[data-testid="row-delete-s1"]').trigger('click')
+      wire.socket.fail(-32001, 'turn_running', 'a turn is running', wire.sent('session.delete').at(-1)?.id)
+      await settle()
+    }
+    await remove()
+    expect(asked.at(-1)).toBe('A turn is running in “session 0”. Stop it and delete the session anyway?')
+    expect(wire.sent('session.delete')).toHaveLength(1)
+    expect(useSessionsStore().byId.s1).toBeDefined()
+
+    anyway = true
+    await remove()
+    expect(wire.sent('session.delete')).toHaveLength(3)
+    expect(wire.sent('session.delete').at(-1)?.params).toMatchObject({ sessionId: 's1', force: true })
+    wire.answer('session.delete', { deleted: ['s1'] })
+    await settle()
+    expect(useSessionsStore().byId.s1).toBeUndefined()
+    expect(wrapper.find('[data-testid="sidebar-error"]').exists()).toBe(false)
+  })
+
+  it('renames from the menu, and an empty or cancelled answer changes nothing', async () => {
+    const { wire, wrapper } = await mountSidebar(['s1'])
+    const answers: Array<string | null> = [null, '  ', ' the plan ']
+    vi.stubGlobal('prompt', () => answers.shift() ?? null)
+    for (let i = 0; i < 3; i++) {
+      await wrapper.find('[data-testid="row-menu-s1"]').trigger('click')
+      await wrapper.find('[data-testid="row-rename-s1"]').trigger('click')
+    }
+    expect(wire.sent('session.rename').map((frame) => (frame.params as { name: string }).name)).toEqual(['the plan'])
+    wire.answer('session.rename', {})
+    await settle()
+    expect(wrapper.find('[data-session-id="s1"] .name').text()).toBe('the plan')
+  })
+
+  it('lists the sessions of one git branch, and all again when it has none left', async () => {
+    const { wrapper } = await mountSidebar(['s1', 's2', 's3'])
+    const sessions = useSessionsStore()
+    expect(wrapper.find('[data-testid="branch-filter"]').exists()).toBe(false)
+    const on = (id: string, branch: string): void => { sessions.byId = { ...sessions.byId, [id]: { ...sessions.byId[id]!, branch } } }
+    on('s1', 'master')
+    on('s2', 'feature')
+    await wrapper.vm.$nextTick()
+    const listed = () => wrapper.findAll('[data-testid="session-link"]').map((row) => row.attributes('data-session-id'))
+    const pick = wrapper.find('[data-testid="branch-filter"]')
+    expect(pick.findAll('option').map((option) => option.text())).toEqual(['All branches', 'feature', 'master'])
+    await pick.setValue('feature')
+    expect(listed()).toEqual(['s2'])
+
+    on('s2', 'master')
+    await wrapper.vm.$nextTick()
+    expect(listed()).toEqual(['s1', 's2', 's3'])
+  })
+
   it('downloads the exported transcript as a file, revoking the blob URL on replace or unmount', async () => {
     const { wire, wrapper } = await mountSidebar(['s1'])
     let next = 0

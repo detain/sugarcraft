@@ -283,7 +283,6 @@ final class CmdMediaLangCatalogueTest extends TestCase
         'cmd.session-delete.label',
         'cmd.session-pin.description',
         'cmd.session-pin.label',
-        'cmd.session-pin.web',
         'cmd.sessions.description',
         'cmd.sessions.hint',
         'cmd.sessions.label',

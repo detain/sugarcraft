@@ -77,13 +77,17 @@ code for an HttpOnly session cookie, then holds one WebSocket speaking
 [`../candy-code/docs/SERVER.md`](https://github.com/sugarcraft/candy-code/blob/master/docs/SERVER.md)
 documents the protocol and the UI).
 
-- **Sessions sidebar**: newest first, filter, status, and a badge for every
-  question a session is waiting on (also in the tab title, and as an opt-in
-  desktop notification). Rows for another workspace carry a "Close
+- **Sessions sidebar**: pinned sessions first, then newest first; status, and a
+  badge for every question a session is waiting on (also in the tab title, and
+  as an opt-in desktop notification). The filter box searches names and
+  transcripts on the server, in every directory, and the archived sessions too
+  while they are shown; a second filter picks one git branch. A row's menu pins,
+  renames, forks, exports, archives, closes and deletes it; deleting one whose
+  turn is running asks again, then stops the turn. Rows for another workspace carry a "Close
   `<root>/` host" menu item: it asks first, retries with force when the
   server refuses because a turn is running, and reloads the list after. On a
-  write-scoped connection each row also carries "Share page…" — it publishes a
-  share snapshot and shows the full link with its expiry and a copy button —
+  write-scoped connection each row also carries "Share page…" — it asks how
+  long the link is to work, publishes a share snapshot and shows the full link with its expiry and a copy button —
   and a revoke item per live link the server lists, so any browser can revoke
   a share it never made; the token is kept in memory only, never in storage.
 - **Sub-agents in the sidebar**: tick *Show sub-agents* and a session unfolds

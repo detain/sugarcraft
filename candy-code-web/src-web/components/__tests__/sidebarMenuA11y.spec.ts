@@ -73,7 +73,7 @@ describe('row-action menu keyboard + dismissal (MA-32)', () => {
     const { wrapper } = await mountSidebar(['s1'])
     await wrapper.find('[data-testid="row-menu-s1"]').trigger('click')
     await flushPromises()
-    expect(activeTestId()).toBe('row-fork-s1')
+    expect(activeTestId()).toBe('row-pin-s1')
     wrapper.unmount()
   })
 
@@ -155,11 +155,14 @@ describe('row-action menu keyboard + dismissal (MA-32)', () => {
 })
 
 describe('share dialog reveal (MA-33)', () => {
-  it('publishing scrolls the dialog into view and focuses its copy button', async () => {
+  it('the dialog has the focus while it asks, and its copy button once it has published', async () => {
     const { wire, wrapper } = await mountSidebar(['s1'])
     await wrapper.find('[data-testid="row-menu-s1"]').trigger('click')
     await flushPromises()
     await wrapper.find('[data-testid="row-share-s1"]').trigger('click')
+    await flushPromises()
+    expect(activeTestId()).toBe('share-days')
+    await wrapper.find('[data-testid="share-publish"]').trigger('click')
     wire.answer('session.share', { path: '/s/deadbeefcafe0123deadbeefcafe0123', expiresAt: 1806796800 })
     await flushPromises()
     const dialog = wrapper.find('[data-testid="share-dialog"]')

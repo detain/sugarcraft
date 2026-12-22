@@ -116,10 +116,10 @@ final class Definitions
                 // say so once closed — that is the point).
                 'archived' => Schema::boolean(),
                 'ephemeral' => Schema::boolean(),
-                // ccweb-parity-STEP-05: the store's pin flag, read off the
-                // row. The web paints a marker from it; pinning itself stays
-                // a terminal act (no session.pin RPC) and the listing stays
-                // newest-first (marker only, no sort grouping).
+                // The store's pin flag, read off the row and set by
+                // session.pin. The listing itself stays newest-first, which
+                // is what its cursor pages by: a client puts the pinned ones
+                // on top, as the terminal's picker does.
                 'pinned' => Schema::boolean(),
                 'root' => Schema::string()->describe('Set by the serve gateway on a session another project root\'s workspace host answered for.'),
             ], ['id', 'open', 'status']),

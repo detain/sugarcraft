@@ -239,8 +239,14 @@ export const useSessionsStore = defineStore('sessions', () => {
     if (current) put({ ...current, name })
   }
 
-  async function remove(sessionId: string): Promise<void> {
-    await connection.request('session.delete', { sessionId })
+  /** The state wanted, not a toggle; the answer carries it back. */
+  async function pin(sessionId: string, pinned: boolean): Promise<void> {
+    put(await connection.request('session.pin', { sessionId, pinned }))
+  }
+
+  /** While a turn runs the server refuses with `turn_running`, unless $force stops it first. */
+  async function remove(sessionId: string, force = false): Promise<void> {
+    await connection.request('session.delete', force ? { sessionId, force } : { sessionId })
     drop(sessionId)
   }
 
@@ -558,6 +564,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     archive,
     unarchive,
     rename,
+    pin,
     remove,
     fork,
     close,

@@ -21,6 +21,7 @@ enum WebAction: string
     case FindSession = 'find-session';
     case DeleteSession = 'delete-session';
     case RenameSession = 'rename-session';
+    case PinSession = 'pin-session';
     case RewindSession = 'rewind-session';
     case ExportSession = 'export-session';
     case ShareSession = 'share-session';
@@ -43,6 +44,7 @@ enum WebAction: string
             self::NewSession,
             self::DeleteSession,
             self::RenameSession,
+            self::PinSession,
             self::RewindSession,
             self::ShareSession,
             self::PickModel,

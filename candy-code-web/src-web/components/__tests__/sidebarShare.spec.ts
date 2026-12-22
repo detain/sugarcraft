@@ -14,8 +14,8 @@ import SessionSidebar from '../SessionSidebar.vue'
 
 /**
  * C-WEB-3.e: `session.share` / `session.unshare` get their first callers.
- * A row's menu carries "Share page…" for a write-scoped connection; it
- * publishes a snapshot and the dialog shows the full URL (origin + the
+ * A row's menu carries "Share page…" for a write-scoped connection; it asks
+ * how long the link is to work, publishes a snapshot, and the dialog shows the full URL (origin + the
  * server's token path) with the UTC expiry and a clipboard copy. Live links
  * come from the server's cross-session `session.shares` listing — each gets
  * a revoke item naming only its prefix — so the token is never kept in web
@@ -119,17 +119,29 @@ afterEach(() => {
 describe('share and revoke from the sessions sidebar (C-WEB-3.e)', () => {
   it('a typed /share asks before it publishes', async () => {
     const { wire, wrapper } = await mountSidebar(OWNER_SCOPES)
-    const confirm = vi.fn((_question: string) => true).mockReturnValueOnce(false)
-    vi.stubGlobal('confirm', confirm)
     await runClientAction('share-session', { args: '', sessionId: 's1' })
-    expect(confirm.mock.calls[0]?.[0]).toContain('session s1')
+    expect(wrapper.find('[data-testid="share-dialog"]').text()).toContain('session s1')
+    await wrapper.find('[data-testid="share-cancel"]').trigger('click')
+    expect(wrapper.find('[data-testid="share-dialog"]').exists()).toBe(false)
     expect(wire.sent('session.share')).toHaveLength(0)
 
-    const shared = runClientAction('share-session', { args: '', sessionId: 's1' })
-    await flush()
+    await runClientAction('share-session', { args: '', sessionId: 's1' })
+    await wrapper.find('[data-testid="share-publish"]').trigger('click')
+    // A second click while the first is under way publishes no second page.
+    await wrapper.find('[data-testid="share-publish"]').trigger('click')
     expect(wire.sent('session.share')).toHaveLength(1)
-    wire.answer('session.share', { token: FULL_TOKEN, path: PATH, expiresAt: EXPIRES_AT })
-    await shared
+    wrapper.unmount()
+  })
+
+  it('the link works for as long as was picked, a week unless another time was', async () => {
+    const { wire, wrapper } = await mountSidebar(OWNER_SCOPES)
+    await runClientAction('share-session', { args: '', sessionId: 's1' })
+    const days = wrapper.find<HTMLSelectElement>('[data-testid="share-days"]')
+    expect(days.element.value).toBe('7')
+    expect(days.findAll('option').map((option) => option.text())).toEqual(['1 day', '7 days', '30 days', '90 days', '365 days'])
+    await days.setValue('30')
+    await wrapper.find('[data-testid="share-publish"]').trigger('click')
+    expect(wire.sent('session.share').at(-1)?.params).toMatchObject({ sessionId: 's1', days: 30 })
     wrapper.unmount()
   })
 
@@ -141,11 +153,11 @@ describe('share and revoke from the sessions sidebar (C-WEB-3.e)', () => {
     await wrapper.find('[data-testid="row-menu-s1"]').trigger('click')
     expect(wrapper.find('[data-testid="row-share-s1"]').text()).toBe('Share page…')
     await wrapper.find('[data-testid="row-share-s1"]').trigger('click')
+    expect(wire.sent('session.share')).toHaveLength(0)
+    await wrapper.find('[data-testid="share-publish"]').trigger('click')
 
-    // The store sends the bare params; the protocol client attaches its
-    // retry idempotencyKey for the idempotent-methods family.
-    expect(wire.sent('session.share').at(-1)?.params).toMatchObject({ sessionId: 's1' })
-    expect((wire.sent('session.share').at(-1)?.params as Record<string, unknown>)).not.toHaveProperty('days')
+    // What the dialog said is what is asked for, the preset included.
+    expect(wire.sent('session.share').at(-1)?.params).toMatchObject({ sessionId: 's1', days: 7 })
     const shareFrame = wire.sent('session.share').at(-1)
     if (!shareFrame) throw new Error('no session.share sent')
     wire.socket.answer({ token: FULL_TOKEN, path: PATH, format: 'html', expiresAt: EXPIRES_AT }, shareFrame.id)
@@ -212,6 +224,7 @@ describe('share and revoke from the sessions sidebar (C-WEB-3.e)', () => {
 
     await wrapper.find('[data-testid="row-menu-s1"]').trigger('click')
     await wrapper.find('[data-testid="row-share-s1"]').trigger('click')
+    await wrapper.find('[data-testid="share-publish"]').trigger('click')
     const shareFrame = wire.sent('session.share').at(-1)
     if (!shareFrame) throw new Error('no session.share sent')
     wire.socket.answer({ token: FULL_TOKEN, path: PATH, format: 'html', expiresAt: EXPIRES_AT }, shareFrame.id)

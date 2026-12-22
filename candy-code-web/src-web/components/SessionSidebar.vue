@@ -114,6 +114,13 @@ const canWrite = computed(() => connection.scopes.includes('write'))
  * `session.shares` listing is the record.
  */
 const shareDialog = ref<{ url: string; expiresAt: number } | null>(null)
+/** The session about to be published: the same dialog, asking how long the link is to work. */
+const shareAsk = ref<SessionSummary | null>(null)
+const SHARE_DAYS = [1, 7, 30, 90, 365]
+/** The server's own default, picked beforehand. */
+const shareDays = ref(7)
+const sharing = ref(false)
+const shareDaysSelect = ref<HTMLElement | null>(null)
 const shareCopied = ref(false)
 /** MA-33: the dialog itself and its copy button, for the reveal after publishing. */
 const sharePanel = ref<HTMLElement | null>(null)
@@ -124,9 +131,9 @@ const shareCopyButton = ref<HTMLElement | null>(null)
 // pinned menu/share flows already answer).
 const dialog = useDialog({
   panel: sharePanel,
-  open: () => shareDialog.value !== null,
+  open: () => shareDialog.value !== null || shareAsk.value !== null,
   handleEscape: false,
-  focusOn: () => shareCopyButton.value ?? undefined,
+  focusOn: () => shareCopyButton.value ?? shareDaysSelect.value ?? undefined,
 })
 
 const EXPORT_EXTENSIONS: Record<'markdown' | 'json' | 'text', string> = { markdown: 'md', json: 'json', text: 'txt' }
@@ -141,7 +148,24 @@ const EXPORT_EXTENSIONS: Record<'markdown' | 'json' | 'text', string> = { markdo
  * A hit is a row as it was when the search ran; what the index has heard of
  * the session since (its status, a new name) goes over it.
  */
-const shown = computed(() => (filter.value.trim() === '' ? sessions.items : (sessions.searchResults ?? []).map((hit) => ({ ...hit, ...sessions.byId[hit.id], snippet: hit.snippet }))))
+const matching = computed<SessionSummary[]>(() => (filter.value.trim() === '' ? pinnedFirst(sessions.items) : (sessions.searchResults ?? []).map((hit) => ({ ...hit, ...sessions.byId[hit.id], snippet: hit.snippet }))))
+
+/** As the terminal's list has them; a search keeps the order of its hits. */
+function pinnedFirst(list: SessionSummary[]): SessionSummary[] {
+  return [...list.filter((summary) => summary.pinned === true), ...list.filter((summary) => summary.pinned !== true)]
+}
+
+/** The git branch picked, empty for all: of the branches the sessions here started on. */
+const branch = ref('')
+const branches = computed(() => [...new Set(sessions.items.flatMap((summary) => (summary.branch ? [summary.branch] : [])))].sort((a, b) => a.localeCompare(b)))
+/** A choice only where it would leave something out. */
+const branchChoice = computed(() => branches.value.length > 1 || (branches.value.length === 1 && sessions.items.some((summary) => !summary.branch)))
+/** The last session of the branch picked may go: then all are shown again. */
+const onBranch = computed({
+  get: () => (branchChoice.value && branches.value.includes(branch.value) ? branch.value : ''),
+  set: (name: string) => { branch.value = name },
+})
+const shown = computed(() => (onBranch.value === '' ? matching.value : matching.value.filter((summary) => summary.branch === onBranch.value)))
 watch([filter, () => tree.showNested, () => sessions.showArchived], ([term, nested]) => sessions.search(term, nested))
 // A search the lost connection refused is put again by the one that follows.
 watch(() => connection.connected, (on) => {
@@ -438,7 +462,26 @@ async function closeHost(summary: SessionSummary): Promise<void> {
 async function removeRow(summary: SessionSummary): Promise<void> {
   menuFor.value = null
   if (!window.confirm(t('web.chrome.sidebar.delete_confirm', { name: title(summary) }))) return
-  await act(() => sessions.remove(summary.id))
+  await act(async () => {
+    try {
+      await sessions.remove(summary.id)
+    } catch (failure) {
+      if (!(failure instanceof ProtocolError) || failure.kind !== 'turn_running') throw failure
+      if (!window.confirm(t('web.chrome.sidebar.delete_turn_confirm', { name: title(summary) }))) return
+      await sessions.remove(summary.id, true)
+    }
+  })
+}
+
+async function renameRow(summary: SessionSummary): Promise<void> {
+  menuFor.value = null
+  const name = window.prompt(t('web.views.session.rename_prompt'), summary.name ?? '')?.trim() ?? ''
+  if (name !== '') await act(() => sessions.rename(summary.id, name))
+}
+
+async function pinRow(summary: SessionSummary): Promise<void> {
+  menuFor.value = null
+  await act(() => sessions.pin(summary.id, summary.pinned !== true))
 }
 
 async function exportRow(summary: SessionSummary, format: 'markdown' | 'json' | 'text'): Promise<void> {
@@ -466,26 +509,43 @@ function expiryLabel(expiresAt: number): string {
   return new Date(expiresAt * 1000).toISOString().slice(0, 16).replace('T', ' ')
 }
 
+/** Ask before publishing: who can read it, and for how long. */
+async function shareRow(summary: SessionSummary): Promise<void> {
+  menuFor.value = null
+  shareDialog.value = null
+  shareCopied.value = false
+  shareAsk.value = summary
+  await revealShare()
+}
+
+/**
+ * MA-33: the dialog stands at the bottom of a scrollable list and the sidebar
+ * never moves: one that scrolled off-screen silently fails to exist.
+ */
+async function revealShare(): Promise<void> {
+  await nextTick()
+  // Optional-call: a missing scrollIntoView (some DOM shims) must not break the share
+  // itself — the reveal is a progressive enhancement on top of the emitted dialog.
+  sharePanel.value?.scrollIntoView?.({ block: 'nearest' })
+}
+
 /**
  * C-WEB-3.e: publish a share page and show its URL. The full token arrives
  * only in this response and renders as plain interpolation below — never
  * v-html, never a stored value.
  */
-async function shareRow(summary: SessionSummary): Promise<void> {
-  menuFor.value = null
-  shareCopied.value = false
+async function publishShare(): Promise<void> {
+  const summary = shareAsk.value
+  if (summary === null || sharing.value) return
+  sharing.value = true
   await act(async () => {
-    const result = await sessions.share(summary.id)
+    const result = await sessions.share(summary.id, shareDays.value)
     shareDialog.value = { url: `${window.location.origin}${result.path}`, expiresAt: result.expiresAt }
-    // MA-33: the token appears at the bottom of a scrollable list and the sidebar never
-    // moves — a share that scrolled off-screen silently fails to exist. Reveal it and
-    // take focus with it (role=dialog + aria-label the block already carries).
-    await nextTick()
-    // Optional-call: a missing scrollIntoView (some DOM shims) must not break the share
-    // itself — the reveal is a progressive enhancement on top of the emitted dialog.
-    sharePanel.value?.scrollIntoView?.({ block: 'nearest' })
-    shareCopyButton.value?.focus()
   })
+  sharing.value = false
+  shareAsk.value = null
+  await revealShare()
+  shareCopyButton.value?.focus()
 }
 
 /** C-WEB-3.e: revoke one listed share by its full token; the store re-reads the listing after. */
@@ -496,6 +556,7 @@ async function unshareRow(row: SessionShareRow): Promise<void> {
 
 function closeShareDialog(): void {
   shareDialog.value = null
+  shareAsk.value = null
   shareCopied.value = false
 }
 
@@ -547,14 +608,17 @@ provideClientAction('find-session', async ({ args }) => {
   await nextTick()
   filterInput.value?.focus()
 })
+provideClientAction('pin-session', async ({ sessionId }) => {
+  const summary = rowOf(sessionId)
+  const pinned = summary.pinned !== true
+  await sessions.pin(sessionId, pinned)
+  return t(pinned ? 'web.actions.pinned' : 'web.actions.unpinned', { name: title(summary) })
+})
 provideClientAction('delete-session', ({ sessionId }) => removeRow(rowOf(sessionId)))
 provideClientAction('export-session', ({ sessionId }) => exportRow(rowOf(sessionId), 'markdown'))
 provideClientAction('share-session', async ({ sessionId }) => {
   const summary = rowOf(sessionId)
-  // In the terminal the bare command writes a file for the user alone. Here it
-  // publishes, which its name does not say.
-  if (!window.confirm(t('web.chrome.sidebar.share_confirm', { name: title(summary) }))) return
-  // The link shows in here.
+  // The dialog stands in here.
   layout.toggleSidebar(true)
   await shareRow(summary)
 })
@@ -573,7 +637,7 @@ onBeforeUnmount(() => {
  * somebody else's shortcut. The same guard PermissionCard applies to y/a/n.
  */
 function onKey(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && shareDialog.value !== null) {
+  if (event.key === 'Escape' && (shareDialog.value !== null || shareAsk.value !== null)) {
     closeShareDialog()
     return
   }
@@ -626,6 +690,12 @@ function onKey(event: KeyboardEvent): void {
       <button v-if="canWrite" type="button" :disabled="importing || !connection.connected" :aria-busy="importing" :title="!connection.connected ? t('web.chrome.banner.no_answer') : t('web.chrome.sidebar.import_hint')" data-testid="import-session" @click="pickTranscript">{{ t('web.chrome.sidebar.import') }}</button>
     </div>
     <input ref="filterInput" v-model="filter" type="search" :placeholder="t('web.chrome.sidebar.filter_placeholder')" :aria-label="t('web.chrome.sidebar.filter_aria')">
+    <label v-if="branchChoice" class="tray">{{ t('web.chrome.sidebar.branch_filter') }}
+      <select v-model="onBranch" data-testid="branch-filter">
+        <option value="">{{ t('web.chrome.sidebar.branch_all') }}</option>
+        <option v-for="name in branches" :key="name" :value="name">{{ name }}</option>
+      </select>
+    </label>
     <!-- C-SES-7.e: the tray toggle drives the store's re-read of the server. -->
     <label class="tray"><input v-model="trayShown" type="checkbox" data-testid="show-archived"> {{ t('web.chrome.sidebar.show_archived') }}</label>
     <label class="tray"><input v-model="tree.showNested" type="checkbox" data-testid="show-nested"> {{ t('web.chrome.sidebar.show_nested') }}</label>
@@ -700,6 +770,9 @@ function onKey(event: KeyboardEvent): void {
           @click="menuFor = menuFor === summary.id ? null : summary.id"
         >&#8942;</button>
         <ul v-if="menuFor === summary.id" class="menu" role="menu" data-testid="row-actions" :data-menu-owner="summary.id" @keydown="onMenuKey">
+          <!-- An incognito session has no row on the server that could keep either. -->
+          <li v-if="canWrite && summary.ephemeral !== true"><button type="button" role="menuitem" :data-testid="`row-pin-${summary.id}`" @click="pinRow(summary)">{{ summary.pinned === true ? t('web.chrome.sidebar.unpin') : t('web.chrome.sidebar.pin') }}</button></li>
+          <li v-if="canWrite && summary.ephemeral !== true"><button type="button" role="menuitem" :data-testid="`row-rename-${summary.id}`" @click="renameRow(summary)">{{ t('web.chrome.sidebar.rename') }}</button></li>
           <li><button type="button" role="menuitem" :data-testid="`row-fork-${summary.id}`" @click="fork(summary)">{{ t('web.chrome.sidebar.fork') }}</button></li>
           <li><button type="button" role="menuitem" :data-testid="`row-export-markdown-${summary.id}`" @click="exportRow(summary, 'markdown')">{{ t('web.chrome.sidebar.export_markdown') }}</button></li>
           <li><button type="button" role="menuitem" :data-testid="`row-export-json-${summary.id}`" @click="exportRow(summary, 'json')">{{ t('web.chrome.sidebar.export_json') }}</button></li>
@@ -721,7 +794,20 @@ function onKey(event: KeyboardEvent): void {
     <!-- M-20: the listing walk caps at sessions.listCap rows; say so loudly
          instead of letting the next-oldest sessions be invisibly nonexistent. -->
     <p v-if="sessions.capped" class="capped" role="status" data-testid="sessions-capped">{{ t('web.chrome.sidebar.capped', { n: sessions.listCap }) }}</p>
-    <div v-if="shareDialog" ref="sharePanel" class="share" role="dialog" aria-modal="true" :aria-label="t('web.chrome.sidebar.share_dialog_aria')" data-testid="share-dialog" @keydown="dialog.onKeydown">
+    <div v-if="shareDialog || shareAsk" ref="sharePanel" class="share" role="dialog" aria-modal="true" :aria-label="t('web.chrome.sidebar.share_dialog_aria')" data-testid="share-dialog" @keydown="dialog.onKeydown">
+      <template v-if="shareAsk">
+      <p>{{ t('web.chrome.sidebar.share_confirm', { name: title(shareAsk) }) }}</p>
+      <label class="share-days">{{ t('web.chrome.sidebar.share_days_label') }}
+        <select ref="shareDaysSelect" v-model.number="shareDays" data-testid="share-days">
+          <option v-for="days in SHARE_DAYS" :key="days" :value="days">{{ days === 1 ? t('web.chrome.sidebar.share_day') : t('web.chrome.sidebar.share_days', { n: days }) }}</option>
+        </select>
+      </label>
+      <div class="share-actions">
+        <button type="button" class="primary" :disabled="sharing" :aria-busy="sharing" data-testid="share-publish" @click="publishShare">{{ t('web.chrome.sidebar.share_publish') }}</button>
+        <button type="button" data-testid="share-cancel" @click="closeShareDialog">{{ t('web.panels.cancel') }}</button>
+      </div>
+      </template>
+      <template v-else-if="shareDialog">
       <p>{{ t('web.chrome.sidebar.share_published') }}</p>
       <code class="share-url" data-testid="share-url">{{ shareDialog.url }}</code>
       <p class="share-expiry" data-testid="share-expiry">{{ t('web.chrome.sidebar.share_expiry', { when: expiryLabel(shareDialog.expiresAt) }) }}</p>
@@ -729,6 +815,7 @@ function onKey(event: KeyboardEvent): void {
         <button ref="shareCopyButton" type="button" class="primary" data-testid="share-copy" @click="copyShareUrl">{{ shareCopied ? t('web.chrome.sidebar.revoked') : t('web.chrome.sidebar.share_copy') }}</button>
         <button type="button" data-testid="share-close" @click="closeShareDialog">{{ t('web.chrome.sidebar.close') }}</button>
       </div>
+      </template>
     </div>
   </nav>
 </template>
@@ -990,6 +1077,24 @@ button.expander {
 }
 .share-expiry {
   color: var(--muted);
+}
+.share-days,
+.tray:has(select) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.4rem;
+}
+select {
+  max-width: 100%;
+  min-width: 0;
+  font: inherit;
+  padding: 0.2rem 0.3rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 .share-actions {
   display: flex;

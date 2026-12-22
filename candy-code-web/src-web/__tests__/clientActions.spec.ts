@@ -20,7 +20,7 @@ import { FakeSocket, FakeTimers, helloResult } from './fakes'
 
 /** Typed against the generated protocol, so a new action fails the type check until it is listed. */
 const ACTIONS = Object.keys({
-  'new-session': 1, 'find-session': 1, 'delete-session': 1, 'rename-session': 1, 'rewind-session': 1,
+  'new-session': 1, 'find-session': 1, 'delete-session': 1, 'rename-session': 1, 'pin-session': 1, 'rewind-session': 1,
   'export-session': 1, 'share-session': 1, 'close-tab': 1, 'close-other-tabs': 1, 'copy-reply': 1,
   'pick-model': 1, 'pick-mode': 1, generate: 1, 'play-media': 1, 'change-theme': 1, 'open-settings': 1,
   'show-keys': 1, 'open-docs': 1,

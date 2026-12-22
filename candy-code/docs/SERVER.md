@@ -579,6 +579,7 @@ it and the two tables below are generated from the code
 | `session.get` | read |  | `sessionId` | A session's snapshot: rows, status, queue, open questions, usage; limit/beforeIndex page the rows. |
 | `session.import` | write | yes | `content` | Import an external agent transcript carried in the request; byte-identical re-sends land in the same session. |
 | `session.list` | read |  | — | The workspace's sessions, newest activity first, paged. |
+| `session.pin` | write | yes | `sessionId`, `pinned` | Pin a session, or unpin it: clients list pinned sessions first, and pruning spares them. |
 | `session.queue` | read |  | `sessionId` | The prompts queued behind the running turn. |
 | `session.rename` | write | yes | `sessionId`, `name` | Rename a session. |
 | `session.send` | write | yes | `sessionId`, `text` | Send a prompt: start a turn, or queue / steer / interrupt the running one. |

@@ -134,7 +134,7 @@ final class Gateway implements MessageHandler
      */
     private const STORED_ONLY = [
         'agents.subtree', 'agents.transcript', 'session.children', 'session.rename', 'session.fork', 'session.close', 'session.delete', 'session.export',
-        'session.archive', 'session.unarchive', 'session.share', 'session.shares', 'session.unsubscribe',
+        'session.archive', 'session.unarchive', 'session.pin', 'session.share', 'session.shares', 'session.unsubscribe',
     ];
 
     private readonly AnsweringDirectories $answering;
