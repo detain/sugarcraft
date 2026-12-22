@@ -41,6 +41,7 @@ final class Definitions
     /** @return array<string, Schema> name => schema, sorted by name */
     public static function all(): array
     {
+        $relayedBy = Schema::string()->describe('Set by the serve gateway when another project root\'s workspace host answered; absent for a viewer token.');
         $defs = [
             self::SESSION_ID => Schema::string(128)->describe('A session id: letters, digits, ".", "_" and "-".'),
             self::PERMISSION_MODE => Schema::enum(\array_map(static fn (PermissionMode $mode): string => $mode->value, PermissionMode::cases())),
@@ -192,11 +193,13 @@ final class Definitions
                     'snapshot' => Schema::ref(self::SNAPSHOT),
                     'throughSeq' => Schema::integer(0),
                     'pendingAsks' => Schema::arrayOf(Schema::ref(self::PENDING_ASK)),
+                    'root' => $relayedBy,
                 ], ['reset', 'snapshot', 'throughSeq', 'pendingAsks'])->describe('Caught up from a snapshot; live from throughSeq.'),
                 Schema::object([
                     'fromSeq' => Schema::integer(1),
                     'throughSeq' => Schema::integer(0),
                     'pendingAsks' => Schema::arrayOf(Schema::ref(self::PENDING_ASK)),
+                    'root' => $relayedBy,
                 ], ['fromSeq', 'throughSeq', 'pendingAsks'])->describe('Replaying from fromSeq through throughSeq, then live.'),
             ),
             self::ADMISSION => Schema::object([

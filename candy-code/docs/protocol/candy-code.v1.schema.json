@@ -1500,6 +1500,10 @@
                             "items": {
                                 "$ref": "#/$defs/PendingAsk"
                             }
+                        },
+                        "root": {
+                            "type": "string",
+                            "description": "Set by the serve gateway when another project root's workspace host answered; absent for a viewer token."
                         }
                     },
                     "required": [
@@ -1526,6 +1530,10 @@
                             "items": {
                                 "$ref": "#/$defs/PendingAsk"
                             }
+                        },
+                        "root": {
+                            "type": "string",
+                            "description": "Set by the serve gateway when another project root's workspace host answered; absent for a viewer token."
                         }
                     },
                     "required": [
@@ -4205,6 +4213,11 @@
                     "turnsRunning": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "backgroundRunning": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Background agents and workflows still running, and the /loop schedules of open sessions."
                     },
                     "draining": {
                         "type": "boolean"

@@ -1173,7 +1173,10 @@ lists, the MCP clients started once per launch). So a second root runs in a
   running); `workspace.close {root, force?}` stops it, refused (`-32010`,
   `turn_running`) while one of its turns runs unless `force`. The server's own
   root is `primary` and closes only with the server. A `root` that is not a
-  directory is `-32004` `root_not_found`; at most eight hosts run at once
+  directory is `-32004` `root_not_found`; at most eight hosts run at once.
+  When a ninth is needed, the longest-idle host is stopped if nobody follows
+  one of its sessions, no request waits on it, and it runs no turn, background
+  agent, workflow or `/loop`; if every host is needed the request is refused
   (`too_many_workspaces`).
 - **Routing.** A request whose params name another `root` goes to that
   root's host — `session.create {root}`, `session.list {root}` — and so does
@@ -1208,8 +1211,8 @@ lists, the MCP clients started once per launch). So a second root runs in a
   following one of its sessions as `server.overflow {sessionId, dropped: 0,
   action: "host-lost"}` — the host died, nothing fell behind; resubscribing
   starts a fresh host, which opens the session from its store. A host that
-  nobody follows and that runs no turn is stopped after 15 minutes idle, which
-  bounds a long-running PHP process's memory.
+  nobody follows and that runs nothing (as above) is stopped after 15 minutes
+  idle, which bounds a long-running PHP process's memory.
 - **A host that wedges** (alive, never answering) cannot park a call forever:
   every forwarded call has a 300-second deadline, after which the client gets
   the retryable `busy` error (`kind: "host_timeout"`) and the call stops

@@ -192,6 +192,64 @@ final class WorkspaceSharedStoreTest extends TestCase
         self::assertSame([], $this->gateway->hostRoots());
     }
 
+    public function testTheLongestIdleHostMakesRoomForAnotherDirectory(): void
+    {
+        [$gamma, $delta] = $this->houseOfTwo();
+        $client = $this->client();
+        $this->fixture->store->createSession('b1', 'p', 'm', cwd: $this->beta);
+        $this->fixture->store->createSession('g1', 'p', 'm', cwd: $gamma);
+        $this->fixture->store->createSession('d1', 'p', 'm', cwd: $delta);
+        $this->call($client, 'session.get', ['sessionId' => 'b1']);
+        $this->call($client, 'session.get', ['sessionId' => 'g1']);
+        $this->call($client, 'session.get', ['sessionId' => 'b1']);
+
+        self::assertSame($delta, $this->call($client, 'session.get', ['sessionId' => 'd1'])['root']);
+
+        self::assertSame([$this->beta, $delta], $this->gateway->hostRoots(), 'gamma was used longest ago');
+        self::assertSame($gamma, $this->call($client, 'session.get', ['sessionId' => 'g1'])['root'], 'and starts again when it is needed');
+        self::assertSame([$delta, $gamma], $this->gateway->hostRoots());
+    }
+
+    public function testDirectoriesOpenedTogetherEachStopAHostOfTheirOwn(): void
+    {
+        [$gamma, $delta] = $this->houseOfTwo();
+        \mkdir($this->fixture->dir . '/epsilon', 0o700);
+        $epsilon = (string) \realpath($this->fixture->dir . '/epsilon');
+        $client = $this->client();
+        $this->call($client, 'workspace.open', ['root' => $this->beta]);
+        $this->call($client, 'workspace.open', ['root' => $gamma]);
+
+        foreach (['d' => $delta, 'e' => $epsilon] as $id => $root) {
+            $client->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => $id, 'method' => 'workspace.open', 'params' => ['root' => $root]]));
+        }
+        self::assertTrue($this->runUntil(static fn (): bool => $client->response('d') !== null && $client->response('e') !== null, 40.0));
+
+        self::assertArrayHasKey('result', (array) $client->response('d'));
+        self::assertArrayHasKey('result', (array) $client->response('e'));
+        $roots = $this->gateway->hostRoots();
+        \sort($roots);
+        self::assertSame([$delta, $epsilon], $roots);
+    }
+
+    public function testAHostThatIsFollowedOrHasWorkIsNotStoppedForAnother(): void
+    {
+        [$gamma, $delta] = $this->houseOfTwo();
+        $client = $this->client();
+        $followed = (string) $this->call($client, 'session.create', ['root' => $this->beta])['id'];
+        $this->call($client, 'session.subscribe', ['sessionId' => $followed]);
+        // Nobody follows this one, and its loop would end with its process.
+        $looping = (string) $this->call($client, 'session.create', ['root' => $gamma])['id'];
+        $this->call($client, 'command.exec', ['sessionId' => $looping, 'name' => 'loop', 'args' => '1h look again']);
+        $refused = $this->refusal($client, 'workspace.open', ['root' => $delta]);
+
+        self::assertSame('too_many_workspaces', $refused['data']['kind']);
+        self::assertSame([$this->beta, $gamma], $this->gateway->hostRoots());
+
+        // What the refusal asks for works.
+        $this->call($client, 'workspace.close', ['root' => $this->beta]);
+        self::assertTrue($this->call($client, 'workspace.open', ['root' => $delta])['running']);
+    }
+
     public function testAHostThatRenamesAnotherDirectorysSessionDoesNotTakeItOver(): void
     {
         \mkdir($this->fixture->dir . '/gamma', 0o700);
@@ -257,6 +315,33 @@ final class WorkspaceSharedStoreTest extends TestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    /**
+     * Room for two hosts, so the limit is met without eight processes.
+     *
+     * @return array{string, string} two more project directories
+     */
+    private function houseOfTwo(): array
+    {
+        (new \ReflectionProperty(Gateway::class, 'maxHosts'))->setValue($this->gateway, 2);
+        \mkdir($this->fixture->dir . '/gamma', 0o700);
+        \mkdir($this->fixture->dir . '/delta', 0o700);
+
+        return [(string) \realpath($this->fixture->dir . '/gamma'), (string) \realpath($this->fixture->dir . '/delta')];
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed> the error $method was refused with
+     */
+    private function refusal(WireClient $client, string $method, array $params): array
+    {
+        $client->raw((string) \json_encode(['jsonrpc' => '2.0', 'id' => $id = 'r' . \bin2hex(\random_bytes(4)), 'method' => $method, 'params' => $params]));
+        self::assertTrue($this->runUntil(static fn (): bool => $client->response($id) !== null, 40.0), $method . ' was never answered');
+
+        return (array) ((array) $client->response($id))['error'];
+    }
 
     /** A gateway over the fixture's server; a second one is what a restart leaves: no memory of any session. */
     private function gateway(string $runDir = 'run'): Gateway

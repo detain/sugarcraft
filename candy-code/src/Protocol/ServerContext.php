@@ -881,6 +881,27 @@ final class ServerContext
     }
 
     /**
+     * What this process keeps going beside its turns: running background
+     * agents and workflows, whose results it delivers, and the `/loop`s of
+     * its open sessions, which end with it.
+     */
+    public function backgroundRunning(): int
+    {
+        $workspace = $this->hub->workspace();
+        $running = $workspace->backgroundSupervisor === null ? 0 : \count($workspace->backgroundSupervisor->liveSessions());
+        $schedules = $workspace->service(\SugarCraft\Code\Background\ScheduleRegistry::class);
+        if ($schedules instanceof \SugarCraft\Code\Background\ScheduleRegistry) {
+            foreach ($schedules->all() as $schedule) {
+                if ($schedule->sessionId !== null && $schedule->enabled && $this->hub->isOpen($schedule->sessionId)) {
+                    $running++;
+                }
+            }
+        }
+
+        return $running;
+    }
+
+    /**
      * Fold every running turn's live events (the host's tick). Also notices a
      * host the hub evicted, and drops its feed.
      *

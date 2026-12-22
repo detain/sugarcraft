@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import type { SessionSummary } from '../../protocol/generated'
 import { createAppRouter } from '../../router'
+import { useSessionStore } from '../../stores/session'
 import { useSessionsStore } from '../../stores/sessions'
 import { Wire } from '../grid/__tests__/harness'
 import SessionSidebar from '../SessionSidebar.vue'
@@ -85,6 +86,22 @@ describe('close a non-primary root host from the sidebar (C-WEB-3.d)', () => {
     const item = wrapper.find('[data-testid="row-close-host-s2"]')
     expect(item.exists()).toBe(true)
     expect(item.text()).toBe('Close other/ host')
+  })
+
+  it('offers the item once the session was opened, as the listing cannot say a host runs', async () => {
+    const { wire, wrapper } = await mountSidebar()
+    useSessionsStore().byId = { s1: stopped('s1', SERVER_ROOT), s2: stopped('s2', OTHER_ROOT) }
+    await wrapper.find('[data-testid="row-menu-s2"]').trigger('click')
+    expect(wrapper.find('[data-testid="row-close-host-s2"]').exists()).toBe(false)
+
+    const opened = useSessionStore('s2').subscribe()
+    wire.answer('session.subscribe', {
+      reset: true, throughSeq: 1, pendingAsks: [], root: OTHER_ROOT,
+      snapshot: { sessionId: 's2', status: 'idle', lastSeq: 1, pendingAsks: [], queue: [], messages: [] },
+    })
+    await opened
+    await settle()
+    expect(wrapper.find('[data-testid="row-close-host-s2"]').exists()).toBe(true)
   })
 
   it('asks before closing the host, and sends nothing when the answer is no', async () => {

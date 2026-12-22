@@ -202,6 +202,7 @@ final class BgPermissionAskRelayTest extends TestCase
         self::assertNotNull($events);
         $events->poll();
         self::assertCount(1, $client->events('permission.asked'));
+        self::assertSame(1, $client->call('server.health')['backgroundRunning'], 'the server is not at rest while it runs');
 
         // A dead daemon's reap looks exactly like this to the event pump.
         $supervisor->addSession(new BackgroundSession(
@@ -213,6 +214,7 @@ final class BgPermissionAskRelayTest extends TestCase
             status: BackgroundSessionStatus::Completed,
         ));
         $events->poll();
+        self::assertSame(0, $client->call('server.health')['backgroundRunning']);
 
         $settled = $client->events('permission.settled');
         self::assertCount(1, $settled);

@@ -10,6 +10,7 @@ import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
 import { useClientToolsStore } from './clientTools'
 import { useLayoutStore } from './layout'
+import { useSessionsStore } from './sessions'
 import { applyEvent, applyOlderPage, applyPendingAsks, applySnapshot, createState, noteOverflow, overflowNoticeCopy, type ToolItem } from './reducer'
 
 export type Delivery = 'queue' | 'steer' | 'interrupt'
@@ -300,6 +301,7 @@ function setup(sessionId: string) {
       // server frame and come back too_large.
       const subscription = await connection.request('session.subscribe', { ...(afterSeq === undefined ? { sessionId } : { sessionId, afterSeq }), snapshotLimit: SNAPSHOT_PAGE_LIMIT })
       applySubscription(subscription)
+      if (subscription.root !== undefined) useSessionsStore().answeredBy(sessionId, subscription.root)
       // Nothing runs a session whose directory is gone: no command, no tool.
       if (state.readOnly !== null) return
       void loadCommands()

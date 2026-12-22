@@ -173,6 +173,7 @@ final class ServerMethods
             'uptimeS' => $call->server->uptimeSeconds(),
             'sessionsOpen' => \count($call->server->hub()->openSessionIds()),
             'turnsRunning' => $call->server->turnsRunning(),
+            'backgroundRunning' => $call->server->backgroundRunning(),
             'draining' => $call->server->isDraining(),
         ];
     }

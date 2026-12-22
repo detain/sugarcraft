@@ -74,6 +74,15 @@ export const useSessionsStore = defineStore('sessions', () => {
     byId.value = { ...byId.value, [summary.id]: { ...byId.value[summary.id], ...summary } }
   }
 
+  /**
+   * $root's workspace host answered for the session, so there is a host to
+   * close: the listing comes from the server's own process and cannot say.
+   */
+  function answeredBy(sessionId: string, root: string): void {
+    const row = byId.value[sessionId]
+    if (row !== undefined && row.root !== root) put({ ...row, root })
+  }
+
   async function load(): Promise<void> {
     loading.value = true
     error.value = null
@@ -541,5 +550,6 @@ export const useSessionsStore = defineStore('sessions', () => {
     closeRoot,
     clearIndex,
     rootOf,
+    answeredBy,
   }
 })

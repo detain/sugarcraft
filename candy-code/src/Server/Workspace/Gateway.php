@@ -100,8 +100,11 @@ final class Gateway implements MessageHandler
     /** How many workspace hosts may run at once. */
     public const MAX_HOSTS = 8;
 
-    /** An idle host (no subscriber, no turn) is stopped after this long. */
+    /** A host at rest ({@see atRest()}) is stopped after this long. */
     public const IDLE_RECYCLE_SECONDS = 900.0;
+
+    /** How long a host may take to say whether it is at rest. */
+    public const HEALTH_DEADLINE_SECONDS = 5.0;
 
     /** How often idle hosts are looked for. */
     public const RECYCLE_CHECK_SECONDS = 60.0;
@@ -143,6 +146,11 @@ final class Gateway implements MessageHandler
     private array $sessionRoots = [];
 
     private int $maxSessionRoots = self::MAX_SESSION_ROOTS;
+
+    private int $maxHosts = self::MAX_HOSTS;
+
+    /** @var array<string, true> roots whose host is being asked whether it may stop to make room */
+    private array $leaving = [];
 
     private float $forwardDeadline = self::FORWARD_DEADLINE_SECONDS;
 
@@ -953,11 +961,15 @@ final class Gateway implements MessageHandler
         if ($this->stopped) {
             return \React\Promise\reject(RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining'));
         }
-        if (\count($this->hosts) + \count($this->starting) >= self::MAX_HOSTS) {
-            return \React\Promise\reject(RpcError::of(ErrorCode::Busy, \sprintf('%d workspaces are already open; close one first', self::MAX_HOSTS), 'too_many_workspaces'));
-        }
+        $room = \count($this->hosts) + \count($this->starting) < $this->maxHosts ? \React\Promise\resolve(null) : $this->makeRoom();
 
-        $promise = WorkspaceHostClient::start($root, $this->config, $this->runDir, $this->version, $this->loop, $this->childEnv)->then(
+        $promise = $room->then(function () use ($root): PromiseInterface {
+            if ($this->stopped) {
+                throw RpcError::of(ErrorCode::Busy, 'the server is shutting down', 'draining');
+            }
+
+            return WorkspaceHostClient::start($root, $this->config, $this->runDir, $this->version, $this->loop, $this->childEnv);
+        })->then(
             function (WorkspaceHostClient $host) use ($root): WorkspaceHostClient {
                 unset($this->starting[$root]);
                 if ($this->stopped) {
@@ -981,9 +993,92 @@ final class Gateway implements MessageHandler
                 throw $e;
             },
         );
-        $this->starting[$root] = $promise;
+        // A refusal that is there at once has nothing left to start.
+        $settled = false;
+        $promise->then(null, static function () use (&$settled): void {
+            $settled = true;
+        });
+        if (!$settled && !isset($this->hosts[$root])) {
+            $this->starting[$root] = $promise;
+        }
 
         return $promise;
+    }
+
+    /**
+     * Stop the longest-idle host that is at rest, so that another can start.
+     * Reading an old session starts its directory's host, so a full house is
+     * mostly hosts somebody looked into once.
+     *
+     * @param array<string, true> $passed the roots already found to be working
+     *
+     * @return PromiseInterface<null> rejects with too_many_workspaces when every host is needed
+     */
+    private function makeRoom(array $passed = []): PromiseInterface
+    {
+        if ($passed !== [] && \count($this->hosts) + \count($this->starting) <= $this->maxHosts) {
+            // One left by itself while another was asked; the host this is for counts as starting.
+            return \React\Promise\resolve(null);
+        }
+        $longest = null;
+        foreach ($this->hosts as $root => $host) {
+            if (!isset($passed[$root]) && !isset($this->leaving[$root]) && !$this->isInUse($root)
+                && ($longest === null || $host->idleSeconds() > $this->hosts[$longest]->idleSeconds())) {
+                $longest = $root;
+            }
+        }
+        if ($longest === null) {
+            return \React\Promise\reject(RpcError::of(ErrorCode::Busy, \sprintf('%d workspaces are already open; close one first', $this->maxHosts), 'too_many_workspaces'));
+        }
+
+        // Taken, so that two directories opened together do not both count on the room it leaves.
+        $this->leaving[$longest] = true;
+
+        return $this->atRest($longest)->then(function (bool $atRest) use ($longest, $passed): ?PromiseInterface {
+            unset($this->leaving[$longest]);
+            if (!$atRest) {
+                return $this->makeRoom([...$passed, $longest => true]);
+            }
+            $this->retire($longest, 'made room for another workspace');
+
+            return null;
+        });
+    }
+
+    /** Whether a client follows one of $root's sessions or waits on an answer from its host. */
+    private function isInUse(string $root): bool
+    {
+        if (($this->inFlight[$root] ?? 0) > 0) {
+            return true;
+        }
+        foreach ($this->subscribers as $sessionId => $followers) {
+            if ($followers !== [] && ($this->sessionRoots[$sessionId] ?? null) === $root) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether stopping $root's host would end nothing and be noticed by
+     * nobody. One that does not say is taken to be working.
+     *
+     * @return PromiseInterface<bool>
+     */
+    private function atRest(string $root): PromiseInterface
+    {
+        $host = $this->hosts[$root];
+
+        return $host->rpc()->callPreserving('server.health', new \stdClass(), self::HEALTH_DEADLINE_SECONDS, $this->loop)->then(
+            // Asked again after the answer: a client may have come meanwhile.
+            fn (mixed $health): bool => $health instanceof \stdClass
+                && ($health->turnsRunning ?? null) === 0
+                && ($health->backgroundRunning ?? null) === 0
+                && ($this->hosts[$root] ?? null) === $host
+                && !$this->isInUse($root),
+            static fn (): bool => false,
+        );
     }
 
     /** One event from $root's host, to the clients following it. */
@@ -1146,24 +1241,17 @@ final class Gateway implements MessageHandler
         });
     }
 
-    /** Stop the hosts nobody follows, that wait on nothing and run no turn. */
+    /** Stop the hosts nobody has used for a while that are at rest. */
     private function recycleIdle(): void
     {
         foreach ($this->hosts as $root => $host) {
-            if ($host->idleSeconds() < self::IDLE_RECYCLE_SECONDS || ($this->inFlight[$root] ?? 0) > 0) {
+            if ($host->idleSeconds() < self::IDLE_RECYCLE_SECONDS || $this->isInUse($root)) {
                 continue;
             }
-            foreach ($this->subscribers as $sessionId => $followers) {
-                if ($followers !== [] && ($this->sessionRoots[$sessionId] ?? null) === $root) {
-                    continue 2;
-                }
-            }
-            $host->rpc()->call('server.health')->then(function (array $health) use ($root, $host): void {
-                if ((int) ($health['turnsRunning'] ?? 0) === 0 && ($this->hosts[$root] ?? null) === $host
-                    && $host->idleSeconds() >= self::IDLE_RECYCLE_SECONDS) {
+            $this->atRest($root)->then(function (bool $atRest) use ($root, $host): void {
+                if ($atRest && $host->idleSeconds() >= self::IDLE_RECYCLE_SECONDS) {
                     $this->retire($root, 'idle');
                 }
-            }, static function (): void {
             });
         }
     }
