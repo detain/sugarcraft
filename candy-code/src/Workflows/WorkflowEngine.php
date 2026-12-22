@@ -18,6 +18,7 @@ use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Context\EnvironmentBlock;
+use SugarCraft\Code\Context\Utf8Scrub;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentManager;
@@ -3064,7 +3065,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // plan board) must not cost the run its record: most writers of it
             // are best effort, so nobody would hear of it.
             array_walk_recursive($data, static function (mixed &$value): void {
-                $value = is_string($value) ? mb_scrub($value, 'UTF-8') : $value;
+                $value = is_string($value) ? Utf8Scrub::clean($value) : $value;
             });
             $file->write($data);
         }

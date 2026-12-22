@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Context\Utf8Scrub;
+
 /**
  * The item-level resume credit of a `type: map` stage: a ledger of every
  * settled (or partly settled) item that rides the run record, so a pause, a
@@ -104,9 +106,23 @@ final class MapItemLedger
         return $ledger;
     }
 
-    /** The identity of one item value: a changed value earns no credit. */
+    /**
+     * The identity of one item value: a changed value earns no credit. A byte
+     * that is not UTF-8 counts as what the run record puts in its place
+     * ({@see Utf8Scrub}), so a board row read back from it is the same item. A
+     * text, such as a file name, is its own bytes: a resume reads it from the
+     * disk, and two names that differ in such a byte are two files.
+     */
     public static function itemIdentity(mixed $item): string
     {
+        if (is_string($item) && !mb_check_encoding($item, 'UTF-8')) {
+            return hash('sha256', $item);
+        }
+        if (is_array($item)) {
+            array_walk_recursive($item, static function (mixed &$value): void {
+                $value = is_string($value) ? Utf8Scrub::clean($value) : $value;
+            });
+        }
         try {
             return hash('sha256', json_encode($item, JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR));
         } catch (\JsonException) {

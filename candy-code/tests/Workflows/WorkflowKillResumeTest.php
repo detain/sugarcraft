@@ -860,6 +860,38 @@ final class WorkflowKillResumeTest extends TestCase
               - {name: d, prompt: "d"}
         YAML;
 
+    public function testAFileNameThatIsNotUtf8KeepsItsCreditOverAKill(): void
+    {
+        array_map('unlink', glob($this->root . '/files/*') ?: []);
+        @mkdir($this->root . '/files');
+        foreach (["a\xE8", "a\xE9", 'b', "c\xFF"] as $name) {
+            if (@file_put_contents("{$this->root}/files/{$name}.txt", 'x') === false) {
+                self::markTestSkipped('this file system refuses a file name that is not UTF-8');
+            }
+        }
+        $plan = "name: names\nconfig: {maxConcurrent: 1}\nstages:\n  - name: each\n    type: map\n    from: {glob: \"files/*.txt\"}\n    steps: [{name: work, prompt: \"work {{path}}\"}]\n";
+        $runId = $this->runKilledAt($plan, 'run work files/b.txt');
+        unlink($this->root . '/prompts');
+        // The name at its place now is another file's.
+        unlink($this->root . "/files/a\xE8.txt");
+        rename($this->root . "/files/a\xE9.txt", $this->root . "/files/a\xEA.txt");
+
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->resumePlan($runId)->status);
+        self::assertSame(["work files/a\xEA.txt", 'work files/b.txt', "work files/c\xFF.txt"], $this->prompts());
+    }
+
+    public function testABoardRowThatIsNotUtf8KeepsItsAnswersOverAKill(): void
+    {
+        file_put_contents($this->root . '/board.tsv', "id\tprereqs\tlocks\tstatus\ttitle\nA\t-\t-\tpending\tcaf\xE9\nB\t-\t-\tpending\tb\n");
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run work B');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status);
+        $rows = json_decode((string) $resumed->stageResults[0]->output, true)['items'];
+        self::assertSame(['work', 'check'], array_keys($rows[0]['steps']));
+    }
+
     /** @return iterable<string, array{array<string, string>, list<string>}> the edit, and what the resume runs */
     public static function stepEdits(): iterable
     {
