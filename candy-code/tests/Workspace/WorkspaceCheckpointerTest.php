@@ -142,6 +142,60 @@ final class WorkspaceCheckpointerTest extends TestCase
         self::assertSame([['M', 'tracked.txt']], $checkpointer->changes($workspace));
     }
 
+    public function testAskingManySnapshotsForAFileTakesNoMoreGitCallsThanAskingTwo(): void
+    {
+        $checkpointer = WorkspaceCheckpointer::new($this->repo);
+        file_put_contents($this->repo . '/local.cfg', "old\n");
+        $first = $checkpointer->capture('sess-a', 0);
+        $others = [];
+        for ($i = 1; $i <= 12; $i++) {
+            file_put_contents($this->repo . '/local.cfg', "{$i}\n");
+            file_put_contents($this->repo . '/tracked.txt', "turn {$i}\n");
+            $others[] = $checkpointer->capture('sess-a', $i);
+        }
+        file_put_contents($this->repo . '/.git/info/exclude', "local.cfg\n");
+        $saved = $checkpointer->capture('sess-a', 13);
+
+        // An edit that none of them holds, so that every one is asked.
+        file_put_contents($this->repo . '/local.cfg', "by hand\n");
+        $restore = static fn (array $asked): array => $checkpointer->restore($first, $saved, $asked);
+        self::assertSame('changed', $restore($others)['status']);
+        $two = $this->gitCallsOf(static fn (): array => $restore(\array_slice($others, 0, 2)));
+        self::assertSame($two, $this->gitCallsOf(static fn (): array => $restore($others)));
+        self::assertSame("by hand\n", file_get_contents($this->repo . '/local.cfg'));
+
+        file_put_contents($this->repo . '/local.cfg', "7\n");
+        if (\DIRECTORY_SEPARATOR === '/') {
+            chmod($this->repo . '/local.cfg', 0o755);
+            self::assertSame('changed', $restore($others)['status'], 'the mode is part of what a snapshot must hold');
+            chmod($this->repo . '/local.cfg', 0o644);
+        }
+        self::assertSame('changed', $restore([...\array_slice($others, 0, 6), ...\array_slice($others, 7)])['status']);
+
+        self::assertSame('restored', $restore($others)['status'], 'one in the middle holds it');
+        self::assertSame("old\n", file_get_contents($this->repo . '/local.cfg'));
+        file_put_contents($this->repo . '/local.cfg', "12\n");
+        self::assertSame('restored', $restore($others)['status'], 'the last one asked holds it');
+    }
+
+    /** @param \Closure(): mixed $work */
+    private function gitCallsOf(\Closure $work): int
+    {
+        $log = $this->tmp . '/git-calls';
+        $before = getenv('GIT_TRACE');
+        putenv('GIT_TRACE=' . $log);
+        try {
+            $work();
+        } finally {
+            putenv($before === false ? 'GIT_TRACE' : 'GIT_TRACE=' . $before);
+        }
+        $calls = substr_count((string) file_get_contents($log), 'trace: built-in: git ');
+        self::assertGreaterThan(0, $calls);
+        unlink($log);
+
+        return $calls;
+    }
+
     public function testAnUnbornBranchIsRecordedAsOneParentlessSnapshot(): void
     {
         $fresh = $this->tmp . '/fresh';

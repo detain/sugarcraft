@@ -96,6 +96,9 @@ final class WorkspaceCheckpointer
     /** A restore's answer when the files are no longer as they were saved. */
     public const STATUS_CHANGED = 'changed';
 
+    /** Paths named to one git call; more could outgrow a command line. */
+    private const PATHS_PER_CALL = 100;
+
     /** Folders inside the home directory a checkpoint is refused in. */
     private const REFUSED_HOME_FOLDERS = ['Desktop', 'Documents', 'Downloads'];
 
@@ -688,6 +691,10 @@ final class WorkspaceCheckpointer
      * Those of $paths, as keys, that one of $snapshots holds just as they are in
      * $current, the tree of the files now.
      *
+     * All of them are asked at once: a session has up to a hundred checkpoints,
+     * and its host answers nobody while git runs. What git does not answer for
+     * counts as not held.
+     *
      * @param array<array-key, array<string, mixed>|null> $snapshots
      * @param array<string, mixed> $workspace the snapshot being restored: only one of its repository can be asked
      * @param list<string> $paths
@@ -695,21 +702,55 @@ final class WorkspaceCheckpointer
      */
     private function heldBy(GitRunner $git, array $snapshots, array $workspace, string $current, array $paths): array
     {
-        $held = [];
-        $left = array_fill_keys($paths, true);
+        if ($paths === []) {
+            return [];
+        }
+        $specs = '';
         foreach ($snapshots as $snapshot) {
-            if ($left === []) {
-                break;
+            if ($snapshot !== null && $this->refusalOf($snapshot) === null && $snapshot['gitDir'] === $workspace['gitDir']) {
+                $specs .= $snapshot['sha'] . "^{tree}\n" . ($snapshot['layout'] === 'stash' ? $snapshot['sha'] . "^3^{tree}\n" : '');
             }
-            if ($snapshot === null || $this->refusalOf($snapshot) !== null || $snapshot['gitDir'] !== $workspace['gitDir']) {
+        }
+        if ($specs === '') {
+            return [];
+        }
+        $resolved = $git->runWithInput($specs, 'cat-file', '--batch-check=%(objectname)');
+        // A line that is no object name is a stash without untracked files, or a snapshot that is gone.
+        preg_match_all('/^[0-9a-f]{40,64}$/m', $resolved['ok'] ? $resolved['stdout'] : '', $trees);
+        $trees = array_values(array_unique($trees[0]));
+        if ($trees === []) {
+            return [];
+        }
+        if (\in_array($current, $trees, true)) {
+            return array_fill_keys($paths, true);
+        }
+
+        // $current with itself closes the list: a runner cuts the newline that
+        // ends its output, which a pair without differences ends with.
+        $pairs = array_map(static fn (string $tree): string => $tree . ' ' . $current . "\n", [...$trees, $current]);
+        $held = [];
+        foreach (array_chunk($paths, self::PATHS_PER_CALL) as $asked) {
+            $diff = $git->runWithInput(
+                implode('', $pairs),
+                ...['diff-tree', '--stdin', '-r', '-z', '--no-renames', '--name-only', '--'],
+                ...array_map(static fn (string $path): string => ':(top,literal)' . $path, $asked),
+            );
+            if (!$diff['ok']) {
                 continue;
             }
-            $tree = $this->targetTree($git, $snapshot);
-            $differing = $tree === null ? null : self::diffTrees($git, $tree, $current);
-            if ($differing !== null) {
-                $here = array_diff_key($left, array_column($differing, 0, 1));
-                $held += $here;
-                $left = array_diff_key($left, $here);
+            // Each pair is repeated, then what differs in it, each name ended by a NUL.
+            $rest = $diff['stdout'];
+            for ($at = 0; $at < \count($pairs) - 1; $at++) {
+                if (!str_starts_with($rest, $pairs[$at])) {
+                    break;
+                }
+                $rest = substr($rest, \strlen($pairs[$at]));
+                $end = strpos("\0" . $rest, "\0" . rtrim($pairs[$at + 1]));
+                if ($end === false) {
+                    break;
+                }
+                $held += array_diff_key(array_fill_keys($asked, true), array_fill_keys(explode("\0", substr($rest, 0, $end)), true));
+                $rest = substr($rest, $end);
             }
         }
 

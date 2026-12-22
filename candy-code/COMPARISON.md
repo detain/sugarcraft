@@ -2166,7 +2166,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>SES-07</b> Rewind conversation to an earlier message (with/without code restore)</summary>
 
-- **candy-code** ✅ — File restore refused if HEAD moved; restores into the recorded work tree; excluded paths (vendor, .env, >2 MiB untracked…) are left alone, or saved first when one stands where a file has to go; what cannot be saved refuses the restore. — _Evidence:_ `README.md:948-981`; `src/Workspace/WorkspaceCheckpointer.php:321-424,1135-1179`; `src/Workspace/UnrecordedFiles.php`
+- **candy-code** ✅ — File restore refused if HEAD moved; restores into the recorded work tree; excluded paths (vendor, .env, >2 MiB untracked…) are left alone, or saved first when one stands where a file has to go; what cannot be saved refuses the restore. — _Evidence:_ `README.md:948-981`; `src/Workspace/WorkspaceCheckpointer.php:329-432,1217-1261`; `src/Workspace/UnrecordedFiles.php`
 - **candy-code-web** 🟡 — After a built-in the store re-subscribes for a fresh snapshot. — _Evidence:_ `src-web/stores/session.ts:149-154`
 - **Claude Code 2.1.311** ✅ — Bash-made changes, background-subagent edits and external edits aren't restored; 100 checkpoints/session. — _Evidence:_ cc:checkpointing
 - **OpenCode 1.19.4** ✅ — /undo aborts a running turn, reverts files and messages back to the last user message, and puts that message's text and file attachments back in the input. /redo unreverts. Code restore needs a git project. Forking from the timeline is the conversation-only rewind. — _Evidence:_ TUI/routes/session/index.tsx:611-660; OC/snapshot/index.ts:167-168
@@ -4059,7 +4059,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-05</b> Checkpoints of file edits</summary>
 
-- **candy-code** ✅ — .env*, binaries, build output and untracked files over 2 MiB are excluded. The capture is budgeted at 15 s and refused in $HOME, Desktop, Documents and Downloads. A failure never fails the turn. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:9-157`
+- **candy-code** ✅ — .env*, binaries, build output and untracked files over 2 MiB are excluded. The capture is budgeted at 15 s and refused in $HOME, Desktop, Documents and Downloads. A failure never fails the turn. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:9-162`
 - **candy-code-web** 🟡 — — — _Evidence:_ live `command.list`
 - **Claude Code 2.1.311** ✅ — Not for Bash-made changes or most subagent edits. — _Evidence:_ cc:checkpointing#how-checkpoints-work
 - **OpenCode 1.19.4** ✅ — The snapshot is taken before streaming starts. A per-turn diff is computed for the diff viewer. — _Evidence:_ OC/session/processor.ts:102,425-440; OC/session/summary.ts
@@ -4069,7 +4069,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-06</b> Undo / redo / rewind code</summary>
 
-- **candy-code** ✅ — The restore deletes files created since the checkpoint and checks out the changed ones via a scratch index. — _Evidence:_ `builtin-commands/2800-rewind.php`, `2810-undo.php`, `2820-redo.php`; `src/Workspace/WorkspaceCheckpointer.php:321-424`; `src/Workspace/AutoCommitter.php:71-77`
+- **candy-code** ✅ — The restore deletes files created since the checkpoint and checks out the changed ones via a scratch index. — _Evidence:_ `builtin-commands/2800-rewind.php`, `2810-undo.php`, `2820-redo.php`; `src/Workspace/WorkspaceCheckpointer.php:329-432`; `src/Workspace/AutoCommitter.php:71-77`
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — Symlinks/hard links skipped with a warning. — _Evidence:_ cc:checkpointing#rewind-and-summarize
 - **OpenCode 1.19.4** ✅ — Files absent from the snapshot are deleted on revert. — _Evidence:_ OC/session/revert.ts:38-100; OC/snapshot/index.ts:167-168
@@ -4079,7 +4079,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-07</b> Snapshot mechanism (shadow git etc.)</summary>
 
-- **candy-code** ✅ — The user's stash list, index and branch are never touched. GitRunner uses `-c core.hooksPath=/dev/null` and `core.fsmonitor=false`, scrubs GIT_* env and avoids gpg. Old checkpoints are garbage-collected. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:68`; `src/Workspace/ShadowRepo.php`; `src/Workspace/GitRunner.php:28-83`
+- **candy-code** ✅ — The user's stash list, index and branch are never touched. GitRunner uses `-c core.hooksPath=/dev/null` and `core.fsmonitor=false`, scrubs GIT_* env and avoids gpg. Old checkpoints are garbage-collected. — _Evidence:_ `src/Workspace/WorkspaceCheckpointer.php:70`; `src/Workspace/ShadowRepo.php`; `src/Workspace/GitRunner.php:28-83`
 - **candy-code-web** 🟡 — —
 - **Claude Code 2.1.311** ✅ — — — _Evidence:_ cc:checkpointing; cc:claude-directory
 - **OpenCode 1.19.4** ✅ — Mirrors info/exclude and uses index v4 / manyFiles. `snapshot:false` disables it for huge repos. — _Evidence:_ OC/snapshot/index.ts:23-24,195-233,305,341; DOCS/config (Snapshot)
