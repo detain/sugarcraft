@@ -346,7 +346,7 @@ final class PermissionModeBadgeClickTest extends TestCase
         yield 'the mode list' => [[new OpenPermissionModeMenuMsg()]];
         yield 'the question before bypass' => [[new OpenPermissionModeMenuMsg(), new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter)]];
         yield 'the command popup' => [$type('/mod')];
-        yield 'the filter of the key reference' => [$type('?/ed')];
+        yield 'the filter of the key reference' => [[...$type('?'), ...$type('/'), ...$type('ed')]];
     }
 
     /**
