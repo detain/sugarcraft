@@ -368,8 +368,9 @@ streams into the view (`↻ follow-up running`, then `↩ replied`), with one
 `you → explore · … (follow-up)` row left in the main transcript for you; the
 main model is not told. A `/command` or `!command` typed there still runs as a
 command. Messages are delivered through a per-run mailbox signed with a key
-only this launch and the run hold, so nothing else on the machine can speak to
-an agent as you ([`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#messages-to-a-running-delegation)).
+only this launch and the run hold. It is never in a file, a command line, the
+environment or a pipe, so a command an agent runs cannot speak to an agent as
+you. A debugger can, where the system lets one attach to your processes ([`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#messages-to-a-running-delegation)).
 
 **Every window keeps its own view.** The main transcript, each agent view and
 each session tab remember their own draft, caret and scroll position: opening

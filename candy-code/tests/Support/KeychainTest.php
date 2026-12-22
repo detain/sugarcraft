@@ -380,4 +380,17 @@ final class KeychainTest extends TestCase
         $this->assertSame('timeout', $result['status']);
         $this->assertSame('', $result['stdout']);
     }
+
+    /** Any process of the user could open a pipe again and take the secret before the backend does. */
+    public function testASecretIsHandedToTheBackendWhereNobodyElseCanReadIt(): void
+    {
+        if (!is_dir('/proc/self/fd')) {
+            $this->markTestSkipped('no process can open another one\'s descriptors here');
+        }
+
+        $result = (new \ReflectionMethod(Keychain::class, 'spawn'))
+            ->invoke(null, ['sh', '-c', '[ -S /proc/self/fd/0 ] && printf "from a socket: "; cat'], 's3cret');
+
+        $this->assertSame("from a socket: s3cret", $result['stdout']);
+    }
 }

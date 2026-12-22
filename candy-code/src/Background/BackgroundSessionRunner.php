@@ -91,6 +91,9 @@ final class BackgroundSessionRunner
     /** Handshake prefix the supervisor authenticates on spawn (audit M5). */
     public const HANDSHAKE_PREFIX = 'HELLO:';
 
+    /** Opens the handshake's second line, the id of the message key this process has ({@see AgentInbox::keyId()}). */
+    public const KEY_PREFIX = 'KEY:';
+
     /**
      * Major handshake version this greeter speaks (A7).
      *
@@ -458,7 +461,11 @@ final class BackgroundSessionRunner
         if ($token === '') {
             $this->log('[session:auth:no-token] handshake will be refused');
         }
-        \fwrite($supervisor, self::HANDSHAKE_PREFIX . self::HANDSHAKE_MAJOR . ':' . $this->sessionId . ':' . \getmypid() . ':' . $token . "\n");
+        // The second line names the message key this process verifies the user
+        // with, so a key that never arrived is known before anything is signed
+        // with it. A supervisor that does not know the line reads only the first.
+        \fwrite($supervisor, self::HANDSHAKE_PREFIX . self::HANDSHAKE_MAJOR . ':' . $this->sessionId . ':' . \getmypid() . ':' . $token . "\n"
+            . self::KEY_PREFIX . AgentInbox::keyId(AgentInbox::launchKey()) . "\n");
         \fflush($supervisor);
         // The supervisor reads the handshake and drops this connection; the
         // daemon owns the socket path from here on (see class docblock).

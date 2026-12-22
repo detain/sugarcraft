@@ -93,6 +93,7 @@ candy-code/tests/Workflows/WorkflowCommandStageTest.php	8.156	35
 candy-code/tests/Server/TokenScopeTest.php	8.139	43
 candy-code/tests/Server/PermissionFirstWinsTest.php	8.127	10
 candy-code/tests/Tui/DiffReview/DiffReviewTest.php	8.122	14
+candy-code/tests/Sessions/DaemonKeyTheftTest.php	8.000	4
 candy-code/tests/Server/WorkspaceHostTest.php	7.999	12
 candy-code/tests/Memory/ForeignMemoryImporterTest.php	7.972	42
 candy-code/tests/Support/InterpolationOpenerTokenTest.php	7.884	6

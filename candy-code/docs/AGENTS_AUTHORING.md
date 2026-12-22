@@ -388,8 +388,9 @@ How much authority a message has depends on who sent it:
   launching process and inherited by the forked turn and its sub-agents. It
   never goes into the environment or a file, so a Bash command cannot read it.
   A background daemon outlives the launch, so it gets a key of its own, derived
-  from the launch's for that session or workflow run and handed over on a pipe
-  as it starts. Its index record holds only a fingerprint of the key. A later
+  from the launch's for that session or workflow run and handed over on a
+  socket as it starts: Linux lets any process of the same user open another's
+  pipe through `/proc`, and no socket. Its index record holds only a fingerprint of the key. A later
   launch cannot derive the key, so its user's messages go to that daemon as
   `from: parent` (`Host\Runs\RunMessenger` decides, for the terminal and the
   server alike).

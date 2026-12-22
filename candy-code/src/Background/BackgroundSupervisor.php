@@ -1161,8 +1161,9 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             ),
         ];
 
-        // The daemon's message key goes over a pipe of its own: argv, the
-        // environment and a file can all be read by a command an agent runs.
+        // The daemon's message key goes over a descriptor of its own: argv, the
+        // environment and a file can all be read by a command an agent runs,
+        // and so can a pipe ({@see ProcessContainment::secretDescriptor()}).
         // Not over stdin, which stays /dev/null: a tool that searches a piped
         // stdin instead of the directory would then search nothing.
         $inboxKey = AgentInbox::daemonKey(self::inboxSubject($sessionId, $tags ?? []));
@@ -1172,12 +1173,12 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
                 0 => ['file', \DIRECTORY_SEPARATOR === '\\' ? 'NUL' : '/dev/null', 'r'],
                 1 => ['file', $logPath, 'a'],
                 2 => ['file', $logPath, 'a'],
-                3 => ['pipe', 'r'],
+                3 => ProcessContainment::secretDescriptor(),
             ],
             $pipes
         );
         if (is_resource($proc) && isset($pipes[3])) {
-            // A launcher that died already breaks the pipe; its handshake then
+            // A launcher that died already broke the connection; its handshake then
             // never comes, which is what reports it.
             @fwrite($pipes[3], bin2hex($inboxKey) . "\n");
             fclose($pipes[3]);
@@ -1232,7 +1233,8 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             'tokenPath' => $tokenPath,
             'logPath' => $logPath,
             'answerPath' => $answerPath,
-            'inboxKeyId' => AgentInbox::keyId($inboxKey),
+            // Until the daemon says it has the key, nobody can sign for it.
+            'inboxKeyId' => '',
             'clients' => [],
             'deadline' => microtime(true) + self::SPAWN_AUTH_TIMEOUT_SECS,
             'unknownMajor' => null,
@@ -1431,6 +1433,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             }
 
             $childPid = $parsed['pid'];
+            $key = AgentInbox::keyId(AgentInbox::daemonKey(self::inboxSubject($sessionId, $pending['tags'] ?? [])));
+            if (str_starts_with(substr($client['buf'], (int) $newline + 1), BackgroundSessionRunner::KEY_PREFIX . $key . "\n")) {
+                $this->pendingSpawns[$sessionId]['inboxKeyId'] = $key;
+            }
             foreach (array_slice($clients, $index + 1) as $unread) {
                 fclose($unread['sock']);
             }
@@ -1670,12 +1676,17 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
 
         // The umask/fork/setsid/fork sequence is {@see Daemonize::code()}:
         // one sequence shared with `candy-code serve --detach` (O-4a).
-        // The key is read out of its pipe before that, by the one process that
-        // reads it: nothing the daemon starts later finds it there.
+        // The key is read before that, by the one process that reads it. PHP
+        // opens a copy of a descriptor it is handed, so the original is closed
+        // by number: no command the daemon starts later has it. Without FFI it
+        // stays open, read empty and with nobody at the other end.
         return ($readsInboxKey ? '
-$inboxKeyPipe = @fopen("php://fd/3", "rb");
-$inboxKey = $inboxKeyPipe === false ? "" : trim((string) fgets($inboxKeyPipe, 128));
-if ($inboxKeyPipe !== false) { fclose($inboxKeyPipe); }
+$inboxKeyEnd = @fopen("php://fd/3", "rb");
+$inboxKey = $inboxKeyEnd === false ? "" : trim((string) fgets($inboxKeyEnd, 128));
+if ($inboxKeyEnd !== false) {
+    fclose($inboxKeyEnd);
+    try { \FFI::cdef("int close(int fd);")->close(3); } catch (\Throwable) {}
+}
 ' : '') . Daemonize::code() . sprintf(
             '
 $autoload = %s;

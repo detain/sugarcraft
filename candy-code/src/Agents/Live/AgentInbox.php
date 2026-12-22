@@ -35,9 +35,10 @@ use SugarCraft\Code\Agents\TeamMessage;
  * pins it), so the forked turn child and its grandchildren inherit it in memory.
  * It never goes into the environment or a file, so a subprocess cannot read it.
  * A background daemon outlives that memory, so it is started with a key of its
- * own ({@see daemonKey()}), derived from the launch's and handed over on a pipe
- * ({@see adoptLaunchKey()}): the launch can work it out again to sign for that
- * daemon, a later launch cannot, and one daemon cannot sign for another.
+ * own ({@see daemonKey()}), derived from the launch's and handed over on a
+ * socket no other process can open ({@see adoptLaunchKey()}): the launch can
+ * work it out again to sign for that daemon, a later launch cannot, and one
+ * daemon cannot sign for another.
  * A line that fails the check is DROPPED and reported, never delivered as a
  * lesser message. Parent and agent messages are unsigned. They carry no user
  * authority, and the framing says so.

@@ -1641,6 +1641,24 @@ final class ProcessContainment
     }
 
     /**
+     * The proc_open() descriptor to hand a child a secret over: what the
+     * parent writes to it, only the child can read.
+     *
+     * NOT A PIPE where procfs is mounted. `/proc/<pid>/fd/<n>` opens a pipe
+     * again for any process of the same user, which can then take the secret
+     * out before the child does, or take it, write it back and go unnoticed.
+     * The kernel refuses to open a socket that way. Elsewhere nothing opens
+     * another process's pipe, and a plain one stays: some programs read a
+     * socket on their stdin differently.
+     *
+     * @return array{0: string, 1?: string}
+     */
+    public static function secretDescriptor(): array
+    {
+        return \is_dir('/proc/self/fd') ? ['socket'] : ['pipe', 'r'];
+    }
+
+    /**
      * Mark $stream's descriptor FD_CLOEXEC so no command spawned afterwards
      * inherits it; true when the flag is now set.
      *

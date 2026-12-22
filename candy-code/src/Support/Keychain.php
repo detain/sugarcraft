@@ -356,7 +356,7 @@ final class Keychain
 
         $spec = ProcessContainment::spawnSpec([$binary, ...\array_slice($argv, 1)]);
         $descriptors = [
-            0 => ['pipe', 'r'],
+            0 => $stdinPayload === null ? ['pipe', 'r'] : ProcessContainment::secretDescriptor(),
             1 => ['pipe', 'w'],
             2 => ['pipe', 'w'],
         ];

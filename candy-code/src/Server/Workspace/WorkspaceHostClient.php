@@ -122,7 +122,8 @@ final class WorkspaceHostClient
         $pipes = [];
         $process = @\proc_open(
             ProcessContainment::spawnSpec([\PHP_BINARY, ...OpcacheFlags::forChild(), '-d', 'display_errors=stderr', '-r', $code]),
-            [['pipe', 'r'], ['file', $logPath, 'a'], ['file', $logPath, 'a']],
+            // The first line on stdin is the token that lets the child in.
+            [ProcessContainment::secretDescriptor(), ['file', $logPath, 'a'], ['file', $logPath, 'a']],
             $pipes,
             $root,
             ProcessContainment::env($env),

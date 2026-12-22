@@ -178,6 +178,9 @@ final class WorkspaceHostTest extends TestCase
         $this->call($client, 'session.subscribe', ['sessionId' => $sessionId]);
         $pid = $this->gateway->host($this->other)?->pid();
         self::assertIsInt($pid);
+        if (\is_dir('/proc/self/fd')) {
+            self::assertStringStartsWith('socket:', (string) \readlink('/proc/' . $pid . '/fd/0'), 'its token came over nothing another process can open');
+        }
 
         \posix_kill($pid, 9);
         self::assertTrue($this->runUntil(fn (): bool => $this->gateway->host($this->other) === null, 10.0), 'the gateway never noticed the host died');
