@@ -138,10 +138,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      */
     public const STAGE_CAPTURED_INLINE_MAX_BYTES = 2048;
 
-    /** How error messages name the plan, in the loader's "Workflow file <source>" shape. */
     /** How the answer to a background launch begins: the run, and the daemon session that works on it. */
     private const LAUNCHED = 'Workflow run %s is executing in the background as %s.';
 
+    /** How error messages name the plan, in the loader's "Workflow file <source>" shape. */
     private const PLAN_SOURCE = '(Workflow tool plan)';
 
     /**
