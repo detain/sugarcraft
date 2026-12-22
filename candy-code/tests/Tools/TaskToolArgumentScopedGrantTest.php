@@ -77,6 +77,7 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
         $this->assertFalse($result->isError(), $result->content());
         $this->assertSame([['command' => 'git status']], $bash->calls, 'only the git command ran');
 
+        $this->assertStringContainsString('runs only these commands: `git *`', $provider->requests[0]->messages[0]->content(), 'the run is told its Bash limits up front');
         $denials = self::toolTurns($provider->requests[1]);
         $this->assertCount(3, $denials);
         $this->assertStringContainsString('Bash ok', $denials[0]);

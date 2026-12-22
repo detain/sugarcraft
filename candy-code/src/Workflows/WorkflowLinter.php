@@ -8,6 +8,7 @@ use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
 use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
 
 use SugarCraft\Code\Agents\Isolation;
+use SugarCraft\Code\Agents\ScopedBashGrant;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
@@ -1542,6 +1543,13 @@ final class WorkflowLinter
             if (!$matched) {
                 self::add($findings, 'error', $where, "A workflow task declares tool \"{$declaration}\", which the session's tool registry does not contain — the run pre-flight refuses the whole run.");
             }
+        }
+
+        // Without Read such a stage cannot even pipe a granted command into
+        // `head`, and it finds that out one refused call at a time.
+        $malformed = array_filter($task->tools, static fn (mixed $d): bool => !is_string($d) || PermissionRule::patternRejectionReason($d) !== null);
+        if ($malformed === [] && ScopedBashGrant::isWithoutReads($task->tools)) {
+            self::add($findings, 'warning', $where, 'This task limits Bash to patterns and does not grant Read, so commands such as cat, grep or head are refused, also behind a pipe. Add Read to allow commands that only read files.');
         }
 
         if ($prompt !== '') {

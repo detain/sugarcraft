@@ -297,6 +297,31 @@ final class ReadOnlyCommands
     }
 
     /**
+     * What {@see autoAllows()} lets run, on one line, for an agent that is
+     * told its limits up front. Built from the lists the judgement reads.
+     */
+    public static function autoAllowSummary(): string
+    {
+        $narrowed = [
+            'composer' => 'composer ' . implode('/', self::COMPOSER_SUBCOMMANDS),
+            'find' => 'find (no -delete, no -exec)',
+            'git' => 'git ' . implode('/', self::GIT_SUBCOMMANDS) . ' (listing and showing only)',
+            'npm' => 'npm ' . implode('/', self::NPM_SUBCOMMANDS),
+            'php' => 'php -l',
+            'sed' => 'sed (no -i)',
+        ];
+        $names = [];
+        foreach (self::COMMANDS as $name => $check) {
+            // `env` and `printenv` are plan-only: the auto-allow refuses them.
+            if ($check !== 'no-arguments') {
+                $names[] = $narrowed[$name] ?? $name;
+            }
+        }
+
+        return implode(', ', $names);
+    }
+
+    /**
      * Is $command strictly read-only for the protect-files question path? The
      * same {@see autoAllows()} judgement MINUS its protected-path veto: every
      * policy question names a protected path BY CONSTRUCTION, so consulting

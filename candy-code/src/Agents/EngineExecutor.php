@@ -500,7 +500,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             }
         };
 
-        $messages = self::messages($agent, $request, $structured !== null);
+        $messages = self::messages($agent, $request, $structured !== null, ScopedBashGrant::promptNote($agent->agent, $tools));
 
         // G2 (wf-g2g3): an `isolation: worktree` stage runs in its OWN git
         // worktree, through the same WorktreeIsolation machinery a delegated
@@ -839,10 +839,13 @@ final class EngineExecutor implements ForksAskFreeAgents
      *
      * @return list<Message>
      */
-    private static function messages(SubAgent $agent, CompleteRequest $request, bool $structuredOutput = false): array
+    private static function messages(SubAgent $agent, CompleteRequest $request, bool $structuredOutput = false, ?string $bashNote = null): array
     {
         $messages = [];
         $systemPrompt = trim((string) $request->systemPrompt);
+        if ($bashNote !== null) {
+            $systemPrompt = ltrim($systemPrompt . "\n\n" . $bashNote);
+        }
         // P0-2: the run is told how it ends; appended so the stage's own
         // system prompt stays first and verbatim.
         if ($structuredOutput) {

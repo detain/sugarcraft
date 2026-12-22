@@ -351,6 +351,18 @@ two halves:
   shell chain must match a grant, while any one segment matching a denial
   refuses it. `disallowedTools: [Bash(git push*)]` refuses `git push` while
   the rest of `Bash(git *)` keeps working.
+- **A scoped `Bash` also reads, when the agent may read.** An agent that
+  grants `Read` beside `Bash(git *)` may run commands that only read files
+  inside the project (`cat`, `ls`, `grep`, `head`, `find` without `-delete` or
+  `-exec`, `git log`, …), the same set the session itself runs unasked
+  ([`PERMISSIONS.md`](PERMISSIONS.md)). Without `Read`, or with a denial on
+  `Read` or `Grep`, or with `permissions.autoAllowReadOnly` off, it keeps
+  only its patterns. Either way a line that joins commands with `|`, `&&`,
+  `||`, `;` or a newline runs when every command in it is allowed. Writing to
+  a file (`>`, `tee`, `sed -i`), `$(…)`, a background `&` and anything the
+  classifier does not recognize are refused.
+- **The agent is told.** Its system prompt lists its `Bash` patterns and this
+  rule, and a refused call names the part of the line that was not allowed.
 
 A refused call comes back to the sub-agent as that call's error, naming the
 declaration, and the run continues. The hook runs even when hooks are switched

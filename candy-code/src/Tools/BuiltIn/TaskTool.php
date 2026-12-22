@@ -2000,6 +2000,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 implode("\n\n", array_filter([$worktree['gone'] ?? '', ...$followups, $subAgent->task], static fn (string $part): bool => $part !== '')),
             )];
         } else {
+            $bashNote = \SugarCraft\Code\Agents\ScopedBashGrant::promptNote($subAgent->agent, $tools);
+            $systemPrompt = rtrim($systemPrompt . ($bashNote === null ? '' : "\n\n" . $bashNote));
             $messages = trim($systemPrompt) === '' ? [] : [new SystemMessage($systemPrompt)];
             // A fork's inherited rows sit between the child's system turn
             // and its own delegated prompt — the delegated task stays the

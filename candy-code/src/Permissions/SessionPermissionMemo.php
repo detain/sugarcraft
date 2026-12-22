@@ -682,8 +682,12 @@ final class SessionPermissionMemo
      * exactly `sh`.
      *
      * @param list<PermissionRule> $rules
+     * @param list<string>         $joiners what may join the parts; an agent's
+     *        declared grant also takes `;` and a newline, because it names a
+     *        capability rather than remembering one answered line
+     *        ({@see \SugarCraft\Code\Agents\ScopedBashGrant})
      */
-    public static function coversBySegments(array $rules, ToolCall $call, ?string $projectRoot, bool $readOnlyCovers): bool
+    public static function coversBySegments(array $rules, ToolCall $call, ?string $projectRoot, bool $readOnlyCovers, array $joiners = self::SEGMENT_OPERATORS): bool
     {
         $command = $call->name === 'Bash' ? ($call->arguments['command'] ?? null) : null;
         if (!is_string($command) || ($rules === [] && !$readOnlyCovers)) {
@@ -695,7 +699,7 @@ final class SessionPermissionMemo
         }
         $items = ShellCompound::parse($parsed);
         if ($items !== null && ShellCompound::hasCompound($items)) {
-            return self::coversCompoundLine($rules, $parsed, $items, $command, $projectRoot, $readOnlyCovers);
+            return self::coversCompoundLine($rules, $parsed, $items, $command, $projectRoot, $readOnlyCovers, $joiners);
         }
         if (\count($parsed->commands) < 2
             || \count($parsed->commands) !== \count($parsed->operators) + 1
@@ -703,7 +707,7 @@ final class SessionPermissionMemo
             return false;
         }
         foreach ($parsed->operators as $operator) {
-            if (!in_array($operator, self::SEGMENT_OPERATORS, true)) {
+            if (!in_array($operator, $joiners, true)) {
                 return false;
             }
         }
@@ -739,8 +743,9 @@ final class SessionPermissionMemo
      *
      * @param list<PermissionRule>       $rules
      * @param list<array<string, mixed>> $items
+     * @param list<string>               $joiners
      */
-    private static function coversCompoundLine(array $rules, ShellWords $parsed, array $items, string $command, ?string $projectRoot, bool $readOnlyCovers): bool
+    private static function coversCompoundLine(array $rules, ShellWords $parsed, array $items, string $command, ?string $projectRoot, bool $readOnlyCovers, array $joiners): bool
     {
         if (in_array('&', $parsed->operators, true)) {
             // A background job, at any depth: outside the per-part operators.
@@ -757,7 +762,7 @@ final class SessionPermissionMemo
         $last = \count($items) - 1;
         $changedDirectory = false;
         foreach ($items as $position => $item) {
-            if ($position < $last && !in_array($item['terminator'], self::SEGMENT_OPERATORS, true)) {
+            if ($position < $last && !in_array($item['terminator'], $joiners, true)) {
                 return false;
             }
             if ($item['kind'] !== 'simple') {

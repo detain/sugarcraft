@@ -1786,10 +1786,20 @@ final class AgentManager
             }
         }
 
+        // One rule at a time, a line joining two granted commands matches
+        // none of them; the scoped grant judges it part by part, and lets an
+        // agent that may read files run the commands that only read.
+        $command = $toolCall->name === 'Bash' ? ($toolCall->arguments['command'] ?? null) : null;
+        $scoped = is_string($command) ? ScopedBashGrant::from($declarations, $denied) : null;
+        if ($scoped !== null && $scoped->covers($command, $root)) {
+            return null;
+        }
+
         return sprintf(
-            'is outside the tool grant agent "%s" declares [%s]',
+            'is outside the tool grant agent "%s" declares [%s]%s',
             $agent->name,
             implode(', ', array_map(static fn($d): string => (string) $d, $declarations)),
+            $scoped === null ? '' : ': ' . $scoped->refusal($command, $root),
         );
     }
 

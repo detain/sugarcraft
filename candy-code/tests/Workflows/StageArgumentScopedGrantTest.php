@@ -55,6 +55,7 @@ final class StageArgumentScopedGrantTest extends TestCase
         $this->assertSame([['command' => 'git status']], $bash->calls, 'only the git command ran');
         $this->assertSame(['Bash'], array_map(static fn (Tool $t): string => $t->name(), $provider->requests[0]->tools ?? []));
 
+        $this->assertStringContainsString('runs only these commands: `git *`', $provider->requests[0]->messages[0]->content(), 'the stage is told its Bash limits up front');
         $turns = self::toolTurns($provider->requests[1]);
         $this->assertCount(3, $turns);
         $this->assertStringContainsString('Bash ok', $turns[0]);
