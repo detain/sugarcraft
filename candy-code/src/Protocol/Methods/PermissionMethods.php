@@ -238,7 +238,7 @@ final class PermissionMethods
      * The narrow edges, stated rather than papered over: `cascade` is refused
      * (a daemon holds one question at a time and the server keeps no roster
      * of its siblings' opens to reject alongside), and `always` is accepted
-     * and lands once-strength — the daemon's approver is a bool, and the
+     * and lands once-strength — the daemon remembers no grant, and the
      * relayed event already names its options as `["once","reject"]`. The
      * echo tells the truth about that (F5): the row written, the settled
      * event and this result all carry `once` for a relayed `always`, because
@@ -266,8 +266,8 @@ final class PermissionMethods
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is answered one at a time; a background session holds no siblings to reject with it', 'cascade_unavailable');
         }
         if ($rememberUser) {
-            // The daemon's approver is a bool — the answer lands once-strength
-            // and records no session grant, so there is nothing here that a
+            // The daemon lands every answer once-strength and records no
+            // session grant, so there is nothing here that a
             // saved rule could reproduce. Refuse loudly; the question stays open.
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'a relayed background question is answered by its daemon, not by a grant; remembering it in your config is not offered for one', 'remember_user_unavailable');
         }
@@ -277,7 +277,7 @@ final class PermissionMethods
             throw RpcError::invalidParams('an answer to a relayed background question names the asking it answers: echo the askToken of its permission.asked', 'ask_token_required');
         }
 
-        $outcome = $events->answerAsk($sessionId, $askId, $reply->value, $note ?? '', $askToken);
+        $outcome = $events->answerAsk($sessionId, $askId, $reply->value, $note ?? '', $askToken, $params->bool('byUser'));
         if ($outcome['status'] === 'unknown') {
             throw RpcError::notFound(\sprintf('no open question %s', $askId), 'ask_not_found');
         }

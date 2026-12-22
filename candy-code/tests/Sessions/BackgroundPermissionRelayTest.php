@@ -64,7 +64,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $legacyCalls = 0;
         $relay = $this->relay(PermissionMode::BypassPermissions, legacy: $this->counting($legacyCalls));
 
-        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(0, $legacyCalls);
         self::assertFalse(file_exists($this->askPath), 'a bypass grant never touches the channel');
     }
@@ -76,7 +76,7 @@ final class BackgroundPermissionRelayTest extends TestCase
             $legacyCalls = 0;
             $relay = $this->relay(PermissionMode::BypassPermissions, timeout: 0.005, legacy: $this->counting($legacyCalls, false));
 
-            self::assertFalse($relay->approver()($this->call(), new HookResult(HookResult::ASK, 'Stop the session?', null, '', ['Rostered Relay Probe'])));
+            self::assertFalse($relay->approver()($this->call(), new HookResult(HookResult::ASK, 'Stop the session?', null, '', ['Rostered Relay Probe']))->permits());
             self::assertSame(1, $legacyCalls, 'the rostered ask reaches the timeout fallback, not a silent bypass grant');
         } finally {
             HeadlessPermissionPrompt::forgetUnattendedAnswers();
@@ -88,7 +88,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $ignored = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 0.005, legacy: $this->counting($ignored));
 
-        self::assertFalse($relay->approver()($this->call('Bash', ['command' => 'make -j4']), HookResult::ask('Run make -j4?')));
+        self::assertFalse($relay->approver()($this->call('Bash', ['command' => 'make -j4']), HookResult::ask('Run make -j4?'))->permits());
 
         $lines = array_values(array_filter(
             explode("\n", (string) file_get_contents($this->askPath)),
@@ -123,7 +123,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $legacyCalls = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 0.005, legacy: $this->counting($legacyCalls, grant: false));
 
-        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(1, $legacyCalls, 'the stale row must not stand in for an answer to THIS asking');
     }
 
@@ -140,7 +140,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $legacyCalls = 0;
         $relay = $this->relay(PermissionMode::Auto, answerPath: $minted, timeout: 0.005, legacy: $this->counting($legacyCalls), sleeper: $forgery);
 
-        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(1, $legacyCalls, 'the unminted path is a file the answer never lands in');
 
         // The flip side, same forged bytes at the minted name: the channel
@@ -150,7 +150,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $mintedCalls = 0;
         $working = $this->relay(PermissionMode::Auto, answerPath: $minted, timeout: 5.0, legacy: $this->counting($mintedCalls), sleeper: $this->answerOnceAt($minted));
 
-        self::assertTrue($working->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($working->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(0, $mintedCalls);
         @unlink($minted);
     }
@@ -183,7 +183,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $ignored = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 0.005, legacy: $this->counting($ignored));
 
-        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertFalse(file_exists($this->answerPath));
     }
 
@@ -195,7 +195,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $ignored = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 0.005, legacy: $this->counting($ignored));
 
-        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         $rows = array_values(array_filter(array_map(
             static fn (string $line): mixed => trim($line) === '' ? null : json_decode($line, true),
             explode("\n", (string) file_get_contents($this->askPath)),
@@ -231,7 +231,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $legacyCalls = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($legacyCalls), sleeper: $this->answerOnce());
 
-        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(0, $legacyCalls);
     }
 
@@ -241,7 +241,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $ignored = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($ignored), sleeper: $this->answerOnce('always'));
 
-        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
     }
 
     public function testAnAnswerOfRejectRefusesWithoutReachingTheLegacyApprover(): void
@@ -249,8 +249,34 @@ final class BackgroundPermissionRelayTest extends TestCase
         $legacyCalls = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($legacyCalls), sleeper: $this->answerOnce('reject'));
 
-        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(0, $legacyCalls, 'a human answered; this is not an unattended denial');
+    }
+
+    public function testARefusalTellsTheModelThatTheUserRefusedAndWhy(): void
+    {
+        $legacyCalls = 0;
+        $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($legacyCalls), sleeper: $this->answerOnce('reject', ['note' => 'use the staging host', 'byUser' => true]));
+
+        self::assertEquals(
+            \SugarCraft\Code\Permissions\ApprovalVerdict::rejectedByUser('use the staging host'),
+            $relay->approver()($this->call(), HookResult::ask('Edit a file?')),
+        );
+    }
+
+    public function testARefusalThatDoesNotSayWhoAnsweredClaimsNoUser(): void
+    {
+        foreach ([[], ['byUser' => false], ['byUser' => 'yes'], ['byUser' => 1]] as $claim) {
+            @unlink($this->askPath);
+            $legacyCalls = 0;
+            $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($legacyCalls), sleeper: $this->answerOnce('reject', ['note' => 'policy says no', ...$claim]));
+
+            $verdict = $relay->approver()($this->call(), HookResult::ask('Edit a file?'));
+            self::assertFalse($verdict->permits());
+            self::assertNotEquals(\SugarCraft\Code\Permissions\ApprovalVerdict::rejectedByUser('policy says no'), $verdict);
+            self::assertStringContainsString('policy says no', $verdict->denialMessage('Edit a file?'));
+            self::assertStringNotContainsString('the user', $verdict->denialMessage('Edit a file?'));
+        }
     }
 
     public function testAStaleAnswerForAnotherAskIsIgnored(): void
@@ -259,7 +285,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $ignored = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 0.005, legacy: $this->counting($ignored, grant: true), sleeper: $this->answerOnce('once'));
 
-        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
     }
 
     public function testTheNewestAnswerLineForTheAskWinsOverAnEarlierOne(): void
@@ -271,7 +297,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $ignored = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 5.0, legacy: $this->counting($ignored), sleeper: $this->answerOnce('once'));
 
-        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
     }
 
     public function testAnUnansweredAskFallsBackToTheLegacyApprover(): void
@@ -279,7 +305,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $legacyCalls = 0;
         $relay = $this->relay(PermissionMode::Auto, timeout: 0.005, legacy: $this->counting($legacyCalls, grant: true));
 
-        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertTrue($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(1, $legacyCalls);
     }
 
@@ -293,7 +319,7 @@ final class BackgroundPermissionRelayTest extends TestCase
             legacy: $this->counting($legacyCalls),
         );
 
-        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?')));
+        self::assertFalse($relay->approver()($this->call(), HookResult::ask('Edit a file?'))->permits());
         self::assertSame(1, $legacyCalls);
         self::assertFalse(file_exists($this->dir . '/gone/sess_x.answer'));
     }
@@ -348,11 +374,11 @@ final class BackgroundPermissionRelayTest extends TestCase
     }
 
     /** Answers the first ask seen on the channel exactly once, with $reply, echoing its token (F2). */
-    private function answerOnce(string $reply = 'once'): Closure
+    private function answerOnce(string $reply = 'once', array $more = []): Closure
     {
         $answered = false;
 
-        return function () use (&$answered, $reply): void {
+        return function () use (&$answered, $reply, $more): void {
             if ($answered) {
                 return;
             }
@@ -361,7 +387,7 @@ final class BackgroundPermissionRelayTest extends TestCase
                 return;
             }
             $answered = true;
-            $this->answer((string) $row['askId'], $reply, (string) ($row['askToken'] ?? ''));
+            $this->answer((string) $row['askId'], $reply, (string) ($row['askToken'] ?? ''), more: $more);
         };
     }
 
@@ -387,7 +413,7 @@ final class BackgroundPermissionRelayTest extends TestCase
     }
 
     /** @param resource|null $at answer file to append to; defaults to this fixture's channel */
-    private function answer(string $askId, string $reply, string $askToken = '', ?string $at = null): void
+    private function answer(string $askId, string $reply, string $askToken = '', ?string $at = null, array $more = []): void
     {
         file_put_contents($at ?? $this->answerPath, json_encode(
             [
@@ -396,6 +422,7 @@ final class BackgroundPermissionRelayTest extends TestCase
                 ...($askToken === '' ? [] : ['askToken' => $askToken]),
                 'note' => '',
                 'answeredAt' => date('c'),
+                ...$more,
             ],
             JSON_UNESCAPED_SLASHES,
         ) . "\n", FILE_APPEND);

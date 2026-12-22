@@ -163,6 +163,25 @@ final class BgPermissionAskRelayTest extends TestCase
         self::assertSame($fresh, $rows[0]['askToken'] ?? null, 'the answer for the new asking names it');
     }
 
+    public function testARefusalCarriesWhoRefusedAndWhyToTheDaemon(): void
+    {
+        foreach (['c2b2c3d4e5f60718' => true, 'c3b2c3d4e5f60718' => null] as $askId => $byUser) {
+            [$fixture, $id] = $this->serveWithAskedQuestion('sess_20261017000000_' . \substr($askId, 0, 8), $this->askRow($askId, 'Bash'));
+            $client = $fixture->client();
+            $fixture->context->background()?->poll();
+
+            $this->checked($client, 'permission.respond', [
+                'sessionId' => $id, 'askId' => $askId, 'askToken' => self::token($askId), 'reply' => 'reject', 'note' => 'not on Fridays',
+                ...($byUser === null ? [] : ['byUser' => $byUser]),
+            ]);
+
+            $rows = $this->answerRows($fixture, $id);
+            self::assertCount(1, $rows);
+            self::assertSame('not on Fridays', $rows[0]['note']);
+            self::assertSame($byUser, $rows[0]['byUser'] ?? null, 'a client that does not say who answered claims no user');
+        }
+    }
+
     public function testASecondAnswerIsRefusedTheSameWayAnAnsweredHostedQuestionIs(): void
     {
         [$fixture, $id] = $this->serveWithAskedQuestion('sess_20261017000000_aaaa0004', $this->askRow('d1b2c3d4e5f60718', 'Bash'));

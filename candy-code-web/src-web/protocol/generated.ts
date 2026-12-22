@@ -1176,7 +1176,7 @@ export interface Methods {
       remember?: "session" | "project" | "user"
       /** on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question */
       scope?: "file" | "dir"
-      /** on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user's words; without it the note is passed on as a plain reason. Ignored by a question relayed from a background run */
+      /** on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user's words; without it the note is passed on as a plain reason; the same holds for a question relayed from a background run */
       byUser?: boolean
       /** required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking's: `ask_reissued`); ignored by every other question */
       askToken?: string

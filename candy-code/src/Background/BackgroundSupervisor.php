@@ -880,7 +880,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
      * Returns false when the session has no channel to answer into, or the
      * expected asking is no longer the open one.
      */
-    public function answerPermissionAsk(string $sessionId, string $askId, string $reply, string $note = '', ?string $expectedToken = null): bool
+    public function answerPermissionAsk(string $sessionId, string $askId, string $reply, string $note = '', ?string $expectedToken = null, bool $byUser = false): bool
     {
         $channel = $this->permissionAskChannel($sessionId);
         if ($channel === null || !is_dir(dirname($channel['answerPath']))) {
@@ -905,6 +905,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             // ({@see \SugarCraft\Code\Backend\ChildChannel::clipNote()}), so
             // one answer cannot outgrow the record it rides in.
             'note' => \SugarCraft\Code\Backend\ChildChannel::clipNote($note),
+            ...($byUser ? ['byUser' => true] : []),
             'answeredAt' => date(DATE_ATOM),
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($line === false) {

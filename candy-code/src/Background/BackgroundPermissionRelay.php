@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Background;
 
+use SugarCraft\Code\Backend\ChildChannel;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Cli\HeadlessPermissionPrompt;
+use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -56,8 +60,8 @@ use SugarCraft\Code\Tools\ToolCall;
  * and a late answer to it reports unknown rather than appending a row
  * nobody polls.
  *
- * THE ANSWER IS ONCE-STRENGTH, DELIBERATELY. The daemon's gate sees a plain
- * bool grant for THIS call; there is no channel to grow a remembered grant
+ * THE ANSWER IS ONCE-STRENGTH, DELIBERATELY. The daemon's gate sees a grant
+ * for THIS call; there is no channel to grow a remembered grant
  * inside a process that resolves its mode from the launch config. A client
  * that answers `always` gets `once` semantics (the event names
  * `["once","reject"]` as its options, so honest clients never offer more),
@@ -209,7 +213,7 @@ final class BackgroundPermissionRelay
     }
 
     /**
-     * The approver-shaped closure Runtime settles on (`=== true` grants).
+     * The approver-shaped closure Runtime settles on.
      */
     public function approver(): \Closure
     {
@@ -217,14 +221,14 @@ final class BackgroundPermissionRelay
     }
 
     /**
-     * Put one question to the server's clients and return whether it was
-     * granted. The bool return type is load-bearing under `strict_types` for
-     * the same reason {@see HeadlessPermissionPrompt::__invoke()}'s is.
+     * Put one question to the server's clients and return their answer: the
+     * verdict an open session's question gets, so a refusal tells the model
+     * whether a person refused and what they said about it.
      */
-    public function __invoke(ToolCall $call, HookResult $ask): bool
+    public function __invoke(ToolCall $call, HookResult $ask): ApprovalVerdict
     {
         if ($this->mode->isBypass() && !HeadlessPermissionPrompt::demandsUnattendedAnswer($ask)) {
-            return true;
+            return ApprovalVerdict::once();
         }
 
         $askId = PendingAsk::askId($call->id(), $call->name(), $call->arguments());
@@ -234,17 +238,15 @@ final class BackgroundPermissionRelay
         // answer of its earlier self.
         $askToken = bin2hex(random_bytes(intdiv(self::ASK_TOKEN_HEX, 2)));
         if (!$this->writeAsk($askId, $askToken, $call, $ask)) {
-            return ($this->legacyApprover)($call, $ask);
+            return ApprovalVerdict::of(($this->legacyApprover)($call, $ask));
         }
 
-        return match ($this->awaitAnswer($askId, $askToken)) {
-            self::REPLY_ONCE, self::REPLY_ALWAYS => true,
-            self::REPLY_REJECT => false,
-            // No answer inside the window: the question closes on the record
-            // (F4) and stands as unattended, and the legacy approver records
-            // exactly that.
-            default => $this->settleUnanswered($askId, $call, $ask),
-        };
+        $answer = $this->awaitAnswer($askId, $askToken);
+
+        // No answer inside the window: the question closes on the record
+        // (F4) and stands as unattended, and the legacy approver records
+        // exactly that.
+        return $answer === null ? $this->settleUnanswered($askId, $call, $ask) : ApprovalVerdict::fromResolution($answer);
     }
 
     /**
@@ -290,7 +292,7 @@ final class BackgroundPermissionRelay
      * best-effort — a channel whose directory vanished has nobody left to
      * mislead — and the refusal the legacy approver records stands either way.
      */
-    private function settleUnanswered(string $askId, ToolCall $call, HookResult $ask): bool
+    private function settleUnanswered(string $askId, ToolCall $call, HookResult $ask): ApprovalVerdict
     {
         $line = json_encode([
             'askId' => $askId,
@@ -301,7 +303,7 @@ final class BackgroundPermissionRelay
             @file_put_contents($this->askPath, $line . "\n", FILE_APPEND);
         }
 
-        return ($this->legacyApprover)($call, $ask);
+        return ApprovalVerdict::of(($this->legacyApprover)($call, $ask));
     }
 
     /**
@@ -310,7 +312,7 @@ final class BackgroundPermissionRelay
      * an open session's question does). {@see latestAnswerFor()} states the
      * match law.
      */
-    private function awaitAnswer(string $askId, string $askToken): ?string
+    private function awaitAnswer(string $askId, string $askToken): ?PermissionResolved
     {
         $deadline = $this->timeoutSeconds > 0.0
             ? ($this->monotonic)() + $this->timeoutSeconds
@@ -329,7 +331,7 @@ final class BackgroundPermissionRelay
     }
 
     /**
-     * The reply word the server appended for this asking, or null when no row
+     * The answer the server appended for this asking, or null when no row
      * names it. "This asking" means BOTH id and token (F2): a row that does
      * not echo the token of the question being polled is another question's
      * answer — an earlier asking's, or a forgery's — and cannot settle it.
@@ -342,8 +344,12 @@ final class BackgroundPermissionRelay
      * append-only record, and "newest row is current state" is the law every
      * reader of it already follows ({@see BackgroundSupervisor::permissionAsks()}
      * deduped the same way).
+     *
+     * A row without `byUser` (a server from before the field, or a client
+     * that does not say who answered) claims no person: its note reads as a
+     * plain reason.
      */
-    private function latestAnswerFor(string $askId, string $askToken): ?string
+    private function latestAnswerFor(string $askId, string $askToken): ?PermissionResolved
     {
         $text = @file_get_contents($this->answerPath);
         if (!is_string($text) || $text === '') {
@@ -365,7 +371,12 @@ final class BackgroundPermissionRelay
             }
             $candidate = $row['reply'] ?? null;
             if (is_string($candidate) && in_array($candidate, [self::REPLY_ONCE, self::REPLY_ALWAYS, self::REPLY_REJECT], true)) {
-                $reply = $candidate;
+                $reply = PermissionResolved::replied(
+                    $askId,
+                    $candidate === self::REPLY_REJECT ? PermissionReply::Reject : PermissionReply::Once,
+                    ChildChannel::clipNote(is_string($row['note'] ?? null) ? $row['note'] : ''),
+                    byUser: ($row['byUser'] ?? null) === true,
+                );
             }
         }
 

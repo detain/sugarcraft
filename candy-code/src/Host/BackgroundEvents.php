@@ -650,7 +650,7 @@ final class BackgroundEvents
      * @return array{status: string, reply?: string} status is `answered`,
      *         `already` (with the winning `reply`), `reissued`, or `unknown`
      */
-    public function answerAsk(string $bgId, string $askId, string $reply, string $note, string $askToken): array
+    public function answerAsk(string $bgId, string $askId, string $reply, string $note, string $askToken, bool $byUser = false): array
     {
         if ($reply === BackgroundPermissionRelay::REPLY_ALWAYS) {
             $reply = BackgroundPermissionRelay::REPLY_ONCE;
@@ -705,7 +705,7 @@ final class BackgroundEvents
         $this->asks[$askId] = $bgId;
         // Bound to the asking the client saw: a re-issue landing in between
         // is a new question this answer was never given for.
-        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $askToken)) {
+        if (!$this->supervisor->answerPermissionAsk($bgId, $askId, $reply, $note, $askToken, $byUser)) {
             return ['status' => 'unknown'];
         }
 

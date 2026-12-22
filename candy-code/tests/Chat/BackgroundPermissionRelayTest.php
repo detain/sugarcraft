@@ -262,6 +262,7 @@ final class BackgroundPermissionRelayTest extends TestCase
         $rows = $supervisor->permissionAnswers(self::RELAY_SESSION_ID);
         $this->assertCount(1, $rows);
         $this->assertSame('reject', $rows[0]['reply']);
+        $this->assertTrue($rows[0]['byUser'] ?? null, 'the person at the terminal refused');
         $this->assertSame([], $answered->permissionGrants());
     }
 

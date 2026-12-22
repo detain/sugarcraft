@@ -1025,7 +1025,9 @@ runs normally. A server admitted for `bypass-permissions` with
 of its own, so no call escalates past the launch. An ask inside a spawned
 daemon is **relayed to the server's clients** as a server-scope
 `permission.asked` named by the session's background id: answer it with
-`permission.respond` exactly as an open session's question. The answer
+`permission.respond` exactly as an open session's question: a reject takes
+`byUser` and a `note` here too, and the run's model is told that the user
+refused and what they said. The answer
 travels on a minted channel: at spawn the server mints a nonce-named answer
 path (`session.answer-<128-bit hex>`), pre-creates it `0600`, and carries
 its name into the daemon's config and the index record — the relay only ever

@@ -653,7 +653,7 @@ trait HandlesSessionSurface
             // Bound to the asking the human SAW: a re-issue (fresh token)
             // that landed after the modal went up is a new question, and the
             // supervisor refuses to stamp this answer onto it.
-            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note, $arm['token']);
+            $supervisor->answerPermissionAsk($arm['bgId'], $arm['askId'], $resolved->reply->value, $resolved->note, $arm['token'], $resolved->byUser);
         };
 
         $ask = new \SugarCraft\Code\Backend\PendingAsk(

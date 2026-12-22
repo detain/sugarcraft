@@ -127,7 +127,7 @@ final class BackgroundSupervisorAskChannelTest extends TestCase
         self::assertFalse($relay->approver()(
             new \SugarCraft\Code\Tools\ToolCall('call-1', 'Edit', ['path' => 'a.txt']),
             new \SugarCraft\Code\Hooks\HookResult(\SugarCraft\Code\Hooks\HookResult::ASK, 'Edit a file?'),
-        ), 'nobody answers within the budget');
+        )->permits(), 'nobody answers within the budget');
 
         // F4: the budget expired, so the daemon closed the question with a
         // settle line of its own — the supervisor's OPEN read no longer
@@ -180,7 +180,7 @@ final class BackgroundSupervisorAskChannelTest extends TestCase
         self::assertTrue($relay->approver()(
             new \SugarCraft\Code\Tools\ToolCall('call-1', 'Edit', ['path' => 'a.txt']),
             new \SugarCraft\Code\Hooks\HookResult(\SugarCraft\Code\Hooks\HookResult::ASK, 'Edit a file?'),
-        ), 'the answered question grants');
+        )->permits(), 'the answered question grants');
         $rows = $this->adopted->permissionAnswers('sess_20261017000000_ffffffff');
         self::assertCount(1, $rows);
         self::assertSame('once', $rows[0]['reply']);
