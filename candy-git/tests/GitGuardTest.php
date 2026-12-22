@@ -23,6 +23,10 @@ final class GitGuardTest extends TestCase
         // Hermetic: pin the initial branch (runners may default to main OR
         // master) so branch-name-dependent tests are deterministic.
         self::gitSpawn(['init', '-b', 'main', $this->cwd]);
+        // The Windows runners set core.autocrlf=true for the whole machine:
+        // an applied stash then has CRLF line ends in the worktree, and the
+        // tests here are about refs, not about that conversion.
+        self::gitMust(['-C', $this->cwd, 'config', 'core.autocrlf', 'false']);
     }
 
     protected function tearDown(): void
