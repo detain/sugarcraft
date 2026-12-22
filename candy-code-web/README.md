@@ -181,8 +181,10 @@ documents the protocol and the UI).
   The mic button on it is dictation — see [Voice input](#voice-input).
 - **Status bar**: activity and step — with a live elapsed turn timer while a
   turn runs (`working · 0:42 · step 3/20`; hidden on a mid-turn reload, where
-  no start was ever observed) — context used, spend, model, and the
-  permission mode (changeable); plus the branch chip, whose PR dot and CI
+  no start was ever observed) — context used, spend, the model (its button
+  lists the others by provider, from `models.list`), the reasoning effort and
+  the fast lane where the model has them, and the permission mode
+  (changeable); plus the branch chip, whose PR dot and CI
   status come from the server's workspace facts.
 - **Reconnects** after 0.5 s doubling to 15 s (±30 % jitter) with a fresh
   ticket, resuming every followed session from its gap-free `seq` cursor. Six

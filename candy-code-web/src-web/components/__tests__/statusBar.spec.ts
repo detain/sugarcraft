@@ -10,12 +10,7 @@ import type { SessionSummary } from '../../protocol/generated'
 import { applyEvent, createState } from '../../stores/reducer'
 import { usePanelsStore } from '../../stores/agents/panels'
 
-/**
- * WEB-2: the status bar drives the two built-ins that gained host bodies.
- * /compact is a plain runCommand emit; the model is a select whose options
- * come from `server.info` — and when that fetch fails the model stays the
- * plain span it always was, so the chrome never depends on the inventory.
- */
+/** The status bar's controls for what the host runs as commands: /compact, /model, /effort, /fast. */
 
 let wire: Wire
 
@@ -33,6 +28,7 @@ const infoResult = {
   commands: ['help'],
   permissionModes: ['default'],
   defaultPermissionMode: 'default',
+  effortLevels: ['auto', 'low', 'high'],
 }
 
 function mountBar(overrides: Record<string, unknown> = {}) {
@@ -56,63 +52,80 @@ async function mountConnected() {
 }
 
 describe('StatusBar (WEB-2)', { retry: 0 }, () => {
-  it('turns the model into a select fed by server.info and commands the switch', async () => {
+  it('names the model and opens the list of the others', async () => {
     const wrapper = await mountConnected()
-    expect(wire.sent('server.info')).toHaveLength(1)
+    const button = wrapper.find('[data-testid="model-button"]')
+    expect(button.text()).toContain('openai · gpt-5')
+    await button.trigger('click')
+    await flushPromises()
+    wire.answer('models.list', { items: [
+      { provider: 'anthropic', model: 'opus-4.6', current: false },
+      { provider: 'house', model: '', current: false },
+      { provider: 'openai', model: 'gpt-5', current: true },
+    ] })
+    await flushPromises()
 
-    const select = wrapper.find('[data-testid="model-select"]')
-    expect(select.exists()).toBe(true)
-    const options = select.findAll('option')
-    expect(options.map((option) => option.text())).toEqual(['anthropic', 'openai · gpt-5'])
-    expect((select.element as HTMLSelectElement).value).toBe('openai gpt-5')
-
-    await select.setValue('anthropic')
-    expect(wrapper.emitted('runCommand')).toEqual([['/model anthropic']])
+    await wrapper.findAll('[data-testid="model-row"]')[0]!.trigger('mousedown')
+    expect(wrapper.emitted('runCommand')).toEqual([['/model anthropic opus-4.6']])
+    expect(wrapper.find('[data-testid="model-picker"]').exists()).toBe(false)
+    expect(button.text(), 'a pick is a request: the summary says what answers').toContain('openai · gpt-5')
   })
 
-  it('re-picking the current entry sends nothing', async () => {
+  it.each([[1, [['/model house']]], [2, undefined]])('picking row %i sends %j', async (row, sent) => {
     const wrapper = await mountConnected()
-    await wrapper.find('[data-testid="model-select"]').setValue('openai gpt-5')
-    expect(wrapper.emitted('runCommand')).toBeUndefined()
+    await wrapper.find('[data-testid="model-button"]').trigger('click')
+    await flushPromises()
+    wire.answer('models.list', { items: [
+      { provider: 'anthropic', model: 'opus-4.6', current: false },
+      { provider: 'house', model: '', current: false },
+      { provider: 'openai', model: 'gpt-5', current: true },
+    ] })
+    await flushPromises()
+    await wrapper.findAll('[data-testid="model-row"]')[row]!.trigger('mousedown')
+    expect(wrapper.emitted('runCommand')).toEqual(sent)
   })
 
-  /**
-   * C-WEB-1.b: the select must never display a switch the session has not
-   * applied. A pick emits and the element is pulled back to the summary's
-   * entry; the repaint happens when (and only when) the summary moves.
-   * Every drive below uses setValue, which sets target.value BEFORE the
-   * change event — a bare synthetic Event would not see the reset.
-   */
-  async function pickPendingSwitch() {
+  const withDials = (dials: Record<string, unknown>) =>
+    ({ summary: sessionSummary('s1', { provider: 'openai', model: 'gpt-5', ...dials }) as unknown as SessionSummary })
+
+  it('turns the effort, and shows the new level only when the session has it', async () => {
     const wrapper = await mountConnected()
-    const select = wrapper.find('[data-testid="model-select"]')
-    await select.setValue('anthropic')
-    return { wrapper, select }
-  }
+    expect(wrapper.find('[data-testid="effort-select"]').exists(), 'a model without the dial shows none').toBe(false)
+    await wrapper.setProps(withDials({ effort: 'auto' }))
+    const select = wrapper.find('[data-testid="effort-select"]')
+    expect(select.findAll('option')).toHaveLength(3)
 
-  const appliedAnthropic = () =>
-    sessionSummary('s1', { provider: 'anthropic', model: 'opus-4.6' }) as unknown as SessionSummary
-
-  it('after picking B the element still shows the summary entry A', async () => {
-    const { wrapper, select } = await pickPendingSwitch()
-    expect(wrapper.emitted('runCommand')).toEqual([['/model anthropic']])
-    expect((select.element as HTMLSelectElement).value).toBe('openai gpt-5')
+    await select.setValue('high')
+    expect(wrapper.emitted('runCommand')).toEqual([['/effort high']])
+    expect((select.element as HTMLSelectElement).value).toBe('auto')
+    await wrapper.setProps(withDials({ effort: 'high' }))
+    expect((select.element as HTMLSelectElement).value).toBe('high')
   })
 
-  it('the summary moving to B repaints the select', async () => {
-    const { wrapper, select } = await pickPendingSwitch()
-    await wrapper.setProps({ summary: appliedAnthropic() })
-    expect((select.element as HTMLSelectElement).value).toBe('anthropic opus-4.6')
+  it('switches the fast lane where the model has one', async () => {
+    const wrapper = await mountConnected()
+    expect(wrapper.find('[data-testid="fast-button"]').exists()).toBe(false)
+    await wrapper.setProps(withDials({ fast: false }))
+    const button = wrapper.find('[data-testid="fast-button"]')
+    expect(button.attributes('aria-pressed')).toBe('false')
+    await button.trigger('click')
+    await wrapper.setProps(withDials({ fast: true }))
+    await button.trigger('click')
+    expect(wrapper.emitted('runCommand')).toEqual([['/fast on'], ['/fast off']])
   })
 
-  it('picking A after the apply emits the switch back and re-parks on B', async () => {
-    const { wrapper, select } = await pickPendingSwitch()
-    await wrapper.setProps({ summary: appliedAnthropic() })
-    await select.setValue('openai')
-    const commands = wrapper.emitted('runCommand')
-    if (!commands) throw new Error('no runCommand emitted')
-    expect(commands.at(-1)).toEqual(['/model openai'])
-    expect((select.element as HTMLSelectElement).value).toBe('anthropic opus-4.6')
+  it('a viewer reads the dials and turns none', async () => {
+    wire = await Wire.connect({ principal: { kind: 'viewer', scopes: ['read'] } })
+    const wrapper = mountBar({ effort: 'high', fast: true })
+    await flushPromises()
+    wire.answer('server.info', infoResult)
+    await flushPromises()
+    for (const control of ['model-button', 'effort-select', 'fast-button']) {
+      expect(wrapper.find(`[data-testid="${control}"]`).exists(), control).toBe(false)
+    }
+    expect(wrapper.find('.item.model').text()).toBe('openai · gpt-5')
+    expect(wrapper.find('[data-testid="effort-state"]').text()).toBe('effort: high')
+    expect(wrapper.find('[data-testid="fast-state"]').exists()).toBe(true)
   })
 
   it('the compact button runs /compact, also mid-turn, where the server queues it', async () => {
@@ -131,28 +144,26 @@ describe('StatusBar (WEB-2)', { retry: 0 }, () => {
     expect(wrapper.emitted('runCommand')).toEqual([['/compact'], ['/compact']])
   })
 
-  it('a failed inventory keeps the model a plain span', async () => {
+  it('without the inventory the effort is a read-out', async () => {
     wire = await Wire.connect()
-    const wrapper = mountBar()
+    const wrapper = mountBar({ effort: 'high' })
     await flushPromises()
     const frame = wire.sent('server.info').at(-1)
     if (!frame) throw new Error('no server.info sent')
     wire.socket.fail(-32001, 'forbidden', 'no info for you', frame.id)
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="model-select"]').exists()).toBe(false)
-    expect(wrapper.find('.item.model').text()).toBe('openai · gpt-5')
-    await wrapper.find('[data-testid="compact-button"]').trigger('click')
-    expect(wrapper.emitted('runCommand')).toEqual([['/compact']])
+    expect(wrapper.find('[data-testid="effort-select"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="effort-state"]').text()).toBe('effort: high')
   })
 })
 
 /**
  * C-AGT-4.c: the status bar gains a primary-agent select beside the model
- * one. The roster comes from `agents.list` (the `mode` field C-AGT-4.c adds
+ * control. The roster comes from `agents.list` (the `mode` field C-AGT-4.c adds
  * server-side), the pick rides `command.exec` through the existing
  * runCommand emit — `/agent use <name>` — and, exactly like the model
- * select, a pick is only a REQUEST: the element stays on the summary's
+ * control, a pick is only a REQUEST: the element stays on the summary's
  * entry until (and unless) session.updated moves `summary.agent`.
  */
 describe('StatusBar primary-agent select (C-AGT-4.c)', { retry: 0 }, () => {
@@ -336,7 +347,7 @@ describe('StatusBar PR chip (C-AGT-6.e)', () => {
     // The plain-text (non-linkable scheme) variant exposes it too.
     const plain = mountBar({ pr: { ...pr, url: 'javascript:alert(1)' } })
     expect(plain.find('[data-testid="pr-chip"]').element.tagName).toBe('SPAN')
-    expect(plain.find('.sr-only').text()).toBe('OPEN · pass')
+    expect(plain.find('[data-testid="pr-chip"] .sr-only').text()).toBe('OPEN · pass')
   })
 
   it('stays out of the bar while the watch has no cached answer', () => {

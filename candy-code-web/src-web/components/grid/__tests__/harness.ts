@@ -21,7 +21,7 @@ export class Wire {
     return last
   }
 
-  static async connect(): Promise<Wire> {
+  static async connect(hello: Record<string, unknown> = {}): Promise<Wire> {
     const wire = new Wire()
     const connection = useConnectionStore()
     connection.configure({
@@ -40,7 +40,7 @@ export class Wire {
     connection.start()
     await flush()
     wire.socket.open()
-    wire.socket.answer(helloResult(), 'hello')
+    wire.socket.answer(helloResult(hello), 'hello')
     await flush()
     return wire
   }

@@ -9,6 +9,7 @@ import { useContextSourcesStore } from '../stores/contextSources'
 import { usePanelsStore } from '../stores/agents/panels'
 import { useAgentsStore } from '../stores/agents/agents'
 import type { SessionState } from '../stores/reducer'
+import ModelPicker from './ModelPicker.vue'
 
 const MODES: PermissionMode[] = ['default', 'accept-edits', 'plan', 'auto', 'dont-ask', 'bypass-permissions']
 
@@ -26,14 +27,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ setMode: [mode: PermissionMode]; runCommand: [text: string] }>()
 
-/**
- * WEB-2: the served session runs /compact and /model on the host now (the
- * runsIn marker admits them), so the status bar carries both as controls.
- * The provider list rides `server.info` — the same read-scoped inventory
- * the About overlay shows — and a failed or empty fetch simply leaves the
- * model a plain span: the select is progressive enhancement, never a
- * second source of truth about what is selected (the session summary is).
- */
 const socket = useConnectionStore()
 
 /**
@@ -50,7 +43,11 @@ const canSetMode = computed(() => !socket.hello || socket.scopes.includes('write
 const context = useContextSourcesStore()
 const panels = usePanelsStore()
 const trustAwaiting = computed(() => context.pendingTrusts.filter((row) => row.status === 'asked').length)
-const providers = ref<string[]>([])
+/**
+ * The levels `/effort` takes, from the server's inventory. An answer that fails
+ * leaves the level a plain read-out: what is set is the session summary's to say.
+ */
+const effortLevels = ref<string[]>([])
 
 // A page opened on a session draws this before the server has answered its
 // first handshake, so the question waits for the connection.
@@ -58,41 +55,37 @@ watch(() => socket.connected, async (connected) => {
   if (!connected) return
   try {
     const info = await socket.request('server.info', {})
-    providers.value = (info as MethodResult<'server.info'>).providers ?? []
+    effortLevels.value = (info as MethodResult<'server.info'>).effortLevels ?? []
   } catch {
-    providers.value = []
+    effortLevels.value = []
   }
 }, { immediate: true })
 
-const currentProvider = computed(() => props.summary?.provider || '')
-const selectableProviders = computed(() => {
-  if (providers.value.length === 0) return []
-  const names = new Set(providers.value)
-  if (currentProvider.value !== '' && !names.has(currentProvider.value)) names.add(currentProvider.value)
-  return [...names].sort()
-})
-/** The current entry keeps its exact model; switching to another provider takes that provider's configured default. */
-function modelOptionValue(provider: string): string {
-  const model = props.summary?.model || ''
-  return provider === currentProvider.value && model !== '' ? `${provider} ${model}` : provider
-}
-function modelOptionLabel(provider: string): string {
-  return provider === currentProvider.value ? model.value : provider
-}
-function pickModel(event: Event): void {
-  const select = event.target as HTMLSelectElement
-  const value = select.value
-  if (value !== '' && value !== modelOptionValue(currentProvider.value)) emit('runCommand', `/model ${value}`)
-  // C-WEB-1.b: a pick is a REQUEST the session has not granted yet — while the
-  // switch is pending, or if it is refused, the summary keeps naming the old
-  // entry. The bound :value did not change, so Vue never repaints the element
-  // and the select would advertise a model that is not in use. Pull the DOM
-  // back to the summary's entry; the select repaints when the summary moves.
-  select.value = modelOptionValue(currentProvider.value)
+/** The dials change the session, so a principal without the write scope reads them. */
+const canDial = computed(() => canSetMode.value && props.state.readOnly === null)
+const picking = ref(false)
+
+/** `/model <provider>` alone takes the provider's own default model. */
+function pickModel(row: { provider: string; model: string; current: boolean }): void {
+  picking.value = false
+  if (!row.current) emit('runCommand', `/model ${row.provider} ${row.model}`.trimEnd())
 }
 
 /**
- * C-AGT-4.c: the same three laws for the session's primary agent. The choice
+ * C-WEB-1.b: a pick is a REQUEST the session has not granted yet — while it is
+ * pending, or if it is refused, the summary keeps naming the old value. The
+ * bound :value did not change, so Vue never repaints the element: pull the DOM
+ * back to the summary's entry; the select repaints when the summary moves.
+ */
+function pickEffort(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const current = props.summary?.effort ?? ''
+  if (select.value !== current) emit('runCommand', `/effort ${select.value}`)
+  select.value = current
+}
+
+/**
+ * C-AGT-4.c: the session's primary agent. The choice
  * is summary state (`agent`, announced by the switch itself), the offer is
  * the server's own roster filtered by declaring mode — exactly what the TUI's
  * `/agent` cycle presents — and the pick sends `/agent use <name>` through
@@ -138,7 +131,6 @@ function pickMode(event: Event): void {
 }
 
 /** Bare `/model` and `/permissions` mean the controls here: open the one meant. */
-const modelSelect = ref<HTMLSelectElement | null>(null)
 const modeSelect = ref<HTMLSelectElement | null>(null)
 
 function openSelect(select: HTMLSelectElement | null): void {
@@ -150,7 +142,10 @@ function openSelect(select: HTMLSelectElement | null): void {
     // Not from a click or a key: the list opens on the next one, and has the focus for it.
   }
 }
-provideClientAction('pick-model', () => openSelect(modelSelect.value))
+provideClientAction('pick-model', () => {
+  if (!canDial.value) throw new Error(t('web.actions.not_here'))
+  picking.value = true
+})
 provideClientAction('pick-mode', () => openSelect(modeSelect.value))
 
 /**
@@ -281,14 +276,31 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
       <span v-if="cachePct !== null" class="cache" data-testid="status-cache">{{ t('web.chrome.status.cache', { n: cachePct }) }}</span>
     </button>
     <span class="item numbers" :title="state.unpriced ? t('web.chrome.status.spend_unpriced') : t('web.chrome.status.spend')" :data-unpriced="state.unpriced ? 'true' : 'false'" data-testid="spend">{{ spendLabel(spent, state.unpriced) }}</span>
-    <label v-if="selectableProviders.length > 0" class="item" :title="model">
-      <span class="sr-only">{{ t('web.chrome.status.model') }}</span>
-      <select ref="modelSelect" :value="modelOptionValue(currentProvider)" data-testid="model-select" :disabled="state.readOnly !== null" @change="pickModel">
-        <option v-if="currentProvider === ''" value="">{{ t('web.chrome.status.model_default') }}</option>
-        <option v-for="provider in selectableProviders" :key="provider" :value="modelOptionValue(provider)">{{ modelOptionLabel(provider) }}</option>
-      </select>
-    </label>
+    <button v-if="canDial" type="button" class="item action model" data-testid="model-button" aria-haspopup="dialog" :title="t('web.models.title')" @click="picking = true">
+      <span class="sr-only">{{ t('web.chrome.status.model') }}</span>{{ model }}
+    </button>
     <span v-else class="item model" :title="model">{{ model }}</span>
+    <ModelPicker v-if="picking" :session-id="state.sessionId" @pick="pickModel" @close="picking = false" />
+    <template v-if="summary?.effort">
+      <label v-if="canDial && effortLevels.length > 0" class="item">
+        <span class="sr-only">{{ t('web.chrome.status.effort_aria') }}</span>
+        <select :value="summary.effort" data-testid="effort-select" @change="pickEffort">
+          <option v-if="!effortLevels.includes(summary.effort)" :value="summary.effort">{{ t('web.chrome.status.effort', { level: summary.effort }) }}</option>
+          <option v-for="level in effortLevels" :key="level" :value="level">{{ t('web.chrome.status.effort', { level }) }}</option>
+        </select>
+      </label>
+      <span v-else class="item" data-testid="effort-state">{{ t('web.chrome.status.effort', { level: summary.effort }) }}</span>
+    </template>
+    <button
+      v-if="canDial && typeof summary?.fast === 'boolean'"
+      type="button"
+      class="item action"
+      data-testid="fast-button"
+      :aria-pressed="summary.fast"
+      :title="t('web.chrome.status.fast_title')"
+      @click="emit('runCommand', summary.fast ? '/fast off' : '/fast on')"
+    >{{ t('web.chrome.status.fast') }}</button>
+    <span v-else-if="summary?.fast" class="item" data-testid="fast-state">{{ t('web.chrome.status.fast') }}</span>
     <label v-if="selectableAgents.length > 0" class="item" :title="agentLabel">
       <span class="sr-only">{{ t('web.chrome.status.agent') }}</span>
       <select :value="currentAgent" data-testid="agent-select" :disabled="state.readOnly !== null" @change="pickAgent">
@@ -382,6 +394,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
   color: var(--warn);
 }
 .model {
+  display: inline-block;
   max-width: 16rem;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -438,6 +451,10 @@ button.action {
   border-radius: 4px;
   padding: 0.1rem 0.4rem;
   cursor: pointer;
+}
+button.action[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
 }
 button.action:disabled {
   color: var(--muted);

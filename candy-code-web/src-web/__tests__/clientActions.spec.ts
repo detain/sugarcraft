@@ -142,6 +142,6 @@ describe('what the page does for a command', () => {
     await run('pick-mode')
     expect((document.activeElement as HTMLElement).dataset.testid).toBe('mode-select')
     await run('pick-model')
-    expect((document.activeElement as HTMLElement).dataset.testid).toBe('model-select')
+    expect((document.activeElement as HTMLElement).dataset.testid).toBe('model-picker-search')
   })
 })
