@@ -4,6 +4,7 @@ import { t } from '../../lib/i18n'
 import type { MessageRefusal } from '../../protocol/generated'
 import type { MessageMode, PendingMessage } from '../../stores/agents/agents'
 import { useDraft, useDraftsStore } from '../../stores/drafts'
+import { refusalText } from './refusalText'
 
 /**
  * The box that messages a run or a step of a workflow: what was sent and not
@@ -33,16 +34,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ dismiss: [index: number] }>()
 
-const REASONS: Record<MessageRefusal, () => string> = {
-  workflow: () => t('web.agents.refused_workflow'),
-  command: () => t('web.agents.refused_command'),
-  starting: () => t('web.agents.refused_starting'),
-  finished: () => t('web.agents.refused_finished'),
-  session_over: () => t('web.agents.refused_session_over'),
-  fork_over: () => t('web.agents.refused_fork_over'),
-  no_mailbox: () => t('web.agents.refused_no_mailbox'),
-}
-
 /** Nothing more happens to these: the reader takes them away. */
 const SETTLED: PendingMessage['status'][] = ['failed', 'undelivered', 'kept']
 
@@ -53,7 +44,7 @@ const sending = ref(false)
 /** Armed by the toggle or Ctrl+Enter: the next send skips unstarted calls. */
 const interruptMode = ref(false)
 
-const reason = computed(() => (props.refusal === null ? null : REASONS[props.refusal]()))
+const reason = computed(() => (props.refusal === null ? null : refusalText(props.refusal)))
 const limits = computed(() => {
   if (!props.live) return [t('web.agents.limit_continue')]
   return [

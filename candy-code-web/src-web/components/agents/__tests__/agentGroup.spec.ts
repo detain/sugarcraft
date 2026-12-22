@@ -96,6 +96,7 @@ describe('one action on several runs', () => {
     await wrapper.find('[data-testid="agent-tick-all"]').setValue(true)
     await button(wrapper, 'message').trigger('click')
     expect(wrapper.find('[data-testid="agent-limits"]').text()).toContain('never in the middle of a call')
+    expect(wrapper.find('[data-testid="agent-group-silent"]').text(), 'said before anybody types').toBe('Not sent to wf: A message goes to one step of a workflow, not to the workflow. Open its steps.')
     await wrapper.find('[data-testid="agent-input"]').setValue('leave the changelog alone')
     await wrapper.find('[data-testid="agent-send"]').trigger('click')
     await wire.answer('agents.message', { agentId: 'a1', status: 'queued', msgId: 'm1', from: 'user' })

@@ -6,6 +6,7 @@ import { readsMessages, takesControl, type AgentRun } from '../../stores/agents/
 import { ProtocolError } from '../../protocol/jsonrpc'
 import { describe } from '../../stores/session'
 import RunMessageBox from './RunMessageBox.vue'
+import { refusalText } from './refusalText'
 
 /**
  * One action on several runs: tick them (or all that work), then stop them,
@@ -27,6 +28,11 @@ const all = computed(() => picked.value.length === props.runs.length)
 const stoppable = computed(() => picked.value.filter((run) => takesControl(run, 'cancel')))
 const detachable = computed(() => picked.value.filter((run) => takesControl(run, 'background')))
 const readers = computed(() => picked.value.filter(readsMessages))
+/** The ticked ones a message does not go to, each with the reason. */
+const silent = computed(() => picked.value.filter((run) => !readsMessages(run)).map((run) => ({
+  id: run.id,
+  text: t('web.agents.group_silent', { name: run.name, reason: refusalText(run.refusal ?? (run.kind === 'workflow' ? 'workflow' : 'finished')) }),
+})))
 
 // Another choice is another question.
 watch(() => picked.value.map((run) => run.id).join(' '), () => {
@@ -105,6 +111,9 @@ async function send(text: string, mode?: MessageMode): Promise<PendingMessage> {
         <button v-if="stopArmed" type="button" class="link" data-testid="agent-group-stop-not" @click="stopArmed = false">{{ t('web.agents.group_stop_not') }}</button>
       </template>
     </div>
+    <ul v-if="writing && readers.length > 0 && silent.length > 0" class="silent" role="note" data-testid="agent-group-silent">
+      <li v-for="one in silent" :key="one.id">{{ one.text }}</li>
+    </ul>
     <RunMessageBox
       v-if="writing && readers.length > 0"
       :draft-key="`agents:${sessionId}`"
@@ -140,10 +149,14 @@ async function send(text: string, mode?: MessageMode): Promise<PendingMessage> {
   gap: 0.4rem;
   padding-left: 0.5rem;
 }
-.refused {
+.refused,
+.silent {
   margin: 0;
   padding-left: 1rem;
   color: var(--error);
   font-size: 0.875rem;
+}
+.silent {
+  color: var(--muted);
 }
 </style>
