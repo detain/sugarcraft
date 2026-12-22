@@ -1577,6 +1577,12 @@ final class ContextCompactor
      * the same rows, and the summary part of the history stays bounded however
      * many rounds a session runs.
      *
+     * ONE ROW FOR WHAT NO MODEL WROTE. A record a model wrote keeps its own row.
+     * Every other condensed row is worth one clipped line, and those share the
+     * {@see foldedSummaryRow()}: a row each left over a thousand `[summary] …`
+     * rows in a long session, many of them empty. The rows the harness wrote
+     * into a turn leave no line at all; they describe a moment that has passed.
+     *
      * THE STATE BLOCK LEADS (roadmap 2.5): the first row is always a
      * {@see Compaction\StateSummaryTemplate} block — the one a caller supplied
      * under {@see Compaction\StateSummaryTemplate::SUMMARY_KEY} (model-written
@@ -1599,6 +1605,7 @@ final class ContextCompactor
         $previousState = null;
         $userPrompts = null;
         $foldedEarlier = 0;
+        $lines = [];
 
         // Generate summaries - one per pair
         $summaries = [];
@@ -1624,6 +1631,10 @@ final class ContextCompactor
                 $folded = self::foldedSummaryCount((string) $content);
                 if ($folded !== null) {
                     $foldedEarlier += $folded;
+                    array_push($lines, ...self::foldedSummaryLines((string) $content));
+                    continue;
+                }
+                if (($pair['origin'] ?? null) === RowOrigin::Harness->value) {
                     continue;
                 }
                 $prior = self::priorSummaryRow((string) $content);
@@ -1634,22 +1645,22 @@ final class ContextCompactor
                     continue;
                 }
                 // Truncate long standalone messages
-                $summary = mb_strlen($content) > 120
-                    ? $this->truncateWithEllipsis($content, 120)
-                    : $content;
-                $summaries[] = [
-                    'role' => $role,
-                    'content' => '[summary] ' . $summary,
-                ];
+                $foldedEarlier++;
+                $lines[] = $this->rowLine((string) $content);
             } else {
                 $userContent = $pair['user'] ?? '';
                 $assistantContent = $pair['assistant'] ?? '';
 
-                $summary = $this->generateExchangeSummary($userContent, $assistantContent);
-                $summaries[] = [
-                    'role' => 'assistant',
-                    'content' => '[summary] ' . $summary,
-                ];
+                $record = $this->suppliedSummary($userContent, $assistantContent);
+                if ($record !== null) {
+                    $summaries[] = ['role' => 'assistant', 'content' => '[summary] ' . $record];
+                } else {
+                    $foldedEarlier++;
+                    $lines[] = $this->exchangeLine(
+                        isset($pair['origin']) ? 'Notice: ' . (HarnessRow::noticeSubject($userContent) ?: $userContent) : $userContent,
+                        $assistantContent,
+                    );
+                }
 
                 // A rider is an app-authored message that landed inside this
                 // exchange (see groupIntoPairs()). It gets its own truncated line
@@ -1665,17 +1676,16 @@ final class ContextCompactor
                     if (self::isRegeneratedReminderRow($riderRole, $riderContent)) {
                         continue; // E38 — see isRegeneratedReminderRow()
                     }
+                    if (($rider['origin'] ?? null) === RowOrigin::Harness->value) {
+                        continue;
+                    }
                     $prior = self::priorSummaryRow($riderContent);
                     if ($prior !== null) {
                         $summaries[] = ['role' => $riderRole, 'content' => $prior, 'prior' => true];
                         continue;
                     }
-                    $summaries[] = [
-                        'role' => $riderRole,
-                        'content' => '[summary] ' . (mb_strlen($riderContent) > 120
-                            ? $this->truncateWithEllipsis($riderContent, 120)
-                            : $riderContent),
-                    ];
+                    $foldedEarlier++;
+                    $lines[] = $this->rowLine($riderContent);
                 }
             }
         }
@@ -1712,7 +1722,7 @@ final class ContextCompactor
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
             ...($stepSummary === '' ? [] : [['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . Compaction\StateSummaryTemplate::STEP_SUMMARY_LEAD . $stepSummary]]),
             ...($userPrompts === null ? [] : [['role' => 'assistant', 'content' => $userPrompts]]),
-            ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier)]] : []),
+            ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier, $lines)]] : []),
             ...$summaries,
         ];
     }
@@ -1774,17 +1784,69 @@ final class ContextCompactor
         return preg_match('/\A(\d+)/', substr($content, \strlen(self::FOLDED_SUMMARY_PREFIX)), $m) === 1 ? (int) $m[1] : 0;
     }
 
+    /** The most lines of its own text a {@see foldedSummaryRow()} shows, newest kept. */
+    private const FOLDED_SUMMARY_LINES = 20;
+
     /**
-     * The one line that stands for every summary row folded away so far — a
-     * count, so the model knows the record is incomplete and where the rest went,
-     * rather than silence. Re-read by the next round ({@see foldedSummaryCount()})
-     * and re-written with the new total, never stacked.
+     * The one row that stands for every condensed row without a record of its
+     * own: a count, so the model knows the record is incomplete and where the
+     * rest went, and the newest {@see FOLDED_SUMMARY_LINES} that say something,
+     * a repeated one counted as stage 3 counts repeated rows.
+     * Re-read by the next round ({@see foldedSummaryCount()},
+     * {@see foldedSummaryLines()}) and re-written with the new total, never stacked.
+     *
+     * @param list<string> $lines oldest first
      */
-    private static function foldedSummaryRow(int $count): string
+    private static function foldedSummaryRow(int $count, array $lines): string
     {
-        return self::FOLDED_SUMMARY_PREFIX . $count . ' older '
-            . ($count === 1 ? 'summary was' : 'summaries were')
-            . ' dropped to keep the summary bounded; the session state above carries their outcome.';
+        $runs = [];
+        foreach ($lines as $line) {
+            $line = trim((string) preg_replace('/\s+/u', ' ', $line));
+            $last = array_key_last($runs);
+            if ($last !== null && $runs[$last][0] === $line) {
+                $runs[$last][1]++;
+            } elseif (self::saysSomething($line)) {
+                $runs[] = [$line, 1];
+            }
+        }
+        $shown = array_map(
+            static fn (array $run): string => '- ' . ($run[1] > 1 ? "[{$run[1]}x] " : '') . $run[0],
+            \array_slice($runs, -self::FOLDED_SUMMARY_LINES),
+        );
+
+        return self::FOLDED_SUMMARY_PREFIX . $count
+            . '. No model wrote a record of them; the session state above carries their outcome.'
+            . ($shown === [] ? '' : " The newest, clipped:\n" . implode("\n", $shown));
+    }
+
+    /**
+     * The lines a {@see foldedSummaryRow()} shows, as it was handed them.
+     *
+     * @return list<string>
+     */
+    private static function foldedSummaryLines(string $content): array
+    {
+        return preg_match_all('/^- (.+)$/m', $content, $m) === false ? [] : $m[1];
+    }
+
+    /** Whether a clipped row is worth a line: more than one word of text. */
+    private static function saysSomething(string $line): bool
+    {
+        return str_contains($line, ' ') && preg_match('/\pL/u', $line) === 1;
+    }
+
+    /**
+     * The line kept for a row that is no exchange; '' for the placeholder that
+     * stands for output the model no longer sees, since it repeats nothing but
+     * the call.
+     */
+    private function rowLine(string $content): string
+    {
+        if (Pruning\PrunedOutputPlaceholder::isOne($content)) {
+            return '';
+        }
+
+        return mb_strlen($content) > 120 ? $this->truncateWithEllipsis($content, 120) : $content;
     }
 
     /**
@@ -1817,11 +1879,19 @@ final class ContextCompactor
     }
 
     /**
-     * Generate a one-line summary for a user/assistant exchange.
-     *
-     * A model-written summary wins when one was supplied for this exact
-     * exchange (see the constructor's $exchangeSummaries docblock). Otherwise
-     * the heuristic below runs, unchanged: it truncates the user's message and
+     * The record a model wrote for this exact exchange (see the constructor's
+     * $exchangeSummaries docblock), or null when there is none.
+     */
+    private function suppliedSummary(string $userMsg, string $assistantMsg): ?string
+    {
+        $supplied = $this->exchangeSummaries[self::exchangeKey($userMsg, $assistantMsg)] ?? null;
+
+        return is_string($supplied) && $supplied !== '' ? $supplied : null;
+    }
+
+    /**
+     * The one line kept for a user/assistant exchange no model wrote a record
+     * of ({@see suppliedSummary()}): it truncates the user's message and
      * appends either the assistant's reply verbatim, when it is short enough to
      * fit, or the placeholder `[exchanged information]` when it is not.
      *
@@ -1832,13 +1902,8 @@ final class ContextCompactor
      * would be a worse outcome than a lossy one. What changed is that a session
      * with a provider no longer gets it.
      */
-    private function generateExchangeSummary(string $userMsg, string $assistantMsg): string
+    private function exchangeLine(string $userMsg, string $assistantMsg): string
     {
-        $supplied = $this->exchangeSummaries[self::exchangeKey($userMsg, $assistantMsg)] ?? null;
-        if (is_string($supplied) && $supplied !== '') {
-            return $supplied;
-        }
-
         // Extract the essence: what was asked and what was done
         $userMax = $this->config->summaryUserMaxChars;
         $userTruncated = mb_strlen($userMsg) > $userMax

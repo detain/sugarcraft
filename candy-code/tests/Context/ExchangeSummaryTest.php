@@ -27,6 +27,13 @@ use SugarCraft\Code\Context\ContextCompactor;
  */
 final class ExchangeSummaryTest extends TestCase
 {
+    /** @return array{role:string,content:string} the row that stands for $count condensed rows, showing $lines */
+    private static function foldedRow(int $count, string ...$lines): array
+    {
+        return ['role' => 'assistant', 'content' => "[summary] Earlier exchange summaries folded: {$count}. No model wrote a record of them; "
+            . "the session state above carries their outcome. The newest, clipped:\n- " . implode("\n- ", $lines)];
+    }
+
     /** Pairs enough to push past recentPreserveCount so stage 2 actually runs. */
     private function history(int $pairs, int $answerLength = 400): array
     {
@@ -422,7 +429,7 @@ final class ExchangeSummaryTest extends TestCase
     /**
      * Polarity of the test above: the SAME duplicated history with no model
      * summaries at all still emits one heuristic line per duplicate pair —
-     * three summary rows either way. A collapse can therefore never be the
+     * three lines, in the one row such lines share. A collapse can therefore never be the
      * reason an exchange is missing from a compaction.
      */
     public function testCollapsedDuplicatesEachStillGetTheirOwnHeuristicLine(): void
@@ -430,9 +437,7 @@ final class ExchangeSummaryTest extends TestCase
         $compacted = $this->withoutStateRow($this->compactor(2)->compact($this->e23History()));
 
         $this->assertSame([
-            ['role' => 'assistant', 'content' => '[summary] run the test suite → All 42 tests passed.'],
-            ['role' => 'assistant', 'content' => '[summary] add a route → Created config/routes entry.'],
-            ['role' => 'assistant', 'content' => '[summary] run the test suite → All 42 tests passed.'],
+            self::foldedRow(3, 'run the test suite → All 42 tests passed.', 'add a route → Created config/routes entry.', 'run the test suite → All 42 tests passed.'),
             ['role' => 'user', 'content' => 'tail one'],
             ['role' => 'assistant', 'content' => 't1'],
             ['role' => 'user', 'content' => 'tail two'],
@@ -473,7 +478,7 @@ final class ExchangeSummaryTest extends TestCase
 
         $heuristic = $this->withoutStateRow($this->compactor(2)->compact($adjacent));
         $this->assertSame([
-            ['role' => 'assistant', 'content' => '[summary] [2x] run the test suite → All 42 tests passed.'],
+            self::foldedRow(2, '[2x] run the test suite → All 42 tests passed.'),
             ['role' => 'user', 'content' => 'tail one'],
             ['role' => 'assistant', 'content' => 't1'],
             ['role' => 'user', 'content' => 'tail two'],
@@ -520,8 +525,8 @@ final class ExchangeSummaryTest extends TestCase
             ->compact($history));
 
         $this->assertSame([
+            self::foldedRow(1, '_Request cancelled._'),
             ['role' => 'assistant', 'content' => '[summary] Ran tests.'],
-            ['role' => 'system', 'content' => '[summary] _Request cancelled._'],
             ['role' => 'assistant', 'content' => '[summary] Routing done.'],
             ['role' => 'assistant', 'content' => '[summary] Ran tests.'],
             ['role' => 'user', 'content' => 'tail one'],
@@ -536,7 +541,7 @@ final class ExchangeSummaryTest extends TestCase
      * file owns. The 70% context-usage notice rides on the first exchange exactly
      * where `_Request cancelled._` does — `Chat::dispatchTurn()` appends it
      * immediately after the echoed prompt — and it is the one rider whose bytes the
-     * app writes afresh every turn, so carrying it as a `[summary] ` line quotes an
+     * app writes afresh every turn, so carrying it in a summary row quotes an
      * older figure under a summary's label. Declining it must not disturb a single
      * byte beside it: the expected array below is `testAKeyCollapseNeverEatsTheRider
      * ThatRecordsAnAbortedTurn`'s, unchanged, with the notice present in the input
@@ -581,8 +586,8 @@ final class ExchangeSummaryTest extends TestCase
             ->compact($history));
 
         $this->assertSame([
+            self::foldedRow(1, '_Request cancelled._'),
             ['role' => 'assistant', 'content' => '[summary] Ran tests.'],
-            ['role' => 'system', 'content' => '[summary] _Request cancelled._'],
             ['role' => 'assistant', 'content' => '[summary] Routing done.'],
             ['role' => 'assistant', 'content' => '[summary] Ran tests.'],
             ['role' => 'user', 'content' => 'tail one'],
@@ -595,7 +600,7 @@ final class ExchangeSummaryTest extends TestCase
         $this->assertSame(0, substr_count($text, 'Heads up'), 'no form of the notice survives');
         $this->assertSame(
             1,
-            substr_count($text, '[summary] _Request cancelled._'),
+            substr_count($text, '- _Request cancelled._'),
             'the genuine rider is present exactly once — so the zero above is a decline, not a dead mint',
         );
     }
@@ -635,9 +640,8 @@ final class ExchangeSummaryTest extends TestCase
             ->compact($history));
 
         $this->assertSame([
-            ['role' => 'assistant', 'content' => '[summary] Ran something.'],
-            ['role' => 'assistant', 'content' => '[summary] add a route → Created config/routes entry.'],
-            ['role' => 'assistant', 'content' => '[summary] Ran something.'],
+            self::foldedRow(1, 'add a route → Created config/routes entry.'),
+            ['role' => 'assistant', 'content' => '[summary] [2x] Ran something.'],
             ['role' => 'user', 'content' => 'tail one'],
             ['role' => 'assistant', 'content' => 't1'],
             ['role' => 'user', 'content' => 'tail two'],

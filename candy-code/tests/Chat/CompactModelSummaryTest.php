@@ -719,8 +719,8 @@ final class CompactModelSummaryTest extends TestCase
             'and above all: exchange 2 never appears under exchange 1, or under any other exchange',
         );
 
-        // Positional proof - the one model summary must sit THIRD, behind the two
-        // heuristic placeholders its exchanges fell back to, not first.
+        // The exchanges with no record keep their OWN heuristic lines, in the
+        // one row such lines share, ahead of the record that survived.
         $lines = array_map(static fn(Message $m): string => $m->content, $done->history);
         $summaryAt = null;
         foreach ($lines as $i => $line) {
@@ -729,16 +729,11 @@ final class CompactModelSummaryTest extends TestCase
             }
         }
         $this->assertNotNull($summaryAt, 'fixture: the surviving summary is in the transcript');
-        $fallbacksAhead = 0;
-        foreach (array_slice($lines, 0, $summaryAt) as $line) {
-            if (str_contains($line, '[exchanged information]')) {
-                $fallbacksAhead++;
-            }
-        }
+        preg_match_all('/^- question (\d+) → \[exchanged information\]$/m', $lines[$summaryAt - 1], $fallbacks);
         $this->assertSame(
-            2,
-            $fallbacksAhead,
-            'exchanges one and two both landed on the heuristic, ahead of the summary that stayed in its place',
+            ['1', '2', '4'],
+            $fallbacks[1],
+            'exchanges one and two landed on the heuristic, like the fourth the model never answered; three did not',
         );
     }
 

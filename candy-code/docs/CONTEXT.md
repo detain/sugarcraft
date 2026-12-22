@@ -183,11 +183,12 @@ and billing never see two sources and the session never pays twice.
 pending tasks, errors and fixes, plus the files read and modified and the
 latest unresolved request, filled in mechanically. A later compaction merges
 into the previous block instead of summarising the summary, and carries the
-earlier rounds' one-line summary rows exactly as they are, never prefixed or
-clipped again. Those carried rows are held to 16,000 characters, newest
-first; older ones fold into one line that counts them, so the summary part
-of the history stays bounded and each compaction frees about as much as the
-first one did. If the model call fails or answers something unusable, the
+records earlier rounds wrote exactly as they are, never prefixed or clipped
+again. Those carried rows are held to 16,000 characters, newest first. Older
+ones, and every condensed exchange no model wrote a record of, share one row: it
+counts them and shows the newest 20 that say anything, one clipped line each. So
+the summary part of the history stays bounded and each compaction frees about as
+much as the first one did. If the model call fails or answers something unusable, the
 heuristic fills the gaps and the transcript says which one did the work.
 
 **Your own messages are kept word for word.** A summary is the model's account,

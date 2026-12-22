@@ -159,10 +159,10 @@ final class CompactionHidesNotDeletesTest extends TestCase
         $this->assertHiddenNotDeleted($handed, $next->history, 6);
 
         // The report counts what the model reads: 10 rows went in, the state
-        // block (roadmap 2.5), the user's messages, 3 summaries and 4 preserved rows come out - not
+        // block (roadmap 2.5), the user's messages, one row for 3 exchanges and 4 preserved rows come out - not
         // the whole list, which grew.
         $report = $next->history[count($next->history) - 1]->content;
-        $this->assertStringContainsString('was 10 messages, now 9 messages', $report);
+        $this->assertStringContainsString('was 10 messages, now 7 messages', $report);
     }
 
     public function testTheModelSummaryLandingHidesTheCondensedRowsInsteadOfDeletingThem(): void
@@ -211,7 +211,7 @@ final class CompactionHidesNotDeletesTest extends TestCase
 
         $this->assertHiddenNotDeleted($handed, array_slice($next->history, 0, -2), 6);
         $this->assertStringContainsString(
-            '26 messages -> 25 messages',
+            '26 messages -> 23 messages',
             $next->history[count($next->history) - 2]->content,
             'the tier report counts what the model reads, so it still counts down',
         );
@@ -262,7 +262,9 @@ final class CompactionHidesNotDeletesTest extends TestCase
      */
     public function testTenCompactionsStoreEachCarriedSummaryRowOnce(): void
     {
-        $history = self::history();
+        // A record a model wrote is carried as it is; the row for exchanges
+        // without one is written anew each round, with the new total.
+        $history = [Message::assistant('[summary] asked: keep the router fast')->withUserVisible(false), ...self::history()];
         $stored = [];
         $exchange = 5;
         for ($round = 0; $round < 10; $round++) {
@@ -288,12 +290,13 @@ final class CompactionHidesNotDeletesTest extends TestCase
                     $this->assertContains($row, $history, "round {$round}: a carried summary is the very row stored before");
                 }
             }
+            $this->assertCount(1, array_keys($contents, '[summary] asked: keep the router fast', true));
             $stored[$round] = \count($summaries);
         }
 
-        // Three exchanges condensed per round, one summary row each.
+        // Three exchanges condensed per round, one row for all of them.
         for ($round = 2; $round < 10; $round++) {
-            $this->assertSame(3, $stored[$round] - $stored[$round - 1], "round {$round} stores only its own summaries");
+            $this->assertSame(1, $stored[$round] - $stored[$round - 1], "round {$round} stores only its own summaries");
         }
     }
 

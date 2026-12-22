@@ -174,10 +174,10 @@ final class ContextCompactorTest extends TestCase
     public function testCompactPreservesRecentMessagesVerbatim(): void
     {
         // With 30 messages (15 pairs) and recentPreserveCount=10:
-        // → first 5 pairs summarized into 5 summary messages
+        // → first 5 pairs summarized into one row, a line each
         // → last 10 pairs preserved verbatim (20 messages)
         // → plus the state block that leads every compaction (roadmap 2.5)
-        // → Total: 26 messages
+        // → Total: 22 messages
         $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 10));
         $messages = [];
         for ($i = 0; $i < 15; $i++) {
@@ -186,25 +186,24 @@ final class ContextCompactorTest extends TestCase
         }
         $result = $compactor->compact($messages);
         // Last 10 pairs (20 messages) should be preserved verbatim
-        $this->assertCount(26, $result);
+        $this->assertCount(22, $result);
         // The last 20 messages should be the last 10 preserved pairs
         $lastTwenty = array_slice($result, -20);
         $expected = array_slice($messages, 10, 20); // Messages 10-29 (last 10 pairs)
         $this->assertSame($expected, $lastTwenty);
         $this->assertStringStartsWith('[summary] ' . StateSummaryTemplate::HEADER, $result[0]['content']);
-        // The next 5 should be summaries with [summary] prefix
-        for ($i = 1; $i <= 5; $i++) {
-            $this->assertStringStartsWith('[summary]', $result[$i]['content']);
-        }
+        // The next is the one row for the five condensed pairs
+        $this->assertStringStartsWith('[summary] Earlier exchange summaries folded: 5.', $result[1]['content']);
+        $this->assertStringEndsWith("- question 0 → answer 0\n- question 1 → answer 1\n- question 2 → answer 2\n- question 3 → answer 3\n- question 4 → answer 4", $result[1]['content']);
     }
 
     public function testCompactSummarizesOlderMessages(): void
     {
         // With 6 messages (3 pairs) and recentPreserveCount=1:
-        // → first 2 pairs summarized into 2 summary messages
+        // → first 2 pairs summarized into one row
         // → last 1 pair preserved (2 messages)
         // → plus the leading state block (roadmap 2.5)
-        // → Total: 5 messages
+        // → Total: 4 messages
         $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 1));
         $messages = [
             $this->msg('user', 'first question'),
@@ -215,15 +214,14 @@ final class ContextCompactorTest extends TestCase
             $this->msg('assistant', 'third answer'),
         ];
         $result = $compactor->compact($messages);
-        // 2 older pairs summarized → state + 2 summaries, last 1 pair preserved → 2 messages
-        $this->assertCount(5, $result);
+        // 2 older pairs summarized → state + 1 row, last 1 pair preserved → 2 messages
+        $this->assertCount(4, $result);
         $this->assertStringStartsWith('[summary] ' . StateSummaryTemplate::HEADER, $result[0]['content']);
-        // Then the 2 summaries
-        $this->assertStringStartsWith('[summary]', $result[1]['content']);
-        $this->assertStringStartsWith('[summary]', $result[2]['content']);
+        // Then the row for both
+        $this->assertStringEndsWith("- first question → first answer\n- second question → second answer", $result[1]['content']);
         // Last 2 should be the preserved pair
-        $this->assertSame('third question', $result[3]['content']);
-        $this->assertSame('third answer', $result[4]['content']);
+        $this->assertSame('third question', $result[2]['content']);
+        $this->assertSame('third answer', $result[3]['content']);
     }
 
     public function testCompactAddsSummaryPrefixToSummarizedMessages(): void
@@ -896,11 +894,11 @@ final class ContextCompactorTest extends TestCase
     {
         foreach (['before-user', 'after-user', 'after-assistant'] as $position) {
             $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 2));
-            $result = $compactor->compact($this->historyWithMarkerAt($position, 'MARKER-KEEP-ME'));
+            $result = $compactor->compact($this->historyWithMarkerAt($position, 'MARKER KEEP ME'));
 
             $text = implode("\n", array_column($result, 'content'));
             $this->assertStringContainsString(
-                'MARKER-KEEP-ME',
+                'MARKER KEEP ME',
                 $text,
                 "a standalone message {$position} must not be erased by a compaction",
             );
@@ -1083,19 +1081,17 @@ final class ContextCompactorTest extends TestCase
         ];
 
         $this->assertSame([
-            ['role' => 'system', 'content' => '[summary] ' . mb_substr($tierReport, 0, 117) . '...'],
-            ['role' => 'assistant', 'content' => '[summary] first question → first answer'],
-            ['role' => 'system', 'content' => '[summary] _Request cancelled._'],
+            self::foldedRow(3, mb_substr($tierReport, 0, 117) . '...', 'first question → first answer', '_Request cancelled._'),
             ['role' => 'user', 'content' => 'tail question'],
             ['role' => 'assistant', 'content' => 'tail answer'],
         ], $this->withoutStateRow($compactor->compact($messages)), 'both reminder shapes are gone and both genuine rows are not');
 
         $this->assertStringNotContainsString('Heads up', $compactor->compact($messages)[0]['content'], 'nor does the state block carry it');
         $text = implode("\n", array_column($this->withoutStateRow($compactor->compact($messages)), 'content'));
-        // The known-positive control beside the assertion of absence: the marker
-        // fires three times in the same output, so the zeros below are the decline
-        // and not a summariser that never ran.
-        $this->assertSame(3, substr_count($text, '[summary] '), 'three carries survived: report, fold, cancellation');
+        // The known-positive control beside the assertion of absence: the folded
+        // row has three lines in the same output, so the zeros below are the
+        // decline and not a summariser that never ran.
+        $this->assertSame(3, substr_count($text, "\n- "), 'three carries survived: report, exchange, cancellation');
         $this->assertSame(0, substr_count($text, 'Heads up'), 'the notice is carried in no form at all');
         $this->assertSame(0, substr_count($text, 'grown to ~'), 'nor is its clipped form');
         $this->assertSame(
@@ -1133,8 +1129,7 @@ final class ContextCompactorTest extends TestCase
         ];
 
         $this->assertSame([
-            ['role' => 'assistant', 'content' => '[summary] what did that mean? → A usage notice this app writes.'],
-            ['role' => 'system', 'content' => '[summary] ' . $quoted],
+            self::foldedRow(2, 'what did that mean? → A usage notice this app writes.', $quoted),
             ['role' => 'user', 'content' => 'tail question'],
             ['role' => 'assistant', 'content' => 'tail answer'],
         ], $this->withoutStateRow($compactor->compact($messages)), 'the quote is under the clip and rides out byte-exact');
@@ -1658,8 +1653,8 @@ final class ContextCompactorTest extends TestCase
         // six condensed originals stay in the transcript ahead of them, hidden
         // from it.
         // Past the leading state block (roadmap 2.5), the user's own messages
-        // and the three summaries.
-        $preserved = array_slice(Message::agentVisible($next->history), 5, 20);
+        // and the one row for the three exchanges.
+        $preserved = array_slice(Message::agentVisible($next->history), 3, 20);
         $this->assertSame(
             array_slice($history, 6, 20),
             $preserved,
@@ -1710,7 +1705,7 @@ final class ContextCompactorTest extends TestCase
             $next->history,
             static fn(Message $m): bool => str_starts_with($m->content, '[summary]'),
         ));
-        $this->assertCount(4, $summaries, 'fixture: the dispatched history really carries the between-exchanges rewrite (state block, the user\'s messages, two summaries)');
+        $this->assertCount(3, $summaries, 'fixture: the dispatched history really carries the between-exchanges rewrite (state block, the user\'s messages, the condensed exchanges)');
 
         $compactionHits = array_values(array_filter(
             $next->history,
@@ -1735,9 +1730,9 @@ final class ContextCompactorTest extends TestCase
         );
 
         $this->assertStringContainsString(
-            '24 messages -> 24 messages',
+            '24 messages -> 23 messages',
             $compaction->content,
-            'the rewrite reports its OWN counts: 24 in, the two oldest exchanges condensed to a state block, the user\'s messages and two summary lines, 24 out',
+            'the rewrite reports its OWN counts: 24 in, the two oldest exchanges condensed to a state block, the user\'s messages and one row, 23 out',
         );
         $this->assertMatchesRegularExpression(
             '/~[1-9]\d*% of the estimated token count freed/',
@@ -1961,45 +1956,39 @@ final class ContextCompactorTest extends TestCase
             'dispatched entry 0 is the state block from the compacted wire',
         );
         $this->assertSame(
-            '[summary] q0 → a0',
+            self::foldedRow(2, 'q0 → a0', 'q1 → a1')['content'],
             $dispatched[2]->content,
-            'after the user\'s own messages, dispatched entry 2 is the FIRST exchange summary from the compacted wire',
+            'after the user\'s own messages, dispatched entry 2 stands for the two condensed exchanges — the mutant lands q0 here and carries zero summaries',
         );
-        $this->assertSame(
-            '[summary] q1 → a1',
-            $dispatched[3]->content,
-            'and entry 3 the second — the mutant lands q0 and a0 here and carries zero summaries',
-        );
-        $this->assertSame(4, count(array_filter(
+        $this->assertSame(3, count(array_filter(
             $dispatched,
             static fn(Message $m): bool => str_starts_with($m->content, '[summary]'),
-        )), 'exactly the state block, the user\'s messages and the two summaries the compaction wrote, no more, no fewer');
+        )), 'exactly the state block, the user\'s messages and the row for the condensed exchanges, no more, no fewer');
 
-        // Alignment below the summaries: entry i of the 24-entry wire is entry i of
+        // Alignment below the summaries: entry i of the 23-entry wire is entry i of
         // the re-derived list, so the preserved exchanges are THE SAME OBJECTS at
-        // the shifted indices. The mutant's off-by-two splice hands dispatched[4]
-        // the wrong exchange and dispatched[21] the a9.
-        $this->assertSame($history[4], $dispatched[4], 'the first preserved exchange is the original q2 object, at the compacted wire’s index — not q1');
-        $this->assertSame($history[21], $dispatched[21], 'and the last tiny exchange the original a10 object at wire index 21 — not a9');
+        // the shifted indices, one before their place in the history.
+        $this->assertSame($history[4], $dispatched[3], 'the first preserved exchange is the original q2 object, at the compacted wire’s index — not q1');
+        $this->assertSame($history[21], $dispatched[20], 'and the last tiny exchange the original a10 object at wire index 20');
 
         // The giant itself: truncated in place (role and position intact) and the
-        // TAILMARK retaining its value. The mutant overwrites [23] with a10 and
+        // TAILMARK retaining its value. The mutant overwrites the tail's slot with a10 and
         // drops the real tail and the real giant entirely.
         $this->assertStringContainsString(
             'characters truncated to fit the context window',
-            $dispatched[22]->content,
-            'the giant sits at wire index 22 and really was truncated there',
+            $dispatched[21]->content,
+            'the giant sits at wire index 21 and really was truncated there',
         );
-        $this->assertSame(Role::User, $dispatched[22]->role, 'the truncated giant keeps the user role — the copy inherits it from the aligned original, here the giant itself');
-        $this->assertNotSame($history[22], $dispatched[22], 'the truncated giant is a copy — the splice never mutates the original');
-        $this->assertSame($history[23], $dispatched[23], 'the TAILMARK survives as the very same object at the last base position — the mutant lands a10 here');
-        $this->assertSame('tail', $dispatched[23]->content, 'and keeps its value — under the mutant this message is absent from the wire entirely');
+        $this->assertSame(Role::User, $dispatched[21]->role, 'the truncated giant keeps the user role — the copy inherits it from the aligned original, here the giant itself');
+        $this->assertNotSame($history[22], $dispatched[21], 'the truncated giant is a copy — the splice never mutates the original');
+        $this->assertSame($history[23], $dispatched[22], 'the TAILMARK survives as the very same object at the last base position — the mutant lands a10 here');
+        $this->assertSame('tail', $dispatched[22]->content, 'and keeps its value — under the mutant this message is absent from the wire entirely');
 
         // The turn’s own messages ride behind the aligned history. The truncation
         // notice submit() commits ahead of the user’s line is a UI-only row
         // (audit 15b-03): it is in the transcript, and the user’s line is what
-        // follows the 24-entry aligned history on the wire.
-        $this->assertSame('go', $dispatched[24]->content, 'the user prompt rides at index 24, immediately after the 24-entry aligned history');
+        // follows the 23-entry aligned history on the wire.
+        $this->assertSame('go', $dispatched[23]->content, 'the user prompt rides at index 23, immediately after the 23-entry aligned history');
         foreach ($dispatched as $row) {
             $this->assertStringStartsNotWith('1 message reached the 95% blocking tier on its own', $row->content, 'the rescue notice is not a turn, so no wire row carries it');
         }
@@ -3000,7 +2989,7 @@ final class ContextCompactorTest extends TestCase
 
         $folded = array_values(array_filter($history, static fn (array $row): bool => str_starts_with($row['content'], '[summary] Earlier exchange summaries folded: ')));
         $this->assertCount(1, $folded, 'the overflow is ONE counted line, re-written each round, never stacked');
-        $this->assertMatchesRegularExpression('/folded: \d+ older summaries were dropped/', $folded[0]['content']);
+        $this->assertStringStartsWith('[summary] Earlier exchange summaries folded: 476. ', $folded[0]['content'], 'every exchange condensed so far is counted');
 
         $this->assertSame($after[8]['rows'], $after[11]['rows'], 'past the budget the row count is steady');
         $this->assertLessThanOrEqual($after[8]['chars'] + 200, $after[11]['chars'], 'and so is the size, within the folded line\'s digits and the state block\'s churn');
@@ -3009,6 +2998,61 @@ final class ContextCompactorTest extends TestCase
             $freed[11],
             'the twelfth compaction frees as much as the first: what is kept does not crowd out what is freed',
         );
+    }
+
+    public function testAThousandExchangesLeaveOneRowAndASecondCompactionAddsNone(): void
+    {
+        $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 2));
+        $history = [];
+        for ($i = 0; $i < 1_000; $i++) {
+            $history[] = $this->msg('user', "request {$i}");
+            $history[] = $this->msg('assistant', '');
+            $history[] = $this->msg('assistant', 'appended');
+            $history[] = ['role' => 'user', 'content' => "<turn-context>\nstate {$i}", 'origin' => 'harness'];
+            $history[] = $this->msg('assistant', "did the work for {$i}");
+        }
+
+        $once = $compactor->compact($history);
+        $summaries = static fn (array $rows): array => array_values(array_filter($rows, static fn (array $row): bool => str_starts_with($row['content'], '[summary]')));
+        $this->assertCount(2, $summaries($once), 'the state block and one row');
+        foreach ($once as $row) {
+            $this->assertNotSame('[summary]', trim($row['content']));
+        }
+        $folded = $summaries($once)[1]['content'];
+        $this->assertSame(20, substr_count($folded, "\n- "), 'the newest that say something');
+        $this->assertStringNotContainsString("\n- appended", $folded);
+        $this->assertStringNotContainsString('turn-context', $folded, 'turn state leaves no line');
+
+        for ($i = 1_000; $i < 1_030; $i++) {
+            $once[] = $this->msg('user', "request {$i}");
+            $once[] = $this->msg('assistant', "did the work for {$i}");
+        }
+        $twice = $compactor->compact($once);
+        $this->assertCount(2, $summaries($twice));
+        $this->assertStringContainsString("\n- request 1027 → did the work for 1027", $summaries($twice)[1]['content']);
+        $this->assertSame(20, substr_count($summaries($twice)[1]['content'], "\n- "));
+    }
+
+    public function testTheLinesOfAnEarlierRoundStayUntilNewerOnesReplaceThem(): void
+    {
+        $compactor = new ContextCompactor($this->cfg(recentPreserveCount: 1));
+        $rows = $compactor->compact([
+            $this->msg('user', 'first question'), $this->msg('assistant', 'first answer'),
+            $this->msg('user', 'second question'), $this->msg('assistant', 'second answer'),
+        ]);
+        $rows = $compactor->compact([...$rows, $this->msg('user', 'third question'), $this->msg('assistant', 'third answer')]);
+
+        $this->assertSame(
+            [self::foldedRow(2, 'first question → first answer', 'second question → second answer'), $this->msg('user', 'third question'), $this->msg('assistant', 'third answer')],
+            $this->withoutStateRow($rows),
+        );
+    }
+
+    /** @return array{role:string,content:string} the row that stands for $count condensed rows, showing $lines */
+    private static function foldedRow(int $count, string ...$lines): array
+    {
+        return ['role' => 'assistant', 'content' => "[summary] Earlier exchange summaries folded: {$count}. No model wrote a record of them; "
+            . "the session state above carries their outcome. The newest, clipped:\n- " . implode("\n- ", $lines)];
     }
 
     /**

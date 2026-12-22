@@ -1264,7 +1264,7 @@ final class Chat implements Model
          *
          * Null is the ordinary offline/unit-test answer, and it is not an
          * error path: `/compact` then uses the heuristic summarizer it always
-         * used ({@see ContextCompactor::generateExchangeSummary()}).
+         * used ({@see ContextCompactor::suppliedSummary()}).
          */
         private readonly ?Backend $summaryBackend = null,
     /**

@@ -43,6 +43,12 @@ final class PrunedOutputPlaceholder
             . self::recovery($ref, $output, 're-run the tool if you need it') . ']';
     }
 
+    /** Whether $content is a {@see for()} placeholder rather than output. */
+    public static function isOne(string $content): bool
+    {
+        return str_starts_with($content, '[') && str_contains($content, ' — output pruned to save context; ');
+    }
+
     /**
      * What a distilled output reads as (roadmap 3.B-3, DCP §13.2 C step 3):
      * a one-line header naming the tool and its main argument, then the text

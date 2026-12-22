@@ -1837,9 +1837,8 @@ final class CompactionService
      * position with no model anywhere in the path, and both are deterministic, which is
      * why this is an escape site and not a hypothetical. The heuristic fold returns raw,
      * truncated USER text into a `[summary] ` row — both return paths of
-     * {@see \SugarCraft\Code\Context\ContextCompactor::generateExchangeSummary()}, marker-prefixed by
-     * {@see \SugarCraft\Code\Context\ContextCompactor::summarizeExchanges()} — newlines and all, because
-     * nothing on that route flattens or bounds it. And this extractor filters NO role: a
+     * {@see \SugarCraft\Code\Context\ContextCompactor::exchangeLine()}, listed under the marker by
+     * {@see \SugarCraft\Code\Context\ContextCompactor::summarizeExchanges()}. And this extractor filters NO role: a
      * line a user typed as `[summary] ...` is still sitting in the wire history as a row
      * of its own, and it rides into every later prior block. The absent role filter is
      * the decision rather than the gap, because the role a landed row carries is the
