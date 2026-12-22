@@ -1404,6 +1404,8 @@ export interface Methods {
       sessionId: SessionId
       text: string
       delivery?: "queue" | "steer" | "interrupt"
+      /** True when the client's harness wrote the text (a background result, a goal follow-up): it is recorded as a notice, not as the user's words, and its `@` mentions attach nothing. */
+      notice?: boolean
       images?: ({
         name?: string
         mime: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
