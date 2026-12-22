@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\App\AgentControlMsg;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\OpenAgentViewMsg;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
+use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
@@ -339,6 +344,68 @@ final class WorkflowViewTest extends TestCase
         [$stopped] = $app->update(new KeyMsg(KeyType::Char, 'x', ctrl: true));
         self::assertStringContainsString(Lang::t('tui.app.bg_agent.finished', ['names' => 'release']), self::plain(self::told($stopped, new KeyMsg(KeyType::Char, 'c'))));
         self::assertNull(self::press($app, KeyType::Escape)->agentViewTarget);
+    }
+
+    /** Its process died between two stages, with no step running: nothing more comes either. */
+    public function testARunCutOffBetweenTwoStagesIsOver(): void
+    {
+        $this->run->settle('step-2', 'build', item: 'login');
+        $app = $this->app([], $this->run->engine())->openAgentView($this->run->runId);
+        self::assertFalse($app->workflowView?->over);
+
+        $this->run->cutOff();
+
+        self::assertTrue($this->tick($app)->workflowView?->over);
+    }
+
+    /** The view has not read the end yet when the user presses Enter; the run has it. */
+    public function testAMessageToARunThatEndedElsewhereMeanwhileIsKept(): void
+    {
+        $app = $this->type($this->app([], $this->run->engine())->openAgentView($this->run->runId), 'mind the cookie');
+        self::assertStringContainsString('message build · login… (read at its next step)', self::plain($this->app([], $this->run->engine())->openAgentView($this->run->runId)));
+        $this->run->settle('step-2', 'build', item: 'login');
+        $this->run->journal->runEnded('completed', 0, 0.0);
+
+        $sent = self::press($app, KeyType::Enter);
+
+        self::assertSame('mind the cookie', $sent->chat?->inputBuf);
+        self::assertStringNotContainsString('queued', self::plain($sent));
+        self::assertSame([], $this->run->read('step-2'));
+    }
+
+    /** "Finished" is what the run's record says, not that nothing here runs it. */
+    public function testTheCancelChordOnARunDrivenElsewhereNamesItsDriver(): void
+    {
+        $app = $this->app([], $this->run->engine())->openAgentView($this->run->runId);
+        $stop = static fn (App $app): string => (string) self::told($app->update(new KeyMsg(KeyType::Char, 'x', ctrl: true))[0], new KeyMsg(KeyType::Char, 'c'))->status;
+
+        self::assertSame(Lang::t('tui.workflow.driven_by', ['name' => 'release', 'pid' => (string) getmypid()]), $stop($app));
+
+        $this->run->journal->runEnded('completed', 0, 0.0);
+        self::assertSame(Lang::t('tui.app.bg_agent.finished', ['names' => 'release']), $stop($app), 'as the record has it now');
+    }
+
+    /** What `/workflow pause <id>` does for it, from the view. */
+    public function testTheCancelChordStopsTheDaemonThatDrivesTheRun(): void
+    {
+        $app = $this->app([], $this->run->engine());
+        $supervisor = new BackgroundSupervisor(tempRoot: \dirname($this->run->journal->path()));
+        $supervisor->addSession(new BackgroundSession(
+            id: 'sess_20261218120000_aaaaaaa1',
+            name: 'workflow: release',
+            agent: new Agent(name: 'workflow', description: 'd', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true),
+            task: 'release',
+            workingDirectory: '/tmp',
+            tags: ['workflow', 'workflow-run:' . $this->run->runId],
+            status: BackgroundSessionStatus::Running,
+        ));
+        $app = $app->withChat(($app->chat ?? self::fail())->withBackgroundSupervisor($supervisor))->openAgentView($this->run->runId);
+
+        [$stopping, $cmd] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::CANCEL, [$this->run->runId]));
+
+        self::assertSame(Lang::t('host.workflow.pause_background', ['id' => $this->run->runId, 'session' => 'sess_20261218120000_aaaaaaa1']), $stopping->status);
+        self::assertInstanceOf(\Closure::class, $cmd);
+        self::assertStringContainsString(Lang::t('host.runs.no_controls'), (string) $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::PAUSE, [$this->run->runId]))[0]->status);
     }
 
     /** A run is named by its report, by each list and by its tool row; every one of them opens it. */

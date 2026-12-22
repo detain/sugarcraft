@@ -41,12 +41,22 @@ final class WorkflowDaemonControl
     /** The pause of a live daemon run, or null when $runId is not one. */
     public static function pause(CommandContext $context, string $inputText, string $runId): ?CommandResult
     {
-        $supervisor = $context->backgroundSupervisor;
-        if ($supervisor === null || $runId === '') {
-            return null;
-        }
+        $stop = $context->backgroundSupervisor === null ? null : self::stopOf($context->backgroundSupervisor, $runId);
+
+        return $stop === null ? null : CommandResult::reply($inputText, $stop['says'])
+            ->withEffect(CommandEffect::async($stop['thunk'], BackgroundCommand::stopRow(...), armsBackgroundPoll: true));
+    }
+
+    /**
+     * What stops the daemon that drives run $runId, whichever launch started
+     * it, and what the user is told meanwhile; null when no daemon does.
+     *
+     * @return array{thunk: \Closure(): PromiseInterface<BackgroundSessionStoppedMsg>, says: string}|null
+     */
+    public static function stopOf(BackgroundSupervisor $supervisor, string $runId): ?array
+    {
         $runs = new WorkflowDaemonRuns($supervisor);
-        $run = $runs->liveFor($runId);
+        $run = $runId === '' ? null : $runs->liveFor($runId);
         if ($run === null) {
             return null;
         }
@@ -64,8 +74,7 @@ final class WorkflowDaemonControl
             return \React\Promise\resolve(new BackgroundSessionStoppedMsg($run->sessionId, $outcome, $run->name));
         };
 
-        return CommandResult::reply($inputText, Lang::t('host.workflow.pause_background', ['id' => $runId, 'session' => $run->sessionId]))
-            ->withEffect(CommandEffect::async($thunk, BackgroundCommand::stopRow(...), armsBackgroundPoll: true));
+        return ['thunk' => $thunk, 'says' => Lang::t('host.workflow.pause_background', ['id' => $runId, 'session' => $run->sessionId])];
     }
 
     /**

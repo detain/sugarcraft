@@ -1872,8 +1872,7 @@ final class App implements Model, RevisionCapable
             return null;
         }
         if ($state === null && $this->workflowView !== null && $control->agentIds === [$this->agentViewTarget]) {
-            // Opened from its record: nothing here runs it.
-            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $this->workflowView->name])), null];
+            return $this->controlForeignWorkflow($control->verb, $this->workflowView);
         }
         if ($state === null || !$state->isWorkflow() || $state->isBackground()) {
             return null;
@@ -1947,6 +1946,37 @@ final class App implements Model, RevisionCapable
             CoreCmd::batch(...$cmds),
             $ids,
         ];
+    }
+
+    /**
+     * $verb, for the open workflow run $view that this launch has no row of: a
+     * stop reaches the daemon that drives it, as `/workflow pause` does, and
+     * another candy-code's own run is named as that. "Finished" is what the
+     * run's record says, not that nothing here runs it.
+     *
+     * @return array{0: self, 1: ?\Closure}
+     */
+    private function controlForeignWorkflow(string $verb, \SugarCraft\Code\Tui\Workflow\WorkflowViewState $view): array
+    {
+        if ($view->over) {
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $view->name])), null];
+        }
+        if (!\in_array($verb, [\SugarCraft\Code\App\AgentControlMsg::CANCEL, \SugarCraft\Code\App\AgentControlMsg::STOP], true)) {
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.refused', ['names' => $view->name, 'reason' => Lang::t('host.runs.no_controls')])), null];
+        }
+        $runId = \SugarCraft\Code\Host\Runs\HostRuns::runIdOf($view->feed());
+        $supervisor = $this->chat?->backgroundSupervisor();
+        $stop = $supervisor === null ? null : \SugarCraft\Code\Host\Commands\WorkflowDaemonControl::stopOf($supervisor, $runId);
+        if ($stop === null) {
+            $pid = \SugarCraft\Code\Workflows\WorkflowRunLease::liveHolder(\dirname($view->feed()->path()), $runId, true);
+
+            return [$this->withStatus($pid === null
+                ? Lang::t('tui.workflow.driven_elsewhere', ['name' => $view->name])
+                : Lang::t('tui.workflow.driven_by', ['name' => $view->name, 'pid' => (string) $pid])), null];
+        }
+
+        // The background poll advances the stop, see controlBackgroundRuns().
+        return [$this->withStatus($stop['says']), CoreCmd::batch(CoreCmd::promise($stop['thunk']), CoreCmd::send(new BackgroundTickMsg(rewake: true)))];
     }
 
     /** Why background run $id does not take $verb (any but a cancel or stop), or null when it does. */
