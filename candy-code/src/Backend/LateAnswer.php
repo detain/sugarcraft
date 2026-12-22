@@ -40,13 +40,15 @@ final class LateAnswer
         }
         $scope = \in_array($data['scope'] ?? null, ['file', 'dir'], true) ? (string) $data['scope'] : '';
 
+        $answer = match (true) {
+            $reply === PermissionReply::Always => Lang::t('chat.permission.answer.always'),
+            $reply === PermissionReply::Once => Lang::t('chat.permission.answer.once'),
+            $note === '' => Lang::t('chat.permission.answer.refused'),
+            default => Lang::t('chat.permission.answer.refused_note', ['note' => $note]),
+        };
+
         return PermissionResolved::replied($askId, $reply, $note, $scope, ($data['byUser'] ?? null) === true)
-            ->withNotice(Lang::t('chat.permission.answered_elsewhere', ['tool' => $tool, 'answer' => match (true) {
-                $reply === PermissionReply::Always => Lang::t('chat.permission.answer.always'),
-                $reply === PermissionReply::Once => Lang::t('chat.permission.answer.once'),
-                $note === '' => Lang::t('chat.permission.answer.refused'),
-                default => Lang::t('chat.permission.answer.refused_note', ['note' => $note]),
-            }]));
+            ->withNotice(Lang::t('chat.permission.answered_elsewhere', ['tool' => $tool, 'answer' => $answer]));
     }
 
     /**
