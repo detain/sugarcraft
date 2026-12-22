@@ -21,7 +21,7 @@ Auto-managed by [caliber](https://github.com/caliber-ai-org/ai-setup) — do not
 
 - **[gotcha:windows-ci]** Windows CI runner has pcntl-like signal support via CreateProcess, so `Tty::onResize()` may return `true` on Windows CI while returning `false` in CLI tests (where pcntl is absent). Do not assume pcntl absence means no resize handling — check `DIRECTORY_SEPARATOR === '\\'` first.
 
-- **[gotcha:windows-kernel32]** `CreateFileW('CONIN$')` on the Windows CI runner (headless ConHost) returns a valid handle that passes `GetLastError() == 0`, but `ReadConsoleInputW` on that handle may hang indefinitely. The correct headless-safe pattern: return `null` when `GetLastError() == 6` (`ERROR_INVALID_HANDLE`). Tests can override via `WindowsBackend::setTestKernel32()` to inject a fake that returns fd 0. That the device opens therefore says nothing about a user being there: `openTty()` also requires one of the three std handles to be a console.
+- **[gotcha:windows-kernel32]** `CreateFileW('CONIN$')` on the Windows CI runner (headless ConHost) returns a valid handle that passes `GetLastError() == 0`, but `ReadConsoleInputW` on that handle may hang indefinitely. The correct headless-safe pattern: return `null` when `GetLastError() == 6` (`ERROR_INVALID_HANDLE`). Tests can override via `WindowsBackend::setTestKernel32()` to inject a fake that returns fd 0.
 
 - **[gotcha:php-stream-wrapper]** `fopen('php://fd/0', 'rb')` on Windows wraps the raw OS handle for stdin. On headless CI this returns EOF; on a real Windows console it reads the console input buffer. This is the correct pattern for `CONIN$` handles in `WindowsBackend::openTty()`. Do NOT use `php://stdin` — that can be redirected.
 
