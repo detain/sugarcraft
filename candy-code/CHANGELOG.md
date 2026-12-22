@@ -21,7 +21,55 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to eighth part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to ninth part (2026-12-22) |
+
+## Fixed — issue sweep round 6, ninth part, 2026-12-22
+
+Three more lanes, in the same form: how a workflow is written, how one goes on
+after a stop, and workflow runs in the browser.
+
+- **Changed: the GitHub Action has no spending limit of its own.** `max-cost` was
+  `1.00` and is empty now. A workflow that relied on that dollar must set
+  `max-cost` itself (`e039bdd239`).
+- **Writing a workflow.**
+  - The model gets a short description of the Workflow tool, with the rules, the
+    key names and one whole plan, and the skill for the rest. A refused plan
+    comes back with what the keys in question take
+    (`f0bea6aab6`, `44239de157`).
+  - `/workflow help` and `candy-code workflow help` say how one is written
+    (`d1b8f806dc`, `0ba21d28fa`).
+  - A new example, `drive-board.yaml`, works through a board of rows: claim,
+    drive, book, release (`063a618342`).
+- **Resuming.**
+  - A resume goes on inside an included workflow: its finished stages, items and
+    rounds are kept (`9c459940a0`). It is said beforehand which
+    of them run again, and why (`a489f4c93c`).
+  - A finished item also survives a crash of the machine
+    (`56bdb68c1c`). An unfinished item that was changed
+    starts over, and the run says so (`a2f26530fb`).
+  - A stage after an included workflow keeps the prompt and the denied tools of
+    its preset on a resume (`478c8c4c32`).
+- The lint also judges the commands of included workflows
+  (`e9d23e2e80`).
+- **Security: words in a command.**
+  - What an agent answered or a command printed is data wherever it is filled in:
+    a `{{token}}` in it stays as it is (`4afd323132`).
+  - What a limited agent hands to a saved workflow is held in more places: in
+    `input:`, behind options and programs that run what they are given, and as a
+    value that names a command (`baf91ee38e`,
+    `98e94ae5d0`, `32d0f5e6bf`,
+    `bb4735a81e`).
+- **Workflow runs in the browser.**
+  - `/workflow run --wait` works there as in the terminal, questions included
+    (`e57e0304b8`).
+  - A run started with the *Run* button stays in the list once it is over
+    (`884b1f710c`), and the list is right in every
+    language (`507fe3f241`).
+  - A message whose fate nobody knows says once where its text is
+    (`47cb15d3f9`).
+- **"Reject & stop" and "Stop after this step"** end a run of
+  `/workflow run --wait` after the step under way, in the terminal and in the
+  browser (`3f7255af7c`).
 
 ## Fixed — issue sweep round 6, eighth part, 2026-12-22
 
