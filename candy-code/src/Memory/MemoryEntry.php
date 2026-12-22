@@ -46,6 +46,7 @@ final readonly class MemoryEntry
      * @param \DateTimeImmutable   $createdAt  When the entry was first created.
      * @param \DateTimeImmutable   $modifiedAt When the entry was last modified.
      * @param string               $when       Normalised `when:` trigger for an intent note ('' for every other type).
+     * @param string               $autoHash   What {@see AutoNotes} recorded of the note an automatic pass wrote ('' for every other note).
      */
     public function __construct(
         private string $id,
@@ -56,6 +57,7 @@ final readonly class MemoryEntry
         private \DateTimeImmutable $createdAt,
         private \DateTimeImmutable $modifiedAt,
         private string $when = '',
+        private string $autoHash = '',
     ) {}
 
     /**
@@ -296,8 +298,20 @@ final readonly class MemoryEntry
         return $this->mutate(['when' => $when === '' ? '' : self::normalizeWhen($when)]);
     }
 
+    /** The hash an automatic pass left on what it wrote ({@see AutoNotes}), '' for none. */
+    public function autoHash(): string
+    {
+        return $this->autoHash;
+    }
+
+    /** Create a new entry with a different {@see autoHash()}. */
+    public function withAutoHash(string $hash): self
+    {
+        return $this->mutate(['autoHash' => $hash]);
+    }
+
     /**
-     * Return all fields as an array.
+     * Return the note's fields as an array; {@see autoHash()} is bookkeeping and stays out.
      *
      * @return array{id: string, type: string, tags: array<string>, scope: string, content: string, createdAt: string, modifiedAt: string, when: string}
      */

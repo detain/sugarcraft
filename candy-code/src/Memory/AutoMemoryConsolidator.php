@@ -291,6 +291,7 @@ PROMPT;
             try {
                 if ($op->kind === ConsolidationOp::ADD && $this->refusal($op) === null && !$known->holds($op->content, $op->scope)) {
                     $id = $saver->save($op->content, $op->scope, $op->type, [...$op->tags, self::TAG])->id;
+                    AutoNotes::seal($id, $this->writer);
                     $saved[] = $id;
                     $now = new \DateTimeImmutable();
                     $known = $known->with(new MemoryEntry($id, $op->type, $op->tags, $op->scope, $op->content, $now, $now));

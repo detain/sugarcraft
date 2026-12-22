@@ -1249,7 +1249,8 @@ final class MemoryStore
             tags: $this->tagsField($meta),
             id: basename($file, '.md'),
         )->withCreatedAt($createdAt)
-         ->withModifiedAt($modifiedAt);
+         ->withModifiedAt($modifiedAt)
+         ->withAutoHash(is_string($meta['autoHash'] ?? null) ? $meta['autoHash'] : '');
     }
 
     /**
@@ -1360,6 +1361,7 @@ final class MemoryStore
             ...($entry->when() !== '' ? ['when' => $entry->when()] : []),
             'createdAt' => $entry->createdAt()->format(\DateTimeInterface::ATOM),
             'modifiedAt' => $entry->modifiedAt()->format(\DateTimeInterface::ATOM),
+            ...($entry->autoHash() !== '' ? ['autoHash' => $entry->autoHash()] : []),
         ]);
 
         $fileContent = "---\n" . $frontmatter . "---\n" . $entry->content();

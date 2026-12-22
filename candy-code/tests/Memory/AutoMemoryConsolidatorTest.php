@@ -331,6 +331,54 @@ final class AutoMemoryConsolidatorTest extends TestCase
         self::assertSame([], $this->home->get($byCommand)->tags());
     }
 
+    /**
+     * What a pass wrote carries a hash, so an edit shows however soon after it
+     * comes, whatever dates it leaves, and also when an older version made it.
+     */
+    public function testAnEditOfAHashedNoteShowsWhateverItsDatesSay(): void
+    {
+        $writer = MemoryWriter::new($this->home, '');
+        $edits = [
+            'by the Memory tool at once' => static fn (string $id): mixed => $writer->replace($id, 'staging', 'production'),
+            'in an editor that keeps the dates' => function (string $id): void {
+                $path = (string) $this->home->notePath($id);
+                $at = (int) filemtime($path);
+                file_put_contents($path, str_replace('staging', 'production', (string) file_get_contents($path)));
+                touch($path, $at);
+            },
+            // It writes the fields it knows and keeps the tags.
+            'by an older version' => function (string $id): void {
+                $path = (string) $this->home->notePath($id);
+                $file = (string) preg_replace('/^autoHash:.*\n/m', '', (string) file_get_contents($path), -1, $dropped);
+                self::assertSame(1, $dropped);
+                file_put_contents($path, (string) preg_replace('/^modifiedAt:.*$/m', "modifiedAt: '2030-01-01T00:00:00+00:00'", str_replace('staging', 'production', $file)));
+            },
+        ];
+        foreach (['saved', 'rewritten'] as $state) {
+            foreach ($edits as $how => $edit) {
+                $id = $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::add("deploy {$state} to staging, {$how}")]))->saved[0];
+                if ($state === 'rewritten') {
+                    self::assertSame([$id], $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::update($id, "deploy again to staging, {$how}")]))->updated, 'still the pass\'s own');
+                }
+                $edit($id);
+
+                $msg = $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::update($id, 'replaced')]));
+
+                self::assertSame([[], ['not_auto' => 1]], [$msg->updated, $msg->refused], "{$state}, edited {$how}");
+                self::assertStringContainsString('production', (string) $this->home->get($id)?->content());
+            }
+        }
+    }
+
+    /** A clone or a copy of the file changes its time, not the note. */
+    public function testAHashedNoteStaysThePassesOwnWhenOnlyItsFileIsNewer(): void
+    {
+        $id = $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::add('auto fact')]))->saved[0];
+        touch((string) $this->home->notePath($id), time() + 3_600);
+
+        self::assertSame([$id], $this->consolidator()->apply(ConsolidationPlan::fromOps([ConsolidationOp::delete($id)]))->deleted);
+    }
+
     /** A repository's notes have no history of their own. */
     public function testANoteIsCopiedIntoTheHomeStoreBeforeAPassChangesIt(): void
     {

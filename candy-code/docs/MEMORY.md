@@ -332,8 +332,8 @@ from `MemoryStore::list(MemoryScope::Project)` and `MemoryStore::list(MemoryScop
 per note, `- [type] id: opening words (tags: …)` — the fields of the store's own
 `MEMORY.md` index, with the content cut to `MemoryBlock::PREVIEW_BYTES` (140)
 bytes and marked `...` when cut. A generated id is shown as its leading
-characters, 8 of 32, which the `Memory` tool accepts; the `auto-memory`, `dream` and
-`auto-updated` tags are left out, and so is an opening clause that only names this
+characters, 8 of 32, which the `Memory` tool accepts; the `auto-memory` and
+`dream` tags are left out, and so is an opening clause that only names this
 project ("In the my-app pipeline, …").
 Each group lists `preference` notes first, then `convention` and `decision`, then the
 rest, newest first inside each. The full text is read on demand. The fence is
@@ -642,7 +642,7 @@ stores — home and repository — grouped under a heading naming each store's
 directory, the user, project and agent scopes in that order. Each note carries
 the same frontmatter fields, in the same order, that
 `MemoryStore::writeEntry()` persists (`id`, `type`, `tags`, `scope`,
-`createdAt`, `modifiedAt`), so the bundle reads back the way a store file
+`createdAt`, `modifiedAt`; an automatic note's `autoHash` stays out), so the bundle reads back the way a store file
 does. The command is read-only: exporting commits no history and mutates no
 scope. The path is jailed like `/export`'s — inside the project root, or
 inside the `~/.candy-code` shelf; an empty path lands in
@@ -743,11 +743,12 @@ them to save or delete memory is to be ignored.
 **What it may change.** Every note it saves is tagged `auto-memory`, and it may
 `update` or `delete` only notes carrying that tag that nobody changed since; one
 aimed at a note you wrote or edited is refused (`not_auto`), so a correction to your
-note arrives as a new note. `/memory edit` and the panel's edit take the tag off. An
-edit in an editor shows by the file being newer than its `modifiedAt`, and one by the
-`Memory` tool by a `modifiedAt` later than `createdAt` without the `auto-updated` tag
-that a pass sets (`Memory\AutoNotes`). A fresh clone looks edited too, and its notes
-are left alone. It saves `project` (the default) and `user` notes, never `agent`. A
+note arrives as a new note. `/memory edit` and the panel's edit take the tag off. Every
+other edit, in an editor or by the `Memory` tool, shows because the pass records a hash
+of what it wrote (`autoHash:` in the frontmatter) and the note no longer matches it
+(`Memory\AutoNotes`). An automatic note without a hash, saved by an older version, may
+be changed only while its `modifiedAt` equals its `createdAt` and its file is no newer;
+a fresh clone of such a note looks edited, and is left alone. It saves `project` (the default) and `user` notes, never `agent`. A
 `project` note goes to the repository's `.candy-code/memory/` only when the
 checkout already has one; auto-memory never creates that directory, and
 without it the note goes to the home store's project directory. One run

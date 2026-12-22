@@ -6,7 +6,6 @@ namespace SugarCraft\Code\Context;
 
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Memory\AutoMemoryConsolidator;
-use SugarCraft\Code\Memory\AutoNotes;
 use SugarCraft\Code\Memory\DreamPass;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
@@ -1130,7 +1129,7 @@ final class MemoryBlock implements PromptSection
      */
     public static function shownTags(MemoryEntry $entry): array
     {
-        return array_values(array_diff($entry->tags(), [AutoMemoryConsolidator::TAG, DreamPass::TAG, AutoNotes::UPDATED_TAG]));
+        return array_values(array_diff($entry->tags(), [AutoMemoryConsolidator::TAG, DreamPass::TAG]));
     }
 
     /**

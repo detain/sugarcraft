@@ -281,9 +281,7 @@ final class MemoryWriter
             throw new \InvalidArgumentException('the edit would leave the note empty; delete it instead');
         }
 
-        // Without the mark of a pass, the later time says someone else edited it.
-        $updated = $entry->withContent($content)->withModifiedAt(new \DateTimeImmutable())
-            ->withTags(array_values(array_diff($entry->tags(), [AutoNotes::UPDATED_TAG])));
+        $updated = $entry->withContent($content)->withModifiedAt(new \DateTimeImmutable());
         $store->update($id, $updated);
 
         return $updated;
