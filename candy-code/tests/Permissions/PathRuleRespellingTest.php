@@ -246,6 +246,13 @@ final class PathRuleRespellingTest extends TestCase
         yield 'relative allow, plain call' => [$rel, 'public/ok.txt', PermissionDecision::Allow];
         yield 'relative allow, symlink out of the tree' => [$rel, 'public/escape', PermissionDecision::Deny];
         yield 'relative allow, no depth reading' => [$rel, 'sub/public/x.txt', PermissionDecision::Deny];
+        yield 'relative allow, absolute call into the tree' => [$rel, '{real}/public/ok.txt', PermissionDecision::Allow];
+        yield 'relative allow, absolute new file in the tree' => [$rel, '{real}/./public/new.txt', PermissionDecision::Allow];
+        yield 'relative allow, absolute symlink out of the tree' => [$rel, '{real}/public/escape', PermissionDecision::Deny];
+        yield 'relative allow, absolute dot-dot out of the tree' => [$rel, '{real}/public/../secret.txt', PermissionDecision::Deny];
+        yield 'relative allow, absolute, no depth reading' => [$rel, '{real}/sub/public/x.txt', PermissionDecision::Deny];
+        yield 'relative allow, the same name elsewhere' => [$rel, '/public/ok.txt', PermissionDecision::Deny];
+        yield 'relative allow, a root that only starts alike' => [$rel, '{real}x/public/ok.txt', PermissionDecision::Deny];
     }
 
     #[DataProvider('allowDecisions')]
@@ -255,6 +262,17 @@ final class PathRuleRespellingTest extends TestCase
             $expected,
             $this->decide(PermissionMode::DontAsk, $pattern, PermissionAction::Allow, 'Write', $spelling, '{real}'),
         );
+    }
+
+    public function testARelativeAllowTakesEitherSpellingOfASymlinkedRoot(): void
+    {
+        foreach (['{link}/public/ok.txt', '{real}/public/ok.txt', 'public/ok.txt'] as $spelling) {
+            $this->assertSame(
+                PermissionDecision::Allow,
+                $this->decide(PermissionMode::DontAsk, 'Write(public/*)', PermissionAction::Allow, 'Write', $spelling, '{link}'),
+                $spelling,
+            );
+        }
     }
 
     private function hookContext(string $path, string $root): HookContext

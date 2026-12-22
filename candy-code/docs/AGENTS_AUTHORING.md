@@ -55,8 +55,7 @@ this (`src/Agents/OpencodeToolRules.php`):
   pattern the dialect cannot hold denies `Bash`.
 - A path, name or url map that only allows, below a catch-all denial
   (`"*": deny, edit: {"src/*": allow}`), becomes scoped grants (`Edit(src/*)`,
-  and the same for every other tool that changes files), which the agent meets
-  with a path relative to the project. A pattern that could
+  and the same for every other tool that changes files). A pattern that could
   match more here than in opencode (absolute, `~`, `*test*`) stays denied.
 
 ### Foreign agent presets do NOT resolve the way foreign skills do

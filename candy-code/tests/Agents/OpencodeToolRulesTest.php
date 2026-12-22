@@ -181,6 +181,7 @@ final class OpencodeToolRulesTest extends TestCase
         $allowed = static fn (string $path): bool => $manager->grantRefusalFor(new ToolCall('Edit', ['file_path' => $path]), $run, $root) === null;
 
         $this->assertTrue($allowed('src/Chat.php'));
+        $this->assertTrue($allowed($root . '/src/Chat.php'));
         $this->assertTrue($allowed('[a]/x'));
         foreach (['.env', 'src/../.env', '/etc/src/x', $root . '/tests/x', 'a/x'] as $path) {
             $this->assertFalse($allowed($path), $path);

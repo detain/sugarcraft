@@ -973,8 +973,9 @@ How the argument half is matched:
   through a symlinked root are all **Deny**, and an absolute pattern written
   with either spelling of a symlinked root matches. `deny` and `ask` fire on
   **any** of these spellings. An `allow` fires only when the call's spelling
-  (as written, or anchored at the root — so `Allow Write(/proj/src/*)` covers
-  `src/a.php`) **and** the resolved file both match, so a symlink cannot
+  (as written, anchored at the root, or counted from it — so
+  `Allow Write(/proj/src/*)` covers `src/a.php`, and `Allow Write(src/*)` covers
+  `/proj/src/a.php` and no other `src/`) **and** the resolved file both match, so a symlink cannot
   launder a grant: `src/link -> /etc/passwd` gets the mode's answer, not the
   rule's — including a symlink inside an allowed tree that you meant to allow.
 

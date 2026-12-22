@@ -1175,7 +1175,9 @@ final class PermissionRule
      *   symlink the user did not think of) is the safe direction.
      * - `Allow` fires on the INTERSECTION: a lexical spelling (the call's own,
      *   or the call anchored at the root, so `Allow Write(/proj/src/*)` covers
-     *   `src/a.php`) must match AND a resolved spelling must match too. So a
+     *   `src/a.php`, or an absolute call counted from the root, so
+     *   `Allow Write(src/*)` covers `/proj/src/a.php`) must match AND a
+     *   resolved spelling must match too. So a
      *   symlink cannot LAUNDER a grant — `src/link -> /etc/passwd` passes the
      *   lexical half of `Allow Write(/proj/src/*)` and fails the resolved half,
      *   and falls through to the mode. The cost, stated because it is real: a
@@ -1198,6 +1200,13 @@ final class PermissionRule
         $lexicalSpellings = [$lexical];
         if (!str_starts_with($lexical, '/')) {
             $lexicalSpellings[] = self::normalisePath($projectRoot . '/' . $lexical);
+        } else {
+            foreach ([$projectRoot, (string) @realpath($projectRoot)] as $root) {
+                $below = rtrim(self::normalisePath($root), '/') . '/';
+                if ($root !== '' && str_starts_with($lexical, $below)) {
+                    $lexicalSpellings[] = substr($lexical, \strlen($below));
+                }
+            }
         }
         $resolvedSpellings = self::resolvedPathSpellings($subject, $projectRoot);
 
