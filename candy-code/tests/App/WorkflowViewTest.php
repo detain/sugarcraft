@@ -218,14 +218,19 @@ final class WorkflowViewTest extends TestCase
         self::assertNull(self::press($app, KeyType::Escape)->agentViewTarget);
     }
 
-    public function testAStepARunLeftUnfinishedSaysHowToGoOn(): void
+    #[\PHPUnit\Framework\Attributes\TestWith(['paused', 'host.runs.step_stopped'])]
+    #[\PHPUnit\Framework\Attributes\TestWith(['cancelled', 'host.runs.refused.finished'])]
+    public function testAStepARunLeftUnfinishedSaysHowToGoOnWhereItCan(string $ended, string $says): void
     {
         $app = $this->open();
-        $this->run->end($app->chat?->agentLive() ?? self::fail(), 'paused');
+        if ($ended === 'paused') {
+            $this->run->keepRecord();
+        }
+        $this->run->end($app->chat?->agentLive() ?? self::fail(), $ended);
         $app = $this->tick($app);
 
         self::assertStringContainsString('⏸ build · login', self::plain($app));
-        self::assertSame(Lang::t('host.runs.step_stopped'), $app->workflowOutlook?->reason);
+        self::assertSame(Lang::t($says), $app->workflowOutlook?->reason);
     }
 
     public function testARunWithNoStepYetWritesToNobody(): void

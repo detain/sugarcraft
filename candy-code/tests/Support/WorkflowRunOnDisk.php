@@ -58,7 +58,14 @@ final class WorkflowRunOnDisk
     /** The process that ran it is gone, and it wrote no end. */
     public function cutOff(): void
     {
+        $this->keepRecord();
         WorkflowRunLease::release($this->directory, $this->runId);
+    }
+
+    /** The record by which the run can be resumed; one that is cancelled in its turn has none. */
+    public function keepRecord(): void
+    {
+        file_put_contents($this->directory . '/' . $this->runId . '.json', (string) json_encode(['workflowId' => $this->runId]));
     }
 
     /** The run is resumed under its id, by whichever process. */

@@ -147,6 +147,9 @@ final class RunMessengerTest extends TestCase
         }
         $over = static fn (string $status): WorkflowStep => new WorkflowStep('step-1', 'agent-1', new StepLabel('build'), status: $status);
         self::assertSame(Lang::t('host.runs.refused.finished'), $says($over(WorkflowStep::COMPLETED))->reason);
+        self::assertSame(Lang::t('host.runs.refused.finished'), $says($over(WorkflowStep::INTERRUPTED))->reason, 'cancelled: there is no record to resume');
+        @mkdir($this->root . '/runs', 0o700, true);
+        file_put_contents($this->root . '/runs/' . self::RUN . '.json', json_encode(['workflowId' => self::RUN]));
         self::assertSame(Lang::t('host.runs.step_stopped'), $says($over(WorkflowStep::INTERRUPTED))->reason);
     }
 

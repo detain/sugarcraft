@@ -1440,7 +1440,7 @@ final class App implements Model, RevisionCapable
         $was = $this->workflowView;
         $next = $this->mutate([
             'workflowView' => $view,
-            'workflowOutlook' => $chat === null || ($was !== null && $was->at === $view->at && $was->steps === $view->steps) ? $this->workflowOutlook : $view->outlook(\SugarCraft\Code\Host\Runs\RunMessenger::new($chat->backgroundSupervisor(), $chat->workspace())),
+            'workflowOutlook' => $chat === null || ($was !== null && $was->at === $view->at && $was->steps === $view->steps && $was->over === $view->over) ? $this->workflowOutlook : $view->outlook(\SugarCraft\Code\Host\Runs\RunMessenger::new($chat->backgroundSupervisor(), $chat->workspace())),
             'agentViewTranscript' => $transcript,
             'agentViewRows' => $transcript?->rows() ?? [],
         ]);
