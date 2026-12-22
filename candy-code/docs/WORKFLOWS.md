@@ -471,6 +471,9 @@ publishing progress", and `AgentResult::$stalled` is set.
   task run inline in the parent has no silence to observe, so it stays
   wall-clock-bound. A `stallTimeout:` on a task that runs inline simply never
   fires.
+- **Waiting for an answer is not silence.** While an agent's permission question
+  is open in the session, its idle clock stands still. `timeout:` goes on: a
+  stage that declares one gives its agents no longer because they asked.
 - **The absolute bound still wins.** When both deadlines have fired, the
   recorded cause is `timeout:` (or the stage's time budget): the outer bound
   running out is the honest reason, however silent the agent was.
@@ -2438,6 +2441,13 @@ stops it, when
 - the host has no daemon.
 
 `candy-code workflow run` always waits.
+
+A run that stays in the turn works with the session's model and puts the
+permission questions of its agents to the session, in the terminal and in the
+web interface alike, one at a time and under the agent's name. The answer goes
+back to the agent that asked, `always` holds for the rest of the session, and
+the session takes no other message until the run is over. Esc Esc, or Stop in
+the web interface, ends the run and withdraws the open question.
 
 `/workflow status <id>` says, under the status word, where the run stands: the
 stage in flight, how many optional stages failed so far, its agents running, done

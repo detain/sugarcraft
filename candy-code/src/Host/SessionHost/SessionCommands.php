@@ -554,6 +554,7 @@ trait SessionCommands
         $this->turn = $cancellation;
         $this->workflowTurn = $effect->isWorkflow();
         $generation = ++$this->generation;
+        $this->announceSessionStatus('busy');
 
         $land = function (string|Message $report, bool $error = false) use ($generation): void {
             // A Message report carries its own verdict (ISS-097); a bare
@@ -569,6 +570,9 @@ trait SessionCommands
             $this->turn = null;
             $this->workflowTurn = false;
             $this->releaseQueue();
+            if (!$this->isBusy()) {
+                $this->announceSessionStatus('idle');
+            }
         };
 
         try {
@@ -580,6 +584,37 @@ trait SessionCommands
         }
 
         $promise->then($land, static fn (\Throwable $e) => $land(Lang::t('host.command.error', ['error' => $e->getMessage()]), true));
+    }
+
+    /**
+     * A permission question of the workflow run that holds the session, or how
+     * one was settled. It is put and answered as a turn's is; only its events
+     * are announced from here, because a run is no turn of the runner's.
+     */
+    private function hearRunQuestion(PermissionAsked|PermissionResolved $event): void
+    {
+        if ($event instanceof PermissionResolved) {
+            // A cancel of the run takes the open questions first and announces them itself.
+            if (!$event->cancelled || isset($this->pendingAsks[$event->askId])) {
+                unset($this->pendingAsks[$event->askId]);
+                $this->announceResolution($event);
+            }
+
+            return;
+        }
+        if (!$this->workflowTurn) {
+            $event->ask->cancel('the run this question belonged to was stopped');
+
+            return;
+        }
+        $granted = $this->isGranted($event->ask);
+        if (!$granted) {
+            $this->putQuestion($event->ask);
+        }
+        $this->announceBackendEvent($event);
+        if ($granted) {
+            $event->ask->reply(PermissionReply::Once);
+        }
     }
 
     /**
@@ -658,6 +693,7 @@ trait SessionCommands
                 $this->primaryAgentProblem() === null => $this->backend(),
                 default => new \SugarCraft\Code\Backend\EchoBackend(),
             },
+            onQuestion: $this->hearRunQuestion(...),
         );
     }
 }

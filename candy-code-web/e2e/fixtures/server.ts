@@ -78,7 +78,7 @@ export class CandyCodeServer {
       // SUGARCRUSH_* is still read by the legacy env fold.
       if (!key.startsWith('CANDY_CODE_') && !key.startsWith('SUGARCRUSH_') && !key.startsWith('ANTHROPIC_') && !key.startsWith('OPENAI_')) env[key] = value
     }
-    return { ...env, HOME: this.home, TMPDIR: this.scratch, CANDY_CODE_SERVER_TOKEN: this.token, NO_COLOR: '1' }
+    return { ...env, HOME: this.home, TMPDIR: this.scratch, CANDY_CODE_SERVER_TOKEN: this.token, CANDY_CODE_DISABLE_MODEL_METADATA: '1', NO_COLOR: '1' }
   }
 
   private async launch(port: number): Promise<void> {

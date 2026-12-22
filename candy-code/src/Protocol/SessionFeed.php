@@ -547,6 +547,11 @@ final class SessionFeed
                 $this->setStatus(self::STATUS_BUSY);
                 break;
 
+            case SessionEvent::SESSION_STATUS:
+                // The host says it of what holds the session without a turn.
+                $this->status = (string) ($event->data['status'] ?? $this->status);
+                break;
+
             case SessionEvent::PERMISSION_REQUESTED:
                 $this->setStatus(self::STATUS_WAITING);
                 $askId = $event->data['askId'] ?? null;

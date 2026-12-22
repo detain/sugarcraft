@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Chat;
 
+use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
 
 /**
@@ -99,5 +100,21 @@ final class LiveEventDrain
         }
 
         return [[$question, ...\array_values($queue)], false];
+    }
+
+    /**
+     * Where a workflow run that holds the turn of $generation puts its
+     * permission questions: on the inbox a model turn's come through, so the
+     * same prompt shows them and the same rules answer them.
+     *
+     * @param \ArrayObject<int, array{0: int, 1: object}> $inbox
+     *
+     * @return \Closure(PermissionAsked|PermissionResolved): void
+     */
+    public static function questionsInto(\ArrayObject $inbox, int $generation): \Closure
+    {
+        return static function (PermissionAsked|PermissionResolved $event) use ($inbox, $generation): void {
+            $inbox[] = [$generation, $event];
+        };
     }
 }

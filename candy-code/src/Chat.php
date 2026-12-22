@@ -11227,6 +11227,7 @@ final class Chat implements Model
             windowAssumed: $this->contextWindowAssumed(),
             transcriptEpoch: $this->transcriptEpoch,
             policyGrants: $this->policySessionGrants,
+            onQuestion: Chat\LiveEventDrain::questionsInto($this->liveToolEvents, $this->generation),
         );
     }
 

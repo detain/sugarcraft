@@ -86,7 +86,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * lane from) was added the same way, one more. `refusePermissionModes` and
      * `permissionModeRefusal` (the server's rule on the modes a client may
      * choose) were added the same way, taking it to 119 methods and 46 public
-     * signatures.
+     * signatures. `hearRunQuestion`, `isGranted`, `putQuestion` and
+     * `announceBackendEvent` (the permission questions of a workflow run that
+     * holds the session) were added the same way, four more.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
@@ -247,7 +249,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 120\n",
+            "METHODS 124\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -256,6 +258,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private admitToQueue(SugarCraft\\Code\\Host\\QueuedSubmission \$entry): string hidden\n",
             "  private admitWhileBusy(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  public announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent public\n",
+            "  private announceBackendEvent(SugarCraft\\Code\\Events\\PermissionAsked|SugarCraft\\Code\\Events\\PermissionResolved \$event): void hidden\n",
             "  private announceCompaction(array \$tier, int \$before): void hidden\n",
             "  private announceResolution(SugarCraft\\Code\\Events\\PermissionResolved \$resolution): void hidden\n",
             "  private announceRewrite(string \$reason): void hidden\n",
@@ -296,9 +299,11 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private foldLeftoverAnswers(int \$generation): void hidden\n",
             "  public forgetClientTools(string \$clientKey): void public\n",
             "  public grants(): SugarCraft\\Code\\Permissions\\SessionPermissionMemo public\n",
+            "  private hearRunQuestion(SugarCraft\\Code\\Events\\PermissionAsked|SugarCraft\\Code\\Events\\PermissionResolved \$event): void hidden\n",
             "  public history(): array public\n",
             "  public isBusy(): bool public\n",
             "  public isEphemeral(): bool public\n",
+            "  private isGranted(SugarCraft\\Code\\Backend\\PendingAsk \$ask): bool hidden\n",
             "  private isWorkflowControl(string \$text): bool hidden\n",
             "  private keepWarmServed(int \$tierTokens, int \$windowLimit, ?DateTimeImmutable \$idleAnchor): void hidden\n",
             "  private landAutoCommit(mixed \$msg): void hidden\n",
@@ -330,6 +335,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private prunedTokens(array \$history): int hidden\n",
             "  public pump(): int public\n",
             "  private pumpRuntimeNotices(): void hidden\n",
+            "  private putQuestion(SugarCraft\\Code\\Backend\\PendingAsk \$ask): void hidden\n",
             "  public queueIds(): array public\n",
             "  public queueIndexOf(string \$id): ?int public\n",
             "  public queued(): array public\n",

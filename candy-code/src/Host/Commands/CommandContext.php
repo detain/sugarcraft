@@ -11,6 +11,8 @@ use SugarCraft\Code\Context\CompactionSource;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\PruningMode;
 use SugarCraft\Code\Context\RulesState;
+use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Events\PermissionResolved;
 use SugarCraft\Code\Host\TitleService;
 use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Host\TurnRunner;
@@ -96,6 +98,8 @@ final class CommandContext
         public readonly ?PolicyPathGrants $policyGrants = null,
         /** The backend agent work a command starts runs on: $backend as a turn gets it, under the session's mode and primary agent. */
         public readonly ?Backend $runBackend = null,
+        /** @var (\Closure(PermissionAsked|PermissionResolved): void)|null where a run that holds the turn puts its permission questions; null when nobody can answer */
+        public readonly ?\Closure $onQuestion = null,
     ) {
     }
 
@@ -133,6 +137,7 @@ final class CommandContext
         bool $contextMeasured = false,
         ?PolicyPathGrants $policyGrants = null,
         ?Backend $runBackend = null,
+        ?\Closure $onQuestion = null,
     ): self {
         return new self(
             history: array_values($history),
@@ -165,6 +170,7 @@ final class CommandContext
             contextMeasured: $contextMeasured,
             policyGrants: $policyGrants,
             runBackend: $runBackend ?? $backend,
+            onQuestion: $onQuestion,
         );
     }
 

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Agents;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Support\PermissionAskRelay;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Support\SafeDelete;
@@ -1625,8 +1626,11 @@ final class AgentWorkerPool
 
         // Fork for true parallelism.
         $shellScope = \bin2hex(\random_bytes(8));
+        $questions = $this->questions();
+        $relay = $questions === null ? null : PermissionAskRelay::open();
         $pid = $this->forkProcess();
         if ($pid === -1) {
+            $relay?->close();
             // Fork failed — execute synchronously. Same reasoning as above:
             // leave the agent in $active for waitForCompletion() to reap.
             $this->warnForkFailed();
@@ -1638,9 +1642,15 @@ final class AgentWorkerPool
 
         if ($pid === 0) {
             \SugarCraft\Code\Support\ForkedChild::enter();
+            if ($relay !== null && $executor instanceof AsksThroughRelay) {
+                $executor->askOver($relay);
+            }
             $this->runForkedChild($agent, $request, $executor, $shellScope);
         }
         $this->shellScopes[$pid] = $shellScope;
+        if ($relay !== null) {
+            $questions?->forked($agent, $relay);
+        }
 
         $this->trackForkedChild($agent, $pid);
         $askFree?->recordDispatch($agent, true, null);
@@ -1791,6 +1801,7 @@ final class AgentWorkerPool
         // last partial mirrored — and so a caller that renders between polls
         // has something to render. See pumpProgress().
         $this->pumpProgress();
+        $this->questions()?->poll();
 
         // Forked agents settle on the reap, never on a result-file poll. Tying
         // removal to the child's exit is what makes this total: the child is
@@ -1839,6 +1850,7 @@ final class AgentWorkerPool
                 // exists to rule out — so it settles the agent too, with a
                 // result that admits the exit status is unknowable.
                 $this->reapWorkerShells($pid);
+                $this->questions()?->ended($agentId);
                 $agent = $this->active[$agentId] ?? null;
                 $wasCancelled = isset($this->cancelled[$agentId]);
                 unset(
@@ -2088,8 +2100,20 @@ final class AgentWorkerPool
         }
 
         $stall = $this->stallDeadlines[$agentId] ?? null;
+        if ($stall !== null && $this->questions()?->isAsking($agentId) === true) {
+            // Silent because it waits for a person: its silence counts from the answer on.
+            $this->stallDeadlines[$agentId][0] = $now + (int) ($stall[1] * 1_000_000_000);
+
+            return false;
+        }
 
         return $stall !== null && $now >= $stall[0];
+    }
+
+    /** Where the forked agents of this pool put their permission questions; null when nobody is there to answer. */
+    private function questions(): ?ForkedQuestions
+    {
+        return !$this->customExecutor && $this->forkedExecutor instanceof AsksThroughRelay ? $this->forkedExecutor->questions() : null;
     }
 
     /**
@@ -2126,6 +2150,7 @@ final class AgentWorkerPool
         // cause: the agent ran out of time, not merely out of speech.
         $stalled = !$absoluteFired && $stall !== null && $now >= $stall[0];
 
+        $this->questions()?->ended($agentId);
         $agent = $this->active[$agentId] ?? null;
         unset(
             $this->deadlines[$agentId],
@@ -2364,7 +2389,8 @@ final class AgentWorkerPool
         // By pid, not by agent id: a numeric-string agent id comes back out of
         // this foreach as int, and terminateWorker() is typed string (see
         // waitForCompletion()).
-        foreach ($this->activePids as $pid) {
+        foreach ($this->activePids as $agentId => $pid) {
+            $this->questions()?->ended((string) $agentId);
             $this->unreapedChildren[$pid] = true;
             $this->terminatePid($pid, reapAfter: true, mayDefer: $mayDefer);
         }

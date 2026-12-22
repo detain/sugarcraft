@@ -25,6 +25,7 @@ use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentSeats;
+use SugarCraft\Code\Agents\ForkedQuestions;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\ForksAskFreeAgents;
@@ -1584,6 +1585,24 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($executor instanceof EngineExecutor) {
             $executor->bind($engine, $this->agentManager);
         }
+    }
+
+    /**
+     * Put the permission questions of the stages' agents through $questions;
+     * null refuses them, as a run nobody watches does.
+     */
+    public function askThrough(?ForkedQuestions $questions): void
+    {
+        $executor = $this->pool->forkedExecutor();
+        if ($executor instanceof EngineExecutor) {
+            $executor->askThrough($questions);
+        }
+    }
+
+    /** Whether a run is under way on this engine, which would refuse another. */
+    public function isRunning(): bool
+    {
+        return $this->liveRunOwners !== [];
     }
 
     /**

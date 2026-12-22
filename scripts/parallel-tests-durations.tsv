@@ -83,6 +83,7 @@ candy-code/tests/Cli/SessionRetentionWiringTest.php	9.002	17
 candy-code/tests/Cli/GcSubcommandTest.php	8.976	41
 candy-code/tests/Renderer/StatusBarSpendTest.php	8.949	15
 candy-code/tests/Session/SessionStoreTest.php	8.915	46
+candy-code/tests/Host/WorkflowRunInTheSessionTest.php	8.900	10
 candy-code/tests/Support/ChildStderrCaptureTest.php	8.881	6
 candy-code/tests/Chat/CommandArgumentSeparatorTest.php	8.818	17
 candy-code/tests/Tools/TaskToolEngineTest.php	8.788	17
@@ -950,6 +951,7 @@ candy-code/tests/Support/ToolOutputSpillTest.php	0.400	16
 candy-code/tests/Background/LaneTailTest.php	0.400	6
 candy-code/tests/Host/Commands/LocalWorkflowRunTest.php	0.400	3
 candy-code/tests/Permissions/ProjectLinksTest.php	0.4	105
+candy-code/tests/Agents/ForkedQuestionsTest.php	0.400	3
 candy-code/tests/Chat/InterimNarrationKeptTest.php	0.395	4
 candy-code/tests/Agents/SystemPromptMemoTest.php	0.393	5
 candy-code/tests/Support/AtomicFileWriterTest.php	0.391	7

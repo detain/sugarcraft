@@ -1062,6 +1062,8 @@ final class SessionHost
 
         $engine = $this->workflowTurn ? $this->workspace->workflowEngine : null;
         $closing = CancelNotice::closing($engine, $this->turn);
+        // A `!` command and a workflow run hold the session without a turn whose end says that it is free.
+        $hasTurn = $this->turnId() !== null;
         $this->turn->cancel();
         if ($closing !== null) {
             $this->settleOpenAsks('the turn was cancelled');
@@ -1094,6 +1096,9 @@ final class SessionHost
             $this->appendNotice(Lang::t('chat.request.cancelled'));
         } else {
             $this->save();
+        }
+        if (!$hasTurn) {
+            $this->announceSessionStatus('idle');
         }
 
         return true;
@@ -1438,7 +1443,7 @@ final class SessionHost
     }
 
     /**
-     * Announce the session's status word (ISS-056): a `!bang` holds the
+     * Announce the session's status word (ISS-056): a `!bang` or a workflow run holds the
      * session without a turn, so no `turn.started`/`turn.completed` marks the
      * busy window for a driver that watches status instead of guessing.
      */
@@ -1956,28 +1961,13 @@ final class SessionHost
         }
 
         if ($event instanceof PermissionAsked) {
-            // An "always" given earlier answers it without asking — the same
-            // rule the TUI's pump applies (Chat::pumpLiveToolEvents()): the
-            // running turn's gate was built before the grant, so a later
-            // call of the SAME turn, and every exact-call grant, is settled
-            // here — by pattern for a question the gate put alone, by session
-            // paths for a protect-files policy question. Other hooks'
-            // questions are put every time.
-            $ask = $event->ask;
-            if (!$ask->isSettled() && (\SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($ask, $this->grants, $this->root())
-                || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
-                    $this->policyGrants,
-                    $this->grants->grants(),
-                    $ask,
-                    $this->root(),
-                ))) {
+            if ($this->isGranted($event->ask)) {
                 $runner->recordEvent($turn, $event);
-                $ask->reply(PermissionReply::Once);
+                $event->ask->reply(PermissionReply::Once);
 
                 return;
             }
-            AskOrigin::name($ask, $this->history, AgentLiveRegistry::of($this));
-            $this->pendingAsks[$ask->askId] = $ask;
+            $this->putQuestion($event->ask);
         } elseif ($event instanceof PermissionResolved) {
             unset($this->pendingAsks[$event->askId]);
             $this->remember($event);
@@ -1989,6 +1979,31 @@ final class SessionHost
         if ($event instanceof \SugarCraft\Code\Events\StepStarted) {
             $this->noteDeliveredSteers();
         }
+    }
+
+    /**
+     * Whether an "always" given earlier answers $ask without asking — the same
+     * rule the TUI's pump applies (Chat::pumpLiveToolEvents()): the running
+     * turn's gate was built before the grant, so a later call of the SAME turn,
+     * and every exact-call grant, is settled here — by pattern for a question
+     * the gate put alone, by session paths for a protect-files policy question.
+     * Other hooks' questions are put every time.
+     */
+    private function isGranted(PendingAsk $ask): bool
+    {
+        return !$ask->isSettled() && (\SugarCraft\Code\Permissions\PolicyGrantDecision::patternAnswers($ask, $this->grants, $this->root())
+            || \SugarCraft\Code\Permissions\PolicyGrantDecision::coversAsk(
+                $this->policyGrants,
+                $this->grants->grants(),
+                $ask,
+                $this->root(),
+            ));
+    }
+
+    private function putQuestion(PendingAsk $ask): void
+    {
+        AskOrigin::name($ask, $this->history, AgentLiveRegistry::of($this));
+        $this->pendingAsks[$ask->askId] = $ask;
     }
 
     /** Say in the transcript which held messages the running turn has read, where it read them. */
@@ -2064,10 +2079,16 @@ final class SessionHost
     private function announceResolution(PermissionResolved $resolution): void
     {
         $this->remember($resolution);
+        $this->announceBackendEvent($resolution);
+    }
+
+    /** Announce an event no turn of the runner's reports. */
+    private function announceBackendEvent(PermissionAsked|PermissionResolved $event): void
+    {
         $runner = $this->runner();
-        $event = $runner->projector()->backendEvent($resolution, $this->sessionId, null);
-        if ($event !== null) {
-            $runner->announce($event, $this->transcripts, $this->sessionId);
+        $projected = $runner->projector()->backendEvent($event, $this->sessionId, null);
+        if ($projected !== null) {
+            $runner->announce($projected, $this->transcripts, $this->sessionId);
         }
     }
 

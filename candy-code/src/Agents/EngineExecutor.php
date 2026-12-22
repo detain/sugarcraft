@@ -23,6 +23,7 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\EchoProvider;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Support\ParentProcessGuard;
+use SugarCraft\Code\Support\PermissionAskRelay;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Usage;
@@ -54,9 +55,11 @@ use SugarCraft\Code\Usage;
  * replaced on a provider switch while the pool and its executor are built once
  * at launch: {@see \SugarCraft\Code\Chat}'s constructor re-binds the current
  * backend every time a Chat is built, the same place it links the AgentManager.
+ * A run a session starts as a command binds that session's own backend as it
+ * begins ({@see \SugarCraft\Code\Host\Commands\LocalWorkflowRun}).
  * An unbound executor refuses every agent with the reason, never fabricates.
  */
-final class EngineExecutor implements ForksAskFreeAgents
+final class EngineExecutor implements AsksThroughRelay, ForksAskFreeAgents
 {
     /** At most one streamed append per this many seconds; a tool call flushes at once. */
     public const STREAM_FLUSH_SECONDS = 0.25;
@@ -111,6 +114,8 @@ final class EngineExecutor implements ForksAskFreeAgents
 
     /** Who hears each agent start, call tools and settle; null for nobody. */
     private ?\SugarCraft\Code\Workflows\WorkflowAgentObserver $observer = null;
+
+    private ?ForkedQuestions $questions = null;
 
     /**
      * Report every agent this executor runs to $observer (the run's progress
@@ -189,6 +194,24 @@ final class EngineExecutor implements ForksAskFreeAgents
     {
         $this->engine = $engine;
         $this->grantManager = $grantManager ?? $this->grantManager;
+    }
+
+    /** Put the permission questions of the forked agents through $questions; null when nobody can answer them. */
+    public function askThrough(?ForkedQuestions $questions): void
+    {
+        $this->questions = $questions;
+    }
+
+    public function questions(): ?ForkedQuestions
+    {
+        return $this->questions;
+    }
+
+    public function askOver(PermissionAskRelay $relay): void
+    {
+        $this->questions?->leaveToParent();
+        $this->questions = null;
+        $this->engine = $this->engine?->withPermissionApprover($relay->childApprover());
     }
 
     /** The manager stage grants are judged through, or null for the built-in fallback. */

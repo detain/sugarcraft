@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host\Commands;
 
+use SugarCraft\Code\Agents\ForkedQuestions;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
@@ -18,7 +21,8 @@ use SugarCraft\Code\Workflows\WorkflowStatus;
  * One `/workflow run` or `/workflow resume` as the screen sees it: the run gets
  * its journal and transcripts ({@see WorkflowFeedAttachment}) and a row in the
  * live registry, so the agent strip, the workflow chip and a view of its steps
- * show it as they show a run the model started.
+ * show it as they show a run the model started. Its stages run on the backend
+ * of the session that started it, and their permission questions are put there.
  *
  * Mutable: it learns the run's id when the engine announces it, inside the
  * run's fiber, and {@see step()} is called between that fiber's resumes.
@@ -36,6 +40,8 @@ final class LocalWorkflowRun
         private readonly WorkflowEngineInterface $engine,
         private readonly ?AgentLiveRegistry $registry,
         private readonly ?string $sessionId,
+        private readonly ?EngineBackend $backend,
+        private readonly ?ForkedQuestions $questions,
     ) {
     }
 
@@ -43,16 +49,29 @@ final class LocalWorkflowRun
     {
         $registry = $context?->workspace?->service(AgentLiveRegistry::class);
 
-        return new self($engine, $registry instanceof AgentLiveRegistry ? $registry : null, $context?->sessionId);
+        $backend = $context?->runBackend instanceof EngineBackend ? $context->runBackend : null;
+        $questions = $backend === null || $context?->onQuestion === null ? null : new ForkedQuestions(
+            $context->onQuestion,
+            ($backend->permissionGate()?->mode() ?? PermissionMode::Default)->value,
+            $context->root,
+        );
+
+        return new self($engine, $registry instanceof AgentLiveRegistry ? $registry : null, $context?->sessionId, $backend, $questions);
     }
 
     /** @param \Closure(): WorkflowResult $run */
     public function execute(\Closure $run): WorkflowResult
     {
-        if (!$this->engine instanceof WorkflowEngine) {
+        // The engine is one for all sessions of a server and refuses a second
+        // run: the one that is under way keeps its session, backend and feed.
+        if (!$this->engine instanceof WorkflowEngine || $this->engine->isRunning()) {
             return $run();
         }
         $this->engine->setSession($this->sessionId);
+        if ($this->backend !== null) {
+            $this->engine->bindEngineBackend($this->backend);
+        }
+        $this->engine->askThrough($this->questions);
         $result = null;
         $error = null;
         try {
@@ -62,6 +81,7 @@ final class LocalWorkflowRun
 
             throw $e;
         } finally {
+            $this->engine->askThrough(null);
             if ($this->registry !== null && $this->runId !== null) {
                 WorkflowRunProjection::of($this->registry)->closeLocal($this->registry, $this->runId, match ($result?->status) {
                     WorkflowStatus::Completed => SubAgentActivity::OUTCOME_COMPLETE,
