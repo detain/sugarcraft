@@ -13,10 +13,19 @@ use SugarCraft\Core\View;
  * WHY. Everything animated steps ten times a second while work runs
  * ({@see \SugarCraft\Code\Chat\AnimationClock}). Laying the whole shell out
  * for one turned glyph would cost a full frame each time. So while the App
- * paints, an animated cell is written as a private-use placeholder of the
- * same width, and {@see resolve()} puts the current glyph or digit in on the
- * way to the screen. A later tick resolves the same painted frame again: no
- * layout, no transcript walk.
+ * paints, an animated cell is written as a placeholder of the same width, and
+ * {@see resolve()} puts the current glyph or digit in on the way to the
+ * screen. A later tick resolves the same painted frame again: no layout, no
+ * transcript walk.
+ *
+ * WHY CONTENT CANNOT FORGE ONE. A placeholder is a private-use character
+ * followed by the paint's {@see $seal}: zero-width marks drawn at random when
+ * the paint begins, about 129 bits of them. Everything a frame shows was
+ * written before that, so no reply, tool output or command can hold the
+ * seal, and only sealed characters are ever replaced. The same private-use
+ * character in content (an icon font's glyph) is left as it is, wherever it
+ * is painted. The marks are combining, so every width, wrap and cut that
+ * works by grapheme cluster keeps a placeholder whole.
  *
  * HOW TO DRAW ONE. Nothing outside a paint changes: every method then returns
  * the plain text, so a renderer called on its own needs no setup.
@@ -55,6 +64,21 @@ final class AnimatedCells
 
     private const LAST_CELL = 0x10FFFC;
 
+    /** Marks in a seal, each one of {@see SEAL_MARKS}. */
+    private const SEAL_LENGTH = 19;
+
+    /**
+     * The combining diacritical marks, U+0300 to U+036F: zero-width, and part
+     * of the cluster they follow for every splitter a frame goes through
+     * (sugar-overlay's knows these and U+FE00 to U+FE2F only).
+     */
+    private const FIRST_SEAL_MARK = 0x0300;
+
+    private const SEAL_MARKS = 112;
+
+    /** What marks this paint's placeholders as ours; '' before the first paint. */
+    private static string $seal = '';
+
     private static ?AgentLiveRegistry $clock = null;
 
     private static bool $painting = false;
@@ -84,6 +108,7 @@ final class AnimatedCells
     {
         self::$clock = $clock;
         self::$painting = true;
+        self::$seal = self::newSeal();
         self::$figures = [];
         self::$nextCell = self::FIRST_CELL;
         self::$shownFrame = null;
@@ -98,7 +123,7 @@ final class AnimatedCells
     /** The spinner's placeholder during a paint; null means draw the glyph itself. */
     public static function spinner(): ?string
     {
-        return self::$painting ? self::SPINNER : null;
+        return self::$painting ? self::SPINNER . self::$seal : null;
     }
 
     /**
@@ -125,7 +150,7 @@ final class AnimatedCells
         }
         $first = self::$figures[$key]['first'];
 
-        return implode('', array_map('mb_chr', range($first, $first + $cells - 1)));
+        return implode('', array_map(static fn (int $cell): string => mb_chr($cell) . self::$seal, range($first, $first + $cells - 1)));
     }
 
     /**
@@ -215,17 +240,26 @@ final class AnimatedCells
     {
         self::$clock = null;
         self::$painting = false;
+        self::$seal = '';
         self::$figures = [];
         self::$nextCell = self::FIRST_CELL;
         self::$shownFrame = null;
         self::$shownText = [];
     }
 
+    private static function newSeal(): string
+    {
+        $seal = '';
+        for ($i = 0; $i < self::SEAL_LENGTH; ++$i) {
+            $seal .= mb_chr(self::FIRST_SEAL_MARK + random_int(0, self::SEAL_MARKS - 1));
+        }
+
+        return $seal;
+    }
+
     private static function text(string $text, bool $note): string
     {
-        // Every code point of plane 16 starts with this byte, and almost no
-        // other text holds it.
-        if (self::$clock === null || !str_contains($text, "\xF4")) {
+        if (self::$clock === null || self::$seal === '' || !str_contains($text, self::$seal)) {
             return $text;
         }
 
@@ -242,18 +276,18 @@ final class AnimatedCells
         }
 
         return (string) preg_replace_callback(
-            '/\xF4[\x80-\x8F][\x80-\xBF]{2}/',
+            '/(\xF4[\x80-\x8F][\x80-\xBF]{2})' . self::$seal . '/',
             static function (array $match) use ($glyphs, $keyOf, $note, $frame): string {
-                if ($note && isset($glyphs[$match[0]])) {
-                    if ($match[0] === self::SPINNER) {
+                if ($note && isset($glyphs[$match[1]])) {
+                    if ($match[1] === self::SPINNER) {
                         self::$shownFrame = $frame;
                     } else {
-                        [$key, $current] = $keyOf[$match[0]];
+                        [$key, $current] = $keyOf[$match[1]];
                         self::$shownText[$key] = $current;
                     }
                 }
 
-                return $glyphs[$match[0]] ?? $match[0];
+                return $glyphs[$match[1]] ?? ' ';
             },
             $text,
         );

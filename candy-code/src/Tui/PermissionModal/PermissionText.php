@@ -134,15 +134,12 @@ final class PermissionText
      * codepoint form as C1: stripping an invisible character still splices
      * the text either side of it, so the row would show `/tmp` for an argument
      * that is really `/<U+E000>tmp`, and a gate must not show anything other
-     * than what will run.
+     * than what will run. The private-use planes 15 and 16 are spelled the
+     * same way: no two fonts draw them alike, most draw nothing.
      */
     public static function visible(string $text): string
     {
-        return str_replace(
-            ["\t", Sanitize::ZONE_SENTINEL_OPEN, Sanitize::ZONE_SENTINEL_CLOSE],
-            [str_repeat(' ', Width::TAB_WIDTH), '<U+E000>', '<U+E001>'],
-            Sanitize::visibleControls($text),
-        );
+        return self::spellPrivateUse(str_replace("\t", str_repeat(' ', Width::TAB_WIDTH), Sanitize::visibleControls($text)));
     }
 
     /**
@@ -155,10 +152,16 @@ final class PermissionText
      */
     public static function visibleOneLine(string $text): string
     {
-        return str_replace(
-            [Sanitize::ZONE_SENTINEL_OPEN, Sanitize::ZONE_SENTINEL_CLOSE],
-            ['<U+E000>', '<U+E001>'],
-            Sanitize::visibleControls($text, false),
+        return self::spellPrivateUse(Sanitize::visibleControls($text, false));
+    }
+
+    /** The zone sentinels and every character of planes 15 and 16 as `<U+XXXX>`; $text is valid UTF-8. */
+    private static function spellPrivateUse(string $text): string
+    {
+        return (string) preg_replace_callback(
+            '/[\x{E000}\x{E001}\x{F0000}-\x{10FFFF}]/u',
+            static fn (array $match): string => sprintf('<U+%X>', mb_ord($match[0])),
+            $text,
         );
     }
 

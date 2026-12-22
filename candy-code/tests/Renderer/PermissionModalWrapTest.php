@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Renderer;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Tui\PermissionModal\PermissionText;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 
@@ -147,6 +148,16 @@ final class PermissionModalWrapTest extends TestCase
         self::assertStringNotContainsString(Sanitize::ZONE_SENTINEL_OPEN, $out);
         self::assertStringNotContainsString(Sanitize::ZONE_SENTINEL_CLOSE, $out);
         self::assertSame('rm <U+E000>z<U+E001>', $out);
+    }
+
+    /** Most fonts draw nothing for planes 15 and 16, so a command could hide text in them. */
+    public function testPrivateUsePlanesAreShownAsCodepointEscapes(): void
+    {
+        $raw = "a\u{F0000}b\u{FFFFD}c\u{100000}d\u{10FFFD}\u{F8FF}";
+        $shown = "a<U+F0000>b<U+FFFFD>c<U+100000>d<U+10FFFD>\u{F8FF}";
+
+        self::assertSame($shown, $this->wrap($raw, 90));
+        self::assertSame($shown, PermissionText::visibleOneLine($raw));
     }
 
     public function testInvalidUtf8IsRepairedNotDropped(): void

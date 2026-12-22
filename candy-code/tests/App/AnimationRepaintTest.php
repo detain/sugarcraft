@@ -30,6 +30,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tui\Hover\HoverFrame;
 use SugarCraft\Code\Tui\Pane;
@@ -118,7 +119,7 @@ final class AnimationRepaintTest extends TestCase
             $app->view();
             [$app] = $this->tick($app, new ToolEventPumpMsg(), $tick + 1);
             $animated = $app->view()->body;
-            self::assertDoesNotMatchRegularExpression('/\xF4[\x80-\x8F]/', $animated, 'no placeholder reaches the terminal');
+            self::assertDoesNotMatchRegularExpression('/\xF4[\x80-\x8F]|\xCC[\x80-\xBF]|\xCD[\x80-\xAF]/', $animated, 'no placeholder reaches the terminal');
 
             HoverFrame::reset();
             self::assertSame($app->view()->body, $animated, "at tick {$tick}");
@@ -206,30 +207,41 @@ final class AnimationRepaintTest extends TestCase
         self::assertStringContainsString('second line', Ansi::strip($app->view()->body));
     }
 
+    /**
+     * Text is never taken for an animated cell, whatever it holds: not in a
+     * reply, not in what a selection copies, not in the prompt that asks
+     * whether a command may run.
+     */
+    public function testNoTextIsEverPaintedAsAnAnimatedCell(): void
+    {
+        $forged = "\u{100000}\u{100001}\u{100002}\u{100003}\u{10FFFD}";
+        [$app, $inbox] = $this->turnWithARun(Message::user('which icon?'), Message::assistant("icon {$forged} end"));
+        [$app] = $app->update(new WindowSizeMsg(200, 80));
+        for ($tick = 1; $tick <= 30; ++$tick) {
+            [$app] = $this->tick($app, new ToolEventPumpMsg(), $tick);
+            $frame = Ansi::strip($app->view()->body);
+            self::assertStringContainsString("icon {$forged} end", $frame);
+        }
+        self::assertMatchesRegularExpression('/· 0:15/', $frame, 'fixture: figures are live on the same screen');
+        self::assertStringContainsString("icon {$forged} end", Ansi::strip(implode("\n", Renderer::selectableLines())));
+
+        $app = $this->ask($app, $inbox, "rm {$forged}");
+        for ($tick = 31; $tick <= 60; ++$tick) {
+            [$app] = $this->tick($app, new ToolEventPumpMsg(), $tick);
+            $frame = Ansi::strip($app->view()->body);
+            self::assertStringContainsString('$ rm <U+100000><U+100001><U+100002><U+100003><U+10FFFD>', $frame);
+            self::assertStringContainsString("icon {$forged} end", $frame);
+        }
+        self::assertMatchesRegularExpression('/· 0:18/', $frame, 'fixture: still live under the prompt');
+    }
+
     /** With an answer owed, nothing on screen moves, so nothing is painted. */
     public function testATurnWaitingForTheUserPaintsNothing(): void
     {
         $inbox = new \ArrayObject();
         AgentLiveRegistry::of($inbox, fn (): float => $this->now);
         $app = $this->app(new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox));
-        $inbox[] = [self::GENERATION, new ToolStarted('call_1', 'Bash', ['command' => 'ls'])];
-        $inbox[] = [self::GENERATION, new PermissionAsked(new PendingAsk(
-            PendingAsk::askId('call_1', 'Bash', []),
-            'call_1',
-            'Bash',
-            [],
-            'needs approval',
-            'gate',
-            'default',
-            [PermissionReply::Once->value, PermissionReply::Reject->value],
-            ['tool' => 'Bash'],
-            static function (): void {
-            },
-        ))];
-        for ($i = 0; $i < 3; ++$i) {
-            [$app] = $app->update(new ToolEventPumpMsg());
-        }
-        self::assertNotNull($app->chat?->pendingPermission(), 'fixture: the prompt is open');
+        $app = $this->ask($app, $inbox, 'ls');
         self::assertStringContainsString(Lang::t('tui.status.waiting_for_answer'), Ansi::strip($app->view()->body));
         $revision = $app->revision();
 
@@ -269,12 +281,45 @@ final class AnimationRepaintTest extends TestCase
         return new SubAgentActivity($op, $id, 'explore', 'a task', $seq, '', parentCallId: 'call_' . $id, parentSessionId: self::PARENT_ID);
     }
 
-    /** @return array{0: App} a turn with one delegated run, started twelve seconds before it */
-    private function turnWithARun(): array
+    /**
+     * $app with the prompt open for a Bash call of its own turn.
+     *
+     * @param \ArrayObject<int, array{0: int, 1: object}> $inbox
+     */
+    private function ask(App $app, \ArrayObject $inbox, string $command): App
+    {
+        $inbox[] = [self::GENERATION, new ToolStarted('call_1', 'Bash', ['command' => $command])];
+        $inbox[] = [self::GENERATION, new PermissionAsked(new PendingAsk(
+            PendingAsk::askId('call_1', 'Bash', ['command' => $command]),
+            'call_1',
+            'Bash',
+            ['command' => $command],
+            'needs approval',
+            PendingAsk::GATE_SOURCE,
+            'default',
+            [PermissionReply::Once->value, PermissionReply::Reject->value],
+            ['tool' => 'Bash'],
+            static function (): void {
+            },
+        ))];
+        for ($i = 0; $i < 3; ++$i) {
+            [$app] = $app->update(new ToolEventPumpMsg());
+        }
+        self::assertNotNull($app->chat?->pendingPermission(), 'fixture: the prompt is open');
+
+        return $app;
+    }
+
+    /**
+     * A turn with one delegated run, started twelve seconds before it.
+     *
+     * @return array{0: App, 1: \ArrayObject<int, array{0: int, 1: object}>} the App and its live inbox
+     */
+    private function turnWithARun(Message ...$before): array
     {
         $inbox = new \ArrayObject();
         AgentLiveRegistry::of($inbox, fn (): float => $this->now);
-        $app = $this->app(new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox));
+        $app = $this->app(new Chat(history: [...$before, Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: self::GENERATION, liveToolEvents: $inbox));
         $inbox[] = [self::GENERATION, new ToolStarted('tc_1', 'Task', ['agent' => 'explore', 'description' => 'Map the login flow'])];
         $inbox[] = [self::GENERATION, new SubAgentActivity('started', 'run_a', 'explore', '', 1, '', parentCallId: 'tc_1')];
         $inbox[] = [self::GENERATION, new SubAgentActivity('progress', 'run_a', 'explore', '', 2, '', parentCallId: 'tc_1', items: [
@@ -285,7 +330,7 @@ final class AnimationRepaintTest extends TestCase
         }
         self::assertCount(0, $inbox);
 
-        return [$app];
+        return [$app, $inbox];
     }
 
     private function app(Chat $chat): App

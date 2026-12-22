@@ -102,7 +102,17 @@ final class AnimatedCellsTest extends TestCase
     {
         $view = $this->painted(static fn (): string => 'ran ' . AnimatedCells::age(9, self::seconds(...)));
         self::assertSame('ran 9s', AnimatedCells::plain($view->body));
-        self::assertSame("other \u{100500} text", AnimatedCells::plain("other \u{100500} text"), 'a code point nothing was given is left alone');
+    }
+
+    /** Only what this paint wrote is replaced: the same character in text, and an earlier paint's cells, are not. */
+    public function testOnlyThisPaintsOwnCellsAreReplaced(): void
+    {
+        $text = "\u{100000}\u{100001} \u{10FFFD}\u{0301} \u{100500}";
+        $earlier = $this->painted(static fn (): string => AnimatedCells::age(9, self::seconds(...)))->body;
+        $view = $this->painted(static fn (): string => $text . AnimatedCells::age(9, self::seconds(...)) . $text);
+
+        self::assertSame("{$text}9s{$text}", AnimatedCells::resolve($view)->body);
+        self::assertSame($earlier, AnimatedCells::plain($earlier), 'nor a cell some text kept from an older frame');
     }
 
     /** @param \Closure(): string $body */
