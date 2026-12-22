@@ -234,7 +234,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         return (array) $response['result'];
     }
 
-    private function runUntil(\Closure $condition, float $timeout): bool
+    private function runUntil(\Closure $condition, float $timeout = 10.0): bool
     {
         $deadline = \microtime(true) + $timeout;
         while (!$condition()) {
