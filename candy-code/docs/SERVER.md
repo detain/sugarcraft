@@ -233,11 +233,12 @@ and never printed by `serve` itself; `candy-code serve token` prints it on
 request for a script that needs a bearer credential, and `serve token
 --rotate` replaces it. A running server is told at once over its control
 socket: it re-reads the file and **signs every client out** — every browser
-cookie, unspent ticket and login code is revoked and every open WebSocket is
-closed with `4001` — so the old token stops working now, not at the next
+cookie, unspent ticket, login code and viewer token is revoked and every open
+WebSocket is closed with `4001` — so the old token stops working now, not at the next
 restart (`--output-format json` reports `serverReloaded`). A server that
 cannot be reached keeps the old token until it restarts, and `serve token`
-says so.
+says so. A token changed while no server runs ends the same sign-ins and viewer
+tokens at the next start.
 
 **Browsers** never hold the token:
 

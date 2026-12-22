@@ -20,6 +20,7 @@ use SugarCraft\Code\Protocol\Methods\TokenMethods;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Server\Auth\AuthContext;
+use SugarCraft\Code\Server\Auth\CookieSessions;
 use SugarCraft\Code\Server\Auth\RateLimiter;
 use SugarCraft\Code\Server\Auth\TokenStore;
 use SugarCraft\Code\Server\Auth\ViewerTokens;
@@ -315,6 +316,84 @@ final class TokenScopeTest extends TestCase
         self::assertSame(['s9'], $imported[0]['sessionIds']);
         self::assertNotNull($fourth->match(ViewerTokens::PREFIX . \str_repeat('2', 40)));
         self::assertNull($fourth->match(ViewerTokens::PREFIX . \str_repeat('1', 40)));
+    }
+
+    /** Both doors of a restarted server, for $token. */
+    private function doorsOfARestartedServer(string $token): array
+    {
+        $middleware = $this->middleware(AuthContext::new($this->tokens(), fn (): float => $this->now));
+
+        return [
+            $this->dial($middleware, 'GET', '/api/canvas', ['Authorization' => 'Bearer ' . $token])->getStatusCode(),
+            $this->dial($middleware, 'GET', '/ws', $this->upgradeHeaders() + ['Sec-WebSocket-Protocol' => 'candy-code.v1, candy-code.auth.' . $token])->getStatusCode(),
+        ];
+    }
+
+    public function testAGrantThatExpiredWhileTheServerWasDownOpensNothingAfterIt(): void
+    {
+        $before = AuthContext::new($this->tokens(), fn (): float => $this->now)->viewerTokens;
+        $short = $before->grant('one day', ['s1'], 1);
+        $long = $before->grant('a month', ['s1'], 30);
+        self::assertSame([204, 204], $this->doorsOfARestartedServer($short['token']));
+
+        $this->now += 86401.0;
+        self::assertSame([401, 401], $this->doorsOfARestartedServer($short['token']));
+        $restarted = AuthContext::new($this->tokens(), fn (): float => $this->now)->viewerTokens;
+        self::assertFalse($restarted->live($short['id']));
+        self::assertSame([$long['id']], \array_column($restarted->list(), 'id'));
+
+        // Its neighbour goes on as what it was: read only, and pinned.
+        self::assertSame([204, 204], $this->doorsOfARestartedServer($long['token']));
+        self::assertSame('viewer', $this->mwPassed?->getAttribute(AuthMiddleware::ATTR_PRINCIPAL));
+        self::assertSame(['read'], $this->mwPassed?->getAttribute(AuthMiddleware::ATTR_SCOPES));
+        self::assertSame(['s1'], $this->mwPassed?->getAttribute(AuthMiddleware::ATTR_VIEWER_SESSIONS));
+    }
+
+    public function testAnOwnerTokenChangedWhileTheServerWasDownEndsEveryGrant(): void
+    {
+        $grant = AuthContext::new($this->tokens(), fn (): float => $this->now)->viewerTokens->grant('a month');
+        $this->tokens()->rotate();
+
+        self::assertSame([401, 401], $this->doorsOfARestartedServer($grant['token']));
+        self::assertStringNotContainsString($grant['id'], (string) \file_get_contents($this->dir . '/' . ViewerTokens::FILE), 'and changing the token back does not bring it back');
+    }
+
+    /**
+     * A cookie session is the owner's, and after a restart nothing says whose
+     * else it might have been: so a viewer's credential must not get one, nor a
+     * ticket, by any way in, also not next to a sign-in of the owner's browser.
+     */
+    public function testAViewerGetsNoCookieSessionByAnyWayIn(): void
+    {
+        $auth = AuthContext::new($this->tokens(), fn (): float => $this->now);
+        $viewer = $auth->viewerTokens->grant('phone watch')['token'];
+        $ownerSecret = \str_repeat('a', 64);
+        $ownerCookie = CookieSessions::COOKIE . '_7420=' . $auth->sessions->open($ownerSecret);
+        $middleware = $this->middleware($auth);
+        $controller = new ApiController($auth, ServerConfig::new('/nonexistent'), $middleware);
+
+        foreach (['/api/login', '/api/ticket', '/api/logout', '/api/canvas'] as $path) {
+            foreach ([[], ['token' => $viewer], ['code' => $viewer]] as $body) {
+                foreach ([[], ['Cookie' => $ownerCookie], ['Cookie' => $ownerCookie, AuthMiddleware::SECRET_HEADER => $ownerSecret]] as $beside) {
+                    $request = (new ServerRequest(
+                        'POST',
+                        'http://127.0.0.1:7420' . $path,
+                        $beside + ['Authorization' => 'Bearer ' . $viewer, 'Host' => '127.0.0.1:7420'],
+                        (string) \json_encode($body),
+                        '1.1',
+                        ['REMOTE_ADDR' => '127.0.0.1'],
+                    ))->withAttribute(HostAndOriginGuard::ATTR_ORIGIN, HostAndOriginGuard::ORIGIN_SAME);
+                    $response = $middleware($request, $controller);
+                    self::assertInstanceOf(ResponseInterface::class, $response);
+                    $told = (string) $response->getBody();
+                    self::assertStringNotContainsString('loginSecret', $told);
+                    self::assertStringNotContainsString('"ticket"', $told);
+                    self::assertStringNotContainsString('account', $told);
+                    self::assertDoesNotMatchRegularExpression('/=[0-9a-f]{16,};/', $response->getHeaderLine('Set-Cookie'));
+                }
+            }
+        }
+        self::assertSame(1, AuthContext::new($this->tokens(), fn (): float => $this->now)->sessions->count(), 'the owner\'s, untouched');
     }
 
     public function testRevocationWritesTheDurableCopyAndAnswersTheTruth(): void

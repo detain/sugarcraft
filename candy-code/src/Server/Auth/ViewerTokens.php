@@ -27,11 +27,10 @@ use SugarCraft\Code\Support\PrivateRetainedDir;
  * lives in the row, and rotation — {@see AuthContext::reloadToken()} calls
  * {@see revokeAll()} so rotating the owner token nukes every viewer grant.
  *
- * Grants are deliberately NOT bound to the owner-token fingerprint the way
- * {@see CookieSessions} rows are: the live rotation path revokes them all,
- * and the offline edge (rotate while the server is down, then boot) sits
- * inside the same 0700-directory trust boundary that already protects the
- * store — a writer who can replace the file can mint grants for any binding.
+ * The file names the owner token its grants were minted under by a fingerprint,
+ * as {@see SessionFileStore}'s does: a token changed while no server ran ends
+ * them at the next start, as a live rotation does at once. A file from before
+ * there was one has none, and gets it with its next write.
  */
 final class ViewerTokens
 {
@@ -64,6 +63,8 @@ final class ViewerTokens
     public const ERR_PERSIST = 2;
 
     private const LABEL = 'server state';
+
+    private const KEY_FINGERPRINT = 'tokenFingerprint';
 
     private bool $booted = false;
 
@@ -327,6 +328,12 @@ final class ViewerTokens
 
             return;
         }
+        if (isset($decoded[self::KEY_FINGERPRINT]) && !$this->mintedUnderThisToken($decoded[self::KEY_FINGERPRINT])) {
+            $this->note('the owner token has changed: the viewer tokens given out before are over');
+            $this->revocationStands();
+
+            return;
+        }
 
         foreach ($decoded['grants'] as $grant) {
             $row = $this->parseable($grant);
@@ -340,6 +347,21 @@ final class ViewerTokens
             $this->entries[$row['hash']] = $row['row'];
         }
         $this->purge();
+    }
+
+    /** False too when the owner token cannot be read: what cannot be checked does not hold. */
+    private function mintedUnderThisToken(mixed $fingerprint): bool
+    {
+        try {
+            return \is_string($fingerprint) && \hash_equals($this->fingerprint(), $fingerprint);
+        } catch (\RuntimeException) {
+            return false;
+        }
+    }
+
+    private function fingerprint(): string
+    {
+        return \hash('sha256', $this->tokens->token());
     }
 
     /**
@@ -438,7 +460,7 @@ final class ViewerTokens
             PrivateRetainedDir::write(
                 $this->tokens->dir(),
                 self::FILE,
-                (string) \json_encode(['grants' => $grants], \JSON_THROW_ON_ERROR),
+                (string) \json_encode(['grants' => $grants, self::KEY_FINGERPRINT => $this->fingerprint()], \JSON_THROW_ON_ERROR),
                 self::LABEL,
             );
         } catch (\Throwable $failure) {
