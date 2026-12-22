@@ -153,7 +153,36 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertStringContainsString('Did you mean {{item.title}}?', $there[0]['message']);
 
         symlink(\dirname($this->root), $this->root . '/out');
-        self::assertStringContainsString('outside the project root', $this->findings(str_replace('board.jsonl', 'out/board.jsonl', $plan('')), $around)[0]['message']);
+        $outside = $this->findings(str_replace('board.jsonl', 'out/board.jsonl', $plan('')), $around);
+        self::assertSame(['error'], array_column($outside, 'severity'));
+        self::assertStringContainsString('outside the project root', $outside[0]['message']);
+    }
+
+    /** Before its stage starts, a board's directory, its links and its rows can all still change. */
+    public function testABoardIsJudgedForGoodOnlyByTheStageTheRunStartsWith(): void
+    {
+        $plan = static fn (string $board, string $before = "  - {name: make, prompt: write the board}\n"): string => "name: board\nstages:\n{$before}"
+            . "  - {name: drive, type: map, from: {queue: {$board}}, steps: [{name: go, prompt: 'Do {{item.id}}'}]}\n";
+        $around = new PlanSurroundings(root: $this->root);
+
+        $below = $this->findings($plan('plan/deep/board.jsonl'), $around);
+        self::assertSame(['warning'], array_column($below, 'severity'));
+        self::assertStringContainsString('"plan/deep/board.jsonl" does not exist yet; the stage fails unless an earlier stage writes it.', $below[0]['message']);
+        $first = $this->findings($plan('plan/deep/board.jsonl', ''), $around);
+        self::assertSame(['error'], array_column($first, 'severity'));
+        self::assertStringContainsString('does not exist under the project root and this stage starts at once', $first[0]['message']);
+
+        symlink(\dirname($this->root), $this->root . '/out');
+        symlink('nowhere', $this->root . '/later');
+        file_put_contents($this->root . '/bad.jsonl', "{broken\n");
+        $reads = "  - {name: look, prompt: read, tools: [Read]}\n";
+        foreach (['out/board.jsonl' => 'outside the project root', 'later/board.jsonl' => 'or to nothing', 'bad.jsonl' => 'cannot be read as a plan queue'] as $board => $says) {
+            foreach (['' => 'error', $reads => 'warning', "  - {name: make, prompt: write the board}\n" => 'warning'] as $before => $severity) {
+                $found = $this->findings($plan($board, $before), $around);
+                self::assertSame([$severity], array_column($found, 'severity'), "{$board} after: {$before}");
+                self::assertStringContainsString($says, $found[0]['message']);
+            }
+        }
     }
 
     public function testALeafTheSchemaDoesNotDeclareWarns(): void

@@ -15,8 +15,15 @@ use SugarCraft\Code\Workflows\Queue\PlanQueueRow;
  * item leaves its prompts name, and the leaves of an earlier agent's typed
  * answer.
  *
- * An error is a stage that is sure to fail with the data at hand. A stage a
- * `when:` may skip, and a source an earlier stage may still write, warn.
+ * An error is a stage that is sure to fail before anything has run. That takes
+ * a stage no `when:` can skip, and one of these:
+ *
+ *  - a `from.context` list that is missing, no list, without its key or too
+ *    long, once the context is final: a stage adds its results to the context
+ *    under names of its own (`<name>.output`) and never replaces a value;
+ *  - a board that is missing, unreadable or outside the project, for the stage
+ *    the run starts with. Until a later one starts, the stages before it and
+ *    anybody outside the run can write the board, its directory or its links.
  */
 final class PlanDataLint
 {
@@ -152,16 +159,16 @@ final class PlanDataLint
             return null;
         }
         $path = (string) $from['queue'];
+        // Only a stage that starts at once is sure to find what is there now.
+        $now = $this->first && $this->around->contextIsFinal;
         $real = PathJail::resolve($root, $path);
-        if ($real === null) {
-            $this->add($sure, $stage, "from.queue \"{$path}\" is outside the project root, and a queue map reads boards inside it only. Write a path relative to {$root}.");
+        // A board below a directory that is not there yet is a missing board.
+        if ($real === null && PathJail::resolveForCreate($root, $path) === null) {
+            $this->add($sure && $now, $stage, "from.queue \"{$path}\" is outside the project root, or a link on the way leads out of it or to nothing; a queue map reads boards inside it only. Write a path relative to {$root}.");
 
             return null;
         }
-        if (!is_file($real)) {
-            // Only a stage that starts at once is sure to find no file: until a
-            // later one starts, a stage or somebody outside the run can write it.
-            $now = $this->first && $this->around->contextIsFinal;
+        if ($real === null || !is_file($real)) {
             $this->add($sure && $now, $stage, match (true) {
                 $this->mayHaveWritten => "from.queue \"{$path}\" does not exist yet; the stage fails unless an earlier stage writes it.",
                 $now => "from.queue \"{$path}\" does not exist under the project root and this stage starts at once, so it would fail. Correct the path, or create the board first.",
@@ -175,7 +182,7 @@ final class PlanDataLint
 
             return array_map(static fn (PlanQueueRow $row): array => $row->toArray(), PlanQueue::load($real));
         } catch (\Throwable $e) {
-            $this->add($sure && !$this->mayHaveWritten, $stage, "from.queue \"{$path}\" cannot be read as a plan queue: " . WorkflowEngine::flatLine($e->getMessage()));
+            $this->add($sure && $now, $stage, "from.queue \"{$path}\" cannot be read as a plan queue" . ($now ? '' : ' as it is now') . ': ' . WorkflowEngine::flatLine($e->getMessage()));
 
             return null;
         }
