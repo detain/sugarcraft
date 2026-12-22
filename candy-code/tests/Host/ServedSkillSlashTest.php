@@ -178,30 +178,27 @@ final class ServedSkillSlashTest extends TestCase
         $host->release();
     }
 
-    public function testASessionWithoutASkillRegistrySendsTheDraftUntouched(): void
+    public function testASessionWithoutASkillRegistryRefusesASkillNameAsUnknown(): void
     {
         $host = $this->hostWith(null);
-        $host->submit('/shipit review');
+        $ticket = $host->submit('/shipit review');
 
-        self::assertSame('/shipit review', $this->appended($host)[0]->content, 'no channel, nothing rewrites');
+        self::assertSame(TurnTicket::REFUSED, $ticket->admitted, 'nothing claims the name, so it is a mistyped command');
+        self::assertSame([], $this->appended($host));
 
-        $this->settleTurn($host);
         $host->release();
     }
 
-    public function testADisabledSkillNameIsProseNotARefusalOnTheServedRoute(): void
+    public function testADisabledSkillNameIsRefusedOnTheServedRoute(): void
     {
         $host = $this->hostWith($this->diskRegistry(['off' => 'x'], off: ['off']));
         $ticket = $host->submit('/off please');
 
         // The gate answers null (registry gate, same as the mention door), so
-        // the served route falls through to the prompt exactly as an unclaimed
-        // name does — the TUI's refusal notice is the terminal's own surface.
-        self::assertSame(TurnTicket::STARTED, $ticket->admitted);
-        self::assertSame('/off please', $this->appended($host)[0]->content);
-        self::assertSame([], $this->appended($host)[0]->attachments);
+        // nothing claims the name and it is refused as any unknown command is.
+        self::assertSame(TurnTicket::REFUSED, $ticket->admitted);
+        self::assertSame([], $this->appended($host));
 
-        $this->settleTurn($host);
         $host->release();
     }
 

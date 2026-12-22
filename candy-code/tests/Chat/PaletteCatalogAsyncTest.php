@@ -283,7 +283,7 @@ final class PaletteCatalogAsyncTest extends TestCase
         $pick = new ReflectionMethod(Chat::class, 'pickPaletteProvider');
 
         /** @var array{0: Chat, 1: ?\Closure} $result */
-        $result = $pick->invoke($chat, $name);
+        $result = $pick->invoke($chat, $name, false);
 
         return $result;
     }
