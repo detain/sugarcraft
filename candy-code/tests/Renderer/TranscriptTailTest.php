@@ -17,7 +17,10 @@ use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptFill;
 use SugarCraft\Core\KeyType;
+use SugarCraft\Core\MouseAction;
+use SugarCraft\Core\MouseButton;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\MouseClickMsg;
 
 /**
  * A long transcript met at a new width: the frame paints its end, the rest is
@@ -255,6 +258,33 @@ final class TranscriptTailTest extends TestCase
             self::assertNotSame($whole, $body, 'the readout itself is another');
             self::assertSame(self::rowsOf($whole), self::rowsOf($body), "at {$offset}");
         }
+    }
+
+    /** Text selected while a jump is on its way: the rows under the pointer stay, and are the ones to copy. */
+    public function testTheRowsStayWhileTextIsSelectedDuringAJump(): void
+    {
+        $chat = self::chat(3000);
+        Renderer::render($chat);
+        $jump = $chat->withScrollOffset(100_000);
+        $seen = self::rowsOf(Renderer::render($jump));
+        self::assertTrue(Renderer::wantsRepaint());
+        try {
+            [$jump] = $jump->update(new MouseClickMsg(5, 10, MouseButton::Left, MouseAction::Press));
+            self::assertInstanceOf(Chat::class, $jump);
+            self::assertTrue(Chat::textSelectionInProgress());
+            self::assertSame($seen, self::rowsOf(Renderer::render($jump)));
+            self::assertFalse(Renderer::wantsRepaint(), 'nothing would change');
+            while (Renderer::fillTranscript(0)) {
+            }
+            self::assertSame($seen, self::rowsOf(Renderer::render($jump)), 'nor when all of it is laid out');
+            self::assertFalse(self::filling());
+            self::assertFalse(Renderer::wantsRepaint());
+        } finally {
+            Chat::clearTextSelection();
+        }
+        self::assertTrue(Renderer::wantsRepaint(), 'then it goes on');
+        self::assertSame(self::whole($jump)[0], Renderer::render($jump));
+        self::assertFalse(Renderer::wantsRepaint());
     }
 
     /** The guess was too high: the next key counts from the true top. */

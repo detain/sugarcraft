@@ -1655,9 +1655,9 @@ final class Renderer
      * screens above what the last frame showed. The frame then stops short
      * of the offset, says so ({@see wantsRepaint()}), and the next one goes on.
      */
-    private static function linesFromTheEnd(Chat $chat): int
+    private static function linesFromTheEnd(Chat $chat, int $scrollTo): int
     {
-        $needed = 3 * $chat->rows() + max(0, $chat->scrollOffset());
+        $needed = 3 * $chat->rows() + $scrollTo;
         $last = self::$endPainted;
         $goesOn = $last !== null && $last['cols'] === $chat->cols() && $last['first'] === ($chat->history[0] ?? null);
         if ($goesOn && (self::$leftOut['stuck'] ?? false)) {
@@ -1671,12 +1671,22 @@ final class Renderer
     }
 
     /**
+     * The offset to stay at while text is being selected on a frame that
+     * stopped short of the chat's: the rows under the pointer are the ones
+     * to copy. Null when nothing is held.
+     */
+    private static function heldOffset(): ?int
+    {
+        return Chat::textSelectionInProgress() ? self::publishedFrame()->scrolledShortAt() : null;
+    }
+
+    /**
      * Whether the published frame shows less far up than the chat is
      * scrolled, and another one would do better by now.
      */
     public static function wantsRepaint(): bool
     {
-        return self::publishedFrame()->scrolledShort()
+        return self::publishedFrame()->scrolledShort() && self::heldOffset() === null
             && (self::$leftOut === null || self::$leftOut['stuck'] || (self::$endPainted['lines'] ?? 0) < self::TAIL_MAX_LINES);
     }
 
@@ -2259,9 +2269,10 @@ final class Renderer
         self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
         $zoneMarks = null;
         $draft = null;
+        $scrollTo = max(0, self::heldOffset() ?? $chat->scrollOffset());
         // Scrolled back, the end has to start that much further up.
         $pass = self::$rowsLeftTo !== null && $cache !== null
-            ? TranscriptPass::tail(self::linesFromTheEnd($chat))
+            ? TranscriptPass::tail(self::linesFromTheEnd($chat, $scrollTo))
             : null;
         $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
@@ -2394,7 +2405,7 @@ final class Renderer
         $skipped = 0;
         $firstPiece = 0;
         if ($draft !== null && $zoneMarks !== null && \count($zoneMarks) === $settledBlocks && $settledBlocks > 1) {
-            [$firstPiece, $skipped] = self::transcriptWindow($pieceLines, $settledBlocks, 2 * $chat->rows() + max(0, $chat->scrollOffset()));
+            [$firstPiece, $skipped] = self::transcriptWindow($pieceLines, $settledBlocks, 2 * $chat->rows() + $scrollTo);
         }
         $bodyLines = array_sum($pieceLines);
         $bodyFirstLine = $pieces === [] ? '' : explode("\n", $pieces[0], 2)[0];
@@ -2592,11 +2603,13 @@ final class Renderer
         // every figure below is the whole content's.
         $overflow = max(0, count($contentLines) + $skipped - $available);
         $aboveRows = $above === '' ? 0 : substr_count($above, "\n");
-        $scrolled = max(0, min($chat->scrollOffset(), $overflow));
+        $scrolled = min($scrollTo, $overflow);
         if ($leftOut) {
             // As far up as there are rows ({@see linesFromTheEnd()}).
             $scrolled = min($scrolled, max(0, $overflow - $skipped - $aboveRows));
-            $drawing->noteScrolledShort($scrolled < $chat->scrollOffset());
+        }
+        if ($scrolled < ($leftOut ? $chat->scrollOffset() : min($chat->scrollOffset(), $overflow))) {
+            $drawing->noteScrolledShort($scrolled);
         }
         $sliceStart = $overflow - $scrolled;
         if ($skipped > 0 && $sliceStart - $skipped < $aboveRows) {
