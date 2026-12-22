@@ -693,9 +693,11 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $frames = [];
         /** @var (\Closure(array<string, mixed>): void)|null $put */
         $put = null;
+        $cut = CutAnswers::new();
         $softSent = false;
         $detachEvents = null;
         $detachClose = null;
+        $detachResume = null;
         $detachCancel = null;
         $softTimer = null;
 
@@ -726,7 +728,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
         };
 
-        $finish = static function (?Message $message, ?\Throwable $error) use (&$settled, &$detachEvents, &$detachClose, &$detachCancel, &$softTimer, &$asks, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, $loop, $deferred): void {
+        $finish = static function (?Message $message, ?\Throwable $error) use (&$settled, &$detachEvents, &$detachClose, &$detachResume, &$detachCancel, &$softTimer, &$asks, &$mirrorOwn, &$mirrorQueue, &$mirrorPending, $loop, $deferred): void {
             if ($settled) {
                 return;
             }
@@ -738,7 +740,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             $mirrorOwn = null;
             $mirrorQueue = null;
             $mirrorPending = false;
-            foreach ([$detachEvents, $detachClose, $detachCancel] as $detach) {
+            foreach ([$detachEvents, $detachClose, $detachResume, $detachCancel] as $detach) {
                 if ($detach instanceof \Closure) {
                     $detach();
                 }
@@ -760,8 +762,17 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
         };
 
-        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, &$frames, &$put, $onEvent): void {
+        $settleAsk = static function (PermissionResolved $resolution) use ($host, &$asks, &$answeredElsewhere, &$frames, &$put, $cut, $onEvent): void {
             $elsewhere = $answeredElsewhere[$resolution->askId] ?? null;
+            $ask = $asks[$resolution->askId] ?? null;
+            $key = \bin2hex(\random_bytes(12));
+            if ($elsewhere === null && $host->isReconnecting() && !$resolution->cancelled) {
+                // Whether it still can count is known only once the server is back.
+                $cut->owe($resolution, $key);
+                $onEvent?->__invoke(LateAnswer::unsent($resolution, $ask->tool ?? ''));
+
+                return;
+            }
             if ($elsewhere !== null || !$host->isOpen()) {
                 $onEvent?->__invoke($elsewhere ?? $resolution->withNotice(''));
 
@@ -777,6 +788,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 $resolution->byUser,
                 $resolution->save,
                 $resolution->pattern,
+                $key,
             );
             if ($resolution->cancelled) {
                 $sent->then(null, static function (): void {
@@ -788,12 +800,14 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
             // Settled is what the server says it is: the first answer of any
             // client counts, and this one may not have been it.
-            $ask = $asks[$resolution->askId] ?? null;
             $sent->then(
                 static function (array $result) use ($resolution, $ask, $onEvent): void {
                     $onEvent?->__invoke(LateAnswer::counted($resolution, $ask, $result));
                 },
-                static function (\Throwable $error) use ($resolution, $ask, $onEvent, &$frames, &$put): void {
+                static function (\Throwable $error) use ($resolution, $ask, $key, $onEvent, &$frames, &$put, $cut): void {
+                    if (!$error instanceof RpcError) {
+                        $cut->owe($resolution, $key);
+                    }
                     $onEvent?->__invoke(LateAnswer::refused($resolution, $ask->tool ?? '', $error));
                     // Nothing was decided: the question is still open there, so it comes up here again.
                     if ($error instanceof RpcError && $error->kind === 'scope_refused' && isset($frames[$resolution->askId])) {
@@ -818,6 +832,47 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             $onEvent(new PermissionAsked($ask));
         };
 
+        // Back after a cut. A question that is still open is put again; one
+        // that is closed is asked about with the very answer that was cut off,
+        // which the server recognizes and does not act on a second time.
+        $reconcile = static function (array $open, bool $reset) use ($host, &$asks, &$answeredElsewhere, $cut, $put, $onEvent): void {
+            $open = \array_column($open, null, 'askId');
+            foreach ($cut->take() as $askId => [$given, $key]) {
+                $tool = $asks[$askId]->tool ?? '';
+                if (isset($open[$askId])) {
+                    $onEvent?->__invoke(LateAnswer::lost($given, $tool));
+                    $put($open[$askId]);
+
+                    continue;
+                }
+                $host->answerPermission($askId, $given->reply ?? PermissionReply::Reject, $given->note, $given->scope, $given->byUser, $given->save, $given->pattern, $key)->then(
+                    static function (array $result) use ($given, $tool, &$asks, $onEvent): void {
+                        $onEvent?->__invoke(LateAnswer::arrived(LateAnswer::counted($given, $asks[$given->askId] ?? null, $result), $tool));
+                    },
+                    static function (\Throwable $error) use ($given, $key, $tool, $cut, $onEvent): void {
+                        if (!$error instanceof RpcError) {
+                            $cut->owe($given, $key); // cut once more: asked again after that
+
+                            return;
+                        }
+                        $onEvent?->__invoke(LateAnswer::closed($given, $tool, $error, $cut->settlementOf($given->askId)));
+                    },
+                );
+            }
+            if (!$reset) {
+                return; // the replay that follows says what else happened
+            }
+            foreach ($asks as $askId => $ask) {
+                if (!$ask->isSettled() && !isset($open[$askId])) {
+                    $answeredElsewhere[$askId] = LateAnswer::closedUnseen($askId, $ask->tool);
+                    $ask->cancel();
+                }
+            }
+            foreach ($cut->isTurnRunning() ? \array_diff_key($open, $asks) : [] as $data) {
+                $put($data);
+            }
+        };
+
         $handle = static function (array $envelope) use (
             &$turnId,
             &$queueId,
@@ -827,6 +882,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             &$streamed,
             &$asks,
             &$answeredElsewhere,
+            $cut,
             &$mirrorOwn,
             &$mirrorPending,
             &$mirrorForeign,
@@ -841,6 +897,10 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             $type = (string) ($envelope['type'] ?? '');
             $data = \is_array($envelope['data'] ?? null) ? $envelope['data'] : [];
             $eventTurn = \is_string($envelope['turnId'] ?? null) ? $envelope['turnId'] : null;
+
+            if ($type === SessionEvent::PERMISSION_RESOLVED) {
+                $cut->heard((string) ($data['askId'] ?? ''), $data);
+            }
 
             // Which turn is ours, when the admission did not say.
             if ($turnId === null) {
@@ -876,6 +936,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             if ($eventTurn !== $turnId) {
                 return;
             }
+            $cut->turnRuns();
 
             switch ($type) {
                 case SessionEvent::ASSISTANT_DELTA:
@@ -1034,6 +1095,8 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         $detachClose = $host->onClose(static function (string $reason) use ($finish): void {
             $finish(null, new \RuntimeException('lost the server: ' . $reason));
         });
+
+        $detachResume = $host->onResumed($reconcile);
 
         if ($cancellation !== null) {
             // onCancel() hands back a Subscription; wrapping it as a closure

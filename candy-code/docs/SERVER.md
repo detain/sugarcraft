@@ -911,7 +911,10 @@ know reaches such a client empty.
   question, and a `scope` naming a list the policy question does not have.
   `git push origin main` in place of `git push *` leaves a later
   `git push --force` to be asked about. With `remember: "user"` the narrowed
-  scope is what is saved.
+  scope is what is saved. A `candy-code attach` from before this field sends a
+  plain `always` for a scope edited with its `e`, which grants the whole
+  offer; the server cannot tell the two apart, so update the terminal with the
+  server.
 - The answer's `granted` says what the session allows from now on because of
   it, in the words of `alwaysScope.pattern` (or the paths of a policy
   question), and is null when nothing is remembered. Show that, not what was
@@ -1570,7 +1573,13 @@ What runs where:
   server has taken the answer, and has the server save what `p` saves, in the
   server's configuration. So an answer that came too late leaves nothing
   behind, and `/permissions revoke` on the server holds here too. `e` may only
-  narrow the scope, and is there only when the server offers it.
+  narrow the scope, and is there only when the server offers it. When the
+  connection is cut while an answer is on its way, the window says that it is
+  not known whether it arrived, and asks once it is back: a question that is
+  still open is put again and nothing of the first answer is kept, for a
+  closed one it says what counted and what was granted. A key pressed while
+  the connection is down sends nothing, and says so. The answer is asked about
+  under its own `idempotencyKey`, so it never counts twice.
 - **Esc Esc** is a hard `session.cancel` of that turn (or takes the prompt out
   of the queue while it still waits there); a soft cancel is a soft one. A
   steer typed mid-turn is sent as the next prompt.

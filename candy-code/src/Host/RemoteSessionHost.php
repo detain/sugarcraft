@@ -172,6 +172,9 @@ final class RemoteSessionHost
     /** @var array<int, \Closure(string): void> */
     private array $closeListeners = [];
 
+    /** @var array<int, \Closure(list<array<string, mixed>>, bool): void> */
+    private array $resumeListeners = [];
+
     private int $nextListener = 0;
 
     private bool $open = true;
@@ -440,6 +443,31 @@ final class RemoteSessionHost
         return function () use ($id): void {
             unset($this->closeListeners[$id]);
         };
+    }
+
+    /**
+     * Hear that a dropped connection is back: the questions still open in the
+     * session, as the server counts them now, and whether what was missed is
+     * only in the new snapshot (true) or is replayed after this (false).
+     *
+     * @param \Closure(list<array<string, mixed>>, bool): void $listener
+     *
+     * @return \Closure(): void
+     */
+    public function onResumed(\Closure $listener): \Closure
+    {
+        $id = $this->nextListener++;
+        $this->resumeListeners[$id] = $listener;
+
+        return function () use ($id): void {
+            unset($this->resumeListeners[$id]);
+        };
+    }
+
+    /** Whether the connection was lost and is not back yet; a call made now is not answered. */
+    public function isReconnecting(): bool
+    {
+        return $this->reconnecting;
     }
 
     /** End the connection with a normal close. Idempotent, and final: a
@@ -795,11 +823,13 @@ final class RemoteSessionHost
      * $byUser says a person refused; the server claims no person without it.
      * $save asks the server to write what an `always` grants into its rules.
      * $pattern narrows an `always`; send one only to a server whose question
-     * offers it (`alwaysScope.edit`).
+     * offers it (`alwaysScope.edit`). An answer whose outcome was lost with the
+     * connection is sent again under the same $idempotencyKey: the server then
+     * says what it did with the first one, and does nothing twice.
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false, string $pattern = ''): PromiseInterface
+    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false, bool $save = false, string $pattern = '', ?string $idempotencyKey = null): PromiseInterface
     {
         return $this->call('permission.respond', \array_filter([
             'sessionId' => $this->requireSession(),
@@ -810,6 +840,7 @@ final class RemoteSessionHost
             'byUser' => $byUser ?: null,
             'remember' => $save ? 'user' : null,
             'pattern' => $pattern !== '' ? $pattern : null,
+            'idempotencyKey' => $idempotencyKey,
         ], static fn (mixed $value): bool => $value !== null));
     }
 
@@ -1154,6 +1185,14 @@ final class RemoteSessionHost
             }
             $this->reconnecting = false;
             $this->attempt = 0;
+            $open = \array_values(\array_filter((array) ($entry['pendingAsks'] ?? []), 'is_array'));
+            foreach ($this->resumeListeners as $listener) {
+                try {
+                    $listener($open, isset($entry['snapshot']));
+                } catch (\Throwable $e) {
+                    Log::channel('host', 'resume listener threw: ' . \SugarCraft\Code\Server\ErrorLog::line($e, 'listener'));
+                }
+            }
         })->then(null, function (\Throwable $failure) use ($stream): void {
             // A refused hello or a socket that died mid-hello: the attempt is over
             // and its socket is the host's no longer.

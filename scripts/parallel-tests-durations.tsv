@@ -79,6 +79,7 @@ candy-code/tests/Protocol/PermissionSavedRulesMethodsTest.php	9.156	14
 candy-code/tests/Cli/JsonSchemaEnvelopeTest.php	9.123	10
 candy-code/tests/Host/KeepWarmTest.php	9.053	17
 candy-code/tests/Backend/RemoteBackendTest.php	9.050	15
+candy-code/tests/Backend/RemoteBackendReconnectTest.php	8.000	8
 candy-code/tests/Cli/SessionRetentionWiringTest.php	9.002	17
 candy-code/tests/Cli/GcSubcommandTest.php	8.976	41
 candy-code/tests/Renderer/StatusBarSpendTest.php	8.949	15
