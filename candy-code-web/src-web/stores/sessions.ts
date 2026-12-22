@@ -419,6 +419,8 @@ export const useSessionsStore = defineStore('sessions', () => {
    * ranking is cleared and the refusal lands in `searchError` (m37).
    */
   const searchResults = ref<SessionSummary[] | null>(null)
+  /** The last search found more than it lists. */
+  const searchCapped = ref(false)
   const searching = ref(false)
   /**
    * m37: a failed search lands its refusal here as a message string — the
@@ -439,6 +441,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     if (term === '') {
       searchSeq++
       searchResults.value = null
+      searchCapped.value = false
       searchError.value = null
       searching.value = false
       return
@@ -458,6 +461,7 @@ export const useSessionsStore = defineStore('sessions', () => {
           ])
           if (seq !== searchSeq) return
           searchResults.value = found.flatMap((result) => result.items)
+          searchCapped.value = found.some((result) => result.nextCursor !== null)
         } catch (failure) {
           if (seq !== searchSeq) return
           // m37: a failed query must not keep the PREVIOUS query's ranking
@@ -466,6 +470,7 @@ export const useSessionsStore = defineStore('sessions', () => {
           // untouched either way. The refusal lands as a message string per
           // the `olderError` idiom — never thrown at the component.
           searchResults.value = []
+          searchCapped.value = false
           searchError.value = failure instanceof Error ? failure.message : String(failure)
         } finally {
           if (seq === searchSeq) searching.value = false
@@ -497,6 +502,7 @@ export const useSessionsStore = defineStore('sessions', () => {
       searchTimer = null
     }
     searchResults.value = null
+    searchCapped.value = false
     searching.value = false
     searchError.value = null
   }
@@ -554,6 +560,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     listCap: PAGE * MAX_PAGES,
     showArchived,
     searchResults,
+    searchCapped,
     searching,
     searchError,
     sharesBySession,

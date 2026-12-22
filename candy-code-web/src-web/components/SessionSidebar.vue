@@ -793,7 +793,8 @@ function onKey(event: KeyboardEvent): void {
     </ul>
     <!-- M-20: the listing walk caps at sessions.listCap rows; say so loudly
          instead of letting the next-oldest sessions be invisibly nonexistent. -->
-    <p v-if="sessions.capped" class="capped" role="status" data-testid="sessions-capped">{{ t('web.chrome.sidebar.capped', { n: sessions.listCap }) }}</p>
+    <p v-if="filter.trim() !== '' && sessions.searchCapped" class="capped" role="status" data-testid="search-capped">{{ t('web.chrome.sidebar.search_capped', { n: matching.length }) }}</p>
+    <p v-else-if="filter.trim() === '' && sessions.capped" class="capped" role="status" data-testid="sessions-capped">{{ t('web.chrome.sidebar.capped', { n: sessions.listCap }) }}</p>
     <div v-if="shareDialog || shareAsk" ref="sharePanel" class="share" role="dialog" aria-modal="true" :aria-label="t('web.chrome.sidebar.share_dialog_aria')" data-testid="share-dialog" @keydown="dialog.onKeydown">
       <template v-if="shareAsk">
       <p>{{ t('web.chrome.sidebar.share_confirm', { name: title(shareAsk) }) }}</p>

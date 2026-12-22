@@ -212,6 +212,25 @@ describe('what a search says and covers', () => {
     expect(listed(wrapper)).toEqual(['other', 'old', 'live'])
   })
 
+  it('says when there are more hits than it lists, until a search has them all', async () => {
+    const { wire, wrapper, queries, sessions } = await searching()
+    sessions.capped = true
+    wire.socket.answer({ items: [hit('live'), hit('other')], nextCursor: 'other' }, queries()[0]!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    const notice = wrapper.find('[data-testid="search-capped"]')
+    expect(notice.attributes('role')).toBe('status')
+    expect(notice.text()).toContain('2')
+    expect(wrapper.find('[data-testid="sessions-capped"]').exists(), 'which is about the list, not the search').toBe(false)
+
+    await wrapper.find('input[type="search"]').setValue('octopus arm')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    wire.socket.answer({ items: [hit('live')], nextCursor: null }, wire.sent('session.list').at(-1)!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="search-capped"]').exists()).toBe(false)
+  })
+
   it('paints what is known of a hit by now, and drops one that was deleted', async () => {
     const { wire, wrapper, queries } = await searching()
     wire.socket.answer({ items: [hit('live'), hit('other')], nextCursor: null }, queries()[0]!.id)

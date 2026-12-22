@@ -80,7 +80,8 @@ documents the protocol and the UI).
 - **Sessions sidebar**: pinned sessions first, however old they are, then newest first; status, and a
   badge for every question a session is waiting on (also in the tab title, and
   as an opt-in desktop notification). The filter box searches names and
-  transcripts on the server, names first and pinned sessions before both, in every directory, and the archived sessions too
+  transcripts on the server, names first and pinned sessions before both, in every directory, lists the
+  first 200 and says when there are more, and the archived sessions too
   while they are shown; a second filter picks one git branch. A row's menu pins,
   renames, forks, exports, archives, closes and deletes it; deleting one whose
   turn is running asks again, then stops the turn. Rows for another workspace carry a "Close
