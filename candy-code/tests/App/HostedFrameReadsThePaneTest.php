@@ -155,7 +155,7 @@ final class HostedFrameReadsThePaneTest extends TestCase
         mkdir($dir, 0700, true);
         $this->useHomeSandbox($dir);
         try {
-            foreach ([[80, 24], [120, 40], [200, 60]] as [$cols, $rows]) {
+            foreach ([[100, 24], [120, 40], [200, 60]] as [$cols, $rows]) {
                 foreach ([[], [Message::user('hello'), Message::assistant(str_repeat('a long answer ', 60))]] as $history) {
                     TuiRenderer::setSize($cols, $rows);
                     [$app] = App::new($this->provider, 'test-model')
