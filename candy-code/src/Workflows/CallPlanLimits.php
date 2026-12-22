@@ -8,7 +8,6 @@ use SugarCraft\Code\Agents\StagePreset;
 use SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionRule;
-use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 
@@ -52,13 +51,8 @@ final readonly class CallPlanLimits
      */
     public function refusalOfCommand(array $argv, ?string $root, ?string $cwd = null): ?string
     {
-        // Quoted as a shell would need it: `a b` as one argument is not `a` with `b`.
-        $line = static fn (array $words): string => implode(' ', array_map(
-            static fn (string $word): string => preg_match('#^[\w@%+=:,./-]+$#D', $word) === 1 ? $word : PosixShellQuote::quote($word),
-            $words,
-        ));
         // The same words touch other files in another directory.
-        $command = ($cwd === null ? '' : $line(['cd', $cwd]) . ' && ') . $line($argv);
+        $command = ($cwd === null ? '' : CommandStageRunner::commandLine(['cd', $cwd]) . ' && ') . CommandStageRunner::commandLine($argv);
 
         return $this->author->refusalOf(new ToolCall('Bash', ['command' => $command]), $root);
     }

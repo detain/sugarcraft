@@ -599,6 +599,26 @@ final class WorkflowCommandStageTest extends TestCase
         );
     }
 
+    /** A `#` that is an argument starts no comment, and nothing behind it is hidden from the gate. */
+    public function testTheGateReadsEveryArgumentOfTheCommand(): void
+    {
+        $victim = $this->tempDir . '/del';
+        file_put_contents($victim, 'x');
+        $run = function (string $command): StageResult {
+            $registry = new WorkflowRegistry($this->tempDir . '/workflows');
+            $registry->register($registry->fromYamlString("name: cmdhash\nstages:\n  - {name: s, type: command, command: {$command}}\n", 'cmdhash'));
+
+            return $this->commandEngine($registry, new PermissionGate(PermissionMode::Default))->run('cmdhash')->stageResults[0];
+        };
+
+        self::assertStringContainsString('permission gate', (string) $run("[find, '{$victim}', '#', -delete]")->error);
+        self::assertFileExists($victim);
+
+        $printed = $run("[printf, '%s', 'a; b # c']");
+        self::assertSame(WorkflowStatus::Completed, $printed->status, (string) $printed->error);
+        self::assertStringContainsString('a; b # c', (string) $printed->output);
+    }
+
     public function testTheGateAllowsWhatTheSessionPolicyAllows(): void
     {
         $registry = new WorkflowRegistry($this->tempDir . '/workflows');
