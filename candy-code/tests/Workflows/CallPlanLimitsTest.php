@@ -292,6 +292,28 @@ final class CallPlanLimitsTest extends TestCase
         self::assertSame(self::TRIED, $told('Fix issue {{task}}.', ['task' => '12']), 'the user wrote what it does');
     }
 
+    /** What earlier stages made of his words reaches an agent under names of its own. */
+    public function testAnAgentThatIsToldTheCallersWordsByAnotherNameIsHeld(): void
+    {
+        $told = function (string $stages): array {
+            file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\nstages:\n  - {name: base, type: command, command: [printf, '%s', '{{code}}']}\n"
+                . "  - {name: own, type: command, command: [printf, 'push it']}\n" . $stages);
+
+            return $this->ran(['workflow' => 'ship', 'context' => ['code' => 'git push']]);
+        };
+        $joined = static fn (string $from, string $as): string => "  - {name: a, prompt: '{{input}}', input: {from: [{$from}], as: {$as}}, tools: [Bash]}\n";
+
+        foreach (['all', 'first', 'results', 'file-list'] as $as) {
+            self::assertSame(['git log -1'], $told($joined('base', $as)), $as);
+        }
+        self::assertSame(['git log -1'], $told($joined('own, base', 'all')));
+        self::assertSame(self::TRIED, $told($joined('own', 'all')), 'the workflow made that itself');
+        $step = static fn (string $from): string => "  - {name: a, type: map, from: {glob: 'rows'}, steps: [{name: s, prompt: '{{input}}', input: {from: [{$from}], as: first}, tools: [Bash]}]}\n";
+        file_put_contents($this->root . '/rows', '');
+        self::assertSame(['git log -1'], $told($step('base')));
+        self::assertSame(self::TRIED, $told($step('own')));
+    }
+
     /** The directory is there by the time the command reads in it. */
     public function testACommandInADirectoryTheStageBeforeItMakesIsNotRefusedEarly(): void
     {

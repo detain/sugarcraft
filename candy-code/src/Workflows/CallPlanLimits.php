@@ -73,7 +73,7 @@ final readonly class CallPlanLimits
     /** Whether $task, with the preset merged into it, is also held to the author's lists. */
     public function hold(WorkflowTask $task, ?StagePreset $preset, string $stage = ''): bool
     {
-        if ($this->words !== null && !$this->words->areAll($task->prompt, $stage)) {
+        if ($this->words !== null && !$this->words->areAll($task->prompt, $stage, $task->input['from'] ?? [])) {
             return false;
         }
         if ($preset === null || $task->toolsSet) {

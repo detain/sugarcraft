@@ -23,19 +23,14 @@ namespace SugarCraft\Code\Workflows;
  */
 final readonly class CallerWords
 {
-    /** What an item of a fan-out is read by. */
-    private const ITEM = ['item', 'path'];
-
-    /** What a stage with rounds reads of its own rounds before. */
-    private const ROUNDS = ['previous', 'seen', 'fresh'];
-
     /**
      * @param list<string> $names whose values are the caller's in the whole workflow: context keys, and stages
-     * @param array<string, list<string>> $inside those that are his in one stage only: its item, and steps of it
+     * @param array<string, list<string>> $inside the steps of a stage that are his in it only
      * @param array<string, list<string>> $after by stage, the steps whose `{{prevResult}}` is his
-     * @param list<string> $quoting what holds words of his among others: a fan-out's rows are named by its items
+     * @param list<string> $given the stages whose items are his
+     * @param list<string> $quoting what holds words of his among others: those stages, since their rows are named by the items
      */
-    private function __construct(private array $names, private array $inside = [], private array $after = [], private array $quoting = []) {}
+    private function __construct(private array $names, private array $inside = [], private array $after = [], private array $given = [], private array $quoting = []) {}
 
     /** @param list<string> $keys the context keys the caller gave */
     public static function in(Workflow $workflow, array $keys): self
@@ -62,12 +57,12 @@ final readonly class CallerWords
     private function with(array $stage): self
     {
         $name = (string) ($stage['name'] ?? '');
-        [$names, $inside, $after, $quoting] = [$this->names, $this->inside[$name] ?? [], [], $this->quoting];
+        [$names, $inside, $after, $given, $quoting] = [$this->names, $this->inside[$name] ?? [], [], $this->given, $this->quoting];
         if ($this->fillsCommand($stage, $name) || (\array_key_exists('uses', $stage) && $this->handedOn(is_array($stage['with'] ?? null) ? $stage['with'] : [], $name) !== [])) {
             $names[] = $name;
         }
         if ($this->givesItems($stage['from'] ?? null)) {
-            $inside = [...$inside, ...self::ITEM];
+            $given[] = $name;
             $quoting[] = $name;
         }
         $previous = false;
@@ -92,7 +87,7 @@ final readonly class CallerWords
         $insides[$name] = self::once($inside);
         $afters[$name] = $after;
 
-        return new self(self::once($names), $insides, $afters, self::once($quoting));
+        return new self(self::once($names), $insides, $afters, self::once($given), self::once($quoting));
     }
 
     /**
@@ -128,24 +123,43 @@ final readonly class CallerWords
      * Whether a token of $text, written in $stage, is filled in with what the caller handed over.
      *
      * @param ?string $step the step of a map $text stands in, null when that is not known or it stands in none
+     * @param list<string> $joined the stages that `{{input}}` in it is made of
      */
-    public function fill(string $text, string $stage, ?string $step = null): bool
+    public function fill(string $text, string $stage, ?string $step = null, array $joined = []): bool
     {
-        $after = $this->after[$stage] ?? [];
-
         return self::reads($text, [
             ...$this->names,
             ...$this->inside[$stage] ?? [],
-            ...(\in_array($stage, $this->names, true) ? self::ROUNDS : []),
-            ...(($step === null ? $after !== [] : \in_array($step, $after, true)) ? ['prevResult'] : []),
+            ...array_keys(array_filter(FilledNames::OF, fn (string $holds): bool => $this->hold($holds, $stage, $step, $joined))),
         ]);
+    }
+
+    /**
+     * Whether what the engine fills in there is the caller's.
+     *
+     * @param FilledNames::HOLDS_* $holds
+     * @param list<string> $joined
+     */
+    private function hold(string $holds, string $stage, ?string $step, array $joined): bool
+    {
+        $after = $this->after[$stage] ?? [];
+
+        // No default: whoever adds a kind of name says here whose it is.
+        return match ($holds) {
+            FilledNames::HOLDS_ITEM => \in_array($stage, $this->given, true),
+            FilledNames::HOLDS_ROUNDS => \in_array($stage, $this->names, true),
+            FilledNames::HOLDS_STEP => $step === null ? $after !== [] : \in_array($step, $after, true),
+            FilledNames::HOLDS_JOIN => array_intersect($joined, $this->names) !== [],
+            // An error is among those that only quote him.
+            FilledNames::HOLDS_ANSWERS, FilledNames::HOLDS_FILE, FilledNames::HOLDS_NUMBER, FilledNames::HOLDS_RUN => false,
+        };
     }
 
     /** {@see fill()}, also where the caller's words are only some of those that are filled in. */
     private function tells(string $text, string $stage, ?string $step): bool
     {
         return $this->fill($text, $stage, $step)
-            || self::reads($text, [...$this->quoting, ...(\in_array($stage, $this->quoting, true) ? self::ROUNDS : [])]);
+            || self::reads($text, [...$this->quoting, ...(\in_array($stage, $this->quoting, true) ? array_keys(FilledNames::OF, FilledNames::HOLDS_ROUNDS, true) : [])]);
     }
 
     /** @param list<string> $names */
@@ -172,10 +186,14 @@ final readonly class CallerWords
         return array_values(array_unique($names));
     }
 
-    /** Whether $prompt says nothing but what the caller handed over. */
-    public function areAll(string $prompt, string $stage): bool
+    /**
+     * Whether $prompt says nothing but what the caller handed over.
+     *
+     * @param list<string> $joined the stages that `{{input}}` in it is made of
+     */
+    public function areAll(string $prompt, string $stage, array $joined = []): bool
     {
-        return $this->fill($prompt, $stage)
+        return $this->fill($prompt, $stage, joined: $joined)
             && preg_match('/[\p{L}\p{N}]/u', (string) preg_replace('/\{\{[^{}]*\}\}/', '', $prompt)) !== 1;
     }
 
