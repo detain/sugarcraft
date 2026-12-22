@@ -167,8 +167,8 @@ final class TaskToolTest extends TestCase
 
         $this->assertStringContainsString(
             TaskTool::AGENTS_OPEN . "\n" . TaskTool::AGENTS_CAPTION . "\n\n"
-                . "- coder: test agent coder\n"
-                . "- reviewer: test agent reviewer\n"
+                . "- coder (read-only: no Write or Edit, session model): test agent coder\n"
+                . "- reviewer (can write, session model): test agent reviewer\n"
                 . TaskTool::AGENTS_CLOSE,
             $guidance,
             'a bound manager renders the live roster as the fenced listing (ISS-032)',
@@ -423,7 +423,7 @@ final class TaskToolTest extends TestCase
         $this->assertSame('call_7', $result->toolCallId());
     }
 
-    public function testTheAgentParameterListsTheLiveRosterWithHowEachRuns(): void
+    public function testTheRosterSaysHowEachAgentRunsAndTheParameterPointsAtIt(): void
     {
         $manager = new AgentManager(
             $this->createMock(ProviderInterface::class),
@@ -461,10 +461,45 @@ final class TaskToolTest extends TestCase
         $description = (string) $tool->inputSchema()['properties']['agent']['description'];
 
         $this->assertStringContainsString(
-            '"coder" (can write, session model); "reviewer" (worktree-isolated, read-only: plan mode, 30 steps, model sonnet)',
-            $description,
+            "- coder (can write, session model): codes\n"
+                . "- reviewer (worktree-isolated, read-only: plan mode, 30 steps, model sonnet): reviews\n",
+            $tool->promptGuidance(),
         );
-        $this->assertStringNotContainsString('"debugger"', $description, 'a built-in this roster lacks is not offered');
+        $this->assertStringStartsWith('Exact name from the <available-agents> list.', $description);
+        $this->assertStringNotContainsString('coder', $description, 'the roster is sent once');
+        $this->assertStringNotContainsString('debugger', $description, 'a built-in this roster lacks is not offered');
+    }
+
+    /** Imported agents of finished plans used to push the project's own off the list. */
+    public function testTheRosterDropsImportedAgentsBeforeTheUsersOwn(): void
+    {
+        $home = (string) \SugarCraft\Code\Support\HomeDirectory::resolved();
+        $manager = new AgentManager($this->createMock(ProviderInterface::class), new SkillRegistry());
+        $register = static function (string $name, \SugarCraft\Code\Skills\SkillSource $source, ?string $path) use ($manager): void {
+            $manager->register(new Agent(
+                name: $name, description: str_repeat('d', 400), prompt: 'x', model: 'm', provider: 'test', tools: [],
+                skillNames: [], hooks: [], isActive: true, source: $source, sourcePath: $path,
+            ));
+        };
+        for ($i = 0; $i < 30; ++$i) {
+            $register(sprintf('a-import-%02d', $i), \SugarCraft\Code\Skills\SkillSource::Opencode, '/p/.opencode/agents/x.md');
+        }
+        foreach (range(1, 4) as $i) {
+            $register("b-builtin-{$i}", \SugarCraft\Code\Skills\SkillSource::Native, null);
+            $register("c-user-{$i}", \SugarCraft\Code\Skills\SkillSource::Native, $home . '/.candy-code/agents/x.md');
+        }
+        $register('y-project', \SugarCraft\Code\Skills\SkillSource::Native, '/p/.candy-code/agents/y.md');
+        $register('z-project', \SugarCraft\Code\Skills\SkillSource::Native, '/p/.candy-code/agents/z.md');
+        $tool = new TaskTool($manager, new AgentWorkerPool(maxConcurrent: 1, executor: $this->createMock(ExecutorInterface::class)));
+
+        preg_match_all('/^- (?:\[opencode\] )?([a-z][\w-]*) \(/m', $tool->promptGuidance(), $m);
+
+        $this->assertSame([
+            'y-project', 'z-project', 'c-user-1', 'c-user-2', 'c-user-3', 'c-user-4',
+            'b-builtin-1', 'b-builtin-2', 'b-builtin-3', 'b-builtin-4', 'a-import-00',
+        ], array_slice($m[1], 0, 11));
+        $this->assertStringContainsString(sprintf(TaskTool::AGENTS_OMITTED_FORMAT, 40 - count($m[1])), $tool->promptGuidance());
+        $this->assertMatchesRegularExpression('/- \[opencode\] a-import-00 \([^)]*\): d{100,}[^\n]*clipped/', $tool->promptGuidance());
     }
 
     public function testABashAgentWithoutWriteOrEditIsNotCalledReadOnly(): void

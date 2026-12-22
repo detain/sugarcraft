@@ -8,6 +8,8 @@ use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Skills\SkillPromptLine;
+use SugarCraft\Code\Skills\SkillSource;
+use SugarCraft\Code\Support\HomeDirectory;
 
 /**
  * How a roster agent will run, stated for the model that dispatches it: its
@@ -17,8 +19,8 @@ use SugarCraft\Code\Skills\SkillPromptLine;
  * preset with `isolation: worktree`, `permissionMode: plan` and no
  * Write/Edit was briefed to "write your verdict to /tmp/x" and to read files
  * in the main checkout; every such call was refused inside the run, and the
- * verdicts were lost. Stating the profile in the Task `agent` parameter and in
- * the background "running" result lets the dispatcher brief to the jail.
+ * verdicts were lost. Stating the profile on the Task roster and in the
+ * background "running" result lets the dispatcher brief to the jail.
  */
 final class AgentRunProfile
 {
@@ -30,14 +32,26 @@ final class AgentRunProfile
     }
 
     /**
-     * `"reviewer" (worktree-isolated, read-only: plan mode, 30 steps, model
-     * sonnet)` — the agent's name with its run traits.
+     * $agents in the order a dispatcher should read them: written for this
+     * project, written by the user for every project, shipped with the
+     * program, imported from another program's files; by name inside each.
+     *
+     * @param list<Agent> $agents
+     *
+     * @return list<Agent>
      */
-    public static function rosterEntry(Agent $agent): string
+    public static function ownFirst(array $agents): array
     {
-        // Names and models are preset text from a cloned checkout: one line,
-        // fence-escaped, like every other roster field put in front of a model.
-        return '"' . SkillPromptLine::field($agent->name) . '" (' . implode(', ', self::traits($agent)) . ')';
+        $home = HomeDirectory::resolved();
+        $rank = static fn (Agent $agent): int => match (true) {
+            $agent->source !== SkillSource::Native => 3,
+            $agent->sourcePath === null => 2,
+            $home !== null && str_starts_with($agent->sourcePath, $home . '/.candy-code/') => 1,
+            default => 0,
+        };
+        usort($agents, static fn (Agent $a, Agent $b): int => $rank($a) <=> $rank($b) ?: strcmp($a->name, $b->name));
+
+        return $agents;
     }
 
     /**

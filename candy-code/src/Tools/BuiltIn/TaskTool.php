@@ -37,6 +37,7 @@ use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Skills\Skill;
 use SugarCraft\Code\Skills\SkillFork;
 use SugarCraft\Code\Skills\SkillPromptLine;
+use SugarCraft\Code\Skills\SkillSource;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
 use SugarCraft\Code\Tools\DelegatesToEngine;
 use SugarCraft\Code\Tools\ActivitySink;
@@ -305,10 +306,10 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     public const AGENTS_LISTING_MAX_BYTES = 4096;
 
     /**
-     * Bytes the `agent` parameter's roster may spend; past it the remaining
-     * agents are counted, not listed (the guidance roster still names them).
+     * Description lengths tried in turn until the user's own agents all fit
+     * the budget above; the last is also the cap for an imported agent.
      */
-    public const AGENT_PARAMETER_ROSTER_MAX_BYTES = 2048;
+    private const AGENT_DESCRIPTION_CLIPS = [self::AGENT_LINE_MAX_BYTES, 300, 120];
 
     /** Tail row naming how many agents the byte budget could not carry. */
     public const AGENTS_OMITTED_FORMAT = '- (%d more agents omitted)';
@@ -826,12 +827,22 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
             return '';
         }
 
-        usort($agents, static fn(Agent $a, Agent $b): int => strcmp($a->name, $b->name));
+        // The budget cuts the tail, so the agents written for this project
+        // come first and those imported from another program's files last.
+        $agents = \SugarCraft\Code\Agents\AgentRunProfile::ownFirst($agents);
+        $clips = self::AGENT_DESCRIPTION_CLIPS;
+        do {
+            $clip = array_shift($clips);
+            $own = 0;
+            foreach ($agents as $agent) {
+                $own += $agent->source === SkillSource::Native ? strlen($this->agentPromptLine($agent, $clip)) + 1 : 0;
+            }
+        } while ($own > self::AGENTS_LISTING_MAX_BYTES && $clips !== []);
 
         $lines = [];
         $used = 0;
         foreach ($agents as $agent) {
-            $line = $this->agentPromptLine($agent);
+            $line = $this->agentPromptLine($agent, $agent->source === SkillSource::Native ? $clip : min(self::AGENT_DESCRIPTION_CLIPS));
             if ($used + strlen($line) + 1 > self::AGENTS_LISTING_MAX_BYTES) {
                 $omitted = count($agents) - count($lines);
                 $lines[] = sprintf(self::AGENTS_OMITTED_FORMAT, $omitted);
@@ -847,14 +858,24 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     }
 
     /**
-     * One `- [badge] name: description` roster line, single-line, escaped,
-     * fence-neutralised, and never longer than {@see AGENT_LINE_MAX_BYTES}.
+     * One `- [badge] name (run traits): description` roster line, single-line,
+     * escaped, fence-neutralised, and never longer than
+     * {@see AGENT_LINE_MAX_BYTES}; the description takes at most
+     * $descriptionBytes of it.
+     *
+     * The traits ({@see \SugarCraft\Code\Agents\AgentRunProfile::traits()}) are
+     * what a dispatcher briefs by: a worktree-isolated, read-only reviewer
+     * needs another task text than a coder.
      */
-    private function agentPromptLine(Agent $agent): string
+    private function agentPromptLine(Agent $agent, int $descriptionBytes): string
     {
         $badge = $agent->source->badge();
-        $prefix = '- ' . ($badge === '' ? '' : $badge . ' ') . SkillPromptLine::field($agent->name);
+        $prefix = '- ' . ($badge === '' ? '' : $badge . ' ') . SkillPromptLine::field($agent->name)
+            . ' (' . implode(', ', \SugarCraft\Code\Agents\AgentRunProfile::traits($agent)) . ')';
         $description = SkillPromptLine::field($agent->description);
+        if (strlen($description) > $descriptionBytes) {
+            $description = mb_strcut($description, 0, $descriptionBytes - strlen(SkillPromptLine::CLIP_MARKER), 'UTF-8') . SkillPromptLine::CLIP_MARKER;
+        }
         $line = $description === '' ? $prefix : $prefix . ': ' . $description;
         $line = self::neutraliseAgentsFence($line);
 
@@ -896,40 +917,21 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
     }
 
     /**
-     * The `agent` parameter's text: with a roster bound, every live agent
-     * with how it runs ({@see \SugarCraft\Code\Agents\AgentRunProfile}) —
-     * isolation, write access, step cap and model — so a dispatcher briefs a
-     * worktree-isolated, read-only reviewer differently from a coder. The old
-     * fixed example list named agents a project roster may not have. Without
-     * a roster (a corpus build) the built-in names stand as examples.
+     * The `agent` parameter's text. The roster itself is in the
+     * `<available-agents>` block of the same request ({@see promptGuidance()}),
+     * so it is not repeated here. Without a roster (a corpus build) the
+     * built-in names stand as examples.
      */
     private function agentParameterDescription(): string
     {
         $tail = '; an unknown name is refused and the live roster is named in the failure';
-        /** @var list<Agent> $agents */
-        $agents = array_values($this->agentManager?->all() ?? []);
-        if ($agents === []) {
+        if (($this->agentManager?->all() ?? []) === []) {
             return 'Roster name of the agent to run (e.g. "coder", "reviewer", "debugger",'
                 . ' "architect", "tester", "devops")' . $tail;
         }
 
-        usort($agents, static fn(Agent $a, Agent $b): int => strcmp($a->name, $b->name));
-        $entries = [];
-        $used = 0;
-        foreach ($agents as $index => $agent) {
-            $entry = \SugarCraft\Code\Agents\AgentRunProfile::rosterEntry($agent);
-            if ($used + strlen($entry) + 2 > self::AGENT_PARAMETER_ROSTER_MAX_BYTES) {
-                $entries[] = sprintf('and %d more listed in the agent roster', count($agents) - $index);
-
-                break;
-            }
-            $used += strlen($entry) + 2;
-            $entries[] = $entry;
-        }
-
-        return 'Roster name of the agent to run, one of: ' . implode('; ', $entries)
-            . '. A worktree-isolated agent cannot write outside its own git worktree and scratch directory'
-            . $tail;
+        return 'Exact name from the ' . self::AGENTS_OPEN . ' list. A worktree-isolated agent cannot write'
+            . ' outside its own git worktree and scratch directory' . $tail;
     }
 
     // @region schema

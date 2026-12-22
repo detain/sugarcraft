@@ -254,9 +254,10 @@ after which they may be deleted. Your own `Read`,
 sandbox on the scratch directory is bound writable. Other scratch directories
 are deleted with everything in them `worktreeCleanupPeriodDays` after the
 newest file in them changed, but never while the run's worktree is kept or the
-session that started (or resumed) the run is open. The Task
-`agent` parameter lists each roster agent's isolation, write access, step
-cap and model, and a background Task result for an isolated agent repeats
+session that started (or resumed) the run is open. The agent
+list the model gets with the Task tool states each agent's isolation, write
+access, step cap and model; it names your own agents first and drops imported
+ones when it is full. A background Task result for an isolated agent repeats
 where it can read and write, so the delegating model can brief it with
 paths it can reach. The escape check reads `sed`/`awk`/`grep`/`jq` programs
 and `perl -e`/`php -r`/`python -c` code as text, not as paths; it still judges
