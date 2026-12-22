@@ -368,6 +368,83 @@ final class WorkflowToolsHandoffTest extends TestCase
         $this->assertTrue($result->isSuccess());
         $this->assertNull($this->capturedRequests[0]->tools);
     }
+
+    // =========================================================================
+    // Background-shell companions
+    // =========================================================================
+
+    /** @return iterable<string, array{list<string>, list<string>}> */
+    public static function shellGrants(): iterable
+    {
+        yield 'unscoped' => [['Bash'], ['Bash', 'ShellOutput', 'ShellSend', 'ShellStop']];
+        yield 'scoped: no typing into a shell' => [['Bash(git *)'], ['Bash', 'ShellOutput', 'ShellStop']];
+        yield 'no shell' => [['Read'], ['Read']];
+    }
+
+    /**
+     * @param list<string> $declared
+     * @param list<string> $expected
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('shellGrants')]
+    public function testAStageWithBashCanReadAndStopItsBackgroundShells(array $declared, array $expected): void
+    {
+        $tools = $this->stageTools($declared, ['Read', 'Bash', 'ShellOutput', 'ShellSend', 'ShellStop']);
+
+        $this->assertSame($expected, array_map(static fn (Tool $t): string => $t->name(), $tools));
+    }
+
+    /** The Task path and the stage path hand the same grant the same tools. */
+    public function testAStageGrantBringsTheCompanionsATaskGrantBrings(): void
+    {
+        $names = ['Read', 'Bash', 'ShellOutput', 'ShellSend', 'ShellStop'];
+        foreach ([['Bash'], ['Bash(git *)'], ['Read']] as $declared) {
+            $manager = new \SugarCraft\Code\Agents\AgentManager(
+                new \SugarCraft\Code\Tests\Support\ScriptedProvider([]),
+                new \SugarCraft\Code\Skills\SkillRegistry(),
+                toolRegistry: $this->registryOf($names),
+            );
+            $agent = new \SugarCraft\Code\Agents\Agent('x', 'd', 'p', 'm', 'test', $declared, [], [], true);
+
+            $this->assertEquals($manager->toolsForPrimary($agent), $this->stageTools($declared, $names));
+        }
+    }
+
+    public function testAStageWithoutAShellReaderIsNotOfferedBackgroundShells(): void
+    {
+        $bash = new \SugarCraft\Code\Tools\BuiltIn\Bash();
+        [$fitted] = $this->stageTools(['Bash'], [$bash]);
+
+        $this->assertEquals($bash->withShellCompanions(['Bash']), $fitted);
+        $this->assertStringNotContainsString('ShellOutput', $fitted->description());
+    }
+
+    public function testADeniedCompanionStaysOut(): void
+    {
+        $this->assertFalse(\SugarCraft\Code\Agents\AgentManager::ridesWithBash('ShellStop', ['Bash'], ['ShellStop']));
+        $this->assertTrue(\SugarCraft\Code\Agents\AgentManager::ridesWithBash('ShellOutput', ['Bash'], ['ShellStop']));
+    }
+
+    /**
+     * What one stage declaring $declared puts on the wire.
+     *
+     * @param list<string>      $declared
+     * @param list<string|Tool> $registry
+     *
+     * @return list<Tool>
+     */
+    private function stageTools(array $declared, array $registry): array
+    {
+        $tools = array_map(static fn (string|Tool $t): Tool => is_string($t) ? new FakeWorkflowTool($t) : $t, $registry);
+        $name = 'shell-' . \count($this->capturedRequests);
+        $this->registry->register(
+            (new WorkflowBuilder())->name($name)->description('d')
+                ->stage('work', Tasks::agent('coder')->prompt('Go')->tools($declared))->build(),
+        );
+        $result = $this->engineWithRegistry($tools)->run($name, []);
+        $this->assertTrue($result->isSuccess(), (string) $result->stageResults[0]->error);
+
+        return (array) $this->capturedRequests[array_key_last($this->capturedRequests)]->tools;
+    }
 }
 
 /**

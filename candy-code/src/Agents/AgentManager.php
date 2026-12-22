@@ -1911,12 +1911,16 @@ final class AgentManager
      * with an unscoped `Bash`.
      *
      * A denylist that removes Bash itself (unscoped) takes its companions
-     * with it.
+     * with it, and one that names a companion keeps that one out.
+     *
+     * Public because a workflow stage resolves its own tools
+     * ({@see \SugarCraft\Code\Workflows\WorkflowEngine}) and has to answer
+     * this the same way.
      *
      * @param array<array-key, mixed> $declarations
      * @param array<array-key, mixed> $denials
      */
-    private static function ridesWithBash(string $toolName, array $declarations, array $denials): bool
+    public static function ridesWithBash(string $toolName, array $declarations, array $denials): bool
     {
         $scopedOk = \in_array($toolName, self::SHELL_COMPANIONS, true);
         if (!$scopedOk && $toolName !== \SugarCraft\Code\Tools\BuiltIn\ShellSend::NAME) {
@@ -1928,7 +1932,8 @@ final class AgentManager
             } catch (\Throwable) {
                 continue;
             }
-            if ($rule->argumentPattern() === null && PermissionRule::matchesToolName($rule->toolNamePattern(), 'Bash')) {
+            if ($rule->argumentPattern() === null
+                && (PermissionRule::matchesToolName($rule->toolNamePattern(), 'Bash') || PermissionRule::matchesToolName($rule->toolNamePattern(), $toolName))) {
                 return false;
             }
         }

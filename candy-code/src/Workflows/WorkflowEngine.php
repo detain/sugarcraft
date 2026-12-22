@@ -5324,7 +5324,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 messages: [
                     ['role' => 'user', 'content' => $interpolatedPrompt],
                 ],
-                tools: $this->resolveRequestTools($task->tools),
+                tools: $this->resolveRequestTools($task->tools, $agent->disallowedTools),
                 systemPrompt: $this->stageSystemPrompt($agent),
             );
 
@@ -5479,7 +5479,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 messages: [
                     ['role' => 'user', 'content' => $interpolatedPrompt],
                 ],
-                tools: $this->resolveRequestTools($task->tools),
+                tools: $this->resolveRequestTools($task->tools, $agent->disallowedTools),
                 systemPrompt: $this->stageSystemPrompt($agent),
             );
 
@@ -5628,7 +5628,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $taskRequest = new CompleteRequest(
             model: $taskAgent->model,
             messages: [['role' => 'user', 'content' => $taskPrompt]],
-            tools: $this->resolveRequestTools($task->tools),
+            tools: $this->resolveRequestTools($task->tools, $taskAgent->disallowedTools),
             systemPrompt: $this->stageSystemPrompt($taskAgent),
         );
 
@@ -5662,7 +5662,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $verifierRequest = new CompleteRequest(
             model: $verifierAgent->model,
             messages: [['role' => 'user', 'content' => $verifierPrompt]],
-            tools: $this->resolveRequestTools($verifier->tools),
+            tools: $this->resolveRequestTools($verifier->tools, $verifierAgent->disallowedTools),
             systemPrompt: $this->stageSystemPrompt($verifierAgent),
         );
 
@@ -5878,7 +5878,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $defaultRequest ??= new CompleteRequest(
                     model: $agent->model,
                     messages: [['role' => 'user', 'content' => $prompt]],
-                    tools: $this->resolveRequestTools($verifier->tools),
+                    tools: $this->resolveRequestTools($verifier->tools, $agent->disallowedTools),
                     systemPrompt: $this->stageSystemPrompt($agent),
                 );
                 $subAgent = new SubAgent(
@@ -6632,7 +6632,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             messages: [
                 ['role' => 'user', 'content' => $firstInterpolated],
             ],
-            tools: $this->resolveRequestTools($firstTask->tools),
+            tools: $this->resolveRequestTools($firstTask->tools, $firstAgent->disallowedTools),
             systemPrompt: $this->stageSystemPrompt($firstAgent, $environment = $this->environmentPrompt($firstAgent)),
         );
         /** @var array<string, string> $agentPrompts P1-6: SubAgent id => its own system prompt (preset bodies differ per agent) */
@@ -6651,16 +6651,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
             /** @var WorkflowTask $task */
             $agentIndex++;
 
-            // C4 (wf-impl): EACH agent's own grant. resolveRequestTools() is
-            // still the fail-loud gate on names the registry cannot type, run
-            // for every task here at build time, before anything dispatches.
-            // Its result is no longer discarded: the pool used to hand every
-            // agent of the stage the FIRST task's list ($defaultRequest's),
-            // so an agent declared `[Read]` beside a `[Read, Bash]` sibling
-            // was put on the wire with Bash (and the reverse got none). The
-            // map below is handed to the pool as its per-agent resolver.
-            $agentGrant = $this->resolveRequestTools($task->tools);
-
             // C8: on a glob fan-out, {{path}} names the item; P1-1: every
             // fan-out item also carries {{item}}/{{index}}. Static stages
             // keep the workflow context exactly as it was.
@@ -6671,6 +6661,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $interpolatedPrompt = $this->interpolateContext($task->prompt, self::resolveStageInput($itemContext, $task->input));
 
             $agent = $this->stageAgent($task, $interpolatedPrompt);
+
+            // C4 (wf-impl): EACH agent's own grant. resolveRequestTools() is
+            // still the fail-loud gate on names the registry cannot type, run
+            // for every task here at build time, before anything dispatches.
+            // Its result is no longer discarded: the pool used to hand every
+            // agent of the stage the FIRST task's list ($defaultRequest's),
+            // so an agent declared `[Read]` beside a `[Read, Bash]` sibling
+            // was put on the wire with Bash (and the reverse got none). The
+            // map below is handed to the pool as its per-agent resolver.
+            $agentGrant = $this->resolveRequestTools($task->tools, $agent->disallowedTools);
 
             $subAgent = new SubAgent(
                 id: $stageName . '-' . $agentIndex . '-' . uniqid(getmypid() . '_', true),
@@ -7053,7 +7053,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($tasks as $i => $task) {
             $prompt = $this->interpolateContext($task->prompt, self::resolveStageInput($context, $task->input));
             $agent = $this->stageAgent($task, $prompt);
-            $grant = $this->resolveRequestTools($task->tools);
+            $grant = $this->resolveRequestTools($task->tools, $agent->disallowedTools);
             $defaultRequest ??= new CompleteRequest(
                 model: $agent->model,
                 messages: [['role' => 'user', 'content' => $prompt]],
@@ -8854,13 +8854,20 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * \Throwable into that stage's failed StageResult — same delivery shape
      * as {@see refuseDeniedTools()}.
      *
+     * A Bash grant also brings the background-shell tools it needs, where the
+     * registry has them ({@see AgentManager::ridesWithBash()}), and Bash is
+     * fitted to what is there: a stage agent was otherwise told to read its
+     * shell with a tool it did not have.
+     *
+     * @param list<string> $denials the stage agent's `disallowedTools`
+     *
      * @return ?list<Tool> null when nothing is declared or nothing can be
      *                      resolved (no registry wired); otherwise one Tool
      *                      per declared name, in registry order.
      * @throws \RuntimeException When a declaration is not a non-empty string,
      *         names no tool in the registry, or the registry holds a non-{@see Tool}.
      */
-    private function resolveRequestTools(array $taskTools): ?array
+    private function resolveRequestTools(array $taskTools, array $denials = []): ?array
     {
         if ($taskTools === []) {
             return null;
@@ -8914,7 +8921,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $hit = true;
                 }
             }
-            if ($hit) {
+            if ($hit || AgentManager::ridesWithBash($tool->name(), $taskTools, $denials)) {
                 $resolved[] = $tool;
             }
         }
@@ -8928,7 +8935,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         }
 
-        return $resolved;
+        return \SugarCraft\Code\Tools\BuiltIn\Bash::fitToRoster($resolved);
     }
 
     /**
