@@ -29,7 +29,7 @@ final class WorkflowMistakesTest extends TestCase
 
     private const FAN_OUT = "  - {name: drive, type: map, from: {context: rows, key: /id}, steps: [{name: work, prompt: 'Do {{item.id}}', tools: [Read]}]}\n";
 
-    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: ?string, 3: string}> the stages, their context, what the lint answers (null: nothing), the rule */
+    /** @return iterable<string, array{0: string, 1: array<string, mixed>, 2: ?string, 3: string, 4: string}> the stages, their context, what the lint answers (null: nothing), the rule and what it has to say */
     public static function mistakes(): iterable
     {
         yield 'the rows have to be claimed before the launch, and nothing checks it' => [
@@ -37,48 +37,55 @@ final class WorkflowMistakesTest extends TestCase
             self::ROWS,
             '[book] board.php is told of {{run}} only here, when the agents since "drive" are paid for.',
             'first',
+            'is the first stage, never a step to remember before the launch',
         ];
         yield 'an agent is asked to run one command' => [
             self::FAN_OUT . "  - name: sweep\n    tools: [Bash]\n    prompt: 'You decide nothing. Run exactly: php tools/board.php sweep and answer with its stdout verbatim.'\n",
             self::ROWS,
             '- {"name":"sweep","type":"command","command":["php","tools/board.php","sweep"]}',
             'command',
+            'one right command and nothing to judge is `type: command`',
         ];
         yield 'a prompt asks for a command that is not granted' => [
             "  - {name: audit, prompt: 'Run `git fetch -q origin master`, then report who calls foo().', tools: [Read, 'Bash(git show *)']}\n",
             [],
             'git fetch',
             'tools',
+            'List every command a prompt needs',
         ];
         yield 'an agent needs a command its prompt does not name' => [
             "  - {name: audit, prompt: 'Find who calls foo() and whether its tests pass.', tools: [Read, 'Bash(git show *)']}\n",
             [],
             null,
             'tools',
+            'Every other command needs its own pattern',
         ];
         yield 'more lanes than items that can run together' => [
             self::FAN_OUT,
             self::ROWS,
             '[drive] 2 item(s) for 15 lanes',
             'width',
+            'the number of items that can really run together',
         ];
         yield 'rows that wait for one lock' => [
             self::FAN_OUT,
             ['rows' => array_map(static fn (int $i): array => ['id' => "r{$i}", 'lock' => 'src/'], range(1, 15))],
             null,
             'width',
+            'wait for the same lock',
         ];
         yield 'a script that did nothing and exits 0' => [
             "  - {name: book, type: command, command: [php, tools/board.php, book]}\n",
             [],
             null,
             'exit',
+            'did nothing must exit non-zero',
         ];
     }
 
     /** @param array<string, mixed> $context */
     #[DataProvider('mistakes')]
-    public function testTheLintOrARuleSaysSo(string $stages, array $context, ?string $said, string $rule): void
+    public function testTheLintOrARuleSaysSo(string $stages, array $context, ?string $said, string $rule, string $says): void
     {
         mkdir($this->root . '/tools');
         file_put_contents($this->root . '/tools/board.php', '<?php');
@@ -89,7 +96,7 @@ final class WorkflowMistakesTest extends TestCase
         } else {
             self::assertStringContainsString($said, $findings);
         }
-        self::assertArrayHasKey($rule, WorkflowToolGuide::RULES);
+        self::assertStringContainsString($says, WorkflowToolGuide::RULES[$rule]);
     }
 
     /** The grant the skill recommends for reading a repository covers what such agents were refused. */

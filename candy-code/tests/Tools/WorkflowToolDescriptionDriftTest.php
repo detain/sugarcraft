@@ -94,6 +94,7 @@ final class WorkflowToolDescriptionDriftTest extends TestCase
             ["config: {maxAgent: 5}\n" . $stage, ['config'], WorkflowGrammarGlossary::WORKFLOW_KEYS],
             ["stages:\n  a: {prompt: hi}\n", ['stages'], WorkflowGrammarGlossary::WORKFLOW_KEYS],
             ["stages:\n  - {name: a, type: pipeline}\n", ['stages'], WorkflowGrammarGlossary::STAGE_KEYS],
+            [$stage . "  - {name: b, prompt: hi, when: {stage: a, is: 'true'}}\n", ['when'], WorkflowGrammarGlossary::STAGE_KEYS],
             ["stages:\n  - {name: a, type: map, steps: []}\n", ['from'], WorkflowGrammarGlossary::STAGE_KEYS],
         ] as [$plan, $keys, $glosses]) {
             foreach ($keys as $key) {

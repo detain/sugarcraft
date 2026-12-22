@@ -9662,7 +9662,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 return $fail(
                     "Stage '{$stageName}' fans out from stage '{$from['stage']}', which left no typed row to point into "
                     . "(a typed row is written under the result name '{$from['stage']}' by a schema'd task of that name, "
-                    . 'or by a loop.accumulate stage)'
+                    . 'by a loop.accumulate stage, or by a command that prints a JSON object or list)'
                 );
             }
             $hit = PointerSpread::resolveJson($row, (string) $from['pointer']);

@@ -21,7 +21,7 @@ final class WorkflowToolGuide
     /**
      * The rules a plan can break without any check noticing before the money is
      * spent. The skill, docs/WORKFLOWS.md and the help of `/workflow` carry the
-     * same sentences; WorkflowRulesDriftTest compares them.
+     * same sentences; AuthoringSkillTest compares them.
      */
     public const RULES = [
         'command' => 'A stage with one right command and nothing to judge is `type: command`. An agent told to run exactly that can skip it, reword it, or report its failure as a success.',
@@ -45,7 +45,7 @@ final class WorkflowToolGuide
             command: [git, rev-parse, HEAD]
           - name: files
             type: map
-            from: {context: files}
+            from: {context: files, key: ""}
             minSuccess: 80%
             steps:
               - name: review

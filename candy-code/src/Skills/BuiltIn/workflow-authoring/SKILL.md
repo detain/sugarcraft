@@ -82,7 +82,8 @@ How to keep them:
   the resume, which does not claim again, would work on rows it no longer owns.
 - **Rule 3.** Read the script before you use it. `book` must fail when it booked no row, `claim`
   when it claimed none; when the script is the user's and does not do so, say it to them.
-- **Rule 4.** To audit a git repository, `tools: [Read, Grep, Glob, "Bash(git fetch *)"]` is enough:
+- **Rule 4.** An agent that is to write workflows itself needs `Skill` beside `Workflow` in its
+  `tools:`, or it cannot load this page. To audit a git repository, `tools: [Read, Grep, Glob, "Bash(git fetch *)"]` is enough:
   the fetch has its pattern, and `git log`, `git show x:a.php | head -50`, `git ls-tree` or
   `sed -n 1,20p a.php` only read. Without the pattern the agent has no shell at all, and without
   `Read` it has the patterns and nothing else. In a pipe each command is judged by itself. A test
@@ -117,7 +118,8 @@ How to keep them:
   the user names it ("+500k"). The tighter of it and `config.maxTokens` wins, and a dispatch at or
   past it pauses the run (resume with a larger `budget`).
 - The result is a headline, any lint warnings, one line per failed stage, then a JSON block
-  `{status, optionalFailed, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?|output?, capture?, dispatch?}]}`.
+  `{status, optionalFailed, runId, carried, budget, announcements, result?, resultFile?, stages:[{name, status, error, attempts, tokens, cost, carried?, data?|output?, capture?, dispatch?}]}`.
+  - `result` is what the plan's `result:` names; a long one is cut and `resultFile` holds all of it.
   - `output` is what the stage said, cut in the middle past 2 KiB, and `capture` is the file with
     all of it: every stage gets one after the run. Read the file before you conclude anything from
     a cut output. Later stages are not affected: they read the whole text unless the stage itself
@@ -144,7 +146,7 @@ How to keep them:
   refuses on errors),
   `/workflow lint <name|file>`, `/workflow pause|resume|status <runId|name>`, `/workflow list`.
 - Headless: `candy-code workflow run <name> --param k=v --param 'files:=["a.php"]' --format json`, then
-  `candy-code workflow status|resume <id>`. Exit codes: 0 completed · 1 failed or refused (lint
+  `candy-code workflow status|resume <runId|name>`. Exit codes: 0 completed · 1 failed or refused (lint
   errors included) · 2 usage · 3 escalated, or paused by a signal.
 - On both command lines `key=value` is a **string** and `key:=<json>` is a typed value (a list,
   object, number, boolean or null). A plan that fans out over a list (`from: {context: files}`)
@@ -167,7 +169,7 @@ config:                       # optional
   maxAgents: 300              # run-wide dispatch ceiling (default 1000); retries, rounds, votes count
                               # maxTokens / maxCost: hard token / USD ceilings, none by default; only when
                               # the user names one. A dispatch at or past one PAUSES the run
-                              # finalTokens: part of such a ceiling kept for `always:` stages (default a fifth)
+                              # finalTokens: part of such a ceiling kept for `always:` stages (default a fifth, 100,000 at most)
   stopOnFirstFailure: false   # true: a parallel/map stage stops at its first casualty (minSuccess stages exempt)
 schemas:                      # optional; named JSON Schemas, used as outputSchema: {$ref: findings}
   findings:
@@ -290,7 +292,7 @@ verification `task:`/`verifier:`.
 |---|---|
 | `name` | Unique; `{{name.output}}` |
 | `parallel` / `type` | Shape (§4). Don't spell both |
-| `from` | Fan-out source for `parallel` or `map`, exactly one of: `glob: "src/**/*.php"` (relative to the project root; `{{path}}`); `stage: find` + `pointer: /items` (an array in a prior stage's typed row) + optional `key: /id` (dedup, and names each item `<stage>_<key>`); `context: files` (a run-context list); `queue: plan/board.tsv` (**map only**: a plan board's ready rows, claimed at stage entry and settled done/blocked per item, §11). Plus `chunk: N` (width ceiling), `batch: N` (each agent gets a list of up to N entries as `{{item}}`; not with `queue`) and `max: N` (keep the first N, **record** the dropped rest). Over 4096 items is refused. An empty data list or ready set completes with no agents; an empty glob fails |
+| `from` | Fan-out source for `parallel` or `map`, exactly one of: `glob: "src/**/*.php"` (relative to the project root; `{{path}}`); `stage: find` + `pointer: /items` (an array in a prior stage's typed row) + optional `key: /id` (dedup, and names each item `<stage>_<key>`); `context: files` (a run-context list; with `key: ""` for a list of plain strings, or its items have no name in the map's answer and `{{stage.failed}}` says only `<stage>_2`); `queue: plan/board.tsv` (**map only**: a plan board's ready rows, claimed at stage entry and settled done/blocked per item, §11). Plus `chunk: N` (width ceiling), `batch: N` (each agent gets a list of up to N entries as `{{item}}`; not with `queue`) and `max: N` (keep the first N, **record** the dropped rest). Over 4096 items is refused. An empty data list or ready set completes with no agents; an empty glob fails |
 | `steps` | `map` only: the per-item chain |
 | `minSuccess` | `parallel`/`map` only: `N` or `"NN%"` of agents (map: items) must succeed; default all. A percentage rounds **up** (80% of 4 is 4). Never 0. When met the stage completes and lists its casualties as `{{stage.failed}}` |
 | `when` | Skip the stage unless the clause holds (§8) |
@@ -303,9 +305,9 @@ verification `task:`/`verifier:`.
 | `always` | `true`: also runs when the run ended before it: a failed stage, a cancel (five minutes for all such stages together) or a spent ceiling. Not when a background run is stopped (that pauses it) or Esc Esc kills the turn of a `background: false` call: then at the resume. `{{run.status}}` and `{{run.error}}` say how. Put it last; a resume runs it again, so it must be safe to repeat, and must not undo what an earlier stage did (claimed rows), which the resume does not do again |
 
 `from: {stage: X}` reads the typed row stored under `X`'s **stage name**, which exists for a
-single-task schema'd stage, an `accumulate` loop (`/items`) or a map (`/items`). A plain parallel
-stage keeps its rows per agent (`X_1`, …), so fanning out from it fails loudly; give it
-`loop.accumulate` or put a schema'd collector stage in between. In a `from:` or `result:` pointer a
+single-task schema'd stage, a command that prints a JSON object or list (`/rows`), an `accumulate`
+loop (`/items`), a map (`/items`) and a `uses:` stage whose workflow has a `result:`. A parallel stage
+stands for the list of its agents' answers (`/*/findings`). In a `from:` or `result:` pointer a
 segment `*` stands for every entry, and the lists it finds are joined:
 `from: {stage: each, pointer: /items/*/steps/look/data/*/findings}`.
 

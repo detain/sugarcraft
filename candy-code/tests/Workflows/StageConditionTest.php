@@ -149,6 +149,7 @@ final class StageConditionTest extends TestCase
         $message = $this->refusalMessage(['stage' => 'a']);
         $this->assertStringContainsString('when leaf needs one of equals, contains, matches', $message);
         $this->assertStringContainsString('is not a condition key', $message);
+        $this->assertStringContainsString('"is" is not a condition key', $this->refusalMessage(['stage' => 'a', 'is' => 'true']));
     }
 
     public function testParseRefusesALeafWithMoreThanOneOp(): void

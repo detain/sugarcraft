@@ -314,11 +314,11 @@ final class StageCondition
 
         $allOps = [...$ops, ...$loopOps];
         if ($allOps === []) {
-            $offender = array_key_first($node);
+            $unknown = array_values(array_diff($keys, ['stage', 'step', 'pointer']));
             throw new \InvalidArgumentException(sprintf(
                 'when leaf needs one of %s; "%s" is not a condition key',
                 implode(', ', self::leafSpellings($allowLoopLeaves)),
-                is_string($offender) ? $offender : (string) $offender,
+                $unknown[0] ?? $keys[0],
             ));
         }
         if (count($allOps) > 1) {

@@ -100,7 +100,7 @@ board with a command, drives them, books what was approved and gives back the
 rest. When it fails, it keeps its rows, so that a resume can finish them. `/workflow lint <name>` finds the mistakes that can be found without
 running anything. To have the model write a workflow, type
 `/workflow-authoring <what it should do>`: it reads the
-[skill](SKILLS.md) with the patterns and the checklist first.
+[skill](../src/Skills/BuiltIn/workflow-authoring/SKILL.md) with the patterns and the checklist first.
 
 ---
 
@@ -225,7 +225,8 @@ template) and on PHP's `->tools([...])`:
   author's.** When the agent that calls the tool has tool lists of its own,
   every stage of its plan is held to the stage's lists and to that agent's, and
   so is a `type: command` stage. A lead with `tools: [Workflow, Bash(git log*)]`
-  that writes `tools: [Bash]` still gets `git log` only. This covers a plan file
+  that writes `tools: [Bash]` still gets `git log` only. (Give a lead that writes
+  plans `Skill` as well: `workflow-authoring` explains every key.) This covers a plan file
   given by path, unless it is a file of the two workflow directories, and a
   resume of such a plan. A saved workflow keeps the lists its file declares,
   also when a written plan includes it with `uses:`, with one exception: what the
@@ -1336,7 +1337,7 @@ reads **exactly one source** (`WorkflowRegistry::YAML_FROM_KEYS`):
   empty glob fails the stage, as the likely typo it is.
 - **`stage:` + `pointer:`** — the array at an RFC 6901 `pointer` (`""` is the
   whole row) in a **prior** stage's typed row: a schema'd single-task stage
-  named `stage`, a [`loop.accumulate`](#accumulate--loop-until-nothing-new-turns-up)
+  named `stage`, a command that prints a JSON object or list, a [`loop.accumulate`](#accumulate--loop-until-nothing-new-turns-up)
   stage's `{"items":…}` document, or a map stage's document. A parallel stage
   has no answer of its own: here it stands for the list of its agents' typed
   answers. `*` in the pointer makes

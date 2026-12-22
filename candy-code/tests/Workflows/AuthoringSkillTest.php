@@ -206,6 +206,16 @@ final class AuthoringSkillTest extends TestCase
         self::assertCount($asked, $this->prompts());
     }
 
+    /** In the example every request carries: the report can say which file a reviewer failed on. */
+    public function testTheExampleOfTheToolNamesItsItems(): void
+    {
+        $this->answers = ['Review src/A.php' => '{"clean":true,"findings":[]}', 'Review src/B.php' => AgentStatus::Failed, 'Review src/C.php' => '{"clean":true,"findings":[]}'];
+        $this->runPlan(strtr(WorkflowToolGuide::EXAMPLE, ['minSuccess: 80%' => 'minSuccess: 1', '[git, rev-parse, HEAD]' => '[echo, abc]']), ['files' => ['src/A.php', 'src/B.php', 'src/C.php']]);
+
+        $prompts = $this->prompts();
+        self::assertStringContainsString('{"key":"src/B.php","index":1,"status":"failed"', end($prompts));
+    }
+
     /** The rules send whoever saw a run fail to a resume, so the plans they show have to survive one. */
     public function testAResumeOfABoardPlanBooksEveryRow(): void
     {
