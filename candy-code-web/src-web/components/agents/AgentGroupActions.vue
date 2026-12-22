@@ -64,7 +64,9 @@ async function control(runs: AgentRun[], verb: ControlVerb): Promise<void> {
   })
 }
 
-async function stop(): Promise<void> {
+async function stop(event: MouseEvent): Promise<void> {
+  // The second half of a double click is no second thought.
+  if (event.detail > 1 && stopArmed.value) return
   if (!stopArmed.value) {
     stopArmed.value = true
     return

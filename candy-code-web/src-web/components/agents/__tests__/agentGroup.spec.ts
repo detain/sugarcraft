@@ -73,6 +73,15 @@ describe('one action on several runs', () => {
     expect(wrapper.find('[data-testid="agent-group-refused"]').text()).toBe('wf: no such daemon')
   })
 
+  it('does not take a double click for the question and its answer', async () => {
+    const wrapper = await panel()
+    await wrapper.find('[data-testid="agent-tick-all"]').setValue(true)
+    await button(wrapper, 'stop').trigger('click', { detail: 1 })
+    await button(wrapper, 'stop').trigger('click', { detail: 2 })
+    expect(targets('agents.control')).toEqual([])
+    expect(button(wrapper, 'stop').text()).toBe('Really stop 3?')
+  })
+
   it('takes the question back when the choice changes', async () => {
     const wrapper = await panel()
     await wrapper.find('[data-testid="agent-tick-all"]').setValue(true)
