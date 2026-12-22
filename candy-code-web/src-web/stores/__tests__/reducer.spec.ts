@@ -350,7 +350,7 @@ describe('reducer: snapshot', () => {
     expect(keyless.unpriced, 'a frame that names no model is priced, absent stays absent').toBe(false)
   })
 
-  it('RESET nulls the turn-scoped five the snapshot cannot vouch for (candy-code-web-011)', () => {
+  it('RESET nulls the turn-scoped five when the snapshot does not name them (candy-code-web-011)', () => {
     const state = run(createState('s1'), [
       ev('turn.started', { turnId: 't1' }),
       ev('turn.step', { step: 2, maxSteps: 8, context: { tokens: 50000, window: 100000 } }, { seq: undefined, durable: false }),
@@ -372,6 +372,21 @@ describe('reducer: snapshot', () => {
       ev('turn.step', { step: 1, maxSteps: 4, context: { tokens: 10, window: 20 } }, { seq: undefined, durable: false }),
     ])
     expect(state, 'turn events re-seed what RESET cleared').toMatchObject({ step: 1, maxSteps: 4, contextTokens: 10, contextWindow: 20 })
+  })
+
+  it('a snapshot taken mid-turn fills the meter and the reply so far, and the next delta continues it', () => {
+    const state = createState('s1')
+    applySnapshot(state, {
+      sessionId: 's1', status: 'busy', turnId: 't1', lastSeq: 9, pendingAsks: [], queue: [], messages: [],
+      contextTokens: 5000, contextWindow: 100000, contextWindowAssumed: true, step: 3, maxSteps: 40, turnStartedAt: 1700,
+      live: { partId: 't1:text', offset: 6, text: ' ü' },
+    })
+    expect(state).toMatchObject({ contextTokens: 5000, contextWindow: 100000, contextWindowAssumed: true, step: 3, maxSteps: 40, turnStartedAt: 1700 })
+    run(state, [ev('assistant.delta', { partId: 't1:text', offset: 9, text: ' now' }, { seq: undefined, durable: false })])
+    expect(state.live).toEqual({ partId: 't1:text', bytes: 13, text: ' ü now', gap: false })
+
+    applySnapshot(state, { sessionId: 's1', status: 'busy', lastSeq: 9, pendingAsks: [], queue: [], messages: [], live: { partId: 't1:text', offset: 99, text: 'end', truncated: true } })
+    expect(state.live?.gap, 'a start too long to carry is shown as a gap').toBe(true)
   })
 
   it('a refused row keeps its denial', () => {

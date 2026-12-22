@@ -864,8 +864,11 @@ unless the server runs with `--allow-bypass`.
 - with no `afterSeq`, or one the log can no longer serve (older than the
   oldest event kept — 20,000 per session — or ahead of the log), the answer is
   `{reset: true, snapshot, throughSeq, pendingAsks}`: the transcript rows,
-  status, permission mode, queue, open questions and sub-agents, and the live
-  stream follows from `throughSeq`.
+  status, permission mode, queue, open questions and sub-agents, how full the
+  context is (`contextTokens` of `contextWindow`), and the live stream follows
+  from `throughSeq`. Mid-turn it also has `step`, `maxSteps`, `turnStartedAt`
+  and `live {partId, offset, text}`, the reply streamed since the last row; the
+  next `assistant.delta` continues it at the byte where `text` ends.
 
 The subscription is registered **before** the catch-up is read, so an event
 logged meanwhile is delivered once, after the catch-up, never twice and never

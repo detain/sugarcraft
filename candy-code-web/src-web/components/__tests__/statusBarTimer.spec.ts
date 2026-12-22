@@ -12,9 +12,9 @@ import { applyEvent, applySnapshot, createState } from '../../stores/reducer'
  * pin the exact contract — the 1 s interval exists ONLY while the session
  * is busy with an observed start (armed on `turn.started`, cleared on
  * `turn.completed` and on unmount), the read-out reads `working · 0:42`
- * (with `· step n/m` when the turn names its budget), and a snapshot-resumed
- * mid-turn session shows the plain `working` with no interval armed —
- * hidden, not guessed.
+ * (with `· step n/m` when the turn names its budget), and a snapshot that
+ * does not say when the turn started shows the plain `working` with no
+ * interval armed — hidden, not guessed.
  *
  * The live-interval count is tracked by spying setInterval/clearInterval and
  * following only 1000 ms handles: the connection store arms its own
@@ -172,11 +172,22 @@ describe('StatusBar elapsed turn timer (C-WEB-4.d)', { retry: 0 }, () => {
     expect(liveTicks()).toBe(0)
   })
 
-  it('a mid-turn snapshot resume shows plain working, no interval', async () => {
+  it('a mid-turn reload counts from the start the snapshot names', async () => {
+    const { wrapper, state } = await mountBar()
+    applySnapshot(state, {
+      sessionId: 's1', status: 'busy', lastSeq: 0, pendingAsks: [], queue: [],
+      messages: [], turnId: 't7', turnStartedAt: T0 - 65_000, step: 2, maxSteps: 9,
+    })
+    await tick(wrapper)
+    expect(statusOf(wrapper)).toBe('working · 1:05 · step 2/9')
+    wrapper.unmount()
+  })
+
+  it('a mid-turn snapshot without a start shows plain working, no interval', async () => {
     const { wrapper, state } = await mountBar()
 
-    // The reload shape: the snapshot says busy, but no turn.started was
-    // ever observed — there is nothing honest to count from.
+    // An older server: the snapshot says busy but not since when, and no
+    // turn.started was ever observed — there is nothing honest to count from.
     const snapshot: SessionSnapshot = {
       sessionId: 's1', status: 'busy', lastSeq: 0, pendingAsks: [], queue: [],
       messages: [], spentUsd: 0, turnId: 't7',

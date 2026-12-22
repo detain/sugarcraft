@@ -1217,6 +1217,59 @@
                         "$ref": "#/$defs/QueueEntry"
                     }
                 },
+                "contextTokens": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "How many tokens the next request carries; mid-turn, what the current step's request carried."
+                },
+                "contextWindow": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The model's context window in tokens."
+                },
+                "contextWindowAssumed": {
+                    "type": "boolean",
+                    "description": "True when the provider reports no window and contextWindow is a guess."
+                },
+                "step": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Mid-turn only: the step the running turn is on."
+                },
+                "maxSteps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Mid-turn only: the running turn's step ceiling."
+                },
+                "turnStartedAt": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Mid-turn only: when the running turn started, in epoch milliseconds."
+                },
+                "live": {
+                    "type": "object",
+                    "properties": {
+                        "partId": {
+                            "type": "string"
+                        },
+                        "offset": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "text": {
+                            "type": "string"
+                        },
+                        "truncated": {
+                            "type": "boolean"
+                        }
+                    },
+                    "required": [
+                        "partId",
+                        "offset",
+                        "text"
+                    ],
+                    "description": "Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry."
+                },
                 "subagents": {
                     "type": "array",
                     "items": {

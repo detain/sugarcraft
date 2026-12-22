@@ -135,11 +135,11 @@ function pickMode(event: Event): void {
 
 /**
  * C-WEB-4.d (GAP-UI-31): the elapsed read-out for a running turn. The
- * reducer stamps `turnStartedAt` from the `turn.started` envelope; this
- * ref advances on a 1 s interval that exists ONLY while there is something
- * to count — busy and a start observed. A snapshot-resumed mid-turn session
- * has no start, so no interval ever arms and the read-out stays hidden
- * rather than guessing. The interval is cleared on idle and on unmount.
+ * reducer stamps `turnStartedAt` from the `turn.started` envelope or the
+ * snapshot; this ref advances on a 1 s interval that exists ONLY while there
+ * is something to count — busy and a start known. A server that does not say
+ * when the turn started leaves the read-out hidden rather than guessing. The
+ * interval is cleared on idle and on unmount.
  */
 const tickNow = ref(0)
 let tickTimer: ReturnType<typeof setInterval> | null = null

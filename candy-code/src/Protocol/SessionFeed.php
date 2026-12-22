@@ -168,12 +168,7 @@ final class SessionFeed
      */
     public const MAX_PRELIVE_BYTES = 1_048_576;
 
-    /** @var array<string, int> delta type => bytes streamed into the current part */
-    private array $offsets = [];
-
-    private string $narrationTail = '';
-
-    private ?string $narrationTurnId = null;
+    private readonly TurnInFlight $turn;
 
     private float $narratedAt = 0.0;
 
@@ -195,6 +190,7 @@ final class SessionFeed
         private readonly ?\Closure $log = null,
     ) {
         $this->status = $host->isBusy() ? self::STATUS_BUSY : self::STATUS_IDLE;
+        $this->turn = TurnInFlight::new();
     }
 
     /**
@@ -346,7 +342,9 @@ final class SessionFeed
      */
     public function snapshot(?int $limit = null, ?int $beforeIndex = null): array
     {
-        $snapshot = $this->host->snapshot()->pagedArray($limit, $beforeIndex);
+        // The step's own figures win over the host's: mid-turn, its rows are
+        // not in the history the host measures.
+        $snapshot = $this->turn->facts() + $this->host->snapshot()->pagedArray($limit, $beforeIndex);
         $snapshot['status'] = $this->status;
         $snapshot['permissionMode'] = $this->host->permissionMode()?->value;
         $snapshot['pendingAsks'] = \array_map(self::askSummary(...), $this->host->pendingAsks());
@@ -495,13 +493,7 @@ final class SessionFeed
     {
         $envelope = EventEnvelope::fromSessionEvent($event);
         if (\in_array($event->type, self::DELTA_TYPES, true)) {
-            $text = (string) ($event->data['text'] ?? '');
-            $offset = $this->offsets[$event->type] ?? 0;
-            $this->offsets[$event->type] = $offset + \strlen($text);
-            $envelope = $envelope->withData([
-                'partId' => ($event->turnId ?? 'turn') . ($event->type === SessionEvent::REASONING_DELTA ? ':reasoning' : ':text'),
-                'offset' => $offset,
-            ]);
+            $envelope = $envelope->withData($this->turn->place($event));
         }
 
         foreach (\array_keys($this->subscribers) as $clientId) {
@@ -546,6 +538,7 @@ final class SessionFeed
     /** The status, queue, timers and side tables an event implies. */
     private function derive(SessionEvent $event): void
     {
+        $this->turn->hear($event);
         switch ($event->type) {
             case SessionEvent::TURN_QUEUED:
                 // Learn only ids the host actually holds: admitToQueue pushes
@@ -568,9 +561,6 @@ final class SessionFeed
                 break;
 
             case SessionEvent::TURN_STARTED:
-                $this->offsets = [];
-                $this->narrationTail = '';
-                $this->narrationTurnId = $event->turnId;
                 $this->reconcileQueue();
                 $this->setStatus(self::STATUS_BUSY);
                 break;
@@ -657,15 +647,7 @@ final class SessionFeed
                 break;
 
             case SessionEvent::ASSISTANT_DELTA:
-                $this->narrate((string) ($event->data['text'] ?? ''), $event->turnId);
-                break;
-
-            case SessionEvent::ASSISTANT_COMPLETED:
-            case SessionEvent::TOOL_STARTED:
-                // A client freezes the text streamed so far into a row at a
-                // tool call and lands the reply as one: the next tail starts
-                // after either, never repeating what is already a row.
-                $this->narrationTail = '';
+                $this->narrate();
                 break;
         }
     }
@@ -730,11 +712,9 @@ final class SessionFeed
         });
     }
 
-    /** Keep the reply's tail, and hand it to narration subscribers at most every 2 s. */
-    private function narrate(string $text, ?string $turnId): void
+    /** Hand the reply's tail to narration subscribers, at most every 2 s. */
+    private function narrate(): void
     {
-        $this->narrationTail = \substr($this->narrationTail . $text, -self::NARRATION_TAIL_BYTES);
-        $this->narrationTurnId = $turnId ?? $this->narrationTurnId;
         $now = ($this->clock)();
         if ($now - $this->narratedAt < self::NARRATION_INTERVAL_SECONDS) {
             return;
@@ -758,18 +738,16 @@ final class SessionFeed
      */
     private function narration(): ?EventEnvelope
     {
-        // The byte cut may have split a character: drop its continuation bytes.
-        $tail = (string) \preg_replace('/^[\x80-\xBF]+/', '', $this->narrationTail);
+        ['partId' => $partId, 'offset' => $offset, 'text' => $tail] = $this->turn->tail(self::NARRATION_TAIL_BYTES);
         if ($tail === '') {
             return null;
         }
-        $turnId = $this->narrationTurnId;
 
         return EventEnvelope::ephemeral($this->sessionId(), EventType::ASSISTANT_NARRATION, [
-            'partId' => ($turnId ?? 'turn') . ':text',
+            'partId' => $partId,
             'tail' => $tail,
-            'offset' => \max(0, ($this->offsets[SessionEvent::ASSISTANT_DELTA] ?? 0) - \strlen($tail)),
-        ], $turnId);
+            'offset' => $offset,
+        ], $this->turn->turnId());
     }
 
     private function announce(string $type, array $data): void

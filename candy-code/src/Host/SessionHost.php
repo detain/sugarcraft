@@ -660,6 +660,8 @@ final class SessionHost
             // A snapshot never fails on its log; a client resyncs from 0.
         }
 
+        $backend = $this->sessionBackend ?? $this->workspace->backend;
+
         return SessionSnapshot::new(
             $this->sessionId,
             $this->transcripts->identified($this->history),
@@ -672,6 +674,8 @@ final class SessionHost
             // the same tracker spentUsd() reads, so the pair cannot disagree.
             $this->spend->hasUnpricedUsage(),
             CheckpointPrompts::rewindable($this->transcripts, $this->sessionId, $this->history),
+            $this->history === [] ? null : $this->estimate($this->history),
+            $backend === null ? null : \SugarCraft\Code\Context\ContextWindow::describeBackend($backend),
         );
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Host;
 
+use SugarCraft\Code\Context\WindowSize;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Support\MediaStore;
 use SugarCraft\Code\ToolResult;
@@ -56,6 +57,9 @@ final class SessionSnapshot
         public readonly bool $spendUnpriced = false,
         /** @var list<string> the ids of the prompts a `/rewind` can go back to */
         public readonly array $rewindable = [],
+        /** The size of the request the history would send; null when there is none to size. */
+        public readonly ?int $contextTokens = null,
+        public readonly ?WindowSize $contextWindow = null,
     ) {
     }
 
@@ -74,8 +78,10 @@ final class SessionSnapshot
         int $lastSeq = 0,
         bool $spendUnpriced = false,
         array $rewindable = [],
+        ?int $contextTokens = null,
+        ?WindowSize $contextWindow = null,
     ): self {
-        return new self($sessionId, array_values($history), array_values($queued), $busy, $turnId, $spentUsd, $lastSeq, $spendUnpriced, array_values($rewindable));
+        return new self($sessionId, array_values($history), array_values($queued), $busy, $turnId, $spentUsd, $lastSeq, $spendUnpriced, array_values($rewindable), $contextTokens, $contextWindow);
     }
 
     /** The session's status word (Appendix O §6.5 `session.status`): busy or idle. */
@@ -150,6 +156,9 @@ final class SessionSnapshot
             // a priced snapshot serialises byte-for-byte as before, and a
             // client reads `payload['spendUnpriced'] ?? false` tolerantly.
             ...($this->spendUnpriced ? ['spendUnpriced' => true] : []),
+            'contextTokens' => $this->contextTokens,
+            'contextWindow' => $this->contextWindow?->tokens,
+            ...($this->contextWindow?->assumed === true ? ['contextWindowAssumed' => true] : []),
         ], static fn (mixed $value): bool => $value !== null);
 
         return $page === null ? $shape : $shape + $page;

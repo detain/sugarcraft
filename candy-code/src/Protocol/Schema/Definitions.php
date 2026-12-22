@@ -161,6 +161,18 @@ final class Definitions
                 'permissionMode' => Schema::ref(self::PERMISSION_MODE)->nullable(),
                 'pendingAsks' => Schema::arrayOf(Schema::ref(self::PENDING_ASK)),
                 'queue' => Schema::arrayOf(Schema::ref(self::QUEUE_ENTRY)),
+                'contextTokens' => Schema::integer(0)->describe('How many tokens the next request carries; mid-turn, what the current step\'s request carried.'),
+                'contextWindow' => Schema::integer(1)->describe('The model\'s context window in tokens.'),
+                'contextWindowAssumed' => Schema::boolean()->describe('True when the provider reports no window and contextWindow is a guess.'),
+                'step' => Schema::integer(0)->describe('Mid-turn only: the step the running turn is on.'),
+                'maxSteps' => Schema::integer(0)->describe('Mid-turn only: the running turn\'s step ceiling.'),
+                'turnStartedAt' => Schema::integer(0)->describe('Mid-turn only: when the running turn started, in epoch milliseconds.'),
+                'live' => Schema::object([
+                    'partId' => Schema::string(),
+                    'offset' => Schema::integer(0),
+                    'text' => Schema::string(),
+                    'truncated' => Schema::boolean(),
+                ], ['partId', 'offset', 'text'])->describe('Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry.'),
                 'subagents' => Schema::arrayOf(Schema::map(Schema::any())),
                 // The snapshot side of the G4-C subagent-row cap (CWPD-2):
                 // SessionFeed trims rows past MAX_SUBAGENT_ROWS and names the

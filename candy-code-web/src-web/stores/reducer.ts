@@ -111,6 +111,8 @@ export interface SessionState {
   maxSteps: number
   contextTokens: number | null
   contextWindow: number | null
+  /** The provider reports no window and `contextWindow` is a guess. */
+  contextWindowAssumed: boolean
   turnUsage: Usage | null
   spentUsd: number
   /**
@@ -152,11 +154,10 @@ export interface SessionState {
    *  and every snapshot starts it back at null. */
   suggestedPrompt: string | null
   /**
-   * C-WEB-4.d (GAP-UI-31): the `turn.started` envelope's `ts` (epoch ms) for
-   * the turn in flight, so the status bar can show elapsed time. ONLY the
-   * `turn.started`/`turn.completed` arms write it. A snapshot resume has no
-   * observed start — `applySnapshot` deliberately never sets this — so the
-   * timer stays hidden on a mid-turn reload instead of guessing. A server
+   * C-WEB-4.d (GAP-UI-31): when the turn in flight started (epoch ms, the
+   * server's clock), so the status bar can show elapsed time: the
+   * `turn.started` envelope's `ts`, or the snapshot's word for it after a
+   * reload. Null while no turn runs, and when a server does not say. A server
    * clock ahead of ours (stamp in our future) reads as 0:00 until real time
    * catches up (the display clamps); behind reads inflated by the skew;
    * nothing else follows from it.
@@ -176,6 +177,7 @@ export function createState(sessionId: string): SessionState {
     maxSteps: 0,
     contextTokens: null,
     contextWindow: null,
+    contextWindowAssumed: false,
     turnUsage: null,
     spentUsd: 0,
     unpriced: false,
@@ -342,7 +344,15 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   state.permissionMode = snapshot.permissionMode ?? null
   state.queue = [...snapshot.queue]
   state.asks = [...snapshot.pendingAsks]
-  state.live = null
+  // The reply streamed so far: the next delta starts at the byte it ends on.
+  state.live = snapshot.live === undefined
+    ? null
+    : {
+        partId: snapshot.live.partId,
+        bytes: snapshot.live.offset + utf8Length(snapshot.live.text),
+        text: snapshot.live.text,
+        gap: snapshot.live.truncated === true,
+      }
   state.reasoning = null
   // C-CTX-2.d: the suggestion is live-only — a snapshot never carries one.
   state.suggestedPrompt = null
@@ -352,19 +362,18 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // that survived the RESET boundary let a replayed turn.completed fold the
   // same cost a second time onto the snapshot's figure.
   state.turnUsage = null
-  // candy-code-web-011: the turn-scoped five ride turn events alone — the
-  // snapshot wire carries NONE of them. A RESET declares client knowledge
-  // untrustworthy, so each returns to its createState default here: a gauge
-  // that kept pre-drop percentages, or a step counter describing a turn the
-  // snapshot says already ended, would otherwise stand corrected for an
-  // idle session only by the next turn. `step`/`maxSteps` reset to 0 (the
-  // StatusBar and SessionTile copies both gate on `maxSteps > 0` and fall
-  // back to the plain label), `lastStop` to null alongside the notice row
-  // the wholesale items replacement already dropped.
-  state.step = 0
-  state.maxSteps = 0
-  state.contextTokens = null
-  state.contextWindow = null
+  // candy-code-web-011: a RESET declares client knowledge untrustworthy, so a
+  // field the snapshot leaves out returns to its createState default: no turn
+  // is running, or an older server did not say. A step counter describing a
+  // turn that already ended would otherwise stand until the next one.
+  // `lastStop` goes with the notice row the wholesale items replacement
+  // already dropped.
+  state.step = snapshot.step ?? 0
+  state.maxSteps = snapshot.maxSteps ?? 0
+  state.contextTokens = snapshot.contextTokens ?? null
+  state.contextWindow = snapshot.contextWindow ?? null
+  state.contextWindowAssumed = snapshot.contextWindowAssumed === true
+  state.turnStartedAt = snapshot.turnStartedAt ?? null
   state.lastStop = null
   state.subagents = {}
   for (const raw of snapshot.subagents ?? []) {

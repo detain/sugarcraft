@@ -315,6 +315,25 @@ export interface SessionSnapshot {
   permissionMode?: PermissionMode | null
   pendingAsks: PendingAsk[]
   queue: QueueEntry[]
+  /** How many tokens the next request carries; mid-turn, what the current step's request carried. */
+  contextTokens?: number
+  /** The model's context window in tokens. */
+  contextWindow?: number
+  /** True when the provider reports no window and contextWindow is a guess. */
+  contextWindowAssumed?: boolean
+  /** Mid-turn only: the step the running turn is on. */
+  step?: number
+  /** Mid-turn only: the running turn's step ceiling. */
+  maxSteps?: number
+  /** Mid-turn only: when the running turn started, in epoch milliseconds. */
+  turnStartedAt?: number
+  /** Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry. */
+  live?: {
+    partId: string
+    offset: number
+    text: string
+    truncated?: boolean
+  }
   subagents?: Record<string, unknown>[]
   /** Subagent rows the display cap evicted that have not since reported a terminal beat; named only while that count is non-zero. Absent can mean nothing was trimmed, or that every trimmed row has since finished. */
   subagentsDropped?: number

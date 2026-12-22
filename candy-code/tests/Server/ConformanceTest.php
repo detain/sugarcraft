@@ -225,6 +225,41 @@ final class ConformanceTest extends TestCase
         self::assertContains($queued['queueId'], \array_column(\array_column($client->events('turn.dequeued'), 'data'), 'queueId'));
     }
 
+    public function testASnapshotTakenMidTurnCarriesTheTurnSoFar(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'first']);
+        $pressure = \SugarCraft\Code\Context\ContextPressure::fromArray([
+            'tokens' => 5000, 'anchorTokens' => null, 'deltaTokens' => 0, 'estimatedTokens' => 5000,
+            'systemTokens' => 0, 'toolTokens' => 0, 'threshold' => 80_000, 'window' => 100_000,
+        ]);
+        $this->fixture->backend->step(new \SugarCraft\Code\Events\StepStarted(3, 40, $pressure));
+        $this->fixture->backend->token('Looking ü ');
+        $this->fixture->run(0.08);
+
+        $late = $this->fixture->client('late');
+        $snapshot = $late->call('session.subscribe', ['sessionId' => $sessionId])['snapshot'];
+        $started = $client->events('turn.started')[0];
+        self::assertSame([3, 40, 5000, 100_000, $started['ts']], [$snapshot['step'], $snapshot['maxSteps'], $snapshot['contextTokens'], $snapshot['contextWindow'], $snapshot['turnStartedAt']]);
+        self::assertSame(['partId' => $started['turnId'] . ':text', 'offset' => 0, 'text' => 'Looking ü '], $snapshot['live']);
+
+        $this->fixture->run();
+        $this->fixture->backend->token('now');
+        $this->fixture->run(0.08);
+        $next = $late->events('assistant.delta')[0]['data'];
+        self::assertSame([$snapshot['live']['partId'], \strlen($snapshot['live']['text'])], [$next['partId'], $next['offset']], 'the next delta continues where the snapshot ends');
+
+        $this->fixture->backend->settle(Message::assistant('Looking ü now'));
+        $this->fixture->run();
+        $settled = $client->call('session.get', ['sessionId' => $sessionId]);
+        self::assertSame([], \array_intersect(['live', 'step', 'maxSteps', 'turnStartedAt'], \array_keys($settled)), 'nothing of the turn outlives it');
+        self::assertGreaterThan(0, $settled['contextTokens']);
+        self::assertSame([100_000, true], [$settled['contextWindow'], $settled['contextWindowAssumed']], 'a backend that reports no window is measured against an assumed one, and that is said');
+    }
+
     public function testASteeredMessageShowsInTheTranscriptWhereTheTurnReadIt(): void
     {
         $client = $this->fixture->client();
