@@ -14,6 +14,7 @@ use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
+use SugarCraft\Code\Workflows\WorkflowRunRetention;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -238,6 +239,35 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringContainsString('is already running in the background as session sess_20261218120000_0badcafe', $result->content());
         self::assertCount(1, $spawned, 'no second driver was started');
         self::assertFileDoesNotExist(WorkflowResumeRequest::pathFor($workflows . '/.running', $runId));
+    }
+
+    /** Until the daemon is up and holds the lease, only its files say that somebody wants the run. */
+    public function testAnAcceptedResumeKeepsAnOldRunWhileItsDaemonStarts(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $tool = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned);
+        $tool->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n"]);
+        $runId = $spawned[0]['delegation']['workflowRun'];
+        $records = $workflows . '/.running';
+        $retention = WorkflowRunRetention::in($records, 0, static fn (): bool => false);
+        touch($records . '/' . $runId . '.plan', time() - 30 * 86_400);
+        $pruned = null;
+
+        $tool->withBackgroundSpawner(function (array $named) use ($retention, &$pruned): BackgroundSession {
+            $pruned = $retention->prune('another');
+
+            return self::session($named, BackgroundSessionStatus::Running);
+        })->execute(['plan' => "name: bg\nstages:\n  - name: a\n    prompt: go\n", 'resumeFrom' => $runId]);
+
+        self::assertSame([], $pruned);
+        self::assertFileExists($records . '/' . $runId . '.plan');
+        self::assertNull(WorkflowRunLease::liveHolder($records, $runId, true), 'the daemon is to take it');
+
+        touch($records . '/' . $runId . '.plan', time() - 30 * 86_400);
+        @unlink(WorkflowResumeRequest::pathFor($records, $runId));
+        self::assertSame([$runId], $retention->prune('another'), 'without a resume it goes');
+        self::assertStringContainsString('was pruned', (string) (new WorkflowBackgroundLaunch($this->supervisor()))->acceptResume($records, $runId));
     }
 
     public function testAFailedSpawnWithdrawsTheStagedEdit(): void

@@ -87,6 +87,40 @@ final class WorkflowBackgroundLaunch
     }
 
     /**
+     * Accept a background resume of $runId: refused as {@see resumeRefusal()}
+     * says, else the run is marked as used just now. Nothing else says so
+     * until the daemon has started and taken the run's lease, and a prune in
+     * that time would delete an old run from under it.
+     *
+     * @return ?string why it is refused, or null when it is accepted
+     */
+    public function acceptResume(string $recordDirectory, string $runId): ?string
+    {
+        $refusal = $this->resumeRefusal($recordDirectory, $runId);
+        if ($refusal !== null) {
+            return $refusal;
+        }
+        try {
+            // Held for the moment, so that a prune is over or has not begun.
+            WorkflowRunLease::acquire($recordDirectory, $runId);
+        } catch (WorkflowNotRunningException $e) {
+            return $e->getMessage();
+        }
+        try {
+            $plan = rtrim($recordDirectory, '/') . '/' . $runId . '.plan';
+            clearstatcache(true, $plan);
+            if (!is_file($plan)) {
+                return WorkflowRunRetention::prunedMessage($runId);
+            }
+            @touch($plan);
+
+            return null;
+        } finally {
+            WorkflowRunLease::release($recordDirectory, $runId);
+        }
+    }
+
+    /**
      * Spawn the daemon session that executes (or resumes) claimed run $runId.
      *
      * @throws \Throwable when the daemon cannot be started

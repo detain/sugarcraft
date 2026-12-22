@@ -568,7 +568,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);
                 $resumeToken = null;
                 if ($resumeFrom !== null) {
-                    $refusal = $launch->resumeRefusal($recordDirectory, $resumeFrom);
+                    $refusal = $launch->acceptResume($recordDirectory, $resumeFrom);
                     if ($refusal !== null) {
                         return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $refusal, true);
                     }

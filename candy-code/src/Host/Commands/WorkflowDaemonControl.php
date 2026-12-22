@@ -82,7 +82,7 @@ final class WorkflowDaemonControl
         }
 
         $launch = new WorkflowBackgroundLaunch($supervisor, $context->root ?? '');
-        $refusal = $launch->resumeRefusal($recordDirectory, $runId);
+        $refusal = $launch->acceptResume($recordDirectory, $runId);
         if ($refusal !== null) {
             return CommandResult::errorReply($inputText, Lang::t('host.workflow.error', ['error' => $refusal]));
         }
