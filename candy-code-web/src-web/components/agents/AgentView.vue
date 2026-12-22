@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { money, tokens } from '../../lib/format'
 import { useAgentsStore, type ControlVerb, type MessageMode } from '../../stores/agents/agents'
-import { isLive, statusIcon, type AgentRun } from '../../stores/agents/tree'
+import { isLive, statusIcon, takesControl, type AgentRun } from '../../stores/agents/tree'
 import { useConnectionStore } from '../../stores/connection'
 import { describe } from '../../stores/session'
 import AgentTranscript from './AgentTranscript.vue'
@@ -36,11 +36,8 @@ watch(() => [props.sessionId, props.run.id] as const, () => {
   error.value = null
 })
 
-/** What the server said the run takes; for a run only its beats told of, what any delegated one does. */
 function takes(verb: ControlVerb): boolean {
-  if (!live.value) return false
-  // As in the TUI: a nested run's Task call belongs to the run that made it.
-  return props.run.controls?.includes(verb) ?? (verb !== 'background' || props.run.parentAgentId === null)
+  return takesControl(props.run, verb)
 }
 
 function send(text: string, mode?: MessageMode) {

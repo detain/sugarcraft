@@ -392,5 +392,11 @@ export const useAgentsStore = defineStore('agents', () => {
     setPending(sessionId, target, (pending) => pending.filter((_, i) => i !== index))
   }
 
-  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, stallTracks, stalledRuns, observeStalls }
+  /** Forget the newest message $text to $target that could not be sent. */
+  function dismissFailed(sessionId: string, target: RunTarget, text: string): void {
+    const at = transcript(sessionId, target).pending.map((message) => message.text === text && message.status === 'failed').lastIndexOf(true)
+    if (at !== -1) dismissPending(sessionId, target, at)
+  }
+
+  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
 })

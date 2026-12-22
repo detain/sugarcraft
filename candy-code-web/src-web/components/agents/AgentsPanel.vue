@@ -3,11 +3,12 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useAgentsStore } from '../../stores/agents/agents'
 import { usePanelsStore } from '../../stores/agents/panels'
-import { activeCount, buildTree, foldRuns, runOfRecord, type AgentRun } from '../../stores/agents/tree'
+import { activeCount, buildTree, foldRuns, isLive, runOfRecord, type AgentRun } from '../../stores/agents/tree'
 import { STALL_TICK_MS } from '../../stores/agents/stall'
 import { useConnectionStore } from '../../stores/connection'
 import { useSessionStore } from '../../stores/session'
 import { useSessionTreeStore } from '../../stores/sessionTree'
+import AgentGroupActions from './AgentGroupActions.vue'
 import AgentView from './AgentView.vue'
 import SubAgentTree from './SubAgentTree.vue'
 import WorkflowRunView from './WorkflowRunView.vue'
@@ -39,8 +40,21 @@ const stored = ref<AgentRun | null>(null)
 const missing = ref<string | null>(null)
 const picked = computed(() => (panels.agentId === null ? null : runs.value[panels.agentId] ?? (stored.value?.id === panels.agentId ? stored.value : null)))
 
+const canWrite = computed(() => !readOnly.value && connection.scopes.includes('write'))
+const working = computed(() => Object.values(runs.value).filter(isLive))
+/** The runs ticked for one action on several of them; one that ended counts no more. */
+const picks = ref<ReadonlySet<string>>(new Set())
+const ticked = computed(() => new Set(working.value.map((run) => run.id).filter((id) => picks.value.has(id))))
+
+function tick(id: string): void {
+  const next = new Set(ticked.value)
+  if (!next.delete(id)) next.add(id)
+  picks.value = next
+}
+
 let release: () => void = () => {}
 watch(() => props.sessionId, (id) => {
+  picks.value = new Set()
   release()
   release = agents.follow(id)
 }, { immediate: true })
@@ -113,7 +127,8 @@ const dropped = computed(() => session.value.state.subagentsDropped)
       <p v-if="stalled.length" class="stalled" role="status" data-testid="agent-stall-badges">
         <span v-for="s in stalled" :key="s.agentId" class="stall-chip" data-testid="agent-stall" :title="'⚠ ' + s.name + ' · ' + s.seconds + 's'">⚠ {{ s.name }} · {{ s.seconds }}s</span>
       </p>
-      <SubAgentTree :nodes="tree" :selected="panels.agentId" @open="(id: string) => panels.openAgent(id)" />
+      <AgentGroupActions v-if="canWrite && working.length > 0" :session-id="sessionId" :runs="working" :ticked="ticked" @pick="(ids: ReadonlySet<string>) => picks = ids" />
+      <SubAgentTree :nodes="tree" :selected="panels.agentId" :ticked="canWrite ? ticked : undefined" @tick="tick" @open="(id: string) => panels.openAgent(id)" />
       <p v-if="dropped > 0" class="dropped" role="status" data-testid="agents-dropped">{{ dropped === 1 ? t('web.agents.dropped_one', { n: dropped }) : t('web.agents.dropped_other', { n: dropped }) }}</p>
     </template>
   </div>

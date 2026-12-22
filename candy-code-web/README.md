@@ -214,7 +214,8 @@ documents the protocol and the UI).
   `Ctrl+X b`: the run moves to a background session); a workflow opens its
   stages and steps, and a step its transcript and the same box. Where nobody
   would read a message the box says why instead of taking one, and otherwise
-  when it is read and as whose; **Todo** — the
+  when it is read and as whose. Tick several working runs to stop them, send
+  them to the background or message them at once; **Todo** — the
   agent's todo list, live; **Background** — `/bg` sessions of the session's
   project with output, stop and *send to this session*, a switch for giving
   this session's agent the results of its own runs, the schedules, plus the launch's background shells as a

@@ -69,6 +69,21 @@ export interface AgentNode {
 
 type Raw = Record<string, unknown>
 
+/**
+ * Whether $run takes control $verb now: as the server said, or, for a run only
+ * its beats told of, as any delegated run does.
+ */
+export function takesControl(run: AgentRun, verb: string): boolean {
+  if (!isLive(run)) return false
+  // As in the TUI: a nested run's Task call belongs to the run that made it.
+  return run.controls?.includes(verb) ?? (run.kind !== 'workflow' && (verb !== 'background' || run.parentAgentId === null))
+}
+
+/** Whether $run reads a message while it works; a workflow's go to its steps. */
+export function readsMessages(run: AgentRun): boolean {
+  return isLive(run) && run.refusal === null && run.kind !== 'workflow'
+}
+
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }

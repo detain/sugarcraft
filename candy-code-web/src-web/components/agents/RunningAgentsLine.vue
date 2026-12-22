@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { oneLine } from '../../lib/format'
 import { useAgentsStore } from '../../stores/agents/agents'
+import { useLingerStore } from '../../stores/agents/linger'
 import { usePanelsStore } from '../../stores/agents/panels'
-import { buildTree, foldRuns, isLive, type AgentRun } from '../../stores/agents/tree'
+import { buildTree, foldRuns, isLive, statusIcon, type AgentNode, type AgentRun } from '../../stores/agents/tree'
 import { useSessionStore } from '../../stores/session'
 
 /**
  * The working line (P-AGENT.d, OpenClaw's "N agents running" countdown and
  * launch rows): while the session has delegated runs going, one line under
- * the transcript counts them and lists each one's live activity. A row opens
+ * the transcript counts them and lists each one's live activity. One that ended
+ * stays for the moment the `agentListLingerSeconds` setting gives it, marked
+ * with how it ended; in the Agents panel it stays for good. A row opens
  * that run's agent view, exactly like the tree's rows do. Sits in the
  * transcript's `#after` slot, so it reads as the tail of the conversation.
  */
@@ -18,6 +21,7 @@ const props = defineProps<{ sessionId: string }>()
 
 const agents = useAgentsStore()
 const panels = usePanelsStore()
+const linger = useLingerStore()
 const session = computed(() => useSessionStore(props.sessionId))
 
 let release: () => void = () => {}
@@ -27,19 +31,54 @@ watch(() => props.sessionId, (id) => {
 }, { immediate: true })
 onBeforeUnmount(() => release())
 
-/** Every run still going, at any depth, in tree order. */
-const running = computed<AgentRun[]>(() => {
-  const runs = foldRuns(agents.seed(props.sessionId), Object.values(session.value.state.subagents))
-  const found: AgentRun[] = []
-  const walk = (nodes: ReturnType<typeof buildTree>): void => {
-    for (const node of nodes) {
-      if (isLive(node.run)) found.push(node.run)
-      walk(node.children)
-    }
-  }
-  walk(buildTree(Object.values(runs)))
-  return found
+const runs = computed(() => foldRuns(agents.seed(props.sessionId), Object.values(session.value.state.subagents)))
+
+/** Every run at any depth, in tree order. */
+const ordered = computed<AgentRun[]>(() => {
+  const walk = (nodes: AgentNode[]): AgentRun[] => nodes.flatMap((node) => [node.run, ...walk(node.children)])
+  return walk(buildTree(Object.values(runs.value)))
 })
+const running = computed(() => ordered.value.filter(isLive))
+
+/** When each run this list showed working was seen to have ended, on the page's clock; null while it works. */
+const seen = ref<Record<string, number | null>>({})
+const now = ref(Date.now())
+let sweep: ReturnType<typeof setTimeout> | null = null
+
+/** Drop the runs whose time is up, and come back when the next one's is. */
+function settle(): void {
+  if (sweep !== null) clearTimeout(sweep)
+  sweep = null
+  now.value = Date.now()
+  const next: Record<string, number | null> = {}
+  let soonest = Infinity
+  for (const run of ordered.value) {
+    if (isLive(run)) {
+      next[run.id] = null
+      continue
+    }
+    const since = seen.value[run.id]
+    if (since === undefined) continue
+    const ended = since ?? now.value
+    const left = ended + linger.seconds * 1000 - now.value
+    if (left <= 0) continue
+    next[run.id] = ended
+    soonest = Math.min(soonest, left)
+  }
+  seen.value = next
+  if (soonest !== Infinity) sweep = setTimeout(settle, soonest)
+}
+
+watch([ordered, () => linger.seconds], settle, { immediate: true })
+watch(() => running.value.length > 0, (some) => {
+  if (some) void linger.need()
+}, { immediate: true })
+onBeforeUnmount(() => {
+  if (sweep !== null) clearTimeout(sweep)
+})
+
+/** The runs listed: those that work, and for a moment those that just ended. */
+const listed = computed(() => ordered.value.filter((run) => isLive(run) || seen.value[run.id] != null))
 
 function activity(run: AgentRun): string {
   const call = run.calls[run.calls.length - 1]
@@ -49,19 +88,20 @@ function activity(run: AgentRun): string {
 </script>
 
 <template>
-  <section v-if="running.length > 0" class="running-line" data-testid="running-agents-line">
-    <p class="head" data-testid="running-agents-count">⠋ {{ running.length === 1 ? t('web.agents.line_one', {n: running.length}) : t('web.agents.line_other', {n: running.length}) }}</p>
+  <section v-if="listed.length > 0" class="running-line" data-testid="running-agents-line">
+    <p v-if="running.length > 0" class="head" data-testid="running-agents-count">⠋ {{ running.length === 1 ? t('web.agents.line_one', {n: running.length}) : t('web.agents.line_other', {n: running.length}) }}</p>
     <ul class="rows">
-      <li v-for="run in running" :key="run.id">
+      <li v-for="run in listed" :key="run.id">
         <button
           type="button"
           class="row"
           :title="run.task || run.name"
           data-testid="running-agents-row"
           :data-agent-id="run.id"
+          :data-status="run.status"
           @click="panels.openAgent(run.id)"
         >
-          <span class="name">{{ run.name }}</span>
+          <span class="name"><template v-if="!isLive(run)">{{ statusIcon(run.status) }} </template>{{ run.name }}</span>
           <span class="activity">{{ activity(run) }}</span>
         </button>
       </li>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { money, oneLine, tokens } from '../../lib/format'
 import { useAgentsStore } from '../../stores/agents/agents'
-import { statusIcon, type AgentNode, type AgentRun } from '../../stores/agents/tree'
+import { isLive, statusIcon, type AgentNode, type AgentRun } from '../../stores/agents/tree'
 import { t } from '../../lib/i18n'
 
 /**
@@ -12,8 +12,8 @@ import { t } from '../../lib/i18n'
  * color dot (P-AGENT.d): the server's contrast-checked preset hex when it
  * has one, the status color otherwise — the TUI strip's vocabulary.
  */
-defineProps<{ nodes: AgentNode[]; selected?: string | null; compact?: boolean }>()
-const emit = defineEmits<{ open: [agentId: string] }>()
+defineProps<{ nodes: AgentNode[]; selected?: string | null; compact?: boolean; /** The runs ticked for one action on several; without it no row has a box. */ ticked?: ReadonlySet<string> }>()
+const emit = defineEmits<{ open: [agentId: string]; tick: [agentId: string] }>()
 
 const agents = useAgentsStore()
 
@@ -35,7 +35,17 @@ function activity(run: AgentRun): string {
 
 <template>
   <ul class="tree" role="tree" data-testid="agent-tree">
-    <li v-for="node in nodes" :key="node.run.id" role="treeitem" :aria-expanded="node.children.length > 0 ? true : undefined">
+    <li v-for="node in nodes" :key="node.run.id" role="treeitem" :aria-expanded="node.children.length > 0 ? true : undefined" :class="{ boxed: ticked !== undefined && isLive(node.run) }">
+      <input
+        v-if="ticked !== undefined && isLive(node.run)"
+        type="checkbox"
+        class="tick"
+        :checked="ticked.has(node.run.id)"
+        :aria-label="t('web.agents.tick_aria', { name: node.run.name })"
+        data-testid="agent-tick"
+        :data-tick-id="node.run.id"
+        @change="emit('tick', node.run.id)"
+      >
       <button
         type="button"
         class="row"
@@ -62,7 +72,7 @@ function activity(run: AgentRun): string {
         </span>
         <span v-if="activity(node.run)" class="activity" data-testid="agent-activity">{{ activity(node.run) }}</span>
       </button>
-      <SubAgentTree v-if="node.children.length > 0" class="nested" :nodes="node.children" :selected="selected" :compact="compact" @open="(id: string) => emit('open', id)" />
+      <SubAgentTree v-if="node.children.length > 0" class="nested" :nodes="node.children" :selected="selected" :compact="compact" :ticked="ticked" @open="(id: string) => emit('open', id)" @tick="(id: string) => emit('tick', id)" />
     </li>
   </ul>
 </template>
@@ -75,6 +85,18 @@ function activity(run: AgentRun): string {
   display: grid;
   gap: 0.25rem;
   min-width: 0;
+}
+.boxed {
+  position: relative;
+}
+.boxed > .row {
+  padding-left: 1.9rem;
+}
+.tick {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.5rem;
+  margin: 0;
 }
 .nested {
   margin: 0.25rem 0 0 0.9rem;
