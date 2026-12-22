@@ -183,6 +183,30 @@ final class WorkflowRunRetentionTest extends TestCase
         self::assertTrue(WorkflowRunNumbers::in($this->dir)->wasPruned('plan-0000000a-1'));
     }
 
+    /** Its session may be open, and nobody can tell. */
+    #[DataProvider('unreadableOrigins')]
+    public function testARunThatDoesNotSayWhichSessionStartedItStays(string $file, string $contents, bool $kept): void
+    {
+        $run = str_starts_with($file, 'plan-') ? 'plan-0000000a-1' : 'review-0000000b';
+        file_put_contents($this->dir . '/' . $file, $contents);
+        touch($this->dir . '/' . $file, self::NOW - 30 * 86_400);
+
+        self::assertSame(!$kept, WorkflowRunCatalog::in($this->dir)->run($run)->sessionKnown);
+        self::assertSame($kept ? [] : [$run], $this->prune(keep: 0));
+    }
+
+    /** @return iterable<string, array{string, string, bool}> */
+    public static function unreadableOrigins(): iterable
+    {
+        $journal = 'review-0000000b' . WorkflowProgressJournal::SUFFIX;
+        yield 'a plan cut short' => ['plan-0000000a-1.plan', '{"plan": "na', true];
+        yield 'an empty plan' => ['plan-0000000a-1.plan', '', true];
+        yield 'a plan from before sessions were named' => ['plan-0000000a-1.plan', '{"plan": "name: a"}', false];
+        yield 'a journal cut short' => [$journal, '{"e":"run","sess', true];
+        yield 'an empty journal' => [$journal, '', true];
+        yield 'a journal that begins with another line' => [$journal, '{"e":"stage","name":"s"}' . "\n", false];
+    }
+
     /** A record can be megabytes long, so it is not read to keep a run there is room for, nor twice. */
     public function testNoRecordIsReadWhileThereIsRoomAndEachOnlyOnce(): void
     {

@@ -327,7 +327,7 @@ final class WorkflowRunRetention
     /** Whether the session that started $run is open, or may be because nobody can tell which one it was. */
     private function isOfAnOpenSession(WorkflowRunEntry $run, ?string $session): bool
     {
-        return $run->session !== null && ($run->session === $session || $this->isOpen($run->session));
+        return !$run->sessionKnown || $run->session !== null && ($run->session === $session || $this->isOpen($run->session));
     }
 
     /**

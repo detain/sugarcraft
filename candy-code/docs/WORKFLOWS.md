@@ -2531,7 +2531,8 @@ and an optional `resumeFrom` run ID:
   for as long as there is room for it. Of these others the latest stay, up to
   `workflow.keepRuns` runs (default **100**) and 2 GiB in the whole directory.
   When something cannot be told, the run stays: a record or transcript that
-  cannot be read keeps its own run, and a settings file that does not parse, or a
+  cannot be read keeps its own run, so does a plan or journal whose beginning
+  cannot be read (its session may be open), and a settings file that does not parse, or a
   `workflow.keepRuns` that is not a whole number from 0 up, keeps every run,
   with a notice that says so. A saved workflow's run from before runs had a
   journal is not known to be a run, so nothing of it is deleted. Resuming a deleted run says it `was pruned`.

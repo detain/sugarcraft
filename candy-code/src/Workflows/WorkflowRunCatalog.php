@@ -63,35 +63,54 @@ final class WorkflowRunCatalog
         $base = $this->recordDirectory . '/' . $id;
         $journal = $base . WorkflowProgressJournal::SUFFIX;
         $head = self::head($journal);
+        $known = $head !== null;
         $session = $head['session'] ?? null;
         if ($session === null && is_file($base . '.plan')) {
             // Claimed, and not started yet.
-            $session = json_decode((string) @file_get_contents($base . '.plan'), true)['session'] ?? null;
+            $plan = json_decode((string) @file_get_contents($base . '.plan'), true);
+            $known = $known && is_array($plan);
+            $session = $plan['session'] ?? null;
+        } elseif ($session === null && !is_file($journal)) {
+            $record = WorkflowRecordFacts::of($base . '.json');
+            $known = $record !== [];
+            $session = $record['session'] ?? null;
         }
+        $session = is_string($session) && $session !== '' ? $session : null;
 
         return new WorkflowRunEntry(
             id: $id,
             name: is_string($head['name'] ?? null) ? $head['name'] : '',
-            session: is_string($session) && $session !== '' ? $session : null,
+            session: $session,
             journal: $journal,
             activeAt: max(0, ...array_map(
                 static fn (string $file): int => is_file($file) ? (int) @filemtime($file) : 0,
                 [$base . '.plan', $base . '.json', $journal],
             )),
+            sessionKnown: $known || $session !== null,
         );
     }
 
-    /** @return array<string, mixed> the journal's `run` line, or [] */
-    private static function head(string $journal): array
+    /**
+     * @return ?array<string, mixed> the journal's `run` line; [] when there is no journal, or it begins with another
+     *     line, as one an older version rotated does; null when its first line cannot be read
+     */
+    private static function head(string $journal): ?array
     {
-        $handle = is_file($journal) ? @fopen($journal, 'rb') : false;
-        if ($handle === false) {
+        if (!is_file($journal)) {
             return [];
+        }
+        $handle = @fopen($journal, 'rb');
+        if ($handle === false) {
+            return null;
         }
         $line = fgets($handle, self::HEAD_BYTES);
         fclose($handle);
         $event = is_string($line) ? json_decode($line, true) : null;
 
-        return is_array($event) && ($event['e'] ?? null) === WorkflowProgressJournal::E_RUN ? $event : [];
+        if (!is_array($event)) {
+            return null;
+        }
+
+        return ($event['e'] ?? null) === WorkflowProgressJournal::E_RUN ? $event : [];
     }
 }

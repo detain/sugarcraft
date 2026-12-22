@@ -14,6 +14,7 @@ final readonly class WorkflowRunEntry
      *        written down do not
      * @param string $journal its progress journal, for {@see WorkflowStepFeed::at()}; the file may not exist yet
      * @param int $activeAt when the run last wrote anything, in Unix seconds
+     * @param bool $sessionKnown false when the file that would name the session cannot be read; $session is null then
      */
     public function __construct(
         public string $id,
@@ -21,6 +22,7 @@ final readonly class WorkflowRunEntry
         public ?string $session,
         public string $journal,
         public int $activeAt,
+        public bool $sessionKnown = true,
     ) {
     }
 
