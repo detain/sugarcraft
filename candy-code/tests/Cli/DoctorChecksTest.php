@@ -31,6 +31,7 @@ final class DoctorChecksTest extends TestCase
     private const ROSTER = [
         'candy-code',
         'php',
+        'sugar-core',
         'pdo_sqlite',
         'fts5',
         'ext-curl',
@@ -52,7 +53,7 @@ final class DoctorChecksTest extends TestCase
         'otlp export',
     ];
 
-    public function testTheRosterIsTheseTwentyOneRowsInThisOrder(): void
+    public function testTheRosterIsTheseTwentyTwoRowsInThisOrder(): void
     {
         self::assertSame(self::ROSTER, array_keys(self::probes()), 'the doctor roster changed shape — the pages, the check-count headline and this list move together');
     }

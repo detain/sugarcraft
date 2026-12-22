@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use SugarCraft\Core\AsyncCmd;
 use SugarCraft\Core\BatchMsg;
+use SugarCraft\Core\Cmd;
 use SugarCraft\Core\EveryRequest;
 use SugarCraft\Core\ExecRequest;
 use SugarCraft\Core\Msg;
@@ -119,12 +120,18 @@ final class TabScope
             return null;
         }
 
-        return static function () use ($tabKey, $cmd): ?Msg {
+        $scoped = static function () use ($tabKey, $cmd): ?Msg {
             /** @var Msg|null $produced */
             $produced = $cmd();
 
             return self::msg($tabKey, $produced);
         };
+
+        // Named after what it wraps, or every slow Cmd would be reported as
+        // this class's. Asked first because an install may pair this source
+        // with an older sugar-core (see LoopHealth::probeOf()).
+        // @phpstan-ignore function.alreadyNarrowedType (true of the sugar-core analyzed here only)
+        return method_exists(Cmd::class, 'labelled') ? Cmd::labelled(Cmd::labelOf($cmd), $scoped) : $scoped;
     }
 
     /**

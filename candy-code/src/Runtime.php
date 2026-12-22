@@ -7175,7 +7175,7 @@ final class Runtime
         return $this->sessionPromptMemo()->remember(
             $app->sessionId,
             self::symbolMapSlot($app),
-            static fn (): Context\SymbolMapBlock => Context\SymbolMapBlock::capture(self::projectRoot($app)),
+            static fn (): Context\SymbolMapBlock => Tui\LoopBlame::during(Tui\LoopBlame::SYMBOL_MAP, static fn (): Context\SymbolMapBlock => Context\SymbolMapBlock::capture(self::projectRoot($app))),
         );
     }
 

@@ -18,6 +18,40 @@ use SugarCraft\Core\Util\Ansi;
  */
 final class Cmd
 {
+    /** @var \WeakMap<\Closure, string>|null names given by {@see labelled()} */
+    private static ?\WeakMap $labels = null;
+
+    /**
+     * Name $cmd in {@see Program::lastBlockingWork()}, and hand it back.
+     *
+     * A Cmd is otherwise named after the class whose code built it. For a
+     * decorator that is the decorator's own class, which hides whose work it
+     * runs; `Cmd::labelled(Cmd::labelOf($inner), $wrapper)` keeps the name.
+     */
+    public static function labelled(string $label, \Closure $cmd): \Closure
+    {
+        self::$labels ??= new \WeakMap();
+        self::$labels[$cmd] = $label;
+
+        return $cmd;
+    }
+
+    /**
+     * What $cmd is called: the name {@see labelled()} gave it, else the short
+     * name of the class whose code built it, else empty.
+     */
+    public static function labelOf(\Closure $cmd): string
+    {
+        $label = self::$labels[$cmd] ?? null;
+        if ($label !== null) {
+            return $label;
+        }
+        $scope = (new \ReflectionFunction($cmd))->getClosureScopeClass()?->getName() ?? '';
+        $at = strrpos($scope, '\\');
+
+        return $at === false ? $scope : substr($scope, $at + 1);
+    }
+
     /** Quit the program when executed. */
     public static function quit(): \Closure
     {

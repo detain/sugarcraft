@@ -574,7 +574,7 @@ final class Program
      * Return the slowest piece of work the loop ran between the two frame
      * timers before the last one fired: a model update() (`kind` `update`,
      * `label` the message's short class name) or a Cmd (`kind` `command`,
-     * `label` the short name of the class whose code built it, or empty).
+     * `label` what {@see Cmd::labelOf()} calls it, or empty).
      * With {@see lastLoopLag()} it names what held the loop when the frame
      * timer fired late; null when nothing ran in between.
      *
@@ -2789,11 +2789,7 @@ final class Program
                 $this->routeThrowable($t);
                 return; // handler absorbed: this cmd produced no message
             } finally {
-                $this->noteWork('command', static function () use ($cmd): string {
-                    $scope = (new \ReflectionFunction($cmd))->getClosureScopeClass();
-
-                    return $scope === null ? '' : self::shortName($scope->getName());
-                }, (hrtime(true) - $start) / 1e9);
+                $this->noteWork('command', static fn (): string => Cmd::labelOf($cmd), (hrtime(true) - $start) / 1e9);
             }
             if ($msg !== null) {
                 $this->dispatch($msg);

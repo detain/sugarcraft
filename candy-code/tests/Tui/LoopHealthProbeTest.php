@@ -5,9 +5,22 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\App\Tabs\TabScope;
+use SugarCraft\Code\Attachments\MentionIndex;
+use SugarCraft\Code\Diagnostics\CoreVersion;
+use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Support\Log;
+use SugarCraft\Code\Tests\Support\HostFs;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Tui\LoopBlame;
 use SugarCraft\Code\Tui\LoopHealth;
+use SugarCraft\Code\Workspace\GitRunner;
+use SugarCraft\Core\Cmd;
+use SugarCraft\Core\Model;
+use SugarCraft\Core\Msg;
+use SugarCraft\Core\Program;
 
 /**
  * The launch's loop probe ({@see LoopHealth::probeOf()}) and what the warning
@@ -19,6 +32,10 @@ use SugarCraft\Code\Tui\LoopHealth;
  */
 final class LoopHealthProbeTest extends TestCase
 {
+    use RemovesTempDirHoldingLockSidecarsTrait;
+
+    private const NEW_CAUSES = [LoopBlame::WORKSPACE_SNAPSHOT, LoopBlame::SYMBOL_MAP, LoopBlame::MENTION_INDEX, LoopBlame::CHECKPOINT_SAVE, LoopBlame::UPDATE_CHECK, LoopBlame::GIT];
+
     private float $now = 1000.0;
 
     /** @var array<string, mixed> */
@@ -249,7 +266,7 @@ final class LoopHealthProbeTest extends TestCase
     public function testEveryCauseHasWordsOfItsOwn(): void
     {
         $words = [];
-        foreach ([LoopHealth::CAUSE_RENDER, LoopHealth::CAUSE_PAINT, LoopHealth::CAUSE_BACKGROUND_POLL, LoopHealth::CAUSE_BUSY, LoopBlame::TRANSCRIPT_SAVE, LoopBlame::SESSION_OPEN, LoopHealth::CAUSE_UPDATE, LoopHealth::CAUSE_COMMAND] as $cause) {
+        foreach ([LoopHealth::CAUSE_RENDER, LoopHealth::CAUSE_PAINT, LoopHealth::CAUSE_BACKGROUND_POLL, LoopHealth::CAUSE_BUSY, LoopBlame::TRANSCRIPT_SAVE, LoopBlame::SESSION_OPEN, ...self::NEW_CAUSES, LoopHealth::CAUSE_UPDATE, LoopHealth::CAUSE_COMMAND] as $cause) {
             $words[] = LoopHealth::describe($cause);
         }
         self::assertSame($words, array_unique($words));
@@ -257,18 +274,17 @@ final class LoopHealthProbeTest extends TestCase
         self::assertSame(Lang::t('tui.loop_cause.command', ['name' => 'Chat']), LoopHealth::describe(LoopHealth::CAUSE_COMMAND . 'Chat'));
     }
 
-    public function testBlameKeepsTheSlowestWorkUntilTakenAndCountsAThrow(): void
+    public function testBlameKeepsTheLongestRunOfEachCauseUntilTakenAndCountsAThrow(): void
     {
-        LoopBlame::during(LoopBlame::SESSION_OPEN, function (): void {
-            $this->now += 0.2;
-        });
         self::assertSame('ok', LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, function (): string {
             $this->now += 0.1;
 
             return 'ok';
         }), 'the result of the work is handed back');
-        self::assertSame(['cause' => LoopBlame::SESSION_OPEN, 'seconds' => 0.2], self::rounded(LoopBlame::take()));
-        self::assertNull(LoopBlame::take(), 'taking starts over');
+        $this->blame(LoopBlame::SESSION_OPEN, 0.05);
+        $this->blame(LoopBlame::SESSION_OPEN, 0.2);
+        self::assertSame([LoopBlame::SESSION_OPEN => 0.2, LoopBlame::TRANSCRIPT_SAVE => 0.1], self::rounded(LoopBlame::takeAll()));
+        self::assertSame([], LoopBlame::takeAll(), 'taking starts over');
 
         try {
             LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, function (): void {
@@ -278,7 +294,146 @@ final class LoopHealthProbeTest extends TestCase
             });
         } catch (\RuntimeException) {
         }
-        self::assertSame(['cause' => LoopBlame::TRANSCRIPT_SAVE, 'seconds' => 0.3], self::rounded(LoopBlame::take()));
+        $this->blame(LoopBlame::GIT, 0.1);
+        self::assertSame([LoopBlame::TRANSCRIPT_SAVE => 0.3, LoopBlame::GIT => 0.1], self::rounded(LoopBlame::takeAll()));
+    }
+
+    /** The git calls of a snapshot are the snapshot's time, not a second cause. */
+    public function testWorkInsideBlamedWorkIsTheOuterWorks(): void
+    {
+        LoopBlame::during(LoopBlame::WORKSPACE_SNAPSHOT, function (): void {
+            $this->blame(LoopBlame::GIT, 0.2);
+        });
+        $this->blame(LoopBlame::GIT, 0.05);
+
+        self::assertSame([LoopBlame::WORKSPACE_SNAPSHOT => 0.2, LoopBlame::GIT => 0.05], self::rounded(LoopBlame::takeAll()));
+    }
+
+    /** Each cause reaches the log from the place that does the work. */
+    public function testRealWorkIsBlamedOnItsOwnCause(): void
+    {
+        HostFs::requirePosixIdentity();
+        $dir = sys_get_temp_dir() . '/candy_code_blame_' . bin2hex(random_bytes(6));
+        mkdir($dir, 0o700);
+        try {
+            foreach ([['init', '-q'], ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'one']] as $args) {
+                self::assertTrue(GitRunner::new($dir)->run(...$args)['ok']);
+            }
+            self::assertSame([LoopBlame::GIT], array_keys(LoopBlame::takeAll()));
+
+            file_put_contents($dir . '/a.txt', 'a');
+            self::assertSame(['a.txt'], MentionIndex::files($dir));
+            self::assertSame([LoopBlame::MENTION_INDEX], array_keys(LoopBlame::takeAll()));
+            MentionIndex::files($dir);
+            self::assertSame([], LoopBlame::takeAll(), 'a held list costs nothing and is blamed for nothing');
+
+            $store = new EnhancedSessionStore($dir . '/session.db');
+            $session = 'blame';
+            $store->createSession($session, 'echo', 'echo');
+            LoopBlame::takeAll();
+            $capture = (new \ReflectionClass(TurnController::class))->newInstanceWithoutConstructor()->saveCheckpoint($store, $session, $dir, ['history' => []]);
+            self::assertNotNull($capture);
+            self::assertArrayHasKey(LoopBlame::CHECKPOINT_SAVE, LoopBlame::takeAll());
+            $store->captureWorkspace($session, 0, $dir);
+            self::assertSame([LoopBlame::WORKSPACE_SNAPSHOT], array_keys(LoopBlame::takeAll()));
+        } finally {
+            MentionIndex::forget($dir);
+            self::removeTempTree($dir);
+        }
+    }
+
+    public function testALateFrameLogsItsThreeLongestCauses(): void
+    {
+        $this->attachReading();
+        $lines = [];
+        LoopHealth::useLogForTesting(static function (string $line) use (&$lines): void {
+            $lines[] = $line;
+        });
+        $command = static fn (float $seconds): array => ['kind' => 'command', 'label' => 'Chat', 'seconds' => $seconds];
+
+        $this->blame(LoopBlame::WORKSPACE_SNAPSHOT, 0.207);
+        $this->blame(LoopBlame::SYMBOL_MAP, 0.113);
+        $this->blame(LoopBlame::GIT, 0.004);
+        $this->late(0.358, $command(0.35));
+        self::assertSame('slow UI: 1 slow frame since the last report, worst 358 ms (workspace_snapshot 207, symbol_map 113)', $lines[0] ?? null);
+
+        // Work nothing names stands beside what is named, with its own time.
+        $this->now += LoopHealth::LOG_EVERY_SECONDS;
+        $this->blame(LoopBlame::GIT, 0.05);
+        $this->late(0.4, $command(0.38));
+        self::assertSame('slow UI: 1 slow frame since the last report, worst 400 ms (command:Chat 380, git 50)', $lines[1] ?? null);
+
+        foreach (self::NEW_CAUSES as $n => $cause) {
+            $this->now += LoopHealth::LOG_EVERY_SECONDS;
+            $this->blame($cause, 0.3);
+            $this->late(0.3);
+            self::assertStringContainsString("worst 300 ms ({$cause})", $lines[$n + 2] ?? '');
+        }
+
+        // Over several frames: the longest three, whichever frame they were in.
+        $this->now += 1.0;
+        foreach ([LoopBlame::GIT => 0.26, LoopBlame::MENTION_INDEX => 0.3, LoopBlame::CHECKPOINT_SAVE => 0.28, LoopBlame::SYMBOL_MAP => 0.5] as $cause => $seconds) {
+            $this->blame($cause, $seconds);
+            $this->late($seconds);
+        }
+        $this->now += LoopHealth::LOG_EVERY_SECONDS;
+        $this->late(0.27);
+        self::assertStringContainsString('5 slow frames since the last report, worst 500 ms (symbol_map 500, mention_index 300, checkpoint_save 280)', end($lines) ?: '');
+    }
+
+    /** A tab's Cmds all ran as "TabScope", whichever class they came from. */
+    public function testATabsCmdKeepsTheNameOfWhatItRuns(): void
+    {
+        $scoped = TabScope::cmd('k', static fn (): ?Msg => null);
+        self::assertNotNull($scoped);
+        self::assertSame('LoopHealthProbeTest', Cmd::labelOf($scoped));
+
+        $named = TabScope::cmd('k', Cmd::labelled('sync', static fn (): ?Msg => null));
+        self::assertNotNull($named);
+        self::assertSame('sync', Cmd::labelOf($named));
+    }
+
+    public function testAnOlderLibraryIsNamedInTheLogOnce(): void
+    {
+        $older = new class {
+            public function lastFrameDuration(): float
+            {
+                return 0.01;
+            }
+
+            public function lastLoopLag(): float
+            {
+                return 0.0;
+            }
+        };
+        $log = (string) tempnam(sys_get_temp_dir(), 'candy_code_loop_');
+        $before = ini_set('error_log', $log);
+        $quiet = getenv(Log::QUIET_LOGS_ENV);
+        putenv(Log::QUIET_LOGS_ENV);
+        try {
+            LoopHealth::useLogForTesting(null);
+            foreach ([1, 2] as $_) {
+                LoopHealth::attach(LoopHealth::probeOf($older), log: true);
+            }
+            $written = (string) file_get_contents($log);
+            LoopHealth::useLogForTesting(null);
+            LoopHealth::attach(LoopHealth::probeOf(new Program($this->createStub(Model::class))), log: true);
+            self::assertSame($written, file_get_contents($log), 'the library beside this source has every reader');
+        } finally {
+            ini_set('error_log', (string) $before);
+            putenv($quiet === false ? Log::QUIET_LOGS_ENV : Log::QUIET_LOGS_ENV . '=' . $quiet);
+            unlink($log);
+        }
+
+        self::assertSame(1, substr_count($written, 'cannot name what held the loop'), $written);
+        self::assertStringContainsString('sugar-core ' . CoreVersion::installed() . ' has no lastViewDuration, renderedFrames, lastBlockingWork;', $written);
+        self::assertStringContainsString(CoreVersion::updateCommand(), $written);
+
+        self::assertSame(['status' => 'OK', 'detail' => CoreVersion::installed()], CoreVersion::doctorRow());
+        $row = CoreVersion::doctorRow($older);
+        self::assertSame('WARN', $row['status']);
+        self::assertStringContainsString(CoreVersion::updateCommand(), $row['detail']);
+        self::assertStringEndsWith("composer update 'sugarcraft/*'", CoreVersion::updateCommand());
     }
 
     public function testSlowFramesAreLoggedAtMostOnceAMinuteWithTheirCount(): void
@@ -327,13 +482,32 @@ final class LoopHealthProbeTest extends TestCase
         LoopHealth::markPainted($rows);
     }
 
-    /**
-     * @param array{cause: string, seconds: float}|null $blame
-     *
-     * @return array{cause: string, seconds: float}|null
-     */
-    private static function rounded(?array $blame): ?array
+    /** Work of $seconds blamed on $cause. */
+    private function blame(string $cause, float $seconds): void
     {
-        return $blame === null ? null : ['cause' => $blame['cause'], 'seconds' => round($blame['seconds'], 6)];
+        LoopBlame::during($cause, function () use ($seconds): void {
+            $this->now += $seconds;
+        });
+    }
+
+    /**
+     * One frame whose timer came $seconds late.
+     *
+     * @param array<string, mixed>|null $work
+     */
+    private function late(float $seconds, ?array $work = null): void
+    {
+        $this->reading = ['frame' => 0.01, 'lag' => $seconds, 'frames' => (int) $this->reading['frames'] + 1, 'work' => $work];
+        LoopHealth::markPainted();
+    }
+
+    /**
+     * @param array<string, float> $held
+     *
+     * @return array<string, float>
+     */
+    private static function rounded(array $held): array
+    {
+        return array_map(static fn (float $seconds): float => round($seconds, 6), $held);
     }
 }

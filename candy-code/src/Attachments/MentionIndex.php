@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Attachments;
 
+use SugarCraft\Code\Tui\LoopBlame;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Fuzzy\ScoringProfile;
@@ -180,7 +181,7 @@ final class MentionIndex
      */
     private static function listingOf(string $rootReal): array
     {
-        return self::$filesMemo[$rootReal] ??= self::discover($rootReal);
+        return self::$filesMemo[$rootReal] ??= LoopBlame::during(LoopBlame::MENTION_INDEX, static fn (): array => self::discover($rootReal));
     }
 
     /**

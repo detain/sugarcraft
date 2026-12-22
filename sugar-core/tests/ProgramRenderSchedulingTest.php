@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace SugarCraft\Core\Tests;
 
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
 use React\EventLoop\TimerInterface;
+use SugarCraft\Core\Cmd;
 use SugarCraft\Core\Model;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Program;
@@ -562,7 +564,9 @@ final class ProgramRenderSchedulingTest extends TestCase
      * Cmd that ran since the timer before it. Only the attribution is
      * asserted — which work, never how long it took.
      */
-    public function testTheLastBlockingWorkNamesTheSlowUpdateAndTheSlowCommand(): void
+    #[TestWith([null, 'ProgramRenderSchedulingTest'], 'named by the class whose code built it')]
+    #[TestWith(['sync', 'sync'], 'named by its label')]
+    public function testTheLastBlockingWorkNamesTheSlowUpdateAndTheSlowCommand(?string $label, string $named): void
     {
         [$input] = $this->pair();
         $output = fopen('php://memory', 'w+');
@@ -580,6 +584,9 @@ final class ProgramRenderSchedulingTest extends TestCase
 
             return null;
         };
+        if ($label !== null) {
+            Cmd::labelled($label, $class::$command);
+        }
         $class::$onView = static function (int $n) use ($program, &$seen): void {
             $seen[$n] = [$program->lastBlockingWork(), $program->renderedFrames()];
             if ($n === 1) {
@@ -605,7 +612,7 @@ final class ProgramRenderSchedulingTest extends TestCase
         self::assertGreaterThan(0.0, $seen[1][0]['seconds'] ?? 0.0);
         self::assertArrayHasKey(2, $seen, 'the slow command painted');
         self::assertSame('command', $seen[2][0]['kind'] ?? null);
-        self::assertSame('ProgramRenderSchedulingTest', $seen[2][0]['label'] ?? null, 'a command is named by the class whose code built it');
+        self::assertSame($named, $seen[2][0]['label'] ?? null);
         self::assertGreaterThan($seen[1][1], $seen[2][1], 'each frame counts');
         self::assertGreaterThan(0.0, $program->lastViewDuration());
         self::assertLessThanOrEqual($program->lastFrameDuration(), $program->lastViewDuration(), 'the view is part of the frame');

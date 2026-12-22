@@ -40,6 +40,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ToolIpcFiles;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tui\LoopBlame;
 
 /**
  * Submission, queueing and turn dispatch as logic a host runs without a screen
@@ -1544,7 +1545,7 @@ final class TurnController
         }
 
         try {
-            $checkpointIndex = $store->saveCheckpoint($sessionId, $state);
+            $checkpointIndex = LoopBlame::during(LoopBlame::CHECKPOINT_SAVE, static fn (): int => $store->saveCheckpoint($sessionId, $state));
         } catch (\Throwable) {
             // Ignore checkpoint save errors - don't block the prompt.
             return null;

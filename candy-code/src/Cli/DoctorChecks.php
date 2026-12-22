@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Cli;
 
 use SugarCraft\Code\Config\LayeredSettings;
+use SugarCraft\Code\Diagnostics\CoreVersion;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\ProviderFactory;
 use SugarCraft\Code\Session\EnhancedSessionStore;
@@ -290,6 +291,8 @@ final class DoctorChecks
                     'binary' => \PHP_BINARY !== '' ? \PHP_BINARY : Lang::t('cli.doctor.unknown'),
                 ]),
             ],
+
+            'sugar-core' => static fn (): array => CoreVersion::doctorRow(),
 
             'pdo_sqlite' => static fn (): array => self::pdoDriverProbe(self::SESSION_STORE_PROBE_DSN),
 

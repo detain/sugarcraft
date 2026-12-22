@@ -100,6 +100,7 @@ use SugarCraft\Code\Tools\Sandbox\EgressProxyProcess;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\UserTools\UserScriptTool;
+use SugarCraft\Code\Tui\LoopBlame;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
@@ -1124,7 +1125,7 @@ final class Bootstrap
     {
         try {
             \React\EventLoop\Loop::get()->futureTick(static function (): void {
-                UpdateCheck::refreshIfStale();
+                LoopBlame::during(LoopBlame::UPDATE_CHECK, UpdateCheck::refreshIfStale(...));
             });
         } catch (\Throwable) {
             // The launch proceeds without the check; UpdateCheck logs its own

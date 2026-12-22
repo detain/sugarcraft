@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Workspace;
 
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tools\Concerns\CapturesProcessOutput;
+use SugarCraft\Code\Tui\LoopBlame;
 
 /**
  * One bounded `git` invocation at a time, for the code that drives git on
@@ -245,7 +246,7 @@ final class GitRunner
             ];
         }
 
-        return $this->spawn(null, $args, $maxBytes, $timeout);
+        return LoopBlame::during(LoopBlame::GIT, fn (): array => $this->spawn(null, $args, $maxBytes, $timeout));
     }
 
     /**
@@ -362,7 +363,7 @@ final class GitRunner
             return ['ok' => false, 'stdout' => '', 'stderr' => self::BUDGET_SPENT, 'exitCode' => 124, 'timedOut' => true];
         }
 
-        $captured = $this->spawn($stdinFile, $args, self::MAX_OUTPUT_BYTES, $timeout);
+        $captured = LoopBlame::during(LoopBlame::GIT, fn (): array => $this->spawn($stdinFile, $args, self::MAX_OUTPUT_BYTES, $timeout));
         $ok = !$captured['timedOut'] && $captured['exitCode'] === 0 && $captured['truncatedBytes'] === 0;
 
         return [

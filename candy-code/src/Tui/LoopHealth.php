@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui;
 
+use SugarCraft\Code\Diagnostics\CoreVersion;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\Log;
 
@@ -69,6 +70,12 @@ final class LoopHealth
     /** The least time between two log lines, in seconds. */
     public const LOG_EVERY_SECONDS = 60.0;
 
+    /** Causes one log line names, the longest first. */
+    public const LOG_CAUSES = 3;
+
+    /** Blamed work shorter than this is left out of the log line, in seconds. */
+    private const LOG_CAUSE_SECONDS = 0.01;
+
     /** The frame took the time: its view() and its paint. */
     public const CAUSE_RENDER = 'render';
 
@@ -115,8 +122,13 @@ final class LoopHealth
     /** @var array{on: bool, cause: ?string} the warning as of the frame the App last rendered */
     private static array $painted = ['on' => false, 'cause' => null];
 
-    /** @var array{count: int, worst: float, cause: string}|null slow samples the log has not reported yet */
+    /** @var array{count: int, worst: float, causes: array<string, float>}|null slow samples the log has not reported yet */
     private static ?array $unlogged = null;
+
+    /** @var list<string> the readers the probed Program lacks */
+    private static array $missing = [];
+
+    private static bool $saidMissing = false;
 
     private static ?float $loggedAt = null;
 
@@ -146,7 +158,18 @@ final class LoopHealth
         self::$painted = ['on' => false, 'cause' => null];
         self::$unlogged = null;
         self::$loggedAt = null;
-        LoopBlame::take();
+        LoopBlame::takeAll();
+        if (self::$log !== null && self::$missing !== [] && !self::$saidMissing) {
+            // Once per process: without this the "busy" in every later line
+            // reads like a finding instead of an old library.
+            self::$saidMissing = true;
+            (self::$log)(sprintf(
+                'slow-UI reports cannot name what held the loop: sugar-core %s has no %s; update it with: %s',
+                CoreVersion::installed(),
+                implode(', ', self::$missing),
+                CoreVersion::updateCommand(),
+            ));
+        }
     }
 
     /**
@@ -159,12 +182,14 @@ final class LoopHealth
      * than this source (a run copy whose sibling vendors were not refreshed)
      * died at startup with "Call to undefined method Program::lastLoopLag()".
      * The probe is a diagnostic; a missing reader means "not measured", never
-     * a launch that cannot start.
+     * a launch that cannot start. Which readers are missing is said once, by
+     * the {@see attach()} that logs.
      *
      * @return (\Closure(): array<string, mixed>)|null
      */
     public static function probeOf(object $program): ?\Closure
     {
+        self::$missing = CoreVersion::missingFrom($program);
         if (!method_exists($program, 'lastFrameDuration') || !method_exists($program, 'lastLoopLag')) {
             return null;
         }
@@ -234,7 +259,7 @@ final class LoopHealth
         }
         self::$lastFrame = $seen;
 
-        $blamed = LoopBlame::take();
+        $blamed = LoopBlame::takeAll();
         $seconds = max($frame, $lag);
         $sample = [
             'seconds' => $seconds,
@@ -247,7 +272,7 @@ final class LoopHealth
         }
         if ($seconds > self::WARN_SECONDS) {
             self::$lastSlow = $sample;
-            self::logSlow($sample, $sessionRows);
+            self::logSlow($sample, self::causesOf($sample, $lag > $frame, $reading['work'] ?? null, $blamed), $sessionRows);
         }
     }
 
@@ -326,6 +351,12 @@ final class LoopHealth
             self::CAUSE_BACKGROUND_POLL => Lang::t('tui.loop_cause.background_poll'),
             LoopBlame::TRANSCRIPT_SAVE => Lang::t('tui.loop_cause.transcript_save'),
             LoopBlame::SESSION_OPEN => Lang::t('tui.loop_cause.session_open'),
+            LoopBlame::WORKSPACE_SNAPSHOT => Lang::t('tui.loop_cause.workspace_snapshot'),
+            LoopBlame::SYMBOL_MAP => Lang::t('tui.loop_cause.symbol_map'),
+            LoopBlame::MENTION_INDEX => Lang::t('tui.loop_cause.mention_index'),
+            LoopBlame::CHECKPOINT_SAVE => Lang::t('tui.loop_cause.checkpoint_save'),
+            LoopBlame::UPDATE_CHECK => Lang::t('tui.loop_cause.update_check'),
+            LoopBlame::GIT => Lang::t('tui.loop_cause.git'),
             default => Lang::t('tui.loop_cause.busy'),
         };
     }
@@ -384,6 +415,7 @@ final class LoopHealth
     public static function useLogForTesting(?\Closure $sink): void
     {
         self::$log = $sink;
+        self::$saidMissing = false;
     }
 
     /** @return array{on: bool, cause: ?string} */
@@ -402,15 +434,15 @@ final class LoopHealth
      * Cmd sugar-core saw run longest, else nothing in particular.
      *
      * @param mixed                                       $work   the probe's `work`
-     * @param array{cause: string, seconds: float}|null $blamed
+     * @param array<string, float>                        $blamed {@see LoopBlame::takeAll()}
      */
-    private static function causeOf(float $frame, float $lag, mixed $view, mixed $work, ?array $blamed): string
+    private static function causeOf(float $frame, float $lag, mixed $view, mixed $work, array $blamed): string
     {
         if ($frame >= $lag) {
             return \is_float($view) && $frame > 0.0 && $view < $frame / 2 ? self::CAUSE_PAINT : self::CAUSE_RENDER;
         }
-        if ($blamed !== null && $blamed['seconds'] >= $lag / 2) {
-            return $blamed['cause'];
+        if ($blamed !== [] && array_sum($blamed) >= $lag / 2) {
+            return (string) array_key_first($blamed);
         }
         if (\is_array($work) && (float) ($work['seconds'] ?? 0.0) >= $lag / 2) {
             // A label is a class's short name; anything else (an anonymous
@@ -428,6 +460,29 @@ final class LoopHealth
         return self::CAUSE_BUSY;
     }
 
+    /**
+     * What a slow sample's log entry names, and for how long. A late timer
+     * names the blamed work of that stretch, which is finer than the Cmd or
+     * update() it ran in; its own cause too when that is something else.
+     *
+     * @param array{seconds: float, cause: string, at: float} $sample
+     * @param mixed                                       $work   the probe's `work`
+     * @param array<string, float>                            $blamed {@see LoopBlame::takeAll()}
+     *
+     * @return array<string, float> cause → seconds
+     */
+    private static function causesOf(array $sample, bool $late, mixed $work, array $blamed): array
+    {
+        $causes = $late ? array_filter($blamed, static fn (float $seconds): bool => $seconds >= self::LOG_CAUSE_SECONDS) : [];
+        if (!isset($blamed[$sample['cause']])) {
+            // A Cmd or update() is named with its own time, not the lateness.
+            $ran = str_contains($sample['cause'], ':') && \is_array($work) ? (float) ($work['seconds'] ?? 0.0) : 0.0;
+            $causes[$sample['cause']] = $ran > 0.0 ? min($ran, $sample['seconds']) : $sample['seconds'];
+        }
+
+        return $causes;
+    }
+
     /** @param list<float> $values */
     private static function median(array $values): float
     {
@@ -441,32 +496,44 @@ final class LoopHealth
     /**
      * Count $sample toward the log, and write one line when the last was
      * {@see LOG_EVERY_SECONDS} ago or more: how many slow frames since then,
-     * the worst and what caused it, and how big the session is.
+     * the worst, the {@see LOG_CAUSES} causes that took longest, and how big
+     * the session is.
      *
      * @param array{seconds: float, cause: string, at: float} $sample
+     * @param array<string, float>                            $causes {@see causesOf()}
      */
-    private static function logSlow(array $sample, ?int $sessionRows): void
+    private static function logSlow(array $sample, array $causes, ?int $sessionRows): void
     {
         if (self::$log === null) {
             return;
         }
-        $unlogged = self::$unlogged ?? ['count' => 0, 'worst' => 0.0, 'cause' => $sample['cause']];
+        $unlogged = self::$unlogged ?? ['count' => 0, 'worst' => 0.0, 'causes' => []];
         $unlogged['count']++;
-        if ($sample['seconds'] >= $unlogged['worst']) {
-            $unlogged['worst'] = $sample['seconds'];
-            $unlogged['cause'] = $sample['cause'];
+        $unlogged['worst'] = max($unlogged['worst'], $sample['seconds']);
+        foreach ($causes as $cause => $seconds) {
+            $unlogged['causes'][$cause] = max($unlogged['causes'][$cause] ?? 0.0, $seconds);
         }
         self::$unlogged = $unlogged;
         if (self::$loggedAt !== null && $sample['at'] - self::$loggedAt < self::LOG_EVERY_SECONDS) {
             return;
         }
 
+        $worst = (int) round($unlogged['worst'] * 1000);
+        $causes = $unlogged['causes'];
+        arsort($causes);
+        $named = [];
+        foreach (\array_slice($causes, 0, self::LOG_CAUSES, true) as $cause => $seconds) {
+            $ms = (int) round($seconds * 1000);
+            // A lone cause that took all of it needs no figure of its own.
+            $named[] = \count($causes) === 1 && $ms === $worst ? $cause : "{$cause} {$ms}";
+        }
+
         (self::$log)(sprintf(
             'slow UI: %d slow frame%s since the last report, worst %d ms (%s)%s',
             $unlogged['count'],
             $unlogged['count'] === 1 ? '' : 's',
-            (int) round($unlogged['worst'] * 1000),
-            $unlogged['cause'],
+            $worst,
+            implode(', ', $named),
             $sessionRows === null ? '' : sprintf(', session of %d rows', $sessionRows),
         ));
         self::$unlogged = null;

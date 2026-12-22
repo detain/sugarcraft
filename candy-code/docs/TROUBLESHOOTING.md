@@ -7,7 +7,7 @@ trust this page.
 Start here:
 
 ```sh
-candy-code doctor                       # twenty-one checks; exits 1 if any FAILs
+candy-code doctor                       # twenty-two checks; exits 1 if any FAILs
 candy-code doctor --output-format json  # the same, machine-readable
 ```
 
@@ -16,14 +16,19 @@ in one place, `Cli/DoctorChecks.php`, and the two readers cannot drift from each
 other. Three rows follow them that only a running session has: `tui frame` (the
 last frame's duration), `tui loop lag` (how late the last frame timer
 fired), and `tui last stall` (the last frame over 250 ms, how long ago, and
-what held the loop: the render, the screen paint, a transcript save, a session
-open, the background poll, or the update or command that ran longest). Either
+what held the loop: the render, the screen paint, a transcript or checkpoint
+save, a session open, a workspace snapshot, the repository map, the file list
+for `@`, the update check, another git call, the background poll, or the update
+or command that ran longest). Either
 figure above 250 ms is a `WARN`. The status bar shows
 `⚠ slow UI <ms> ms (<cause>)` once the slowness is sustained (three slow
 frames inside five seconds, or a median over 250 ms), or for three seconds
 after a single frame over a second; one slow frame alone does not flash it.
 Slow frames are also written to the log, at most one line a minute, with how
-many there were, the worst and its cause, and the session's size. In the Agent View, the header
+many there were, the worst, the three causes that took longest with their
+milliseconds, and the session's size. When every cause reads `busy`, look at the
+`sugar-core` row: it is a `WARN` when the installed library is too old to say,
+and gives the command that updates it. In the Agent View, the header
 row of a delegated run adds where its time went: waiting for a first byte,
 streaming, tools, hooks, and blocked on the parent. It is read-only, so it answers in a read-only window too — the box where
 most other commands are refused.

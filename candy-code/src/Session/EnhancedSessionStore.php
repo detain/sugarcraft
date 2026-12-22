@@ -8,6 +8,7 @@ use PDO;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Share\JsonlTranscriptWriter;
+use SugarCraft\Code\Tui\LoopBlame;
 use SugarCraft\Code\Usage;
 use SugarCraft\Code\Util\TokenTracker;
 use SugarCraft\Code\Workspace\ShadowGarbageCollector;
@@ -1542,7 +1543,7 @@ final class EnhancedSessionStore
      */
     public function captureWorkspace(string $sessionId, int $index, string $root): array
     {
-        $workspace = $this->workspaceCheckpointer($root)->capture($sessionId, $index);
+        $workspace = LoopBlame::during(LoopBlame::WORKSPACE_SNAPSHOT, fn (): array => $this->workspaceCheckpointer($root)->capture($sessionId, $index));
         if (!$this->attachWorkspaceRef($sessionId, $index, $workspace)) {
             WorkspaceCheckpointer::dropRefs([$workspace]);
         }

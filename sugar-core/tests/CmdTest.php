@@ -418,4 +418,15 @@ final class CmdTest extends TestCase
         $this->assertSame('cli', $resolved->result);
         $this->assertNull($resolved->error);
     }
+
+    public function testACmdIsNamedByItsLabelOrTheClassThatBuiltIt(): void
+    {
+        $cmd = static fn (): ?Msg => null;
+        $this->assertSame('CmdTest', Cmd::labelOf($cmd));
+        $this->assertSame($cmd, Cmd::labelled('sync', $cmd), 'the same closure comes back');
+        $this->assertSame('sync', Cmd::labelOf($cmd));
+        $this->assertSame('CmdTest', Cmd::labelOf(static fn (): ?Msg => null), 'a label belongs to one closure');
+        $this->assertSame('', Cmd::labelOf(strlen(...)), 'nothing built it');
+        $this->assertSame('Cmd', Cmd::labelOf(Cmd::quit()));
+    }
 }
