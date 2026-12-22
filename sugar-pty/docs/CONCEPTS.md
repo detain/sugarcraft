@@ -151,8 +151,9 @@ $child = $slave->spawn(['/bin/bash', '-i'], null, 80, 24,
 $master->write("\x03");              // Ctrl+C → SIGINT to bash
 ```
 
-Costs ~5–50 ms of shim startup per spawn — opt-in because most
-non-interactive callers don't need it. See
+Costs ~5–50 ms of shim startup per spawn (order-of-magnitude feel,
+not benchmarked — see the README's controlling-terminal section) —
+opt-in because most non-interactive callers don't need it. See
 [`CALIBER_LEARNINGS.md`](../CALIBER_LEARNINGS.md) entry
 `[pattern:tiocsctty-shim]` for the post-mortem.
 
@@ -271,7 +272,7 @@ Gotchas the trait hides:
    `yes | head`-style children deadlock on a full pipe buffer
    while we sleep.
 
-## Why a contract-based DI design
+## Why a contract-based DI design?
 
 sugar-pty splits surface from implementation:
 
@@ -331,7 +332,8 @@ when those backends are wired in.
 
 ## Further reading
 
-- `bin/pty-shim.php` — the ctty trampoline, 175 lines of PHP.
+- `bin/pty-shim.php` — the ctty trampoline, one short PHP script (no line
+  count pinned here — `wc -l bin/pty-shim.php` for the current figure).
 - `src/PumpOptions.php` — every knob that tunes pump behaviour.
 - `src/Posix/PosixPump.php` — the canonical `stream_select` loop.
 - `CALIBER_LEARNINGS.md` — postmortems and rules-of-thumb.

@@ -14,7 +14,7 @@ key/mouse events off the master. SGR-state inspection retired to the fleet
 canonical: sugar-vterm's `Sgr::applyParams`.
 
 **Status**: Linux + macOS + FreeBSD (the BSD leg is header-transcribed and
-never exercised by CI — see below), and Windows ConPTY through
+never exercised by CI — see below) + Windows ConPTY through
 `Windows\ConPtySystem` (FFI — Windows 10 1809 or newer, PHP 8.4 or newer;
 see Backend selection).
 BSD is accepted by `PtySystemFactory::forPlatform()` and routes to the same
@@ -198,7 +198,7 @@ exceptions at the package root.
 
 | Call | What it does |
 |---|---|
-| `$system->open(int $cols=80, int $rows=24): PtyPair` (`PtySystemFactory::new()`) | The canonical path: on Darwin `openpty()` first (single call), falling back to the quartet — `posix_openpt + grantpt + unlockpt + ptsname_r` — on -1; on Linux the same quartet is used directly. The master fd is `FD_CLOEXEC` (children never inherit it, so closing it delivers the hangup) and the requested winsize is applied at open best-effort — a refused ioctl surfaces as 0×0 until the next resize rather than failing the open. Returns a `PtyPair` exposing `master()` and `slave()`: on the contract path `master()` is a `PosixMasterPty` (`fd()` / `isClosed()`; the slave path lives on the pair — `slavePath()` / `slave()` — the master object carries none), while the low-level `Master` value object (readonly fd + slavePath) is what `PosixSlavePty::spawn()` hands the low-level `Spawn::proc()` helper. A `0 x 0` request is kernel-legal and yields an actual 0x0 geometry until something resizes it — children that query the size then see zeros, so pass real dimensions (or `resize()` once known). |
+| `$system->open(int $cols=80, int $rows=24): PtyPair` (`PtySystemFactory::new()`) | The canonical path: on Darwin `openpty()` first (single call), falling back to the quartet — `posix_openpt + grantpt + unlockpt + ptsname_r` — on -1; on Linux the same quartet is used directly. The master fd is `FD_CLOEXEC` (children never inherit it, so closing it delivers the hangup) and the requested winsize is applied at open best-effort — a refused ioctl surfaces as 0×0 until the next resize rather than failing the open. Returns a `PtyPair` exposing `master()` and `slave()`: on the contract path `master()` is a `PosixMasterPty` (`fd()` / `isClosed()`; the portable slave path is `$pair->slave()->path()` — `Contract\SlavePty::path()`, which ConPTY answers with a `conpty:` URI — the master object carries none, and `slavePath()` exists only on the concrete `PosixPtyPair`, so contract-first code must not call it), while the low-level `Master` value object (readonly fd + slavePath) is what `PosixSlavePty::spawn()` hands the low-level `Spawn::proc()` helper. A `0 x 0` request is kernel-legal and yields an actual 0x0 geometry until something resizes it — children that query the size then see zeros, so pass real dimensions (or `resize()` once known). |
 | `$pair->slave()->spawn(array $cmd, ?array $env, ?int $cols=null, ?int $rows=null, bool $controllingTerminal=false, ?string $cwd=null): Child` | Same `$env` replace-vs-null semantics. Window size is a property of the pty, not of the controlling-terminal relationship, so an explicit `$cols`/`$rows` is applied on every spawn (before it, throwing with no child on failure, then re-asserted best-effort after it for macOS) — like `creack/pty.StartWithSize()`. Omit both to keep the size the pair was opened or last resized with (`creack/pty.Start()`, portable-pty `spawn_command()`); pass one to keep the other half. `$cwd` is the child's working directory: null inherits the parent's (the historical hard-null `proc_open` slot; `CreateProcessW` lpCurrentDirectory on ConPTY), and a path that is not an existing directory refuses with a `PtyException` before any side effect — no geometry write, no job, no child. The child never holds the slave beyond fds 0–2, per platform: on Linux the parent holds **no** slave handle at all (the pair carries the path; each `spawn()` opens the slave `O_CLOEXEC` itself and dup2s it into the stdio slots), on Darwin the parent additionally holds a winsize-anchor slave fd marked `FD_CLOEXEC` (best-effort — an anchor it cannot mark is dropped rather than leaked into children). |
 | `$master->read(int $len=8192, ?float $timeout=0.05): ?string` | `null` on timeout (idle), `''` on confirmed EOF, bytes otherwise. EINTR-safe. The default is finite on purpose — pass `null` explicitly for a mode-governed blocking read that parks until data or EOF arrives. |
 | `$master->write(string $bytes): int` | Returns bytes written. |
@@ -366,7 +366,7 @@ side performs the raw-mode switch; there is no single right answer.
 
 ### `Expect` — scripted automation over a master
 
-Immutable expect-style helper wrapping a `MasterPty`. `Expect::on($master, $readChunk = 4096, ?Recorder, ?LoopInterface $loop = null)`
+Immutable expect-style helper wrapping a `MasterPty`. `Expect::on($master, $readChunk = 4096, ?Recorder $recorder = null, ?LoopInterface $loop = null)`
 binds an instance (the loop is needed only by `expectAsync()`); `send()` / `sendLine($line, $eol = "\n")` write to
 the master immediately (side effect — the returned instance carries no
 extra state). The matchers block (default timeout 5 s) until the byte
@@ -482,7 +482,7 @@ wins and never consults the factory. `acquire($cols = 80, $rows = 24): PtyPair`
 opens a *fresh* pair (PTY pairs are 1:1 with their slave path and
 cannot be reused once a child has been spawned against the slave —
 and `open()` costs tens of microseconds anyway once the FFI bindings
-are warm in the process — a cold factory build is dearer), throwing
+are warm in the process — a cold factory build is costlier), throwing
 `LimiterExhaustedException` past the cap
 (the old `PoolExhaustedException` name resolves to this same class until the
 alias window closes); `release(PtyPair)` closes the
@@ -633,7 +633,13 @@ use SugarCraft\Vcr\Recorder;
 
 $recorder = Recorder::open('/tmp/session.cas');
 $opts     = (new PumpOptions())->withRecorder($recorder);
-$exit     = (new PosixPump())->run($master, STDIN, STDOUT, $child, $opts);
+$exit     = (new PosixPump())->run(
+    master:       $master,
+    stdinStream:  STDIN,
+    stdoutStream: STDOUT,
+    child:        $child,
+    opts:         $opts,
+);
 $recorder->recordQuit();
 $recorder->close();
 // /tmp/session.cas can now be walked via SugarCraft\Vcr\Format\JsonlFormat
@@ -838,9 +844,9 @@ kill-on-stdin-EOF policy.
 
 A caller that wants the child's whole run (a recorder, a batch job, a
 test) passes `PosixPump::run()` an exit deadline in seconds as its sixth
-argument. The stdin-EOF grace then no longer ends the run while the child
-is alive: the master is drained until the child exits. If the child is
-still alive when the deadline lapses, the produced tail is flushed, the
+argument (`exitDeadlineSec:`). The stdin-EOF grace then no longer
+ends the run while the child is alive: the master is drained until the
+child exits. If the child is still alive when the deadline lapses, the produced tail is flushed, the
 stream modes are restored, and `run()` throws
 `SugarCraft\Pty\Exception\PumpDeadlineExceededException` (deadline,
 elapsed seconds, bytes read, whether the child is still running). The pump
@@ -851,7 +857,14 @@ with a name instead of hanging:
 use SugarCraft\Pty\Exception\PumpDeadlineExceededException;
 
 try {
-    $exit = (new PosixPump())->run($master, $stdin, $stdout, $child, $opts, 30.0);
+    $exit = (new PosixPump())->run(
+        master: $master,
+        stdinStream: $stdin,
+        stdoutStream: $stdout,
+        child: $child,
+        opts: $opts,
+        exitDeadlineSec: 30.0,
+    );
 } catch (PumpDeadlineExceededException $e) {
     $child->kill(SIGKILL);
     $child->wait();
@@ -861,7 +874,7 @@ try {
 
 ## Pump callbacks
 
-`PumpOptions` exposes four optional callbacks covering the pump loop
+`PumpOptions` exposes three optional callbacks covering the pump loop
 lifecycle, plus a `sshDefault()` preset for SSH sessions and a `withPumpDeadlineUs(?int)` wall-clock bound — the pump
 raises NO blanket I/O timeout; on expiry the run resolves with the
 still-running code (`-1` for `ReactPump`/`PosixPump` semantics),
@@ -920,7 +933,13 @@ $opts = (new PumpOptions())
     ->withOnResize(fn (int $cols, int $rows) => null)   // on dimension change
     ->withOnChildExit(fn (int $code) => error_log("exited $code"));
 
-(new PosixPump())->run($master, STDIN, STDOUT, $child, $opts);
+(new PosixPump())->run(
+    master: $master,
+    stdinStream: STDIN,
+    stdoutStream: STDOUT,
+    child: $child,
+    opts: $opts,
+);
 ```
 
 ## Examples
