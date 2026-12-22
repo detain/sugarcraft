@@ -1131,7 +1131,7 @@ $program = (new Program(new Counter()))
 
 ### withExceptionHandler
 
-Register a callable that fires when an uncaught exception escapes `update()` or `view()`. Default re-throws:
+Register a callable that fires when an uncaught exception escapes `update()` or `view()`. It also receives whether the failure is a rejected `AsyncCmd` promise, and the message whose `update()` threw (null for any other failure). Default re-throws:
 
 ```php
 use SugarCraft\Core\Program;

@@ -169,6 +169,8 @@ final class ProgramExceptionGuardTest extends TestCase
         self::assertInstanceOf(GuardProbeModel::class, $final);
         self::assertSame('rrrrb', $final->typed);
         self::assertStringContainsString('network down', RuntimeNoticeSink::drain()[0]);
+        // Each comes by twice, as a message and at the handler.
+        self::assertSame(4, substr_count((string) file_get_contents($this->dir . '/log'), 'RuntimeException: network down'));
     }
 
     public function testAnErrorBeforeTheFirstFrameEndsAtOnce(): void
@@ -276,6 +278,22 @@ final class ProgramExceptionGuardTest extends TestCase
         self::assertNull($guard->fatal());
         self::assertFalse($program->model()->app->chat->inFlight);
         self::assertStringNotContainsString('> one', implode("\n", $rows()));
+    }
+
+    /**
+     * A reply the model took in is not lost when something later fails, also
+     * when it left the model as it was.
+     */
+    public function testAFailureAfterTheReplyEndsNoTurn(): void
+    {
+        $model = new FailsAfterTheReplyModel();
+        [$program] = $this->guarded($model);
+        $this->afterFirstFrame($program, ['b'], first: static fn (): Msg => new AssistantMsg(Message::assistant('done')));
+
+        $program->run();
+
+        self::assertStringContainsString('the command after the reply failed', RuntimeNoticeSink::drain()[0]);
+        self::assertNotContains(TurnFailedMsg::class, $model->seen->getArrayCopy());
     }
 
     /** @return iterable<string, array{\Closure(int): Msg}> */
@@ -510,6 +528,36 @@ final class LosesTheFirstReplyModel implements Model
     public function view(): string|View
     {
         return $this->app->view();
+    }
+}
+
+/** Takes a reply in without changing, and its next command throws. */
+final class FailsAfterTheReplyModel implements Model
+{
+    use SubscriptionCapable;
+
+    /** @param \ArrayObject<int, class-string> $seen */
+    public function __construct(public readonly \ArrayObject $seen = new \ArrayObject())
+    {
+    }
+
+    public function init(): ?\Closure
+    {
+        return null;
+    }
+
+    public function update(Msg $msg): array
+    {
+        $this->seen[] = $msg::class;
+
+        return [$this, $msg instanceof AssistantMsg
+            ? static fn (): Msg => throw new \RuntimeException('the command after the reply failed')
+            : (new GuardProbeModel())->update($msg)[1]];
+    }
+
+    public function view(): string
+    {
+        return '';
     }
 }
 

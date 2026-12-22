@@ -71,11 +71,6 @@ final class ProgramExceptionGuard
 
     private ?Program $program = null;
 
-    /** The message last handed to the model, and the model it was handed to. */
-    private ?Msg $message = null;
-
-    private ?Model $before = null;
-
     /** @var \WeakMap<\Throwable, true> rejections already reported */
     private \WeakMap $rejections;
 
@@ -96,9 +91,8 @@ final class ProgramExceptionGuard
 
     /**
      * $options with every message passing by this guard on its way to the
-     * model. Two things are only visible there: which message a failure
-     * belongs to, and a rejected command of a session, which arrives as an
-     * {@see ExceptionMsg} instead of at the exception handler
+     * model. A rejected command of a session is only visible there: it arrives
+     * as an {@see ExceptionMsg} instead of at the exception handler
      * ({@see \SugarCraft\Code\App\Tabs\TabScope::msg()}).
      */
     public function watch(ProgramOptions $options): ProgramOptions
@@ -107,7 +101,6 @@ final class ProgramExceptionGuard
 
         return $options->withFilter(function (Model $model, Msg $msg) use ($filter): ?Msg {
             $msg = $filter === null ? $msg : $filter($model, $msg);
-            [$this->message, $this->before] = [$msg, $model];
             $this->nameSession($model);
             $inner = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
             if ($inner instanceof ExceptionMsg) {
@@ -146,8 +139,9 @@ final class ProgramExceptionGuard
      * @param bool $asyncRejection a rejected async command. The program was
      *        never at risk from those, so they are reported but not counted:
      *        three requests failing with the network is not a broken UI.
+     * @param ?Msg $lost the message whose update() threw, if that is what failed
      */
-    public function handle(\Throwable $failure, bool $asyncRejection = false): void
+    public function handle(\Throwable $failure, bool $asyncRejection = false, ?Msg $lost = null): void
     {
         // A forked child inherits the loop. Absorbing there would leave a
         // second process running the parent's UI on the parent's terminal.
@@ -180,25 +174,18 @@ final class ProgramExceptionGuard
         }
 
         $this->notice($failure);
-        if (!$asyncRejection) {
-            $this->endTurnWaitingFor($failure);
+        if ($lost !== null) {
+            $this->endTurnWaitingFor($lost, $failure);
         }
     }
 
-    /** End the turn that waits for the message $failure lost, if one does. */
-    private function endTurnWaitingFor(\Throwable $failure): void
+    /** End the turn that waits for $lost, if one does. */
+    private function endTurnWaitingFor(Msg $lost, \Throwable $failure): void
     {
-        $lost = $this->message;
-        $this->message = null;
-        // A model that has moved on took the message in; what failed came
-        // later, a frame or a timer.
-        if ($lost === null || $this->program === null || $this->program->model() !== $this->before) {
-            return;
-        }
         $scoped = $lost instanceof TabScopedMsg ? $lost : null;
         $failed = TurnFailedMsg::for($scoped?->inner() ?? $lost, self::reason($failure));
         if ($failed !== null) {
-            $this->program->send($scoped === null ? $failed : new TabScopedMsg($scoped->tabKey(), $failed));
+            $this->program?->send($scoped === null ? $failed : new TabScopedMsg($scoped->tabKey(), $failed));
         }
     }
 

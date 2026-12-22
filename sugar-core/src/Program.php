@@ -329,7 +329,7 @@ final class Program
      * into the finished Program (nor into a later run() of the same one).
      */
     private int $runtimeGeneration = 0;
-    /** @var \Closure(\Throwable, bool): void */
+    /** @var \Closure(\Throwable, bool, ?Msg): void */
     private \Closure $exceptionHandler;
     /** Seconds the last renderFrame() took, view() plus paint; see {@see lastFrameDuration()}. */
     private float $lastFrameDuration = 0.0;
@@ -486,10 +486,13 @@ final class Program
      * failure has already reached the model as an ExceptionMsg, and a rethrow
      * from there is swallowed, so a handler that ends the program after
      * repeated failures should leave it out of its count and stop the program
-     * with {@see kill()} rather than rely on its rethrow. A handler that
-     * declares one parameter keeps working.
+     * with {@see kill()} rather than rely on its rethrow.
      *
-     * @param \Closure(\Throwable, bool): void $handler
+     * The third argument is the message whose update() threw, which the model
+     * therefore never took in, and null for a failure anywhere else. A handler
+     * that declares fewer parameters keeps working.
+     *
+     * @param \Closure(\Throwable, bool, ?Msg): void $handler
      */
     public function withExceptionHandler(\Closure $handler): self
     {
@@ -1413,9 +1416,9 @@ final class Program
      * is unchanged: the program dies loudly with its terminal state torn
      * down by run()'s finally.
      */
-    private function routeThrowable(\Throwable $t): void
+    private function routeThrowable(\Throwable $t, ?Msg $lost = null): void
     {
-        ($this->exceptionHandler)($t, false);
+        ($this->exceptionHandler)($t, false, $lost);
     }
 
     /**
@@ -1434,7 +1437,7 @@ final class Program
         try {
             return $model->update($msg);
         } catch (\Throwable $t) {
-            $this->routeThrowable($t);
+            $this->routeThrowable($t, $msg);
             return null;
         } finally {
             $this->noteWork('update', static fn (): string => self::shortName($msg::class), (hrtime(true) - $start) / 1e9);
@@ -1675,7 +1678,7 @@ final class Program
                 // rejection". The error is already surfaced above, so swallow the
                 // rethrow here to keep that contract without the noise.
                 try {
-                    ($this->exceptionHandler)($e, true);
+                    ($this->exceptionHandler)($e, true, null);
                 } catch (\Throwable) {
                     // Swallowed: the error is already surfaced via the
                     // ExceptionMsg dispatch above, so this rethrow is noise —

@@ -296,4 +296,25 @@ final class ProgramExceptionHandlerTest extends TestCase
 
         $this->assertSame(['update-boom' => false, 'promise-boom' => true], $seen);
     }
+
+    /** Only a throwing update() loses a message; a frame that fails later has none to name. */
+    public function testHandlerIsToldWhichMessageWasLost(): void
+    {
+        $key = new KeyMsg(KeyType::Char, 'x');
+        foreach (['update-boom' => $key, 'view-boom' => null] as $failure => $lost) {
+            $model = new HandlerProbeModel();
+            $model->throwOnKeyX = $lost !== null;
+            $model->throwOnViewCall = $lost !== null ? 0 : 2;
+            $seen = [];
+            [$program, $loop, $writer] = $this->makeProgram($model);
+            $program = $program->withExceptionHandler(static function (\Throwable $t, bool $asyncRejection, ?Msg $lost) use (&$seen): void {
+                $seen[$t->getMessage()] = $lost;
+            });
+            $loop->addTimer(0.05, static fn () => $program->send($key));
+            $loop->addTimer(0.2, static fn () => $program->send(new QuitMsg()));
+            $program->run();
+
+            $this->assertSame([$failure => $lost], $seen);
+        }
+    }
 }
