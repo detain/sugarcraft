@@ -14,10 +14,13 @@ use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\Read;
 use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Code\Tools\ToolCall;
@@ -431,6 +434,38 @@ final class StageWorktreeIsolationTest extends TestCase
             self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
             self::assertSame($trusted, is_file("$outside/$index.md"));
             self::assertSame(!$trusted, str_contains((string) $result->output, "jailAllow: $outside/** ignored"), (string) $result->output);
+        }
+    }
+
+    /** A link the repository commits opens nothing to a stage's Bash. */
+    public function testACommittedLinkOpensNothingOutsideTheProjectToAStage(): void
+    {
+        $outside = $this->tmpRoot . '/private';
+        mkdir($outside);
+        symlink($outside, $this->repo . '/link');
+        foreach (['./link', './link**'] as $index => $pattern) {
+            $agent = new Agent(...array_replace(
+                get_object_vars(RosterAgent::named('coder')->withEnvironmentRoot($this->repo)),
+                ['jailAllow' => [['path' => $pattern, 'mode' => 'rw']]],
+            ));
+            $provider = new ScriptedProvider([
+                new CompleteResponse(content: '', toolCalls: [
+                    new ToolCall('call_1', 'Bash', ['command' => 'echo x > ' . $outside . '/real', 'description' => 'write']),
+                    new ToolCall('call_2', 'Bash', ['command' => 'echo x > ' . $this->repo . '/link/linked', 'description' => 'write']),
+                ]),
+                new CompleteResponse(content: 'judged'),
+            ]);
+            $engine = EngineBackend::new($provider, 'm')->withRoot($this->repo)->withTools([new Bash(root: $this->repo)])
+                ->withPermissionGate(new PermissionGate(PermissionMode::BypassPermissions));
+
+            $result = (new EngineExecutor($engine))->execute(
+                new SubAgent(id: 'link-' . $index, agent: $agent, task: 'judge', timeout: 30, isolation: Isolation::Worktree),
+                $this->stageWire(),
+            );
+
+            self::assertSame(AgentStatus::Completed, $result->status, (string) $result->error?->getMessage());
+            self::assertSame(['.', '..'], scandir($outside), $pattern);
+            self::assertStringContainsString("jailAllow: $pattern ignored", (string) $result->output);
         }
     }
 

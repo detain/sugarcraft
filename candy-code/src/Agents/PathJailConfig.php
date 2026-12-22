@@ -52,8 +52,9 @@ final class PathJailConfig
      * @param list<string> $readRoots absolute directories read beside the root
      * @param ?string $scratchDir an absolute, existing private scratch directory
      * @param list<string> $hiddenRoots absolute directories the read roots do not reach into
-     * @param list<array{path:string,mode:string}> $allowGlobs absolute glob patterns
-     *                         with mode `r` (reads) or `rw` (reads and writes)
+     * @param list<array{path:string,mode:string,within?:string}> $allowGlobs absolute glob
+     *                         patterns with mode `r` (reads) or `rw` (reads and writes); one
+     *                         `within` a directory never opens a place outside it
      * @param ?self $ceiling the config whose patterns bound these, or null for no bound
      */
     public function __construct(
@@ -115,7 +116,7 @@ final class PathJailConfig
      * than silently dropped: a jailAllow the operator believes is working is
      * load-bearing for a verdict the run must deliver.
      *
-     * @param list<array{path?:mixed,mode?:mixed}> $globs
+     * @param list<array{path?:mixed,mode?:mixed,within?:mixed}> $globs
      */
     public function withAllowGlobs(array $globs, string $anchor = ''): self
     {
@@ -139,7 +140,8 @@ final class PathJailConfig
                 );
             }
 
-            $kept[] = ['path' => self::anchorPattern($path, $anchor), 'mode' => $mode];
+            $kept[] = ['path' => self::anchorPattern($path, $anchor), 'mode' => $mode]
+                + (\is_string($entry['within'] ?? null) ? ['within' => $entry['within']] : []);
         }
 
         return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $this->ceiling);
@@ -165,7 +167,7 @@ final class PathJailConfig
                 }
             }
             if ($modes !== []) {
-                $kept[] = ['path' => $entry['path'], 'mode' => \in_array('rw', $modes, true) ? $entry['mode'] : 'r'];
+                $kept[] = ['mode' => \in_array('rw', $modes, true) ? $entry['mode'] : 'r'] + $entry;
             }
         }
 
@@ -230,6 +232,11 @@ final class PathJailConfig
      * {@see writeAllowed()} never answers inside one either, because the
      * create-side containment anchors below an existing directory).
      *
+     * ASK EACH TIME, never keep the answer: Bash is let into the whole
+     * directory, by name, so a link put in its place after the launch would
+     * open whatever it points at. A base that has left the directory its
+     * pattern is bound to is not listed.
+     *
      * @return list<string>
      */
     public function writableBases(): array
@@ -240,7 +247,8 @@ final class PathJailConfig
                 continue;
             }
             $base = self::baseOf($entry['path']);
-            if (!is_dir($base) || $this->hides($base . '/placeholder')) {
+            if (!is_dir($base) || $this->hides($base . '/placeholder')
+                || (isset($entry['within']) && !self::staysInside($entry['path'], $entry['within']))) {
                 continue;
             }
             if ($this->ceiling === null) {
@@ -420,8 +428,10 @@ final class PathJailConfig
 
     /**
      * Whether the pattern $path can only ever name places inside $root as the
-     * disk stands: no `..` in it, and its literal directory, or the nearest
-     * one that exists, inside $root with every link followed.
+     * disk stands: no `..` in it, and what it spells out before its first
+     * wildcard, or the nearest directory of that which exists, inside $root
+     * with every link followed. The last name counts too: `./link` is a
+     * pattern whose directory is the project and whose target need not be.
      */
     public static function staysInside(string $path, string $root): bool
     {
@@ -430,16 +440,21 @@ final class PathJailConfig
             return false;
         }
         try {
-            $base = self::anchorOf(self::anchorPattern($path, $root));
+            $pattern = self::anchorPattern($path, $root);
         } catch (\InvalidArgumentException) {
             return false;
         }
-        while (!file_exists($base) && !is_link($base) && $base !== \dirname($base)) {
-            $base = \dirname($base);
+        foreach ([self::anchorOf($pattern), self::baseOf($pattern)] as $base) {
+            while (!file_exists($base) && !is_link($base) && $base !== \dirname($base)) {
+                $base = \dirname($base);
+            }
+            $base = realpath($base);
+            if ($base === false || !self::underneath($base, $real)) {
+                return false;
+            }
         }
-        $base = realpath($base);
 
-        return $base !== false && self::underneath($base, $real);
+        return true;
     }
 
     /**

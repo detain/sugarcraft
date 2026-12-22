@@ -2100,7 +2100,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     /** The Bash guard of a run confined to $jail; registering it replaces the one before. */
     private static function escapeHook(AgentPathJail $jail): BashEscapeDenyHook
     {
-        return new BashEscapeDenyHook($jail->root(), null, array_values(array_filter([
+        return new BashEscapeDenyHook($jail->root(), null, static fn (): array => array_values(array_filter([
             $jail->config()->scratchDir,
             ...$jail->config()->writableBases(),
         ], static fn (?string $path): bool => $path !== null && $path !== '')));

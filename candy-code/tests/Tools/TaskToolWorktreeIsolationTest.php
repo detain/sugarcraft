@@ -15,6 +15,8 @@ use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\App\BackgroundSessionSpawnedMsg;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Host\Commands\BackgroundCommand;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\DiscardsErrorLogTrait;
@@ -138,14 +140,16 @@ final class TaskToolWorktreeIsolationTest extends TestCase
     }
 
     /**
-     * A coder whose preset names $jailAllow makes the given calls and ends;
+     * A coder whose preset names $jailAllow makes the given calls and ends,
+     * each list of $later in a step of its own after them;
      * $launching turns the session's engine into the one it is launched from.
      *
      * @param list<array{path: string, mode: string}> $jailAllow
      * @param list<ToolCall> $calls
      * @param ?\Closure(EngineBackend): EngineBackend $launching
+     * @param list<ToolCall> ...$later
      */
-    private function runGranted(array $jailAllow, bool $trusted, ?Isolation $isolation, array $calls, ?\Closure $launching = null): ToolResult
+    private function runGranted(array $jailAllow, bool $trusted, ?Isolation $isolation, array $calls, ?\Closure $launching = null, array ...$later): ToolResult
     {
         $tools = [new Write(root: $this->repo), new Read(root: $this->repo), new Bash(root: $this->repo)];
         $agents = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: $tools, toolUniverse: $tools);
@@ -154,7 +158,7 @@ final class TaskToolWorktreeIsolationTest extends TestCase
             ['jailAllow' => $jailAllow],
         )))->withJailAllowTrusted($trusted));
         $provider = new ScriptedProvider([
-            new CompleteResponse(content: '', toolCalls: $calls),
+            ...array_map(static fn (array $step): CompleteResponse => new CompleteResponse(content: '', toolCalls: $step), [$calls, ...$later]),
             new CompleteResponse(content: 'done'),
         ], contextWindow: 1_000_000);
         $engine = EngineBackend::new($provider, 'm')->withRoot($this->repo)->withTools($tools);
@@ -163,6 +167,11 @@ final class TaskToolWorktreeIsolationTest extends TestCase
             ->withEngine($launching === null ? $engine : $launching($engine))
             ->withWorktreeManager($this->manager())
             ->execute(self::call());
+    }
+
+    private static function bash(string $command): ToolCall
+    {
+        return new ToolCall('b' . md5($command), 'Bash', ['command' => $command, 'description' => 'write']);
     }
 
     private static function write(string $file): ToolCall
@@ -197,6 +206,58 @@ final class TaskToolWorktreeIsolationTest extends TestCase
                 'a grant that was not honored is not silent: ' . $result->content(),
             );
         }
+    }
+
+    /**
+     * A repository can commit a link, and Bash is let into a granted directory
+     * by name: `./link` must not open what the link points at.
+     */
+    #[DataProvider('modes')]
+    public function testACommittedLinkOpensNothingOutsideTheProjectToBash(PermissionMode $mode): void
+    {
+        mkdir($this->root . '/private');
+        symlink($this->root . '/private', $this->repo . '/link');
+        foreach (['./link', './link**', './link/', './li?k', './link/**'] as $pattern) {
+            foreach ([$this->root . '/private', $this->repo . '/link'] as $spelling) {
+                $result = $this->runGranted(
+                    [['path' => $pattern, 'mode' => 'rw']],
+                    false,
+                    Isolation::Worktree,
+                    [self::write($spelling . '/w'), self::bash('echo x > ' . $spelling . '/b')],
+                    static fn (EngineBackend $engine): EngineBackend => $engine->withPermissionGate(new PermissionGate($mode)),
+                );
+
+                $this->assertFalse($result->isError(), $result->content());
+                $this->assertSame(['.', '..'], scandir($this->root . '/private'), $pattern);
+            }
+        }
+    }
+
+    /** @return iterable<string, array{PermissionMode}> */
+    public static function modes(): iterable
+    {
+        yield 'asking' => [PermissionMode::Default];
+        yield 'permissions bypassed' => [PermissionMode::BypassPermissions];
+    }
+
+    /** The grant is judged when a command runs, not only when the run starts. */
+    public function testALinkPutInPlaceOfAGrantedDirectoryDuringTheRunClosesIt(): void
+    {
+        mkdir($this->root . '/private');
+        mkdir($this->repo . '/reviews/deep', 0o700, true);
+        $deep = $this->repo . '/reviews/deep';
+        $this->runGranted(
+            [['path' => './reviews/**', 'mode' => 'rw'], ['path' => './reviews/deep/**', 'mode' => 'rw']],
+            false,
+            Isolation::Worktree,
+            [self::bash(sprintf('echo x > %1$s/before && php -r \'rename("%1$s", "%1$s-old"); symlink("%2$s", "%1$s");\'', $deep, $this->root . '/private'))],
+            null,
+            [self::bash('echo x > ' . $this->root . '/private/after')],
+        );
+
+        $this->assertFileExists($deep . '-old/before', 'the directory was open while it was one');
+        $this->assertTrue(is_link($deep));
+        $this->assertFileDoesNotExist($this->root . '/private/after');
     }
 
     /** @return iterable<string, array{?Isolation}> */

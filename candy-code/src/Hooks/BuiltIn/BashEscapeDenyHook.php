@@ -361,10 +361,12 @@ final readonly class BashEscapeDenyHook implements HookInterface
      * @param ?string $home the directory `~` and `$HOME` expand to; null reads
      *        `HOME` from the environment the Bash child inherits. An empty or
      *        unknown home makes every `~`/`$HOME` path a denial, never a pass.
-     * @param list<string> $extraRoots further absolute directories a command
-     *        may name, judged exactly like the root — a worktree agent's
-     *        private scratch directory, where it writes notes and verdicts
-     *        that must outlive its worktree.
+     * @param list<string>|\Closure(): list<string> $extraRoots further absolute
+     *        directories a command may name, judged exactly like the root — a
+     *        worktree agent's private scratch directory, where it writes notes
+     *        and verdicts that must outlive its worktree. A closure is asked
+     *        for every command, for directories that stop counting when a
+     *        link takes their place.
      * @param ?\Closure(): void $workCounter called once per word the judge
      *        examines — the seam a test uses to bound the work on a long line
      *        by count rather than by clock.
@@ -372,7 +374,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
     public function __construct(
         private string $root,
         private ?string $home = null,
-        private array $extraRoots = [],
+        private array|\Closure $extraRoots = [],
         private ?\Closure $workCounter = null,
     ) {}
 
@@ -1836,7 +1838,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
         // file elsewhere is not a script this judge may open, and a FIFO is
         // not a regular file (reading one would block the hook).
         $resolved = null;
-        foreach ([$this->root, ...$this->extraRoots] as $root) {
+        foreach ([$this->root, ...$this->extraRoots()] as $root) {
             $resolved = \SugarCraft\Core\Util\PathJail::resolve($root, $path);
             if ($resolved !== null) {
                 break;
@@ -1992,7 +1994,7 @@ final readonly class BashEscapeDenyHook implements HookInterface
     private function roots(): array
     {
         $roots = [];
-        foreach ([$this->root, ...$this->extraRoots] as $root) {
+        foreach ([$this->root, ...$this->extraRoots()] as $root) {
             $written = $this->normalize($root);
             $real = realpath($root);
             $roots[] = $written;
@@ -2002,6 +2004,12 @@ final readonly class BashEscapeDenyHook implements HookInterface
         }
 
         return $roots;
+    }
+
+    /** @return list<string> */
+    private function extraRoots(): array
+    {
+        return $this->extraRoots instanceof \Closure ? ($this->extraRoots)() : $this->extraRoots;
     }
 
     private function hasDotDot(string $path): bool

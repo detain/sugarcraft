@@ -139,17 +139,22 @@ final readonly class Agent
      * The `jailAllow` patterns a run of this agent gets, with a worktree or
      * without: all of them, or from a project the user does not trust only
      * those that stay inside $root. A checked-out repository must not be able
-     * to open the rest of the disk to a run of its own agent.
+     * to open the rest of the disk to a run of its own agent. Those carry
+     * $root as their bound, since a link can still take a pattern out of it
+     * after this check ({@see PathJailConfig::writableBases()}).
      *
      * @param string $root the directory relative patterns are anchored at
-     * @return list<array{path: string, mode: string}>
+     * @return list<array{path: string, mode: string, within?: string}>
      */
     public function openJailAllow(string $root): array
     {
-        return $this->jailAllowTrusted ? $this->jailAllow : array_values(array_filter(
-            $this->jailAllow,
-            static fn (array $entry): bool => PathJailConfig::staysInside($entry['path'], $root),
-        ));
+        return $this->jailAllowTrusted ? $this->jailAllow : array_map(
+            static fn (array $entry): array => $entry + ['within' => $root],
+            array_values(array_filter(
+                $this->jailAllow,
+                static fn (array $entry): bool => PathJailConfig::staysInside($entry['path'], $root),
+            )),
+        );
     }
 
     /**
