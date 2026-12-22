@@ -235,7 +235,7 @@ final class Serve
         }
         $askedFor = !$config->dirBrowseLocalOnly;
         if ($config->browseRoot === null && $config->isLocalOnly()) {
-            $config = $config->withDirBrowse(true, localOnly: true)->withBrowseRoot('/');
+            $config = $config->withBrowseRoot('/');
         }
         $root = $config->browseRoot ?? HomeDirectory::resolved();
         if ($root === null) {

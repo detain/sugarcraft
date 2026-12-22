@@ -342,7 +342,7 @@ final class ServeArgsTest extends TestCase
         self::assertSame($slash, $byItself->browseRoot);
         $asked = Serve::config(self::parse(['serve', '--allow-dir-browse']), [], []);
         self::assertSame($slash, $asked->browseRoot);
-        self::assertTrue($asked->dirBrowseLocalOnly, 'nobody asked for the whole filesystem');
+        self::assertFalse($asked->dirBrowseLocalOnly, 'asked for, it is for every client that may sign in');
 
         $home = \getenv('HOME');
         $mine = \realpath(\sys_get_temp_dir()) . '/cc-browse-home-' . \bin2hex(\random_bytes(4));

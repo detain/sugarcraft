@@ -129,11 +129,14 @@ final class DirBrowseReachTest extends TestCase
         }
     }
 
-    /** The whole filesystem was not asked for either, so a forwarded client does not get it with the flag alone. */
-    public function testAskedForWithoutARootAForwardedConnectionIsStillRefused(): void
+    /** What the owner asked for is not taken back because of the way a client came. */
+    public function testAskedForAForwardedConnectionBrowsesToo(): void
     {
         $this->serve(['--allow-dir-browse']);
-        $this->assertRefused(['X-Forwarded-For' => '203.0.113.9'], '--allow-dir-browse');
+        $socket = $this->connected(['X-Forwarded-For' => '203.0.113.9']);
+
+        self::assertSame(['enabled' => true, 'root' => '/', 'reason' => null], $this->hello($socket)['features']['dirBrowse']);
+        $socket->close();
     }
 
     public function testAskedForWithARootAForwardedConnectionBrowsesThatRoot(): void

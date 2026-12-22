@@ -1401,10 +1401,9 @@ browse root. Whether it may depends on who can reach the server:
 `--allowed-host`, `--allowed-ips`, `--allowed-origin`, `server.trustedProxies`
 and `webhooks`: each of them says that something elsewhere is meant to get
 through. A proxy or tunnel that was set up without telling the server cannot be
-seen in the settings, so whatever the server allowed only because it looked
-local — browsing itself, or `/` as its root — also needs a connection that a
-program of the user who runs the server opened itself. A WebSocket upgrade that
-carries `X-Forwarded-For`, `Forwarded`, `Via`, `CF-Connecting-IP` or another
+seen in the settings, so browsing that is on only because the server looked
+local also needs a connection that a program of the user who runs the server
+opened itself. A WebSocket upgrade that carries `X-Forwarded-For`, `Forwarded`, `Via`, `CF-Connecting-IP` or another
 forwarding header is refused the picker, and on Linux so is one whose other end,
 by `/proc/net/tcp`, belongs to another user: nginx, haproxy, docker's proxy or a
 relay of root's. Such a client is told so in `features.dirBrowse.reason`, with
@@ -1416,7 +1415,8 @@ headers where the owner of a connection cannot be told, which is any system but
 Linux, and a `/proc` that cannot be read; there, set `server.dirBrowse` to
 `false` if you put a plain relay in front of the server.
 
-To offer the picker through a proxy, ask for it and name the root:
+Asked for, the picker is there for every signed-in client, whichever way it
+came; name the root as well, since on such a server it is `/` otherwise:
 
 ```sh
 candy-code serve --allow-dir-browse --browse-root ~/src
