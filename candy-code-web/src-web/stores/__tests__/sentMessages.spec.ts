@@ -201,6 +201,18 @@ describe('a page loaded anew before the look-up', () => {
     expect(sends()).toEqual({})
   })
 
+  it('does not say that the text is in the box when another one is', async () => {
+    await (await open()).send('hello')
+    gone()
+    const after = await open()
+    after.layout.setDraft('s1', 'something else, no hello')
+    await asks(after)
+    after.wire.socket.fail(-32603, 'internal', 'it broke')
+    await flush()
+    expect(after.session.sendNotice).toContain('may or may not have been done')
+    expect(after.session.sendNotice).not.toContain('in the box')
+  })
+
   it('sends it once more by hand when it never arrived', async () => {
     const { key } = await (await open()).send('hello')
     gone()
@@ -238,7 +250,7 @@ describe('a page loaded anew before the look-up', () => {
     await asks(after)
     after.wire.socket.fail(-32601, 'method_not_found', 'unknown method')
     await flush()
-    expect(after.session.sendNotice).toContain('may or may not have been done')
+    expect(after.session.sendNotice).toMatch(/may or may not have been done.*back in the box, and Enter sends it/)
     expect(after.layout.draft('s1')).toBe('something else\n\nhello')
     expect(sends()).toEqual({})
     const again = after.session.send('hello', 'steer', [], [], 'hello')

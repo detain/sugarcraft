@@ -5,6 +5,7 @@ import type { Plugin } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
+import { helloResult } from '../../__tests__/fakes'
 import { ask, Wire } from '../../components/grid/__tests__/harness'
 import { runClientAction } from '../../lib/clientActions'
 import Composer from '../../components/Composer.vue'
@@ -102,6 +103,30 @@ describe('typing while a message is on its way', () => {
     await input(wrapper).trigger('keydown', { key: 'Enter' })
     expect(useLayoutStore().draft('s1')).toBe('half a prompt')
     expect(wire.sent('session.send')).toHaveLength(0)
+  })
+
+  it('says of one nobody can tell about, once, where its text is and what sends it', async () => {
+    const wrapper = await openSession()
+    await input(wrapper).setValue('hello')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    wire.socket.drop()
+    wire.timers.advance(2_000)
+    await flushPromises()
+    wire.socket.open()
+    wire.socket.answer(helloResult({ server: { version: '1.0.0', connectionId: 'c2', root: '/repo', pid: 2, boot: 'boot-2' }, resumed: { s1: { fromSeq: 1, throughSeq: 0, pendingAsks: [] } } }), 'hello')
+    await flushPromises()
+    // The one who sent it asks, and so does the page once it has the session of the new server.
+    for (const asked of [1, 2]) {
+      await vi.waitFor(() => expect(wire.sent('session.received')).toHaveLength(asked))
+      wire.socket.fail(-32603, 'internal', 'it broke', wire.sent('session.received').at(-1)?.id)
+      await flushPromises()
+      if (asked === 1) wire.answer('session.subscribe', { reset: true, throughSeq: 0, pendingAsks: [], snapshot: { sessionId: 's1', status: 'idle', lastSeq: 0, pendingAsks: [], queue: [], messages: [] } })
+    }
+    const page = wrapper.find('.dock').text()
+    expect(page.match(/may or may not have been done/g)).toHaveLength(1)
+    expect(wrapper.find('[data-testid="session-error"]').text()).toMatch(/the text is back in the box, and Enter sends it/)
+    expect(useLayoutStore().draft('s1')).toBe('hello')
+    expect(useSessionStore('s1').sendNotice, 'both said it').toContain('may or may not have been done')
   })
 
   it('holds back no other session the page turns to', async () => {

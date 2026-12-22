@@ -6,6 +6,7 @@ import LiveReply from '../LiveReply.vue'
 import PermissionCard from '../PermissionCard.vue'
 import { answerOptions, type PolicyScope, type Refused, type Reply } from '../../lib/askAnswer'
 import { keyArgument, oneLine, sessionLabel, sessionStatus, spendLabel } from '../../lib/format'
+import { besideError } from '../../lib/besideError'
 import { unsentText } from '../../lib/unsentText'
 import { useApprovalsStore } from '../../stores/approvals'
 import { useConnectionStore } from '../../stores/connection'
@@ -35,6 +36,7 @@ const sending = ref(false)
 const error = ref<string | null>(null)
 // The server's persistence verdict for the last answer attempted here.
 const notice = ref<string | null>(null)
+const sendNotice = computed(() => besideError(session.value.sendNotice, error.value))
 
 const session = computed<SessionStore>(() => useSessionStore(props.id))
 const state = computed(() => session.value.state)
@@ -173,7 +175,7 @@ async function answer(askId: string, reply: Reply, cascade: boolean, note: strin
     <p v-if="error" class="error" role="alert" data-testid="tile-error">{{ error }}</p>
     <!-- ccweb-parity-004: the same deferred-retry sentence the pane shows; a tile
          sends prompts too, and must not look dead while it waits out the server. -->
-    <p v-if="session.sendNotice" class="save-notice" role="status" data-testid="tile-busy-notice">{{ session.sendNotice }}</p>
+    <p v-if="sendNotice" class="save-notice" role="status" data-testid="tile-busy-notice">{{ sendNotice }}</p>
     <p v-if="notice" class="save-notice" role="status" data-testid="tile-save-notice">{{ notice }}</p>
   </article>
 </template>

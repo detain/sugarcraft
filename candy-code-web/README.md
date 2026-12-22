@@ -224,7 +224,8 @@ documents the protocol and the UI).
   out again only once the server said that it does not have it and no other tab
   is sending it. When the restart cut a turn
   off, it says so, and messages that were waiting behind that turn are back in
-  the box. Of any other change it says that it is not known whether it was
+  the box. Of a message the server cannot tell about it says so, that its text
+  is back in the box and that Enter sends it. Of any other change it says that it is not known whether it was
   done, and which list shows it (`protocol/outcome.ts`; per method in
   SERVER.md, "Every method that changes something").
 - **A restarted server** is joined again without a question: it keeps the

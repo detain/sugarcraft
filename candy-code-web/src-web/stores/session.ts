@@ -15,6 +15,7 @@ import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
 import { useClientToolsStore } from './clientTools'
+import { useDraftsStore } from './drafts'
 import { useLayoutStore } from './layout'
 import { sentMessages, type SentMessage } from './sentMessages'
 import { useSessionsStore } from './sessions'
@@ -562,10 +563,10 @@ function setup(sessionId: string) {
       }
       sentMessages.asking(key)
       const found = await lookUp([key])
-      if (found === null) throw failure
+      if (found === null) throw failure.kind === 'outcome_unknown' ? unknown({ text, box }) : failure
       if (found === 'cannot say') {
         lost(key, text, box)
-        throw failure
+        throw failure.kind === 'outcome_unknown' ? unknown({ text, box }) : failure
       }
       if (found.held.includes(key)) {
         sentMessages.taken(key, queuedAs(text))
@@ -589,9 +590,10 @@ function setup(sessionId: string) {
    * to go out now, and never answered for.
    */
   async function arrivedBefore(again: SentMessage[]): Promise<SentMessage | null> {
-    if (!(await settle()) || again.some(({ key }) => fates.get(key) === 'unknown')) {
+    const [first] = again
+    if (first !== undefined && (!(await settle()) || again.some(({ key }) => fates.get(key) === 'unknown'))) {
       sendNotice.value = null
-      throw outcomeUnknown('session.send')
+      throw unknown(first)
     }
     if (again.some(({ key }) => fates.get(key) === 'elsewhere')) {
       throw new ProtocolError(0, t('web.chrome.connection.elsewhere'), 'under_way_elsewhere')
@@ -679,7 +681,7 @@ function setup(sessionId: string) {
     const open = mine.filter(({ key }) => sentMessages.stands(key))
     if (found === null) {
       settled = false
-      if (open.length > 0) say(outcomeUnknown('session.send').message)
+      for (const message of open) say(unknownText(message))
       return false
     }
     settled = true
@@ -717,7 +719,23 @@ function setup(sessionId: string) {
     fates.set(message.key, 'unknown')
     if (message.taken === undefined) putBack(message)
     sentMessages.drop(message.key)
-    say(outcomeUnknown('session.send').message)
+    say(unknownText(message))
+  }
+
+  /**
+   * What stands on the page of a message nobody can tell about. Its text is in
+   * a box as a rule, and Enter is how it goes out again; it is not where
+   * something else was typed instead while the server could not be asked.
+   */
+  function unknownText({ text, box }: Pick<SentMessage, 'text' | 'box'>): string {
+    const boxes = [useLayoutStore().draft(sessionId), useDraftsStore().texts[`tile:${sessionId}`] ?? '']
+    const typed = [text, box ?? ''].map((one) => one.trim()).filter(Boolean)
+    const there = boxes.some((now) => typed.some((one) => goesOn(now, one) || `\n${now}\n`.includes(`\n${one}\n`)))
+    return there ? t('web.chrome.connection.unknown_message') : outcomeUnknown('session.send').message
+  }
+
+  function unknown(message: Pick<SentMessage, 'text' | 'box'>): ProtocolError {
+    return new ProtocolError(0, unknownText(message), 'outcome_unknown', { method: 'session.send' })
   }
 
   /** What this page sent under $key from the box is not done, or nobody knows: it is in there again if it was changed meanwhile. */

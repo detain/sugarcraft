@@ -8,6 +8,7 @@ import RunningAgentsLine from '../components/agents/RunningAgentsLine.vue'
 import { useAgentsStore } from '../stores/agents/agents'
 import { provideClientAction } from '../lib/clientActions'
 import { replyToCopy } from '../lib/copyReply'
+import { besideError } from '../lib/besideError'
 import { unsentText } from '../lib/unsentText'
 import { findPlayable, playing } from '../lib/playMedia'
 import { usePanelsStore } from '../stores/agents/panels'
@@ -36,6 +37,7 @@ const layout = useLayoutStore()
 const error = ref<string | null>(null)
 // The server's persistence verdict for the last answer attempted here.
 const notice = ref<string | null>(null)
+const sendNotice = computed(() => besideError(session.value.sendNotice, error.value))
 /** The sessions a message sent from here is on its way to. */
 const sending = reactive(new Set<string>())
 
@@ -408,7 +410,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
            rather than discarded — the wait it names is painted while the deferred
            re-send is pending, and for a call the client may not repeat it stands
            as the instruction to send the prompt again by hand. -->
-      <p v-if="session.sendNotice" class="save-notice" role="status" data-testid="session-busy-notice">{{ session.sendNotice }}</p>
+      <p v-if="sendNotice" class="save-notice" role="status" data-testid="session-busy-notice">{{ sendNotice }}</p>
       <p v-if="notice" class="save-notice" role="status" data-testid="session-save-notice">{{ notice }}</p>
       <p v-if="session.readOnly" class="save-notice" role="status" data-testid="session-read-only">{{ session.readOnly }}</p>
       <Composer
