@@ -2596,7 +2596,7 @@ and an optional `resumeFrom` run ID:
   - `<runId>.stages/<n>-<stage>.txt` — the capture files (below).
 
   Old runs, a plan's and a saved workflow's alike, are deleted when a new one
-  starts: record, plan, captures, journal, report, stage transcripts and
+  starts: record, plan, captures, item and progress journals, report, stage transcripts and
   mailboxes. A run always stays for **7 days** after it last wrote anything,
   while a process drives it, while the session that started it is open, and
   while it is a pause you may resume: one whose record says it was paused (by

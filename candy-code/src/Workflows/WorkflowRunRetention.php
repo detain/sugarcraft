@@ -219,28 +219,71 @@ final class WorkflowRunRetention
         } catch (WorkflowNotRunningException) {
             return false;
         }
+        $records = $this->holdRecordsOf($run);
         clearstatcache();
         $run = WorkflowRunCatalog::in($this->recordDirectory)->run($runId);
-        if (!WorkflowRunLease::isHeldHere($this->recordDirectory, $runId)
+        if ($records === null
+            || !WorkflowRunLease::isHeldHere($this->recordDirectory, $runId)
             || !$this->isPastItsDays($run)
             || $this->isOfAnOpenSession($run, $session)
             || $this->isStanding($runId)
         ) {
-            WorkflowRunLease::release($this->recordDirectory, $runId);
+            $this->release([...array_values($records ?? []), $runId]);
 
             return false;
         }
-        if (!$run->isPlanRun()) {
-            // What a killed run left; one that failed took its record with it.
-            foreach ($this->savedRecords() as $file => $record) {
-                if (($record['workflowId'] ?? null) === $runId) {
-                    @unlink($file);
-                }
-            }
+        // What a killed run left; one that failed took its record with it.
+        foreach (array_keys($records) as $file) {
+            @unlink($file);
+            @unlink(ItemJournal::pathFor($file));
         }
         WorkflowRunSidecars::remove($this->recordDirectory, $runId);
+        $this->release(array_values($records));
 
         return true;
+    }
+
+    /**
+     * Take the lease of every record of $run that is not named for the run:
+     * a saved workflow's resume holds the one of its record, and has it before
+     * the run's own.
+     *
+     * @return ?array<string, string> lease names by record file; null when a resume holds one, and none is held here then
+     */
+    private function holdRecordsOf(WorkflowRunEntry $run): ?array
+    {
+        $held = [];
+        foreach ($run->isPlanRun() ? [] : $this->savedRecords() as $file => $record) {
+            if (($record['workflowId'] ?? null) !== $run->id) {
+                continue;
+            }
+            $name = basename($file, '.json');
+            // Held here already: this process is resuming it.
+            $own = WorkflowRunLease::isHeldHere($this->recordDirectory, $name);
+            try {
+                if (!$own) {
+                    WorkflowRunLease::acquire($this->recordDirectory, $name);
+                }
+            } catch (WorkflowNotRunningException) {
+                $own = true;
+            }
+            if ($own) {
+                $this->release(array_values($held));
+
+                return null;
+            }
+            $held[$file] = $name;
+        }
+
+        return $held;
+    }
+
+    /** @param list<string> $leases */
+    private function release(array $leases): void
+    {
+        foreach ($leases as $lease) {
+            WorkflowRunLease::release($this->recordDirectory, $lease);
+        }
     }
 
     /** Whether $run, past its days, must stay all the same. */

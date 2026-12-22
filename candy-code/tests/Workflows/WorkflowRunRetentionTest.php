@@ -13,6 +13,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Session\SessionLock;
+use SugarCraft\Code\Workflows\ItemJournal;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
@@ -104,7 +105,7 @@ final class WorkflowRunRetentionTest extends TestCase
     public function testEverythingARunWroteGoesWithItAndSoDoLocksNobodyOwns(): void
     {
         $this->plan('plan-0000000a-2', 9);
-        foreach (['.json', '.report.md', '.stages/1-a.txt', '.items/1.json'] as $file) {
+        foreach (['.json', ItemJournal::SUFFIX, '.report.md', '.stages/1-a.txt', '.items/1.json'] as $file) {
             @mkdir(\dirname($this->dir . '/plan-0000000a-2' . $file), 0o700, true);
             file_put_contents($this->dir . '/plan-0000000a-2' . $file, '{"status":"completed"}');
         }
@@ -169,12 +170,16 @@ final class WorkflowRunRetentionTest extends TestCase
         $this->saved('build-0000000c', 6);
         foreach (['review' => 'review-0000000b', 'build' => 'build-0000000c'] as $name => $run) {
             $this->write($name . '.json', ['workflowId' => $run, 'status' => 'running', 'pid' => 999_999_999], 30);
+            $this->write($name . ItemJournal::SUFFIX, ['base' => 'x'], 30);
         }
 
         self::assertSame([], $this->prune(keep: 2), 'there is room');
         self::assertSame(['review-0000000b'], $this->prune(keep: 0));
         self::assertFileDoesNotExist($this->dir . '/review.json');
+        self::assertFileDoesNotExist($this->dir . '/review' . ItemJournal::SUFFIX, 'and with what its items added to it');
         self::assertFileExists($this->dir . '/build.json', 'it is not seven days old');
+        self::assertFileExists($this->dir . '/build' . ItemJournal::SUFFIX);
+        self::assertSame([], glob($this->dir . '/*' . WorkflowRunLease::SUFFIX));
         $numbers = WorkflowRunNumbers::in($this->dir);
         self::assertSame([true, false, false], array_map($numbers->wasPruned(...), ['review-0000000b', 'build-0000000c', 'review-0000000e']));
     }
@@ -238,6 +243,29 @@ final class WorkflowRunRetentionTest extends TestCase
         }
         $write($file, 'failed');
         self::assertSame('failed', $status(), 'written in place, with its time set back');
+    }
+
+    /** A resume holds its record's lease before it has the run's own. */
+    public function testASavedRunSomebodyBeginsToResumeStays(): void
+    {
+        $this->saved('review-0000000b', 30);
+        $this->write('review.json', ['workflowId' => 'review-0000000b', 'status' => 'running', 'pid' => 999_999_999], 30);
+        $lease = WorkflowRunLease::pathFor($this->dir, 'review');
+        // The parent of this one is alive and is not this one.
+        file_put_contents($lease, json_encode(['runId' => 'review', 'pid' => posix_getppid()]));
+
+        self::assertSame([], $this->prune(keep: 0));
+        self::assertFileExists($this->dir . '/review.json');
+        self::assertFileExists($lease);
+        self::assertFileDoesNotExist(WorkflowRunLease::pathFor($this->dir, 'review-0000000b'), 'its own was given back');
+
+        unlink($lease);
+        WorkflowRunLease::acquire($this->dir, 'review');
+        self::assertSame([], $this->prune(keep: 0), 'nor one this process resumes');
+        self::assertTrue(WorkflowRunLease::isHeldHere($this->dir, 'review'), 'which keeps its lease');
+
+        WorkflowRunLease::release($this->dir, 'review');
+        self::assertSame(['review-0000000b'], $this->prune(keep: 0));
     }
 
     /** A plan run whose stored plan is gone is known by its record alone. */
