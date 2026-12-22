@@ -18,7 +18,7 @@
  * under a path behind a reverse proxy.
  */
 import { clearPromptHistory } from '../stores/promptHistory'
-import { dropCacheScope, rotateCacheScope } from '../stores/storage'
+import { dropCacheScope, enterCacheScope } from '../stores/storage'
 
 export class AuthError extends Error {
   readonly status: number
@@ -119,24 +119,22 @@ async function post(fetchImpl: Fetch, path: string, body: unknown): Promise<Reco
   return json
 }
 
-/** Who the server let in: the same name until its owner token changes; null from a server that names nobody. */
+/** Who the server let in: the same name for the same operator at every sign-in; null from a server that names nobody. */
 function accountOf(json: Record<string, unknown>): string | null {
   return typeof json.account === 'string' && json.account !== '' ? json.account : null
 }
 
 /**
  * Trade a one-time code (or the owner token) for the session cookie and login
- * secret; answers the account. $here is the account this page was let in as
- * before, if it was: the same one coming back finds what it left. Anybody else,
- * and a page that knows of nobody, starts from nothing.
+ * secret; answers the account. The same one coming back finds what it left,
+ * anybody else a page without a trace of it (`enterCacheScope()`).
  */
-export async function login(credential: { code: string } | { token: string }, fetchImpl: Fetch = fetch, here: string | null = null): Promise<string | null> {
+export async function login(credential: { code: string } | { token: string }, fetchImpl: Fetch = fetch): Promise<string | null> {
   const json = await post(fetchImpl, 'login', credential)
   const account = accountOf(json)
-  // CW-DBA-9 (OD-28): the sweep is ordered before the secret lands — the
-  // previous principal's caches and tab state are gone the moment this
-  // session's credentials begin to exist, never after.
-  if (here === null || account !== here) rotateCacheScope()
+  // Before the secret lands: when this sign-in's credentials begin to exist,
+  // nothing of another account is in the page any more.
+  enterCacheScope(account)
   const secret = json.loginSecret
   if (typeof secret === 'string' && secret !== '') storeLoginSecret(secret)
   return account
@@ -177,11 +175,11 @@ export async function canvasLink(sessionId: string, artifactId: string, fetchImp
  * and transcript-view settings, push consent.
  *
  * `dropCacheScope()` is the sweep that makes this provably complete: every
- * key under this login's cache scope, every bare or versioned pre-namespacing
- * copy of a principal key, and the scope pointer itself go together
- * (`stores/storage.ts`). The same sweep runs at the next login, so a session
- * that ended without an explicit sign-out never hands its caches to the
- * following principal either.
+ * key stored for this account, every bare or versioned pre-namespacing copy of
+ * a principal key, and the scope pointer itself go together
+ * (`stores/storage.ts`). A session that ended without an explicit sign-out
+ * leaves its text stored for the account it belongs to, which no other one
+ * reads.
  *
  * `closeNotificationInbox()` sweeps the one store logout cannot reach from
  * localStorage: cards the service worker already queued to the OS inbox

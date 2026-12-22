@@ -9,7 +9,8 @@ import { dropCacheScope, SCOPE_POINTER } from '../storage'
 
 /**
  * A page that the server let in and then refuses: who comes back to it finds
- * the text that was not sent, and somebody else finds nothing.
+ * the text that was not sent, and somebody else finds nothing, and deletes
+ * nothing.
  */
 
 function json(status: number, body: unknown): Response {
@@ -60,6 +61,15 @@ function page(): ReturnType<typeof useConnectionStore> {
   return connection
 }
 
+/** A page that shares nothing with the ones before but what the browser stores. */
+function newTab(): ReturnType<typeof useConnectionStore> {
+  const stored = Object.entries(localStorage)
+  dropCacheScope()
+  localStorage.clear()
+  for (const [key, value] of stored) localStorage.setItem(key, String(value))
+  return page()
+}
+
 async function shakeHands(): Promise<void> {
   await flush()
   const socket = sockets[sockets.length - 1]
@@ -86,6 +96,7 @@ function typed(): string[] {
 }
 
 beforeEach(() => {
+  dropCacheScope()
   localStorage.clear()
   clearLoginSecret()
   server = new FakeServer()
@@ -128,7 +139,7 @@ describe('a restarted server', () => {
     expect(typed()).toEqual(['half a prompt', 'half a note'])
   })
 
-  it('whose owner token changed lets nobody see what the last one typed', async () => {
+  it('that is somebody else\'s hides what the last one typed, and shows it when that one is back', async () => {
     const connection = page()
     await connection.signIn({ code: 'good' })
     await shakeHands()
@@ -141,7 +152,14 @@ describe('a restarted server', () => {
     await shakeHands()
     expect(typed()).toEqual(['', ''])
     expect(connection.takeovers).toBe(1)
-    expect(Object.values(localStorage).join()).not.toContain('half a')
+    useLayoutStore().setDraft('s1', 'of the other')
+    useDraftsStore().put('note', 'of the other')
+
+    server.secret = null
+    server.account = 'a1'
+    await restart()
+    await connection.signIn({ code: 'good' })
+    expect(typed()).toEqual(['half a prompt', 'half a note'])
   })
 
   it('that names no account gets a page that starts from nothing', async () => {
@@ -171,16 +189,22 @@ describe('a sign-in link', () => {
     expect(useLayoutStore().draft('s1')).toBe('half a prompt')
   })
 
-  it('opened when the last sign-in is over starts from nothing', async () => {
+  it('opened when the last sign-in is over shows the same operator what is stored, and nobody else', async () => {
     const first = page()
     await first.signIn({ code: 'good' })
     await shakeHands()
     type()
     server.secret = null
 
-    const second = page()
-    await second.signIn({ code: 'good' })
+    server.account = 'b2'
+    await newTab().signIn({ code: 'good' })
     expect(useLayoutStore().draft('s1')).toBe('')
+
+    server.account = 'a1'
+    const third = newTab()
+    expect(useLayoutStore().draft('s1')).toBe('')
+    await third.signIn({ code: 'good' })
+    expect(useLayoutStore().draft('s1')).toBe('half a prompt')
   })
 
   it('that was used before does not sign out the browser it signed in', async () => {

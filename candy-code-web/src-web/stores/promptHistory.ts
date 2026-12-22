@@ -7,7 +7,7 @@
  * nothing else in the UI changes.
  */
 import { ref } from 'vue'
-import { onKeyErased, physicalKeyMatches, readJson, removeJson, writeJson } from './storage'
+import { onKeyErased, onScopeChange, physicalKeyMatches, readJson, removeJson, writeJson } from './storage'
 
 /** How far back the ring reaches; the oldest entry falls off the tail. */
 export const PROMPT_HISTORY_CAP = 50
@@ -92,7 +92,7 @@ export function searchPromptHistory(history: string[], query: string): string[] 
   return history.filter((entry) => entry.toLowerCase().includes(needle))
 }
 
-/** Listeners told when the stored ring is erased — here or in another tab. */
+/** Listeners told when the stored ring is erased — here or in another tab — or is another account's. */
 type ClearedListener = () => void
 const clearedListeners = new Set<ClearedListener>()
 let clearWatchAttached = false
@@ -119,7 +119,7 @@ function onStorageEvent(event: StorageEvent): void {
  * The `storage` event never fires in the tab that made the change, so
  * `clearPromptHistory()` below notifies in-tab listeners directly; cross-tab
  * removals arrive over the lazily-attached window listener (at most one).
- * MAJOR-1 adds the in-tab erase bus beside the window listener: `rotate-` and
+ * MAJOR-1 adds the in-tab erase bus beside the window listener: `enter-` and
  * `dropCacheScope()` fire the ring's logical key, so a sign-out or a re-login
  * in THIS tab reaches the ring's holders the same way the drafts watcher
  * reaches the map's — a scope swap in the owning tab must not leave an open
@@ -134,6 +134,7 @@ export function onPromptHistoryCleared(listener: ClearedListener): () => void {
       window.addEventListener('storage', onStorageEvent)
     }
     onKeyErased(KEY, notifyCleared)
+    onScopeChange({ enter: notifyCleared })
     clearWatchAttached = true
   }
   clearedListeners.add(listener)
@@ -148,7 +149,7 @@ export function onPromptHistoryCleared(listener: ClearedListener): () => void {
  * open tab's next send rewrite the whole pre-sign-out history from memory).
  * Other tabs hear it over the `storage` event.
  * What the viewer typed stays on this browser — in the ring, under the
- * current login's cache scope (`stores/storage.ts`, CW-DBA-9) — until it is
+ * account's own name (`stores/storage.ts`, CW-DBA-9) — until it is
  * cleared: the palette's “Clear prompt history” action and sign-out both
  * erase it, and it was never sent anywhere except the server that answered
  * those very prompts.

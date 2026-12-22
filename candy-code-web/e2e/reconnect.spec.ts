@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, WebSocketRoute } from '@playwright/test'
@@ -110,6 +111,31 @@ test('a server that lost its sign-ins asks on the spot, and the page goes on whe
   await expect(page.getByTestId('connection-status')).toContainText('connected')
   await expect(again).toHaveCount(0)
   await still()
+})
+
+test('after a change of the owner token a sign-in link in a new tab finds the unsent text, and takes the old tab along', async ({ page, server }) => {
+  await page.goto(server.freshSignInUrl())
+  const id = await newSession(page)
+  await page.getByTestId('composer-input').fill('half a prompt')
+  const before = server.token
+  server.token = randomBytes(32).toString('hex')
+  await server.restart()
+  await expect(page.getByTestId('sign-in-again')).toBeVisible({ timeout: 60_000 })
+
+  const second = await page.context().newPage()
+  await second.goto(server.freshSignInUrl())
+  await expect(second.getByTestId('connection-status')).toContainText('connected')
+  await second.goto(`${server.baseURL}/#/s/${id}`)
+  await expect(second.getByTestId('composer-input')).toHaveValue('half a prompt')
+  await second.reload()
+  await expect(second.getByTestId('composer-input')).toHaveValue('half a prompt')
+
+  await expect(page.getByTestId('sign-in-again')).toHaveCount(0)
+  await expect(page.getByTestId('connection-status')).toContainText('connected')
+  await expect(page.getByTestId('composer-input')).toHaveValue('half a prompt')
+  const stored = await page.evaluate(() => JSON.stringify(localStorage))
+  expect(stored).not.toContain(before)
+  expect(stored).not.toContain(server.token)
 })
 
 /**

@@ -120,17 +120,6 @@ final class TokenStore
     }
 
     /**
-     * A name for who signs in with this token: the same for every sign-in and
-     * across restarts, another one once the token changes. It is told only to a
-     * browser that has just signed in, says nothing about the token (a keyed
-     * hash, cut to 64 bits) and opens nothing.
-     */
-    public function account(): string
-    {
-        return \substr(\hash_hmac('sha256', 'candy-code web account', $this->token()), 0, 16);
-    }
-
-    /**
      * Forget the cached token and read the file again (a `serve token
      * --rotate` in another process replaced it). Answers whether the token
      * changed. An override has no file behind it and never changes.

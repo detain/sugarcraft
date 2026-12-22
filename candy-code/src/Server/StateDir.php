@@ -18,6 +18,7 @@ use SugarCraft\ServeProtocol\Discovery\StateDirReader;
  * | File | What |
  * |---|---|
  * | `token` | the owner token ({@see Auth\TokenStore}), 0600 |
+ * | `account` | the random name the owner's browsers keep their unsent text under ({@see Auth\OwnerId}), 0600 |
  * | `sessions.json` | hash-only cookie-session rows across restarts ({@see Auth\SessionFileStore}), 0600 |
  * | `server.json` | the discovery record ({@see DiscoveryFile}), 0600 |
  * | `server.lock` | the singleton lock, held for the server's whole life |

@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useConnectionStore } from './connection'
 import { useSessionsStore } from './sessions'
-import { eraseKey, onKeyErased, physicalKeyMatches, readJson, writeJson } from './storage'
+import { cacheScope, eraseKey, onKeyErased, onScopeChange, physicalKeyMatches, readJson, removeJson, storageKey, writeJson } from './storage'
 
 const DRAFT_LIMIT = 50
 
@@ -66,6 +66,7 @@ export const useLayoutStore = defineStore('layout', () => {
   const sidebarOpen = ref(false)
   const approvalsOpen = ref(false)
   const lastSessionId = ref<string | null>(readJson<string | null>('lastSession', null))
+  /** Holds nothing stored until the server has let the page in, which says whose text to show. */
   const drafts = ref<Record<string, string>>(readJson<Record<string, string>>('drafts', {}))
   const tabs = ref<string[]>(strings(readJson<unknown>('tabs', [])).slice(0, MAX_TABS))
   const mode = ref<LayoutMode>(readJson<LayoutMode>('mode', 'tabs') === 'grid' ? 'grid' : 'tabs')
@@ -237,6 +238,16 @@ export const useLayoutStore = defineStore('layout', () => {
     drafts.value = {}
   })
 
+  // Another account's text is stored under another name, and stays there.
+  onScopeChange({
+    leave: () => { if (dirtyKeys.size > 0) persistDrafts() },
+    enter: () => {
+      const typed = drafts.value
+      drafts.value = { ...readJson<Record<string, string>>('drafts', {}), ...typed }
+      if (Object.keys(typed).length > 0) persistDrafts()
+    },
+  })
+
   // OD-28: sign-out sweeps the tab-restore state with the caches — the
   // in-memory strip and pointers must die with their disk copies, or this
   // tab's own watch-writers would re-persist session ids the sweep just
@@ -265,15 +276,12 @@ export const useLayoutStore = defineStore('layout', () => {
   // never again equals, which silently stopped the cross-tab clear from
   // emptying this tab (and let the pagehide flush below re-persist the dead
   // principal's map into whoever's live bucket the pointer names).
-  // The match is by physical NAME, so a non-null write from a foreign
-  // bucket passes the guard too and this tab merges that map into memory —
-  // the over-clearing-safe law only argued the removal case; this direction
-  // is benign the same way, as the shared-origin era merged every tab's
-  // every write, and the copy only ever flushes into this page's live
-  // bucket, which the next rotate/drop sweep deletes.
+  // A write counts only from this account's own bucket: another account's
+  // text is nothing to merge.
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('storage', (event: StorageEvent) => {
       if (event.key !== null && !physicalKeyMatches('drafts', event.key)) return
+      if (event.newValue !== null && event.key !== storageKey('drafts')) return
       if (event.key === null || event.newValue === null) {
         if (persistTimer !== null) {
           clearTimeout(persistTimer)
@@ -282,6 +290,8 @@ export const useLayoutStore = defineStore('layout', () => {
         pendingErases.clear()
         dirtyKeys.clear()
         drafts.value = {}
+        // A flush of this tab may have come between the sign-out and its news.
+        if (cacheScope() === null) removeJson('drafts')
         return
       }
       try {

@@ -22,7 +22,8 @@ const BIN = process.env.CANDY_CODE_BIN ?? resolve(WEB_ROOT, '../candy-code/bin/c
 const PHP = process.env.PHP_BINARY ?? 'php'
 
 export class CandyCodeServer {
-  readonly token = randomBytes(32).toString('hex')
+  /** The owner token of the next start; `restart()` after giving it another value is a token change. */
+  token = randomBytes(32).toString('hex')
   private child: ChildProcess | null = null
   private stderr = ''
   port = 0

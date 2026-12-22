@@ -6,21 +6,21 @@
  * by `protocol/auth.ts` under its own key) is origin-scoped, minted by this
  * very sign-in, and useless without the HttpOnly cookie beside it.
  *
- * CW-DBA-9 (OD-28) adds the principal scope. The transcript caches — the
- * drafts map and the prompt-history ring — persist under a per-login scope
- * segment (`candy-code-web:<scope>/drafts`), and `rotateCacheScope()` /
- * `dropCacheScope()` sweep everything one principal left when the next
- * sign-in rotates the scope or a sign-out drops it. The scope is minted
- * client-side because the browser cannot read the identity behind the
- * HttpOnly cookie, and the hello answer names no stable user — this is the
- * only handle the client has to key its own caches by. A page that starts
- * with no pointer reads a private ephemeral segment instead, so cold-booting
- * on a browser someone else left signed-in meets empty caches, never the
- * previous principal's — the isolation holds even before logout ever fires.
+ * What somebody typed — the drafts map and the prompt-history ring — belongs
+ * to who typed it: it is stored under the account the server names at a
+ * sign-in (`candy-code-web:<account>/drafts`). The same account finds it again
+ * after any sign-in, whatever happened to the owner token; another one gets a
+ * place of its own, and what is stored for the first stays there, not shown.
+ * Signing out deletes what the account that signs out has stored, and no
+ * other's. `enterCacheScope()` and `dropCacheScope()` are the two transitions.
+ *
+ * A page the server has not let in yet reads none of it: what is stored may be
+ * somebody else's than who sits here now. A server that names no account gives
+ * every sign-in a place of its own, never found again.
  */
 const PREFIX = 'candy-code-web:'
 
-/** The pointer naming whose bucket the transcript caches live in. */
+/** Whose tab state is stored; gone after a sign-out. */
 export const SCOPE_POINTER = PREFIX + 'cacheScope'
 
 /** A minted scope must be path-safe inside a localStorage name. */
@@ -32,35 +32,34 @@ const SCOPED_KEYS = new Set(['drafts', 'promptHistory'])
 /** Everything one principal left behind that is not a preference. */
 const PRINCIPAL_KEYS = ['drafts', 'promptHistory', 'tabs', 'lastSession', 'focused']
 
+/** Whose bucket this page uses, from the moment the server let it in: another tab may let in somebody else. */
+let pageScope: string | null = null
+/** Where a page writes before that. */
 let ephemeralScope: string | null = null
+
+/** What a minted name starts with: nobody comes back to such a bucket. */
+const NOBODY = 'nobody-'
+/** Also the names that were minted for every sign-in before there were accounts. */
+const NOBODYS = /^(nobody-.*|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{32})$/
 
 function mintScope(): string {
   try {
     const uuid = globalThis.crypto?.randomUUID?.()
-    if (typeof uuid === 'string' && SCOPE_PATTERN.test(uuid)) return uuid
+    if (typeof uuid === 'string' && SCOPE_PATTERN.test(NOBODY + uuid)) return NOBODY + uuid
   } catch {
     // no WebCrypto: the Math.random fallback below
   }
   let hex = ''
   while (hex.length < 32) hex += Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0')
-  return hex
+  return NOBODY + hex
 }
 
 /**
- * The scope segment the cache keys resolve to RIGHT NOW: the persisted
- * pointer when one is set — read live, so two tabs of one login share the
- * same bucket and `storage` events keep matching — otherwise a per-page
- * ephemeral that was never persisted and is nobody else's to read.
+ * The scope segment the cache keys resolve to RIGHT NOW: the account this page
+ * was let in as; before that a per-page one that is nobody else's to read.
  */
 function currentScope(): string {
-  try {
-    const stored = globalThis.localStorage?.getItem(SCOPE_POINTER)
-    if (typeof stored === 'string' && SCOPE_PATTERN.test(stored)) return stored
-  } catch {
-    // storage blocked: the ephemeral scope still isolates this page
-  }
-  if (ephemeralScope === null) ephemeralScope = mintScope()
-  return ephemeralScope
+  return pageScope ?? (ephemeralScope ??= mintScope())
 }
 
 /** The localStorage name a logical key resolves to under the current scope. */
@@ -105,26 +104,14 @@ export function storageKey(key: string): string {
 }
 
 /**
- * Whether a `storage` event's key names THIS logical key's stored copy, under
- * any scope the event could plausibly arrive from: the name resolving live,
- * any other principal's bucket (`candy-code-web:<scope>/key`), or the bare
- * pre-namespacing copy. Cross-tab watchers MUST compare per event,
- * never against a name captured at module or setup time — the scope rotates
- * under every login and sign-out, and a snapshot matcher goes silently stale
- * at the first transition (the sign-out in the other tab then no longer
- * empties this tab's memory, and this tab's next flush re-persists the dead
- * principal's text into the live bucket). Over-clearing is the safe direction
- * for the foreign-bucket leg: a sweep made in another tab deletes this tab's
- * OLD-bucket file, and by the time the event lands the pointer has usually
- * already moved, so live matching alone cannot see it.
+ * Whether a `storage` event's key names THIS logical key's stored copy: the
+ * name resolving live, or the bare pre-namespacing copy. Cross-tab watchers
+ * MUST compare per event, never against a name captured at module or setup
+ * time — a sign-in moves the name.
+ * What happens in another account's bucket is not this page's.
  */
 export function physicalKeyMatches(key: string, eventKey: string): boolean {
-  if (eventKey === physical(key)) return true
-  if (eventKey === PREFIX + key) return true
-  if (!SCOPED_KEYS.has(key)) return false
-  if (!eventKey.startsWith(PREFIX) || !eventKey.endsWith('/' + key)) return false
-  const bucket = eventKey.slice(PREFIX.length, eventKey.length - key.length - 1)
-  return bucket !== '' && !bucket.includes('/')
+  return eventKey === physical(key) || eventKey === PREFIX + key
 }
 
 /** Drop a stored key entirely — the way out for anything a viewer recorded. */
@@ -163,71 +150,120 @@ function fireErase(key: string): void {
   for (const listener of [...(eraseWatchers.get(key) ?? [])]) listener()
 }
 
-/**
- * Remove everything one principal left (CW-DBA-9): every scoped bucket
- * member — no inventory key carries a '/' unsuffixed, so a shape scan is an
- * exact membership test — plus the bare pre-namespacing copy of the principal
- * keys. Those names carried transcript text and tab state
- * since before any scope existed, so anything still under them belongs to a
- * previous principal by definition.
- */
-function sweepPrincipalState(): void {
+/** What a holder of an account's text does when this page changes hands; both name the account's bucket. */
+export interface ScopeHolder {
+  /** The page is still $scope's: store what is not stored yet. */
+  leave?: (scope: string) => void
+  /**
+   * The page is $scope's now: take up what is stored. What the last account
+   * held in memory is forgotten by then; what is still there was typed on this
+   * page before the server let it in.
+   */
+  enter?: (scope: string) => void
+}
+
+const scopeHolders = new Set<ScopeHolder>()
+
+export function onScopeChange(holder: ScopeHolder): void {
+  scopeHolders.add(holder)
+}
+
+/** Delete the buckets $goes picks by their name. */
+function sweepBuckets(goes: (scope: string) => boolean): void {
   try {
     const store = globalThis.localStorage
     if (!store) return
     for (let i = store.length - 1; i >= 0; i -= 1) {
       const name = store.key(i)
       if (name === null || !name.startsWith(PREFIX)) continue
-      if (name.slice(PREFIX.length).includes('/')) store.removeItem(name)
-    }
-    for (const key of PRINCIPAL_KEYS) {
-      store.removeItem(PREFIX + key)
+      const slash = name.indexOf('/')
+      if (slash !== -1 && goes(name.slice(PREFIX.length, slash))) store.removeItem(name)
     }
   } catch {
     // storage blocked: the scope is a memory-only luxury in that browser anyway
   }
 }
 
-/**
- * New principal (login): sweep the previous one's state, then mint a fresh
- * scope before this session's secret is even stored. The sweep is what makes
- * sign-out provably complete in the inverse direction — a sign-in never
- * inherits a bucket, even when the previous session ended without logout.
- */
-export function rotateCacheScope(): void {
-  sweepPrincipalState()
+/** The tab state, which is stored for whoever the pointer names, and the copies from before there were buckets. */
+function sweepBare(): void {
   try {
-    globalThis.localStorage?.setItem(SCOPE_POINTER, mintScope())
+    for (const key of PRINCIPAL_KEYS) globalThis.localStorage?.removeItem(PREFIX + key)
   } catch {
-    // storage blocked: stay on the page's ephemeral scope
+    // ditto
   }
-  ephemeralScope = null
-  forgetPrincipalMemory()
 }
 
 /**
- * Tell this tab's live holders to forget what one principal left, and touch
- * nothing stored: for a sign-out made in another tab, which has swept the disk
- * already, and where somebody else may be signed in by now.
+ * The server let this page in as $account (null: it names nobody). The same
+ * account goes on with everything it left; another one finds what is stored for
+ * it, and nothing of the one before, whose text stays stored. $known: with the
+ * sign-in this browser already had, so what is stored without an account's name
+ * is of the same operator, and gets the name. Called before a new sign-in's
+ * secret is stored.
  */
-export function forgetPrincipalMemory(): void {
+export function enterCacheScope(account: string | null, known = false): void {
+  const stored = cacheScope()
+  const unnamed = known ? [pageScope, stored].find((scope) => scope !== null && NOBODYS.test(scope)) ?? null : null
+  const named = account !== null && SCOPE_PATTERN.test(account) && !NOBODYS.test(account)
+  const next = named ? account : unnamed ?? mintScope()
+  if (pageScope !== next) {
+    for (const holder of scopeHolders) if (pageScope !== null) holder.leave?.(pageScope)
+    if (unnamed !== null && unnamed !== next) adoptBucket(unnamed, next)
+    sweepBuckets((scope) => scope !== next && NOBODYS.test(scope))
+    const same = stored === next || (stored !== null && stored === unnamed)
+    if (!same) sweepBare()
+    const before = pageScope
+    pageScope = next
+    if (before !== null) forgetPrincipalMemory()
+    else if (!same) for (const key of PRINCIPAL_KEYS) if (!SCOPED_KEYS.has(key)) fireErase(key)
+    for (const holder of scopeHolders) holder.enter?.(next)
+  }
+  if (stored === next) return
+  try {
+    globalThis.localStorage?.setItem(SCOPE_POINTER, next)
+  } catch {
+    // storage blocked: this page alone knows whose it is
+  }
+}
+
+/** What is stored under $from belongs to $to; its own newer text is not overwritten. */
+function adoptBucket(from: string, to: string): void {
+  try {
+    const store = globalThis.localStorage
+    for (const key of SCOPED_KEYS) {
+      const text = store?.getItem(`${PREFIX}${from}/${key}`) ?? null
+      if (text !== null && store?.getItem(`${PREFIX}${to}/${key}`) === null) store.setItem(`${PREFIX}${to}/${key}`, text)
+    }
+  } catch {
+    // storage blocked or full
+  }
+}
+
+/** Tell this tab's live holders to forget what one principal left, and touch nothing stored. */
+function forgetPrincipalMemory(): void {
   for (const key of PRINCIPAL_KEYS) fireErase(key)
 }
 
 /**
- * Sign-out (OD-28): sweep the transcript caches and the tab-restore state,
- * then drop the pointer, so the next page load starts from nothing even
- * before any later login rotates a fresh scope. Preferences — theme,
- * notifications, diff style, layout mode, keymap, panel and transcript-view
- * settings, push consent — are untouched.
+ * Sign-out (OD-28), here or in another tab, and "clear this page": delete what
+ * this page's account has stored, the tab-restore state and the pointer, and
+ * empty this tab's memory. Where the pointer names somebody else by now, theirs
+ * is left alone. Preferences — theme, notifications, diff style, layout mode,
+ * keymap, panel and transcript-view settings, push consent — are untouched.
  */
 export function dropCacheScope(): void {
-  sweepPrincipalState()
-  try {
-    globalThis.localStorage?.removeItem(SCOPE_POINTER)
-  } catch {
-    // nothing to clear if storage is blocked
+  const own = currentScope()
+  const stored = cacheScope()
+  sweepBuckets((scope) => scope === own || NOBODYS.test(scope))
+  if (stored === null || stored === own) {
+    sweepBare()
+    try {
+      globalThis.localStorage?.removeItem(SCOPE_POINTER)
+    } catch {
+      // nothing to clear if storage is blocked
+    }
   }
+  pageScope = null
   ephemeralScope = null
   forgetPrincipalMemory()
 }

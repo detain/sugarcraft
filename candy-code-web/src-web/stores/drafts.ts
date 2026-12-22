@@ -1,6 +1,6 @@
 import { defineStore, getActivePinia } from 'pinia'
 import { computed, reactive, ref, watch, type WritableComputedRef } from 'vue'
-import { onKeyErased } from './storage'
+import { onKeyErased, onScopeChange } from './storage'
 
 /**
  * Text somebody typed and has not sent or saved yet, wherever in the page that
@@ -12,8 +12,9 @@ import { onKeyErased } from './storage'
  * Kept in memory only: a note or an instruction can hold things that do not
  * belong in localStorage. So leaving the page asks first while there is any.
  * The composer's own drafts are not among them, they are stored
- * (`stores/layout.ts`). A sign-out, and a sign-in, which may be somebody
- * else's, forget these as they do those.
+ * (`stores/layout.ts`). A sign-out forgets these as it does those. When
+ * somebody else signs in on this page they are put away, out of sight, until
+ * the one who typed them is back.
  */
 export const useDraftsStore = defineStore('drafts', () => {
   const texts = reactive<Record<string, string>>({})
@@ -74,6 +75,17 @@ export const useDraftsStore = defineStore('drafts', () => {
   }
 
   onKeyErased('drafts', clear)
+
+  const putAway = new Map<string, { texts: Record<string, string>; origins: Record<string, string> }>()
+  onScopeChange({
+    leave: (scope) => { if (Object.keys(texts).length > 0) putAway.set(scope, { texts: { ...texts }, origins: { ...origins } }) },
+    enter: (scope) => {
+      const left = putAway.get(scope)
+      putAway.delete(scope)
+      Object.assign(texts, left?.texts)
+      Object.assign(origins, left?.origins)
+    },
+  })
 
   function ask(event: BeforeUnloadEvent): void {
     event.preventDefault()

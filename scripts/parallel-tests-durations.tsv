@@ -1602,6 +1602,7 @@ candy-code/tests/Agents/WorktreeContentsTest.php	0.020	2
 candy-code/tests/Tui/Components/TranscriptScanTest.php	0.020	2
 candy-code/tests/Host/Commands/WorkflowStatusDetailTest.php	0.020	10
 candy-code/tests/Tui/Runs/ComposerHintTest.php	0.020	2
+candy-code/tests/Server/OwnerIdTest.php	0.020	4
 candy-code/tests/Memory/NoteSimilarityTest.php	0.019	5
 candy-code/tests/Tui/AgentStatusBarTest.php	0.019	41
 candy-code/tests/Commands/CommandLoaderTest.php	0.019	20

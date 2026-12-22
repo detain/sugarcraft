@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DRAFT_MAX_PERSISTED_CHARS, useLayoutStore } from '../layout'
-import { storageKey } from '../storage'
+import { dropCacheScope, enterCacheScope, storageKey } from '../storage'
 
 /**
  * The draft map: what it costs per keystroke (debounce), what it promises
@@ -222,69 +222,59 @@ describe('draft touch keeps recency (CW-DBA-5)', () => {
 })
 
 /**
- * L-DBA MAJOR-1 (reviews-1103): the cross-tab drafts watcher once compared
- * the event key against `storageKey('drafts')` snapshotted in the store's
- * setup — which runs pre-login, so every rotateCacheScope()/dropCacheScope()
- * moved the drafts under a fresh physical name the snapshot could never
- * match again. The sign-out in the other tab then silently stopped emptying
- * this tab, and this tab's pagehide flush re-persisted the dead principal's
- * whole map into whoever's live bucket the pointer named (the write side
- * resolves live). These pins run the real topology: the pointer changes
- * first, the event arrives under the NEW name second — the shape the
- * in-process suite could not see while setup-snapshot and test-time key
- * were the same ephemeral name.
+ * L-DBA MAJOR-1 (reviews-1103): the watcher once compared the event key
+ * against the name the drafts had when the store was set up, before the
+ * sign-in moved them. The sign-out in the other tab then silently stopped
+ * emptying this tab, and this tab's pagehide flush stored the text again.
  */
 describe('cross-tab drafts watcher survives scope transitions (L-DBA MAJOR-1)', () => {
-  // Foreign-tab transitions are simulated as they actually arrive here: a
-  // direct pointer rewrite plus the storage event, never the local rotate/
-  // drop functions — those would fire this tab's erase bus and pre-empt the
-  // stale-watcher condition under test.
+  // The other tab is simulated as it actually arrives here: the storage
+  // changed directly, then the event, never this tab's own functions.
   const POINTER = 'candy-code-web:cacheScope'
+  const KEY = 'candy-code-web:a0a0a0a0/drafts'
 
-  it('empties the map when a removal lands under the bucket a foreign login rotated into', () => {
-    layout.setDraft('s1', 'secret A')
+  beforeEach(() => {
+    dropCacheScope()
+    enterCacheScope('a0a0a0a0')
+    layout.setDraft('s1', 'half a prompt')
     vi.advanceTimersByTime(300)
-    const snapshotKey = storageKey('drafts') // the name the setup-time matcher knew
-
-    globalThis.localStorage?.setItem(POINTER, 'b1b1b1b1')
-    const liveKey = storageKey('drafts')
-    expect(liveKey).toBe('candy-code-web:b1b1b1b1/drafts')
-    expect(liveKey).not.toBe(snapshotKey)
-
-    globalThis.localStorage?.removeItem(liveKey)
-    window.dispatchEvent(new StorageEvent('storage', { key: liveKey, newValue: null }))
-    expect(layout.draft('s1')).toBe('')
+    expect(storageKey('drafts')).toBe(KEY)
   })
+  afterEach(dropCacheScope)
 
-  it('empties the map when a foreign sign-out sweeps the bucket this tab used to live in', () => {
-    globalThis.localStorage?.setItem(POINTER, 'a0a0a0a0')
-    layout.setDraft('s1', 'old principal text')
-    vi.advanceTimersByTime(300)
-    const oldKey = 'candy-code-web:a0a0a0a0/drafts'
-    expect(storageKey('drafts')).toBe(oldKey)
-
-    globalThis.localStorage?.removeItem(POINTER) // dropCacheScope, minus this tab's bus
-    globalThis.localStorage?.removeItem(oldKey)
-    window.dispatchEvent(new StorageEvent('storage', { key: oldKey, newValue: null }))
-    // The old bucket is dead weight whoever's pointer is live now; the sweep
-    // of it must still empty this tab.
+  it('a sign-out there empties the map, and what this tab wrote meanwhile goes too', () => {
+    globalThis.localStorage?.removeItem(POINTER)
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: null }))
     expect(layout.draft('s1')).toBe('')
-  })
-
-  it('a pagehide after such a clear cannot re-persist the dead principal into the new bucket', () => {
-    globalThis.localStorage?.setItem(POINTER, 'a0a0a0a0')
-    layout.setDraft('s1', 'victim draft')
-    vi.advanceTimersByTime(300)
-    const oldKey = 'candy-code-web:a0a0a0a0/drafts'
-
-    globalThis.localStorage?.setItem(POINTER, 'b2b2b2b2') // foreign login rotates: the pointer is read live at write time
-    globalThis.localStorage?.removeItem(oldKey) // foreign sweep of the old bucket
-    window.dispatchEvent(new StorageEvent('storage', { key: oldKey, newValue: null }))
+    expect(globalThis.localStorage?.getItem(KEY)).toBeNull()
 
     window.dispatchEvent(new Event('pagehide'))
     vi.advanceTimersByTime(400)
-    expect(layout.draft('s1')).toBe('')
-    const raw = globalThis.localStorage?.getItem('candy-code-web:b2b2b2b2/drafts') ?? null
-    expect(raw === null || Object.keys(JSON.parse(raw) as object).length === 0).toBe(true)
+    expect(globalThis.localStorage?.getItem(KEY) ?? '{}').toBe('{}')
+  })
+
+  it('what another account does there is neither shown nor cleared here', () => {
+    const other = 'candy-code-web:b1b1b1b1/drafts'
+    globalThis.localStorage?.setItem(POINTER, 'b1b1b1b1')
+    window.dispatchEvent(new StorageEvent('storage', { key: other, newValue: JSON.stringify({ s1: 'of b', s2: 'of b' }) }))
+    expect(layout.drafts).toEqual({ s1: 'half a prompt' })
+    window.dispatchEvent(new StorageEvent('storage', { key: other, newValue: null }))
+    expect(layout.drafts).toEqual({ s1: 'half a prompt' })
+
+    layout.setDraft('s1', 'half a prompt more')
+    vi.advanceTimersByTime(300)
+    expect(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null')).toEqual({ s1: 'half a prompt more' })
+    expect(globalThis.localStorage?.getItem(other)).toBeNull()
+  })
+
+  it('text typed before the server let the page in stays, beside what was stored', () => {
+    globalThis.localStorage?.setItem(KEY, JSON.stringify({ s1: 'stored', s2: 'stored' }))
+    dropCacheScope()
+    globalThis.localStorage?.setItem(KEY, JSON.stringify({ s1: 'stored', s2: 'stored' }))
+    layout.setDraft('s1', 'typed at once')
+    vi.advanceTimersByTime(300)
+    enterCacheScope('a0a0a0a0', true)
+    expect(layout.drafts).toEqual({ s1: 'typed at once', s2: 'stored' })
+    expect(JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null')).toEqual({ s1: 'typed at once', s2: 'stored' })
   })
 })

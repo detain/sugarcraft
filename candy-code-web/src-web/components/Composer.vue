@@ -387,11 +387,11 @@ let draftBackup = "";
  * WEB-6-P1: the ring was loaded once and lived only here, so a clear made in
  * another tab (sign-out, DevTools, the palette) left this copy standing — and
  * the next send re-persisted the whole pre-clear history from memory. The
- * subscription drops the local copy the moment the stored ring is erased,
- * here or anywhere; unsubscribed on unmount.
+ * subscription takes up what is stored the moment the ring is erased, here or
+ * anywhere, or the server says whose page this is; unsubscribed on unmount.
  */
 const stopHistoryCleared = onPromptHistoryCleared(() => {
-    history.value = [];
+    history.value = loadPromptHistory();
     historyIndex = -1;
     draftBackup = "";
 });

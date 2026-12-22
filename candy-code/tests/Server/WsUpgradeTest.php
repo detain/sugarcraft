@@ -16,7 +16,10 @@ use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Code\Server\Auth\AuthContext;
 use SugarCraft\Code\Server\Auth\CookieSessions;
+use SugarCraft\Code\Server\Auth\OwnerId;
+use SugarCraft\Code\Server\Auth\SessionFileStore;
 use SugarCraft\Code\Server\Auth\TokenStore;
+use SugarCraft\Code\Server\Auth\ViewerTokens;
 use SugarCraft\Code\Server\Http\ApiController;
 use SugarCraft\Code\Server\Http\AuthMiddleware;
 use SugarCraft\Code\Server\Http\StaticFiles;
@@ -44,9 +47,13 @@ final class WsUpgradeTest extends TestCase
 
     private Browser $browser;
 
+    private string $stateDir;
+
     protected function setUp(): void
     {
-        $this->auth = AuthContext::new(TokenStore::new('/nonexistent')->withOverride(self::SERVER_TOKEN));
+        $this->stateDir = \sys_get_temp_dir() . '/candy_ws_upgrade_' . \uniqid('', true);
+        \mkdir($this->stateDir, 0o700);
+        $this->auth = AuthContext::new(TokenStore::new($this->stateDir)->withOverride(self::SERVER_TOKEN));
         $this->server = Server::new(
             ServerConfig::new('/nonexistent')->withPort(0),
             $this->auth,
@@ -67,6 +74,10 @@ final class WsUpgradeTest extends TestCase
         $timer = Loop::addTimer(0.05, static fn () => Loop::stop());
         Loop::run();
         Loop::cancelTimer($timer);
+        foreach ([OwnerId::FILE, SessionFileStore::FILE, ViewerTokens::FILE] as $file) {
+            @\unlink($this->stateDir . '/' . $file);
+        }
+        \rmdir($this->stateDir);
     }
 
     public function testTheListenerAndItsConnectionsAreRegisteredForForkedChildren(): void

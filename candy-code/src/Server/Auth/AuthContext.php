@@ -20,6 +20,7 @@ final class AuthContext
         public readonly Tickets $tickets,
         public readonly RateLimiter $limiter,
         public readonly ViewerTokens $viewerTokens,
+        public readonly OwnerId $ownerId,
     ) {
     }
 
@@ -53,6 +54,7 @@ final class AuthContext
             Tickets::new($clock),
             RateLimiter::new($clock),
             ViewerTokens::persisted($tokens, $clock),
+            OwnerId::forTokenStore($tokens),
         );
     }
 }

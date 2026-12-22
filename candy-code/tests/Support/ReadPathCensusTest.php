@@ -1128,6 +1128,11 @@ final class ReadPathCensusTest extends TestCase
         'Runtime.php|file_get_contents' => [
             'SELF_LOCATED — a forked child\'s result file, named by Support\ToolIpcFiles',
         ],
+        'Server/Auth/OwnerId.php|file_get_contents' => [
+            'SELF_LOCATED — account, the random name this class itself wrote 0600 through PrivateRetainedDir '
+                . 'into the `serve` state dir PrivateRetainedDir::verified() created 0700 and checked is ours; '
+                . 'lstat refuses a link, and only 16 hex characters are ever taken from it',
+        ],
         'Server/Auth/SessionFileStore.php|file_get_contents' => [
             'SELF_LOCATED — sessions.json, the hash-only cookie rows this store itself wrote 0600 into the '
                 . '`serve` state dir PrivateRetainedDir::verified() created 0700 and checked is ours; lstat '

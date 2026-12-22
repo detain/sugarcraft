@@ -11,7 +11,7 @@ import {
   ticket,
 } from '../auth'
 import { loadPromptHistory } from '../../stores/promptHistory'
-import { onKeyErased, readJson, storageKey, writeJson } from '../../stores/storage'
+import { dropCacheScope, enterCacheScope, onKeyErased, readJson, storageKey, writeJson } from '../../stores/storage'
 
 /**
  * candy-code-web-STEP-33: the logout chain now rides the push store's
@@ -301,23 +301,35 @@ describe('sign-out sweeps the browser (WEB-6 C)', () => {
 
 /**
  * CW-DBA-9 (OD-28) namespacing: the transcript caches live under a scope
- * segment minted at login; the pointer itself lives inside storage.ts and is
+ * segment, the account the server names; the pointer itself lives inside storage.ts and is
  * named here only because spec files are outside the storage-inventory walk.
  */
 describe('cache scope (CW-DBA-9 / OD-28 namespacing)', () => {
   const POINTER = 'candy-code-web:cacheScope'
+  /** Every test starts as a page nobody was let in to. */
+  beforeEach(dropCacheScope)
 
   it('a cold boot with no pointer reads none of the leftover caches', () => {
     localStorage.clear()
     localStorage.setItem('candy-code-web:drafts', '{"s1":"waiting"}')
     localStorage.setItem('candy-code-web:promptHistory', '["waiting"]')
+    localStorage.setItem('candy-code-web:a0a0a0a0/drafts', '{"s1":"waiting"}')
     expect(readJson<unknown>('drafts', null)).toBeNull()
     expect(loadPromptHistory()).toEqual([])
   })
 
-  it('while a pointer is set, the transcript caches live under its bucket', () => {
+  it('a page that was not let in yet reads nothing of whoever was here last', () => {
     localStorage.clear()
     localStorage.setItem(POINTER, 'a0a0a0a0')
+    localStorage.setItem('candy-code-web:a0a0a0a0/drafts', '{"s1":"waiting"}')
+    expect(readJson<unknown>('drafts', null)).toBeNull()
+    enterCacheScope('a0a0a0a0', true)
+    expect(readJson<unknown>('drafts', null)).toEqual({ s1: 'waiting' })
+  })
+
+  it('the transcript caches live under the account', () => {
+    localStorage.clear()
+    enterCacheScope('a0a0a0a0')
     writeJson('drafts', { s1: 'typed' })
     writeJson('promptHistory', ['sent'])
     expect(localStorage.getItem('candy-code-web:a0a0a0a0/drafts')).toBe('{"s1":"typed"}')
@@ -326,34 +338,75 @@ describe('cache scope (CW-DBA-9 / OD-28 namespacing)', () => {
     expect(storageKey('theme')).toBe('candy-code-web:theme')
   })
 
-  it('login sweeps the previous principal entirely and mints a fresh scope', async () => {
+  it('login hides what the previous account typed, and sweeps its tab state and what belongs to nobody', async () => {
     localStorage.clear()
     localStorage.setItem(POINTER, 'a0a0a0a0')
     localStorage.setItem('candy-code-web:a0a0a0a0/drafts', '{"A":"typed"}')
     localStorage.setItem('candy-code-web:a0a0a0a0/promptHistory', '["sent"]')
+    localStorage.setItem('candy-code-web:nobody-1/drafts', '{"N":"typed"}')
+    localStorage.setItem('candy-code-web:0b5a9d1e-1111-4222-8333-0123456789ab/drafts', '{"O":"typed"}')
     localStorage.setItem('candy-code-web:drafts', '{"Z":"legacy"}')
     localStorage.setItem('candy-code-web:tabs', '["A"]')
     localStorage.setItem('candy-code-web:lastSession', '"A"')
     localStorage.setItem('candy-code-web:focused', '"A"')
     localStorage.setItem('candy-code-web:theme', '"dracula"')
     localStorage.setItem('candy-code-web:keymap', '{"palette":42}')
-    const { fetchImpl } = responder(() => json(200, { ok: true, loginSecret: 'sec' }))
+    const { fetchImpl } = responder(() => json(200, { ok: true, loginSecret: 'sec', account: 'b1b1b1b1' }))
     await login({ code: 'c0dec0dec0de' }, fetchImpl)
 
-    expect(localStorage.getItem('candy-code-web:a0a0a0a0/drafts')).toBeNull()
-    expect(localStorage.getItem('candy-code-web:a0a0a0a0/promptHistory')).toBeNull()
+    expect(localStorage.getItem('candy-code-web:a0a0a0a0/drafts')).toBe('{"A":"typed"}')
+    expect(localStorage.getItem('candy-code-web:a0a0a0a0/promptHistory')).toBe('["sent"]')
+    expect(localStorage.getItem('candy-code-web:nobody-1/drafts')).toBeNull()
+    expect(localStorage.getItem('candy-code-web:0b5a9d1e-1111-4222-8333-0123456789ab/drafts')).toBeNull()
     expect(localStorage.getItem('candy-code-web:drafts')).toBeNull()
     expect(localStorage.getItem('candy-code-web:tabs') ?? '[]').toBe('[]')
     expect(localStorage.getItem('candy-code-web:lastSession') ?? 'null').toBe('null')
     expect(localStorage.getItem('candy-code-web:focused') ?? 'null').toBe('null')
-    const pointer = localStorage.getItem(POINTER)
-    expect(pointer).not.toBeNull()
-    expect(pointer).not.toBe('a0a0a0a0')
+    expect(localStorage.getItem(POINTER)).toBe('b1b1b1b1')
     expect(localStorage.getItem('candy-code-web:theme')).toBe('"dracula"')
     expect(localStorage.getItem('candy-code-web:keymap')).toBe('{"palette":42}')
-    // The fresh scope starts empty: the new principal inherits nothing.
+    // The new principal inherits nothing.
     expect(readJson<unknown>('drafts', null)).toBeNull()
     expect(loadPromptHistory()).toEqual([])
+  })
+
+  it('a server that names no account starts every sign-in from nothing', async () => {
+    localStorage.clear()
+    const { fetchImpl } = responder(() => json(200, { ok: true, loginSecret: 'sec' }))
+    await login({ code: 'c0dec0dec0de' }, fetchImpl)
+    writeJson('drafts', { s1: 'typed' })
+    const pointer = localStorage.getItem(POINTER)
+    // Asking for tickets is no sign-in.
+    enterCacheScope(null, true)
+    expect(readJson<unknown>('drafts', null)).toEqual({ s1: 'typed' })
+    expect(localStorage.getItem(POINTER)).toBe(pointer)
+
+    await login({ code: 'c0dec0dec0de' }, fetchImpl)
+    expect(readJson<unknown>('drafts', null)).toBeNull()
+    expect(Object.values(localStorage).join()).not.toContain('typed')
+  })
+
+  it('text stored before there were accounts goes to the one whose sign-in is still good', () => {
+    localStorage.clear()
+    const old = '0b5a9d1e-1111-4222-8333-0123456789ab'
+    localStorage.setItem(POINTER, old)
+    localStorage.setItem(`candy-code-web:${old}/drafts`, '{"s1":"typed"}')
+    localStorage.setItem('candy-code-web:tabs', '["s1"]')
+    enterCacheScope('a0a0a0a0', true)
+    expect(readJson<unknown>('drafts', null)).toEqual({ s1: 'typed' })
+    expect(localStorage.getItem('candy-code-web:tabs')).toBe('["s1"]')
+    expect(localStorage.getItem(`candy-code-web:${old}/drafts`)).toBeNull()
+  })
+
+  it('logout deletes what its own account typed and nothing of another', async () => {
+    localStorage.clear()
+    enterCacheScope('a0a0a0a0')
+    writeJson('drafts', { s1: 'of a' })
+    enterCacheScope('b1b1b1b1')
+    writeJson('drafts', { s1: 'of b' })
+    await logout(responder(() => json(200, { ok: true })).fetchImpl)
+    expect(localStorage.getItem('candy-code-web:b1b1b1b1/drafts')).toBeNull()
+    expect(localStorage.getItem('candy-code-web:a0a0a0a0/drafts')).toBe('{"s1":"of a"}')
   })
 
   it('logout drops the pointer so the next boot starts from nothing', async () => {

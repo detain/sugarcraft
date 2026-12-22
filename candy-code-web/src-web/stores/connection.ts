@@ -9,7 +9,7 @@ import { useContextSourcesStore } from './contextSources'
 import { useLayoutStore } from './layout'
 import { useSessionsStore } from './sessions'
 import { useSessionTreeStore } from './sessionTree'
-import { cacheScope, forgetPrincipalMemory, SCOPE_POINTER } from './storage'
+import { cacheScope, dropCacheScope, enterCacheScope, SCOPE_POINTER } from './storage'
 
 export type { ClientStatus as ConnectionStatus }
 
@@ -143,7 +143,6 @@ export const useConnectionStore = defineStore('connection', () => {
 
   function letIn(next: string | null): void {
     if (account !== null && next !== account) {
-      forgetPrincipalMemory()
       resetPrincipalStores()
       takeovers.value++
     }
@@ -164,12 +163,12 @@ export const useConnectionStore = defineStore('connection', () => {
     else signInAgain.value = true
   }
 
-  /** Forget everything of the operator who was here, without asking the server anything. */
+  /** Forget everything of the operator who was here, stored text included, without asking the server anything. */
   function forget(): void {
     account = null
     scope = null
     signInAgain.value = false
-    forgetPrincipalMemory()
+    dropCacheScope()
     resetPrincipalStores()
     takeovers.value++
   }
@@ -290,6 +289,7 @@ export const useConnectionStore = defineStore('connection', () => {
     const created = new CandyCodeClient({
       connectUrl: async () => {
         const pass = await ticket()
+        enterCacheScope(pass.account, true)
         letIn(pass.account)
         return wsUrl(pass.ticket)
       },
@@ -378,17 +378,7 @@ export const useConnectionStore = defineStore('connection', () => {
   }
 
   async function signIn(credential: { code: string } | { token: string }): Promise<void> {
-    // A page opened with a sign-in link may be signed in already: then this is
-    // no change of operator, and nothing is hidden from whoever could see it
-    // without the link.
-    if (account === null && storedLoginSecret() !== null) {
-      try {
-        account = (await ticket()).account
-      } catch {
-        // Not signed in any more: whoever signs in now starts from nothing.
-      }
-    }
-    letIn(await login(credential, undefined, account))
+    letIn(await login(credential))
     signInAgain.value = false
     lastError.value = null
     ensureClient().start()

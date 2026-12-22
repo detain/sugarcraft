@@ -110,20 +110,6 @@ final class CookieSessionPersistenceTest extends TestCase
         }
     }
 
-    public function testTheAccountIsTheSameForEverySignInUntilTheTokenChanges(): void
-    {
-        $tokens = TokenStore::new($this->w2gDir);
-        $account = $tokens->account();
-
-        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $account);
-        self::assertSame($account, TokenStore::new($this->w2gDir)->account(), 'a restart changes nothing');
-        self::assertStringNotContainsString($account, $tokens->token());
-        self::assertStringNotContainsString($account, \hash('sha256', $tokens->token()), 'nor is it a part of the fingerprint on disk');
-
-        $tokens->rotate();
-        self::assertNotSame($account, $tokens->account());
-    }
-
     public function testTheAuthContextWiresThePersistedStore(): void
     {
         $auth = AuthContext::new(TokenStore::new($this->w2gDir), fn (): float => $this->w2gNow);

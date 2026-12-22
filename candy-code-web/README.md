@@ -226,10 +226,12 @@ documents the protocol and the UI).
 - **A restarted server** is joined again without a question: it keeps the
   browser's sign-in. Where it cannot (the sign-in lapsed, its state was lost,
   the owner token changed) the page asks on the spot and keeps everything open
-  and typed behind the question. Signing in there goes on where it was; after
-  a change of the owner token, or a sign-in from another tab, unsent text is
-  cleared, since somebody else may be signing in. A sign-in link opened in a
-  browser that is still signed in clears nothing.
+  and typed behind the question. Signing in there goes on where it was.
+- **Unsent text belongs to who typed it.** It is stored under a name the server
+  gives its operator at the sign-in, so it is there again after any sign-in in
+  this browser: from a link in a new tab, or with another owner token. Somebody
+  else who signs in neither sees nor deletes it. Signing out, or clearing the
+  page instead of signing in again, deletes one's own.
 - **Side panels** (the *panels* button — twelve, per the `PANELS` registry in
   `src-web/stores/agents/panels.ts`): **Agents** — the
   session's runs as a live tree, also under each `Task` card: the ones its turns
@@ -358,15 +360,16 @@ documents the protocol and the UI).
 Everything this UI keeps client-side lives in `localStorage` under the
 `candy-code-web:` prefix. Default retention is indefinite — state survives
 server restarts. Sign-out clears the credential, the transcript caches and
-the tab-restore keys (`tabs`, `focused`, `lastSession`); the transcript
-caches ride a per-login scope bucket, so the sweep is provably complete.
+the tab-restore keys (`tabs`, `focused`, `lastSession`). `promptHistory` and
+`drafts` are stored per account (`candy-code-web:<account>/…`): a page reads
+them once the server has said who it let in, and only that account's.
 Device preferences survive sign-out.
 
 | Key | Contents | Bound | Cleared by |
 | --- | --- | --- | --- |
 | `login-secret` | sign-in secret (a credential) | one | sign-out; a 401 to anything but a sign-in |
-| `promptHistory` | recent SENT prompts, newest first | 50 × 16 Ki chars | sign-out (all tabs); palette "Clear prompt history" |
-| `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | sign-out (all tabs); session leaving the index; FIFO eviction |
+| `promptHistory` | recent SENT prompts, newest first | 50 × 16 Ki chars | the account's own sign-out (all tabs); palette "Clear prompt history" |
+| `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | the account's own sign-out (all tabs); session leaving the index; FIFO eviction |
 | `tabs` / `mode` / `focused` / `lastSession` | open tab ids / list vs grid / focused session / last opened id | tabs: 12 | sign-out sweeps tabs/focused/lastSession; mode kept (view pref); a vanished session prunes its own rows |
 | `theme` / `notify` / `diffStyle` | UI preferences | enum values | kept |
 | `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions, no permission modes) | 8 | kept |

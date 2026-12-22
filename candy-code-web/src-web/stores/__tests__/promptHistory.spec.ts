@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { PROMPT_HISTORY_CAP, PROMPT_HISTORY_MAX_ENTRY_CHARS, clearPromptHistory, loadPromptHistory, onPromptHistoryCleared, pushPromptHistory, searchPromptHistory, storageDegraded } from '../promptHistory'
-import { dropCacheScope, readJson, rotateCacheScope, storageKey, writeJson } from '../storage'
+import { dropCacheScope, enterCacheScope, readJson, storageKey, writeJson } from '../storage'
 
 describe('prompt history ring (WEB-5a-i)', () => {
   beforeEach(() => {
@@ -268,30 +268,24 @@ describe('prompt history dedupes on clamped heads (F-NIT-1)', () => {
  * ring later lived under was an unknown key to the watcher, and the cleared
  * listeners silently stopped hearing sign-outs from the other tab.
  *
- * The pins below change the pointer FIRST and deliver the event under the
- * NEW physical name SECOND — the real topology the old within-one-process
- * spec could never see, because pre-rotation the module-load ephemeral name
- * and the test-derived name happened to agree.
+ * The pins below sign in FIRST and deliver the event under the name the ring
+ * has since then SECOND.
  */
 describe('cross-tab clear survives scope transitions (L-DBA MAJOR-1)', () => {
-  const POINTER = 'candy-code-web:cacheScope'
-
   beforeEach(() => {
+    dropCacheScope()
     localStorage.clear()
   })
 
   it('empties the ring when the scope moves out from under the import-time name', () => {
-    // Seed a ring under the current (import-time) scope so holders have
-    // something live to drop.
+    enterCacheScope('a0a0a0a0')
     pushPromptHistory(loadPromptHistory(), 'keep me until a real clear')
 
     const cleared = vi.fn()
     const off = onPromptHistoryCleared(cleared)
 
-    // Foreign-tab sign-in: rotate the pointer by rewriting it, then remove
-    // the key under the NEW physical name and deliver the storage event. No
-    // local bus fires, so only per-event matching can see it.
-    localStorage.setItem(POINTER, 'a0a0a0a0')
+    // The other tab's sign-out: no local bus fires, so only per-event
+    // matching can see it.
     const key = storageKey('promptHistory')
     expect(key).toBe('candy-code-web:a0a0a0a0/promptHistory') // the live name, not the import snapshot
     localStorage.removeItem(key)
@@ -313,8 +307,8 @@ describe('cross-tab clear survives scope transitions (L-DBA MAJOR-1)', () => {
 
   it('leaves the ring alone for a scoped bucket that names a DIFFERENT key', () => {
     const cleared = vi.fn()
+    enterCacheScope('a0a0a0a0')
     const off = onPromptHistoryCleared(cleared)
-    localStorage.setItem(POINTER, 'a0a0a0a0')
     window.dispatchEvent(
       new StorageEvent('storage', { key: 'candy-code-web:a0a0a0a0/drafts', newValue: null }),
     )
@@ -322,18 +316,19 @@ describe('cross-tab clear survives scope transitions (L-DBA MAJOR-1)', () => {
     off()
   })
 
-  it('a same-tab rotateCacheScope clears the ring even though storage events never fire locally', () => {
-    // CW-DBA-9 consequence (ii): the re-login sweep deletes the old bucket
-    // but the `storage` event only reaches OTHER tabs. The ring used to be
-    // absent from rotate's fireErase list, so this tab's live ring survived a
-    // re-login with no notification — now rotate fires the ring's logical key
-    // and this module listens on the in-tab bus.
-    const cleared = vi.fn()
-    const off = onPromptHistoryCleared(cleared)
+  it('another account finds its own ring, and the first one its own when it is back', () => {
+    enterCacheScope('a0a0a0a0')
+    pushPromptHistory([], 'of a')
+    let held = loadPromptHistory()
+    const off = onPromptHistoryCleared(() => { held = loadPromptHistory() })
 
-    rotateCacheScope()
-
-    expect(cleared).toHaveBeenCalledTimes(1)
+    enterCacheScope('b1b1b1b1')
+    expect(held).toEqual([])
+    pushPromptHistory([], 'of b')
+    enterCacheScope('a0a0a0a0')
+    expect(held).toEqual(['of a'])
+    enterCacheScope('b1b1b1b1')
+    expect(held).toEqual(['of b'])
     off()
   })
 
@@ -353,19 +348,17 @@ describe('cross-tab clear survives scope transitions (L-DBA MAJOR-1)', () => {
     off()
   })
 
-  it('the predicate answers live, foreign-bucket and legacy names, and no other key', async () => {
+  it('the predicate answers live and legacy names, and no other key', async () => {
     // Dynamic import: the pre-fix tree lacks the export, and a static one
     // would sink every behavioral pin above into one module-load error
     // instead of showing them fail for the real reason.
     const { physicalKeyMatches } = await import('../storage')
 
     // Live name (the current scope):
-    localStorage.setItem(POINTER, 'a0a0a0a0')
+    enterCacheScope('a0a0a0a0')
     expect(physicalKeyMatches('promptHistory', 'candy-code-web:a0a0a0a0/promptHistory')).toBe(true)
-    // A different principal's bucket for the SAME logical key — over-clearing
-    // is the safe direction (a sweep elsewhere deletes our old bucket after
-    // the pointer has already moved):
-    expect(physicalKeyMatches('promptHistory', 'candy-code-web:b9b9b9b9/promptHistory')).toBe(true)
+    // Another account's text is none of this page's business:
+    expect(physicalKeyMatches('promptHistory', 'candy-code-web:b9b9b9b9/promptHistory')).toBe(false)
     // Legacy unversioned bare name:
     expect(physicalKeyMatches('promptHistory', 'candy-code-web:promptHistory')).toBe(true)
     // The versioned namespace was retired with CW-DBA-16 — a v1-shaped name
