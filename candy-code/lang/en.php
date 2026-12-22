@@ -4978,7 +4978,7 @@ TXT,
     // Placeholders ride {braces}; the client interpolates.
     'web.actions.copied' => 'Copied the last reply.',
     'web.actions.copied_block' => 'Copied code block {which}, counted from the end of the last reply.',
-    'web.actions.copy_no_block' => 'Number {which} is no code block of the last reply; it has {count}.',
+    'web.actions.copy_no_block' => 'The last reply has {count} code blocks, and none of them is number {which}.',
     'web.actions.copy_no_reply' => 'There is no reply to copy yet.',
     'web.actions.new_elsewhere' => 'This server starts sessions in its own directory only. Send /new on its own to start one there.',
     'web.actions.no_clipboard' => 'This browser gives the page no clipboard; it needs HTTPS or localhost. Select the text to copy it.',

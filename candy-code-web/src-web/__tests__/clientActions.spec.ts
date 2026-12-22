@@ -130,7 +130,7 @@ describe('what the page does for a command', () => {
     expect(writeText).toHaveBeenLastCalledWith('The answer.\n```sh\nls\n```')
     await run('copy-reply', '1')
     expect(writeText).toHaveBeenLastCalledWith('ls')
-    await expect(run('copy-reply', '2')).rejects.toThrow('it has 1')
+    await expect(run('copy-reply', '2')).rejects.toThrow('has 1 code blocks')
   })
 
   it('takes no directory for a new session where the server allows none', async () => {
