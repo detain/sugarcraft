@@ -15,18 +15,30 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  * run and against whether an agent is needed at all.
  *
  * Warnings only: a prompt is prose, and what is read out of it is a guess.
- * Only a command that directly follows "run" or "execute" counts, so a
- * command that is merely mentioned, or forbidden, says nothing.
+ * Only a command that directly follows an imperative "run" or "execute" counts,
+ * so one that is merely mentioned, or forbidden, says nothing.
  */
 final class PlanPromptLint
 {
     /**
-     * `run` with the words that may stand between it and its command, then the
-     * command: in backticks, or after a colon up to where the sentence ends.
+     * An order to the agent: `run` where a sentence, a line or a clause
+     * starts, not in the middle of one ("when users run `x`", "the CI will
+     * run `x`", "in the last run: x"). Then the command: in backticks, or
+     * after a colon up to where the sentence ends.
      */
-    private const COMMAND = '/(?<not>\b(?:not|never|cannot|n\'t|without)\s+(?:\w+\s+){0,2})?\b(?:run|execute)\b'
+    private const COMMAND = '/(?:^|[.;:!?,)]\s+|\n\s*(?:[-*]|\d+[.)])?\s*|\bthen\s+)'
+        . '(?:(?:first|then|and|now|next|finally|afterwards|please|always|also|just|you (?:must|should|have to|need to))[,:]?\s+)*(?:run|execute)\b'
         . '(?<between>(?:\s+(?:exactly|only|just|first|then|this|the|one|single|following|command))*)'
         . '\s*(?::\s*)?(?:`(?<quoted>[^`\n]+)`|(?<=:)\s*(?<=[:\s])(?<bare>[a-z.\/~][^`\n]*?)(?=\s+and\s+(?:answer|report|return|reply|output|print|give|then|stop)\b|[.;,]?\s*(?:\n|$)|[.;]\s))/i';
+
+    /** A sentence before the command that sets no task of its own. */
+    private const PREAMBLE = '/^(?:(?:you|the|this|a|an|it|your|its)\b|\{\{)/i';
+
+    /** A sentence after the command that only hands on what the command said. */
+    private const HAND_ON = '/^(?:(?:and|then|also)\s+|(?:if|when|on)\b[^,]*,\s*)*(?:(?:answer|report|return|reply|output|print|give|show|repeat)\b.*\b(?:verbatim|stdout|stderr|output|exit (?:code|status))\b.*|stop\b.*|(?:do not|don\'t|never|no|nothing|decide nothing)\b.*|\{\{[^{}]*\}\})$/is';
+
+    /** Words that ask for more than handing on. */
+    private const JUDGES = '/\b(?:summar\w*|explain\w*|why|which|whether|decide which|fix|analy[sz]e\w*|review|compare|find|list|count)\b/i';
 
     /** @return list<array{severity: string, stage: string, message: string}> */
     public static function findings(Workflow $workflow, ?string $root = null): array
@@ -55,19 +67,20 @@ final class PlanPromptLint
     /** @return list<string> */
     private static function judge(WorkflowTask $task, ?string $root): array
     {
-        if (preg_match_all(self::COMMAND, $task->prompt, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL) < 1) {
+        if (preg_match_all(self::COMMAND, $task->prompt, $found, PREG_SET_ORDER | PREG_UNMATCHED_AS_NULL | PREG_OFFSET_CAPTURE) < 1) {
             return [];
         }
         $commands = [];
         foreach ($found as $match) {
-            $command = trim((string) ($match['quoted'] ?? $match['bare']));
-            if ($match['not'] === null && $command !== '') {
-                $commands[$command] = preg_match('/\b(?:exactly|only|one|single)\b/i', (string) $match['between']) === 1;
+            $command = trim((string) ($match['quoted'][0] ?? $match['bare'][0]));
+            if ($command !== '') {
+                $commands[$command] = preg_match('/\b(?:exactly|only|one|single)\b/i', (string) $match['between'][0]) === 1;
             }
         }
+        $nothingElse = self::onlyHandsOn(substr($task->prompt, 0, $found[0][0][1]), substr($task->prompt, $found[0][0][1] + \strlen((string) $found[0][0][0])));
         $shell = array_values(array_filter($task->tools, static fn (string $tool): bool => PermissionRule::matchesToolName(WorkflowEngine::declaredToolName($tool), Bash::NAME)));
 
-        if (count($commands) === 1 && $task->outputSchema === null && $shell !== [] && count($shell) === count($task->tools)
+        if (count($commands) === 1 && $nothingElse && $task->outputSchema === null && $shell !== [] && count($shell) === count($task->tools)
             && (current($commands) || preg_match('/\b(?:run|execute)\s+(?:exactly\s+)?(?:one|a single)\s+command\b/i', $task->prompt) === 1)) {
             return [self::needsNoAgent((string) key($commands))];
         }
@@ -81,6 +94,21 @@ final class PlanPromptLint
         }
 
         return $messages;
+    }
+
+    /** Whether a prompt with $before and $after around its command asks for no more than what the command prints. */
+    private static function onlyHandsOn(string $before, string $after): bool
+    {
+        foreach ([[self::PREAMBLE, $before], [self::HAND_ON, $after]] as [$allowed, $text]) {
+            foreach (preg_split('/(?<=[.;!?])\s+|\n+/', $text) ?: [] as $sentence) {
+                $sentence = trim($sentence, " \t\r\n.;,!");
+                if ($sentence !== '' && (preg_match($allowed, $sentence) !== 1 || ($text === $after && preg_match(self::JUDGES, $sentence) === 1))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static function needsNoAgent(string $command): string

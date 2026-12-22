@@ -339,6 +339,10 @@ final class PlanSurroundingsLintTest extends TestCase
             [$sweep, '[Bash, Read]'],
             ['Run `make test`, then find out why it fails and fix the cause.', '[Bash]'],
             ['Run `make lint` and run `make test`. Decide which failure matters.', '[Bash]'],
+            ['First run only `git status`. If it is clean, implement the feature.', '[Bash]'],
+            ['Run exactly one command: `php tools/x.php`. Then summarise its findings.', '[Bash]'],
+            ['Run exactly `make test` and report which output matters.', '[Bash]'],
+            ['Fix the parser. Run exactly `make test` and report its output.', '[Bash]'],
         ] as [$prompt, $tools]) {
             self::assertSame([], $this->findings($plan($prompt, $tools)), $prompt);
         }
@@ -353,11 +357,20 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertStringContainsString('the prompt says to run `make check`, which none of the Bash patterns in tools: allows (Bash(git fetch *)). Add "Bash(make *)" to tools:.', $found[0]['message']);
         self::assertStringContainsString('grants no Bash. Add "Bash(make *)"', $this->findings($plan('Run `make check`.', 'Read'))[0]['message']);
 
+        foreach (['1. Read it. 2. Run `make check`.', 'If it builds, run `make check`.', 'Build it, then run `make check`.', 'You must run: make check', 'Read it.\n- Run `make check`'] as $order) {
+            self::assertCount(1, $this->findings($plan($order, 'Read')), $order);
+        }
+
         foreach ([
             ['Run `git log --oneline` first.', "Read, 'Bash(git fetch *)'"],
             ['Do not run `make check`.', "Read, 'Bash(git fetch *)'"],
             ['The author must never have run `make check`.', 'Read'],
             ['Read what `make check` prints in CI.', 'Read'],
+            ['Before each run: check the board.', 'Read'],
+            ['In the last run: three tests failed.', 'Read'],
+            ['Explain what happens when users run `make check`.', 'Read'],
+            ['Find where we run `make check fix`.', 'Read'],
+            ['The CI will run `make deploy all` afterwards.', 'Read'],
             ['Run `make check`.', "Bash, 'Bash(git fetch *)'"],
         ] as [$prompt, $tools]) {
             self::assertSame([], $this->findings($plan($prompt, $tools)), $prompt);
