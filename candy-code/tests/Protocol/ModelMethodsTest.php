@@ -198,6 +198,8 @@ final class ModelMethodsTest extends TestCase
     public function testASnapshotCarriesTheSpendCapOfTheServer(): void
     {
         self::assertSame(2.5, $this->client($this->anthropic(), 2.5)->call('session.get', ['sessionId' => 's'])['spendCapUsd']);
+        $this->dispatcher?->stop('next');
+        self::assertArrayNotHasKey('spendCapUsd', $this->client($this->anthropic(), id: 't')->call('session.get', ['sessionId' => 't']), 'no cap, no key');
     }
 
     public function testAModelWithoutADialSaysSo(): void
@@ -231,10 +233,10 @@ final class ModelMethodsTest extends TestCase
         return \str_replace('tcp://', 'http://', (string) $this->endpoint->getAddress()) . '/v1';
     }
 
-    private function client(Backend $backend, ?float $maxCostUsd = null): WireClient
+    private function client(Backend $backend, ?float $maxCostUsd = null, string $id = 's'): WireClient
     {
         $store = new EnhancedSessionStore($this->sandbox . '/session.db');
-        $store->createSession('s', 'p', 'm');
+        $store->createSession($id, 'p', 'm');
         $root = $this->sandbox . '/project';
         $workspace = WorkspaceContext::new(root: $root, sessionStore: $store, backend: $backend, maxCostUsd: $maxCostUsd)->withService(
             SettingsWriter::class,
