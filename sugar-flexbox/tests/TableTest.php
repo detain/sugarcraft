@@ -1010,6 +1010,92 @@ final class TableTest extends TestCase
         $this->assertSame(['A  │ B ', '───┬───', '1  │ 2 '], $t->buildLines());
     }
 
+    // ---- themable sort arrows (FBX-S29) ---------------------------------
+
+    public function testSortArrowsThemeTheHeaderUnderAnAsciiFrame(): void
+    {
+        $t = Table::new()
+            ->addColumn(Column::new('A', 4))
+            ->addColumn(Column::new('B', 4))
+            ->withSeparator('|')
+            ->withRulerChars('-', '+')
+            ->withSortArrows('v', '^')
+            ->withRow(['1', '2']);
+
+        // Both polarities pinned through the same door.
+        $asc = $t->withSort(0, true);
+        $desc = $t->withSort(0, false);
+        $this->assertSame(
+            ['v A |B   ', '----+----', '1   |2   '],
+            $asc->buildLines(),
+            'ascending paints the themed arrow'
+        );
+        $this->assertSame(
+            ['^ A |B   ', '----+----', '1   |2   '],
+            $desc->buildLines(),
+            'descending paints the themed arrow'
+        );
+        foreach ([$asc, $desc] as $polarity) {
+            $this->assertMatchesRegularExpression(
+                '/^[\x20-\x7E]*$/m',
+                \implode("\n", $polarity->buildLines()),
+                'the themed frame stays all ASCII'
+            );
+        }
+    }
+
+    public function testTheSortArrowDoorRefusesOffByOneRunes(): void
+    {
+        $t = Table::new()->addColumn(Column::new('A', 3));
+
+        try {
+            $t->withSortArrows('vv', '^');
+            $this->fail('a two-cell arrow must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('ascending sort arrow', $e->getMessage());
+        }
+
+        try {
+            $t->withSortArrows('v', '');
+            $this->fail('a zero-cell arrow must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('descending sort arrow', $e->getMessage());
+        }
+
+        // A control sequence sanitizes to nothing: refused too, so no
+        // escape bytes can ride the arrow into the header.
+        try {
+            $t->withSortArrows("\x1b[1m", '^');
+            $this->fail('a control-byte arrow must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('ascending sort arrow', $e->getMessage());
+        }
+
+        // Two runes measure two cells: refused by the cell count.
+        try {
+            $t->withSortArrows('──', '^');
+            $this->fail('a two-cell arrow must refuse');
+        } catch (\InvalidArgumentException $e) {
+            $this->assertStringContainsString('2 cells', $e->getMessage());
+        }
+    }
+
+    public function testDefaultSortArrowsStayTheShippedBytes(): void
+    {
+        // Zero-move guard: with the door added in FBX-S29, the DEFAULT
+        // header still paints '▲ ' / '▼ ' — the suite's sort
+        // goldens are the loud version of this pin.
+        $t = Table::new()
+            ->addColumn(Column::new('A', 4))
+            ->addColumn(Column::new('B', 4))
+            ->withRow(['1', '2']);
+
+        $this->assertSame(['▲ A  │ B   ', '─────┬─────', '1    │ 2   '],
+            $t->withSort(0, true)->buildLines());
+        $this->assertSame(['▼ A  │ B   ', '─────┬─────', '1    │ 2   '],
+            $t->withSort(0, false)->buildLines());
+    }
+
     // ---- hidden (width-0) columns (FBX-34) ------------------------------
 
     public function testHiddenMiddleColumnEmitsNeitherCellNorJoint(): void

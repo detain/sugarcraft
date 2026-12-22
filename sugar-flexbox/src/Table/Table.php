@@ -142,6 +142,10 @@ final class Table
     private string $rulerFill = '─';
     private string $rulerJointChar = '┬';
 
+    /** Sort arrow runes (FBX-S29) — themable like the ruler runes, default unicode exactly as shipped. */
+    private string $sortArrowAsc = '▲';
+    private string $sortArrowDesc = '▼';
+
     /**
      * Cell budget the terminal-fit door paints inside (sugar-flexbox-011).
      * Null — the default — leaves the authored layout untouched, so every
@@ -566,8 +570,8 @@ final class Table
      */
     public function withRulerChars(string $fill, string $joint): self
     {
-        $cleanFill   = self::assertRulerRune($fill, 'ruler fill');
-        $cleanJoint  = self::assertRulerRune($joint, 'ruler joint');
+        $cleanFill   = self::assertSingleCellRune($fill, 'ruler fill');
+        $cleanJoint  = self::assertSingleCellRune($joint, 'ruler joint');
         return $this->mutate([
             'rulerFill' => $cleanFill,
             'rulerJointChar' => $cleanJoint,
@@ -575,13 +579,35 @@ final class Table
         ]);
     }
 
-    private static function assertRulerRune(string $rune, string $what): string
+    /**
+     * Theme the two sort-arrow runes: the ascending and descending glyphs
+     * prepended to a sorted column's title (default '▲' / '▼',
+     * byte-identical to every frame ever rendered). An ASCII-themed table
+     * kept smuggling unicode arrows into the header after the ruler and
+     * the separator went ASCII, so the arrows ride the same ingress as the
+     * ruler runes: sanitized, and STRICTLY one cell — the arrow is
+     * prepended before the title is truncated, so an off-by-one arrow
+     * desyncs the header width arithmetic exactly the way a bad ruler rune
+     * desyncs the ruler line, and the door refuses by name.
+     */
+    public function withSortArrows(string $asc, string $desc): self
+    {
+        $cleanAsc   = self::assertSingleCellRune($asc, 'ascending sort arrow');
+        $cleanDesc  = self::assertSingleCellRune($desc, 'descending sort arrow');
+        return $this->mutate([
+            'sortArrowAsc' => $cleanAsc,
+            'sortArrowDesc' => $cleanDesc,
+            'layoutVersion' => $this->layoutVersion + 1,
+        ]);
+    }
+
+    private static function assertSingleCellRune(string $rune, string $what): string
     {
         $clean = \SugarCraft\Core\Util\Sanitize::untrusted($rune);
         if (\SugarCraft\Core\Util\Width::string($clean) !== 1) {
             $cells = \SugarCraft\Core\Util\Width::string($clean);
             throw new \InvalidArgumentException(
-                "The {$what} must measure exactly one terminal cell; received a string measuring {$cells} cells. An off-by-one ruler rune desyncs every frame's width arithmetic."
+                "The {$what} must measure exactly one terminal cell; received a string measuring {$cells} cells. An off-by-one rune desyncs every frame's width arithmetic."
             );
         }
         return $clean;
@@ -915,7 +941,7 @@ final class Table
                 ? ($this->sortAscending ? 1 : -1)
                 : $col->sortDir();
             $title = $arrow !== 0
-                ? ($arrow > 0 ? '▲ ' : '▼ ') . $col->title
+                ? ($arrow > 0 ? $this->sortArrowAsc : $this->sortArrowDesc) . ' ' . $col->title
                 : $col->title;
 
             $titleStr = $this->padHeader($title, $cell['w'], $col->align);
@@ -1790,6 +1816,8 @@ final class Table
             $this->separator,
             $this->rulerFill,
             $this->rulerJointChar,
+            $this->sortArrowAsc,
+            $this->sortArrowDesc,
             // The fit door moves every line's cell count, so a frame that
             // only re-budgeted must never idle-silence.
             $this->maxWidth === null ? '-' : (string) $this->maxWidth,
