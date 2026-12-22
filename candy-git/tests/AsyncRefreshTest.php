@@ -169,7 +169,9 @@ final class AsyncRefreshTest extends TestCase
         }
 
         file_put_contents($dir . '/a.txt', "one\n");
-        foreach ([['git', '-C', $dir, 'add', 'a.txt'], ['git', '-C', $dir, 'commit', '-m', 'init']] as $argv) {
+        // An old commit: the rows carry its relative age, and "0 seconds ago"
+        // turned into "1 second ago" between the two reads that must agree.
+        foreach ([['git', '-C', $dir, 'add', 'a.txt'], ['git', '-C', $dir, 'commit', '-m', 'init', '--date=2020-01-01T00:00:00Z']] as $argv) {
             self::assertSame(0, Process::run($argv, null, 15.0)['exit']);
         }
 
