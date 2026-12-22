@@ -236,9 +236,12 @@ final class ActivityGroupRowTest extends TestCase
             'state' => null,
             'rows' => [Message::user('task'), self::call('Glob', 'v1'), self::call('Read', 'v2')],
             'composer' => null,
+            'to' => null,
+            'outlook' => null,
             'attach' => null,
             'siblings' => [],
             'transcript' => true,
+            'workflow' => null,
         ]);
 
         $frame = self::plain(Renderer::render(self::chat([Message::user('parent')])));

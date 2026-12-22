@@ -709,6 +709,7 @@ candy-code/tests/Permissions/PermissionFsmExtractionParityTest.php	0.907	15
 candy-code/tests/Protocol/SessionFeedPreliveByteCapTest.php	0.904	2
 candy-code/tests/ChatInputCursorTest.php	0.901	31
 candy-code/tests/Protocol/SessionChildrenTest.php	0.900	5
+tests/App/WorkflowViewTest.php	0.900	18
 candy-code/tests/Server/WsUpgradeTest.php	0.895	10
 candy-code/tests/Memory/EmbeddingCacheTest.php	0.892	10
 candy-code/tests/Host/RemoteSessionHostResumeCloseTest.php	0.887	11
@@ -1088,6 +1089,7 @@ candy-code/tests/Config/Settings/SessionOverlayForkTest.php	0.202	4
 candy-code/tests/Context/ProjectReferencesTest.php	0.201	14
 candy-code/tests/Chat/PermissionRejectNoteAndStopTest.php	0.200	7
 candy-code/tests/Agents/OpencodeToolRulesTest.php	0.200	30
+tests/Tui/Workflow/WorkflowStepPaneTest.php	0.200	5
 candy-code/tests/Tui/DirectoryPickerTest.php	0.198	12
 candy-code/tests/Tui/SessionPickerGoldenTest.php	0.198	14
 candy-code/tests/Renderer/InputCaretGraphemeTest.php	0.198	3
@@ -1228,6 +1230,7 @@ candy-code/tests/Config/SettingsFileWatchTest.php	0.100	18
 candy-code/tests/Tui/AssistantBodyContrastTest.php	0.100	10
 candy-code/tests/Providers/AzureOpenRouterTypesTest.php	0.100	21
 candy-code/tests/Renderer/AbandonedPaletteIsNotCompositedTest.php	0.100	3
+tests/Tui/Workflow/WorkflowViewKeysTest.php	0.100	1
 candy-code/tests/Tui/MediaForm/ImageSectionMaskTest.php	0.099	13
 candy-code/tests/Channels/DiscordBundleWeldTest.php	0.099	3
 candy-code/tests/Context/RulebookPromptRenderTest.php	0.099	14

@@ -305,6 +305,12 @@ trait HandlesPointer
                 return [$this, static fn (): \SugarCraft\Code\App\ScrollRunListMsg => new \SugarCraft\Code\App\ScrollRunListMsg($rows)];
             }
 
+            if (str_starts_with((string) self::zoneAt($msg->x, $msg->y)?->id, \SugarCraft\Code\Tui\Workflow\WorkflowStepPane::ZONE_PREFIX)) {
+                $rows = $msg->button === MouseButton::WheelUp ? -1 : 1;
+
+                return [$this, static fn (): \SugarCraft\Code\App\WorkflowStepMsg => new \SugarCraft\Code\App\WorkflowStepMsg(rows: $rows)];
+            }
+
             return $this->scrollTranscript($msg->button);
         }
 
@@ -444,6 +450,16 @@ trait HandlesPointer
             $runId = $typed->key;
 
             return [$this, static fn (): OpenAgentViewMsg => new OpenAgentViewMsg($runId)];
+        }
+
+        // A step of the open workflow run, and the status bar's workflow chip.
+        if ($typed->inNamespace(self::zoneNamespace(\SugarCraft\Code\Tui\Workflow\WorkflowStepPane::ZONE_PREFIX)) && $typed->key !== '') {
+            $stepId = $typed->key;
+
+            return [$this, static fn (): \SugarCraft\Code\App\WorkflowStepMsg => new \SugarCraft\Code\App\WorkflowStepMsg($stepId)];
+        }
+        if ($zoneId === \SugarCraft\Code\Tui\WorkflowChip::ZONE) {
+            return [$this, static fn (): \SugarCraft\Code\App\OpenWorkflowMsg => new \SugarCraft\Code\App\OpenWorkflowMsg()];
         }
 
         // Roadmap P-C2: a Task row's live agent line (`agent-line:<runId>`)

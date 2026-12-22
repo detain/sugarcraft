@@ -156,7 +156,8 @@ separate line when the process is up.
   (forked stage agents, their commands) are stopped with it. A run that a token
   budget paused settles the same way, stopped and resumable. While the run is
   live, the launching session also sees it in the agent strip, the `wf` status
-  chip and the `Workflow runs:` group of `/tasks`, with the stage it is on;
+  chip and the `Workflow runs:` group of `/tasks`, with the stage it is on, and
+  can open it to read and message its steps ([`AGENTS.md`](AGENTS.md#a-workflow-run));
   that progress comes from the run's journal, read in bounded slices on the
   background poll, never while painting.
 - A dispatched workflow run's summary names its full report,

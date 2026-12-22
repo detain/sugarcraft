@@ -17,6 +17,7 @@ use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Workflows\StepLabel;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 use SugarCraft\Code\Workflows\WorkflowStep;
@@ -328,22 +329,37 @@ final class HostRuns
     /** Where a message to $step of session $sessionId's run $runId goes, whose steps are $feed's. */
     public function stepAddress(string $sessionId, string $runId, WorkflowStepFeed $feed, WorkflowStep $step): RunAddress
     {
-        $directory = $this->recordDirectory();
-        $end = static function () use ($runId, $feed): RunEnd {
-            return match (self::status($runId, $feed->drain())) {
-                WorkflowStep::RUNNING => RunEnd::Going,
-                WorkflowStep::COMPLETED => RunEnd::Over,
-                default => RunEnd::Resumable,
-            };
+        return $this->recordDirectory() === null
+            ? RunAddress::refused(RunAddress::NO_MAILBOX)
+            : self::addressOfStep($this->messenger(), $this->registry, $sessionId, $feed, $step);
+    }
+
+    /**
+     * Where a message to $step goes, a step of the run $feed follows, sent
+     * from session $sessionId; one nobody reads is reported through $registry.
+     */
+    public static function addressOfStep(RunMessenger $messenger, AgentLiveRegistry $registry, string $sessionId, WorkflowStepFeed $feed, WorkflowStep $step): RunAddress
+    {
+        $runId = self::runIdOf($feed);
+        $end = static fn (): RunEnd => match (self::status($runId, $feed->drain())) {
+            WorkflowStep::RUNNING => RunEnd::Going,
+            WorkflowStep::COMPLETED => RunEnd::Over,
+            default => RunEnd::Resumable,
         };
 
-        return $directory === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : $this->messenger()->addressOfStep(
-            $directory,
+        return $messenger->addressOfStep(
+            \dirname($feed->path()),
             $runId,
             $step,
-            fn (AgentInbox $inbox, string $mailbox): \Closure => SentMessages::of($this->registry)
+            static fn (AgentInbox $inbox, string $mailbox): \Closure => SentMessages::of($registry)
                 ->follow($inbox, $mailbox, $step->id, $step->name, $sessionId, self::transcriptOf($step), $end),
         );
+    }
+
+    /** The run whose journal $feed reads. */
+    public static function runIdOf(WorkflowStepFeed $feed): string
+    {
+        return basename($feed->path(), WorkflowProgressJournal::SUFFIX);
     }
 
     /** The transcript of $step when it keeps one, checked to be one before anyone opens it. */
@@ -519,7 +535,7 @@ final class HostRuns
     }
 
     /** Where a step stands in its plan, on one line: the including stages, the stage, the item, the nested step, the part it plays. */
-    private static function label(StepLabel $label): string
+    public static function label(StepLabel $label): string
     {
         return implode(' · ', array_filter(
             [...array_column($label->within, 'stage'), $label->stage, $label->item, $label->step, $label->role],

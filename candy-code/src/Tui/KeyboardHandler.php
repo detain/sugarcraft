@@ -26,6 +26,7 @@ use SugarCraft\Code\Tui\Commands\StopAllAgentsCmd;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Runs\RunListKeys;
+use SugarCraft\Code\Tui\Workflow\WorkflowViewKeys;
 
 /**
  * Handles keyboard input and routes to appropriate handlers.
@@ -181,7 +182,7 @@ final class KeyboardHandler
         // pane with nothing modal over it; `Enter` on a sendable draft sends
         // it to the run (P-D2). Every other key falls through to the chat as
         // before — typing still edits the one input box.
-        if (self::agentViewKey($msg, $app) !== null) {
+        if (WorkflowViewKeys::claims($msg->string(), $app) || self::agentViewKey($msg, $app) !== null) {
             return true;
         }
 
@@ -577,7 +578,7 @@ final class KeyboardHandler
         // The open Agent View (P-C2) — below the run list, which has the
         // keyboard first while it is open, and only with no menu open over it.
         if ($app->pane === Pane::Chat && $app->agentViewTarget !== null && MenuBar::activeMenu() === 0) {
-            $result = $this->handleOpenAgentViewKey($key, $app);
+            $result = WorkflowViewKeys::handle($key, $app) ?? $this->handleOpenAgentViewKey($key, $app);
             if ($result !== null) {
                 return $result;
             }

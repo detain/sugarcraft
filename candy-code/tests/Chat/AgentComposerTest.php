@@ -151,7 +151,7 @@ final class AgentComposerTest extends TestCase
         ));
         $view = $app->openAgentView('workflow-4711-call_2');
 
-        $this->assertStringContainsString('no message to workflow: a message goes to one step', self::plain($view));
+        $this->assertStringContainsString('a message goes to one step of a workflow', self::plain($view));
 
         [$sent, $cmd] = $this->typed($view, 'hurry up')->update(new KeyMsg(KeyType::Enter));
         $this->assertSame('hurry up', $sent->chat?->inputBuf);
@@ -177,7 +177,7 @@ final class AgentComposerTest extends TestCase
         $app->chat?->agentLive()->apply($end('run-2', 'resume-2'));
 
         $this->assertStringContainsString('message explore… (it has finished; this continues it)', self::plain($app));
-        $this->assertStringContainsString('no message to explore: it has finished', self::plain($app->openAgentView('run-1')));
+        $this->assertStringContainsString('it has finished and cannot be continued', self::plain($app->openAgentView('run-1')));
     }
 
     public function testEveryPaintedLineFitsTheTerminal(): void

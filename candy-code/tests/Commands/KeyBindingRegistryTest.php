@@ -423,12 +423,13 @@ final class KeyBindingRegistryTest extends TestCase
      * picker: 183 -> 184 live (184 all), 18 groups, with `dirpicker.filter`.
      * The run list in place of the strip's own keys: 184 -> 186 live (186 all),
      * 18 groups, with `chat.runs-list`, `runs.page` and the `strip.*` rows as
-     * `runs.*`.
+     * `runs.*`. A workflow run's steps: 186 -> 187 live (187 all), 18 groups,
+     * with `agentview.step`.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(186, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(186, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(187, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(187, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }

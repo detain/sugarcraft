@@ -1519,6 +1519,8 @@ final class KeyBindingRegistry
             // as an interrupt, so the step's calls that have not started
             // yet are skipped instead of run ahead of it.
             KeyBinding::new('agentview.interrupt', 'Ctrl+X i', Lang::t('keys.agent-transcript.interrupt'), $c),
+            // The steps of an open workflow run; its Alt+N and Alt+P are these with a draft in the box.
+            KeyBinding::new('agentview.step', '↑ / ↓', Lang::t('keys.agentview.step'), $c),
             KeyBinding::new('agentview.next', 'Alt+N', Lang::t('keys.agentview.next'), $c),
             KeyBinding::new('agentview.prev', 'Alt+P', Lang::t('keys.agentview.prev'), $c),
         ];

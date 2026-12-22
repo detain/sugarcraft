@@ -76,7 +76,6 @@ final class RunMessengerTest extends TestCase
         $gone->send('hello');
     }
 
-    /** A run's steps verify the user by the run, so the daemon that resumes it still can. */
     /** What the box says before a message is written is what becomes of it. */
     public function testTheOutlookSaysWhatTheSendWouldDoAndWritesNothing(): void
     {
@@ -98,6 +97,7 @@ final class RunMessengerTest extends TestCase
         self::assertSame([], glob($this->root . '/boxes/*') ?: []);
     }
 
+    /** A run's steps verify the user by the run, so the daemon that resumes it still can. */
     public function testAStepOfADaemonsRunIsWrittenToWithTheRunsKey(): void
     {
         $this->daemon(startedHere: true);
@@ -131,6 +131,23 @@ final class RunMessengerTest extends TestCase
         }
 
         self::assertSame(['user:only the docs'], $this->read(self::RUN, 'step-1', AgentInbox::launchKey()));
+    }
+
+    /** The box of a step says what sending to it does. */
+    public function testTheOutlookOfAStepIsWhatTheSendDoes(): void
+    {
+        $says = fn (WorkflowStep $step): RunOutlook => $this->messenger()->outlookOfStep($this->root . '/runs', self::RUN, $step);
+
+        self::assertEquals(RunOutlook::read(false), $says(self::step()));
+        WorkflowRunLease::acquire($this->root . '/runs', self::RUN);
+        try {
+            self::assertEquals(RunOutlook::read(true), $says(self::step()));
+        } finally {
+            WorkflowRunLease::release($this->root . '/runs', self::RUN);
+        }
+        $over = static fn (string $status): WorkflowStep => new WorkflowStep('step-1', 'agent-1', new StepLabel('build'), status: $status);
+        self::assertSame(Lang::t('host.runs.refused.finished'), $says($over(WorkflowStep::COMPLETED))->reason);
+        self::assertSame(Lang::t('host.runs.step_stopped'), $says($over(WorkflowStep::INTERRUPTED))->reason);
     }
 
     /**

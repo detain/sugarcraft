@@ -9094,23 +9094,24 @@ final class Chat implements Model
         $sent = false;
         foreach (array_values(array_unique($msg->agentIds)) as $id) {
             $state = $registry->get($id);
-            $name = $state?->name ?? $id;
+            $step = $msg->steps[$id] ?? null;
+            $name = $step['name'] ?? $state?->name ?? $id;
             $answer = static fn (string $status, ?string $msgId = null, ?string $detail = null): \Closure
                 => static fn (): AgentMessageSentMsg => new AgentMessageSentMsg($id, $name, $text, $status, $msgId, $detail);
 
-            if ($state === null) {
+            if ($state === null && $step === null) {
                 $cmds[] = $answer(AgentMessageSentMsg::FAILED, null, Lang::t('chat.agents.not_delegated'));
 
                 continue;
             }
-            if ($state->isFinished()) {
+            if ($step === null && $state->isFinished()) {
                 [$chat, $cmd, $ok] = $chat->followUpAgent($state, $text);
                 $cmds[] = $cmd;
                 $sent = $sent || $ok;
 
                 continue;
             }
-            $address = $messenger->addressOf($registry, $state, $this->currentSessionId);
+            $address = $step['address'] ?? $messenger->addressOf($registry, $state, $this->currentSessionId);
             if (!$address->accepts()) {
                 $cmds[] = $answer(AgentMessageSentMsg::FAILED, null, $address->reason());
 

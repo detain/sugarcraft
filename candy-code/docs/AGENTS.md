@@ -423,6 +423,50 @@ chip the `×` asks first: a second click within 3 s cancels the run, as
 `Ctrl+X` `c` does. When the chips do not fit, the oldest fold into a `‹+N›`
 marker that opens the Agents pane.
 
+### A workflow run
+
+Opening a workflow run, from the run list or by a click on the `wf` chip of the
+status bar (which opens the run list when several run), shows its steps above
+the transcript of the one selected. Every agent and command the run started so
+far has a line, in the order they started: state, stage and item, agent, model,
+time and tokens, or the error of one that failed.
+
+```
+main ▸ release  ⠋ running · build 2/3 · 2 running · 1 ok   esc back
+  ✓ plan            coder · opus                       0:41 · 12K tok
+  ⠋ build · login   coder · opus                                 0:12
+▸ ⠋ build · logout  coder · opus                                 0:09
+── step 3 of 3 · following the run ─────────────────────────────────
+```
+
+The list takes a third of the height, eight lines at the most, and scrolls with
+its selection (`↑ 12 more`). A chat of fewer than 14 rows has one line instead,
+`step 3 of 3 · build · logout`.
+
+| Key | Does |
+|---|---|
+| `↑` / `↓` on a blank prompt, the wheel over the steps, or a click | Select a step; from the last one `↓` goes to the first |
+| `Alt+N` / `Alt+P` | The next / previous step, also with a draft in the box |
+| `Alt+↓` | The run list (`↓` alone moves through the steps here) |
+| `Enter` | Send the draft to the selected step |
+| `Ctrl+G` | Send to every step that runs; again to go back |
+| `Ctrl+X` `c` | Stop the run; `/workflow resume` goes on with it |
+| `Esc` | Back to the main chat |
+
+The view opens on the newest running step and **follows the run** to the next
+one, except while a draft is in the box or the transcript is scrolled up.
+Selecting an earlier step stops that (`stays on this step`); selecting the
+newest running one follows again. Each step keeps its own draft and scroll
+position.
+
+A running step reads your message before its next request, never in the middle
+of a model call or a tool. The empty box says beforehand when a step takes
+none: a command has nobody to read it, and a finished step cannot be continued.
+A message typed all the same stays in the box, with the reason above it. After
+a restart of candy-code the messages a stopped run had not read yet cannot be
+verified as yours any more and are dropped: resume the run and send them again.
+The view stays open when the run ends, so every step can still be read.
+
 **Stopping.** A cancel or pause reaches a run at its next tool or step, so a
 long `Bash` call finishes first. The second cancel within 3 s is a hard stop:
 a parallel member's process gets `SIGTERM` (it stops resumably), then

@@ -2822,8 +2822,10 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   finished step cannot be continued. The transcripts are kept as long as the run's record:
   the hourly sweep of ended sessions' transcripts leaves them alone, and they
   go when the record is pruned (or, with `sessionRetentionDays` set, when they
-  age past it). The TUI folds the journal into the run's row in the
-  agents strip, a `wf` chip on the status bar and a `Workflow runs:` group in
+  age past it). The TUI shows the steps of an open run with the
+  transcript of the selected one
+  ([A workflow run](AGENTS.md#a-workflow-run)), and folds the journal into the
+  run's row in the agents strip, a `wf` chip on the status bar and a `Workflow runs:` group in
   `/tasks`; the `Subagents` tool lists the run with its stage, waits on it
   and cancels it by its session id or run id.
 - **A plan that could ask stays in the turn.** Before it leaves, every task of

@@ -65,11 +65,16 @@ final readonly class AgentControlMsg implements Msg
      *                               {@see INTERRUPT}, and "Continue."
      *                               for a {@see RESUME} that continues a
      *                               finished run
+     * @param array<string, array{name: string, address: \SugarCraft\Code\Host\Runs\RunAddress}> $steps
+     *        for a message to steps of a workflow run, which no live registry
+     *        holds: by their id in $agentIds, what to call each and where its
+     *        messages go
      */
     public function __construct(
         public string $verb,
         public array $agentIds,
         public string $text = '',
+        public array $steps = [],
     ) {
         if (!\in_array($verb, self::VERBS, true)) {
             throw new \InvalidArgumentException(sprintf('"%s" is not an agent control verb (%s)', $verb, implode(', ', self::VERBS)));

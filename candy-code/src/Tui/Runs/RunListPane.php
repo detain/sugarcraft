@@ -146,7 +146,8 @@ final class RunListPane
     /** What the run was asked for, then what it is doing or how it ended. */
     private static function detail(RunEntry $entry): string
     {
-        $asked = PaneLabel::safe($entry->state->description);
+        // A workflow's row is called that already.
+        $asked = (string) preg_replace($entry->state->isWorkflow() ? '/^workflow:\s*/' : '/^\s+/', '', PaneLabel::safe($entry->state->description));
         // A background workflow says how far it is in what it was asked for.
         $doing = $entry->state->isWorkflow() && $entry->state->isGoing() && $entry->state->latest === null ? '' : AgentActivityLine::doing($entry->state);
 
@@ -169,7 +170,7 @@ final class RunListPane
     }
 
     /** $text in at most $cells columns, the cut marked. */
-    private static function fit(string $text, int $cells): string
+    public static function fit(string $text, int $cells): string
     {
         return Width::of($text) <= $cells ? $text : ($cells < 2 ? Width::truncate($text, max(0, $cells)) : Width::truncate($text, $cells - 1) . '…');
     }

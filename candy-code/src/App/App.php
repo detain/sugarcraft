@@ -521,6 +521,14 @@ final class App implements Model, RevisionCapable
          */
         public readonly ?\SugarCraft\Code\Tui\Runs\RunListState $runList = null,
         /**
+         * The steps of the workflow run the Agent View is open on, and the one
+         * whose transcript it shows; null for a view of anything else. Its
+         * steps, not the run, are what the composer writes to.
+         */
+        public readonly ?\SugarCraft\Code\Tui\Workflow\WorkflowViewState $workflowView = null,
+        /** What a message to its selected step would come to, looked up when the steps change. */
+        public readonly ?\SugarCraft\Code\Host\Runs\RunOutlook $workflowOutlook = null,
+        /**
          * Finished runs the user took off the strip and the run list with `x`
          * (P-B3), value always true. The run itself is untouched — it stays in the
          * transcript and on the dashboard.
@@ -1353,7 +1361,7 @@ final class App implements Model, RevisionCapable
         // the main draft read as the agent's composer and the agent view's
         // scrolling leaked back into the transcript on close.
         $store = $this->viewportStore()->stash(
-            $this->agentViewTarget === null ? $this->mainWindowKey() : 'a:' . $this->agentViewTarget,
+            $this->windowKey(),
             $this->currentViewport(),
         );
         $incoming = $store->restore('a:' . $id);
@@ -1367,6 +1375,7 @@ final class App implements Model, RevisionCapable
             'agentViewTarget' => $id,
             'agentViewTranscript' => null,
             'agentViewRows' => [],
+            'workflowView' => null,
             'agentViewName' => $name,
             'chat' => $chat === null ? null : $chat->withDraft($incoming->draft, $incoming->cursor)->withScrollOffset($incoming->scrollOffset),
             'windowViewports' => $store,
@@ -1379,12 +1388,96 @@ final class App implements Model, RevisionCapable
             }
         }
 
+        $journal = $next->workflowJournal();
+        if ($journal !== null) {
+            return $next->showWorkflow(\SugarCraft\Code\Tui\Workflow\WorkflowViewState::open($journal, $next->displayPath()));
+        }
         $log = $next->agentViewLog();
         if ($log !== null) {
             return $next->showTranscript($next->openTranscript($log));
         }
 
         return $next->readStoredAgentView($childSessionId);
+    }
+
+    /** The window the composer and the scrolling belong to now: the main transcript, a run's view, or one step of a workflow's. */
+    private function windowKey(): string
+    {
+        if ($this->agentViewTarget === null) {
+            return $this->mainWindowKey();
+        }
+        $step = $this->workflowView?->step();
+
+        return 'a:' . $this->agentViewTarget . ($step === null ? '' : '/' . $step->id);
+    }
+
+    /**
+     * Show the open workflow run as $view has it. A step is a window of its
+     * own: another one selected brings its own draft and scroll position, so
+     * a draft never changes whom it is for.
+     */
+    private function showWorkflow(\SugarCraft\Code\Tui\Workflow\WorkflowViewState $view): self
+    {
+        if ($view === $this->workflowView) {
+            return $this;
+        }
+        $transcript = $view->transcript();
+        $chat = $this->chat;
+        $was = $this->workflowView;
+        $next = $this->mutate([
+            'workflowView' => $view,
+            'workflowOutlook' => $chat === null || ($was !== null && $was->at === $view->at && $was->steps === $view->steps) ? $this->workflowOutlook : $view->outlook(\SugarCraft\Code\Host\Runs\RunMessenger::new($chat->backgroundSupervisor(), $chat->workspace())),
+            'agentViewTranscript' => $transcript,
+            'agentViewRows' => $transcript?->rows() ?? [],
+        ]);
+        $key = $next->windowKey();
+        // What was typed before the run had a step is for its first one.
+        if ($chat === null || $key === $this->windowKey() || ($was !== null && $was->step() === null)) {
+            return $next;
+        }
+        $store = $this->viewportStore()->stash($this->windowKey(), $this->currentViewport());
+        $incoming = $store->restore($key);
+
+        return $next->mutate([
+            'chat' => $chat->withDraft($incoming->draft, $incoming->cursor)->withScrollOffset($incoming->scrollOffset),
+            'windowViewports' => $store,
+        ]);
+    }
+
+    /** The journal of the workflow run the view is open on; null for any other run, and until the run has named it. */
+    private function workflowJournal(): ?string
+    {
+        $state = $this->agentViewTarget === null ? null : $this->chat?->agentLive()->get($this->agentViewTarget);
+
+        return $state?->isWorkflow() === true && $state->workflowJournal !== null
+            ? \SugarCraft\Code\Agents\Live\WorkflowRunProjection::journalPath([\SugarCraft\Code\Agents\Live\WorkflowRunProjection::JOURNAL_TAG_PREFIX . $state->workflowJournal])
+            : null;
+    }
+
+    /** Select the step $by places on in the open workflow run, going round unless told not to. */
+    public function moveWorkflowStep(int $by, bool $wraps = true): self
+    {
+        return $this->workflowView === null ? $this : $this->showWorkflow($this->workflowView->moved($by, $wraps));
+    }
+
+    public function selectWorkflowStep(string $id): self
+    {
+        return $this->workflowView === null ? $this : $this->showWorkflow($this->workflowView->withStep($id));
+    }
+
+    /** Open the workflow run that is followed, or with several the run list, on the first of them. */
+    public function openWorkflow(): self
+    {
+        $live = $this->chat?->agentLive();
+        $followed = $live === null ? [] : \SugarCraft\Code\Agents\Live\WorkflowRunProjection::of($live)->progress();
+        if (\count($followed) === 1) {
+            return $this->openAgentView((string) array_key_first($followed));
+        }
+        $entries = $this->runEntries();
+
+        return $followed === [] || $entries === [] ? $this : $this->withPane(Pane::Chat)->withRunList(
+            \SugarCraft\Code\Tui\Runs\RunListState::open($entries, array_map(strval(...), array_keys($followed))),
+        );
     }
 
     /**
@@ -1403,6 +1496,14 @@ final class App implements Model, RevisionCapable
             return $this;
         }
 
+        if ($this->workflowView !== null) {
+            // A user in the middle of a draft or further up is not taken elsewhere.
+            return $this->showWorkflow($this->workflowView->refreshed($this->chat?->inputBuf === '' && $this->chat->scrollOffset() === 0));
+        }
+        $journal = $this->workflowJournal();
+        if ($journal !== null) {
+            return $this->showWorkflow(\SugarCraft\Code\Tui\Workflow\WorkflowViewState::open($journal, $this->displayPath()));
+        }
         $open = $this->agentViewTranscript;
         if ($open !== null) {
             $next = $open->refresh();
@@ -1424,7 +1525,12 @@ final class App implements Model, RevisionCapable
 
     private function openTranscript(string $log): \SugarCraft\Code\Agents\Live\RunTranscript
     {
-        return \SugarCraft\Code\Agents\Live\RunTranscript::open($log, \SugarCraft\Code\Tui\DisplayPath::new((string) $this->chat?->projectRoot())->short($log));
+        return \SugarCraft\Code\Agents\Live\RunTranscript::open($log, $this->displayPath()->short($log));
+    }
+
+    private function displayPath(): \SugarCraft\Code\Tui\DisplayPath
+    {
+        return \SugarCraft\Code\Tui\DisplayPath::new((string) $this->chat?->projectRoot());
     }
 
     /**
@@ -1449,13 +1555,14 @@ final class App implements Model, RevisionCapable
                 'agentViewTarget' => null,
                 'agentViewTranscript' => null,
                 'agentViewRows' => [],
+                'workflowView' => null,
                 'agentViewName' => null,
                 'agentBroadcast' => false,
                 'agentViewLeader' => false,
             ]);
         }
 
-        $store = $this->viewportStore()->stash('a:' . $id, $this->currentViewport());
+        $store = $this->viewportStore()->stash($this->windowKey(), $this->currentViewport());
         $main = $store->restore($this->mainWindowKey());
         $chat = $this->chat;
         $activeTab = $this->deck?->activeKey();
@@ -1465,6 +1572,7 @@ final class App implements Model, RevisionCapable
             'agentViewTarget' => null,
             'agentViewTranscript' => null,
             'agentViewRows' => [],
+            'workflowView' => null,
             'agentViewName' => null,
             'agentBroadcast' => false,
             'agentViewLeader' => false,
@@ -1484,7 +1592,7 @@ final class App implements Model, RevisionCapable
     public function agentViewSiblings(): array
     {
         $state = $this->agentViewTarget === null ? null : $this->chat?->agentLive()->get($this->agentViewTarget);
-        if ($state === null || $state->parentCallId === '') {
+        if ($state === null || $state->parentCallId === '' || $state->isWorkflow()) {
             return [];
         }
 
@@ -1515,15 +1623,22 @@ final class App implements Model, RevisionCapable
      * screen — or, while `Ctrl+G`'s broadcast is on (P-D3), every running
      * run of its batch (every running run, for one not in a batch), and the
      * one on screen when none is running any more. Empty while no view is
-     * open — the box is then the main chat's.
+     * open — the box is then the main chat's. In a workflow run's view they
+     * are steps: the selected one, or every one that reads messages.
      *
-     * @return list<string> run ids
+     * @return list<string> run ids, or step ids of the open workflow run
      */
     public function agentComposerTargets(): array
     {
         $id = $this->agentViewTarget;
         if ($id === null) {
             return [];
+        }
+        $step = $this->workflowView?->step();
+        if ($this->workflowView !== null && $step !== null) {
+            $reachable = $this->agentBroadcast ? array_column($this->workflowView->reachable(), 'id') : [];
+
+            return $reachable === [] ? [$step->id] : $reachable;
         }
         if (!$this->agentBroadcast) {
             return [$id];
@@ -1594,6 +1709,13 @@ final class App implements Model, RevisionCapable
             return $this->mutate(['agentBroadcast' => false])->withStatus(Lang::t('tui.app.broadcast_off'));
         }
 
+        if ($this->workflowView !== null) {
+            $steps = \count($this->workflowView->reachable());
+
+            return $steps === 0
+                ? $this->withStatus(Lang::t('tui.app.broadcast_none'))
+                : $this->mutate(['agentBroadcast' => true])->withStatus(Lang::t('tui.app.broadcast_on', ['count' => $steps]));
+        }
         $running = $this->runningAgentIds();
         if ($running === []) {
             return $this->withStatus(Lang::t('tui.app.broadcast_none'));
@@ -1627,6 +1749,14 @@ final class App implements Model, RevisionCapable
                 \SugarCraft\Code\App\AgentControlMsg::INTERRUPT => Lang::t('tui.app.no_agent.message'),
                 default => Lang::t('tui.app.no_agent.stop'),
             }), null];
+        }
+
+        if ($this->workflowView !== null && $control->steps === [] && \in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::MESSAGE, \SugarCraft\Code\App\AgentControlMsg::INTERRUPT], true)) {
+            $control = $this->addressedToSteps($control, $this->workflowView);
+        }
+        $local = $control->steps !== [] ? null : $this->controlLocalWorkflow($control);
+        if ($local !== null) {
+            return $local;
         }
 
         // A background run is stopped through its session, and what it does
@@ -1681,6 +1811,59 @@ final class App implements Model, RevisionCapable
         }
 
         return $app->delegateToChat($control);
+    }
+
+    /** $control with the address of each step of $view it names, which the registry of runs does not know. */
+    private function addressedToSteps(\SugarCraft\Code\App\AgentControlMsg $control, \SugarCraft\Code\Tui\Workflow\WorkflowViewState $view): \SugarCraft\Code\App\AgentControlMsg
+    {
+        $chat = $this->chat;
+        $steps = [];
+        foreach ($chat === null ? [] : $view->steps as $step) {
+            if (\in_array($step->id, $control->agentIds, true)) {
+                $messenger = \SugarCraft\Code\Host\Runs\RunMessenger::new($chat->backgroundSupervisor(), $chat->workspace());
+                $steps[$step->id] = [
+                    'name' => \SugarCraft\Code\Tui\Workflow\WorkflowStepPane::label($step),
+                    'address' => \SugarCraft\Code\Host\Runs\HostRuns::addressOfStep($messenger, $chat->agentLive(), (string) $chat->currentSessionId(), $view->feed(), $step),
+                ];
+            }
+        }
+
+        return new \SugarCraft\Code\App\AgentControlMsg($control->verb, $control->agentIds, $control->text, $steps);
+    }
+
+    /**
+     * The answer to a control for one workflow run that this process or the
+     * turn runs: it is no agent, so a stop is the run's own, which leaves it to
+     * be resumed, and any other verb but a message is refused. Null for
+     * anything else.
+     *
+     * @return array{0: self, 1: ?\Closure}|null
+     */
+    private function controlLocalWorkflow(\SugarCraft\Code\App\AgentControlMsg $control): ?array
+    {
+        $state = \count($control->agentIds) === 1 ? $this->chat?->agentLive()->get($control->agentIds[0]) : null;
+        if ($state === null || !$state->isWorkflow() || $state->isBackground()
+            // The chat answers these: with why nobody reads them, on a row of their own.
+            || \in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::MESSAGE, \SugarCraft\Code\App\AgentControlMsg::INTERRUPT], true)) {
+            return null;
+        }
+        if (!\in_array($control->verb, [\SugarCraft\Code\App\AgentControlMsg::CANCEL, \SugarCraft\Code\App\AgentControlMsg::STOP], true)) {
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.refused', ['names' => $this->agentNames([$state->id]), 'reason' => Lang::t('host.runs.no_controls')])), null];
+        }
+        if ($state->isFinished()) {
+            return [$this->withStatus(Lang::t('tui.app.bg_agent.finished', ['names' => $this->agentNames([$state->id])])), null];
+        }
+        if ($state->parentCallId !== '') {
+            return $this->withStatus(Lang::t('tui.app.bg_agent.stopping', ['names' => $this->agentNames([$state->id])]))
+                ->delegateToChat(new \SugarCraft\Code\App\CancelAgentRunMsg($state->parentCallId));
+        }
+        try {
+            $this->chat?->workspace()?->workflowEngine?->pause((string) $state->workflowRunId);
+        } catch (\Throwable $e) {
+            return [$this->withStatus(Lang::t('host.workflow.error', ['error' => $e->getMessage()])), null];
+        }
+
+        return [$this->withStatus(Lang::t('host.workflow.pause_requested', ['id' => (string) $state->workflowRunId])), null];
     }
 
     /**
@@ -1870,20 +2053,24 @@ final class App implements Model, RevisionCapable
         }
 
         $state = $this->chat->agentLive()->get($id);
+        $workflow = $this->workflowView;
+        $step = $workflow?->step();
         $transcript = $this->agentViewTranscript !== null || $this->agentViewRows !== [];
         $attach = $transcript ? null : \SugarCraft\Code\Tui\Components\AgentDashboardPane::attachEntry($this, $id);
 
         return [
             'id' => $id,
-            'name' => $state?->name ?? $this->agentViewName ?? $attach?->name ?? $this->chat->agentManager()?->subAgent($id)?->agent->name ?? $id,
+            'name' => $workflow !== null && $workflow->name !== '' ? $workflow->name : $state?->name ?? $this->agentViewName ?? $attach?->name ?? $this->chat->agentManager()?->subAgent($id)?->agent->name ?? $id,
             'state' => $state,
-            'rows' => \SugarCraft\Code\Tui\Runs\SentRows::below($this->agentViewRows, $this->agentViewSent($id)),
+            'rows' => \SugarCraft\Code\Tui\Runs\SentRows::below($this->agentViewRows, $this->agentViewSent($step->id ?? $id)),
             // P-D3: what the composer's placeholder names — the broadcast's
             // audience, when Ctrl+G turned it on for more than this run.
             'composer' => $this->agentBroadcast && \count($targets = $this->agentComposerTargets()) > 1
                 ? Lang::t('tui.app.composer_all', ['count' => \count($targets)])
                 : null,
+            'to' => $step === null ? null : \SugarCraft\Code\Tui\Workflow\WorkflowStepPane::label($step),
             'outlook' => match (true) {
+                $step !== null => $this->workflowOutlook,
                 $state !== null => \SugarCraft\Code\Host\Runs\RunMessenger::new($this->chat->backgroundSupervisor(), $this->chat->workspace())
                     ->outlook($this->chat->agentLive(), $state, $this->chat->currentSessionId()),
                 default => \SugarCraft\Code\Host\Runs\RunOutlook::refused(Lang::t('chat.agents.not_delegated')),
@@ -1891,6 +2078,7 @@ final class App implements Model, RevisionCapable
             'attach' => $attach,
             'siblings' => $this->agentViewSiblings(),
             'transcript' => $transcript,
+            'workflow' => $workflow,
         ];
     }
 
@@ -4278,6 +4466,8 @@ final class App implements Model, RevisionCapable
             $msg instanceof DockPaneMsg => $this->applyDockCommand($msg),
             // A click on an `agent:` zone in the chat (P-B3), the picker's
             // sub-agent row, and the open view's own tail tick (P-C2).
+            $msg instanceof \SugarCraft\Code\App\WorkflowStepMsg => [$msg->stepId !== null ? $this->selectWorkflowStep($msg->stepId) : $this->moveWorkflowStep($msg->rows, false), null],
+            $msg instanceof \SugarCraft\Code\App\OpenWorkflowMsg => [$this->openWorkflow(), null],
             $msg instanceof \SugarCraft\Code\App\ScrollRunListMsg => [$this->scrollRunList($msg->rows), null],
             $msg instanceof \SugarCraft\Code\App\OpenAgentViewMsg => [$this->openAgentView($msg->agentId, $msg->childSessionId, $msg->name), null],
             $msg instanceof \SugarCraft\Code\App\CloseAgentViewMsg => $this->closeAgentView()->delegateToChat($msg),

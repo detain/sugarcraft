@@ -61,6 +61,17 @@ final readonly class WorkflowProgress
     /** @param \Closure(string, string): string $label part name and its count */
     private function compose(\Closure $label): string
     {
+        return implode(' · ', $this->parts($label));
+    }
+
+    /**
+     * The parts of {@see summary()}, the one that says most first.
+     *
+     * @param \Closure(string, string): string $label part name and its count
+     * @return list<string>
+     */
+    public function parts(\Closure $label): array
+    {
         $parts = [];
         if ($this->stage !== '') {
             $parts[] = $this->stageCount > 0 && $this->stageIndex > 0
@@ -80,7 +91,7 @@ final readonly class WorkflowProgress
             $parts[] = $label('tokens', self::tokens($this->tokens));
         }
 
-        return implode(' · ', $parts);
+        return $parts;
     }
 
     private static function tokens(int $tokens): string

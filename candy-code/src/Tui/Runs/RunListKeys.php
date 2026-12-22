@@ -15,8 +15,8 @@ use SugarCraft\Code\Tui\Pane;
 /**
  * The keys of the run list ({@see RunListPane}).
  *
- * Closed, `↓` opens it from a blank prompt ({@see \SugarCraft\Code\Chat::atBlankPrompt()})
- * and `Alt+↓` from any. Open, `↓` and `↑` move, round from the last row to the
+ * Closed, `↓` opens it from a blank prompt ({@see \SugarCraft\Code\Chat::atBlankPrompt()}),
+ * unless an open workflow run has the arrows for its steps, and `Alt+↓` from any. Open, `↓` and `↑` move, round from the last row to the
  * first but from the first one up to the prompt; `Enter` opens the run, `c`
  * stops it, `x` takes it off the list, and `Esc` is the way back to the main
  * chat from everywhere. Every other key is somebody else's: the shell closes
@@ -38,7 +38,7 @@ final class RunListKeys
             return false;
         }
         if ($app->runList === null) {
-            return ($key === 'alt+down' || ($key === 'down' && $app->chat?->atBlankPrompt() === true)) && $app->runEntries() !== [];
+            return ($key === 'alt+down' || ($key === 'down' && $app->workflowView === null && $app->chat?->atBlankPrompt() === true)) && $app->runEntries() !== [];
         }
 
         return \in_array($key, ['up', 'down', 'pageup', 'pagedown', 'enter', 'escape', 'c', 'x', 'alt+down', 'alt+up'], true) && $app->runEntries() !== [];
@@ -78,7 +78,7 @@ final class RunListKeys
     }
 
     /** Whether the keys are the chat pane's and nothing over or in it asks for them. */
-    private static function hasTheKeys(App $app): bool
+    public static function hasTheKeys(App $app): bool
     {
         $chat = $app->chat;
 
@@ -90,12 +90,13 @@ final class RunListKeys
     }
 
     /**
-     * The stop of $run alone: the cancel of the tool call it runs under, or a
-     * background run's own, which has no call of this turn.
+     * The stop of $run alone: the cancel of the tool call it runs under, or its
+     * own when it is a background run's or a workflow's, which may have no call
+     * of this turn.
      */
     private static function stop(AgentLiveState $run): AgentControlMsg|CancelAgentRunMsg
     {
-        return $run->isBackground()
+        return $run->isBackground() || $run->isWorkflow()
             ? new AgentControlMsg(AgentControlMsg::CANCEL, [$run->id])
             : new CancelAgentRunMsg($run->parentCallId);
     }

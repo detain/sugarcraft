@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
 use SugarCraft\Code\Host\WorkspaceContext;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowStep;
 
@@ -140,6 +141,24 @@ final class RunMessenger
     public function stepSender(string $recordDirectory, string $runId): string
     {
         return $this->stepKey($recordDirectory, $runId) === null ? AgentMessage::FROM_PARENT : AgentMessage::FROM_USER;
+    }
+
+    /**
+     * What a message to $step would come to, for whoever says so before it is
+     * written. It looks at who drives the run, which is a file read, so it is
+     * not for a frame.
+     */
+    public function outlookOfStep(string $recordDirectory, string $runId, WorkflowStep $step): RunOutlook
+    {
+        $refusal = self::stepRefusal($step);
+
+        return match (true) {
+            // Resumed, the run does the step's work over and reads what waits
+            // for it, but only a message of this launch is known to be the user's then.
+            $refusal === RunAddress::FINISHED && \in_array($step->status, [WorkflowStep::INTERRUPTED, 'stopped'], true) => RunOutlook::refused(Lang::t('host.runs.step_stopped')),
+            $refusal !== null => RunOutlook::refused((string) RunAddress::refused($refusal)->reason()),
+            default => RunOutlook::read($this->stepKey($recordDirectory, $runId) !== null),
+        };
     }
 
     /**

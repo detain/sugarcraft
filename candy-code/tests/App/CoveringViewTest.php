@@ -216,7 +216,7 @@ final class CoveringViewTest extends TestCase
         }
 
         $views = ['trustDialog', 'firstRunWizard', 'settingsEditor', 'mediaForm', 'diffReview', 'messagePicker', 'videoPlayer'];
-        $noOwners = ['chat', 'deck', 'dock', 'agentViewTarget'];
+        $noOwners = ['chat', 'deck', 'dock', 'agentViewTarget', 'workflowView'];
         $fields = [];
         foreach ([[App::class, 'handleKey', 'this'], [KeyboardHandler::class, 'claims', 'app'], [RunListKeys::class, 'claims', 'app'], [RunListKeys::class, 'hasTheKeys', 'app'],
             [KeyboardHandler::class, 'agentViewKey', 'app'], [KeyboardHandler::class, 'shellOwnsKeyboard', 'app'], [KeyboardHandler::class, 'skillPickerOwnsKeys', 'app']] as [$class, $method, $name]) {

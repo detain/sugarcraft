@@ -2374,7 +2374,7 @@ final class Renderer
             // chat, which asks for a question the run is already working on.
             if ($openView['rows'] === [] && $openView['attach'] === null) {
                 $blocks = [self::dim($theme)->render(
-                    $openView['transcript'] || $openView['state']?->isFinished() === false
+                    $openView['transcript'] || ($openView['workflow']?->step()?->isRunning() ?? $openView['state']?->isFinished() === false)
                         ? Lang::t(\SugarCraft\Code\Tui\AgentViewHeader::WAITING)
                         : Lang::t(\SugarCraft\Code\Tui\AgentViewHeader::NO_TRANSCRIPT),
                 )];
@@ -2487,7 +2487,6 @@ final class Renderer
         // is therefore rendered BELOW, once every block that shares the frame
         // with it knows its own height; $slashMenu keeps its slot here so the
         // assembly order below stays exactly as it was.
-        $agentHeaderUp = $openView !== null && $rows >= 4;
 
         // CL-3: the transcript shell paints BARE. Its rounded border +
         // padding(1, 2) (6 cols, 4 rows) is removed unconditionally — the
@@ -2553,7 +2552,7 @@ final class Renderer
             $theme,
             $live->spinnerFrame(),
             // `↓` alone opens the list from a blank prompt, unless an open workflow has it for its steps.
-            $chat->atBlankPrompt(),
+            $chat->atBlankPrompt() && ($openView['workflow'] ?? null) === null,
             Chat::mouseClicksEnabled(),
         );
 
@@ -2562,6 +2561,37 @@ final class Renderer
         // The outbox: messages sent mid-turn that have not gone out yet, one
         // row each, right above the box they were typed in (Tui\Outbox).
         $outbox = \SugarCraft\Code\Tui\Outbox::render($chat->queuedEntries(), $chat->cols(), $theme);
+
+        // P-C2: the Agent View's header row is pinned ABOVE the clip, so the
+        // way back ("main", "esc back") never scrolls off with older rows;
+        // the steps of a workflow run stand below it. Dropped on a terminal
+        // too short to give it a row of its own.
+        $workflow = $openView['workflow'] ?? null;
+        $header = $openView === null || $rows < 4 ? [] : [\SugarCraft\Code\Tui\AgentViewHeader::render(
+            $openView['name'],
+            $openView['state'],
+            $openView['siblings'],
+            $chat->cols(),
+            $theme,
+            $live->spinnerFrame(),
+            $live->animatedNow(),
+            Chat::mouseClicksEnabled(),
+            $workflow->progress ?? [],
+        )];
+        if ($workflow !== null && $header !== []) {
+            $header = [...$header, ...\SugarCraft\Code\Tui\Workflow\WorkflowStepPane::render(
+                $workflow,
+                $chat->cols(),
+                $rows,
+                $runs !== [],
+                $theme,
+                $live->spinnerFrame(),
+                $live->animatedNow(),
+                Chat::mouseClicksEnabled(),
+            )];
+        }
+        $headerRows = \count($header);
+        $agentHeader = implode("\n", $header);
 
         // The footer shows only when it is the frame's sole agent listing:
         // not while the live strip above the input paints one (pre-existing),
@@ -2578,7 +2608,7 @@ final class Renderer
         // the popup keeps a usable minimum and the transcript — the block
         // the clip drops from the head anyway — pays, rather than the box
         // being pushed off its own frame.
-        $frameRows = max(1, $rows - 1 - ($agentHeaderUp ? 1 : 0));
+        $frameRows = max(1, $rows - 1 - $headerRows);
         $popup = self::blockRows($input) + self::blockRows($agentStrip) + self::blockRows($outbox)
             + self::blockRows($tabStrip) + self::blockRows($agentView);
         // The run list has the same slot, and is only open while no popup is.
@@ -2652,20 +2682,6 @@ final class Renderer
         // why the bar is the row that survives.
         // $rows was read at the popup budget above — the same single
         // authoritative $chat->rows() these derivations have always used.
-        // P-C2: the Agent View's header row is pinned ABOVE the clip, so the
-        // way back ("main", "esc back") never scrolls off with older rows.
-        // Dropped on a terminal too short to give it a row of its own.
-        $agentHeader = $openView === null || $rows < 4 ? '' : \SugarCraft\Code\Tui\AgentViewHeader::render(
-            $openView['name'],
-            $openView['state'],
-            $openView['siblings'],
-            $chat->cols(),
-            $theme,
-            $live->spinnerFrame(),
-            $live->animatedNow(),
-            Chat::mouseClicksEnabled(),
-        );
-        $headerRows = $agentHeader === '' ? 0 : 1;
         $available = max(1, $rows - 1 - $headerRows);
         $contentLines = explode("\n", $content);
         // The window's rows stand $skipped rows lower in the whole content;
@@ -3219,7 +3235,7 @@ final class Renderer
         // state the background tick folded (no read here). Same fit rule.
         $workflowChip = \SugarCraft\Code\Tui\WorkflowChip::text($chat->agentLive());
         if ($workflowChip !== '') {
-            $segment = ' · ' . $workflowChip;
+            $segment = ' · ' . (Chat::mouseClicksEnabled() ? Mark::zone(\SugarCraft\Code\Tui\WorkflowChip::ZONE, $workflowChip) : $workflowChip);
             $floor = Width::of(self::stripZoneMarkers($processing)) + Width::of($segment) + 3 + 2;
             if ($floor <= $cols) {
                 $processing .= $segment;
@@ -10951,7 +10967,7 @@ final class Renderer
             $room = max(0, $textWidth - Width::of($cursor));
             $ghost = self::clipWithEllipsis(
                 self::oneLine(\SugarCraft\Code\Tui\Runs\ComposerHint::for(
-                    self::untrusted($composer['composer'] ?? $composer['name']),
+                    self::untrusted($composer['composer'] ?? $composer['to'] ?? $composer['name']),
                     // A broadcast has several readers, each with its own answer.
                     $composer['composer'] === null ? $composer['outlook'] : null,
                     $room,

@@ -435,7 +435,7 @@ The full key map, grouped by the part of the screen that owns each key, is in [d
 | `Alt+M` | Toggle **plan mode** between turns: read and explore, changes refused — see the fine print below. |
 | `Alt+O` | Toggle **verbose tool output** for this session only: `expandToolOutput` flips without leaving the chat, and nothing is written to disk (`Alt+O` again collapses). Verbose also stops folding a finished run of thoughts and tool calls into its one `▸ 💭 3 thoughts, 🔧 5 tool calls (Bash ×3, Read ×2)` summary row — every row is painted on its own. Folded or not, the model's prose between tool calls is always painted in full and splits the run |
 | `Alt+V` | Toggle a **voice take**: the press starts recording (the status bar shows `● rec · Alt+V stop · Esc cancel`), the same chord again stops it and the transcript is inserted at the caret — never sent. `Esc` while recording throws the take away (file deleted, nothing transcribed). Requires `voice.baseUrl` (see [`docs/MEDIA.md`](docs/MEDIA.md)); on macOS Option may deliver `√` instead of `Alt+V` — re-chord `chat.voice` with the `keybindings` setting. |
-| `Esc` / `Alt+↑` (Agent View) | Back to the main transcript; the `Esc` that leaves the view is never the first half of an `Esc` `Esc` cancel. `Alt+N` / `Alt+P` open the next / previous agent of the same `Task` batch |
+| `Esc` / `Alt+↑` (Agent View) | Back to the main transcript; the `Esc` that leaves the view is never the first half of an `Esc` `Esc` cancel. `Alt+N` / `Alt+P` open the next / previous agent of the same `Task` batch, or step of a workflow |
 | `Ctrl+X` `c` / `p` / `s` / `o` / `b` (Agent View) | Control the agent on screen — cancel, pause, stop-all, open as a session, background — see the fine print below. |
 | `Ctrl+G` | **Broadcast**: the composer sends to every running agent of the batch at once — see the fine print below. |
 | `Enter` (Agent View) | Send the draft **to the agent on screen**, never to the main model — see the fine print below. |
@@ -1184,7 +1184,9 @@ composer — `Enter` sends it a message it reads at its next step, or continues
 it once it has finished — and `Ctrl+X` `c`/`p`/`s`/`o`/`b` to cancel, pause,
 stop all, open it as a session, or send it to the background (it is saved at
 its next step and a background session carries on, so the parent turn stops
-waiting for it). `Esc` goes back. Finished runs are stored as sub-agent child
+waiting for it). `Esc` goes back. An open **workflow run** lists its steps above
+the transcript of the selected one: `↑`/`↓` select a step and `Enter` writes to it
+([details](docs/AGENTS.md#a-workflow-run)). Finished runs are stored as sub-agent child
 sessions under the session that delegated them.
 
 The agent has the same reach without you. `SendMessage` steers a running

@@ -298,7 +298,7 @@ final class KeyBindingDriftTest extends TestCase
      * The word forms of the arrow keys (`Up`/`Down`/`Left`/`Right`) were a
      * third undocumented hole and are now closed — they mattered most of the
      * near-misses probed, because nine `*.move` rows describe arrow movement
-     * (twenty-nine rows carry an arrow GLYPH in their label; both counts are asserted
+     * (thirty rows carry an arrow GLYPH in their label; both counts are asserted
      * by {@see testTheArrowRowCountsThisFileQuotesAreStillRight()}, because they
      * were quoted as "four" here and nothing read them back), so
      * "Down moves the highlight" is the likeliest next prose regression. The
@@ -534,15 +534,15 @@ final class KeyBindingDriftTest extends TestCase
             . implode(', ', $move),
         );
         $this->assertCount(
-            29,
+            30,
             $arrowLabelled,
-            'KEYISH\'s docblock says twenty-nine rows carry an arrow glyph in their label; it found: '
+            'KEYISH\'s docblock says thirty rows carry an arrow glyph in their label; it found: '
             . implode(', ', $arrowLabelled),
         );
         // Every `*.move` row is arrow-labelled, which is what makes the first
         // count the interesting one — the extra rows include `chat.slash-menu`,
         // `chat.recall`, `chat.cursor`, `chat.word-motion`, `chat.draft-rows`,
-        // `chat.runs-list`, `chat.agents-strip`, `menu.switch`, `permission.scroll`,
+        // `chat.runs-list`, `chat.agents-strip`, `agentview.step`, `menu.switch`, `permission.scroll`,
         // `settings.category`, `wizard.provider-move` and `wizard.field-move`.
         $this->assertSame([], array_diff($move, $arrowLabelled));
     }
@@ -2197,6 +2197,21 @@ final class KeyBindingDriftTest extends TestCase
                 $this->assertNull($app->runList);
             },
             // ── Agent transcript (P-C2) ─────────────────────────────────
+            'agentview.step' => function (array $k): void {
+                $this->assertCount(2, $k);
+                $run = new \SugarCraft\Code\Tests\Support\WorkflowRunOnDisk();
+                try {
+                    foreach (['step-1', 'step-2', 'step-3'] as $id) {
+                        $run->start($id, 'build', $id);
+                    }
+                    $app = $this->stripApp();
+                    $middle = $app->openAgentView($run->openRow($app->chat?->agentLive() ?? $this->fail('fixture')))->selectWorkflowStep('step-2');
+                    $this->assertSame('step-1', $middle->update($k[0])[0]->workflowView?->step()?->id, 'the first key goes back');
+                    $this->assertSame('step-3', $middle->update($k[1])[0]->workflowView?->step()?->id, 'the second goes on');
+                } finally {
+                    $run->remove();
+                }
+            },
             'agentview.back' => function (array $k): void {
                 $open = $this->stripApp()->openAgentView('run-2');
                 $this->assertSame('run-2', $open->agentViewTarget, 'fixture: the view is open');

@@ -253,7 +253,7 @@ final class AgentActivityLine
     }
 
     /** `m:ss`, or `h:mm:ss` from an hour. */
-    private static function clock(float $seconds): string
+    public static function clock(float $seconds): string
     {
         $total = (int) floor($seconds);
         $hours = intdiv($total, 3600);

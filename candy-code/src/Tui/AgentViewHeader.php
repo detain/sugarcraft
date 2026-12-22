@@ -81,6 +81,7 @@ final class AgentViewHeader
      * @param list<string>        $siblings the run ids of its Task batch, in
      *        spawn order, itself included ([] or one id: no counter)
      * @param bool                $zones    mark the crumb and the arrows as click zones
+     * @param list<string>        $progress how far a workflow run is, what matters most first: the last of the figures to go
      */
     public static function render(
         string $name,
@@ -91,6 +92,7 @@ final class AgentViewHeader
         int $spinnerFrame,
         float $now,
         bool $zones = false,
+        array $progress = [],
     ): string {
         if ($width <= 0) {
             return '';
@@ -114,6 +116,7 @@ final class AgentViewHeader
             $glyphColor = AgentActivityLine::accent($state->color, $theme, $glyphColor);
             $status = self::statusWord($state);
             // Display order; each carries its drop rank (lowest goes first).
+            $figures = array_map(static fn (string $part, int $at): array => [3 + \count($progress) - $at, PaneLabel::safe($part)], $progress, array_keys($progress));
             if ($state->maxSteps > 0 || $state->step > 0) {
                 $figures[] = [1, $state->maxSteps > 0
                     ? Lang::t('tui.agent_view.step_of', ['step' => $state->step, 'max' => $state->maxSteps])

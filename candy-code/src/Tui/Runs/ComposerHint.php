@@ -27,7 +27,10 @@ final class ComposerHint
     public static function for(string $name, ?RunOutlook $outlook, int $room): string
     {
         if ($outlook?->reason !== null) {
-            return Lang::t('tui.input.message_refused', ['name' => $name, 'reason' => $outlook->reason]);
+            $full = Lang::t('tui.input.message_refused', ['name' => $name, 'reason' => $outlook->reason]);
+
+            // The view says whom it is on; the reason is what the user has to read.
+            return Width::of($full) <= $room ? $full : $outlook->reason;
         }
         $long = match (true) {
             $outlook === null => null,

@@ -19,9 +19,18 @@ final readonly class RunListState
     ) {
     }
 
-    /** @param non-empty-list<RunEntry> $entries */
-    public static function open(array $entries): self
+    /**
+     * @param non-empty-list<RunEntry> $entries
+     * @param list<string>             $runIds the runs of which the first listed one is selected, or none for the first row
+     */
+    public static function open(array $entries, array $runIds = []): self
     {
+        foreach ($runIds === [] ? [] : $entries as $index => $entry) {
+            if (\in_array($entry->state->id, $runIds, true)) {
+                return self::on($entries, $index);
+            }
+        }
+
         return self::on($entries, 0);
     }
 

@@ -22,6 +22,8 @@ final class ComposerHintTest extends TestCase
     /** A refusal is said however little room there is: whoever types has to know. */
     public function testARefusalAlwaysGivesItsReason(): void
     {
-        $this->assertStringContainsString('it has finished', ComposerHint::for('explore', RunOutlook::refused('it has finished'), 5));
+        $this->assertSame('no message to explore: it has finished', ComposerHint::for('explore', RunOutlook::refused('it has finished'), 80));
+        $this->assertSame('it has finished', ComposerHint::for('explore', RunOutlook::refused('it has finished'), 20), 'the name goes before the reason does');
+        $this->assertSame('it has finished', ComposerHint::for('explore', RunOutlook::refused('it has finished'), 5));
     }
 }
