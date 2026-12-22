@@ -38,7 +38,8 @@ namespace SugarCraft\Code\Permissions;
  *
  * A script word that came from a loop variable (the
  * {@see ReadOnlyCommands::UNKNOWN} sentinel) is refused: its text is not
- * known. Operands are files to READ, and may be anything.
+ * known. Operands are files to READ, and may be anything; whether they, and
+ * the files of an `r` command, may be read is {@see ReadTargets}' question.
  */
 final class SedCommand
 {
@@ -63,6 +64,36 @@ final class SedCommand
      */
     public static function isReadOnly(array $args): bool
     {
+        $parts = self::split($args);
+
+        return $parts !== null && self::scriptIsReadOnly($parts['script']);
+    }
+
+    /**
+     * The files a read-only invocation reads, or null when the script reads
+     * one of its own (`r FILE`, `R FILE`): its name is part of the script.
+     *
+     * @param list<string> $args the quote-removed words after `sed`
+     *
+     * @return list<string>|null
+     */
+    public static function inputs(array $args): ?array
+    {
+        $parts = self::split($args);
+
+        return $parts !== null && self::scriptIsReadOnly($parts['script'], false) ? $parts['operands'] : null;
+    }
+
+    /**
+     * The script and the operands of an invocation, or null when an option is
+     * not on the lists or the script is not known.
+     *
+     * @param list<string> $args
+     *
+     * @return array{script: string, operands: list<string>}|null
+     */
+    private static function split(array $args): ?array
+    {
         $scripts = [];
         $operands = [];
         $optionsEnded = false;
@@ -79,11 +110,11 @@ final class SedCommand
                     continue;
                 }
                 if ($parts[0] !== '--expression') {
-                    return false;
+                    return null;
                 }
                 $script = $parts[1] ?? ($args[++$i] ?? null);
                 if ($script === null) {
-                    return false;
+                    return null;
                 }
                 $scripts[] = $script;
                 continue;
@@ -96,12 +127,12 @@ final class SedCommand
                         continue;
                     }
                     if ($cluster[$j] !== 'e') {
-                        return false;
+                        return null;
                     }
                     // `-e SCRIPT`, or `-eSCRIPT`: the rest of the cluster is the script.
                     $script = $j + 1 < $length ? substr($cluster, $j + 1) : ($args[++$i] ?? null);
                     if ($script === null) {
-                        return false;
+                        return null;
                     }
                     $scripts[] = $script;
                     break;
@@ -113,20 +144,21 @@ final class SedCommand
 
         if ($scripts === []) {
             if ($operands === []) {
-                return false;
+                return null;
             }
             $scripts[] = array_shift($operands);
         }
         $script = implode("\n", $scripts);
 
-        return !str_contains($script, ReadOnlyCommands::UNKNOWN) && self::scriptIsReadOnly($script);
+        return str_contains($script, ReadOnlyCommands::UNKNOWN) ? null : ['script' => $script, 'operands' => $operands];
     }
 
     /**
      * Parse a sed script; true only when every command in it is one this
-     * class knows reads and prints and nothing else.
+     * class knows reads and prints and nothing else. Without $mayNameFiles a
+     * script that reads a file it names itself is refused too.
      */
-    public static function scriptIsReadOnly(string $script): bool
+    public static function scriptIsReadOnly(string $script, bool $mayNameFiles = true): bool
     {
         $n = \strlen($script);
         $i = 0;
@@ -198,6 +230,9 @@ final class SedCommand
                 // Text (a/i/c) or a file name to READ (r/R) — both run to the
                 // end of the line, `;` included, in GNU and BSD alike; a
                 // backslash-newline continues a/i/c text.
+                if (!$mayNameFiles && ($command === 'r' || $command === 'R')) {
+                    return false;
+                }
                 while ($i < $n && $script[$i] !== "\n") {
                     $i += $script[$i] === '\\' ? 2 : 1;
                 }

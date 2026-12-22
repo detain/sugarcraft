@@ -282,6 +282,16 @@ them with `--output`, or a global option other than `--no-pager` (`-C`,
 `npm ls`/`list`/`view`/`info`. A command must be spelled literally:
 `/bin/ls`, `l?`, `$CMD` or a `FOO=1` prefix is not on the list.
 
+**Their options.** For the commands that can also write, run a program or reach
+another host (`find`, `sort`, `uniq`, `tree`, `file`, `rg`, `ag`, `git`,
+`composer`, `npm`) the options are a list of what is allowed
+(`Permissions\ReadOnlyOptions`): any other one asks, and so does an abbreviated
+long option (`--out` for `--output`). `git` therefore asks for `--ext-diff`,
+`--textconv`, `--show-signature` and `config --file`; `npm view` takes a package
+name with a version or tag, not a URL, a `user/repo` or a directory, and no
+`--registry` or `--userconfig`; `git remote show` takes the name of a remote
+your repository has configured.
+
 <a id="sed-and-loops"></a>
 **`sed`** is on the list with its script **parsed**, not pattern-matched
 (`Permissions\SedCommand`): `sed -n '1,40p' f`, `… | sed 's/^use //'`,
@@ -297,7 +307,7 @@ cannot read — an unknown command, extra text after one, or a regex whose
 **`awk`, `gawk` and `mawk` are read-only only for simple inline programs**
 (`Permissions\AwkCommand`), and the check is strict because awk is a
 language: `awk '{print $1}' f | sort | uniq -c` and
-`awk -F: '$3 > 1000 {print $1}' /etc/passwd` run unasked. Options are `-F`,
+`awk -F: '$3 > 1000 {print $1}' users.txt` run unasked. Options are `-F`,
 `-v NAME=VALUE` and `--` only (`-f`, `-i`, `--exec`, mawk's `-W`, gawk's
 profile/dump options ask), and the program is refused when it holds
 `system`, `close`, `fflush` or `@` (`@load`, `@include`, indirect calls)
@@ -341,13 +351,33 @@ process substitution (`$(…)`, backticks, `<(…)`) or a `${…}` expansion oth
 than a plain `${name}` (`${x:=y}`, `${a[i]}`, `${x@P}` evaluate code); a
 background `&`; a line that does not parse (an open quote, a here-doc);
 `env` or `printenv` (the live environment is a credential dump the scrub only
-half protects); an operand anchored outside the project — an
-absolute path not under the root, anything under `$HOME`, a `..` escape (the
-auto-allow grants in-project visibility; machine-wide reads are a question); a
+half protects); a file outside the project
+([below](#reads-inside-the-project)); a
 file `protect-files` guards (`grep x .env`, `cat deploy.pem`, the credential
 stores — `gh`'s `hosts.yml`, `.kube/config`, `.pgpass`, `.pypirc`,
 `composer/auth.json`, the agent keychains — and the policy files); and
 anything the `auto` classifier flags (`env | grep SECRET`).
+
+<a id="reads-inside-the-project"></a>
+**Reads inside the project.** The auto-allow grants the project's files;
+machine-wide reads are a question (`Permissions\ReadTargets`). An absolute path
+not under the root, anything under `$HOME`, `~name` and a `..` escape ask, as an
+operand, as the value of an option (`grep -f/etc/x`) or after `<`. So does a
+line whose words do not say which files it opens:
+
+- a variable that is not a loop's (`cat $OLDPWD/x`; `echo $PATH` opens nothing
+  and runs), a glob that can match `..` (`.*/x`), a brace expansion that makes
+  such a path;
+- an option a search tool is not known to have, because it decides which word is
+  the pattern: in `grep -e. /etc/passwd` the first operand is a file;
+- a script that names files or reads the environment: sed's `r` and `R`, awk's
+  `ARGV`, `ARGC`, `SYMTAB` and `ENVIRON`, jq's `import`, `include`, `env` and
+  `$ENV`, and jq's `-f` and `-L`;
+- a loop over paths outside the project (`for f in /etc/pass*`), and a
+  `while read` loop that opens the names it reads when a command in front of it
+  can make up text (`echo`, `printf`, `sed`, `awk` …, or `<<<`). Fed by `find`,
+  `grep -l`, `ls`, `git ls-files` or a file of the project it runs: the names in
+  such a file are taken for the project's own.
 
 **What still wins.** It is a mode decision, so a configured `deny` or `ask`
 rule (`{"pattern": "Bash(git log *)", "action": "deny"}`) comes first — it

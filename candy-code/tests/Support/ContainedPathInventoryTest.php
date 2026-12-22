@@ -613,7 +613,7 @@ final class ContainedPathInventoryTest extends TestCase
                 // The directory answer of a policy question: a grant covers a
                 // path only when the path IS the root or sits below its boundary.
                 'Permissions/PolicyPathGrants.php' => 1,
-                'Permissions/ReadOnlyCommands.php' => 2,
+                'Permissions/ReadTargets.php' => 2,
                 'Renderer.php' => 1,
                 // Plan_comparison W2 (share routing): '/' . ShareStore::URL_PREFIX
                 // . '/' is a URL-path predicate choosing which controller sees a

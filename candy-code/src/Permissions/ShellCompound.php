@@ -40,7 +40,8 @@ namespace SugarCraft\Code\Permissions;
  *
  * - `simple`: `words`, `flags` ({@see ShellWords::$expandable}), `dollars`
  *   ({@see ShellWords::$dollars}), `index` (the {@see ShellWords} command it
- *   came from — its redirections are keyed by it), `source`, `terminator`;
+ *   came from — its redirections are keyed by it), `source`, `inputs` (the
+ *   targets of its `<` redirections), `terminator`;
  * - `for`: `var`, `words` / `flags` / `dollars` (the list after `in`),
  *   `body`, `terminator`, `structural`;
  * - `while`: `vars`, `read` (the condition, a `simple` node), `body`,
@@ -94,6 +95,13 @@ final class ShellCompound
             return null;
         }
 
+        $inputs = [];
+        foreach ($parsed->redirections as $redirection) {
+            if ($redirection['op'] === '<') {
+                $inputs[$redirection['command']][] = (string) $redirection['target'];
+            }
+        }
+
         $virtual = [];
         $keywords = false;
         foreach ($parsed->commands as $index => $words) {
@@ -128,6 +136,7 @@ final class ShellCompound
                 'flags' => array_values($flags),
                 'dollars' => array_values($dollars),
                 'source' => $source,
+                'inputs' => $inputs[$index] ?? [],
             ];
         }
 
@@ -278,6 +287,7 @@ final class ShellCompound
             'dollars' => $v['dollars'],
             'index' => $v['index'],
             'source' => $v['source'],
+            'inputs' => $v['inputs'],
             'terminator' => $v['terminator'],
         ];
     }

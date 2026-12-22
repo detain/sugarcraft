@@ -7,9 +7,7 @@ namespace SugarCraft\Code\Permissions;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\Settings\UiSettings;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
-use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\ToolCall;
-use SugarCraft\Core\Util\WindowsPath;
 
 /**
  * THE one list of shell commands that provably change nothing, and the one
@@ -30,8 +28,10 @@ use SugarCraft\Core\Util\WindowsPath;
  * no root, no `cd`; after one `cd`, only an absolute one); the auto-allow
  * refuses a background `&` (a job that outlives the call); it refuses
  * `env`/`printenv` (the live environment is a credential dump the scrub only
- * half protects); it refuses any anchored operand outside the project or
- * anywhere under `$HOME` (ISS-010 — machine-wide paths are a question); and
+ * half protects); it refuses a line that may open a file outside the project or
+ * anywhere under `$HOME` ({@see ReadTargets}; ISS-010 — machine-wide paths are
+ * a question) or that connects to a git remote the project has not
+ * configured; and
  * it refuses a line that names a protected file ({@see ProtectFilesHook}:
  * `.env*`, keys, credential stores, policy files) or that
  * {@see SafetyClassifier} flags (`env | grep SECRET`) — those go back to
@@ -111,8 +111,9 @@ final class ReadOnlyCommands
      * as a security fix.
      *
      * `null` means no spelling of that command's arguments can write a file or
-     * run another program, so its words are not inspected — and therefore a
-     * glob or a `$VAR` in them is fine (`cat src/*.php`, `ls $HOME`).
+     * run another program, so its words are not inspected here — and
+     * therefore a glob in them is fine (`cat src/*.php`). Which files they
+     * name is {@see ReadTargets}' question, for the auto-allow only.
      * A string names the per-command check for the ones where SOME argument
      * writes or executes: `find -delete`/`-exec`, `sort -o`, `uniq IN OUT`,
      * `rg --pre CMD`, `ag --pager CMD`, `tree -o`, `file -C`, `date -s`,
@@ -120,7 +121,9 @@ final class ReadOnlyCommands
      * measured), `env`/`printenv` with any argument (`env rm x` runs `rm`),
      * `php` other than `-l`, `composer`/`npm` other than their listing
      * subcommands, `git`'s many writing subcommands, and `cd` (see the class
-     * docblock). A checked command refuses ANY word bash may still rewrite
+     * docblock). The options those may take are lists of what is allowed
+     * ({@see ReadOnlyOptions}), so an option nobody has looked at is refused.
+     * A checked command refuses ANY word bash may still rewrite
      * ({@see ShellWords::$expandable}), because `find . {-delete,}` and a file
      * named `-delete` matched by `find *` both hand find a flag no literal
      * word showed.
@@ -228,15 +231,6 @@ final class ReadOnlyCommands
     private const PROC_ENVIRON_PREG = '#(^|/)proc/(?:[^/]*/)*environ$|(^|/)proc/(?:[^/]*/)*environ/#';
 
     /**
-     * `find` primaries that delete, run a program or write a file. Matched
-     * against quote-removed words, so `'-delete'` is caught too.
-     */
-    private const FIND_REFUSED = [
-        '-delete', '-exec', '-execdir', '-ok', '-okdir',
-        '-fprint', '-fprint0', '-fprintf', '-fls',
-    ];
-
-    /**
      * `git` subcommands that may run, each further narrowed by
      * {@see gitIsReadOnly()}. Anything else — `commit`, `push`, `checkout`,
      * `reset`, `stash`, `fetch`, an alias (which may be `!shell`) — is not.
@@ -247,10 +241,10 @@ final class ReadOnlyCommands
     ];
 
     /** `composer` subcommands that only read: list packages, check the manifest. */
-    private const COMPOSER_SUBCOMMANDS = ['show', 'info', 'validate'];
+    public const COMPOSER_SUBCOMMANDS = ['show', 'info', 'validate'];
 
     /** `npm` subcommands that only read: the dependency tree, a package's registry entry. */
-    private const NPM_SUBCOMMANDS = ['ls', 'list', 'la', 'll', 'view', 'info', 'show', 'v'];
+    public const NPM_SUBCOMMANDS = ['ls', 'list', 'la', 'll', 'view', 'info', 'show', 'v'];
 
     /**
      * What an argument becomes when its text depends on a loop variable whose
@@ -260,6 +254,14 @@ final class ReadOnlyCommands
      * subcommand, a date) refuses it.
      */
     public const UNKNOWN = "\0";
+
+    /**
+     * Commands whose output is made of file names and of lines they read, see
+     * {@see composesText()}.
+     */
+    private const PASSES_ON = [
+        'cat', 'cut', 'egrep', 'fgrep', 'find', 'git', 'grep', 'head', 'ls', 'pwd', 'rg', 'sort', 'tail', 'uniq', 'wc',
+    ];
 
     /** At most this many combinations of known loop values are judged one by one. */
     private const MAX_BINDINGS = 64;
@@ -407,222 +409,11 @@ final class ReadOnlyCommands
             return false;
         }
 
-        // ISS-010: a read-only command is still a READ of whatever it names.
-        // The auto-allow grants in-project visibility only; machine-wide paths
-        // and everything under $HOME go back to the mode's question. `plan`
-        // keeps its broader judgement untouched.
-        return $cdAnywhere || self::operandsStayInsideProject($name, $args, $projectRoot, $changedDirectory);
-    }
-
-    /**
-     * Does every operand that ANCHORS to a location (absolute `/…`, `~…`,
-     * `$HOME/…`, or a leading/interior `..`) name something inside the project
-     * root? Anything anchored elsewhere — `/etc/passwd`, `~/`, the whole home
-     * tree under `~` — is `false`, and so is every anchored operand when no
-     * root is known (fail closed: nothing can be shown to be inside an unknown
-     * project). Bare names, in-project relatives (`sub/x`, `.`, `./f`) and
-     * option words stay as the allow-list judged them — and relatives stay
-     * inside the project wherever the chain's `cd`s landed, since each one was
-     * shown to stay inside. Only `..` operands can leave: they are refused
-     * unless they provably land back inside the root from the starting
-     * directory (the exact cwd after a `cd` is not tracked, so a trailing-`..`
-     * path is unjudgeable mid-chain even though the `cd` itself was in-root).
-     *
-     * @param list<string> $args
-     */
-    private static function operandsStayInsideProject(string $name, array $args, ?string $projectRoot, bool $changedDirectory): bool
-    {
-        $root = $projectRoot === null || $projectRoot === '' ? null : rtrim($projectRoot, '/');
-        // USERPROFILE stands in when HOME is unset (PowerShell, cmd.exe).
-        $home = HomeDirectory::resolved();
-        $home = \is_string($home) && $home !== '' ? rtrim($home, '/') : null;
-
-        // The first bare operand of a pattern-language tool is its PROGRAM,
-        // not a file: `/foo/ {print}` anchors at a slash for entirely the
-        // wrong reason. Files after the program stay scanned. (A `-e`-bound
-        // pattern then shifts the skip onto a real file — asking about a
-        // readable file is the safe direction of that slop.)
-        $programTools = ['sed', 'awk', 'gawk', 'mawk', 'grep', 'egrep', 'fgrep', 'rg'];
-        $skipProgram = \in_array($name, $programTools, true);
-
-        foreach ($args as $arg) {
-            if ($arg === '') {
-                continue;
-            }
-            if ($arg[0] === '-') {
-                // S-O11: an option can CARRY a path (`--file=/etc/passwd`,
-                // `-f/etc/passwd`) and the attached form never reaches the
-                // operand scan as its own word. Judge the embedded value by
-                // the same jail rules as a detached operand.
-                $embedded = self::embeddedValue($arg);
-                if ($embedded !== null && !self::operandInside($embedded, $root, $home, $changedDirectory)) {
-                    return false;
-                }
-
-                continue;
-            }
-            if ($skipProgram) {
-                $skipProgram = false;
-
-                continue;
-            }
-            if (!self::operandInside($arg, $root, $home, $changedDirectory)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * The path-shaped value attached to an option word, or null. Long options
-     * attach with `=` (`--opt=VALUE`); short ones glue the value on
-     * (`-fVALUE`, `-f=VALUE`). Only a value that ANCHORS (absolute, `~`,
-     * `$HOME`, or containing `..`) is returned: `--color=auto` and `-n5`
-     * carry nothing to jail, and `-es/a/b/` is a script, not a path.
-     */
-    private static function embeddedValue(string $option): ?string
-    {
-        if (str_starts_with($option, '--')) {
-            $eq = strpos($option, '=');
-            $value = $eq === false ? '' : substr($option, $eq + 1);
-        } else {
-            $value = substr($option, 2);
-            if (str_starts_with($value, '=')) {
-                $value = substr($value, 1);
-            }
-        }
-        if ($value === '') {
-            return null;
-        }
-        $anchored = $value[0] === '/' || $value[0] === '~'
-            || str_starts_with($value, '$HOME') || str_starts_with($value, '${HOME}')
-            || self::windowsAnchored($value)
-            || \preg_match(self::dotDotPattern(), $value) === 1;
-
-        return $anchored ? $value : null;
-    }
-
-    /** One operand against the project jail (see operandsStayInsideProject). */
-    private static function operandInside(string $arg, ?string $root, ?string $home, bool $changedDirectory): bool
-    {
-        if (\DIRECTORY_SEPARATOR === '\\' && !self::windowsAnchored($arg) && str_contains($arg, '\\')) {
-            if (\preg_match('#^\\\\+$#', $arg) === 1) {
-                return true; // a lone `\` or `\\` is a delimiter (`cut -d'\'`), not a path
-            }
-            // Git Bash opens `/c/Users/me\.ssh` and `~\.ssh` with the backslash
-            // as a separator, so judge them as their `/` spelling: the POSIX
-            // arms below then see the anchor, the home and any `..`.
-            $arg = str_replace('\\', '/', $arg);
-        }
-        $tilde = $arg === '~' || str_starts_with($arg, '~/')
-            || $arg === '$HOME' || str_starts_with($arg, '$HOME/')
-            || $arg === '${HOME}' || str_starts_with($arg, '${HOME}/');
-        if ($tilde) {
-            // The home directory is where every CLI parks its credentials;
-            // the auto-allow never reads it unasked, dot-file or not.
-            return false;
-        }
-        if (self::windowsAnchored($arg)) {
-            return self::windowsOperandInside($arg, $root, $home);
-        }
-        $escaping = $arg === '..' || str_starts_with($arg, '../')
-            || \preg_match('#(^|/)\.\.(/|$)#', $arg) === 1;
-        if ($escaping) {
-            // Lexically leaves (or passes through) a parent: judgeable
-            // only from a known cwd, which a mid-chain `cd` invalidates.
-            if ($root === null || $changedDirectory || !str_starts_with($arg, './')) {
-                return false;
-            }
-
-            return self::normaliseInsideRoot($arg, $root) !== null;
-        }
-        if ($arg[0] !== '/') {
-            // Relative operands resolve under the shell's directory, and
-            // every `cd` this line passed already landed inside the
-            // project, so a relative path without `..` cannot leave it.
-            return true;
-        }
-        if ($root === null) {
-            return false;
-        }
-        if ($home !== null && ($arg === $home || str_starts_with($arg, $home . '/'))) {
-            return false;
-        }
-        if ($arg !== $root && !str_starts_with($arg, $root . '/')) {
-            return false;
-        }
-
-        return self::normaliseInsideRoot($arg, $root) !== null;
-    }
-
-    /**
-     * On a Windows host, a drive-letter (`C:/x`, `C:\x`, drive-relative `C:x`)
-     * or backslash-rooted (`\x`, `\\server\share`) spelling. Git Bash and
-     * cmd.exe both open these outside the shell's directory, so none of them
-     * is "relative" even though none starts with `/`. A lone `\` or `\\` is
-     * not a path (`cut -d'\'`, `awk -F'\\'`). Off Windows these are plain
-     * names, and backslashes are regex and delimiter syntax, never separators.
-     */
-    private static function windowsAnchored(string $arg): bool
-    {
-        return \DIRECTORY_SEPARATOR === '\\'
-            && (\preg_match('#^[A-Za-z]:#', $arg) === 1 || \preg_match('#^\\\\+[^\\\\]#', $arg) === 1);
-    }
-
-    /** A `..` segment; on Windows a backslash separates segments too. */
-    private static function dotDotPattern(): string
-    {
-        return \DIRECTORY_SEPARATOR === '\\' ? '#(^|[/\\\\])\.\.([/\\\\]|$)#' : '#(^|/)\.\.(/|$)#';
-    }
-
-    /**
-     * One Windows-spelled operand against the project jail. A backslash `..`
-     * is refused outright (the exact cwd is not tracked, and the POSIX arm's
-     * `./..` proof does not speak backslash). An anchored spelling must land
-     * inside the root by {@see \SugarCraft\Core\Util\WindowsPath::within()} and outside the home
-     * tree, mirroring the POSIX absolute arm; a drive-relative `C:x` never
-     * normalises, so it is refused. A relative backslash path without `..`
-     * stays inside, as a relative POSIX path does.
-     */
-    private static function windowsOperandInside(string $arg, ?string $root, ?string $home): bool
-    {
-        if (\preg_match(self::dotDotPattern(), $arg) === 1) {
-            return false;
-        }
-        if ($root === null || !WindowsPath::isAbsolute($root)) {
-            return false;
-        }
-        if ($home !== null && WindowsPath::isAbsolute($home) && \SugarCraft\Core\Util\WindowsPath::within($home, $arg) !== null) {
-            return false;
-        }
-
-        return \SugarCraft\Core\Util\WindowsPath::within($root, $arg) !== null;
-    }
-
-    /**
-     * $path with `.` and `..` segments collapsed lexically, kept only while it
-     * stays inside $root — `./sub/../f` lands in the project, `../f` does not.
-     */
-    private static function normaliseInsideRoot(string $path, string $root): ?string
-    {
-        $absolute = $path[0] === '/';
-        $stack = [];
-        foreach (explode('/', $absolute ? substr($path, strlen($root)) : $path) as $segment) {
-            if ($segment === '' || $segment === '.') {
-                continue;
-            }
-            if ($segment === '..') {
-                if ($stack === []) {
-                    return null;
-                }
-                array_pop($stack);
-                continue;
-            }
-            $stack[] = $segment;
-        }
-
-        return $absolute && $stack !== [] ? $root . '/' . implode('/', $stack) : ($absolute ? $root : implode('/', $stack));
+        // ISS-010: a read-only command is still a READ of whatever it names,
+        // see ReadTargets. `plan` keeps its broader judgement.
+        return $cdAnywhere
+            || (ReadTargets::areInside($name, $args, $argFlags, $projectRoot, $changedDirectory)
+                && ($name !== 'git' || ReadOnlyOptions::connectsOnlyToConfiguredRemotes($args, $projectRoot)));
     }
 
     private static function judge(string $command, ?string $projectRoot, bool $cdAnywhere): bool
@@ -652,14 +443,120 @@ final class ReadOnlyCommands
         }
 
         $items = ShellCompound::parse($parsed);
-        if ($items === null) {
+        if ($items === null || (!$cdAnywhere && !self::statementInputsAreInside($parsed, $items, $projectRoot))) {
             return false;
         }
         $judged = 0;
         $changedDirectory = false;
 
-        return self::itemsQualify($items, [], $projectRoot, $cdAnywhere, $changedDirectory, $judged, true, null)
+        return self::itemsQualify($items, [], $projectRoot, $cdAnywhere, $changedDirectory, $judged, true, null, self::feedsAWord($parsed))
             && $judged > 0;
+    }
+
+    /**
+     * Are the files redirected INTO a loop or an `if` itself (`done < list`)
+     * in the project? Those of a simple command are judged with it
+     * ({@see simpleIsReadOnly()}). A `cd` anywhere on the line makes the
+     * directory a `..` counts from unknown.
+     *
+     * @param list<array<string, mixed>> $items
+     */
+    private static function statementInputsAreInside(ShellWords $parsed, array $items, ?string $projectRoot): bool
+    {
+        $structural = ShellCompound::structuralIndices($items);
+        $changesDirectory = in_array('cd', array_column($parsed->commands, 0), true);
+        foreach ($parsed->redirections as $redirection) {
+            if ($redirection['op'] === '<' && in_array($redirection['command'], $structural, true)
+                && !self::inputIsInside((string) $redirection['target'], [], $projectRoot, $changesDirectory)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * May the file after a `<` be read unasked? Judged like an operand. Quote
+     * removal leaves no trace of which `$` in it bash replaces, so every one
+     * must be a loop variable in $scope.
+     *
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     */
+    private static function inputIsInside(string $target, array $scope, ?string $projectRoot, bool $changedDirectory): bool
+    {
+        $refs = [];
+        if (str_contains($target, '$')) {
+            preg_match_all('/\$/', $target, $found, PREG_OFFSET_CAPTURE);
+            $refs = self::references($target, array_map(static fn (array $at): array => [$at[1], true], $found[0]));
+        }
+        if ($refs === null || str_contains($target, '{') && $refs === []) {
+            return false;
+        }
+        $path = self::pathOf($target, $refs, $scope);
+
+        return $path !== null && ReadTargets::isInside($path, $projectRoot, $changedDirectory);
+    }
+
+    /**
+     * $word as a path to judge, its variables replaced: by a plain name (that
+     * ends in {@see UNKNOWN}, for a check that has to read the text) when their
+     * values are known to stay inside the project, else by
+     * {@see ReadTargets::OUTSIDE}. The latter also when the value could
+     * complete a `..` with a dot beside it (`.$f`, `$f./x`) or another variable
+     * (`$f$g`). Null for a variable that is not in $scope.
+     *
+     * @param list<array{offset: int, length: int, name: string, quoted: bool}>            $refs
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     */
+    private static function pathOf(string $word, array $refs, array $scope): ?string
+    {
+        $end = -1;
+        $names = [];
+        foreach ($refs as $ref) {
+            if (!isset($scope[$ref['name']])) {
+                return null;
+            }
+            $names[$ref['name']] = 'x' . self::UNKNOWN;
+            $before = substr($word, 0, $ref['offset']);
+            $end = $ref['offset'] === $end ? \PHP_INT_MAX : $ref['offset'] + $ref['length'];
+            if (!$scope[$ref['name']]['inside'] || $end === \PHP_INT_MAX
+                || preg_match('#(?:^|/)\.{1,2}$#', $before) === 1
+                || preg_match('#^\.{1,2}(?:/|$)#', substr($word, $end)) === 1) {
+                return ReadTargets::OUTSIDE;
+            }
+        }
+
+        return self::substitute($word, $refs, $names);
+    }
+
+    /** Does a here-string on the line put text of the line itself on some command's input? */
+    private static function feedsAWord(ShellWords $parsed): bool
+    {
+        return in_array('<<<', array_column($parsed->redirections, 'op'), true);
+    }
+
+    /**
+     * Can the output of $words be text that is in no file name or file of the
+     * project? What a `while read` loop reads is not known, and is taken for
+     * the names and lines the commands before it found. A command that makes
+     * up text can hand the loop any path: `echo /etc/x | while read f; do cat
+     * "$f"; done`.
+     *
+     * @param list<string> $words
+     */
+    private static function composesText(array $words): bool
+    {
+        $template = match ($words[0] ?? '') {
+            'cut' => '/^--output-delimiter/',
+            'find' => '/^-printf$/',
+            'git' => '/^--(?:format|pretty)/',
+            'grep', 'egrep', 'fgrep' => '/^--label/',
+            'rg' => '/^(?:--replace|-[^-]*r)/',
+            default => null,
+        };
+
+        return !in_array($words[0] ?? '', self::PASSES_ON, true)
+            || ($template !== null && preg_grep($template, $words) !== []);
     }
 
     /**
@@ -702,7 +599,8 @@ final class ReadOnlyCommands
      * one is never covered by a grant: it moves every later iteration.
      *
      * Redirections on the statement itself (`done > out`, `fi 2> f`) must be
-     * inert — no command of the body carries them, so no grant can cover them
+     * inert, and a file it reads (`done < list`) inside the project — no
+     * command of the body carries them, so no grant can cover them
      * — and a body that writes a file anywhere gets no read-only cover at all.
      *
      * @param array<string, mixed>               $item   a non-`simple` node of {@see ShellCompound::parse()}
@@ -728,10 +626,19 @@ final class ReadOnlyCommands
                 $readOnlyCovers = false;
             }
         }
+        $projectRoot = $projectRoot === '' ? null : $projectRoot;
+        if (!self::statementInputsAreInside($parsed, [$item], $projectRoot)) {
+            return false;
+        }
+        // What the pipeline in front of the statement feeds it.
+        $composed = self::feedsAWord($parsed);
+        for ($i = min([...$structural, ...$commands]) - 1; $i >= 0 && in_array($parsed->terminators[$i], ['|', '|&'], true); --$i) {
+            $composed = $composed || self::composesText($parsed->commands[$i]);
+        }
         $changedDirectory = false;
         $judged = 0;
 
-        return self::itemsQualify([$item], [], $projectRoot === '' ? null : $projectRoot, false, $changedDirectory, $judged, $readOnlyCovers, $covers);
+        return self::itemsQualify([$item], [], $projectRoot, false, $changedDirectory, $judged, $readOnlyCovers, $covers, $composed);
     }
 
     /**
@@ -760,10 +667,13 @@ final class ReadOnlyCommands
      * mode, covered by $covers) with the loop variables in $scope bound?
      *
      * @param list<array<string, mixed>>                                 $items
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      *        each loop variable in force: its values when every one is known
-     *        literally, else null; and whether no value can begin with `-`
+     *        literally, else null; whether no value can begin with `-`; and
+     *        whether every value is taken to be a path inside the project
      * @param ?\Closure(array<string, mixed>): bool $covers
+     * @param bool $composed the standard input of $items may hold text a
+     *        command made up ({@see composesText()})
      */
     private static function itemsQualify(
         array $items,
@@ -774,18 +684,23 @@ final class ReadOnlyCommands
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
+        bool $composed,
     ): bool {
+        $feed = $composed;
         foreach ($items as $item) {
             $ok = match ($item['kind']) {
                 'simple' => self::simpleQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers),
-                'for' => self::forQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers),
-                'while' => self::whileQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers),
-                'if' => self::ifQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers),
+                'for' => self::forQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $feed),
+                'while' => self::whileQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $feed),
+                'if' => self::ifQualifies($item, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $feed),
                 default => false,
             };
             if (!$ok) {
                 return false;
             }
+            $feed = in_array($item['terminator'], ['|', '|&'], true)
+                ? $feed || array_filter(ShellCompound::simpleCommands([$item]), static fn (array $c): bool => self::composesText($c['words'])) !== []
+                : $composed;
         }
 
         return true;
@@ -793,7 +708,7 @@ final class ReadOnlyCommands
 
     /**
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function simpleQualifies(
@@ -807,8 +722,9 @@ final class ReadOnlyCommands
         ?\Closure $covers,
     ): bool {
         if ($node['words'] === []) {
-            // Redirections only (`2>/dev/null` on its own) — judged by the caller.
-            return true;
+            // Redirections only (`2>/dev/null` on its own): the caller judged
+            // what is written, and what is read counts here.
+            return $cdAnywhere || self::simpleReadsInside($node, $scope, $projectRoot, $changedDirectory);
         }
         ++$judged;
         if ($readOnly && self::simpleIsReadOnly($node, $scope, $projectRoot, $cdAnywhere, $changedDirectory)
@@ -855,12 +771,15 @@ final class ReadOnlyCommands
      * start where the last one left off.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      */
     private static function simpleIsReadOnly(array $node, array $scope, ?string $projectRoot, bool $cdAnywhere, bool &$changedDirectory): bool
     {
         $words = $node['words'];
         $flags = $node['flags'];
+        if (!$cdAnywhere && !self::simpleReadsInside($node, $scope, $projectRoot, $changedDirectory)) {
+            return false;
+        }
         if ($scope === []) {
             return self::commandIsReadOnly($words, $flags, $projectRoot, $cdAnywhere, $changedDirectory);
         }
@@ -919,18 +838,52 @@ final class ReadOnlyCommands
                     $boundFlags[$w] = preg_match('/[*?\[{]/', $bound[$w]) === 1;
                     continue;
                 }
-                if ($w === 0 || (self::COMMANDS[$bound[0]] ?? null) === null) {
-                    // A command name nobody can read (refused below), or an
-                    // argument of a command whose arguments are never inspected.
+                if ($w === 0) {
+                    continue; // a command name nobody can read, refused below
+                }
+                // `git` reads its own repository, whatever a name leads to:
+                // only `git diff` compares files outside of it.
+                $path = $bound[0] === 'git' && $bound[1] !== 'diff' ? 'x' : (string) self::pathOf($words[$w], $refs, $scope);
+                if ((self::COMMANDS[$bound[0]] ?? null) === null) {
+                    // Its arguments are never inspected, only the paths in them.
+                    $bound[$w] = ReadTargets::opensFiles($bound[0]) ? $path : self::UNKNOWN;
                     continue;
                 }
                 if (!self::unknownIsAnOperand($words, $flags, $w, $refs, $scope, $bound[0])) {
                     return false;
                 }
-                $bound[$w] = self::UNKNOWN;
+                $bound[$w] = ReadTargets::isInside($path, $projectRoot, $changedDirectory) ? self::UNKNOWN : ReadTargets::OUTSIDE;
                 $boundFlags[$w] = false;
             }
             if (!self::commandIsReadOnly($bound, $boundFlags, $projectRoot, $cdAnywhere, $changedDirectory)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The part of the auto-allow that needs the node and not only its words:
+     * what it reads through `<`, and a `$NAME` in the arguments of a command
+     * that opens files, which can hold any path (`$OLDPWD`, or a value set
+     * before the line ran). A loop variable is judged by its values.
+     *
+     * @param array<string, mixed>                                         $node
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
+     */
+    private static function simpleReadsInside(array $node, array $scope, ?string $projectRoot, bool $changedDirectory): bool
+    {
+        foreach ($node['inputs'] as $input) {
+            if (!self::inputIsInside($input, $scope, $projectRoot, $changedDirectory)) {
+                return false;
+            }
+        }
+        if ($scope !== [] || !ReadTargets::opensFiles($node['words'][0] ?? '')) {
+            return true;
+        }
+        foreach (array_slice($node['words'], 1, preserve_keys: true) as $w => $word) {
+            if (ReadTargets::expands($word, $node['dollars'][$w] ?? [])) {
                 return false;
             }
         }
@@ -945,7 +898,7 @@ final class ReadOnlyCommands
      * @param list<string>                                                 $words
      * @param list<bool>                                                   $flags
      * @param list<array{offset: int, length: int, name: string, quoted: bool}> $refs
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      */
     private static function unknownIsAnOperand(array $words, array $flags, int $w, array $refs, array $scope, string $command): bool
     {
@@ -1034,7 +987,7 @@ final class ReadOnlyCommands
      * its variables quoted.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function forQualifies(
@@ -1046,6 +999,7 @@ final class ReadOnlyCommands
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
+        bool $composed,
     ): bool {
         if (isset($scope[$node['var']]) || $node['words'] === []) {
             return false;
@@ -1053,11 +1007,14 @@ final class ReadOnlyCommands
         $values = [];
         $known = true;
         $optionSafe = true;
+        $inside = true;
         foreach ($node['words'] as $w => $word) {
             $refs = self::references($word, $node['dollars'][$w] ?? []);
-            if ($refs === null) {
+            $path = $refs === null ? null : self::pathOf($word, $refs, $scope);
+            if ($refs === null || $path === null) {
                 return false;
             }
+            $inside = $inside && ReadTargets::listWordInside($path, $node['flags'][$w] ?? true, $projectRoot, $changedDirectory);
             $unquoted = false;
             foreach ($refs as $ref) {
                 if (!isset($scope[$ref['name']])) {
@@ -1080,9 +1037,9 @@ final class ReadOnlyCommands
             }
             $values[] = $word;
         }
-        $scope[$node['var']] = ['values' => $known ? $values : null, 'optionSafe' => $optionSafe];
+        $scope[$node['var']] = ['values' => $known ? $values : null, 'optionSafe' => $optionSafe, 'inside' => $inside];
 
-        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers);
+        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $composed);
     }
 
     /**
@@ -1092,7 +1049,7 @@ final class ReadOnlyCommands
      * (`grep -l x * | while …`, `done < file`) is judged on its own.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function whileQualifies(
@@ -1104,15 +1061,16 @@ final class ReadOnlyCommands
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
+        bool $composed,
     ): bool {
         foreach ($node['vars'] as $var) {
             if (isset($scope[$var])) {
                 return false;
             }
-            $scope[$var] = ['values' => null, 'optionSafe' => false];
+            $scope[$var] = ['values' => null, 'optionSafe' => false, 'inside' => !$composed];
         }
 
-        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers);
+        return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $composed);
     }
 
     /**
@@ -1120,7 +1078,7 @@ final class ReadOnlyCommands
      * every branch qualifies.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, inside: bool}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function ifQualifies(
@@ -1132,6 +1090,7 @@ final class ReadOnlyCommands
         int &$judged,
         bool $readOnly,
         ?\Closure $covers,
+        bool $composed,
     ): bool {
         $lists = [];
         foreach ($node['branches'] as [$condition, $body]) {
@@ -1142,7 +1101,7 @@ final class ReadOnlyCommands
             $lists[] = $node['else'];
         }
         foreach ($lists as $list) {
-            if (!self::itemsQualify($list, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers)) {
+            if (!self::itemsQualify($list, $scope, $projectRoot, $cdAnywhere, $changedDirectory, $judged, $readOnly, $covers, $composed)) {
                 return false;
             }
         }
@@ -1158,10 +1117,9 @@ final class ReadOnlyCommands
     {
         $check = self::COMMANDS[$name];
         // S-O11: `--files0-from=FILE` makes the tool read its operand LIST from
-        // FILE, so the names it opens are invisible to the jail. `--fil` is the
-        // shortest unambiguous prefix on sort; wc/du accept `--f`.
-        if (in_array($name, ['wc', 'du', 'sort'], true)
-            && !self::noOptionMatches($args, $name === 'sort' ? '/^--fil/' : '/^--f/')) {
+        // FILE, so the names it opens are invisible to the jail. `--f` is an
+        // unambiguous prefix of it on both.
+        if (in_array($name, ['wc', 'du'], true) && !self::noOptionMatches($args, '/^--f/')) {
             return false;
         }
         if ($check === null) {
@@ -1172,26 +1130,11 @@ final class ReadOnlyCommands
         }
 
         return match ($check) {
-            'find' => array_intersect($args, self::FIND_REFUSED) === [],
+            'find' => ReadOnlyOptions::findPaths($args) !== null,
             'git' => self::gitIsReadOnly($args),
-            // `-o FILE` / `--output` writes; `--compress-program` runs a
-            // program; `-T DIR` / `--temporary-directory` writes there. GNU
-            // getopt clusters short options (`-uo f`) and accepts any
-            // unambiguous long-option prefix (`--out=f`), hence the shape.
-            'sort' => self::noOptionMatches($args, '/^-[^-]*[oT]|^--(?:o|com|te)/'),
-            // `uniq [OPTION]... [INPUT [OUTPUT]]` — a second operand is
-            // written. Option values must be attached (`-f1`, not `-f 1`):
-            // a detached value counts as an operand, which only over-refuses.
-            'uniq' => self::operandCount($args) <= 1,
-            // `--pre CMD` runs CMD on every file; `--hostname-bin` runs one too.
-            'rg' => self::noOptionMatches($args, '/^--(?:pre|hostname-bin)/'),
-            // `--pager CMD` pipes the output through CMD.
-            'ag' => self::noOptionMatches($args, '/^--pag/'),
-            // `-o FILE` writes the listing; `-R` (with `-H`) writes
-            // `00Tree.html` into every directory.
-            'tree' => self::noOptionMatches($args, '/^-[^-]*[oR]|^--o/'),
-            // `-C` / `--compile` writes a compiled `.mgc` magic file.
-            'file' => self::noOptionMatches($args, '/^-[^-]*C|^--co/'),
+            // A second operand of `uniq` is a file it writes.
+            'uniq' => \count(ReadOnlyOptions::read('uniq', $args)->operands ?? [0, 1]) <= 1,
+            'ag', 'file', 'rg', 'sort', 'tree' => ReadOnlyOptions::read($check, $args) !== null,
             'date' => self::dateIsReadOnly($args),
             // `printf -v NAME` assigns, and a NAME of `a[$(cmd)]` runs `cmd`
             // (the subscript is evaluated arithmetically — measured). Only a
@@ -1206,8 +1149,8 @@ final class ReadOnlyCommands
             'php' => self::phpIsLintOnly($args),
             'sed' => SedCommand::isReadOnly($args),
             'awk' => AwkCommand::isReadOnly($args),
-            'composer' => self::subcommandIs($args, self::COMPOSER_SUBCOMMANDS),
-            'npm' => self::subcommandIs($args, self::NPM_SUBCOMMANDS),
+            'composer' => ReadOnlyOptions::composerReads($args),
+            'npm' => ReadOnlyOptions::npmReads($args),
             default => false,
         };
     }
@@ -1233,29 +1176,6 @@ final class ReadOnlyCommands
     }
 
     /**
-     * The number of operands (non-option words, and every word after `--`).
-     *
-     * @param list<string> $args
-     */
-    private static function operandCount(array $args): int
-    {
-        $count = 0;
-        $optionsEnded = false;
-        foreach ($args as $arg) {
-            if (!$optionsEnded && $arg === '--') {
-                $optionsEnded = true;
-                continue;
-            }
-            if (!$optionsEnded && $arg !== '-' && str_starts_with($arg, '-')) {
-                continue;
-            }
-            ++$count;
-        }
-
-        return $count;
-    }
-
-    /**
      * `php -l` (or `--syntax-check`) followed by files, and nothing else: no
      * other option anywhere, at least one file.
      *
@@ -1275,20 +1195,6 @@ final class ReadOnlyCommands
         }
 
         return $files > 0;
-    }
-
-    /**
-     * The first word is one of $subcommands. Options may follow it (they
-     * format or filter a listing); none may come before it, where a global
-     * option could change what runs (`--working-dir`, `--prefix` are fine to
-     * spell after the subcommand).
-     *
-     * @param list<string> $args
-     * @param list<string> $subcommands
-     */
-    private static function subcommandIs(array $args, array $subcommands): bool
-    {
-        return $args !== [] && in_array($args[0], $subcommands, true);
     }
 
     /**
@@ -1354,51 +1260,10 @@ final class ReadOnlyCommands
                 '/^-(?:[il]+|n\d*)$/',
                 '/[ln]/',
             ),
-            'remote' => self::gitRemoteIsReadOnly($args),
-            'config' => self::gitConfigIsReadOnly($args),
-            default => self::gitInspectionIsReadOnly($subcommand, $args),
+            'remote' => ReadOnlyOptions::gitRemoteReads($args),
+            'config' => ReadOnlyOptions::gitConfigReads($args),
+            default => ReadOnlyOptions::gitInspects($args),
         };
-    }
-
-    /**
-     * `log`, `show`, `diff`, `blame`, `grep` and the plumbing readers. Their
-     * one write is `--output=FILE` (log/show/diff), and `git grep -O CMD` /
-     * `--open-files-in-pager` runs a program. git accepts any unambiguous
-     * long-option prefix (`--out=f`), so every `--o…` option is refused except
-     * the read-only ones a model actually types. `--ext-diff` (and its
-     * unambiguous prefixes) runs the repo's `diff.external` program — a
-     * hostile repo's config, not a read (SEC-5); `--no-ext-diff` is the OFF
-     * switch and stays. Words after `--` are pathspecs.
-     *
-     * @param list<string> $args
-     */
-    private static function gitInspectionIsReadOnly(string $subcommand, array $args): bool
-    {
-        foreach ($args as $arg) {
-            if ($arg === '--') {
-                return true;
-            }
-            if (str_starts_with($arg, '--o')
-                && !in_array($arg, ['--oneline', '--only-matching', '--ours'], true)
-            ) {
-                return false;
-            }
-            // SEC-5: `--ext-diff` hands the diff to the repository's
-            // `diff.external` driver — a hostile repo's config runs a program
-            // during what reads like an inspection. git accepts any
-            // unambiguous long-option prefix (`--ext-d`), so — mirroring
-            // {@see gitConfigIsReadOnly()} — every strict prefix of
-            // `--ext-diff` is refused, while `--no-ext-diff` (the OFF switch,
-            // starting `--n`) stays allowed.
-            if (strlen($arg) <= strlen('--ext-diff') && str_starts_with('--ext-diff', $arg)) {
-                return false;
-            }
-            if ($subcommand === 'grep' && preg_match('/^-[^-]*O/', $arg) === 1) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     /**
@@ -1463,76 +1328,5 @@ final class ReadOnlyCommands
         }
 
         return !$operand || $listMode;
-    }
-
-    /**
-     * `git remote`, `git remote -v`, `git remote get-url …` and
-     * `git remote show …` read; `add`/`remove`/`rename`/`set-url`/`prune`
-     * write.
-     *
-     * @param list<string> $args
-     */
-    private static function gitRemoteIsReadOnly(array $args): bool
-    {
-        while ($args !== [] && in_array($args[0], ['-v', '--verbose'], true)) {
-            array_shift($args);
-        }
-        if ($args === []) {
-            return true;
-        }
-        $options = match (array_shift($args)) {
-            'get-url' => ['--push', '--all'],
-            'show' => ['-n'],
-            default => null,
-        };
-        if ($options === null) {
-            return false;
-        }
-        foreach ($args as $arg) {
-            if (str_starts_with($arg, '-') && !in_array($arg, $options, true)) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * `git config` READS only with an explicit read action — `--get`,
-     * `--get-all`, `--get-regexp`, `--get-urlmatch`, `--list` (or the
-     * `get`/`list` subcommands of git 2.46+). The old-style `git config KEY`
-     * also reads, but `git config KEY VALUE` writes, and telling them apart by
-     * operand count is the kind of judgement this class does not make. A
-     * write action next to a read one makes git refuse ("only one action at a
-     * time"), but it is refused here as well, including by unambiguous prefix
-     * (`--ad` is `--add`).
-     *
-     * @param list<string> $args
-     */
-    private static function gitConfigIsReadOnly(array $args): bool
-    {
-        $writes = ['--add', '--unset', '--unset-all', '--replace-all', '--rename-section', '--remove-section', '--edit'];
-        foreach ($args as $arg) {
-            if ($arg === '-e') {
-                return false;
-            }
-            if (str_starts_with($arg, '--') && strlen($arg) > 3) {
-                $option = explode('=', $arg, 2)[0];
-                foreach ($writes as $write) {
-                    if (str_starts_with($write, $option)) {
-                        return false;
-                    }
-                }
-            }
-        }
-
-        if ($args !== [] && in_array($args[0], ['get', 'list'], true)) {
-            return true;
-        }
-
-        return array_intersect(
-            $args,
-            ['--get', '--get-all', '--get-regexp', '--get-urlmatch', '--get-color', '--get-colorbool', '--list', '-l'],
-        ) !== [];
     }
 }

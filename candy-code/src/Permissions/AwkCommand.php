@@ -49,19 +49,52 @@ final class AwkCommand
      */
     public static function isReadOnly(array $args): bool
     {
+        $parts = self::split($args);
+
+        return $parts !== null && self::programIsReadOnly($parts['program']);
+    }
+
+    /**
+     * The files an invocation reads, or null when its program can change that
+     * list (`ARGV`, `ARGC`, or `SYMTAB`, which reaches both by name) or read
+     * the environment (`ENVIRON`).
+     *
+     * @param list<string> $args the quote-removed words after the command name
+     *
+     * @return list<string>|null
+     */
+    public static function inputs(array $args): ?array
+    {
+        $parts = self::split($args);
+
+        return $parts === null || preg_match('/ARGV|ARGC|SYMTAB|ENVIRON/', $parts['program']) === 1 ? null : $parts['operands'];
+    }
+
+    /**
+     * The program and the words after it, or null when an option is not one of
+     * those the class docblock lists.
+     *
+     * @param list<string> $args
+     *
+     * @return array{program: string, operands: list<string>}|null
+     */
+    private static function split(array $args): ?array
+    {
         $program = null;
+        $operands = [];
         $count = \count($args);
         for ($i = 0; $i < $count; ++$i) {
             $arg = $args[$i];
             if ($program !== null) {
                 if ($arg !== '-' && str_starts_with($arg, '-')) {
-                    return false;
+                    return null;
                 }
+                $operands[] = $arg;
                 continue;
             }
             if ($arg === '--') {
                 if (!isset($args[$i + 1])) {
-                    return false;
+                    return null;
                 }
                 $program = $args[++$i];
                 continue;
@@ -69,7 +102,7 @@ final class AwkCommand
             if ($arg === '-F' || $arg === '-v') {
                 $value = $args[++$i] ?? null;
                 if ($value === null || ($arg === '-v' && !self::isAssignment($value))) {
-                    return false;
+                    return null;
                 }
                 continue;
             }
@@ -78,17 +111,17 @@ final class AwkCommand
             }
             if (str_starts_with($arg, '-v') && \strlen($arg) > 2) {
                 if (!self::isAssignment(substr($arg, 2))) {
-                    return false;
+                    return null;
                 }
                 continue;
             }
             if ($arg !== '-' && str_starts_with($arg, '-')) {
-                return false;
+                return null;
             }
             $program = $arg;
         }
 
-        return $program !== null && self::programIsReadOnly($program);
+        return $program === null ? null : ['program' => $program, 'operands' => $operands];
     }
 
     /**

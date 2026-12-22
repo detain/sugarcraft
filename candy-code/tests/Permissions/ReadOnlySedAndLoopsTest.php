@@ -73,7 +73,6 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             'sed with a block, = and an address range' => ["sed -n '/start/,/end/{p;=}' f"],
             'sed on the last line' => ["sed -n '\$p' f"],
             'sed with step addresses and numbered flags' => ["sed '1~2d;s/x/y/g3' f"],
-            'sed reading a file in' => ["sed '/x/r other.txt' f"],
             'sed appending text with a semicolon in it' => ["sed '1a x; w out' f"],
             'sed -E -n --posix' => ["sed -E -n --posix 's/(a)/\\1/p' f"],
             'a for loop over a glob' => ['for f in src/*.php; do wc -l "$f"; done'],

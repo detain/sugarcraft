@@ -785,6 +785,7 @@ candy-code/tests/Agents/SessionArtifactRetentionTest.php	0.612	11
 candy-code/tests/ClaudeCodeMcpClientArgumentsShapeTest.php	0.604	3
 candy-code/tests/Tools/BuiltIn/GenerateImageTest.php	0.601	21
 candy-code/tests/Tools/BuiltIn/WriteTest.php	0.600	24
+candy-code/tests/Permissions/ReadOnlyAutoAllowTest.php	0.600	333
 candy-code/tests/Chat/FastCommandTest.php	0.598	18
 candy-code/tests/Background/ScheduleFactoryTest.php	0.593	14
 candy-code/tests/Chat/RenameInlineTest.php	0.587	23
@@ -1057,7 +1058,6 @@ candy-code/tests/Tui/SessionPickerGoldenTest.php	0.198	14
 candy-code/tests/Renderer/InputCaretGraphemeTest.php	0.198	3
 candy-code/tests/Chat/SettingsReloadTest.php	0.197	8
 candy-code/tests/Chat/TitleBackendFallbackTest.php	0.196	3
-candy-code/tests/Permissions/ReadOnlyAutoAllowTest.php	0.194	93
 candy-code/tests/SuiteHomeSandboxContractTest.php	0.191	5
 candy-code/tests/Cli/LspSubcommandTest.php	0.190	13
 candy-code/tests/Skills/SkillPathNudgeTest.php	0.187	21
@@ -1683,6 +1683,7 @@ candy-code/tests/Providers/ToolCallParser/MarkupScannerTest.php	0.012	30
 candy-code/tests/Support/PathJailContainmentTest.php	0.012	12
 candy-code/tests/Providers/SglangProviderSystemMergeTest.php	0.012	16
 candy-code/tests/MCP/McpConfigToleranceTest.php	0.012	16
+candy-code/tests/Permissions/CommandOptionsTest.php	0.012	5
 candy-code/tests/App/WindowTitleTest.php	0.011	4
 candy-code/tests/Agents/CapabilityCardTest.php	0.011	38
 candy-code/tests/Permissions/SafetyClassifierTest.php	0.011	49

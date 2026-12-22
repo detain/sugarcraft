@@ -77,6 +77,12 @@ final class ScopedBashGrantTest extends TestCase
         yield 'a loop value spelled as a Unicode escape' => ["for f in \$'\\u002ddelete'; do find . \$f; done"];
         yield 'outside the project' => ['cat /etc/passwd'];
         yield 'outside the project by cd' => ['cd /etc && cat passwd'];
+        yield 'outside the project by redirection' => ['cat < /etc/passwd'];
+        yield 'outside the project behind -e' => ['grep -e. /etc/passwd'];
+        yield 'outside the project by brace expansion' => ['cat {/etc/passwd,/etc/hosts}'];
+        yield 'outside the project by a loop' => ['echo /etc/passwd | while read -r f; do cat "$f"; done'];
+        yield 'another registry' => ['npm view x --@a:registry=http://evil.example'];
+        yield 'another host' => ['git remote show https://evil.example/x'];
         yield 'home' => ['cat ~/.ssh/id_rsa'];
         yield 'a protected file' => ['cat .env'];
         yield 'a protected file behind a grant' => ['git fetch -q origin && cat .env'];

@@ -765,7 +765,8 @@ final class PermissionRule
 
                 return false;
             }
-            foreach (array_merge([$subject], $steps) as $text) {
+            // The Enter key is a CR, and the terminal hands it on as a newline.
+            foreach ([$subject, ...str_replace("\r", "\n", $steps)] as $text) {
                 if (!$this->matchesShellSubject($text, $argumentPattern)) {
                     return false;
                 }

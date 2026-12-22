@@ -228,6 +228,152 @@ final class ReadOnlyAutoAllowTest extends TestCase
         self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
     }
 
+    /**
+     * Reads the line does not confine to the project. `plan` lets them run: it
+     * withholds writes, not visibility.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function readsBeyondTheProject(): array
+    {
+        $lines = [
+            // A file the shell opens.
+            'cat < /etc/passwd', 'cat < ~/x', 'cat < ../../x', 'cat < $HOME/x', 'cat < "$OLDPWD/x"', 'wc -l < ~root/x',
+            'while read -r l; do echo "$l"; done < /etc/passwd', 'for f in a; do cat < /etc/passwd; done',
+            'for f in /etc/pass*; do cat < "$f"; done', 'cd sub && while read -r l; do echo "$l"; done < ../x',
+            // The pattern is not the first operand.
+            'grep -e. /etc/passwd', 'grep -e . /etc/passwd', 'grep --regexp=. /etc/passwd', 'grep -ie. /etc/passwd',
+            'sed -ep /etc/passwd', 'sed -n -e p /etc/passwd', 'sed --expression=p /etc/passwd',
+            'rg -e. /etc/shadow', 'rg --regexp . /etc/shadow', 'rg --files /etc', 'ag foo /etc',
+            // A file of patterns, a file an option carries.
+            'grep -f /etc/passwd x', 'grep -f/etc/passwd x', 'grep -nf/etc/passwd x', 'grep --file /etc/passwd x',
+            'grep --exclude-from /etc/passwd -r x .', 'rg --ignore-file /etc/x foo', 'grep --no-such-option x f',
+            // Words bash makes out of one.
+            'cat ~root/x', 'ls ~+', 'cat {/etc/passwd,/etc/hosts}', 'cat {,x}/etc/passwd', 'cat {.,x}./y', 'cat {a,{b,/etc/x}}',
+            'grep -n {-f,x}/etc/passwd', 'cat $OLDPWD/x', 'cat "$OLDPWD"', 'cat $HOME*/.bash_history', 'cat $1', 'ls .*/x', 'cat .?/x',
+            // Scripts that name files, or read the environment.
+            "sed -n 'r /etc/passwd' x", "sed '/x/r other.txt' f", "sed 'R other.txt' f",
+            'awk \'BEGIN{ARGV[1]="/etc/passwd";ARGC=2}{print}\' x', 'awk \'BEGIN{SYMTAB["AR" "GV"][1]="x"}{print}\' x',
+            "awk 'BEGIN{for (k in ENVIRON) print ENVIRON[k]}' x", "jq -n env", "jq -n '\$ENV'", "jq -n '[env]'",
+            "jq 'import \"x\" as \$x; .' f", 'jq -L /etc . f', 'jq --slurpfile a /etc/passwd . f', 'jq --rawfile a ~/x . f',
+            'jq -f prog.jq f', 'jq . /etc/passwd',
+            // Loop values.
+            'for f in /etc/pass*; do cat "$f"; done', 'for f in /etc/pass*; do sed -n 1p "$f"; done',
+            'for f in "x /etc/passwd"; do cat $f; done', 'for f in ~root/*; do cat "$f"; done',
+            'for d in *; do cat "/$d"; done', 'for d in *; do cat ".$d/x"; done', 'for d in *; do cat "$d./x"; done',
+            'for a in *; do for b in *; do cat "$a$b"; done; done',
+            'echo /etc/passwd | while read -r f; do cat "$f"; done', 'printf "\\\\057etc" | sort | while read -r f; do ls "$f"; done',
+            'ls | sed s,^,/etc/, | while read -r f; do cat "$f"; done', "find . -printf '\\\\057etc' | while read -r f; do cat \"\$f\"; done",
+            'while read -r f; do cat "$f"; done <<< /etc/passwd', 'echo /etc | while read -r d; do find "$d/x"; done',
+            'for f in a; do echo /etc/passwd; done | while read -r f; do cat "$f"; done',
+            'find /etc -name x', 'find . -newer /etc/passwd', 'tree /etc', 'sort /etc/passwd', 'uniq ~/x', 'file /etc/passwd',
+        ];
+
+        return array_combine($lines, array_map(static fn (string $line): array => [$line], $lines));
+    }
+
+    #[DataProvider('readsBeyondTheProject')]
+    public function testAReadThatMayLeaveTheProjectAsks(string $command): void
+    {
+        self::assertFalse(ReadOnlyCommands::autoAllows($command, $this->root), $command);
+        self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
+    }
+
+    /**
+     * Options that write, run a program or reach another host, and any the
+     * lists do not know.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function optionsNotOnTheLists(): array
+    {
+        $lines = [
+            'npm view git+https://h/r --git=./x.sh', 'npm view git+https://h/r', 'npm view user/repo', 'npm view ./dir', 'npm view x@./dir',
+            'npm view x@user/repo', 'npm view x.tgz', 'npm view x@npm:y', 'npm view https://evil.example/x.tgz',
+            'npm view x --@a:registry=http://evil.example', 'npm view x --registry=http://evil.example', 'npm view x --reg http://evil.example',
+            'npm view x --userconfig=./npmrc', 'npm ls --script-shell=./x', 'npm ls --prefix /etc',
+            'composer show -d /tmp/x', 'composer show --working-dir=/tmp/x', 'composer show --all x', 'composer show --latest',
+            'composer validate https://evil.example/composer.json',
+            'git remote show https://evil.example/x', 'git remote show ext::sh', 'git remote show ../x', 'git remote get-url --add x y',
+            'git log --output=f', 'git log --out=f', 'git log --ext-diff', 'git log --show-signature', 'git log --format=%G?', 'git show --textconv x',
+            'git cat-file --filters HEAD:x', 'git grep -O./x foo', 'git grep -nO foo', 'git diff -Oorder', 'git config --file=/etc/x --list',
+            'git config --blob=x --get y', 'git config --get a --ad b c', 'git log --no-such-option',
+            'sort -o out f', 'sort -uo out f', 'sort --out=x f', 'sort --compress-program=./x f', 'sort -T /tmp f', 'sort --files0-from=x',
+            'tree -o out', 'tree -Lo 2 out', 'tree -R -H x', 'tree --fromfile x', 'file -C -m x', 'file -z x', 'file -f x', 'file -p x',
+            'rg --pre ./x foo', 'rg --pre=./x foo', 'rg --hostname-bin ./x foo', 'rg -z foo', 'rg --search-zip foo', 'ag --pager ./x foo',
+            'find . -fprint0 x', 'find . -fls x', 'find . -okdir x', 'find . -files0-from x', 'find . -no-such-test', 'uniq in out', 'uniq -f 1 in out',
+        ];
+
+        return array_combine($lines, array_map(static fn (string $line): array => [$line], $lines));
+    }
+
+    #[DataProvider('optionsNotOnTheLists')]
+    public function testAnOptionThatIsNotOnTheListsIsNotReadOnly(string $command): void
+    {
+        self::assertFalse(ReadOnlyCommands::planAllows($command), $command);
+        self::assertSame(PermissionDecision::Ask, $this->decide($this->gate(), $command), $command);
+    }
+
+    /**
+     * The everyday lines the rules above must not catch.
+     *
+     * @return array<string, array{string}>
+     */
+    public static function everydayReads(): array
+    {
+        $lines = [
+            'cat < sub/x', 'wc -l < README.md', 'cat x < /dev/null', 'grep x f /dev/null', 'while read -r l; do echo "$l"; done < sub/list',
+            'grep -e foo -e bar src', 'grep -rnE "foo$|bar" src tests', 'grep -A3 -B2 foo f', 'grep -rl --include="*.php" --exclude-dir=vendor foo .',
+            'grep -c "" f', 'grep "/etc/passwd" src/x.php', 'grep -rn "a{2}" {src,tests}', 'rg -n --hidden -g "*.php" foo src', 'rg --files src',
+            'rg -tphp -A5 "/api/v1" src', 'ag -l foo src',
+            'cat src/*.php', 'ls *.{js,ts}', 'cat {src,tests}/x.php', 'ls file{1..3}.txt', 'ls -d */', 'head -5 {root}/sub/*',
+            "sed -n '/^r /p' f", "sed -e 's/a/b/' -e p f", "awk -F/ '{print \$2}' f", "awk '/ARG/ {print}' f",
+            'jq -r .name f', "jq '.environment | keys' f", "jq --arg a b '{(\$a): .c}' f", 'jq -s . a b', 'cut -d/ -f1 f', 'cut -d: -f1 f',
+            'find . -not -path "*/.*" -type f', 'find src tests -name "*.php" -newer composer.json -size -100k', 'find . -maxdepth 2 -type d -printf "%p\\n"',
+            'find . \\( -name a -o -name b \\) -prune -o -print', 'sort -t/ -k2,2n f', 'sort -rnu f', 'uniq -c f', 'uniq -f 1 f', 'tree -L 2 -I vendor', 'tree -aL 2 src',
+            'file -b --mime-type f', 'rg foo | sort -u | head -20',
+            'git log -p -5 --format="%h %s" -- src', 'git log --author=x --since="2 days ago" --graph', 'git diff --stat --cached HEAD~2 -- src',
+            'git show HEAD:src/x.php', 'git blame -L 5,10 src/x.php', 'git grep -n foo -- src', 'git rev-parse --abbrev-ref HEAD', 'git status -sb',
+            'git ls-files -o --exclude-standard', 'git rev-list --count HEAD', 'git log -S/foo --oneline', 'git config --global --get user.name',
+            'git remote show origin', 'git remote show -n other', 'git remote get-url origin', 'git describe --tags --always', 'git status --porcelain',
+            'npm view react versions --json', 'npm view @scope/pkg@^1.2 dist.tarball', 'npm ls --depth=0', 'npm ls react', 'composer show -i sugarcraft/sugar-core', 'composer show --direct',
+            'for f in src/*.php; do grep -c foo "$f"; done', 'for d in sub; do ls "$d"/*.php; done', 'for f in *.md; do head -1 "sub/$f.bak"; done',
+            'grep -rl x src | sort | while read -r f; do wc -l "$f"; done', 'git ls-files | while read -r f; do head -1 "$f"; done',
+            'echo start; grep -rl x src | while read -r f; do cat "$f"; done', 'printf "a b" | while read -r a b; do echo "$b"; done',
+            'git log --format=%H | while read -r h; do git show --stat "HEAD:$h"; done', 'echo foo | while read -r w; do grep -rn "$w" src; done',
+        ];
+
+        return array_combine($lines, array_map(static fn (string $line): array => [$line], $lines));
+    }
+
+    #[DataProvider('everydayReads')]
+    public function testAnEverydayReadStillRunsWithoutAsking(string $command): void
+    {
+        mkdir($this->root . '/.git');
+        file_put_contents($this->root . '/.git/config', "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = https://example.com/x.git\n");
+
+        self::assertSame(PermissionDecision::Allow, $this->decide($this->gate(), $command), $command);
+    }
+
+    public function testGitRemoteShowConnectsOnlyToAConfiguredRemote(): void
+    {
+        self::assertFalse(ReadOnlyCommands::autoAllows('git remote show origin', $this->root), 'no repository, no remote');
+        mkdir($this->root . '/.git');
+        file_put_contents($this->root . '/.git/config', "[remote \"origin\"]\n\turl = https://example.com/x.git\n");
+
+        self::assertTrue(ReadOnlyCommands::autoAllows('git remote show origin', $this->root));
+        self::assertTrue(ReadOnlyCommands::autoAllows('git --no-pager remote -v show origin', $this->root . '/sub'), 'the repository above the project counts');
+        self::assertFalse(ReadOnlyCommands::autoAllows('git remote show elsewhere', $this->root));
+        self::assertFalse(ReadOnlyCommands::autoAllows('git remote show origin', null));
+    }
+
+    public function testPlanStillReadsAnywhere(): void
+    {
+        foreach (['cat < /etc/passwd', 'grep -e. /etc/passwd', 'cat ~root/x', "sed 'r /etc/passwd' x", 'find /etc -name x', 'for f in /etc/pass*; do cat "$f"; done'] as $command) {
+            self::assertTrue(ReadOnlyCommands::planAllows($command), $command);
+        }
+    }
+
     #[DataProvider('notReadOnly')]
     public function testAnythingElseStillAsks(string $command): void
     {
