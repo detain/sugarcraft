@@ -94,6 +94,8 @@ final class CommandContext
         public readonly bool $contextMeasured = false,
         /** @var PolicyPathGrants|null the session's policy-path answers, which `/permissions` lists and revokes (null = none made, or the driver carries none) */
         public readonly ?PolicyPathGrants $policyGrants = null,
+        /** The backend agent work a command starts runs on: $backend as a turn gets it, under the session's mode and primary agent. */
+        public readonly ?Backend $runBackend = null,
     ) {
     }
 
@@ -130,6 +132,7 @@ final class CommandContext
         int $transcriptEpoch = 0,
         bool $contextMeasured = false,
         ?PolicyPathGrants $policyGrants = null,
+        ?Backend $runBackend = null,
     ): self {
         return new self(
             history: array_values($history),
@@ -161,6 +164,7 @@ final class CommandContext
             transcriptEpoch: $transcriptEpoch,
             contextMeasured: $contextMeasured,
             policyGrants: $policyGrants,
+            runBackend: $runBackend ?? $backend,
         );
     }
 

@@ -74,10 +74,11 @@ session, same as the "always" grants. On served sessions the host records
 the name (`SessionHost::primaryAgentOverride()`) and honours it: each turn
 dispatch resolves the name against the live roster and narrows through the
 same `PrimaryAgent::apply()` the terminal uses, recomputed on every read, so
-the badge and the wire agree while the host lives. A name that stops
-resolving — the roster was rebuilt without it — runs un-narrowed, and one
-whose definition no longer applies returns the session to its default with a
-notice.
+the badge and the wire agree while the host lives. When the name stops
+resolving (the roster was rebuilt without it) or its definition no longer
+applies, the next prompt is refused with a notice instead of running with the
+session's full tools. The session is then back on its default, prompts already
+queued wait, and the prompt after that runs there.
 
 ## The `Task` tool
 

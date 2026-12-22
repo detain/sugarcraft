@@ -386,16 +386,78 @@ final class SessionHostCommandsTest extends TestCase
         self::assertStringContainsString('Reed', $refused->rows[\count($refused->rows) - 1]->content);
         self::assertNull($host->primaryAgentOverride());
 
-        // The roster changing under a chosen agent: the next read, a timer's
-        // included, falls back to the default and says so once.
+    }
+
+    /** @return iterable<string, array{0: \Closure(\SugarCraft\Code\Agents\AgentManager): void, 1: string}> */
+    public static function lostAgents(): iterable
+    {
+        yield 'its tools no longer resolve' => [static function (\SugarCraft\Code\Agents\AgentManager $manager): void {
+            $worker = $manager->get('worker');
+            self::assertNotNull($worker);
+            $manager->register(new \SugarCraft\Code\Agents\Agent(...\array_merge(\get_object_vars($worker), ['tools' => ['Reed']])));
+        }, 'worker cannot be the primary agent'];
+        yield 'it is gone from the roster' => [static function (\SugarCraft\Code\Agents\AgentManager $manager): void {
+            (new \ReflectionProperty($manager, 'agents'))->setValue($manager, []);
+        }, 'No roster preset named worker'];
+    }
+
+    /** The prompt was written for the narrowed agent: it does not run with the session's full tools instead. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('lostAgents')]
+    public function testATurnWhoseAgentIsLostIsRefusedAndTheNextRunsOnTheDefault(\Closure $lose, string $notice): void
+    {
+        $manager = $this->managerWithWorker();
+        $host = $this->host(backend: EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'plain answer')]), 'session-model'), agentManager: $manager);
         self::assertFalse($host->runCommand('agents', 'use worker')->isRefused());
-        $manager->register($broken('worker'));
+        $lose($manager);
+
+        // A timer reads the figures only; it does not take the choice back.
         $backend = (new \ReflectionMethod(SessionHost::class, 'backend'))->invoke($host);
         self::assertInstanceOf(EngineBackend::class, $backend);
         self::assertSame('session-model', $backend->model());
-        self::assertNull($host->primaryAgentOverride());
+        self::assertSame('worker', $host->primaryAgentOverride());
+        $context = new \ReflectionMethod(SessionHost::class, 'commandContext');
+        self::assertInstanceOf(EchoBackend::class, $context->invoke($host)->runBackend, 'a workflow a command resumes has nothing to run on either');
+
+        $ticket = $host->submit('delete the build output');
+        self::assertSame(TurnTicket::REFUSED, $ticket->admitted);
+        self::assertStringContainsString($notice, (string) $ticket->reason);
+        self::assertFalse($host->isBusy());
         $rows = $host->history();
-        self::assertStringContainsString('worker cannot be the primary agent', $rows[\count($rows) - 1]->content);
+        self::assertStringContainsString($notice, $rows[\count($rows) - 1]->content);
+        self::assertNull($host->primaryAgentOverride());
+
+        self::assertSame(TurnTicket::STARTED, $host->submit('hello')->admitted);
+        $this->drain($host);
+        $rows = $host->history();
+        self::assertSame('plain answer', $rows[\count($rows) - 1]->content);
+    }
+
+    /** `/workflow resume` hands the daemon this backend. */
+    public function testWorkACommandStartsRunsUnderThePrimaryAgent(): void
+    {
+        $host = $this->host(backend: EngineBackend::new(new ScriptedProvider([]), 'session-model'), agentManager: $this->managerWithWorker());
+        $host->runCommand('agents', 'use worker');
+        $context = (new \ReflectionMethod(SessionHost::class, 'commandContext'))->invoke($host);
+
+        self::assertInstanceOf(EngineBackend::class, $context->runBackend);
+        self::assertSame('claude-sonnet-4-6', $context->runBackend->model());
+        self::assertInstanceOf(EngineBackend::class, $context->backend);
+        self::assertSame('session-model', $context->backend->model(), '/model goes on measuring and switching the session itself');
+    }
+
+    public function testAQueuedPromptWaitsWhenItsAgentIsLost(): void
+    {
+        $manager = $this->managerWithWorker();
+        $host = $this->host(backend: EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'first')]), 'session-model'), agentManager: $manager);
+        $host->runCommand('agents', 'use worker');
+        $host->submit('one');
+        $host->submit('two');
+        (new \ReflectionProperty($manager, 'agents'))->setValue($manager, []);
+        $this->drain($host);
+
+        self::assertCount(1, $host->queued());
+        $rows = $host->history();
+        self::assertStringContainsString('No roster preset named worker', $rows[\count($rows) - 1]->content);
     }
 
     private function managerWithWorker(): \SugarCraft\Code\Agents\AgentManager

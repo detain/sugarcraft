@@ -80,6 +80,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * `queueIds()` list is not), taking it to 110 methods and 44 public
      * signatures. `noteDeliveredSteers` (the transcript rows for the messages
      * a running turn has read) was added the same way, taking it to 111.
+     * The refusal of a turn whose primary agent is gone added
+     * `lostPrimaryAgent` and `primaryAgentProblem` the same way, two more.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused), so its
      * two rows differ from the pre-split ones by that parameter.
@@ -237,7 +239,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 114\n",
+            "METHODS 116\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitExpanded(string \$typed, ?string \$expanded, ?SugarCraft\\Code\\Commands\\CommandSpec \$spec = null): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -296,6 +298,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private landGoalVerdict(mixed \$msg): void hidden\n",
             "  private landPromptSuggestion(mixed \$msg): void hidden\n",
             "  private ledger(): SugarCraft\\Code\\Host\\SpendLedger hidden\n",
+            "  private lostPrimaryAgent(): ?string hidden\n",
             "  private meter(): SugarCraft\\Code\\Host\\ContextMeter hidden\n",
             "  public modelOverride(): ?array public\n",
             "  public static new(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, array \$history = [], ?SugarCraft\\Code\\Host\\TranscriptStore \$transcripts = null, ?SugarCraft\\Code\\Session\\SessionLock \$lease = null, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig = null, ?array \$customCommands = null, ?Closure \$mcpProvider = null, bool \$ephemeral = false, ?string \$ephemeralName = null): self public\n",
@@ -313,6 +316,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public permissionGate(): ?SugarCraft\\Code\\Permissions\\PermissionGate public\n",
             "  public permissionMode(): ?SugarCraft\\Code\\Permissions\\PermissionMode public\n",
             "  public primaryAgentOverride(): ?string public\n",
+            "  private primaryAgentProblem(): ?string hidden\n",
             "  private prunedTokens(array \$history): int hidden\n",
             "  public pump(): int public\n",
             "  private pumpRuntimeNotices(): void hidden\n",

@@ -1423,6 +1423,11 @@ final class SessionHost
         ?string $commandModelNotice = null,
         bool $notice = false,
     ): TurnTicket {
+        // Again here: a forked hook chain or expansion ran in between.
+        $lost = $this->lostPrimaryAgent();
+        if ($lost !== null) {
+            return TurnTicket::refused($lost);
+        }
         $turns = $this->turns();
         $preTurnHistory = [...$baseHistory, ...$reports];
         // GAP-AGT-20: the served session's own roster answers `@agent:`, the
@@ -1780,6 +1785,11 @@ final class SessionHost
             if ($this->ledger()->capReached($this->spend, $this->workspace->maxCostUsd)) {
                 return;
             }
+            if ($this->lostPrimaryAgent() !== null) {
+                // The prompts were typed for the agent that is gone. They
+                // stay queued behind the notice, as after a cancelled turn.
+                return;
+            }
             $release = array_shift($this->queue)->release(
                 static fn (string $text): string => $turns->steerAttachmentsCaption($text),
             );
@@ -2059,20 +2069,69 @@ final class SessionHost
 
         try {
             [, $narrowed] = PrimaryAgent::apply($backend, $manager, $agent);
-        } catch (\RuntimeException | \InvalidArgumentException $refusal) {
-            // The switch is refused at the command, so this is a definition
-            // that stopped resolving since. Timers read this method too: the
-            // session goes back to its default and says so once.
-            $this->primaryAgentOverride = null;
-            $this->appendNotice(Lang::t('host.agents.use_refused', [
-                'name' => $agent->name,
-                'reason' => AgentGrantRefused::reason($refusal),
-            ]) . ' ' . Lang::t('host.agents.use_default'));
-
+        } catch (\RuntimeException | \InvalidArgumentException) {
+            // A definition that stopped resolving since the switch. Only the
+            // figures and toolless passes read on from here: no turn starts
+            // ({@see lostPrimaryAgent()}).
             return $backend;
         }
 
         return $narrowed;
+    }
+
+    /**
+     * Refuse the turn about to start when its primary agent is lost
+     * ({@see primaryAgentProblem()}), with the sentence that says so, or null.
+     *
+     * Running the turn without the agent would hand the prompt meant for a
+     * narrowed agent the session's full tools. The session goes back to its
+     * default, and the next prompt runs there.
+     */
+    private function lostPrimaryAgent(): ?string
+    {
+        $why = $this->primaryAgentProblem();
+        if ($why === null) {
+            return null;
+        }
+
+        $this->primaryAgentOverride = null;
+        $why .= ' ' . Lang::t('host.agents.use_default');
+        $this->appendNotice($why);
+        if ($this->onSummaryChanged !== null) {
+            ($this->onSummaryChanged)();
+        }
+
+        return $why;
+    }
+
+    /**
+     * Why the chosen primary agent cannot be held to its limits any more, or
+     * null when it can or none is chosen: its definition is gone or no longer
+     * resolves, or the backend is not one that can hold it.
+     */
+    private function primaryAgentProblem(): ?string
+    {
+        $name = $this->primaryAgentOverride;
+        if ($name === null) {
+            return null;
+        }
+
+        $manager = $this->workspace->agentManager;
+        $agent = $manager?->get($name);
+        $backend = $this->sessionBackend ?? $this->workspace->backend;
+        if ($agent === null) {
+            return Lang::t('host.agents.use_unknown', ['name' => $name]);
+        }
+        if (!$backend instanceof EngineBackend) {
+            return Lang::t('host.agents.use_not_held', ['name' => $name]);
+        }
+        try {
+            PrimaryAgent::apply($backend, $manager, $agent);
+        } catch (\RuntimeException | \InvalidArgumentException $refusal) {
+            return Lang::t('host.agents.use_refused', ['name' => $name, 'reason' => AgentGrantRefused::reason($refusal)]);
+        }
+
+        return null;
     }
 
     /**

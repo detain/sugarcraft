@@ -69,7 +69,7 @@ final class WorkflowDaemonControl
     public static function resume(CommandContext $context, string $inputText, string $runId, WorkflowRegistry $registry): ?CommandResult
     {
         $supervisor = $context->backgroundSupervisor;
-        $backend = $context->backend;
+        $backend = $context->runBackend;
         if ($supervisor === null || !$backend instanceof EngineBackend || !WorkflowRunId::isValid($runId)) {
             return null;
         }

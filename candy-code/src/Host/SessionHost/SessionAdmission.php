@@ -493,6 +493,12 @@ trait SessionAdmission
         $turns = $this->turns();
         $ledger = $this->ledger();
 
+        // Ahead of the hooks and the compaction, which act for a turn.
+        $lost = $this->lostPrimaryAgent();
+        if ($lost !== null) {
+            return TurnTicket::refused($lost);
+        }
+
         // Spend cap, where the TUI checks it: after command dispatch.
         if ($ledger->capReached($this->spend, $this->workspace->maxCostUsd)) {
             return TurnTicket::refused($ledger->refusalNotice(

@@ -635,6 +635,12 @@ trait SessionCommands
             scheduleRegistry: $this->workspace->service(\SugarCraft\Code\Background\ScheduleRegistry::class),
             spendTracker: $this->spend,
             spendCap: $this->workspace->maxCostUsd,
+            // An agent that is gone leaves nothing to run on, not a session without it.
+            runBackend: match (true) {
+                $backend === null => null,
+                $this->primaryAgentProblem() === null => $this->backend(),
+                default => new \SugarCraft\Code\Backend\EchoBackend(),
+            },
         );
     }
 }
