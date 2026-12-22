@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Tui\Runs;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\App\App;
@@ -264,6 +265,26 @@ final class RunListKeysTest extends TestCase
         $this->assertSame('r2', self::press($answered, KeyType::Down)->runList?->runId);
     }
 
+    /** @param array<string, mixed> $arguments */
+    #[DataProvider('asks')]
+    public function testWhatIsAskedOverAnOpenRunIsShownAndItsAnswerLeavesTheRunOpen(string $tool, array $arguments, string $shown): void
+    {
+        $asked = $this->asked(self::press(self::press($this->app(), KeyType::Down), KeyType::Enter), $tool, $arguments);
+        $this->assertStringContainsString($shown, self::plain($asked));
+
+        $answered = self::press($asked, KeyType::Escape);
+        $this->assertNull($answered->chat?->pendingPermission());
+        $this->assertSame('r1', $answered->agentViewTarget, 'the Escape was the answer, not the way back');
+        $this->assertNull(self::press($answered, KeyType::Escape)->agentViewTarget);
+    }
+
+    /** @return iterable<string, array{string, array<string, mixed>, string}> */
+    public static function asks(): iterable
+    {
+        yield 'a permission' => ['Bash', ['command' => 'make install'], 'make install'];
+        yield 'a question' => ['AskUser', ['description' => 'Which color?', 'question' => 'Which color?', 'options' => ['red', 'green']], 'Which color?'];
+    }
+
     private function idle(App $app): App
     {
         $chat = new Chat(history: [Message::user('go')], backend: new EchoBackend(), liveToolEvents: $this->inbox);
@@ -271,14 +292,17 @@ final class RunListKeysTest extends TestCase
         return $app->withChat($chat->withSize(100, 24));
     }
 
-    /** $app with a permission prompt up. */
-    private function asked(App $asked): App
+    /**
+     * $asked with a prompt up.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    private function asked(App $asked, string $tool = 'Bash', array $arguments = ['command' => 'make install']): App
     {
-        $arguments = ['command' => 'make install'];
-        $this->inbox[] = [1, new ToolStarted('call_9', 'Bash', $arguments)];
+        $this->inbox[] = [1, new ToolStarted('call_9', $tool, $arguments)];
         $this->inbox[] = [1, new PermissionAsked(new PendingAsk(
-            PendingAsk::askId('call_9', 'Bash', $arguments), 'call_9', 'Bash', $arguments, 'needs approval', 'gate', 'default',
-            [PermissionReply::Once->value, PermissionReply::Reject->value], ['tool' => 'Bash'], static function (): void {
+            PendingAsk::askId('call_9', $tool, $arguments), 'call_9', $tool, $arguments, 'needs approval', 'gate', 'default',
+            [PermissionReply::Once->value, PermissionReply::Reject->value], ['tool' => $tool], static function (): void {
             },
         ))];
         for ($i = 0; $i < 3; $i++) {
