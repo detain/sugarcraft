@@ -180,6 +180,7 @@ candy-code/tests/Protocol/ContextInstructionWriteTest.php	5.072	11
 candy-code/tests/Server/SendImagesTest.php	5.058	6
 candy-code/tests/Agents/AgentWorkerPoolCancelKeepsLoopLiveTest.php	5.053	7
 candy-code/tests/Session/TranscriptSchemaV2MigrationTest.php	5.047	10
+candy-code/tests/Workflows/WorkflowKillResumeTest.php	5.000	34
 candy-code/tests/Cli/NonInteractiveSessionPersistenceTest.php	4.977	12
 candy-code/tests/Server/RequestIngressTest.php	4.939	5
 candy-code/tests/Chat/CustomCommandShellAsyncTest.php	4.835	11
@@ -411,7 +412,6 @@ candy-code/tests/Hooks/BuiltIn/AutoCommitHookTest.php	2.440	5
 candy-code/tests/App/AppSkillDispatchTest.php	2.440	27
 candy-code/tests/Host/SessionHostAheadOfNeedTest.php	2.411	4
 candy-code/tests/Commands/ShareCommandTest.php	2.401	43
-candy-code/tests/Workflows/WorkflowKillResumeTest.php	2.400	12
 candy-code/tests/Permissions/BashPermissionPromptTest.php	2.388	22
 candy-code/tests/Cli/SelfUpdateTest.php	2.378	42
 candy-code/tests/Agents/TaskListHooksTest.php	2.352	10
