@@ -220,8 +220,9 @@ final class Serve
     /**
      * $config with its browse root resolved once, at start, so a typo is a
      * startup refusal (exit 2) rather than every picker failing later. Not
-     * named, it is the whole filesystem on a server only this machine can
-     * reach, and the home directory on any other.
+     * named, it is the home directory. A direct client of a server only this
+     * machine can reach gets the whole filesystem instead, whether browsing
+     * was asked for or not ({@see \SugarCraft\Code\Protocol\DirBrowseAccess}).
      *
      * Browsing nobody asked for must not keep the server from starting: with
      * an unusable root it is off instead.
@@ -234,15 +235,13 @@ final class Serve
             return $config;
         }
         $askedFor = !$config->dirBrowseLocalOnly;
-        if ($config->browseRoot === null && $config->isLocalOnly()) {
-            $config = $config->withBrowseRoot('/');
-        }
-        $root = $config->browseRoot ?? HomeDirectory::resolved();
+        $whole = $config->browseRoot === null && $config->isLocalOnly();
+        $root = $config->browseRoot ?? ($whole && !$askedFor ? '/' : HomeDirectory::resolved());
         if ($root === null) {
             throw new ServerConfigException(Lang::t('serve.browse_root.no_home'));
         }
         try {
-            return $config->withBrowseRoot((string) DirectoryBrowser::new($root)->root());
+            return $config->withBrowseRoot(DirectoryBrowser::new($root)->root(), $whole ? DirectoryBrowser::new('/')->root() : null);
         } catch (DirectoryBrowserException $e) {
             if (!$askedFor) {
                 return $config->withDirBrowse(false);

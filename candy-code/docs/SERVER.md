@@ -58,7 +58,7 @@ refused `401` and burns a lockout strike.
 | `--allowed-origin <list>` | none | Comma-separated extra browser origins (`http(s)://host[:port]`) accepted beside the server's own. Repeats accumulate. |
 | `--allow-dir-browse` | on while only this machine can reach the server, otherwise off | Let signed-in clients choose the directory a new session starts in: `fs.listDirs` lists directory names (never files) under `--browse-root`, and the web UI's "New session" opens a folder picker ([Choosing a new session's directory](#choosing-a-new-sessions-directory---allow-dir-browse)). |
 | `--no-dir-browse` | — | Never offer that, on this machine either. Wins over `--allow-dir-browse` and `server.dirBrowse`. |
-| `--browse-root <dir>` | `/` while only this machine can reach the server, otherwise your home directory | The directory the browsing is confined to. Resolved at start; with `--allow-dir-browse` one that does not exist refuses startup, and when browsing is only on by default it turns browsing off. |
+| `--browse-root <dir>` | your home directory; `/` for a program on this machine while nothing else can reach the server | The directory the browsing is confined to, for everyone. Resolved at start; with `--allow-dir-browse` one that does not exist refuses startup, and when browsing is only on by default it turns browsing off. |
 | `--web-root <dir>` | the installed `sugarcraft/candy-code-web` build | Serve the UI from `<dir>`. |
 | `--no-web` | off | API and WebSocket only. |
 | `--allow-bypass` | off | Let sessions run in `bypass-permissions` or `dont-ask`. |
@@ -1395,7 +1395,7 @@ browse root. Whether it may depends on who can reach the server:
 | `server.dirBrowse` or flag | Only this machine can reach the server | Anything else |
 |---|---|---|
 | not set | on, browse root `/` | off |
-| `true` / `--allow-dir-browse` | on, browse root `/` | on, browse root your home directory |
+| `true` / `--allow-dir-browse` | on, browse root `/`; through a proxy, your home directory | on, browse root your home directory |
 | `false` / `--no-dir-browse` | off | off |
 
 `--browse-root` (or `server.browseRoot`) names another root in every row.
@@ -1419,7 +1419,8 @@ Linux, and a `/proc` that cannot be read; there, set `server.dirBrowse` to
 `false` if you put a plain relay in front of the server.
 
 Asked for, the picker is there for every signed-in client, whichever way it
-came; name the root as well, since on such a server it is `/` otherwise:
+came. One that did not connect straight from this machine gets your home
+directory unless you name a root, which then holds for everyone:
 
 ```sh
 candy-code serve --allow-dir-browse --browse-root ~/src

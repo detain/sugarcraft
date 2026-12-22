@@ -341,7 +341,8 @@ final class ServeArgsTest extends TestCase
         $byItself = Serve::config(self::parse(['serve']), [], []);
         self::assertSame($slash, $byItself->browseRoot);
         $asked = Serve::config(self::parse(['serve', '--allow-dir-browse']), [], []);
-        self::assertSame($slash, $asked->browseRoot);
+        self::assertSame($slash, $asked->localBrowseRoot);
+        self::assertSame(\realpath((string) \getenv('HOME')), $asked->browseRoot, 'for who comes through a proxy');
         self::assertFalse($asked->dirBrowseLocalOnly, 'asked for, it is for every client that may sign in');
 
         $home = \getenv('HOME');
@@ -354,7 +355,7 @@ final class ServeArgsTest extends TestCase
             \putenv($home === false ? 'HOME' : 'HOME=' . $home);
             \rmdir($mine);
         }
-        self::assertSame($mine, $remote->browseRoot, 'the home directory for a server others may reach');
+        self::assertSame([$mine, null], [$remote->browseRoot, $remote->localBrowseRoot], 'the home directory for a server others may reach');
         self::assertFalse($remote->dirBrowseLocalOnly);
     }
 
@@ -362,6 +363,7 @@ final class ServeArgsTest extends TestCase
     {
         $tmp = (string) \realpath(\sys_get_temp_dir());
         $resolved = Serve::config(self::parse(['serve', '--allow-dir-browse', '--browse-root', $tmp . '/.']), [], []);
+        self::assertNull($resolved->localBrowseRoot, 'a named root holds for everyone');
         self::assertSame($tmp, $resolved->browseRoot, 'canonicalised once, at start');
         self::assertFalse($resolved->dirBrowseLocalOnly, 'both were asked for');
 

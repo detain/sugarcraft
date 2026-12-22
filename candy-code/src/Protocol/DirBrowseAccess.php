@@ -26,6 +26,9 @@ use SugarCraft\Code\Support\Directories\DirectoryReads;
  *   says so, and only a socket a program of the server's own user opened itself
  *   ({@see Connection::isDirect()}, settled once per connection). An in-process client is refused as well:
  *   a chat bundle speaks for people elsewhere.
+ * - **How much** goes by the same rule. A root the owner named holds for
+ *   everyone. Without one, such a direct client of a local server sees the
+ *   whole filesystem, and anybody else the home directory.
  *
  * A page on another site never gets this far: its upgrade is refused by
  * {@see \SugarCraft\Code\Server\Http\HostAndOriginGuard}, and nothing here is
@@ -44,8 +47,23 @@ final class DirBrowseAccess
             return false;
         }
 
-        return !$config->dirBrowseLocalOnly
-            || ($config->isLocalOnly() && $peer instanceof Connection && $peer->isDirect());
+        return !$config->dirBrowseLocalOnly || self::isLocal($config, $peer);
+    }
+
+    /** Whether only this machine can reach the server, and $peer is a program of its user that connected straight to it. */
+    private static function isLocal(ServerConfig $config, Peer $peer): bool
+    {
+        return $config->isLocalOnly() && $peer instanceof Connection && $peer->isDirect();
+    }
+
+    /** What $peer may browse; null when it may not. */
+    private static function rootOf(ServerConfig $config, Peer $peer): ?string
+    {
+        return match (true) {
+            !self::allows($config, $peer) => null,
+            self::isLocal($config, $peer) => $config->localBrowseRoot ?? $config->browseRoot,
+            default => $config->browseRoot,
+        };
     }
 
     /** Whether the server would let $peer browse, had it connected straight from a program of its user. */
@@ -64,11 +82,11 @@ final class DirBrowseAccess
      */
     public static function feature(ServerConfig $config, Client $client): array
     {
-        $enabled = $client->hasScope(Scope::Write) && self::allows($config, $client->connection());
+        $root = $client->hasScope(Scope::Write) ? self::rootOf($config, $client->connection()) : null;
 
         return [
-            'enabled' => $enabled,
-            'root' => $enabled ? $config->browseRoot : null,
+            'enabled' => $root !== null,
+            'root' => $root,
             'reason' => $client->hasScope(Scope::Write) && self::isIndirect($config, $client->connection()) ? Lang::t('serve.dir_browse.not_direct') : null,
         ];
     }
@@ -101,11 +119,8 @@ final class DirBrowseAccess
      */
     public static function root(ServerConfig $config, Peer $peer): string
     {
-        if (!self::allows($config, $peer) || $config->browseRoot === null) {
-            throw RpcError::of(ErrorCode::Forbidden, Lang::t(self::isIndirect($config, $peer) ? 'serve.dir_browse.not_direct' : 'serve.dir_browse.disabled'), 'dir_browse_disabled');
-        }
-
-        return $config->browseRoot;
+        return self::rootOf($config, $peer)
+            ?? throw RpcError::of(ErrorCode::Forbidden, Lang::t(self::isIndirect($config, $peer) ? 'serve.dir_browse.not_direct' : 'serve.dir_browse.disabled'), 'dir_browse_disabled');
     }
 
     /** A {@see DirectoryBrowserException} as the RPC error a client branches on. */

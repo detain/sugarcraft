@@ -118,6 +118,7 @@ final class ServerConfig
      * @param bool         $dirBrowseLocalOnly whether they answer only a client on this machine, because nobody asked for more ({@see withDirBrowse()})
      * @param bool $clientTools whether `tools.client.*` answers at all — off means every client-hosted tool call is refused with kind `client_tools_disabled`
      * @param string|null  $browseRoot     the directory they are confined to (resolved by {@see \SugarCraft\Code\Cli\Serve::config()}; null = not named)
+     * @param string|null  $localBrowseRoot the same for a direct client of a server only this machine can reach, where it differs ({@see withBrowseRoot()})
      * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
      *                                     AUT-6 inbound webhook hooks, validated at launch ({@see self::webhooksValue()}); empty = the route is not mounted at all
      * @param string|null  $tlsCert        C-WEB-5.a: the PEM certificate the public listener serves with; null (with null {@see $tlsKey}) = plain HTTP ({@see self::withTls()})
@@ -150,6 +151,7 @@ final class ServerConfig
         public readonly ?string $tlsCert = null,
         public readonly ?string $tlsKey = null,
         public readonly bool $dirBrowseLocalOnly = false,
+        public readonly ?string $localBrowseRoot = null,
     ) {
     }
 
@@ -450,8 +452,7 @@ final class ServerConfig
      * launch turns it on when `--allow-dir-browse` or `server.dirBrowse` asks
      * for it, and by itself when {@see isLocalOnly()} holds.
      *
-     * $localOnly records that the owner did not ask for something it gives -
-     * browsing itself, or the whole filesystem as its root - and got it only
+     * $localOnly records that the owner did not ask for it and got it only
      * because the server looked local. The configuration cannot prove that
      * nothing forwards to the port, so {@see \SugarCraft\Code\Protocol\DirBrowseAccess}
      * then also wants each connection to be a direct one.
@@ -472,10 +473,17 @@ final class ServerConfig
         return $this->mutate(clientTools: $clientTools);
     }
 
-    /** The directory browsing is confined to; null = not named, so {@see \SugarCraft\Code\Cli\Serve::config()} picks it. */
-    public function withBrowseRoot(?string $browseRoot): self
+    /**
+     * The directory browsing is confined to; null = not named, so {@see \SugarCraft\Code\Cli\Serve::config()} picks it.
+     *
+     * $local is what it is instead for a client that connected straight from
+     * a program of the server's own user, while only this machine can reach
+     * the server: nobody named a root, and what such a client may see must not
+     * be what one behind a proxy gets.
+     */
+    public function withBrowseRoot(?string $browseRoot, ?string $local = null): self
     {
-        return $this->mutate(browseRoot: $browseRoot === null || \trim($browseRoot) === '' ? null : $browseRoot);
+        return $this->mutate(browseRoot: $browseRoot === null || \trim($browseRoot) === '' ? null : $browseRoot, localBrowseRoot: $local);
     }
 
     /**

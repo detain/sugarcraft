@@ -43,10 +43,13 @@ final class DirBrowseReachTest extends TestCase
 
     private int $port;
 
-    /** @param list<string> $flags */
-    private function serve(array $flags = []): void
+    /**
+     * @param list<string>         $flags
+     * @param array<string, mixed> $user the user's settings
+     */
+    private function serve(array $flags = [], array $user = []): void
     {
-        $config = Serve::config(ArgvParser::parse(['candy-code', 'serve', '--port', '0', ...$flags]), [], []);
+        $config = Serve::config(ArgvParser::parse(['candy-code', 'serve', '--port', '0', ...$flags]), [], $user);
         $this->fixture = ProtocolFixture::new($config);
         $config = $config->withRoot($this->fixture->root)->withStateDir($this->fixture->dir . '/state');
         $this->gateway = Gateway::new($this->fixture->dispatcher, $config, 'test', Loop::get(), $this->fixture->dir . '/run');
@@ -129,14 +132,72 @@ final class DirBrowseReachTest extends TestCase
         }
     }
 
-    /** What the owner asked for is not taken back because of the way a client came. */
-    public function testAskedForAForwardedConnectionBrowsesToo(): void
+    /**
+     * Every way to ask or not, on a server only this machine can reach and on
+     * one with a name of its own.
+     *
+     * @return iterable<string, array{list<string>, array<string, mixed>, bool}>
+     */
+    public static function waysToAsk(): iterable
     {
-        $this->serve(['--allow-dir-browse']);
-        $socket = $this->connected(['X-Forwarded-For' => '203.0.113.9']);
+        foreach (['no flag' => [], '--allow' => ['--allow-dir-browse'], '--no' => ['--no-dir-browse']] as $flag => $flags) {
+            foreach (['unset' => [], 'true' => ['server.dirBrowse' => true], 'false' => ['server.dirBrowse' => false]] as $setting => $user) {
+                foreach (['no root', 'root by flag', 'root by setting'] as $root) {
+                    foreach (['local' => [], 'reachable' => ['--allowed-host', 'dev.example.com']] as $server => $more) {
+                        yield "$flag, setting $setting, $root, $server" => [
+                            [...$flags, ...$more, ...($root === 'root by flag' ? ['--browse-root', '{named}'] : [])],
+                            [...$user, ...($root === 'root by setting' ? ['server.browseRoot' => '{named}'] : [])],
+                            $server === 'local',
+                        ];
+                    }
+                }
+            }
+        }
+    }
 
-        self::assertSame(['enabled' => true, 'root' => '/', 'reason' => null], $this->hello($socket)['features']['dirBrowse']);
-        $socket->close();
+    /**
+     * Who may browse what: a direct client of a local server the whole
+     * filesystem, asked for or not, everybody else the home directory and only
+     * where it was asked for; a named root holds for all.
+     *
+     * @param list<string>         $flags
+     * @param array<string, mixed> $user
+     *
+     * @dataProvider waysToAsk
+     */
+    public function testWhatEachClientMayBrowse(array $flags, array $user, bool $local): void
+    {
+        $named = (string) \realpath(\sys_get_temp_dir());
+        $put = static fn (mixed $value): mixed => $value === '{named}' ? $named : $value;
+        $asked = match (true) {
+            \in_array('--no-dir-browse', $flags, true) => false,
+            \in_array('--allow-dir-browse', $flags, true) => true,
+            default => $user['server.dirBrowse'] ?? null,
+        };
+        $root = \in_array('{named}', [...$flags, ...$user], true) ? $named : null;
+        $home = (string) \realpath((string) \getenv('HOME'));
+        self::assertNotSame('/', $home);
+
+        $this->serve(\array_map($put, $flags), \array_map($put, $user));
+        $expected = $local ? [
+            'a program here' => [[], $asked === false ? null : $root ?? '/'],
+            'a proxy' => [['X-Forwarded-For' => '203.0.113.9'], $asked === true ? $root ?? $home : null],
+        ] : [
+            'a program here' => [[], $asked === true ? $root ?? $home : null],
+            'another host' => [['Host' => 'dev.example.com', 'Origin' => 'https://dev.example.com', 'X-Forwarded-For' => '203.0.113.9'], $asked === true ? $root ?? $home : null],
+        ];
+        foreach ($expected as $who => [$headers, $sees]) {
+            $socket = $this->connected($headers);
+            $feature = $this->hello($socket)['features']['dirBrowse'];
+            self::assertSame([$sees !== null, $sees], [$feature['enabled'], $feature['root']], $who);
+            $outside = $this->call($socket, 'fs.listDirs', ['path' => '/']);
+            self::assertSame(match ($sees) {
+                null => 'dir_browse_disabled',
+                '/' => null,
+                default => 'outside_browse_root',
+            }, $outside['error']['data']['kind'] ?? null, $who);
+            $socket->close();
+        }
     }
 
     public function testAskedForWithARootAForwardedConnectionBrowsesThatRoot(): void

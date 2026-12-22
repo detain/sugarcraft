@@ -191,7 +191,7 @@ prompt-injection rules ([CI.md](CI.md)).
 
 Only with `--allow-remote`. The server binds `127.0.0.1` by default
 (`src/Server/ServerConfig.php:28`). Any other bind address is refused unless
-`--allow-remote` is given (`src/Server/ServerConfig.php:798`). Put TLS in front
+`--allow-remote` is given (`src/Server/ServerConfig.php:806`). Put TLS in front
 of it, as the refusal message says. Also set `--allowed-ips` to narrow who may
 connect, because an empty list admits every address beside loopback
 (`src/Server/ServerConfig.php:116`). The full model is in [SERVER.md](SERVER.md).
@@ -201,7 +201,7 @@ connect, because an empty list admits every address beside loopback
 Because both modes answer every permission ask without a human: `bypass-permissions`
 approves it, and `dont-ask` refuses it. The server refuses either mode unless you
 pass `--allow-bypass` or set `server.allowBypass`
-(`src/Server/ServerConfig.php:272-315`, and the check at `:715`).
+(`src/Server/ServerConfig.php:274-317`, and the check at `:723`).
 
 ### How do I update it?
 

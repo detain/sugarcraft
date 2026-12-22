@@ -900,7 +900,11 @@ trait ServeStartup
                 ? Lang::t('cli.serve.announce.web', ['dir' => $static->root()])
                 : Lang::t('cli.serve.announce.web_missing'),
             ...($config->allowedIps === [] ? [] : [Lang::t('serve.announce.allowed_ips', ['ips' => \implode(', ', $config->allowedIps)])]),
-            ...($config->dirBrowse ? [Lang::t('serve.announce.dir_browse', ['root' => (string) $config->browseRoot])] : []),
+            ...(match (true) {
+                !$config->dirBrowse => [],
+                ($config->localBrowseRoot ?? $config->browseRoot) === $config->browseRoot => [Lang::t('serve.announce.dir_browse', ['root' => (string) $config->browseRoot])],
+                default => [Lang::t('serve.announce.dir_browse_roots', ['root' => (string) $config->localBrowseRoot, 'home' => (string) $config->browseRoot])],
+            }),
             Lang::t('cli.serve.announce.sign_in', ['url' => \implode("\n                   ", $loginUrls)]),
             $detached
                 ? Lang::t('cli.serve.announce.code_detached', $ttl)
