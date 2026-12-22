@@ -183,6 +183,19 @@ final class OverlayVeilTest extends TestCase
         self::assertStringContainsString('first line second line', Ansi::strip($search->render(40, 12, \SugarCraft\Code\Theme::dark())));
     }
 
+    /** Rows of unequal length are what let the screen behind show through beside the short ones. */
+    public function testADialogWithRaggedRowsIsASolidBlock(): void
+    {
+        $veil = OverlayVeil::dialog();
+        self::assertTrue($veil->opaqueForeground());
+
+        $screen = implode("\n", array_fill(0, 5, str_repeat(self::FILL, 12)));
+        self::assertSame(
+            ['############', '##wide row##', '##ab      ##', '##日本    ##', '############'],
+            explode("\n", Ansi::strip($veil->composite("wide row\nab\n日本", $screen, Position::CENTER, Position::CENTER))),
+        );
+    }
+
     /** @return iterable<string, array{?ColorProfile, string}> */
     public static function pens(): iterable
     {

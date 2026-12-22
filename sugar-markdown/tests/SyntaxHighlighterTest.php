@@ -900,12 +900,12 @@ final class SyntaxHighlighterTest extends TestCase
 
         // Byte-exact graceful fallback, identical to the unknown-language path.
         $expected = $theme->codeBlock?->render($code) ?? $code;
-        $this->assertSame($expected, $out);
+        $this->assertSameLargeText($expected, $out);
 
         // The '1' literals must NOT be number-styled (yellow) — tokenisation
         // was skipped. The same content at a small size WOULD get it, so the
         // negative assertion below is meaningful, not vacuous.
-        $this->assertStringNotContainsString("\x1b[93m", $out);
+        $this->assertFalse(str_contains($out, "\x1b[93m"));
         self::assertNumberStyled('1', SyntaxHighlighter::highlight('x = 1;', 'php', $theme));
     }
 
@@ -984,11 +984,50 @@ final class SyntaxHighlighterTest extends TestCase
         );
     }
 
+    /** Not assertSame() on the texts: on a mismatch PHPUnit diffs them, which takes minutes at this size. */
+    private function assertSameLargeText(string $expected, string $actual): void
+    {
+        $this->assertSame(\strlen($expected), \strlen($actual), 'same length');
+        $this->assertSame(hash('sha256', $expected), hash('sha256', $actual), 'same text');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function plainFences(): iterable
+    {
+        yield 'no language' => [''];
+        yield 'unknown language' => ['nosuchlanguage'];
+    }
+
+    /** A fence nothing highlights: each line as written, with no fill to the widest one. */
+    #[DataProvider('plainFences')]
+    public function testAPlainFenceKeepsItsLinesUnpadded(string $language): void
+    {
+        $fence = "```$language\nif x:\n    return a_long_name\nend\n```";
+
+        $this->assertSame(
+            "\x1b[2mif x:\x1b[0m\n\x1b[2m    return a_long_name\x1b[0m\n\x1b[2mend\x1b[0m",
+            (new Renderer(self::themed(), 60))->render($fence),
+        );
+    }
+
+    /** The one theme style that does fill: a background is a rectangle, but never wider than the pane. */
+    public function testAPlainFenceWithABackgroundStaysOneRectangle(): void
+    {
+        $fence = "```\nif x:\n    return a_long_name\nend\n```";
+        $widths = static fn (int $pane): array => array_map(
+            Width::string(...),
+            explode("\n", (new Renderer(self::slabTheme(), $pane))->render($fence)),
+        );
+
+        $this->assertSame([22, 22, 22], $widths(60));
+        $this->assertSame([12, 22, 12], $widths(12));
+    }
+
     public function testAnOversizedBlockKeepsItsLinesUnpadded(): void
     {
         $code = str_repeat("ab\n    c\n", 120_000);
 
-        $this->assertSame($code, Ansi::strip(SyntaxHighlighter::highlight($code, 'php', self::themed())));
+        $this->assertSameLargeText($code, Ansi::strip(SyntaxHighlighter::highlight($code, 'php', self::themed())));
     }
 
     /**
