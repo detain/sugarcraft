@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
@@ -27,4 +28,5 @@ return BuiltInCommand::new(CommandSpec::new(
     // queues, as does a word the command does not know.
     ->withMidTurnForms(static fn (string $text): MidTurnPolicy => strtolower(CommandText::words($text)[0] ?? '') === 'list'
         ? MidTurnPolicy::Run
-        : MidTurnPolicy::Queue);
+        : MidTurnPolicy::Queue)
+    ->withWebAction(WebAction::ShareSession);

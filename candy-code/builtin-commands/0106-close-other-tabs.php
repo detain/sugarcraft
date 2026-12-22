@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -18,4 +19,4 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::CloseOtherTabs,
     paletteLabel: Lang::t('cmd.close-other-tabs.label'),
     slashVisible: false,
-));
+))->withWebAction(WebAction::CloseOtherTabs);

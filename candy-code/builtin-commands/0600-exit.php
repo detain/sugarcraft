@@ -18,4 +18,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::Exit,
     paletteLabel: Lang::t('cmd.exit.label'),
     shortcut: 'Ctrl+C',
-))->withHandler('handleExitCommand', CommandArguments::None)->withAliases('quit');
+))->withHandler('handleExitCommand', CommandArguments::None)->withAliases('quit')
+    ->withoutWeb(Lang::t('cmd.exit.web'));

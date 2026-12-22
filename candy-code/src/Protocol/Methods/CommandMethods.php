@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Protocol\Methods;
 
 use SugarCraft\Code\Backend\QueueMode;
-use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\McpPromptCommands;
+use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
+use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventType;
@@ -30,9 +32,11 @@ use SugarCraft\Code\Protocol\Scope;
  * `session.send`. A built-in with a host body (roadmap O-2h, `Host\Commands`) runs on the
  * server through {@see \SugarCraft\Code\Host\SessionHost::runCommand()}
  * and answers its `CommandResult` rows and effects; it is listed
- * `runsIn: "server"`. The rest are screen-only (`/theme`, the pickers) or
- * still Chat's, listed `runsIn: "client"` and refused `-32030` (`ui_only`)
- * rather than half-run.
+ * `runsIn: "server"`. The rest need a screen (`/theme`, the pickers): listed
+ * `runsIn: "client"` and refused `-32030` (`ui_only`) rather than half-run.
+ * The row, and the refusal, say what a web client does about one: the
+ * {@see \SugarCraft\Code\Commands\Specs\WebAction} it performs itself, or what
+ * the reader can do instead. This catalogue is the page's only list of commands.
  */
 final class CommandMethods
 {
@@ -57,9 +61,11 @@ final class CommandMethods
         // (source `mcp`) and a row can never be listed that exec would refuse.
         $host = $call->host(SessionMethods::sessionId($params));
         $items = [];
-        foreach (CommandRegistry::all() as $spec) {
-            if ($spec->slashVisible) {
-                $items[$spec->name] = self::describe($spec, 'builtin', self::runsIn($spec->name));
+        foreach (BuiltInCommands::all() as $command) {
+            // A row the "/" menu does not list is here only for a palette, and
+            // only when a client can do it.
+            if ($command->spec->slashVisible || $command->webAction !== null) {
+                $items[$command->name()] = self::describeBuiltIn($command);
             }
         }
         foreach ($host->customCommands() as $name => $spec) {
@@ -110,10 +116,9 @@ final class CommandMethods
 
         $row = $host->customCommands()[$name] ?? null;
         if ($row === null) {
-            foreach (CommandRegistry::all() as $spec) {
-                if ($spec->name === $name) {
-                    return self::runBuiltIn($call, $host, $name, $args);
-                }
+            $command = BuiltInCommands::forSpelling($name);
+            if ($command !== null) {
+                return self::runBuiltIn($call, $host, $command, $name, $args);
             }
 
             throw RpcError::notFound(\sprintf('no command /%s', $name), 'command_not_found');
@@ -126,16 +131,25 @@ final class CommandMethods
 
     /**
      * A built-in, run by the session's host: its rows and effects, or the
-     * reason it did not run — `-32030` (`ui_only`) for a screen-only one,
-     * `-32009` (`command_refused`) when a turn holds the session and the
-     * command's mid-turn policy refuses. A queue-policy command (`/compact`)
+     * reason it did not run — `-32030` (`ui_only`) for one that needs a screen,
+     * with what a web client does about it, `-32009` (`command_refused`) when a
+     * turn holds the session and the command's mid-turn policy refuses, and
+     * `-32009` (`not_a_command`) for a line that begins like one but that the
+     * command does not take (`/exit now`), which a client sends as a prompt. A queue-policy command (`/compact`)
      * sent mid-turn answers as a queued admission with its `queueId`, and
      * `turn.queued` announces it like any queued prompt; it runs at the settle.
      *
      * @return array<string, mixed>
      */
-    private static function runBuiltIn(CallContext $call, \SugarCraft\Code\Host\SessionHost $host, string $name, string $args): array
+    private static function runBuiltIn(CallContext $call, SessionHost $host, BuiltInCommand $command, string $name, string $args): array
     {
+        if (TurnController::isSlashProse(\trim('/' . $name . ' ' . $args))) {
+            throw RpcError::of(ErrorCode::Conflict, \sprintf('/%s does not take these words; send the line as a prompt', $name), 'not_a_command', ['command' => $command->name()]);
+        }
+        if ($command->hostCommand === null) {
+            // Nothing of the session is touched, so a running turn is no reason to refuse.
+            throw self::uiOnly($command);
+        }
         $result = $host->runCommand($name, $args);
         if ($result->isQueued()) {
             // The host held the command, minted its queue id and announced
@@ -144,15 +158,10 @@ final class CommandMethods
             return $result->toArray();
         }
         if ($result->isClientOnly()) {
-            throw RpcError::of(
-                ErrorCode::UnsupportedInServer,
-                \sprintf('/%s runs in the terminal UI only', $name),
-                'ui_only',
-                ['command' => $name],
-            );
+            throw self::uiOnly($command);
         }
         if ($result->isRefused()) {
-            throw RpcError::of(ErrorCode::Conflict, (string) $result->error, 'command_refused', ['command' => $name]);
+            throw RpcError::of(ErrorCode::Conflict, (string) $result->error, 'command_refused', ['command' => $command->name()]);
         }
 
         $answer = $result->toArray();
@@ -165,10 +174,49 @@ final class CommandMethods
         return $answer;
     }
 
-    /** Where built-in $name runs: on the server when it has a host body. */
-    private static function runsIn(string $name): string
+    /** The refusal of a command that needs a screen: `action` or `instead` is what a web client does about it. */
+    private static function uiOnly(BuiltInCommand $command): RpcError
     {
-        return BuiltInCommands::forSpelling($name)?->hostCommand !== null ? self::RUNS_IN_SERVER : self::RUNS_IN_CLIENT;
+        return RpcError::of(
+            ErrorCode::UnsupportedInServer,
+            \sprintf('/%s runs in the terminal UI only', $command->name()),
+            'ui_only',
+            ['command' => $command->name(), ...self::onTheWeb($command)],
+        );
+    }
+
+    /**
+     * What a web client does with $command, in the words `command.list` and a
+     * `ui_only` refusal share.
+     *
+     * @return array<string, string>
+     */
+    private static function onTheWeb(BuiltInCommand $command): array
+    {
+        return \array_filter(
+            ['action' => $command->webAction?->value, 'instead' => $command->webInstead],
+            static fn (?string $value): bool => $value !== null,
+        );
+    }
+
+    /**
+     * A built-in's row: {@see describe()} plus what a menu needs to offer it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function describeBuiltIn(BuiltInCommand $command): array
+    {
+        $server = $command->hostCommand !== null;
+
+        return [
+            ...self::describe($command->spec, 'builtin', $server ? self::RUNS_IN_SERVER : self::RUNS_IN_CLIENT),
+            'label' => $command->spec->label(),
+            ...($command->aliases === [] ? [] : ['aliases' => $command->aliases]),
+            ...self::onTheWeb($command),
+            // The bare command's own need, which is the action's where a client does it.
+            'scope' => ($command->webAction?->scope() ?? ($server ? Scope::Write : Scope::Read))->value,
+            ...($command->spec->slashVisible ? [] : ['slash' => false]),
+        ];
     }
 
     /**

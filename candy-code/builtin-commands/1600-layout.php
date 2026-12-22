@@ -16,4 +16,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteLabel: Lang::t('cmd.layout.label'),
     argumentHint: Lang::t('cmd.layout.hint'),
 ))->withHandler('handleLayoutCommand')
-    ->withMidTurn(MidTurnPolicy::Run);
+    ->withMidTurn(MidTurnPolicy::Run)
+    ->withoutWeb(Lang::t('cmd.layout.web'));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 // C-TUI-3.a (GAP-UI-16): keyboard copy for the transcript. Category 'Session':
@@ -26,4 +27,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::CopyLastReply,
     paletteLabel: Lang::t('cmd.copy.label'),
 ))->withHandler('handleCopyCommand')
-    ->withMidTurn(MidTurnPolicy::Run);
+    ->withMidTurn(MidTurnPolicy::Run)
+    ->withWebAction(WebAction::CopyReply);

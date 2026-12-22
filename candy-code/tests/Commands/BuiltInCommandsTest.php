@@ -221,6 +221,20 @@ final class BuiltInCommandsTest extends TestCase
         self::assertNotContains('theme', $hosted, 'a screen-only command has no host body');
     }
 
+    /** A command the server cannot run is no dead end in the browser: the page does it, or says what to do instead. */
+    public function testEveryCommandWithoutAHostCommandHasAnAnswerOnTheWeb(): void
+    {
+        foreach (BuiltInCommands::all() as $command) {
+            self::assertFalse($command->webAction !== null && $command->webInstead !== null, "/{$command->name()} has one answer on the web, not two");
+            if ($command->hostCommand === null && $command->spec->slashVisible) {
+                self::assertTrue(
+                    $command->webAction !== null || ($command->webInstead ?? '') !== '',
+                    "/{$command->name()} needs withWebAction() or withoutWeb(): typed in the browser it would answer with nothing to do",
+                );
+            }
+        }
+    }
+
     public function testAHostCommandMustImplementTheContract(): void
     {
         $spec = BuiltInCommand::new(CommandSpec::new('zz', 'z', 'App'))->withHandler('handleKeysCommand');

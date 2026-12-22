@@ -21,4 +21,5 @@ return BuiltInCommand::new(CommandSpec::new(
     argumentHint: Lang::t('cmd.pane.hint'),
     paletteLabel: Lang::t('cmd.pane.label'),
 ))->withHandler('handlePaneCommand')
-    ->withMidTurn(MidTurnPolicy::Run);
+    ->withMidTurn(MidTurnPolicy::Run)
+    ->withoutWeb(Lang::t('cmd.pane.web'));

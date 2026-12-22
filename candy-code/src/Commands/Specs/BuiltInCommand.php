@@ -35,6 +35,10 @@ use SugarCraft\Code\Host\Commands\HostCommand;
  *   otherwise. A command whose forms differ — one that lists AND one that
  *   changes — decides per draft through {@see $midTurnForms} instead, read by
  *   {@see midTurnFor()}.
+ * - {@see $webAction} names what the web client does itself for the bare
+ *   command, and {@see $webInstead} what to do instead where it can do
+ *   nothing. A command without a host command has exactly one of the two, so
+ *   the page never answers one with a dead end.
  */
 final class BuiltInCommand
 {
@@ -52,6 +56,8 @@ final class BuiltInCommand
         public readonly array $subcommands = [],
         public readonly MidTurnPolicy $midTurn = MidTurnPolicy::Refuse,
         public readonly ?\Closure $midTurnForms = null,
+        public readonly ?WebAction $webAction = null,
+        public readonly ?string $webInstead = null,
     ) {
     }
 
@@ -131,6 +137,22 @@ final class BuiltInCommand
         }
 
         return $this->mutate(['hostCommand' => $class]);
+    }
+
+    /**
+     * The web client answers the bare `/name` itself, with $action. With
+     * arguments the command goes to the server first: it runs there when it has
+     * a host command that can, and is handed back with the same action when not.
+     */
+    public function withWebAction(WebAction $action): self
+    {
+        return $this->mutate(['webAction' => $action, 'webInstead' => null]);
+    }
+
+    /** The web client cannot do this at all: $instead says what to do there. */
+    public function withoutWeb(string $instead): self
+    {
+        return $this->mutate(['webAction' => null, 'webInstead' => $instead]);
     }
 
     /** A fresh instance of the command's {@see $hostCommand}, or null when it runs in the TUI only. */
@@ -215,6 +237,8 @@ final class BuiltInCommand
             $state['subcommands'],
             $state['midTurn'],
             $state['midTurnForms'],
+            $state['webAction'],
+            $state['webInstead'],
         );
     }
 }

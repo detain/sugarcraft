@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-use SugarCraft\Code\Commands\Specs\CommandArguments;
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\CommandArguments;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -21,4 +22,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::DeleteSession,
     paletteLabel: Lang::t('cmd.session-delete.label'),
-))->withHandler('openSessionListToDelete', CommandArguments::None);
+))->withHandler('openSessionListToDelete', CommandArguments::None)
+    ->withWebAction(WebAction::DeleteSession);

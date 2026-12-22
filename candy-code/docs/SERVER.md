@@ -794,9 +794,24 @@ answers as a queued admission (`admitted: "queued"`, `queuePosition`,
 `queueId`, with empty `rows` and `effects`, and a `turn.queued` event), then
 runs when the turn settles; every other command is refused `-32009`
 (`command_refused`, with the reason). The
-screen-only ones (`/theme`, `/pane`, the pickers) and those whose logic is
-still the TUI's are listed `runsIn: "client"` and refused `-32030`
-(`ui_only`). A project's or your own command files (`.candy-code/commands/`)
+screen-only ones (`/theme`, `/pane`, the pickers) are listed
+`runsIn: "client"` and refused `-32030` (`ui_only`).
+
+The catalogue is also what a graphical client builds its menus from. A
+built-in's row has a `label` for a menu, its `aliases` (`command.exec` takes
+them too), the `scope` the bare command needs, and `slash: false` when only a
+palette lists it. `action` names what the web page does itself for the bare
+`/name` — `/theme` changes the theme of this browser, `/model` opens its model
+picker, though `/model <name>` runs on the server — and `instead` says what to
+do when the page can do nothing (`/exit`, `/pane`). A `ui_only` refusal
+carries the same `action` or `instead` in its `data`, for a form that only the
+server could tell apart (`/play <file>`). A line that begins like a command but
+is not one the command takes (`/exit now`) is refused `-32009`
+(`not_a_command`): send it with `session.send`, where the terminal's rule makes
+it a message. A mistyped name sent there is refused with the nearest command,
+and never reaches the model.
+
+A project's or your own command files (`.candy-code/commands/`)
 run on the server exactly as typing `/name args` would. A session's
 user-invocable skills are listed with `source: "skill"` and
 `runsIn: "server"`: selecting one sends the typed `/name args` over

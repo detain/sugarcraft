@@ -19,4 +19,5 @@ return BuiltInCommand::new(CommandSpec::new(
     Lang::t('cmd.category.session'),
     paletteAction: PaletteAction::PinSession,
     paletteLabel: Lang::t('cmd.session-pin.label'),
-))->withHandler('togglePinCurrentSession', CommandArguments::None);
+))->withHandler('togglePinCurrentSession', CommandArguments::None)
+    ->withoutWeb(Lang::t('cmd.session-pin.web'));

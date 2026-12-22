@@ -783,6 +783,7 @@ candy-code/tests/Host/Commands/AgentsTreeCommandTest.php	0.651	10
 candy-code/tests/Media/PngTest.php	0.650	27
 candy-code/tests/Providers/AttachmentWireTest.php	0.650	45
 candy-code/tests/App/AppRevisionTest.php	0.650	6
+candy-code/tests/Protocol/CommandWebActionsTest.php	0.650	7
 candy-code/tests/Context/InstructionVisibilityNoticeTest.php	0.641	12
 candy-code/tests/Backend/EngineBackendJsonSchemaTest.php	0.641	14
 candy-code/tests/Cli/BootstrapClaudeMcpGrantTest.php	0.640	10

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Lang;
 
 // crush-media W5.4 — open the full-screen video player on an artifact or a
@@ -20,4 +21,5 @@ return BuiltInCommand::new(CommandSpec::new(
     argumentHint: Lang::t('cmd.play.hint'),
     paletteLabel: Lang::t('cmd.play.label'),
 ))->withHandler('handlePlayCommand')
-    ->withHostCommand(\SugarCraft\Code\Host\Commands\PlayHostCommand::class);
+    ->withHostCommand(\SugarCraft\Code\Host\Commands\PlayHostCommand::class)
+    ->withWebAction(WebAction::PlayMedia);

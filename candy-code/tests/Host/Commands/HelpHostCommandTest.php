@@ -136,40 +136,49 @@ final class HelpHostCommandTest extends TestCase
         );
     }
 
-    public function testBodylessRowsAreMarkedTerminalOnly(): void
+    public function testBodylessRowsAreMarkedWithTheClientsThatHaveThem(): void
     {
-        $marker = Lang::t('host.help.terminal_only');
+        self::assertStringContainsString(Lang::t('host.help.terminal_and_web'), implode("\n", $this->lines(CommandContext::new())), '/theme and the pickers');
+        $this->assertMarked('host.help.terminal_only', false);
+        $this->assertMarked('host.help.terminal_and_web', true);
+    }
+
+    private function assertMarked(string $key, bool $onTheWeb): void
+    {
+        $marker = Lang::t($key);
         $lines = $this->lines(CommandContext::new());
         $body = implode("\n", $lines);
 
         $terminalCount = 0;
         foreach (CommandRegistry::slashCommands() as $spec) {
-            if (!$spec->isFileBased() && BuiltInCommands::forSpelling($spec->name)?->hostCommand === null) {
+            $command = BuiltInCommands::forSpelling($spec->name);
+            if (!$spec->isFileBased() && $command?->hostCommand === null && ($command?->webAction !== null) === $onTheWeb) {
                 $terminalCount++;
                 $this->assertStringContainsString(
                     $marker,
                     $this->rowWindow($lines, $spec),
-                    '/' . $spec->name . ' has no host body and must read terminal-only',
+                    '/' . $spec->name . ' has no host body and must say where it runs',
                 );
             }
         }
 
-        $this->assertGreaterThan(0, $terminalCount, 'the mark polices a real set: /theme, /keys, the pickers');
+        $this->assertGreaterThan(0, $terminalCount, 'the mark polices a real set');
         $this->assertSame($terminalCount, substr_count($body, $marker), 'and nothing else carries it');
     }
 
     public function testRowsWithAHostBodyAreNotMarked(): void
     {
-        $marker = Lang::t('host.help.terminal_only');
         $lines = $this->lines(CommandContext::new());
 
         foreach (CommandRegistry::slashCommands() as $spec) {
             if (!$spec->isFileBased() && BuiltInCommands::forSpelling($spec->name)?->hostCommand !== null) {
-                $this->assertStringNotContainsString(
-                    $marker,
-                    $this->rowWindow($lines, $spec),
-                    '/' . $spec->name . ' answers over the wire and must not read terminal-only',
-                );
+                foreach (['host.help.terminal_only', 'host.help.terminal_and_web'] as $marker) {
+                    $this->assertStringNotContainsString(
+                        Lang::t($marker),
+                        $this->rowWindow($lines, $spec),
+                        '/' . $spec->name . ' answers over the wire and must not read as a screen command',
+                    );
+                }
             }
         }
     }

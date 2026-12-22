@@ -18,4 +18,5 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteAction: PaletteAction::OpenEditor,
     argumentHint: Lang::t('cmd.editor.hint'),
     paletteLabel: Lang::t('cmd.editor.label'),
-))->withHandler('handleEditorCommand');
+))->withHandler('handleEditorCommand')
+    ->withoutWeb(Lang::t('cmd.editor.web'));

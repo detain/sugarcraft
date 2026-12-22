@@ -29,9 +29,10 @@ use SugarCraft\Core\Util\Width;
  * holds the TUI side of. Category order is first-appearance order there too.
  *
  * A row the server cannot answer gets its description suffixed "(terminal
- * only)": the listing says what exists, and `command.run` on one of these
- * answers {@see CommandResult::clientOnly()}, so the mark tells a web client
- * which half of the list it can actually use. A file command is never marked:
+ * only)", or "(terminal and web only)" when the web page does it itself: the
+ * listing says what exists, and `command.exec` on one of these answers
+ * {@see CommandResult::clientOnly()}, so the mark tells a client which part of
+ * the list it can actually use. A file command is never marked:
  * its body runs on the server through the command-exec path whatever host
  * surface it was discovered from.
  *
@@ -118,8 +119,9 @@ final class HelpHostCommand implements HostCommand
         $left = '  /' . $name . ($hint !== '' ? ' ' . $hint : '');
 
         $description = PaneLabel::of($spec->description);
-        if (!$spec->isFileBased() && BuiltInCommands::forSpelling($spec->name)?->hostCommand === null) {
-            $description .= Lang::t('host.help.terminal_only');
+        $command = $spec->isFileBased() ? null : BuiltInCommands::forSpelling($spec->name);
+        if ($command !== null && $command->hostCommand === null) {
+            $description .= Lang::t($command->webAction === null ? 'host.help.terminal_only' : 'host.help.terminal_and_web');
         }
 
         $leftWidth = Width::string($left);

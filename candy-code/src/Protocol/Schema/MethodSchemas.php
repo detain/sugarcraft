@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Protocol\Schema;
 
 use SugarCraft\Code\Agents\Live\AgentMessage;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
 use SugarCraft\Code\Host\Runs\HostRuns;
@@ -428,6 +429,12 @@ final class MethodSchemas
                 'argumentHint' => Schema::string()->nullable(),
                 'source' => Schema::enum(['builtin', 'file', 'mcp', 'skill']),
                 'runsIn' => Schema::enum(['server', 'client']),
+                'label' => Schema::string()->describe('A menu\'s words for the command.'),
+                'aliases' => Schema::arrayOf(Schema::string())->describe('Other spellings `command.exec` takes.'),
+                'action' => Schema::enum(\array_column(WebAction::cases(), 'value'))->describe('What a web client does itself for the bare `/name`. With arguments the command goes to `command.exec`, whose `ui_only` refusal repeats it when the server cannot do it.'),
+                'instead' => Schema::string()->describe('What to do where the command can do nothing: on the web, for one that only a terminal has.'),
+                'scope' => Schema::enum(['read', 'write'])->describe('What a principal needs for the bare command.'),
+                'slash' => Schema::boolean()->describe('False for a row that has no `/name`: a palette lists it, a slash menu does not.'),
             ], ['name', 'source', 'runsIn']))],
             'command.exec' => [
                 Schema::object([...$sid, 'name' => Schema::string(128), 'args' => Schema::string(65_536)], ['sessionId', 'name']),

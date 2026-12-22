@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Host\Commands\CommandText;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
@@ -44,4 +45,5 @@ return BuiltInCommand::new(CommandSpec::new(
         strtolower(CommandText::words($text)[0] ?? ''),
         ['', 'report', 'saved', 'explain'],
         true,
-    ) ? MidTurnPolicy::Run : MidTurnPolicy::Queue);
+    ) ? MidTurnPolicy::Run : MidTurnPolicy::Queue)
+    ->withWebAction(WebAction::PickMode);

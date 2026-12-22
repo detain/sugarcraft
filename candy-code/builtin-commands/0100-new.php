@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use SugarCraft\Code\Commands\CommandSpec;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
+use SugarCraft\Code\Commands\Specs\WebAction;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Palette\PaletteAction;
 
@@ -20,4 +21,5 @@ return BuiltInCommand::new(CommandSpec::new(
     argumentHint: Lang::t('cmd.new.hint'),
     paletteAction: PaletteAction::NewSession,
     paletteLabel: Lang::t('cmd.new.label'),
-))->withHandler('handleNewCommand');
+))->withHandler('handleNewCommand')
+    ->withWebAction(WebAction::NewSession);
