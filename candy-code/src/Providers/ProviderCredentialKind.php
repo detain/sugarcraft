@@ -6,8 +6,8 @@ namespace SugarCraft\Code\Providers;
 
 /**
  * How a provider type gets its credential. {@see ProviderCredentials::kind()}
- * is the one place that assigns a type to a case; `candy-code login` and the
- * provider setup wizard both branch on it.
+ * is the one place that assigns a type to a case; `candy-code login`, the
+ * provider setup wizard and the palette's provider list branch on it.
  */
 enum ProviderCredentialKind
 {
