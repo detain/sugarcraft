@@ -5,21 +5,22 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 /**
- * How an isolated run left its worktree, which decides what may happen to a
- * tree that is not empty ({@see WorktreeIsolation::leave()}).
+ * How a run left its worktree, recorded beside the tree
+ * ({@see WorktreeManager::markEnded()}). It decides nothing at the end of the
+ * run: a tree anything was made in stays then, however the run ended. It
+ * decides what the sweep may do once the tree is stale.
  */
-enum WorktreeRunEnd
+enum WorktreeRunEnd: string
 {
-    /** The run delivered its report: a tree that holds nothing but landed work can go. */
-    case Finished;
+    /** The run delivered its report: the sweep may remove a tree whose commits have landed. */
+    case Finished = 'finished';
 
     /**
-     * The run stopped short (failed, cancelled, out of steps or time) and is
-     * likely to be resumed: its tree stays unless it is unused, and the sweep
-     * looks at it again once it is stale.
+     * The run stopped short (failed, cancelled, out of steps or time) and may
+     * be resumed: only a tree nothing was made in is ever removed.
      */
-    case Stopped;
+    case Stopped = 'stopped';
 
     /** The run goes on in another process, which takes the tree over. */
-    case Continuing;
+    case Continuing = 'continuing';
 }

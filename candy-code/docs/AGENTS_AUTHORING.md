@@ -638,25 +638,32 @@ every path-resolving tool it was granted is jailed to the tree, `Bash` runs in
 it and `BashEscapeDenyHook` refuses a command naming a path outside it, and
 the environment block and hook `cwd` name the tree, not the main checkout.
 
-When the run ends, a tree that holds no work — no uncommitted change and no
-commit past the one it started from — is removed with its branch. So is the
-tree of a run that delivered its report and left only commits that are already
-on the default branch (`git cherry` finds an equal patch there) and untracked
-files. Those files, up to 1 MiB each and 10 MiB together, move to
-`worktree-files/` in the run's scratch directory first, and the result says so.
+When the run ends, its tree is removed only when nothing was made in it: no
+changed tracked file, no commit, no untracked file and no ignored file. Two
+kinds of ignored file do not count: directories a command builds again
+(`vendor` with Composer's autoloader, `node_modules`, tool caches), which the
+result names when they are deleted, and a file with the same bytes as the one
+in your checkout, such as a copied `.env`. A git repository inside the tree
+always counts.
 
-Any other tree is **kept**, never deleted: the result names its path and branch
-so the delegating model (or you) can review and merge it, and the run's resume
-id continues in the same tree. A modified or staged tracked file, a commit that
-has not landed, a merge commit, another worktree inside it, or any question git
-could not answer keeps a tree. The run of a cancelled, failed or capped agent
-may be resumed, so its tree is kept unless it is unused.
+Any other tree is **kept**, however the run ended: the result names its path
+and branch and what is in it, so the delegating model (or you) can review and
+merge it, and the run's resume id continues in the same tree. Another worktree
+inside it, a lock (`git worktree lock`), submodules, another live process
+working in it, or any question git could not answer keeps a tree too.
 
-Trees older than `worktreeCleanupPeriodDays` are swept by the same rule. The
-sweep leaves a tree alone while the process running in it is alive, and takes
-one with landed commits or untracked files only when the registry shows how its
-run ended; a tree from a version that did not record that stays until you remove
-it. When the kept trees take more than 5 GB together, the launch says so once
+After `worktreeCleanupPeriodDays`, counted from the end of its last run, the
+sweep removes a kept tree when nothing was made in it, or when its run
+delivered its report and its commits have landed: they are ancestors of the
+default branch, every file they touch is identical there, or each is there as
+an equal patch. Untracked and ignored files move to `worktree-files/` in the
+run's scratch directory first. That directory never expires, and a resume makes
+the tree again and puts the files back. More than 1 MiB in one file or 10 MiB
+together keeps the tree, and so does a run that was stopped or failed. When git
+refuses to remove a tree, the tree stays.
+
+A branch is deleted with its tree only when another branch or a tag holds its
+last commit. When the kept trees take more than 5 GB together, the launch says so once
 and names the directory: review a tree with `/agents handoff <run id>` and
 remove it with `git worktree remove <path>`. A
 `/bg` (or `/fork`) session whose agent — the roster's `default`, else its first

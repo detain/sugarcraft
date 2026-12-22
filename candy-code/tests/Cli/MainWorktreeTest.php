@@ -220,6 +220,25 @@ final class MainWorktreeTest extends TestCase
         self::assertDirectoryExists($again);
     }
 
+    public function testAnotherSessionsSweepLeavesTheTreeOfALiveSession(): void
+    {
+        foreach (['created', 'reused'] as $how) {
+            $path = MainWorktree::enter($this->repo, 'live');
+            $file = \dirname($path) . '/.registry.json';
+            $registry = json_decode((string) file_get_contents($file), true, 16, JSON_THROW_ON_ERROR);
+            $registry['main-live']['createdAt'] = (new \DateTimeImmutable('-60 days'))->format(\DateTimeImmutable::ATOM);
+            file_put_contents($file, json_encode($registry, JSON_THROW_ON_ERROR));
+
+            $this->assertSame(0, WorktreeManager::new($this->repo)->cleanupStaleWorktrees(30), $how);
+            self::assertDirectoryExists($path);
+
+            // For the second round: an earlier session's tree, its process gone.
+            unset($registry['main-live']['runs']);
+            file_put_contents($file, json_encode($registry, JSON_THROW_ON_ERROR));
+        }
+        $this->assertNull(MainWorktree::release());
+    }
+
     public function testTheRootSwapKeepsTheWorktreeFieldsAndTheRestOfTheLaunch(): void
     {
         $args = ArgvParser::parse(['candy-code', '--worktree', 'fix-bug', '-p', 'x']);

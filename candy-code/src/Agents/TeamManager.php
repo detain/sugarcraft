@@ -419,9 +419,7 @@ final class TeamManager
     /**
      * Recursively delete one team's directory, refusing to part out a name.
      *
-     * Same shape as {@see \SugarCraft\Code\Agents\WorktreeManager::removeDirectory()}
-     * — the house answer — answering through SafeDelete rather than re-spelling
-     * its guards: a symlink is unlinked as the name it is (never walked, and
+     * Answers through SafeDelete rather than re-spelling its guards: a symlink is unlinked as the name it is (never walked, and
      * only deletable when its resolved target stays inside the tree being
      * deleted), and depth is capped so a planted spiral cannot out-run the
      * walk. {@see SafeDelete::baseIsSane()} re-checks the directory itself at

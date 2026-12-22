@@ -196,10 +196,10 @@ final class ContainedPathInventoryTest extends TestCase
         // read leg is one routed compare, and it answers refusal with null.
         'Agents/CapabilityCardStore.php' => 1,
         // Whether another worktree sits inside the one about to be removed.
-        'Agents/FinishedWorktree.php' => 1,
         'Agents/ForeignAgentPresetRegistry.php' => 2,
         'Agents/WorktreeConfig.php' => 2,
-        'Agents/WorktreeManager.php' => 2,
+        'Agents/WorktreeInspection.php' => 1,
+        'Agents/WorktreeManager.php' => 3,
         // C-WEB-7.c: the non-git walk's per-frame containment re-check moved
         // with the walk into the memoized lister.
         'Attachments/WorkspaceWalk.php' => 1,
@@ -357,7 +357,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-SIX call sites in FORTY-ONE files", per file — the sum and the key
+     * "SEVENTY-SEVEN call sites in FORTY-ONE files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
@@ -451,7 +451,7 @@ final class ContainedPathInventoryTest extends TestCase
             'SIXTY' => 60, 'SIXTY-ONE' => 61, 'SIXTY-FOUR' => 64, 'SIXTY-FIVE' => 65, 'SIXTY-SEVEN' => 67,
             'SIXTY-EIGHT' => 68, 'SIXTY-NINE' => 69,
             'SEVENTY' => 70, 'SEVENTY-ONE' => 71, 'SEVENTY-TWO' => 72, 'SEVENTY-THREE' => 73, 'SEVENTY-FOUR' => 74, 'SEVENTY-FIVE' => 75,
-            'SEVENTY-SIX' => 76,
+            'SEVENTY-SIX' => 76, 'SEVENTY-SEVEN' => 77,
         ];
 
         $source = (string) file_get_contents(__FILE__);

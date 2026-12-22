@@ -503,6 +503,7 @@ final class WorktreeManagerTest extends TestCase
         $registry[$agentId]['createdAt'] = $cutoff;
         $registry[$agentId]['named'] = true;
         $registryProp->setValue($this->manager, $registry);
+        file_put_contents($this->manager->basePath() . '/.registry.json', json_encode($registry, JSON_THROW_ON_ERROR));
 
         // Cleanup should not remove named worktree
         $removed = $this->manager->cleanupStaleWorktrees(7);
@@ -534,6 +535,7 @@ final class WorktreeManagerTest extends TestCase
         $registry[$agentId]['createdAt'] = $cutoff;
         $registry[$agentId]['named'] = false;
         $registryProp->setValue($this->manager, $registry);
+        file_put_contents($this->manager->basePath() . '/.registry.json', json_encode($registry, JSON_THROW_ON_ERROR));
 
         $removed = $this->manager->cleanupStaleWorktrees(7);
 
@@ -564,6 +566,7 @@ final class WorktreeManagerTest extends TestCase
         $registry[$agentId]['createdAt'] = $cutoff;
         $registry[$agentId]['named'] = false;
         $registryProp->setValue($this->manager, $registry);
+        file_put_contents($this->manager->basePath() . '/.registry.json', json_encode($registry, JSON_THROW_ON_ERROR));
 
         $removed = $this->manager->cleanupStaleWorktrees(7);
 
@@ -596,6 +599,7 @@ final class WorktreeManagerTest extends TestCase
         $registry[$agentId]['createdAt'] = $cutoff;
         $registry[$agentId]['named'] = false;
         $registryProp->setValue($this->manager, $registry);
+        file_put_contents($this->manager->basePath() . '/.registry.json', json_encode($registry, JSON_THROW_ON_ERROR));
 
         // No .last-sweep marker exists yet, so this must trigger a real sweep.
         $removed = $this->manager->sweepIfDue();
@@ -618,6 +622,7 @@ final class WorktreeManagerTest extends TestCase
         $registry[$agentId]['createdAt'] = $cutoff;
         $registry[$agentId]['named'] = false;
         $registryProp->setValue($this->manager, $registry);
+        file_put_contents($this->manager->basePath() . '/.registry.json', json_encode($registry, JSON_THROW_ON_ERROR));
 
         // Simulate a sweep that "just happened" by writing a fresh marker at
         // the exact path sweepIfDue() itself uses.

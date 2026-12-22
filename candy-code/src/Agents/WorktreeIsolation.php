@@ -15,11 +15,10 @@ namespace SugarCraft\Code\Agents;
  * The law both consumers obey: a run that asks for a worktree and cannot
  * get one is NOT started in the shared checkout. The refusal is the result;
  * the run's work never silently degrades into the user's tree. At the end
- * of an isolated run, a tree that holds no work is removed with its branch;
- * so is one a finished run left with nothing but landed commits and small
- * untracked files, which move to the run's scratch directory. Any other tree
- * is kept, and the note says where and on which branch so the driver (a model
- * reading a Task result, or a workflow reading stage output) can find the work.
+ * of an isolated run, a tree nothing was made in is removed. Any other tree is
+ * kept, and the note says where, on which branch and what it holds, so the
+ * driver (a model reading a Task result, or a workflow reading stage output)
+ * can find the work and a resume finds its files.
  */
 final class WorktreeIsolation
 {
@@ -51,14 +50,18 @@ final class WorktreeIsolation
         }
         if (\is_string($kept) && $kept !== '') {
             try {
-                $path = $manager->worktreePath($kept);
-                if (is_dir($path)) {
-                    $manager->markRunning($kept);
-
-                    return [['id' => $kept, 'path' => $path, 'scratch' => self::scratch($manager, $kept)], ''];
-                }
-            } catch (\RuntimeException) {
-                // Swept or removed since: the resumed run starts a fresh tree.
+                $path = $manager->reopen($kept);
+            } catch (\RuntimeException $failure) {
+                // Its work is there and cannot be used right now. A new tree
+                // would start the run without it.
+                return [null, sprintf(
+                    'agent "%s" was to go on in the worktree it left, but %s, so the run was not started',
+                    $agentName,
+                    $failure->getMessage(),
+                )];
+            }
+            if ($path !== null) {
+                return [['id' => $kept, 'path' => $path, 'scratch' => self::scratch($manager, $kept)], ''];
             }
         }
 
@@ -89,14 +92,10 @@ final class WorktreeIsolation
     }
 
     /**
-     * The end of an isolated run (roadmap 4.9): its worktree is removed with
-     * its branch when it holds no work, and kept otherwise — never deleted
-     * with changes in it. Answers the note the result carries (empty when
-     * nothing remains) and the id of a kept tree, for the suspension.
-     *
-     * A run that $end says is finished also gives up a tree whose commits all
-     * landed; its untracked files move to the scratch directory, and the note
-     * says so, because a report may name them by their old path.
+     * The end of an isolated run (roadmap 4.9): its worktree is removed when
+     * nothing was made in it, and kept otherwise, however the run ended.
+     * Answers the note the result carries (empty when nothing remains and
+     * nothing was lost) and the id of a kept tree, for the suspension.
      *
      * The run's scratch directory is removed when empty; one holding files
      * is kept, and the note names it so its notes or verdict can be read.
@@ -109,43 +108,43 @@ final class WorktreeIsolation
         if ($worktree === null || $manager === null) {
             return ['', null];
         }
+        $scratchNote = self::scratchNote($manager, $worktree, $agentName);
         try {
-            $released = $end === WorktreeRunEnd::Finished
-                ? $manager->releaseIfFinished($worktree['id'])
-                : $manager->releaseIfUnused($worktree['id']);
-            // After the release, which may have put files there.
-            $scratchNote = self::scratchNote($manager, $worktree, $agentName);
-            if ($released) {
-                return [$scratchNote, null];
-            }
+            $release = $manager->release($worktree['id']);
         } catch (\RuntimeException $failure) {
-            $scratchNote = self::scratchNote($manager, $worktree, $agentName);
-
             return [sprintf(
-                "\n\n[sub-agent \"%s\" worked in its own git worktree at %s, which made no changes but could not be"
-                . ' removed: %s]',
+                "\n\n[sub-agent \"%s\" worked in its own git worktree at %s, which could not be checked or removed: %s]",
                 $agentName,
                 $worktree['path'],
                 $failure->getMessage(),
             ) . $scratchNote, $worktree['id']];
         }
-        if ($end !== WorktreeRunEnd::Continuing) {
-            try {
-                $manager->markSettled($worktree['id']);
-            } catch (\RuntimeException) {
-                // The entry still names this process, which stops counting
-                // as alive when it ends.
-            }
+        if ($release['released']) {
+            return [($release['rebuildable'] === [] ? '' : sprintf(
+                "\n\n[sub-agent \"%s\" worked in its own git worktree, which was removed; nothing was in it but what a command can build again: %s]",
+                $agentName,
+                WorktreeContents::names($release['rebuildable']),
+            )) . $scratchNote, null];
+        }
+        try {
+            $manager->markEnded($worktree['id'], $end);
+        } catch (\RuntimeException) {
+            // The entry still names this process, which stops counting as
+            // alive when it ends, and no end: the tree is kept for good.
         }
         $branch = $manager->branchOf($worktree['id']);
+        $where = $worktree['path'] . ($branch === null ? '' : ' on branch ' . $branch);
+        $why = $release['held'] === [] ? '' : ' It has ' . implode('; ', $release['held']) . '.';
 
-        return [sprintf(
-            "\n\n[sub-agent \"%s\" worked in its own git worktree; its changes were kept there, not in this checkout:"
-            . ' %s%s. Review them and merge what you want (a resume continues in the same tree).]',
-            $agentName,
-            $worktree['path'],
-            $branch === null ? '' : ' on branch ' . $branch,
-        ) . $scratchNote, $worktree['id']];
+        return [($release['work'] === []
+            ? sprintf("\n\n[sub-agent \"%s\" worked in its own git worktree, which was kept: %s.%s]", $agentName, $where, $why)
+            : sprintf(
+                "\n\n[sub-agent \"%s\" worked in its own git worktree; its changes were kept there, not in this checkout:"
+                . ' %s.%s Review them and merge what you want (a resume continues in the same tree).]',
+                $agentName,
+                $where,
+                $why,
+            )) . $scratchNote, $worktree['id']];
     }
 
     private static function scratch(WorktreeManager $manager, string $agentId): ?string
@@ -167,19 +166,10 @@ final class WorktreeIsolation
             return '';
         }
 
-        $moved = is_dir($scratch . '/' . FinishedWorktree::SET_ASIDE_DIR) && !is_dir($worktree['path'])
-            ? sprintf(
-                ' Its worktree %s held no other work and was removed; the untracked files from it are under %s, at the same relative paths.',
-                $worktree['path'],
-                $scratch . '/' . FinishedWorktree::SET_ASIDE_DIR,
-            )
-            : '';
-
         return sprintf(
-            "\n\n[sub-agent \"%s\" left files in its scratch directory %s; Read them there.%s]",
+            "\n\n[sub-agent \"%s\" left files in its scratch directory %s; Read them there.]",
             $agentName,
             $scratch,
-            $moved,
         );
     }
 }

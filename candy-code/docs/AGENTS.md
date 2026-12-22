@@ -211,8 +211,8 @@ its own**, under `<project>/.candy-code/worktrees/` (or
 `CANDY_CODE_WORKTREES_DIR`), on a branch cut from your `HEAD`, with the files
 `.worktreeinclude` lists copied in. Every path-resolving tool it has is jailed
 to the tree, `Bash` runs there, and a command naming a path outside it is
-refused. When the run ends, a tree with no work in it is removed with its
-branch; one with work is **kept**, and the result names its path and branch
+refused. When the run ends, a tree nothing was made in is removed with its
+branch; any other is **kept**, and the result names its path and branch
 so you (or the delegating model) can review and merge it — nothing merges
 automatically. Resuming the run continues in the same tree. A run that cannot
 be isolated (no git checkout, `git worktree add` fails) is refused rather than
@@ -224,12 +224,12 @@ point at files there (other runs' worktrees and scratch directories excepted). A
 `.scratch/<run id>` under the worktrees directory, exported to its `Bash` as
 `TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
 directory outlives the tree, so a reviewer's verdict file is not removed
-with an unused worktree. Untracked files a finished run left in a tree that
-goes are moved to its `worktree-files/`. An empty scratch directory is removed when the run
+with an unused worktree. When a stale tree is swept, its untracked and ignored files are
+moved to its `worktree-files/`, which never expires; a resume puts them back. An empty scratch directory is removed when the run
 ends; one with files is kept, and the result names it. Your own `Read`,
 `Grep`, `Glob` and `Ls` reach scratch directories even when
 `CANDY_CODE_WORKTREES_DIR` puts them outside the project, and with the
-sandbox on the scratch directory is bound writable. Scratch directories
+sandbox on the scratch directory is bound writable. Other scratch directories
 are swept with stale worktrees after `worktreeCleanupPeriodDays`. The Task
 `agent` parameter lists each roster agent's isolation, write access, step
 cap and model, and a background Task result for an isolated agent repeats

@@ -28,8 +28,8 @@ use SugarCraft\Code\Workspace\GitRunner;
  * {@see WorktreeManager::mainAgentId()}).
  *
  * THE RELEASE LAW, which is the design: a `--worktree` session that produced
- * NOTHING (no commit, no uncommitted change — {@see WorktreeManager::
- * releaseIfUnused()}'s own test) must not litter the base directory, so exit
+ * NOTHING (no commit, no change, no file and nothing a run nested in it left —
+ * {@see WorktreeManager::releaseIfUnused()}'s own test) must not litter the base directory, so exit
  * releases it; a session that produced work KEEPS both tree and branch and
  * SAYS SO on stderr, because quietly deleting an agent's output would be the
  * worse bug (roadmap 4.9's release law, inherited whole). The announce rides
@@ -116,11 +116,14 @@ final class MainWorktree
         if (isset($registry[$agentId])) {
             // An earlier session's tree with this name: reuse it, and arm NO
             // release hook — the law "your exit drops an unused tree" belongs
-            // to whoever created it, and this launch created nothing.
-            return $manager->worktreePath($agentId);
+            // to whoever created it, and this launch created nothing. Noted
+            // as running all the same, so neither that session's exit nor a
+            // sweep removes the tree from under this one.
+            return $manager->reopen($agentId) ?? $manager->worktreePath($agentId);
         }
 
         $path = $manager->createWorktree($agentId, WorktreeManager::mainBranchName($name));
+        $manager->markRunning($agentId);
         $branch = $manager->branchOf($agentId) ?? WorktreeManager::mainBranchName($name);
 
         self::$entered = ['manager' => $manager, 'agentId' => $agentId, 'name' => $name, 'path' => $path, 'branch' => $branch];

@@ -272,6 +272,12 @@ final class ReadPathCensusTest extends TestCase
         'Agents/SuspendedDelegations.php|glob' => [
             'SELF_LOCATED — sweeps its own `*.run` files in the owner-only directory HookContextFiles::verifiedDirectory() accepted',
         ],
+        'Agents/SetAsideFiles.php|file_get_contents' => [
+            'SELF_LOCATED — the note this class wrote beside the files it set aside, in a run\'s own scratch directory',
+        ],
+        'Agents/SetAsideFiles.php|scandir' => [
+            'NAMES_ONLY — the walk that moves set-aside files back; links are moved as links, never followed',
+        ],
         'Agents/SuspendedDelegations.php|file_get_contents' => [
             'SELF_LOCATED — a suspension this store wrote, named by a hex-only id in that same verified directory',
         ],
@@ -291,6 +297,9 @@ final class ReadPathCensusTest extends TestCase
         'Agents/WorktreeConfig.php|file_get_contents' => [
             'CONTAINED — `.candy-code/config.json`, behind the directory + file pair',
         ],
+        'Agents/WorktreeContents.php|scandir' => [
+            'NAMES_ONLY — counts and names what a run left in its own tree before a removal; links are not followed',
+        ],
         'Agents/WorktreeFootprint.php|opendir' => [
             'NAMES_ONLY — the size walk over a kept worktree: lstat figures are added up, links are not '
                 . 'followed and no file is opened',
@@ -301,6 +310,7 @@ final class ReadPathCensusTest extends TestCase
         'Agents/WorktreeManager.php|glob' => [
             'NAMES_ONLY — pattern expansion; the COPY of each match is what sugar-core PathJail bounds, '
                 . 'so a `../` pattern is enumerated here and refused there',
+            'NAMES_ONLY — holdsAProcess(): the fixed pattern `/proc/[0-9]*/cwd`, whose links are read as names and never entered',
         ],
         'Agents/WorktreeManager.php|scandir' => [
             'CONTAINED — recursive copy of a source directory that passed the pattern gate',
@@ -314,6 +324,8 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — the sweep marker this manager writes',
         ],
         'Agents/WorktreeManager.php|fopen' => [
+            'SELF_LOCATED — lockTree(): one `.locks/<agent id>` under its own base path, opened `c` for the '
+                . 'timed LOCK_EX and never read',
             'SELF_LOCATED — its own `.registry.json`, opened for a lock',
             'SELF_LOCATED — the same path on the write side (E137): opened `c` for the timed '
                 . 'LOCK_EX, created by this manager itself and truncated only under the lock',

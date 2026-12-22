@@ -304,14 +304,13 @@ final class SafeDeleteSweepHardeningTest extends TestCase
         $this->assertLessThan($dirArm, $linkArm, 'is_link must be tested before is_dir is ever asked');
     }
 
-    public function testTheWorktreeRemoverCarriesBaseSanityDepthAndContainment(): void
+    public function testAWorktreeIsRemovedByGitAloneAndNeverByForce(): void
     {
         $source = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Agents/WorktreeManager.php');
 
-        $this->assertStringContainsString('int $depth = SafeDelete::MAX_DEPTH', $source, 'the recursive emptying is depth-bounded');
-        $this->assertStringContainsString('$depth <= 0 || !SafeDelete::baseIsSane($path)', $source);
-        $this->assertStringContainsString('removeDirectory($itemPath, $depth - 1)', $source);
-        $this->assertStringContainsString('!SafeDelete::deletable($itemPath, $path) || !@unlink($itemPath)', $source, 'unlink-else arm is containment-checked first');
+        $this->assertStringContainsString("->run('worktree', 'remove', ", $source);
+        $this->assertStringNotContainsString("'--force'", $source, 'git refusing is what keeps a file nobody else has');
+        $this->assertStringNotContainsString("'branch', '-D'", $source);
     }
 
     public function testLegacyMigrationRefusesEscapeShapedLegacyLinks(): void
