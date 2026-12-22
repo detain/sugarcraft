@@ -15,9 +15,10 @@ import { Wire } from '../grid/__tests__/harness'
  *  - assistant rows copy their text through navigator.clipboard and are
  *    hidden outside a secure context (the notifications precedent,
  *    `stores/settings.ts`);
- *  - user rows ask for "Rewind to here" / "Edit & resend", which the view
- *    turns into one `command.exec` of `/rewind --to <row> --chat` behind a
- *    confirm, with "Edit & resend" seeding (never sending) the composer draft;
+ *  - user rows ask for "Rewind to here", which opens the rewind dialog
+ *    (rewindDialog.spec.ts), or "Edit & resend", which the view turns into one
+ *    `command.exec` of `/rewind --to <row> --chat` behind a confirm, seeding
+ *    (never sending) the composer draft;
  *  - the prompt is named, never counted: a command's echo (`uiOnly`) and a
  *    `!cmd` result are user rows too, and no checkpoint was taken for either.
  */
@@ -151,7 +152,7 @@ describe('SessionView rewind wiring', () => {
   it('rewinding the first of three prompts names it, whatever rows lie between', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const wrapper = await openSeededSession(seededRows())
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r1', 'first prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r1', 'first prompt'))
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(confirm.mock.calls[0]?.[0]).toContain('"first prompt"')
@@ -179,7 +180,7 @@ describe('SessionView rewind wiring', () => {
     const kinds = useSessionStore('s1').state.items.map((item) => item.kind)
     expect(kinds).toEqual(['user', 'assistant', 'user', 'notice', 'user', 'user'])
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r5', 'third prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r5', 'third prompt'))
     await flushPromises()
     expect(wire.sent('command.exec')[0]?.params).toMatchObject({ args: '--to r5 --chat' })
     void confirm
@@ -188,7 +189,7 @@ describe('SessionView rewind wiring', () => {
   it('declining the confirm execs nothing', async () => {
     vi.spyOn(window, 'confirm').mockReturnValue(false)
     const wrapper = await openSeededSession(seededRows())
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r1', 'first prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r1', 'first prompt'))
     await flushPromises()
     expect(wire.sent('command.exec')).toHaveLength(0)
     expect(wrapper.find('[data-testid="session-error"]').exists()).toBe(false)
@@ -214,34 +215,26 @@ describe('SessionView rewind wiring', () => {
     expect(useLayoutStore().draft('s1')).toBe('second prompt')
   })
 
-  it('edit & resend only offers the draft-replacement warning when a draft is held', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    // Plain rewind: never touches the held draft, never warns about it.
-    useLayoutStore().setDraft('s1', 'unsent typing')
+  it('edit & resend names the draft it would replace, only when one is held', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const wrapper = await openSeededSession(seededRows())
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r1', 'first prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r3', 'second prompt'))
     await flushPromises()
     expect(confirm.mock.calls[0]?.[0]).not.toContain('draft')
-    expect(useLayoutStore().draft('s1')).toBe('unsent typing')
-    // Settle the plain rewind so the single-flight guard (review F2)
-    // releases before the next row action. An answer with no effects skips the
-    // refetch, keeping the seeded counts below exact.
-    wire.answer('command.exec', { effects: [] })
-    await flushPromises()
-    // Edit & resend over a held draft: the confirm names the loss first.
+    useLayoutStore().setDraft('s1', 'unsent typing')
     wrapper.findComponent(Transcript).vm.$emit('editResend', user('r3', 'second prompt'))
     await flushPromises()
     expect(confirm.mock.calls[1]?.[0]).toContain('unsent draft in the composer will be replaced')
-    confirm.mockReturnValue(false)
-    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r5', 'third prompt'))
+  })
+
+  it('a rewind that found no checkpoint leaves the composer alone', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    useLayoutStore().setDraft('s1', 'unsent typing')
+    const wrapper = await openSeededSession(seededRows())
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r3', 'second prompt'))
     await flushPromises()
-    // No third exec, draft untouched. Note this leg lands while the r3
-    // exec is still unsettled on purpose — settling it would seed the
-    // draft and lose the no-seed-before-settle posture this assertion
-    // also guards — so here the single-flight guard returns before the
-    // confirm dialog is even reached. The declined-confirm path proper is
-    // pinned by the two dedicated tests around this one.
-    expect(wire.sent('command.exec')).toHaveLength(2)
+    wire.answer('command.exec', { rows: [], effects: [] })
+    await flushPromises()
     expect(useLayoutStore().draft('s1')).toBe('unsent typing')
   })
 
@@ -259,7 +252,7 @@ describe('SessionView rewind wiring', () => {
     const wrapper = await openSeededSession(seededRows())
     wire.event('s1', 'session.status', { status: 'busy' })
     await flushPromises()
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r1', 'first prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r1', 'first prompt'))
     await flushPromises()
     expect(wire.sent('command.exec')).toHaveLength(0)
     expect(wrapper.find('[data-testid="session-error"]').text()).toContain('running turn')
@@ -268,7 +261,7 @@ describe('SessionView rewind wiring', () => {
   it('a row that vanished server-side is a loud error, not a silent rewind', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const wrapper = await openSeededSession(seededRows())
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('gone', 'not in the transcript'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('gone', 'not in the transcript'))
     await flushPromises()
     expect(wire.sent('command.exec')).toHaveLength(0)
     expect(confirm).not.toHaveBeenCalled()
@@ -292,8 +285,8 @@ describe('SessionView rewind wiring', () => {
     // call is parked inside its await when the r3 emit runs.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const wrapper = await openSeededSession(seededRows())
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r1', 'first prompt'))
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r3', 'second prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r1', 'first prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r3', 'second prompt'))
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(1)
     const frames = wire.sent('command.exec')
@@ -311,7 +304,7 @@ describe('SessionView rewind wiring', () => {
     await flushPromises()
     // … and a later rewind is NOT swallowed: the guard is single-flight,
     // not a one-shot.
-    wrapper.findComponent(Transcript).vm.$emit('rewind', user('r3', 'second prompt'))
+    wrapper.findComponent(Transcript).vm.$emit('editResend', user('r3', 'second prompt'))
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(2)
     const execs = wire.sent('command.exec')

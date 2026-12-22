@@ -34,6 +34,7 @@ const FIXED_KEYS: readonly [string, string][] = [
   ['web.chrome.help.fixed_complete', '/name · @path'],
   ['web.chrome.help.fixed_history', 'Ctrl+↑ / Ctrl+↓ · Ctrl+G'],
   ['web.chrome.help.fixed_stop', 'Esc Esc'],
+  ['web.chrome.help.fixed_rewind', 'Esc Esc'],
 ]
 
 /**

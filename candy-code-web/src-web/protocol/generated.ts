@@ -619,6 +619,24 @@ export interface Methods {
       outcome: string
     }
   }
+  /** The prompts a session can be rewound to, newest first. */
+  "checkpoints.list": {
+    params: {
+      sessionId: SessionId
+    }
+    result: {
+      items: {
+        index: number
+        /** The prompt the checkpoint was taken for; `/rewind --to <messageId>` goes back to just before it. */
+        messageId: string
+        /** The start of that prompt. */
+        prompt: string
+        createdAt: string
+        /** Whether the project's files were captured too, so `--files` and `--both` have something to restore. */
+        files: boolean
+      }[]
+    }
+  }
   /** Say which sessions this client shows, and which is in front. */
   "client.viewing": {
     params: {
@@ -739,9 +757,11 @@ export interface Methods {
       ref?: string
       /** Which checkpoint base to diff against, counted the way `/diff n` counts: 1 is the most recent captured base. Needs `sessionId`; values beyond the last base settle on the oldest. */
       checkpoint?: number
+      /** With `checkpoint`: what the one turn that ended at that base changed, instead of everything since it. Needs two bases. */
+      turnOnly?: boolean
     }
     result: {
-      /** The base actually used: a git revision, or `checkpoint:<index>` for a checkpoint diff. */
+      /** The base actually used: a git revision, `checkpoint:<index>` for a checkpoint diff, or `checkpoint:<index>..<index>` for a single turn's. */
       ref: string
       diff: string
       truncated: boolean
@@ -2013,6 +2033,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "bg.output": "read",
   "bg.spawn": "write",
   "bg.stop": "write",
+  "checkpoints.list": "read",
   "client.viewing": "read",
   "command.exec": "write",
   "command.list": "read",

@@ -521,6 +521,7 @@ it and the two tables below are generated from the code
 | `bg.output` | read |  | `bgId` | A background session's output from an offset. |
 | `bg.spawn` | write | yes | `task` | Start a background session on a task, as /bg does. |
 | `bg.stop` | write | yes | `bgId` | Stop a background session. |
+| `checkpoints.list` | read |  | `sessionId` | The prompts a session can be rewound to, newest first. |
 | `client.viewing` | read |  | — | Say which sessions this client shows, and which is in front. |
 | `command.exec` | write | yes | `sessionId`, `name` | Run a slash command in a session (command files, and the built-ins that run headless). |
 | `command.list` | read |  | `sessionId` | The slash commands a session knows, and where each runs. |
@@ -764,7 +765,9 @@ A `message.created` for such a row carries `uiOnly: true` (the model never
 reads it) and, when it reports a failure, `error: true`. A prompt that a
 rewind can go back to carries `checkpoint: true`, there and in a snapshot's
 rows; `/rewind --to <messageId>` with an optional scope word goes back to just
-before it, so a client never has to count checkpoints.
+before it, so a client never has to count checkpoints. `checkpoints.list`
+names every prompt that has one, and whether the project's files were captured
+with it.
 While a turn holds the session it follows the command's mid-turn policy, the
 table the keyboard and `session.send` use: a view-only command (`/context`,
 `/status`, …), `/btw`, and `/workflow pause|status` inside its own run answer

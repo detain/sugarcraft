@@ -41,6 +41,10 @@ const diffRef = ref('')
 /** C-TUI-2.g: 0 is HEAD; N>0 is the Nth checkpoint base, newest first. */
 const base = ref(0)
 const bases = ref(0)
+/** Only what the turn that ended at the chosen base changed. */
+const turnOnly = ref(false)
+/** A single turn needs the checkpoint before it, which the oldest base has none of. */
+const choices = computed(() => (turnOnly.value ? Math.max(1, bases.value - 1) : bases.value))
 const selected = ref<string | null>(null)
 const loading = ref(false)
 const loaded = ref(false)
@@ -52,7 +56,8 @@ const viewerPath = ref<string | null>(null)
 function diffParams(): MethodParams<'files.diff'> {
   const session = panels.sessionId
   if (session === null) return {}
-  return base.value > 0 ? { sessionId: session, checkpoint: base.value } : { sessionId: session }
+  if (base.value === 0) return { sessionId: session }
+  return { sessionId: session, checkpoint: base.value, ...(turnOnly.value ? { turnOnly: true } : {}) }
 }
 
 /**
@@ -88,7 +93,7 @@ async function load(): Promise<void> {
     diffTruncated.value = diff.value.truncated
     diffRef.value = diff.value.ref
     bases.value = diff.value.checkpoints
-    if (base.value > diff.value.checkpoints) base.value = diff.value.checkpoints
+    if (base.value > choices.value) base.value = choices.value
   } else {
     // A refused diff clears any stale text: an error stub, never last run's hunks.
     diffError.value = describe(diff.reason)
@@ -106,10 +111,18 @@ function chooseBase(event: Event): void {
   void load()
 }
 
+/** One turn's own work, or everything since the chosen base. */
+function toggleTurnOnly(): void {
+  turnOnly.value = !turnOnly.value
+  if (base.value > choices.value) base.value = choices.value
+  void load()
+}
+
 watch(
   () => panels.sessionId,
   () => {
     base.value = 0
+    turnOnly.value = false
     bases.value = 0
     void load()
   },
@@ -147,8 +160,12 @@ onMounted(() => void load())
         @change="chooseBase"
       >
         <option :value="0">HEAD</option>
-        <option v-for="k in bases" :key="k" :value="k">{{ k }} turn{{ k === 1 ? '' : 's' }} ago</option>
+        <option v-for="k in choices" :key="k" :value="k">{{ k }} turn{{ k === 1 ? '' : 's' }} ago</option>
       </select>
+      <label v-if="base > 0 && bases > 1" class="turn-only" :title="t('web.panels.changes_turn_only_title')">
+        <input type="checkbox" :checked="turnOnly" :disabled="loading" data-testid="changes-turn-only" @change="toggleTurnOnly">
+        {{ t('web.panels.changes_turn_only') }}
+      </label>
       <span v-if="loaded" class="count" data-testid="changes-count">{{ items.length }} changed</span>
       <button type="button" class="link" data-testid="changes-reload" :disabled="loading" @click="load">{{ t('web.panels.reload') }}</button>
     </div>
@@ -220,6 +237,10 @@ onMounted(() => void load())
 .base {
   font-size: 0.75rem;
   padding: 0.05rem 0.2rem;
+}
+.turn-only {
+  font-size: 0.75rem;
+  white-space: nowrap;
 }
 .list {
   list-style: none;

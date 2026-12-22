@@ -11,6 +11,7 @@ use SugarCraft\Code\Host\BackgroundEvents;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\Methods\AgentsMethods;
 use SugarCraft\Code\Protocol\Methods\BgMethods;
+use SugarCraft\Code\Protocol\Methods\CheckpointMethods;
 use SugarCraft\Code\Protocol\Methods\ClientToolMethods;
 use SugarCraft\Code\Protocol\Methods\CommandMethods;
 use SugarCraft\Code\Protocol\Methods\ContextMethods;
@@ -178,6 +179,7 @@ final class Dispatcher implements MessageHandler
         AgentsMethods::register($registry);
         BgMethods::register($registry);
         ShellsMethods::register($registry);
+        CheckpointMethods::register($registry);
         FilesMethods::register($registry);
         FsMethods::register($registry);
         ToolMethods::register($registry);

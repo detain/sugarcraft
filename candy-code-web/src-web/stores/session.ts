@@ -13,6 +13,8 @@ import { useLayoutStore } from './layout'
 import { applyEvent, applyOlderPage, applyPendingAsks, applySnapshot, createState, noteOverflow, overflowNoticeCopy, type ToolItem } from './reducer'
 
 export type Delivery = 'queue' | 'steer' | 'interrupt'
+/** What a rewind restores: `/rewind`'s own scope words. */
+export type RewindScope = 'chat' | 'files' | 'both'
 export type Phase = 'idle' | 'subscribing' | 'live'
 
 export interface CommandInfo {
@@ -485,7 +487,7 @@ function setup(sessionId: string) {
   }
 
   /**
-   * C-TUI-3.b: a transcript row action rewinds the conversation to just
+   * C-TUI-3.b: rewinds the conversation, the files or both to just
    * before the prompt $messageId names. Named rather than counted: the
    * transcript holds user rows no checkpoint was taken for (a `!cmd` result)
    * and may not hold the older ones at all. Goes straight to `command.exec`
@@ -493,10 +495,15 @@ function setup(sessionId: string) {
    * loaded, and takes a fresh snapshot when it went through, the way
    * `send()`'s built-in path does.
    */
-  async function rewindTo(messageId: string): Promise<MethodResult<'command.exec'>> {
-    const result = await connection.request('command.exec', { sessionId, name: 'rewind', args: `--to ${messageId} --chat` })
+  async function rewindTo(messageId: string, scope: RewindScope = 'chat'): Promise<MethodResult<'command.exec'>> {
+    const result = await connection.request('command.exec', { sessionId, name: 'rewind', args: `--to ${messageId} --${scope}` })
     if (rewritesTranscript(result)) await subscribe(true)
     return result
+  }
+
+  /** The prompts this session can be rewound to, newest first. */
+  async function checkpoints(): Promise<MethodResult<'checkpoints.list'>['items']> {
+    return (await connection.request('checkpoints.list', { sessionId })).items
   }
 
   /**
@@ -646,6 +653,7 @@ function setup(sessionId: string) {
     release,
     send,
     rewindTo,
+    checkpoints,
     createdSession,
     searchFiles,
     cancel,
@@ -676,6 +684,11 @@ const REWRITES = ['clear-transcript', 'restore-checkpoint', 'compact-transcript'
  */
 function rewritesTranscript(result: MethodResult<'command.exec'>): boolean {
   return 'effects' in result && result.effects.some((effect) => REWRITES.includes(effect))
+}
+
+/** Whether the command put an earlier conversation back; one that found no checkpoint only says so. */
+export function rewound(result: MethodResult<'command.exec'>): boolean {
+  return 'effects' in result && result.effects.includes('restore-checkpoint')
 }
 
 /** The prompt a rewind took out of the conversation; '' when the command took none. */

@@ -73,6 +73,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     "update:modelValue": [value: string];
     send: [text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[]];
+    rewind: [];
     stop: [mode?: "hard" | "soft", clearQueue?: boolean];
 }>();
 
@@ -814,11 +815,13 @@ function onKeydown(event: KeyboardEvent): void {
             cancelQuickAdd();
             return;
         }
-        // Esc Esc stops the running turn, as in the TUI.
+        // Esc Esc stops the running turn; with none running and nothing
+        // typed it offers the earlier prompts, as in the TUI.
         const now = Date.now();
-        if (props.busy && now - lastEscape < 600) {
+        if (now - lastEscape < 600 && (props.busy || props.modelValue === "")) {
             lastEscape = 0;
-            emit("stop");
+            if (props.busy) emit("stop");
+            else emit("rewind");
         } else {
             lastEscape = now;
         }

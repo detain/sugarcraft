@@ -10,13 +10,14 @@ import type { PastedDocument, PastedImage } from '../lib/paste'
 import PermissionCard, { type Reply } from '../components/PermissionCard.vue'
 import QueueStrip from '../components/QueueStrip.vue'
 import ReasoningFold from '../components/ReasoningFold.vue'
+import RewindDialog from '../components/RewindDialog.vue'
 import StatusBar from '../components/StatusBar.vue'
 import Transcript from '../components/Transcript.vue'
-import type { PermissionMode } from '../protocol/generated'
+import type { MethodResult, PermissionMode } from '../protocol/generated'
 import { useConnectionStore } from '../stores/connection'
 import { useLayoutStore } from '../stores/layout'
 import type { ToolItem, UserItem } from '../stores/reducer'
-import { describe, restoredPrompt, useSessionStore, type Delivery, type SessionStore } from '../stores/session'
+import { describe, restoredPrompt, rewound, useSessionStore, type Delivery, type SessionStore } from '../stores/session'
 import { useSessionsStore } from '../stores/sessions'
 
 const props = defineProps<{ id: string }>()
@@ -220,14 +221,13 @@ async function loadFull(item: ToolItem): Promise<void> {
 }
 
 /**
- * Both row actions run `/rewind --to <the row> --chat` on the server behind a confirm
- * (the design's guard); "Edit & resend" then seeds the composer with the
- * prompt's text — seeded only after the rewind lands, and never sent from
- * here, so the affordance cannot double-send: the one exec it makes is a
- * command, not a prompt. A plain rewind leaves the draft alone; replacing a
- * non-empty draft is named in its own confirm clause first. While a turn
- * runs the server refuses commands — the client says so on the spot instead
- * of exec'ing into a refused row.
+ * "Rewind to here" opens the dialog on its row, which asks what to restore.
+ * "Edit & resend" has one meaning, so it runs `/rewind --to <the row> --chat`
+ * behind a plain confirm. Either way the prompt goes back into the composer
+ * once the rewind lands, as in the terminal, and is never sent from here;
+ * replacing a non-empty draft is named first. While a turn runs the server
+ * refuses commands — the client says so on the spot instead of exec'ing into
+ * a refused row.
  */
 /**
  * Review F2: single-flight guard for the rewind path. Without it, two rapid
@@ -238,7 +238,7 @@ async function loadFull(item: ToolItem): Promise<void> {
  */
 let rewinding = false
 
-async function rewindRow(item: UserItem, seedComposer: boolean): Promise<void> {
+async function editAndResend(item: UserItem): Promise<void> {
   if (rewinding) return
   error.value = null
   if (session.value.busy) {
@@ -251,17 +251,17 @@ async function rewindRow(item: UserItem, seedComposer: boolean): Promise<void> {
     return
   }
   const preview = item.content.replace(/\s+/g, ' ').trim().slice(0, 60)
-  const replacesDraft = seedComposer && draft.value !== ''
   const question = t('web.views.session.rewind_confirm', { preview })
-    + (replacesDraft ? t('web.views.session.rewind_confirm_draft') : '')
+    + (draft.value !== '' ? t('web.views.session.rewind_confirm_draft') : '')
   if (typeof window !== 'undefined' && !window.confirm(question)) return
   // Everything from the exec to its full settle (the rows-answer refetch)
   // is the protected window; nothing between confirm() and this assignment
   // yields to the event loop, so no second confirm can slip inside it.
   rewinding = true
   try {
-    await session.value.rewindTo(messageId)
-    if (seedComposer) draft.value = item.content
+    // The row's own text rather than the answer's draft: it is what was
+    // clicked, and a checkpoint may have kept another spelling of it.
+    if (rewound(await session.value.rewindTo(messageId))) draft.value = item.content
   } catch (failure) {
     error.value = describe(failure)
   } finally {
@@ -269,8 +269,25 @@ async function rewindRow(item: UserItem, seedComposer: boolean): Promise<void> {
   }
 }
 
-const rewindHere = (item: UserItem): Promise<void> => rewindRow(item, false)
-const editAndResend = (item: UserItem): Promise<void> => rewindRow(item, true)
+/** The open rewind dialog: the prompt it starts on, if a row opened it. */
+const rewindDialog = ref<{ messageId?: string } | null>(null)
+watch(() => props.id, () => { rewindDialog.value = null })
+
+function openRewind(item?: UserItem): void {
+  error.value = null
+  if (session.value.busy) {
+    error.value = t('web.views.session.rewind_busy')
+    return
+  }
+  rewindDialog.value = item?.messageId === undefined ? {} : { messageId: item.messageId }
+}
+
+function onRewound(result: MethodResult<'command.exec'>): void {
+  rewindDialog.value = null
+  // A files-only rewind takes no prompt out, so the draft stays.
+  const prompt = restoredPrompt(result)
+  if (prompt !== '') draft.value = prompt
+}
 
 async function rename(): Promise<void> {
   const name = window.prompt(t('web.views.session.rename_prompt'), summary.value?.name ?? '')
@@ -316,7 +333,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
       :subscribing="session.phase === 'subscribing'"
       :failed="session.error !== null"
       @load-full="loadFull"
-      @rewind="rewindHere"
+      @rewind="openRewind"
       @edit-resend="editAndResend"
     >
       <template #after>
@@ -359,9 +376,18 @@ async function fetchOlderTranscript(): Promise<string | null> {
         :agent-roster="agentRosterNames"
         @send="send"
         @stop="stop"
+        @rewind="openRewind()"
       />
       <StatusBar :state="state" :summary="summary" :context-pct="session.contextPct" :connection="connection.statusLabel" :mode-notice="session.modeNotice" @set-mode="setMode" @run-command="runCommand" />
     </div>
+    <RewindDialog
+      v-if="rewindDialog"
+      :session-id="id"
+      :message-id="rewindDialog.messageId"
+      :replaces-draft="draft !== ''"
+      @close="rewindDialog = null"
+      @rewound="onRewound"
+    />
   </section>
 </template>
 

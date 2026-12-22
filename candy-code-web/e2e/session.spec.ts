@@ -86,6 +86,37 @@ test.describe('a session', () => {
     await expect(page.getByTestId('status-bar')).toHaveAttribute('data-status', 'idle')
   })
 
+  test('Rewind to here takes the prompt out and puts it back in the composer', async ({ page, server }) => {
+    await openApp(page, server)
+    await newSession(page)
+    await send(page, 'keep this')
+    await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('keep this')
+    await send(page, 'try this')
+    await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('try this')
+    await expect(page.getByTestId('status-bar')).toHaveAttribute('data-status', 'idle')
+
+    await page.getByTestId('composer-input').press('Escape')
+    await page.getByTestId('composer-input').press('Escape')
+    await expect(page.getByTestId('rewind-point')).toHaveCount(2)
+    await page.getByTestId('rewind-confirm').click()
+    await expect(page.getByTestId('rewind-dialog')).toHaveCount(0)
+    await expect(page.getByTestId('composer-input')).toHaveValue('try this')
+    await expect(page.locator('[data-kind="assistant"] blockquote')).toHaveText(['keep this'])
+  })
+
+  test('/branch goes on in the branch', async ({ page, server }) => {
+    await openApp(page, server)
+    await newSession(page)
+    await send(page, 'common ground')
+    await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('common ground')
+    const before = page.url()
+    await send(page, '/branch')
+    await expect.poll(() => page.url()).not.toBe(before)
+    await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('common ground')
+    await send(page, 'only here')
+    await expect(page.locator('[data-kind="assistant"] blockquote').last()).toHaveText('only here')
+  })
+
   test('a server built-in runs through command.exec', async ({ page, server }) => {
     await openApp(page, server)
     await newSession(page)

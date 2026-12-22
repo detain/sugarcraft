@@ -11,7 +11,9 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Host\Commands\Checkpoints;
 use SugarCraft\Code\Host\SessionHub;
 use SugarCraft\Code\Host\WorkspaceContext;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Dispatcher;
+use SugarCraft\Code\Protocol\Methods\CheckpointMethods;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Server\ServerConfig;
@@ -114,6 +116,40 @@ final class FilesDiffCheckpointTest extends TestCase
 
         self::assertSame('checkpoint:' . $older, $answer['ref'], 'like DiffReviewSource::load(), the request clamps, it does not refuse');
         self::assertSame(2, $answer['checkpoints'], 'the answer reports the real base count, not the requested index');
+    }
+
+    public function testTurnOnlyShowsWhatOneTurnChangedNotEverythingSince(): void
+    {
+        $first = $this->checkpointAfterEdit("one\n", 'first prompt');
+        $client = $this->diffClient();
+        $ask = ['sessionId' => 'undo-session', 'turnOnly' => true];
+        self::assertSame('no_earlier_checkpoint', $client->request('files.diff', $ask + ['checkpoint' => 1])['error']['data']['kind'] ?? null);
+        self::assertSame('turn_without_checkpoint', $client->request('files.diff', $ask)['error']['data']['kind'] ?? null);
+
+        $second = $this->checkpointAfterEdit("two\n", 'second prompt');
+        \file_put_contents($this->repo . '/file.txt', "three\n");
+
+        $turn = $client->call('files.diff', $ask + ['checkpoint' => 1]);
+        self::assertSame("checkpoint:{$first}..{$second}", $turn['ref']);
+        self::assertStringContainsString("-one\n+two", $turn['diff']);
+        self::assertStringNotContainsString('three', $turn['diff'], 'the files as they are now play no part');
+        self::assertSame($turn['ref'], $client->call('files.diff', $ask + ['checkpoint' => 9])['ref'], 'past the oldest turn settles on it');
+    }
+
+    public function testTheCheckpointListNamesEachPromptAndWhetherItsFilesWereCaptured(): void
+    {
+        $long = \str_repeat('ä', CheckpointMethods::PROMPT_CHARS + 50);
+        $this->store->saveTranscript('undo-session', [Message::user('first prompt'), Message::assistant('done'), Message::user($long)]);
+        $first = $this->checkpointAfterEdit("one\n", 'first prompt');
+        $second = $this->store->saveCheckpoint('undo-session', ['messages' => [], 'messagesPrecedePrompt' => true, 'inputBuf' => $long]);
+
+        $client = $this->diffClient();
+        $items = $client->call('checkpoints.list', ['sessionId' => 'undo-session'])['items'];
+        self::assertSame([$second, $first], \array_column($items, 'index'), 'newest first');
+        self::assertSame([\str_repeat('ä', CheckpointMethods::PROMPT_CHARS), 'first prompt'], \array_column($items, 'prompt'));
+        self::assertSame([false, true], \array_column($items, 'files'));
+        $rows = $client->call('session.get', ['sessionId' => 'undo-session'])['messages'];
+        self::assertSame([$rows[2]['id'], $rows[0]['id']], \array_column($items, 'messageId'), 'the ids `/rewind --to` takes');
     }
 
     public function testACheckpointWithoutASessionIsRefusedNotSilentlyHeaded(): void

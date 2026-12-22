@@ -57,19 +57,25 @@ final class FilesMethods
      * checkpoint's captured workspace (`checkpoint: N`, counted the same way
      * `/diff n` counts on the terminal — 1 is the most recent base). Either
      * way the answer reports how many checkpoint bases exist for the session,
-     * so a client can offer the choice without a second round-trip.
+     * so a client can offer the choice without a second round-trip. With
+     * `turnOnly` it is what the one turn before that base changed, the diff
+     * review's per-turn view.
      *
      * @return array<string, mixed>
      */
     private static function diff(CallContext $call, Params $params): array
     {
         $checkpoint = $params->optionalInt('checkpoint', 1);
+        $turnOnly = $params->bool('turnOnly');
+        if ($turnOnly && $checkpoint === null) {
+            throw RpcError::invalidParams('turnOnly needs a checkpoint', 'turn_without_checkpoint');
+        }
         if ($checkpoint !== null) {
             if ($params->has('ref')) {
                 throw RpcError::invalidParams('ref and checkpoint are mutually exclusive', 'ref_with_checkpoint');
             }
 
-            return self::diffAgainstCheckpoint($call, $params, $checkpoint);
+            return self::diffAgainstCheckpoint($call, $params, $checkpoint, $turnOnly);
         }
 
         $ref = $params->optionalString('ref', 128) ?? 'HEAD';
@@ -91,7 +97,7 @@ final class FilesMethods
     /**
      * @return array<string, mixed>
      */
-    private static function diffAgainstCheckpoint(CallContext $call, Params $params, int $checkpoint): array
+    private static function diffAgainstCheckpoint(CallContext $call, Params $params, int $checkpoint, bool $turnOnly): array
     {
         if (!$params->has('sessionId')) {
             throw RpcError::invalidParams('checkpoint needs a sessionId', 'checkpoint_without_session');
@@ -105,10 +111,19 @@ final class FilesMethods
             throw RpcError::of(ErrorCode::Conflict, 'this session has no workspace checkpoints', 'no_checkpoints');
         }
 
+        if ($turnOnly && \count($bases) < 2) {
+            throw RpcError::of(ErrorCode::Conflict, 'this session has only one workspace checkpoint, so no turn to compare it with', 'no_earlier_checkpoint');
+        }
+
         // Clamped like DiffReviewSource::load(): asking for more bases than
         // exist settles on the oldest one rather than refusing twice.
-        $target = $bases[\min($checkpoint, \count($bases)) - 1];
-        $diff = CheckpointDiff::of($store->workspaceCheckpointer(self::root($call)), $target['workspace']);
+        $position = \min($checkpoint, \count($bases) - ($turnOnly ? 1 : 0)) - 1;
+        $target = $bases[$position];
+        $older = $turnOnly ? $bases[$position + 1] : null;
+        $checkpointer = $store->workspaceCheckpointer(self::root($call));
+        $diff = $older === null
+            ? CheckpointDiff::of($checkpointer, $target['workspace'])
+            : CheckpointDiff::between($checkpointer, $older['workspace'], $target['workspace']);
         if (\is_string($diff)) {
             // The reason can name server absolute paths (a gitDir that is
             // gone, a project directory that does not exist), and the machine
@@ -122,7 +137,7 @@ final class FilesMethods
         }
 
         return [
-            'ref' => 'checkpoint:' . $target['index'],
+            'ref' => 'checkpoint:' . ($older === null ? '' : $older['index'] . '..') . $target['index'],
             'diff' => $diff->patch,
             'truncated' => $diff->omittedLines > 0,
             'checkpoints' => \count($bases),

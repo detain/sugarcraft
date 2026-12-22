@@ -372,6 +372,14 @@ final class MethodSchemas
                 ], ['rows', 'unreadable']),
             ],
 
+            'checkpoints.list' => [$sessionOnly, $items(Schema::object([
+                'index' => Schema::integer(0),
+                'messageId' => Schema::string()->describe('The prompt the checkpoint was taken for; `/rewind --to <messageId>` goes back to just before it.'),
+                'prompt' => Schema::string()->describe('The start of that prompt.'),
+                'createdAt' => Schema::string(),
+                'files' => Schema::boolean()->describe('Whether the project\'s files were captured too, so `--files` and `--both` have something to restore.'),
+            ], ['index', 'messageId', 'prompt', 'createdAt', 'files']))],
+
             'command.list' => [$sessionOnly, $items(Schema::object([
                 'name' => Schema::string(),
                 'description' => Schema::string(),
@@ -809,9 +817,10 @@ final class MethodSchemas
                     ...$sid,
                     'ref' => Schema::string(128)->describe('Git revision to diff against; defaults to HEAD. Rejected together with `checkpoint`.'),
                     'checkpoint' => Schema::integer(1)->describe('Which checkpoint base to diff against, counted the way `/diff n` counts: 1 is the most recent captured base. Needs `sessionId`; values beyond the last base settle on the oldest.'),
+                    'turnOnly' => Schema::boolean()->describe('With `checkpoint`: what the one turn that ended at that base changed, instead of everything since it. Needs two bases.'),
                 ]),
                 Schema::object([
-                    'ref' => Schema::string()->describe('The base actually used: a git revision, or `checkpoint:<index>` for a checkpoint diff.'),
+                    'ref' => Schema::string()->describe('The base actually used: a git revision, `checkpoint:<index>` for a checkpoint diff, or `checkpoint:<index>..<index>` for a single turn\'s.'),
                     'diff' => Schema::string(),
                     'truncated' => Schema::boolean(),
                     'checkpoints' => Schema::integer(0)->describe('How many checkpoint bases exist for the session; 0 when no `sessionId` was named or the server has no session store.'),

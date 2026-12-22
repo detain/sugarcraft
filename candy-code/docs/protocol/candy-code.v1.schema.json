@@ -2324,6 +2324,64 @@
                 ]
             }
         },
+        "checkpoints.list": {
+            "description": "The prompts a session can be rewound to, newest first.",
+            "scope": "read",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    }
+                },
+                "required": [
+                    "sessionId"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "index": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                },
+                                "messageId": {
+                                    "type": "string",
+                                    "description": "The prompt the checkpoint was taken for; `/rewind --to <messageId>` goes back to just before it."
+                                },
+                                "prompt": {
+                                    "type": "string",
+                                    "description": "The start of that prompt."
+                                },
+                                "createdAt": {
+                                    "type": "string"
+                                },
+                                "files": {
+                                    "type": "boolean",
+                                    "description": "Whether the project's files were captured too, so `--files` and `--both` have something to restore."
+                                }
+                            },
+                            "required": [
+                                "index",
+                                "messageId",
+                                "prompt",
+                                "createdAt",
+                                "files"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "items"
+                ]
+            }
+        },
         "client.viewing": {
             "description": "Say which sessions this client shows, and which is in front.",
             "scope": "read",
@@ -2735,6 +2793,10 @@
                         "type": "integer",
                         "minimum": 1,
                         "description": "Which checkpoint base to diff against, counted the way `/diff n` counts: 1 is the most recent captured base. Needs `sessionId`; values beyond the last base settle on the oldest."
+                    },
+                    "turnOnly": {
+                        "type": "boolean",
+                        "description": "With `checkpoint`: what the one turn that ended at that base changed, instead of everything since it. Needs two bases."
                     }
                 }
             },
@@ -2743,7 +2805,7 @@
                 "properties": {
                     "ref": {
                         "type": "string",
-                        "description": "The base actually used: a git revision, or `checkpoint:<index>` for a checkpoint diff."
+                        "description": "The base actually used: a git revision, `checkpoint:<index>` for a checkpoint diff, or `checkpoint:<index>..<index>` for a single turn's."
                     },
                     "diff": {
                         "type": "string"

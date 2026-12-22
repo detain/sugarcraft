@@ -258,6 +258,28 @@ describe('ChangesPanel base selector (C-TUI-2.g)', () => {
     expect(wrapper.find('[data-testid="changes-diff-ref"]').text()).toBe('against checkpoint:11')
   })
 
+  it('narrows a base to the one turn that ended there', async () => {
+    await wire.connect()
+    viewing('s-1')
+    const wrapper = mount(ChangesPanel)
+    await flushPromises()
+    const answered = async (diff: Record<string, unknown>): Promise<void> => {
+      await wire.answer('files.changed', CHANGED)
+      await wire.answer('files.diff', diff)
+      await flushPromises()
+    }
+    await answered(headDiff({ checkpoints: 2 }))
+    expect(wrapper.find('[data-testid="changes-turn-only"]').exists(), 'HEAD is no turn').toBe(false)
+
+    await wrapper.find('[data-testid="changes-base"]').setValue('2')
+    await answered({ ref: 'checkpoint:11', diff: CHECKPOINT_DIFF, truncated: false, checkpoints: 2, omittedLines: 0 })
+    await wrapper.find('[data-testid="changes-turn-only"]').trigger('change')
+    // The oldest base has no checkpoint before it, so the view moves to the one that does.
+    expect(wire.sent('files.diff').at(-1)?.params).toEqual({ sessionId: 's-1', checkpoint: 1, turnOnly: true })
+    await answered({ ref: 'checkpoint:11..12', diff: CHECKPOINT_DIFF, truncated: false, checkpoints: 2, omittedLines: 0 })
+    expect(wrapper.find('[data-testid="changes-base"]').findAll('option').map((option) => option.text())).toEqual(['HEAD', '1 turn ago'])
+  })
+
   it('degrades to HEAD alone when the session has no bases', async () => {
     await wire.connect()
     viewing('s-1')

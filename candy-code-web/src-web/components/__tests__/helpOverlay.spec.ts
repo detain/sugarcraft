@@ -189,7 +189,7 @@ describe('help overlay listing (C-WEB-4.b)', () => {
     const actions = view.findAll('[data-testid="help-shortcut"]').map((row) => row.attributes('data-action'))
     expect(actions).toEqual(['palette', 'help', 'tabs'])
     expect(view.find('[data-testid="help-shortcut"][data-action="palette"] .keys').text()).toBe('Ctrl/⌘+K')
-    expect(view.findAll('[data-testid="help-fixed-row"]')).toHaveLength(4)
+    expect(view.findAll('[data-testid="help-fixed-row"]')).toHaveLength(5)
     const rows = view.findAll('[data-testid="help-command"]')
     expect(rows.map((row) => row.attributes('data-runs-in'))).toEqual(['server', 'client'])
     expect(rows[1]?.text()).toContain('terminal UI only')
