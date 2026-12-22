@@ -212,6 +212,7 @@ candy-code/tests/Chat/UndoRefusalsTest.php	4.636	8
 candy-code/tests/Tools/InteractivePromptContainmentTest.php	4.624	13
 candy-code/tests/Chat/SessionPickerMouseTest.php	4.611	6
 candy-code/tests/Server/GatewayScopeEnforcementTest.php	4.604	11
+candy-code/tests/Renderer/TranscriptTailTest.php	4.500	15
 candy-code/tests/Agents/TeamTest.php	4.571	32
 candy-code/tests/Tools/SpillCapAccountingTest.php	4.550	4
 candy-code/tests/Protocol/ShellsMethodsTest.php	4.545	7

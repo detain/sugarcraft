@@ -1,0 +1,291 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Renderer;
+
+use PHPUnit\Framework\TestCase;
+use React\EventLoop\StreamSelectLoop;
+use ReflectionProperty;
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
+use SugarCraft\Code\Tui\Transcript\TranscriptFill;
+
+/**
+ * A long transcript met at a new width: the frame paints its end, the rest is
+ * laid out in slices between frames, and scrolling lays out what is missing.
+ * Whatever is on screen is what the whole render shows.
+ *
+ * @see \SugarCraft\Code\Tui\Transcript\TranscriptPass
+ */
+final class TranscriptTailTest extends TestCase
+{
+    use HomeSandboxTrait;
+
+    private string $home = '';
+
+    private int $told = 0;
+
+    protected function setUp(): void
+    {
+        $this->home = $this->useHomeSandbox(sys_get_temp_dir() . '/render_tail_home_' . uniqid('', true));
+        Renderer::clearZones();
+        Renderer::setTranscriptWindowCheck(false);
+        self::dropBlockCache();
+        Renderer::leaveRowsTo(function (): void {
+            $this->told++;
+        });
+    }
+
+    protected function tearDown(): void
+    {
+        Renderer::leaveRowsTo(null);
+        Renderer::setTranscriptWindowCheck(getenv('CANDY_CODE_TRANSCRIPT_WINDOW_CHECK') === '1');
+        self::dropBlockCache();
+        Renderer::clearZones();
+        $this->restoreHomeSandbox();
+        @rmdir($this->home);
+    }
+
+    private static function dropBlockCache(): void
+    {
+        (new ReflectionProperty(Renderer::class, 'blockCache'))->setValue(null, null);
+    }
+
+    /** @return list<Message> about $rows rows of every common kind, activity runs and a compaction among them */
+    private static function history(int $rows): array
+    {
+        $history = [];
+        for ($i = 0; \count($history) < $rows; $i++) {
+            $history[] = Message::user("question {$i} " . str_repeat('lorem ipsum ', $i % 12));
+            $history[] = Message::assistant("Answer {$i}\n\n## Heading\n\nSome **bold** `code`:\n\n- one\n- two\n\n```php\necho {$i};\n```\n", reasoning: $i % 3 === 0 ? "thinking {$i}" : null);
+            $history[] = Message::assistant('')->withToolResults([ToolResult::ok('Bash', str_repeat("out line {$i}\n", 20), "b{$i}")->withDescription("ls {$i}")]);
+            $history[] = Message::assistant('')->withToolResults([ToolResult::error('Read', "no such file {$i}", "r{$i}")]);
+            $history[] = Message::assistant('')->withToolResults([new ToolResult(name: 'Edit', result: 'edited', id: "e{$i}", diff: "--- a/x\n+++ b/x\n@@ -1,2 +1,2 @@\n-old {$i}\n+new {$i}\n same\n")]);
+            $history[] = Message::system("note {$i}");
+            if ($i === 30) {
+                $history[] = Message::notice(Chat::COMPACTION_BOUNDARY);
+            }
+        }
+
+        return $history;
+    }
+
+    private static function chat(int $rows, int $cols = 100): Chat
+    {
+        return (new Chat(history: self::history($rows)))->withSize($cols, 30);
+    }
+
+    /** The whole render of $chat, its scroll ceiling and its click zones, from nothing kept. */
+    private static function whole(Chat $chat): array
+    {
+        Renderer::setTranscriptWindow(false);
+        try {
+            return [Renderer::render($chat), Renderer::publishedFrame()->maxScrollOffset(), Renderer::scanner()->all()];
+        } finally {
+            Renderer::setTranscriptWindow(true);
+        }
+    }
+
+    public function testTheFirstFrameCostsAScreenNotTheSession(): void
+    {
+        $work = [];
+        foreach ([600, 3000] as $rows) {
+            self::dropBlockCache();
+            $chat = self::chat($rows);
+            foreach ([100, 70] as $cols) {
+                Renderer::render($chat->withSize($cols, 30));
+                $stats = Renderer::transcriptWindowStats();
+                $work[$rows][$cols] = $stats['rendered'] + $stats['served'];
+                self::assertLessThan(120, $work[$rows][$cols], "{$rows} rows at {$cols} columns");
+            }
+        }
+        self::assertSame(4, $this->told, 'each one asked for the rest');
+        self::assertEqualsWithDelta($work[600][70], $work[3000][70], 12, 'five times the session is the same frame');
+    }
+
+    /** @return iterable<string, array{int, bool}> */
+    public static function widthProvider(): iterable
+    {
+        foreach ([24, 60, 100, 180] as $cols) {
+            yield "{$cols}" => [$cols, false];
+            yield "{$cols} expanded" => [$cols, true];
+        }
+    }
+
+    /** @dataProvider widthProvider */
+    public function testEveryFrameShowsWhatTheWholeRenderShows(int $cols, bool $expand): void
+    {
+        $chat = self::chat(500, $cols);
+        if ($expand) {
+            foreach (['b1', 'b80', 'b82', 'e83'] as $id) {
+                $chat = $chat->toggleToolOutput($id);
+            }
+        }
+        [$body, $max, $zones] = self::whole($chat);
+        $this->told = 0;
+
+        self::assertSame($body, Renderer::render($chat), 'the end alone');
+        self::assertEquals($zones, Renderer::scanner()->all());
+        self::assertSame(1, $this->told);
+        $slices = 0;
+        while (Renderer::fillTranscript(0)) {
+            if (++$slices % 97 === 0) {
+                self::assertSame($body, Renderer::render($chat), "after {$slices} slices");
+            }
+            self::assertLessThan(5000, $slices);
+        }
+        self::assertGreaterThan(300, $slices, 'no time at all still gets one row further each time');
+        self::assertSame($max, Renderer::maxScrollOffset());
+
+        // From here on the layout is an ordinary one, held to the whole
+        // render in everything a frame hands on, scrolled or not.
+        Renderer::setTranscriptWindowCheck(true);
+        self::assertSame($body, Renderer::render($chat));
+        self::assertGreaterThan(300, Renderer::transcriptWindowStats()['reused'], 'what the slices laid out is used');
+        foreach ([1, 200, $max] as $offset) {
+            Renderer::render($chat->withScrollOffset($offset));
+        }
+        Renderer::render($chat->toggleToolOutput('b3')->withScrollOffset(40));
+    }
+
+    /** The ceiling is a guess until somebody scrolls, and never one that is used. */
+    public function testScrollingLaysOutWhatIsMissing(): void
+    {
+        $chat = self::chat(800);
+        [, $max] = self::whole($chat);
+        Renderer::render($chat);
+        Renderer::fillTranscript(0);
+
+        $scrolled = $chat->update(new \SugarCraft\Core\Msg\KeyMsg(\SugarCraft\Core\KeyType::PageUp, ''))[0];
+        self::assertInstanceOf(Chat::class, $scrolled);
+        self::assertGreaterThan(0, $scrolled->scrollOffset());
+        self::assertSame($max, Renderer::maxScrollOffset());
+        self::assertFalse(Renderer::fillTranscript(0), 'nothing is left to do');
+        self::assertSame(self::whole($scrolled)[0], Renderer::render($scrolled));
+
+        // A frame already scrolled back at a new width has them painted at once.
+        self::dropBlockCache();
+        $this->told = 0;
+        $top = $chat->withSize(60, 30)->withScrollOffset(1_000_000);
+        self::assertSame(self::whole($top)[0], Renderer::render($top));
+        self::assertSame(0, $this->told);
+    }
+
+    /**
+     * The session goes on while its rows are laid out: rows are appended,
+     * the pane changes width and back, another session is shown, the
+     * history is rewound. Each frame is the whole render's.
+     */
+    public function testTheSessionMovesOnWhileItIsLaidOut(): void
+    {
+        $chat = self::chat(700);
+        $rows = $chat->history;
+        $other = self::chat(400, 100);
+        $live = static fn(string $id): Message => Message::toolRunning(new ToolCall('Bash', ['command' => "run {$id}"], $id));
+        $steps = [
+            $chat,
+            new Chat(history: [...$rows, Message::user('typed meanwhile')], rows: 30, cols: 100),
+            new Chat(history: [...$rows, Message::user('typed meanwhile'), $live('x1')], rows: 30, cols: 100),
+            $chat->withSize(60, 30),
+            $other,
+            new Chat(history: [...$rows, Message::user('typed meanwhile'), Message::assistant('answered')], rows: 30, cols: 100),
+            new Chat(history: \array_slice($rows, 0, 650), rows: 30, cols: 100),
+            new Chat(history: \array_slice($rows, 0, 50), rows: 30, cols: 100),
+            $chat,
+        ];
+        // Taken first: a whole render ends whatever is being laid out.
+        $whole = array_map(static fn(Chat $step): string => self::whole($step)[0], $steps);
+        foreach ([40, 333, 1200] as $slices) {
+            self::dropBlockCache();
+            foreach ($steps as $n => $step) {
+                self::assertSame($whole[$n], Renderer::render($step), "step {$n}, {$slices} slices between");
+                for ($i = 0; $i < $slices && Renderer::fillTranscript(0); $i++) {
+                }
+            }
+            Renderer::setTranscriptWindowCheck(true);
+            Renderer::render($chat);
+            Renderer::render($chat->withScrollOffset(90));
+            Renderer::setTranscriptWindowCheck(false);
+        }
+    }
+
+    /** A frame that needs the whole layout while a chunk is being written to it. */
+    public function testAScrolledFrameInTheMiddleOfAChunk(): void
+    {
+        $chat = self::chat(700);
+        $scrolled = $chat->withScrollOffset(100);
+        $whole = self::whole($scrolled)[0];
+        $filling = new ReflectionProperty(Renderer::class, 'filling');
+        Renderer::render($chat);
+        for ($i = 0; ($filling->getValue()['pass']->writing ?? false) === false; $i++) {
+            self::assertTrue(Renderer::fillTranscript(0));
+        }
+        Renderer::fillTranscript(0);
+        self::assertTrue($filling->getValue()['pass']->writing);
+
+        self::assertSame($whole, Renderer::render($scrolled));
+        self::assertGreaterThan(300, Renderer::transcriptWindowStats()['reused'], 'the chunk was finished and used');
+        self::assertNull($filling->getValue());
+        Renderer::setTranscriptWindowCheck(true);
+        Renderer::render($chat);
+    }
+
+    /** A call still running far up the transcript is repainted every frame, with all below it. */
+    public function testARowThatIsNeverSettledStopsTheSlicesNotTheScrolling(): void
+    {
+        $rows = self::history(900);
+        array_splice($rows, 60, 0, [Message::toolRunning(new ToolCall('Bash', ['command' => 'forever'], 'z1'))]);
+        $chat = new Chat(history: $rows, rows: 30, cols: 100);
+        [$body, $max] = self::whole($chat);
+        self::assertSame($body, Renderer::render($chat));
+
+        $slices = 0;
+        while (Renderer::fillTranscript(0)) {
+            self::assertLessThan(5000, ++$slices, 'the slices give up');
+        }
+        $told = $this->told;
+        self::assertSame($body, Renderer::render($chat));
+        self::assertSame($told, $this->told, 'and are not asked again for the same rows');
+        self::assertSame($max, Renderer::maxScrollOffset());
+    }
+
+    public function testAShortTranscriptAndOneNobodyFillsArePaintedWhole(): void
+    {
+        Renderer::render(self::chat(150));
+        self::assertSame(0, $this->told);
+        self::assertFalse(Renderer::fillTranscript());
+
+        Renderer::leaveRowsTo(null);
+        $chat = self::chat(600);
+        Renderer::render($chat);
+        self::assertGreaterThan(400, Renderer::transcriptWindowStats()['blocks']);
+        self::assertSame(self::whole($chat)[1], Renderer::maxScrollOffset());
+    }
+
+    /** The program's loop fills the layout on its own, and leaves nothing armed or switched off. */
+    public function testTheLoopFillsTheLayout(): void
+    {
+        $loop = new StreamSelectLoop();
+        TranscriptFill::install($loop);
+        try {
+            $chat = self::chat(700);
+            Renderer::render($chat);
+            self::assertFalse(gc_enabled(), 'no collection between the slices');
+            $loop->run();
+            self::assertTrue(gc_enabled());
+            self::assertFalse(Renderer::fillTranscript(0), 'all of it is laid out');
+            $cache = (new ReflectionProperty(Renderer::class, 'blockCache'))->getValue();
+            self::assertInstanceOf(TranscriptBlockCache::class, $cache);
+            self::assertGreaterThan(400, $cache->layout()->count());
+        } finally {
+            TranscriptFill::uninstall();
+            gc_enable();
+        }
+    }
+}

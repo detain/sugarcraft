@@ -37,6 +37,7 @@ use SugarCraft\Code\Tui\Transcript\StepNarration;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockRecord;
 use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
+use SugarCraft\Code\Tui\Transcript\TranscriptPass;
 use SugarCraft\Code\Tui\Transcript\ZoneLabelSearch;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Core\View;
@@ -804,6 +805,41 @@ final class Renderer
     /** Each transcript block as {@see fitToPane()} fitted it; created on first use. */
     private static ?FittedBlockMemo $fittedBlockMemo = null;
 
+    /**
+     * How many visible rows a frame may still have to paint before it paints
+     * the end of the transcript only: below it a whole frame is quick.
+     */
+    private const TAIL_MIN_ROWS = 200;
+
+    /**
+     * Who lays out the rows a frame leaves out, told whenever one did; null,
+     * the default, for whole frames only ({@see leaveRowsTo()}).
+     *
+     * @var (\Closure(): void)|null
+     */
+    private static ?\Closure $rowsLeftTo = null;
+
+    private static int $tailMinRows = self::TAIL_MIN_ROWS;
+
+    /**
+     * What the published frame left out: the chat it painted, the visible row
+     * its transcript starts at, the rows it took to be above that one, and
+     * whether the last chunk got no further. Null for a whole frame.
+     *
+     * @var array{chat: Chat, from: int, above: int, stuck: bool}|null
+     */
+    private static ?array $leftOut = null;
+
+    /** Visible rows {@see fillTranscript()} lays out before it keeps the layout; keeping it costs a copy of all of it. */
+    private const FILL_CHUNK_ROWS = 500;
+
+    /**
+     * The chunk {@see fillTranscript()} is in the middle of.
+     *
+     * @var array{fiber: \Fiber<mixed, mixed, void, void>, pass: TranscriptPass, first: Message|null}|null
+     */
+    private static ?array $filling = null;
+
     /** Rendered settled blocks per message, see {@see servedBlock()}; created on first use. */
     private static ?TranscriptBlockCache $blockCache = null;
 
@@ -1494,6 +1530,10 @@ final class Renderer
      */
     public static function maxScrollOffset(): int
     {
+        // Whoever scrolls needs the true number, so a frame that guessed it
+        // has its missing rows laid out now.
+        self::fillTranscript();
+
         return self::publishedFrame()->maxScrollOffset();
     }
 
@@ -2045,6 +2085,23 @@ final class Renderer
             $wholeFrame = self::publishedFrame();
             $wholeZones = self::scanner()->all();
             $windowed = self::paintView($chat, $agentStripFocus, $agentStripDismissed, true);
+            if (self::$leftOut !== null) {
+                // The end of the transcript alone: what it shows must be the
+                // whole render's (a picture's marker is numbered from the
+                // first one painted, so those bytes differ). Then the rest
+                // is laid out, and that frame is held to everything.
+                $region = self::publishedFrame()->selectableRegion();
+                $lines = $whole->images === [] ? self::publishedFrame()->selectableLines() : null;
+                if (($lines !== null && ($lines !== $wholeFrame->selectableLines() || $whole->body !== $windowed->body || $wholeZones != self::scanner()->all()))
+                    || $region !== $wholeFrame->selectableRegion() || self::maxScrollOffset() !== $wholeFrame->maxScrollOffset()) {
+                    if ($attempt < 3) {
+                        continue;
+                    }
+
+                    throw new \LogicException('the end of the transcript painted alone differs from the whole render');
+                }
+                $windowed = self::paintView($chat, $agentStripFocus, $agentStripDismissed, true);
+            }
             $frame = self::publishedFrame();
             $differs = match (true) {
                 $whole->body !== $windowed->body => 'body',
@@ -2127,6 +2184,10 @@ final class Renderer
         self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
         $zoneMarks = null;
         $draft = null;
+        // Scrolled back, a frame needs the rows above the end after all.
+        $pass = self::$rowsLeftTo !== null && $cache !== null && $chat->scrollOffset() === 0
+            ? TranscriptPass::tail(3 * $chat->rows())
+            : null;
         $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
             $theme,
@@ -2157,12 +2218,16 @@ final class Renderer
             $cache,
             $zoneMarks,
             $draft,
+            $pass,
         );
+        $leftOut = $pass !== null && $pass->from > 0;
         // Only the settled transcript is worth memoizing once fitted; the
         // live blocks appended below change from one frame to the next.
         $settledBlocks = self::noBlocks($blocks) ? 0 : \count($blocks);
         self::$windowStats['blocks'] = $settledBlocks;
-        $layout = $cache?->layout();
+        // A frame of the end alone has no layout of its own: the one being
+        // filled from the top is not touched.
+        $layout = $leftOut ? null : $cache?->layout();
         if ($layout !== null && ($draft === null || $settledBlocks !== \count($blocks))) {
             // An empty transcript (the startup summary, one empty block):
             // nothing to lay out, and the next frame walks every block.
@@ -2258,6 +2323,15 @@ final class Renderer
         }
         $bodyLines = array_sum($pieceLines);
         $bodyFirstLine = $pieces === [] ? '' : explode("\n", $pieces[0], 2)[0];
+        if ($pass !== null && $leftOut) {
+            // The rows left out are counted as if they were like these ones,
+            // until somebody asks ({@see maxScrollOffset()}).
+            $skipped = (int) ceil($bodyLines / max(1, $pass->end - $pass->from) * $pass->from);
+            $bodyLines += $skipped;
+            $bodyFirstLine = $pass->firstBlock === null
+                ? str_repeat(' ', $contentWidth)
+                : explode("\n", self::fitPieces([$pass->firstBlock], $contentWidth, $drawing)[0][0], 2)[0];
+        }
         $body = implode("\n", $firstPiece === 0 ? $pieces : \array_slice($pieces, $firstPiece));
         $input = self::renderInput($chat, $theme, $drawing);
         $rows = $chat->rows();
@@ -2696,6 +2770,7 @@ final class Renderer
         // readers keep seeing the last COMPLETED one (today's statics would
         // have half-reset; see the lane report).
         self::$frame = $drawing;
+        self::noteLeftOut($leftOut && $pass !== null ? ['chat' => $chat, 'from' => $pass->from, 'above' => $skipped, 'stuck' => false] : null);
 
         return new View($frame, images: $images->placements());
     }
@@ -4705,11 +4780,12 @@ final class Renderer
      *
      * @param  list<string>         $blocks
      * @param  array<string, mixed> $draft  {@see renderHistory()}'s
+     * @param  TranscriptPass|null  $pass   the chunk this is for, if any
      * @return array{0: list<string>, 1: list<int>, 2: int} the pieces, their
      *         row counts, and the first piece whose rows may differ from last
      *         frame's
      */
-    private static function fitLayout(array $blocks, int $width, RenderFrame $frame, int $settled, TranscriptLayout $layout, array $draft): array
+    private static function fitLayout(array $blocks, int $width, RenderFrame $frame, int $settled, TranscriptLayout $layout, array $draft, ?TranscriptPass $pass = null): array
     {
         // Half-written until commitLayout(): a throw on the way leaves the
         // next frame to walk every block.
@@ -4778,6 +4854,10 @@ final class Renderer
             $layout->pieces[] = $text;
             $layout->pieceLines[] = $rows;
             self::noteLayoutExit($layout, $i, $state, $parser, $sensitive);
+            if ($pass?->breathe() === true) {
+                // The frames in between fitted their own tool rows.
+                $memo->beginFrame($heads);
+            }
         }
         $pieces = $layout->pieces;
         $lines = $layout->pieceLines;
@@ -5188,7 +5268,7 @@ final class Renderer
             $reuse = self::firstBlockFrom($layout->keys, $from);
             // A new row can take an older one off the screen
             // ({@see StepNarration::paintedRows()}), however far above it.
-            for ($i = 0; $i < $reuse; $i++) {
+            for ($i = $layout->positions === $plan['positions'] ? $reuse : 0; $i < $reuse; $i++) {
                 if (!isset($plan['positions'][$layout->keys[$i]])) {
                     $reuse = $i;
                     break;
@@ -5983,10 +6063,14 @@ final class Renderer
      *                                       history has rows, to what the walk took
      *                                       from the last frame's layout and what it
      *                                       painted, for {@see commitLayout()}
+     * @param TranscriptPass|null $pass  with $cache, the part of the transcript to
+     *                                       paint instead of all of it; a tail leaves
+     *                                       $draft null, a slice drafts the layout up
+     *                                       to where it stopped
      * @return list<string> the transcript's blocks in order; the frame shows
      *                      them separated by one blank row
      */
-    private static function renderHistory(array $history, Theme $theme, int $width, array $expanded, ImageLayer $images, ?Mosaic $mosaic, int $imageRows, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?Chat $chat, RenderFrame $frame, ?TranscriptBlockCache $cache = null, ?array &$zoneMarks = null, ?array &$draft = null): array
+    private static function renderHistory(array $history, Theme $theme, int $width, array $expanded, ImageLayer $images, ?Mosaic $mosaic, int $imageRows, ?\SugarCraft\Code\Agents\Live\AgentLiveRegistry $agents, ?\SugarCraft\Code\Context\Pruning\ContextLedger $ledger, ?Chat $chat, RenderFrame $frame, ?TranscriptBlockCache $cache = null, ?array &$zoneMarks = null, ?array &$draft = null, ?TranscriptPass $pass = null): array
     {
         $zoneMarks = [];
         $draft = null;
@@ -6242,7 +6326,46 @@ final class Renderer
         // whose own inputs changed, and paint from the first changed block on.
         $layout = $cache->layout();
         $allSections = $sections;
+        if ($pass !== null && !$pass->isTail()) {
+            $pass->layout = $layout;
+        } elseif ($pass === null && self::$filling !== null && self::$filling['pass']->writing && self::$filling['pass']->layout === $layout) {
+            // This frame needs what a chunk is halfway through writing.
+            self::continueFilling(null);
+        }
         [$reuse, $recheck] = self::layoutReuse($layout, $fullHistory, $plan, $sections, $context, $chat !== null, $ledger, $agents, $expanded, $frame);
+        if ($pass !== null && $pass->isTail()) {
+            $known = $reuse === 0 ? 0 : $plan['positions'][$layout->keys[$reuse - 1]] + 1;
+            $pass->from = \count($history) - $known > self::$tailMinRows
+                ? self::tailStart($history, $runOf, (int) $pass->rows, static function (int $key) use ($emit, $take, $history): int {
+                    $emit($key, $history[$key], false);
+
+                    return array_sum(array_map(static fn(string $block): int => substr_count($block, "\n") + 2, $take()[0]));
+                })
+                : 0;
+            if ($pass->from <= $known) {
+                // The layout reaches as far: the usual walk paints no more.
+                $pass->from = 0;
+            } else {
+                $first = array_key_first($history);
+                if (!self::hasPicture($history[$first])) {
+                    $emit($first, $history[$first], true);
+                    $pass->firstBlock = $take()[0][0] ?? null;
+                }
+                $frame->restoreTranscriptRegistries([], [], []);
+                $zoneMarks = [];
+                $keys = array_keys($history);
+                $sections = array_filter($allSections, static fn(int $start): bool => $start > $keys[$pass->from - 1], ARRAY_FILTER_USE_KEY);
+                foreach (\array_slice($history, $pass->from, null, true) as $key => $msg) {
+                    $emit($key, $msg, true);
+                }
+                $pass->end = \count($history);
+                self::$windowStats['visited'] = \count($blocks);
+
+                return $blocks;
+            }
+            $frame->restoreTranscriptRegistries([], [], []);
+            $take();
+        }
         $patched = [];
         $redone = [];
         $visited = 0;
@@ -6305,8 +6428,28 @@ final class Renderer
                 unset($sections[$at]);
             }
         }
-        foreach (\array_slice($history, $start, null, true) as $key => $msg) {
-            $emit($key, $msg, true);
+        $until = \count($history);
+        if ($pass === null || $pass->isTail()) {
+            foreach (\array_slice($history, $start, null, true) as $key => $msg) {
+                $emit($key, $msg, true);
+            }
+        } else {
+            $rowKeys = array_keys($history);
+            $until = max($start, min($until, $pass->from));
+            $until = min($until, $start + min($pass->count, $until - $start));
+            // Never up to the middle of an activity run: the chunk that goes
+            // on would start at the run's first member again.
+            while (isset($rowKeys[$until], $runOf[$rowKeys[$until]]) && $runOf[$rowKeys[$until]]->first() < $rowKeys[$until]) {
+                $until++;
+            }
+            for (; $start < $until; $start++) {
+                $emit($rowKeys[$start], $history[$rowKeys[$start]], true);
+                $pass->breathe();
+            }
+            $pass->end = $until = $start;
+            // The layout stands for a session that ends here: the walk that
+            // goes on finds its history grown, as after any turn.
+            $fullHistory = \array_slice($fullHistory, 0, $until === 0 ? 0 : $rowKeys[$until - 1] + 1);
         }
         [$painted, $paintedMetas] = $take();
         $visited += \count($painted);
@@ -6337,6 +6480,213 @@ final class Renderer
         ];
 
         return $blocks;
+    }
+
+    /**
+     * Where the end of the transcript starts that fills $rows screen rows:
+     * a position among the visible rows, never inside an activity run, whose
+     * summary row stands at its first member. $measure paints one row and
+     * says how many lines it takes unwrapped, so the end is never too short.
+     *
+     * @param array<int, Message>     $history the visible rows
+     * @param array<int, ActivityRun> $runOf
+     * @param \Closure(int): int      $measure
+     */
+    private static function tailStart(array $history, array $runOf, int $rows, \Closure $measure): int
+    {
+        $keys = array_keys($history);
+        $at = \count($keys);
+        while ($at > 0 && $rows > 0) {
+            $key = $keys[--$at];
+            // A picture painted here would be numbered twice; it has a line.
+            $rows -= self::hasPicture($history[$key]) ? 1 : $measure($key);
+        }
+        while ($at > 0 && isset($runOf[$keys[$at]]) && $runOf[$keys[$at]]->first() < $keys[$at]) {
+            $at--;
+        }
+
+        return $at;
+    }
+
+    /**
+     * Let frames leave rows out, and tell $told each time one did: it promises
+     * to call {@see fillTranscript()} until that answers false. Null, the
+     * default, paints whole frames ({@see \SugarCraft\Code\Tui\Transcript\TranscriptFill}).
+     * A frame with no more than $minRows visible rows to paint is painted whole.
+     *
+     * @internal
+     * @param (\Closure(): void)|null $told
+     */
+    public static function leaveRowsTo(?\Closure $told, int $minRows = self::TAIL_MIN_ROWS): void
+    {
+        self::$rowsLeftTo = $told;
+        self::$tailMinRows = $minRows;
+        self::$leftOut = null;
+        self::$filling = null;
+    }
+
+    /**
+     * Keep what the frame just published left out, and have it filled.
+     *
+     * @param array{chat: Chat, from: int, above: int, stuck: bool}|null $leftOut
+     */
+    private static function noteLeftOut(?array $leftOut): void
+    {
+        $before = self::$leftOut;
+        self::$leftOut = $leftOut;
+        if ($leftOut === null || self::$rowsLeftTo === null) {
+            // This frame took the layout further itself, or needs none.
+            self::$filling = null;
+
+            return;
+        }
+        if (self::$filling !== null && !self::$filling['pass']->writing
+            && (self::$filling['pass']->layout !== self::$blockCache?->layout() || self::$filling['first'] !== ($leftOut['chat']->history[0] ?? null))) {
+            // Another width or another session: what the chunk rendered is
+            // cached for a way back, and the layout has not been touched.
+            self::$filling = null;
+        }
+        if ($before !== null && $before['stuck'] && $before['chat']->history === $leftOut['chat']->history) {
+            // The same rows stopped the last chunk: do not try every frame.
+            self::$leftOut['stuck'] = true;
+
+            return;
+        }
+        (self::$rowsLeftTo)();
+    }
+
+    /**
+     * Lay out more of the rows the published frame left out: for about
+     * $budgetNs, or all of them. Once they all are, the frame's scroll
+     * ceiling is the true one. Paints nothing.
+     *
+     * @return bool whether there is more to lay out, and a point in going on
+     */
+    public static function fillTranscript(?int $budgetNs = null): bool
+    {
+        while (self::$leftOut !== null && self::$blockCache !== null) {
+            if (self::$filling === null) {
+                // Asked for all of it, one chunk takes the rest; it is also
+                // the only one that gets past a row still running.
+                $pass = TranscriptPass::chunk($budgetNs === null ? PHP_INT_MAX : self::FILL_CHUNK_ROWS);
+                $chat = self::$leftOut['chat'];
+                $from = self::$leftOut['from'];
+                $cache = self::$blockCache;
+                self::$filling = [
+                    'fiber' => new \Fiber(static fn() => self::fillChunk($chat, $from, $cache, $pass)),
+                    'pass' => $pass,
+                    'first' => $chat->history[0] ?? null,
+                ];
+            }
+            if (!self::continueFilling($budgetNs)) {
+                return true;
+            }
+            if ($budgetNs !== null) {
+                return (self::$leftOut['stuck'] ?? true) === false;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Run the chunk under way for $budgetNs, or to its end.
+     *
+     * @return bool whether it ended
+     */
+    private static function continueFilling(?int $budgetNs): bool
+    {
+        ['fiber' => $fiber, 'pass' => $pass] = self::$filling ?? throw new \LogicException('no chunk is under way');
+        $pass->allow($budgetNs);
+        try {
+            $fiber->isStarted() ? $fiber->resume() : $fiber->start();
+        } catch (\Throwable $e) {
+            self::$filling = null;
+
+            throw $e;
+        }
+        if (!$fiber->isTerminated()) {
+            return false;
+        }
+        self::$filling = null;
+
+        return true;
+    }
+
+    /**
+     * One chunk of {@see fillTranscript()}: the steps of a frame that take
+     * the layout further, on a frame nobody sees.
+     */
+    private static function fillChunk(Chat $chat, int $from, TranscriptBlockCache $cache, TranscriptPass $pass): void
+    {
+        $width = max(1, $chat->cols() - self::SHELL_CHROME_COLS);
+        $frame = self::publishedFrame()->beginNext();
+        $frame->noteCtrlOThoughtKey($chat->latestThoughtKey());
+        $pass->from = $from;
+        $zoneMarks = null;
+        $draft = null;
+        $blocks = self::renderHistory(
+            $chat->history,
+            $chat->theme(),
+            $width,
+            $chat->expanded(),
+            new ImageLayer(),
+            $chat->mosaic(),
+            max(1, $chat->rows()),
+            $chat->agentLive(),
+            $chat->contextLedgerView(),
+            $chat,
+            $frame,
+            $cache,
+            $zoneMarks,
+            $draft,
+            $pass,
+        );
+        $layout = $pass->layout;
+        if ($draft === null || $zoneMarks === null || $layout === null) {
+            self::$leftOut = null;
+
+            return;
+        }
+
+        $pass->writing = true;
+        $had = $layout->valid ? $layout->count() : 0;
+        $settled = \count($blocks);
+        $reuse = $draft['reuse'];
+        [$pieces, $pieceLines, $changedPiece] = self::fitLayout($blocks, $width, $frame, $settled, $layout, $draft, $pass);
+        self::searchTranscriptZones(
+            $layout,
+            $frame,
+            $pieces,
+            $pieceLines,
+            array_sum($pieceLines),
+            $reuse === 0 ? 0 : $layout->zoneMarks[$reuse][0],
+            $reuse === 0 ? 0 : $layout->zoneMarks[$reuse][1],
+            array_sum(\array_slice($pieceLines, 0, $changedPiece)),
+        );
+        $pass->breathe();
+        self::commitLayout($layout, $draft, $blocks, $frame, $zoneMarks, array_sum($pieceLines));
+        $pass->writing = false;
+
+        $left = self::$leftOut;
+        if ($left === null || $cache->layout() !== $layout) {
+            return;
+        }
+        if ($pass->end < $left['from']) {
+            // A row still running keeps everything below it from being kept,
+            // so chunks that start there over and over get nowhere.
+            self::$leftOut['stuck'] = $settled <= $had;
+
+            return;
+        }
+        // The rows above the frame's first one, the blank ones between them included.
+        $above = array_sum(\array_slice($pieceLines, 0, 2 * self::firstBlockFrom($layout->keys, (int) array_search($left['from'], $layout->positions, true))));
+        if ($above === array_sum($pieceLines)) {
+            $above++;
+        }
+        $published = self::publishedFrame();
+        $published->noteMaxScrollOffset(max(0, $published->maxScrollOffset() - $left['above'] + $above));
+        self::$leftOut = null;
     }
 
     /**
