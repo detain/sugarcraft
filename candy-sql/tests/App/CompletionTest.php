@@ -170,6 +170,15 @@ final class CompletionTest extends TestCase
         $this->assertStringContainsString('completed peo → people', (string) $a->ui->status);
     }
 
+    public function testCompletingAWordWithACombiningMarkKeepsTheTextBeforeIt(): void
+    {
+        $this->pdo->exec("CREATE TABLE \"cafe\u{0301}_menu\" (id INTEGER)");
+
+        [$a, ] = $this->schemaApp("SELECT * FROM \"cafe\u{0301}_")->update($this->ctrlSpace());
+
+        $this->assertSame("SELECT * FROM \"cafe\u{0301}_menu\"", $a->query->editor?->value());
+    }
+
     public function testEmptyPrefixAfterFromListsTables(): void
     {
         [$a, ] = $this->schemaApp('SELECT * FROM ')->update($this->ctrlSpace());

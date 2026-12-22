@@ -461,7 +461,8 @@ final class TextArea implements Model
      * Both operators park the caret at the span START — the rule
      * {@see deleteSelection()} already enforces for delete, mirrored for the
      * yank so the two exit identically to vim (backwards drags normalize
-     * first, so it is always the top-left corner). Delete splices the span
+     * first, so it is always the top-left corner; the one exception is a
+     * delete that fuses a glyph, see there). Delete splices the span
      * out; yank leaves the buffer untouched and raises
      * `Cmd::setClipboard` exactly like Ctrl+C — the OSC 52 → RawMsg channel,
      * never a direct write (TEA law). The yanked
@@ -1804,7 +1805,9 @@ final class TextArea implements Model
 
     /**
      * Delete the selected cells (joining lines across a multi-row span) and
-     * park the caret at the span start. No-op when the selection is empty.
+     * park the caret at the span start, or behind the glyph when the removal
+     * fuses the text on its two sides into one. No-op when the selection is
+     * empty.
      */
     private function deleteSelection(): self
     {

@@ -1075,8 +1075,8 @@ trait HandlesKeys
                 => [$this->withInputCursor($this->wordLeftOffset()), null],
             // Rightward the boundary is rounded UP to a glyph's end: a few
             // signs (U+06DD) form one glyph with the space after them, the
-            // word ends inside it, and the widget rounds a caret DOWN - back
-            // to where it already was, on every press.
+            // word ends inside it, and the widget rounds a caret DOWN - to
+            // the glyph's start again on every press.
             ($msg->type === KeyType::Right && ($msg->alt || $msg->ctrl))
                 => [$this->withInputCursor(Clusters::boundaryAtOrAfter($this->inputBuf, $this->wordRightOffset())), null],
             // The ESC-prefix spelling of the two arms above (E2). Checked with

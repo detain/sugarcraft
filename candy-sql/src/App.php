@@ -20,6 +20,7 @@ use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Subscriptions;
 use SugarCraft\Forms\TextArea\TextArea;
+use SugarCraft\Forms\Util\Clusters;
 use SugarCraft\Sql\Admin\AdminPane;
 use SugarCraft\Sql\Admin\AdminQueryCache;
 use SugarCraft\Sql\Admin\AsyncConnection;
@@ -1412,7 +1413,9 @@ final class App implements Model
             ])), null];
         }
         $next = $editor;
-        for ($i = 0, $n = mb_strlen($word); $i < $n; $i++) {
+        // One Backspace takes one whole glyph, so count glyphs: a codepoint
+        // count would also eat what stands before a word with a combining mark.
+        for ($i = 0, $n = count(Clusters::runs($word)); $i < $n; $i++) {
             [$next, ] = $next->update(new KeyMsg(KeyType::Backspace, ''));
             assert($next instanceof TextArea);
         }

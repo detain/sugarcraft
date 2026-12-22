@@ -17106,10 +17106,10 @@ final class Chat implements Model
      * Ctrl+Delete: drop the word AFTER the cursor and leave the cursor where
      * it was, keeping everything before it.
      *
-     * The mirror of {@see deleteInputWordBefore()}, and it shares the boundary
-     * with word motion the same way that one does — {@see wordRightOffset()}
-     * here, {@see wordLeftOffset()} there — so a forward word-delete can never
-     * take a different amount of text than a forward word-move skips over.
+     * The mirror of {@see deleteInputWordBefore()}, on the boundary forward
+     * word motion uses, {@see wordRightOffset()}. The motion alone rounds it up
+     * to a glyph's end; a delete that did so would take the space out of
+     * U+06DD's glyph and join two words.
      */
     private function deleteInputWordAfter(): self
     {

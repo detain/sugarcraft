@@ -130,8 +130,8 @@ final class EscWordMotionTest extends TestCase
 
     /**
      * U+06DD forms one glyph with the space after it, so the word ends inside
-     * a glyph. Rounded down, that is where the caret already stood, and every
-     * further press stayed there; the motion lands behind the glyph instead.
+     * a glyph. Rounded down, that is the glyph's start, and every further press
+     * landed there again; the motion lands behind the glyph instead.
      */
     public function testForwardWordMotionPassesASignThatFusesWithTheNextSpace(): void
     {

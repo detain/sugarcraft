@@ -766,6 +766,23 @@ final class ChatInputCursorTest extends TestCase
     }
 
     /**
+     * The one place the two part: U+06DD forms one glyph with the space after
+     * it. The caret has to clear the glyph; the delete takes the word and
+     * leaves the space that still separates its neighbors.
+     */
+    public function testCtrlDeleteKeepsTheSpaceASignFusesWith(): void
+    {
+        $parked = $this->drive(
+            new Chat(inputBuf: "foo \u{06DD} bar"),
+            new KeyMsg(KeyType::Home),
+            new KeyMsg(KeyType::Right, alt: true),
+        );
+        $this->assertSame(3, $parked->inputCursorOffset(), 'fixture: parked behind the first word');
+
+        $this->assertSame('foo bar', $this->drive($parked, new KeyMsg(KeyType::Delete, ctrl: true))->inputBuf);
+    }
+
+    /**
      * Every key type the draft newly answers is disclosed in the in-app `?`
      * reference — the instrument that was missing when seven of them shipped
      * live and undocumented.
