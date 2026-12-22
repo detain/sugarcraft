@@ -142,6 +142,35 @@ describe('WorkflowPanel and a run of the background', () => {
   const session = (parent: string, tags = ['workflow', 'workflow-run:plan-1']) => ({ bgId: 'sess_1', name: 'survey', task: '', status: 'running', createdAt: '', outputBytes: 0, adopted: false, tags: [...tags, `parent:${parent}`] })
   const SCOPES = { principal: { kind: 'owner', scopes: ['read', 'write'] } }
 
+  it('is paused once however often it is asked for, in the list and in its own view', async () => {
+    await wire.connect(() => useWorkflowsStore(), SCOPES)
+    const wrapper = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+    await flushPromises()
+    await wire.answer('workflow.runs', { items: [BG] })
+    const button = wrapper.find('[data-testid="workflow-pause"]')
+    void button.trigger('click')
+    void button.trigger('click')
+    await flushPromises()
+    expect(wire.sent('workflow.pause')).toHaveLength(1)
+    expect(button.attributes('disabled')).toBeDefined()
+
+    await wrapper.find('[data-testid="workflow-steps"]').trigger('click')
+    await flushPromises()
+    await wire.answer('workflow.steps', { run: { runId: 'plan-1', name: 'survey', status: 'running', stages: [] }, items: [], cursor: 0, more: false, messagesAs: 'user' })
+    const own = () => wrapper.find('[data-testid="workflow-run-pause"]')
+    expect(own().attributes('disabled'), 'the same pause is under way').toBeDefined()
+    await wire.fail('workflow.pause', -32009, 'workflow_refused', 'could not be stopped')
+    expect(own().attributes('disabled')).toBeUndefined()
+
+    await own().trigger('click')
+    const reads = wire.sent('workflow.runs').length
+    await wire.answer('workflow.pause', { workflowId: 'plan-1', status: 'paused' })
+    await flushPromises()
+    expect(own().exists()).toBe(false)
+    expect(wrapper.find('[data-testid="workflow-run-view"] header .figures').text(), 'as the server answered').toBe('paused')
+    expect(wire.sent('workflow.runs')).toHaveLength(reads + 1)
+  })
+
   it('shows where it is, pauses it, and offers to resume it once it stopped', async () => {
     await wire.connect(() => useWorkflowsStore(), SCOPES)
     const wrapper = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })

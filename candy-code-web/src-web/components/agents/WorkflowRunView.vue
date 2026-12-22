@@ -22,18 +22,25 @@ const workflows = useWorkflowsStore()
 const connection = useConnectionStore()
 const stepId = ref<string | null>(null)
 const error = ref<string | null>(null)
+/** What the server answered to a pause, until the run itself says how it stands. */
+const answered = ref<string | null>(null)
 let release: () => void = () => {}
 
 watch(() => [props.sessionId, props.runId] as const, ([sessionId, runId]) => {
   release()
   stepId.value = null
   error.value = null
+  answered.value = null
   release = store.follow(sessionId, runId)
 }, { immediate: true })
 onBeforeUnmount(() => release())
 
 const followed = computed(() => store.followed(props.sessionId, props.runId))
 const run = computed(() => followed.value.run)
+watch(() => run.value?.status, () => {
+  answered.value = null
+})
+const pausing = computed(() => workflows.isPausing(props.sessionId, props.runId))
 const step = computed(() => followed.value.steps.find((one) => one.stepId === stepId.value) ?? null)
 const canWrite = computed(() => connection.scopes.includes('write'))
 
@@ -55,8 +62,10 @@ function label(one: WorkflowStep): string {
 
 async function pause(): Promise<void> {
   error.value = null
+  const asked = props.runId
   try {
-    await workflows.pause(props.sessionId, props.runId)
+    const status = await workflows.pause(props.sessionId, asked)
+    if (asked === props.runId && run.value?.status === 'running') answered.value = status
   } catch (failure) {
     error.value = describe(failure)
   }
@@ -69,9 +78,9 @@ async function pause(): Promise<void> {
     <header>
       <button type="button" class="link back" data-testid="workflow-run-back" @click="emit('close')">← {{ t('web.agents.back') }}</button>
       <h3>{{ run?.name || runId }}</h3>
-      <p v-if="run" class="figures">{{ run.status }}</p>
-      <div v-if="canWrite && pausable && run?.status === 'running'" class="controls">
-        <button type="button" data-testid="workflow-run-pause" @click="pause">{{ t('web.panels.wf_pause') }}</button>
+      <p v-if="run" class="figures">{{ answered ?? run.status }}</p>
+      <div v-if="canWrite && pausable && run?.status === 'running' && answered !== 'paused'" class="controls">
+        <button type="button" data-testid="workflow-run-pause" :disabled="pausing" @click="pause">{{ t('web.panels.wf_pause') }}</button>
       </div>
     </header>
     <p v-if="error || followed.error" class="error" role="alert">{{ error || followed.error }}</p>

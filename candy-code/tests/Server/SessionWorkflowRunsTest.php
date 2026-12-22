@@ -122,6 +122,22 @@ final class SessionWorkflowRunsTest extends TestCase
         self::assertSame(SIGTERM, $this->daemon?->endedBySignal(), 'the daemon was told to stop');
     }
 
+    /** Two windows show the same run: the second pause finds it as it was asked for. */
+    public function testPauseOfAPausedRunAnswersThatItIsPaused(): void
+    {
+        WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
+        $record = $this->engine->runRecordDirectory() . '/' . $this->run . '.json';
+        file_put_contents($record, '{"status":"paused"}');
+
+        $answer = $this->client->call('workflow.pause', ['sessionId' => $this->session, 'workflowId' => $this->run]);
+
+        self::assertSame(['workflowId' => $this->run, 'status' => 'paused'], $answer);
+        self::assertSame('{"status":"paused"}', file_get_contents($record), 'and nothing is written again');
+        file_put_contents($record, '{"status":"completed"}');
+        $over = $this->client->request('workflow.pause', ['sessionId' => $this->session, 'workflowId' => $this->run]);
+        self::assertSame('workflow_not_running', $over['error']['data']['kind'] ?? null);
+    }
+
     /** Reading never stops a run, and nobody stops one of another session by its id. */
     public function testPauseReachesNoRunOfAnotherSession(): void
     {

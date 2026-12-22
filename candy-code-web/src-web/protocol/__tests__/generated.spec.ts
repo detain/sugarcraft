@@ -61,6 +61,8 @@ describe('gen:protocol', () => {
     expect(METHOD_SCOPES['permission.respond']).toBe('approve')
     expect(METHOD_SCOPES['session.list']).toBe('read')
     expect(IDEMPOTENT_METHODS).toContain('session.send')
+    // A message, a pause or a new schedule whose answer got lost is sent again and done once.
+    for (const method of ['agents.message', 'agents.control', 'workflow.message', 'workflow.pause', 'schedules.set', 'bg.spawn'] as const) expect(IDEMPOTENT_METHODS).toContain(method)
     expect(IDEMPOTENT_METHODS).not.toContain('session.subscribe')
     // SES-3: the share-page methods ride the schema into the client tables.
     expect(METHOD_SCOPES['session.share']).toBe('write')

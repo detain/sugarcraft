@@ -145,6 +145,10 @@ final class WorkflowMethods
         if ($runs !== null && !$runs->owns($workflowId)) {
             throw RpcError::notFound(\sprintf('this session has no workflow run %s', WorkflowRunId::printable($workflowId)), 'workflow_not_running');
         }
+        if ($runs?->status($workflowId) === WorkflowStatus::Paused->value) {
+            // A second window, or a click that was sent twice: it is as asked for.
+            return ['workflowId' => $workflowId, 'status' => WorkflowStatus::Paused->value];
+        }
         try {
             $engine->pause($workflowId);
         } catch (WorkflowNotRunningException $e) {

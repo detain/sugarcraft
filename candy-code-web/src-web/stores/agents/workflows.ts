@@ -91,8 +91,30 @@ export const useWorkflowsStore = defineStore('workflows', () => {
     void loadRuns(sessionId)
   }
 
-  async function pause(sessionId: string, workflowId: string): Promise<string> {
-    return (await connection.request('workflow.pause', { sessionId, workflowId })).status
+  /** The pauses under way, by session and run: whoever asks again meanwhile gets the same answer. */
+  const pausing = ref<Record<string, Promise<string>>>({})
+  const pauseKey = (sessionId: string, workflowId: string): string => `${sessionId}/${workflowId}`
+
+  function isPausing(sessionId: string, workflowId: string): boolean {
+    return pauseKey(sessionId, workflowId) in pausing.value
+  }
+
+  /** Pause the run; the answer is how it stands then. */
+  function pause(sessionId: string, workflowId: string): Promise<string> {
+    const id = pauseKey(sessionId, workflowId)
+    const under = pausing.value[id]
+    if (under !== undefined) return under
+    const asked = (async () => {
+      try {
+        const { status } = await connection.request('workflow.pause', { sessionId, workflowId })
+        if (watched.has(sessionId)) void loadRuns(sessionId)
+        return status
+      } finally {
+        pausing.value = Object.fromEntries(Object.entries(pausing.value).filter(([other]) => other !== id))
+      }
+    })()
+    pausing.value = { ...pausing.value, [id]: asked }
+    return asked
   }
 
   async function resume(sessionId: string, workflowId: string): Promise<void> {
@@ -122,7 +144,7 @@ export const useWorkflowsStore = defineStore('workflows', () => {
     }
   })
 
-  return { available, names, runs, error, load, runsFor, loadRuns, unwatch, status, run, pause, resume }
+  return { available, names, runs, error, load, runsFor, loadRuns, unwatch, status, run, isPausing, pause, resume }
 })
 
 /**

@@ -86,10 +86,26 @@ onBeforeUnmount(() => {
   stopPolling()
 })
 
+/** One at a time: a second click asks for what is already asked for. */
+const acting = ref(false)
+
 async function act(action: () => Promise<unknown>): Promise<void> {
+  if (acting.value) return
+  acting.value = true
   error.value = null
   try {
     await action()
+  } catch (failure) {
+    error.value = describe(failure)
+  } finally {
+    acting.value = false
+  }
+}
+
+async function pause(workflowId: string): Promise<void> {
+  error.value = null
+  try {
+    await workflows.pause(props.sessionId, workflowId)
   } catch (failure) {
     error.value = describe(failure)
   }
@@ -135,7 +151,7 @@ function label(run: WorkflowRun): string {
         <option v-for="workflow in workflows.names" :key="workflow" :value="workflow">{{ workflow }}</option>
       </select>
       <input v-model="vars" type="text" :placeholder="t('web.panels.wf_vars_ph')" :aria-label="t('web.panels.wf_context_aria')" data-testid="workflow-vars">
-      <button type="submit" class="primary" :disabled="name === '' || busy" :title="busy ? t('web.panels.wf_busy_title') : ''" data-testid="workflow-run">{{ t('web.panels.run') }}</button>
+      <button type="submit" class="primary" :disabled="name === '' || busy || acting" :title="busy ? t('web.panels.wf_busy_title') : ''" data-testid="workflow-run">{{ t('web.panels.run') }}</button>
     </form>
     <p v-if="error || workflows.error" class="error" role="alert" data-testid="workflow-error">{{ error || workflows.error }}</p>
     <p v-if="runs.length === 0" class="empty">{{ t('web.panels.wf_no_runs') }}</p>
@@ -151,12 +167,12 @@ function label(run: WorkflowRun): string {
           <MessageMarkdown v-if="run.report" :text="run.report" />
           <p v-else-if="run.running" class="empty">{{ t('web.panels.wf_running') }}</p>
           <div v-if="canWrite && resumable(run)" class="actions">
-            <button type="button" data-testid="workflow-resume" :disabled="busy" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
+            <button type="button" data-testid="workflow-resume" :disabled="busy || acting" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
           </div>
         </div>
         <div v-if="run.workflowId && (run.source === 'tool' || run.running)" class="actions">
           <button type="button" data-testid="workflow-steps" @click="stepsOf = run.workflowId">{{ t('web.panels.wf_steps') }}</button>
-          <button v-if="canWrite && run.pausable" type="button" data-testid="workflow-pause" @click="act(() => workflows.pause(sessionId, run.workflowId!))">{{ t('web.panels.wf_pause') }}</button>
+          <button v-if="canWrite && run.pausable" type="button" data-testid="workflow-pause" :disabled="workflows.isPausing(sessionId, run.workflowId)" @click="pause(run.workflowId)">{{ t('web.panels.wf_pause') }}</button>
         </div>
       </li>
     </ul>

@@ -1245,8 +1245,9 @@ names its background session (`bgId`), and then carries the report the run
 left. `workflowId` is the run id the other methods take, and `pausable` says
 that `workflow.pause` can reach the run now. Name the session (`sessionId`) in
 `workflow.pause` and `workflow.status` to reach a background run: only the
-session that started it can. The pause of one is answered once its process has
-stopped, and `workflow.resume` takes it up again.
+session that started it can, and any other is told `workflow_not_running` or
+`workflow_not_found`. The pause of one is answered once its process has
+stopped, a run that is paused already is answered `paused` again, and `workflow.resume` takes it up again.
 
 **A workflow's steps.** `workflow.steps` (`{sessionId, runId, cursor?}`) lists
 the agents and commands a run started, in order, up to 200 at a time: the
