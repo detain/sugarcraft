@@ -168,7 +168,8 @@ describe('raw-copy census (MA-17)', () => {
     // (CanvasCard, attention.ts and the Composer/StatusBar/Banner copy all moved
     // behind web.* keys). The floor is the MEASURED figure, re-derived — the
     // set-equality leg above stays exact, so this tightens the ratchet, never loosens it.
-    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(58)
+    // 2026-12-22: 57, the refusal of a terminal-only command is worded by the server.
+    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(57)
   })
 
   test('the shipped tree matches the frozen offender roster exactly', () => {

@@ -83,10 +83,10 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * The refusal of a turn whose primary agent is gone added
      * `lostPrimaryAgent` and `primaryAgentProblem` the same way, two more.
      * `activeBackend` (the backend a session summary reads its effort and fast
-     * lane from) was added the same way, taking it to 115 methods and 45 public
-     * signatures. `refusePermissionModes` and `permissionModeRefusal` (the
-     * server's rule on the modes a client may choose) were added the same way,
-     * taking it to 117 methods and 46 public signatures.
+     * lane from) was added the same way, one more. `refusePermissionModes` and
+     * `permissionModeRefusal` (the server's rule on the modes a client may
+     * choose) were added the same way, taking it to 119 methods and 46 public
+     * signatures.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused) and a
      * `$pattern` (the narrower scope an `always` was given for), so its two
@@ -246,7 +246,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 116\n",
+            "METHODS 119\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  public activeBackend(): ?SugarCraft\\Code\\Backend public\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",

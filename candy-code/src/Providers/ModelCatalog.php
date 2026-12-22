@@ -179,8 +179,10 @@ final class ModelCatalog
         self::$live[$key] = null;
         unset(self::$failedAt[$key]);
 
+        $answered = false;
         $request = $provider->listModelsAsync($sender)->then(
-            static function (?array $ids) use ($key): ?array {
+            static function (?array $ids) use ($key, &$answered): ?array {
+                $answered = true;
                 unset(self::$pending[$key]);
                 self::remember($key, $ids);
 
@@ -188,7 +190,7 @@ final class ModelCatalog
             },
         );
         // Answered at once (no address to ask), it is not under way.
-        if (!isset(self::$failedAt[$key]) && self::$live[$key] === null) {
+        if (!$answered) {
             self::$pending[$key] = $request;
         }
 
