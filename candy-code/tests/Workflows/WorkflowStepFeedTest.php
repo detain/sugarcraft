@@ -248,7 +248,7 @@ final class WorkflowStepFeedTest extends TestCase
         $root = $this->h->dir . '/subagents';
         $told = [];
         $provider = new ScriptedProvider([function (CompleteRequest $request) use (&$told, &$runId, $root): CompleteResponse {
-            $said = self::said($request);
+            $said = implode("\n", self::spoken($request));
             $told[] = $said;
             if (\count($told) === 2) {
                 $steps = WorkflowStepFeed::forRun($this->h->dir . '/workflows/.running', $runId)->drain()->steps();
@@ -438,7 +438,7 @@ final class WorkflowStepFeedTest extends TestCase
 
         self::assertSame(2, $feed->steps()[0]->attempt);
         $framed = static fn (CompleteRequest $request): array => array_values(array_filter(
-            array_map(static fn ($m): string => $m->content(), $request->messages),
+            self::spoken($request),
             static fn (string $text): bool => str_contains($text, '-message'),
         ));
         $first = $framed($provider->requests[1]);
@@ -489,7 +489,7 @@ final class WorkflowStepFeedTest extends TestCase
         $result = WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $engine->resumePlan($runId), null, $root);
 
         self::assertTrue($result->isSuccess());
-        $sent = array_map(self::said(...), $provider->requests);
+        $sent = array_map(static fn (CompleteRequest $request): string => implode("\n", self::spoken($request)), $provider->requests);
         self::assertStringContainsString('skip the docs', $sent[0]);
         self::assertStringContainsString("<user-message via=\"agent-view\">\nleave the lock file\n</user-message>", $sent[0]);
         self::assertSame(1, substr_count($sent[1], 'leave the lock file'), 'once');
@@ -1260,10 +1260,10 @@ final class WorkflowStepFeedTest extends TestCase
         return [$told, $feed];
     }
 
-    /** What $request says, less the state of the working tree: that quotes the diff of this file. */
-    private static function said(CompleteRequest $request): string
+    /** @return array<int, string> the messages of $request, less the state of the working tree: that quotes the diff of this file */
+    private static function spoken(CompleteRequest $request): array
     {
-        return implode("\n", preg_grep('~^<(env|turn-context)>~', array_map(static fn ($m): string => $m->content(), $request->messages), \PREG_GREP_INVERT) ?: []);
+        return preg_grep('~^<(env|turn-context)>~', array_map(static fn ($m): string => $m->content(), $request->messages), \PREG_GREP_INVERT) ?: [];
     }
 
     /** @param array<string, mixed> $context */
