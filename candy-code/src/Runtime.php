@@ -337,6 +337,9 @@ final class Runtime
      */
     public const MALFORMED_RESAMPLE_NOTICE_FORMAT = 'Provider replied only with undecodable tool calls, retrying the request (resample %d of %d).';
 
+    /** Tool names an unknown call is answered with; MCP servers can bring hundreds. */
+    private const NOT_FOUND_MAX_NAMES = 60;
+
     /** Joins the result of a call that ran with the final `}` its arguments lacked ({@see ToolCall::braceAdded()}). */
     private const BRACE_ADDED_NOTE = '[Arguments: the closing `}` was missing and was added. Every required parameter was there; if you meant to send another one, it did not arrive.]';
 
@@ -2600,7 +2603,7 @@ final class Runtime
         // Find the tool
         $tool = $this->findTool($toolCall->name(), $app);
         if ($tool === null) {
-            return $this->failure($toolCall, self::notFound($toolCall), $onEvent);
+            return $this->failure($toolCall, self::notFound($toolCall, $app), $onEvent);
         }
 
         // A nested-dispatch tool's bridge calls run through THIS
@@ -2775,7 +2778,7 @@ final class Runtime
                     'tool' => null,
                     'context' => null,
                     'args' => [],
-                    'denied' => self::notFound($toolCall),
+                    'denied' => self::notFound($toolCall, $app),
                     'preContext' => '',
                     'pid' => null,
                     'file' => null,
@@ -4908,15 +4911,30 @@ final class Runtime
      * tool-call markup (`B\n\n<tool_call`) is two calls the model ran
      * together, not an unknown tool, so it is told that instead of being
      * handed a name it never meant to send.
+     *
+     * Otherwise the answer says what to send instead: the one tool whose name
+     * differs only in case, `_`, `-` or a stray `=` at the end, or else the
+     * names this run has. The near match is only named, never run: a call is
+     * the model's to make.
      */
-    private static function notFound(ToolCall $toolCall): string
+    private static function notFound(ToolCall $toolCall, App $app): string
     {
-        $nameError = ToolCall::nameErrorFor($toolCall->name());
+        $sent = rtrim($toolCall->name(), "= \t\r\n");
+        $nameError = ToolCall::nameErrorFor($sent);
         if ($nameError !== null) {
             return "The tool was not run because its {$nameError}. Send each tool call on its own.";
         }
 
-        return "Tool not found: {$toolCall->name()}";
+        $plain = static fn (string $name): string => strtolower(str_replace(['_', '-'], '', $name));
+        $names = array_values(array_unique(array_map(static fn (Tool $tool): string => $tool->name(), $app->tools)));
+        $near = array_values(array_filter($names, static fn (string $name): bool => $plain($name) === $plain($sent)));
+
+        return "Tool not found: {$sent}" . match (true) {
+            \count($near) === 1 => ". Did you mean {$near[0]}?",
+            $names === [] => '',
+            default => '. This run has: ' . implode(', ', \array_slice($names, 0, self::NOT_FOUND_MAX_NAMES))
+                . (\count($names) > self::NOT_FOUND_MAX_NAMES ? sprintf(' and %d more.', \count($names) - self::NOT_FOUND_MAX_NAMES) : '.'),
+        };
     }
 
     /**

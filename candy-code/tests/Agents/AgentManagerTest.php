@@ -2401,7 +2401,7 @@ final class AgentManagerTest extends TestCase
         $this->assertFalse($result->isError(), $result->content());
         $this->assertSame(['mcp__alpha__ping'], self::toolNames($provider->requests[0]->tools), 'the roster never advertises the dropped server');
         $this->assertSame(
-            ['Tool not found: mcp__beta__ping'],
+            ['Tool not found: mcp__beta__ping. This run has: mcp__alpha__ping.'],
             $this->delegatedToolTurns($provider->requests[1]),
             'a call to the dropped server outside the declaration must still be refused',
         );

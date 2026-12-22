@@ -982,6 +982,42 @@ final class RuntimeTest extends TestCase
         $this->assertSame(0, substr_count($results[0]->content(), 'DENY_OWN_NOTE'));
     }
 
+    /** The answer names what to send; it never runs the tool it guessed. */
+    public function testAnUnknownToolIsAnsweredWithTheNameItMeantOrTheNamesThereAre(): void
+    {
+        $ran = 0;
+        $tools = [];
+        foreach (['StructuredOutput', 'Shell_Output', 'Bash'] as $name) {
+            $tools[] = $tool = $this->createMock(Tool::class);
+            $tool->method('name')->willReturn($name);
+            $tool->method('execute')->willReturnCallback(static function () use (&$ran, $name): ToolResult {
+                $ran++;
+
+                return new ToolResult(toolCallId: $name, content: 'ran');
+            });
+        }
+        $answer = function (string $name, array $tools): string {
+            $results = iterator_to_array($this->invokePrivateMethod($this->runtime, 'executeToolCalls', [[new ToolCall('c', $name, [])], App::new($this->provider, 'gpt-4')->withTools($tools)]), false);
+
+            return $results[0]->content();
+        };
+
+        $this->assertSame('Tool not found: Structured_output. Did you mean StructuredOutput?', $answer('Structured_output', $tools));
+        $this->assertSame('Tool not found: StructuredOutput. Did you mean StructuredOutput?', $answer("StructuredOutput=\n", $tools));
+        $this->assertSame('Tool not found: ShellOutput. Did you mean Shell_Output?', $answer('ShellOutput', $tools));
+        $this->assertSame('Tool not found: description. This run has: StructuredOutput, Shell_Output, Bash.', $answer('description', $tools));
+        $this->assertSame('Tool not found: nope', $answer('nope', []));
+        $this->assertSame(0, $ran);
+
+        $many = array_map(function (int $i): Tool {
+            $tool = $this->createMock(Tool::class);
+            $tool->method('name')->willReturn("t{$i}");
+
+            return $tool;
+        }, range(1, 63));
+        $this->assertStringEndsWith(', t60 and 3 more.', $answer('nope', $many));
+    }
+
     /**
      * A tool the runtime cannot resolve never reaches the gate at all, so the
      * registered pre-note hook is never consulted and its note cannot leak into
@@ -999,7 +1035,7 @@ final class RuntimeTest extends TestCase
         $results = iterator_to_array($this->invokePrivateMethod($this->runtime, 'executeToolCalls', [[$toolCall], $app]));
 
         $this->assertCount(1, $results);
-        $this->assertSame('Tool not found: ghost_tool', $results[0]->content());
+        $this->assertSame('Tool not found: ghost_tool. This run has: known_tool.', $results[0]->content());
         $this->assertSame(0, $consulted);
     }
 
