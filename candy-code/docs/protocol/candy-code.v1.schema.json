@@ -8226,10 +8226,15 @@
                         "type": "string",
                         "description": "What moved it: settle, compaction, model, or the name of the context-changing command (rules, memory, init)."
                     },
+                    "contextTokens": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "With reason \"settle\": how many tokens the next request carries."
+                    },
                     "contextWindow": {
                         "type": "integer",
                         "minimum": 1,
-                        "description": "With reason \"model\": the context window of the model the session now runs, in tokens."
+                        "description": "With reason \"model\" or \"settle\": the context window of the model the session now runs, in tokens."
                     },
                     "contextWindowAssumed": {
                         "type": "boolean",

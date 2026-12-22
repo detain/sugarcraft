@@ -941,7 +941,9 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
 
     case 'context.changed': {
       // A model switch: the occupancy is a share of the new model's window.
+      // A settled turn: its size, which a turn of one step tells nowhere else.
       const { data } = envelope
+      if (data.contextTokens !== undefined) state.contextTokens = data.contextTokens
       if (data.contextWindow !== undefined) {
         state.contextWindow = data.contextWindow
         state.contextWindowAssumed = data.contextWindowAssumed === true

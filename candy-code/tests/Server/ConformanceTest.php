@@ -520,6 +520,22 @@ final class ConformanceTest extends TestCase
         self::assertSame(PermissionMode::Default, $host->permissionMode());
     }
 
+    public function testAOneStepTurnTellsFollowersTheSizeOfTheContext(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'one question']);
+        $this->fixture->backend->settle(Message::assistant('one answer'));
+        $this->fixture->run();
+
+        self::assertSame([], $client->events('turn.step'), 'nothing else said it');
+        $settled = \array_values(\array_filter($client->events('context.changed'), static fn (array $event): bool => $event['data']['reason'] === 'settle'));
+        self::assertCount(1, $settled);
+        self::assertGreaterThan(0, $settled[0]['data']['contextTokens']);
+        self::assertSame($client->call('session.get', ['sessionId' => $sessionId])['contextTokens'], $settled[0]['data']['contextTokens'], 'the size a reload would show');
+    }
+
     public function testAnApprovedPlanEndsPlanModeWithoutTakingARefusedMode(): void
     {
         $client = $this->fixture->client();

@@ -123,8 +123,8 @@ final class ServedPromptSuggestionTest extends TestCase
             'the line is sanitised to its first row and carries the generation it was planned under',
         );
         self::assertSame(
-            [['reason' => 'settle']],
-            array_map(static fn (SessionEvent $e): array => $e->data, $this->typed($heard, SessionEvent::CONTEXT_CHANGED)),
+            ['settle'],
+            array_map(static fn (SessionEvent $e): string => $e->data['reason'], $this->typed($heard, SessionEvent::CONTEXT_CHANGED)),
             'the settle says what moved the context, once',
         );
 

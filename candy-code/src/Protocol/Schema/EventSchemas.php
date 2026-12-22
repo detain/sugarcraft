@@ -227,7 +227,8 @@ final class EventSchemas
             ], ['text', 'generation']),
             E::CONTEXT_CHANGED => Schema::object([
                 'reason' => Schema::string()->describe('What moved it: settle, compaction, model, or the name of the context-changing command (rules, memory, init).'),
-                'contextWindow' => Schema::integer(1)->describe('With reason "model": the context window of the model the session now runs, in tokens.'),
+                'contextTokens' => Schema::integer(0)->describe('With reason "settle": how many tokens the next request carries.'),
+                'contextWindow' => Schema::integer(1)->describe('With reason "model" or "settle": the context window of the model the session now runs, in tokens.'),
                 'contextWindowAssumed' => Schema::boolean()->describe('True when the provider reports no window and contextWindow is a guess.'),
             ], ['reason']),
             BackgroundEvents::STARTED => Schema::ref(D::BACKGROUND_SESSION),

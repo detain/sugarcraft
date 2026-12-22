@@ -1728,7 +1728,15 @@ final class SessionHost
             // One announce per settle, after the settle work has been armed,
             // so a client that reloads on hearing it measures a history that
             // already carries the reply.
-            $this->announce(SessionEvent::new(SessionEvent::CONTEXT_CHANGED, ['reason' => 'settle'], $this->sessionId));
+            // With the size: `turn.step` names it only between steps, so a
+            // turn of one step would leave a client's meter where it was.
+            $backend = $this->activeBackend();
+            $window = $backend === null ? null : \SugarCraft\Code\Context\ContextWindow::describeBackend($backend);
+            $this->announce(SessionEvent::new(SessionEvent::CONTEXT_CHANGED, [
+                'reason' => 'settle',
+                ...($this->history === [] ? [] : ['contextTokens' => $this->estimate($this->history)]),
+                ...($window === null ? [] : ['contextWindow' => $window->tokens, 'contextWindowAssumed' => $window->assumed]),
+            ], $this->sessionId));
         });
     }
 

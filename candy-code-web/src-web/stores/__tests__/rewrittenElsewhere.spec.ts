@@ -76,5 +76,7 @@ describe('a transcript another client rewrote', () => {
     expect(store.state.contextWindowAssumed).toBe(true)
     wire.event('sA', 'context.changed', { reason: 'settle' }, false)
     expect(store.contextPct).toBe(25)
+    wire.event('sA', 'context.changed', { reason: 'settle', contextTokens: 42, contextWindow: 200, contextWindowAssumed: false }, false)
+    expect(store.state, 'a settled turn says how full it is').toMatchObject({ contextTokens: 42, contextWindow: 200, contextWindowAssumed: false })
   })
 })
