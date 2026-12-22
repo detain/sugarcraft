@@ -112,6 +112,9 @@ final class ServerContext
 
     private readonly float $startedAt;
 
+    /** Random, and another one in every process: how a client tells a restarted server from a broken line. */
+    private readonly string $bootId;
+
     /** Whole-second stamp of the last loop advance (C-AGT-1.b), null until the first. */
     private ?int $loopTickAt = null;
 
@@ -130,6 +133,7 @@ final class ServerContext
         private ?WebPushSender $pushSender = null,
     ) {
         $this->startedAt = ($this->clock)();
+        $this->bootId = \bin2hex(\random_bytes(8));
 
         // ISS-004: the host-side `/bg` (and `/fork`) spawn through this same
         // supervisor and name no mode of their own — bg.spawn carries the
@@ -399,6 +403,11 @@ final class ServerContext
             }
             $client->emit($event, $mustArrive);
         }
+    }
+
+    public function bootId(): string
+    {
+        return $this->bootId;
     }
 
     // ── sessions ───────────────────────────────────────────────────────

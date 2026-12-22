@@ -114,6 +114,8 @@ async function loadAudit(mine: number): Promise<void> {
 }
 
 watch(() => props.sessionId, () => void load())
+// A rule taken back while the connection broke is gone, or is not.
+watch(() => connection.connected, (on) => { if (on && loaded.value) void load() })
 onMounted(() => void load())
 </script>
 

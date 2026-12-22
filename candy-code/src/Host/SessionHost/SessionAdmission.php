@@ -186,7 +186,7 @@ trait SessionAdmission
             case TurnController::ROUTE_QUEUE_COMMAND:
                 // `/compact`, `/model`, a command file (a prompt): held like a
                 // follow-up and run by the settle's release, at idle.
-                $queueId = $this->admitToQueue(QueuedSubmission::new($text));
+                $queueId = $this->admitToQueue(QueuedSubmission::new($text)->withSendKey($options->idempotencyKey));
 
                 return TurnTicket::queued(\count($this->queue), $queueId);
 
@@ -206,7 +206,8 @@ trait SessionAdmission
                 $entry = QueuedSubmission::new($text)
                     ->withAttachments($options->attachments)
                     ->withResolveMentions($options->resolveMentions)
-                    ->withNotice($options->notice);
+                    ->withNotice($options->notice)
+                    ->withSendKey($options->idempotencyKey);
                 $turn = $this->turn;
                 $steerId = $this->workspace->backend instanceof InteractiveTurn
                     ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT, $options->notice)
@@ -229,7 +230,8 @@ trait SessionAdmission
                 $queueId = $this->admitToQueue(QueuedSubmission::new($text)
                     ->withAttachments($options->attachments)
                     ->withResolveMentions($options->resolveMentions)
-                    ->withNotice($options->notice));
+                    ->withNotice($options->notice)
+                    ->withSendKey($options->idempotencyKey));
 
                 return TurnTicket::queued(\count($this->queue), $queueId);
         }
@@ -238,6 +240,7 @@ trait SessionAdmission
     private function admit(string $text, SubmitOptions $options): TurnTicket
     {
         $turns = $this->turns();
+        $this->sends->arrive($options->idempotencyKey);
 
         // `!cmd` (roadmap 5.14g): the user's own shell command, run here as the
         // TUI runs it. It calls no model, so it needs no backend.

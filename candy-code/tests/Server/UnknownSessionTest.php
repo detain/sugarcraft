@@ -30,7 +30,7 @@ final class UnknownSessionTest extends TestCase
     private const VALUES = [
         'action' => 'delete',
         'agentId' => 'a', 'askId' => 'a', 'audioBase64' => 'AAAA', 'bgId' => 'b', 'callId' => 'c', 'content' => 'lost',
-        'decision' => 'grant', 'entry' => 'e', 'id' => 'i', 'jobId' => '0123456789abcdef', 'messageId' => 'm', 'mime' => 'audio/webm',
+        'decision' => 'grant', 'entry' => 'e', 'id' => 'i', 'keys' => ['k'], 'jobId' => '0123456789abcdef', 'messageId' => 'm', 'mime' => 'audio/webm',
         'name' => 'help', 'path' => 'here.txt', 'permissionMode' => 'default', 'pinned' => true, 'prompt' => 'p', 'query' => 'here', 'queueId' => 'q',
         'registrationId' => 'r', 'reply' => 'once', 'runId' => 'r', 'scope' => 'session', 'shellId' => 's', 'stepId' => 's', 'task' => 't',
         'text' => 't', 'toolCallId' => 't', 'tools' => [], 'verb' => 'pause', 'workflowId' => 'w',

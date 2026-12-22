@@ -214,6 +214,14 @@ documents the protocol and the UI).
   the server is gone — the same verdict `candy-code attach` reaches after its
   exhausted ladder (SERVER.md) — with *Try again* to spend a fresh one.
   Typing goes on meanwhile; sending waits for the connection.
+- **Nothing is done twice.** A change whose answer got lost is sent again only
+  to the same server process, which recognizes it. After a restart the page
+  asks for a message it was sending: one the server has counts as sent, one it
+  never got is still in the box, and it says which. When the restart cut a turn
+  off, it says so, and messages that were waiting behind that turn are back in
+  the box. Of any other change it says that it is not known whether it was
+  done, and which list shows it (`protocol/outcome.ts`; per method in
+  SERVER.md, "Every method that changes something").
 - **A restarted server** is joined again without a question: it keeps the
   browser's sign-in. Where it cannot (the sign-in lapsed, its state was lost,
   the owner token changed) the page asks on the spot and keeps everything open
@@ -593,7 +601,8 @@ tool cards and diffs. Scenarios: the sign-in link and the token, a spent
 code, send and see the echo, markup injection refused, a tool call with its
 question and diff, a rejected call, a queued prompt, Stop, `/clear` through
 `command.exec`, two tabs on one session (first answer wins), a tab opened
-mid-turn, a dropped socket resuming from its cursor, and a server restart,
+mid-turn, a dropped socket resuming from its cursor, a server restart, a server
+killed at each point of a message's way,
 plus specs for the directory picker (browse, open, cancel), the in-graph
 highlighter under the served CSP, media cards streaming over `media.fetch`,
 the session panels and command palette, the schema-driven settings form, the

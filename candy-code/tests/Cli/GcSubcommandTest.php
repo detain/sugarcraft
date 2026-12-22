@@ -121,7 +121,7 @@ final class GcSubcommandTest extends TestCase
         self::assertSame($this->dbPath, $result['db_path']);
         self::assertGreaterThan(0, $result['files']['db']);
         self::assertTrue($result['files']['present']);
-        self::assertCount(15, $result['tables']);
+        self::assertCount(16, $result['tables']);
         self::assertSame('sessions', $result['tables'][0]['name']);
         self::assertTrue($result['tables'][0]['present']);
         self::assertSame(3, $result['tables'][0]['rows']);

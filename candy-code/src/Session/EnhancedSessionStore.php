@@ -40,6 +40,8 @@ final class EnhancedSessionStore
      */
     private SessionSearchIndex $searchIndex;
 
+    private ReceivedSends $receivedSends;
+
     /**
      * C-SES-8.g: the JSONL mirror this store was told to feed after each
      * committed transcript save — null unless {@see attachJsonlMirror()} was
@@ -71,6 +73,8 @@ final class EnhancedSessionStore
             $this->applyWalDiscipline();
 
             $this->initEnhancedSchema();
+            $this->receivedSends = ReceivedSends::new($this->pdo);
+            $this->receivedSends->createTable();
             $this->searchIndex = SessionSearchIndex::new($this->pdo, $ftsModule);
         } finally {
             umask($previousUmask);
@@ -2614,10 +2618,11 @@ final class EnhancedSessionStore
      * ref is never handed out twice however many rows are later dropped.
      *
      * @param list<Message|array<string, mixed>> $messages
+     * @param list<string> $sends the keys of the messages this save takes in for the first time ({@see ReceivedSends})
      *
      * @throws \JsonException on a message that cannot be encoded
      */
-    public function saveTranscript(string $sessionId, array $messages): void
+    public function saveTranscript(string $sessionId, array $messages, array $sends = []): void
     {
         $messages = array_values($messages);
 
@@ -2646,6 +2651,13 @@ final class EnhancedSessionStore
         if ($unchanged) {
             $this->rememberSave($sessionId, $base);
             self::observeSave(0, false);
+            if ($sends !== []) {
+                $this->writeTransaction(function () use ($sessionId, $sends): void {
+                    if ($this->sessionStore->session($sessionId) !== null) {
+                        $this->receivedSends->record($sessionId, $sends);
+                    }
+                });
+            }
         }
 
         // One transaction for the whole save. Without it every blob INSERT
@@ -2660,7 +2672,7 @@ final class EnhancedSessionStore
         $next = null;
         // By reference, so writeTranscript() can let go of the record and edit
         // its maps in place instead of copying four history-sized arrays.
-        $wrote = $unchanged ? true : $this->writeTransaction(function () use ($sessionId, $messages, &$base, $shared, &$next): bool {
+        $wrote = $unchanged ? true : $this->writeTransaction(function () use ($sessionId, $messages, $sends, &$base, $shared, &$next): bool {
             if ($this->sessionStore->session($sessionId) === null) {
                 // SES-1-P5 (cure-W7): destroyed on purpose, not yet minted.
                 // The save of a deleted session writes nothing — no
@@ -2687,6 +2699,7 @@ final class EnhancedSessionStore
             $dataVersion = $this->dataVersion();
 
             $next = $this->writeTranscript($sessionId, $messages, $base, $base !== null ? $shared : 0, $dataVersion);
+            $this->receivedSends->record($sessionId, $sends);
 
             return true;
         });
@@ -2707,6 +2720,18 @@ final class EnhancedSessionStore
             }
             $this->mirrorTranscript($sessionId, $messages);
         }
+    }
+
+    /**
+     * Those of $keys whose messages $sessionId's transcript has taken in.
+     *
+     * @param list<string> $keys
+     *
+     * @return list<string>
+     */
+    public function receivedSends(string $sessionId, array $keys): array
+    {
+        return $this->receivedSends->among($sessionId, $keys);
     }
 
     /**
@@ -3742,6 +3767,21 @@ final class EnhancedSessionStore
         $oldest = \is_array($row) && $row[0] !== null ? (int) $row[0] : null;
 
         return [$oldest, $oldest === null ? 0 : (int) $row[1]];
+    }
+
+    /**
+     * The newest of $types in $sessionId's log, or null when it holds none.
+     *
+     * @param non-empty-list<string> $types
+     */
+    public function lastSessionEventOf(string $sessionId, array $types): ?string
+    {
+        $stmt = $this->pdo->prepare('SELECT type FROM session_events WHERE session_id = ? AND type IN (' . implode(',', array_fill(0, \count($types), '?')) . ') ORDER BY seq DESC LIMIT 1');
+        $stmt->execute([$sessionId, ...$types]);
+        $type = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return \is_string($type) ? $type : null;
     }
 
     /**

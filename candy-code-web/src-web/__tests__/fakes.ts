@@ -105,7 +105,7 @@ export class FakeTimers implements Timers {
 export function helloResult(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     protocol: 1,
-    server: { version: '1.0.0', connectionId: 'c1', root: '/repo', pid: 1 },
+    server: { version: '1.0.0', connectionId: 'c1', root: '/repo', pid: 1, boot: 'boot-1' },
     features: { methods: [], events: [] },
     limits: { tickIntervalMs: 15000 },
     principal: { kind: 'owner', scopes: ['read', 'write', 'approve', 'admin'] },

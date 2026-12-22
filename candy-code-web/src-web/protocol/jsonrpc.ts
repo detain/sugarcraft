@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n'
 import type { EventEnvelope, EventName, Events } from './generated'
 
 /** A JSON-RPC 2.0 frame the server sends: an answer or an `event` notification. */
@@ -66,9 +67,9 @@ export class ProtocolError extends Error {
     this.data = data
   }
 
-  /** Raised locally: the socket closed before the answer came. */
+  /** Raised locally: there is no connection, or it broke before a question was answered. Nothing was changed. */
   static disconnected(): ProtocolError {
-    return new ProtocolError(0, 'the connection to the server was lost', 'disconnected')
+    return new ProtocolError(0, t('web.chrome.connection.lost'), 'disconnected')
   }
 
   static fromResponse(error: NonNullable<RpcResponse['error']>): ProtocolError {

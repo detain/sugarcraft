@@ -1,6 +1,7 @@
 import { AuthError } from './auth'
 import { IDEMPOTENT_METHODS, PROTOCOL, type EventEnvelope, type MethodName, type MethodParams, type MethodResult } from './generated'
 import { isEvent, isResponse, ProtocolError, type RpcResponse } from './jsonrpc'
+import { outcomeUnknown } from './outcome'
 import { Backoff, realTimers, Watchdog, type Timers } from './reconnect'
 
 export const SUBPROTOCOL = 'candy-code.v1'
@@ -48,6 +49,8 @@ interface Pending {
   payload: Record<string, unknown>
   idempotent: boolean
   retried: boolean
+  /** The boot id of the server it was last sent to; null while it never was. */
+  sentTo: string | null
   sentAt: number
   resolve: (value: unknown) => void
   reject: (error: unknown) => void
@@ -73,6 +76,13 @@ export const SNAPSHOT_PAGE_LIMIT = 500
 const DEFAULT_TICK_MS = 15_000
 
 /**
+ * How long after it was sent a change is sent again by itself: the server
+ * forgets a key five minutes after its answer, and then takes a repeat for a
+ * new request.
+ */
+export const RESEND_WITHIN_MS = 240_000
+
+/**
  * One WebSocket to `candy-code serve`, speaking `candy-code.v1` (Appendix O
  * §6, §7.6): JSON-RPC requests correlated by id, `event` notifications fanned
  * out to listeners, the `server.hello` handshake with resume cursors, a
@@ -83,7 +93,9 @@ const DEFAULT_TICK_MS = 15_000
  * except the side-effecting (idempotent) ones, which carry an
  * `idempotencyKey` and are sent once more after the reconnect: the server
  * answers a repeat key with the original answer, so a prompt resent after a
- * drop is never a second turn.
+ * drop is never a second turn. It keeps those keys in memory. So one that was
+ * sent to another process (`server.boot`), or too long ago, is not repeated
+ * but refused `outcome_unknown`; one that never left is sent then.
  */
 export class CandyCodeClient {
   private readonly options: ClientOptions
@@ -169,7 +181,7 @@ export class CandyCodeClient {
     const socket = this.socket
     this.socket = null
     socket?.close(1000, 'stopped')
-    this.failAll(ProtocolError.disconnected(), true)
+    this.failAll(true)
   }
 
   /** Drop the socket now and reconnect on the usual schedule (a close the server did not send). */
@@ -190,6 +202,7 @@ export class CandyCodeClient {
         payload,
         idempotent,
         retried: false,
+        sentTo: null,
         sentAt: 0,
         resolve: resolve as (value: unknown) => void,
         reject,
@@ -212,7 +225,7 @@ export class CandyCodeClient {
     } catch (error) {
       if (error instanceof AuthError && error.signedOut) {
         this.lastError = error.message
-        this.failAll(ProtocolError.disconnected(), true)
+        this.failAll(true)
         this.setStatus('signed-out')
         return
       }
@@ -294,10 +307,10 @@ export class CandyCodeClient {
       this.backoff.disconnected(this.timers.now())
       if (this.status === 'stopped') return
 
-      this.failAll(ProtocolError.disconnected(), false)
+      this.failAll(false)
       if (SIGNED_OUT_CODES.has(event.code)) {
         this.lastError = 'signed out by the server'
-        this.failAll(ProtocolError.disconnected(), true)
+        this.failAll(true)
         this.setStatus('signed-out')
         return
       }
@@ -381,7 +394,15 @@ export class CandyCodeClient {
         // one consumer's crash is not the spine's
       }
     }
-    for (const entry of queued) this.send(entry)
+    for (const entry of queued) {
+      if (entry.sentTo === null || this.recognizes(entry)) this.send(entry)
+      else entry.reject(outcomeUnknown(entry.method))
+    }
+  }
+
+  /** Whether the server now connected answers a repeat of $entry instead of doing it again. */
+  private recognizes(entry: Pending): boolean {
+    return entry.sentTo !== '' && entry.sentTo === this.hello?.server.boot && this.timers.now() - entry.sentAt < RESEND_WITHIN_MS
   }
 
   private answered(frame: RpcResponse): void {
@@ -401,11 +422,12 @@ export class CandyCodeClient {
   private send(entry: Pending): void {
     const socket = this.socket
     if (socket === null) {
-      entry.reject(ProtocolError.disconnected())
+      entry.reject(CandyCodeClient.unanswered(entry))
       return
     }
     const id = `r${++this.nextId}`
     entry.sentAt = this.timers.now()
+    entry.sentTo = this.hello?.server.boot ?? ''
     this.pending.set(id, entry)
     socket.send(JSON.stringify({ jsonrpc: '2.0', id, method: entry.method, params: entry.payload }))
   }
@@ -419,7 +441,7 @@ export class CandyCodeClient {
    * Refuse the requests in flight. An idempotent one that was not yet
    * retried is kept for one resend after the reconnect, unless $all.
    */
-  private failAll(error: ProtocolError, all: boolean): void {
+  private failAll(all: boolean): void {
     const inflight = [...this.pending.values()]
     this.pending.clear()
     for (const entry of inflight) {
@@ -427,12 +449,17 @@ export class CandyCodeClient {
         entry.retried = true
         this.waiting.push(entry)
       } else {
-        entry.reject(error)
+        entry.reject(CandyCodeClient.unanswered(entry))
       }
     }
     if (all) {
-      for (const entry of this.waiting.splice(0)) entry.reject(error)
+      for (const entry of this.waiting.splice(0)) entry.reject(CandyCodeClient.unanswered(entry))
     }
+  }
+
+  /** What a request ends with that gets no answer any more. */
+  private static unanswered(entry: Pending): ProtocolError {
+    return entry.idempotent && entry.sentTo !== null ? outcomeUnknown(entry.method) : ProtocolError.disconnected()
   }
 
   private scheduleRetry(): void {
@@ -461,7 +488,7 @@ export class CandyCodeClient {
     this.exhausted = true
     this.watchdog.disarm()
     this.lastError = `the server did not answer after ${this.backoff.attempts} tries`
-    this.failAll(ProtocolError.disconnected(), true)
+    this.failAll(true)
     this.setStatus('stopped')
   }
 

@@ -4,6 +4,7 @@ import { SeqCursor } from '../protocol/cursor'
 import { SNAPSHOT_PAGE_LIMIT, randomKey } from '../protocol/client'
 import { IDEMPOTENT_METHODS, type EventEnvelope, type MethodName, type MethodParams, type MethodResult, type PermissionMode, type Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
+import { leavesOpen } from '../protocol/outcome'
 import { runClientAction } from '../lib/clientActions'
 import { findCommand } from '../lib/commandRows'
 import { t } from '../lib/i18n'
@@ -13,6 +14,7 @@ import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
 import { useClientToolsStore } from './clientTools'
 import { useLayoutStore } from './layout'
+import { sentMessages } from './sentMessages'
 import { useSessionsStore } from './sessions'
 import { applyEvent, applyOlderPage, applyPendingAsks, applySnapshot, createState, noteOverflow, overflowNoticeCopy, type ToolItem } from './reducer'
 
@@ -173,6 +175,7 @@ function setup(sessionId: string) {
   let unfollow: (() => void) | null = null
   let releaseTimer: ReturnType<typeof setTimeout> | null = null
   let holders = 0
+  const unanswered = sentMessages()
 
   const busy = computed(() => state.status !== 'idle')
   const contextPct = computed(() =>
@@ -211,6 +214,7 @@ function setup(sessionId: string) {
     for (const ready of cursor.offer(envelope.seq, envelope, now)) {
       try {
         applyEvent(state, ready)
+        unanswered.hear(ready)
         landHandoff(ready)
         refetchRewritten(ready)
       } catch {
@@ -262,8 +266,11 @@ function setup(sessionId: string) {
     unfollow ??= connection.follow(sessionId, {
       cursor: () => (phase.value === 'live' && state.readOnly === null ? cursor.value : null),
       event: handle,
-      resumed: (result) => {
-        if (result !== undefined && !('error' in result)) {
+      resumed: (result, restarted) => {
+        if (restarted) {
+          // A replay ends where the old process did: with a turn that runs for ever.
+          void afterLoss()
+        } else if (result !== undefined && !('error' in result)) {
           applySubscription(result)
         } else {
           void subscribe()
@@ -285,7 +292,7 @@ function setup(sessionId: string) {
         overflow.value = { key: `overflow:${overflowCount}`, dropped, hostLost }
         stale.value = true
         noteOverflow(state, dropped, overflow.value.key, hostLost)
-        void subscribe(true, true)
+        void (hostLost ? afterLoss() : subscribe(true, true))
       },
     })
     phase.value = 'subscribing'
@@ -416,7 +423,7 @@ function setup(sessionId: string) {
     send: (body: MethodParams<M>) => Promise<MethodResult<M>>,
   ): Promise<MethodResult<M>> {
     const body: MethodParams<M> = resendsOnBusy(method)
-      ? { ...(params as Record<string, unknown>), idempotencyKey: randomKey() } as MethodParams<M>
+      ? { idempotencyKey: randomKey(), ...(params as Record<string, unknown>) } as MethodParams<M>
       : params
     const run = (): Promise<MethodResult<M>> => send(body)
     try {
@@ -503,12 +510,70 @@ function setup(sessionId: string) {
     return { rows: [], effects: [] }
   }
 
-  function prompt(text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[]): Promise<MethodResult<'session.send'>> {
-    return withBusyRetry('session.send', {
-      ...(busy.value ? { sessionId, text, delivery } : { sessionId, text }),
-      ...(images.length > 0 ? { images } : {}),
-      ...(documents.length > 0 ? { documents } : {}),
-    }, (body) => connection.request('session.send', body))
+  /** Send a message. One whose answer got lost is looked up, never sent a second time. */
+  async function prompt(text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[]): Promise<MethodResult<'session.send'>> {
+    const key = randomKey()
+    try {
+      const result = await withBusyRetry('session.send', {
+        ...(busy.value ? { sessionId, text, delivery } : { sessionId, text }),
+        ...(images.length > 0 ? { images } : {}),
+        ...(documents.length > 0 ? { documents } : {}),
+        idempotencyKey: key,
+      }, (body) => connection.request('session.send', body))
+      unanswered.admitted(result, { key, text, files: images.length + documents.length > 0 })
+      return result
+    } catch (failure) {
+      if (!leavesOpen(failure)) throw failure
+      const found = await lookUp([key])
+      if (found === null) throw failure
+      if (!found.stored.includes(key) && !found.held.includes(key)) {
+        throw failure.kind === 'outcome_unknown' ? new ProtocolError(0, t('web.chrome.connection.not_received'), 'not_received') : failure
+      }
+      if (found.interrupted) say(t('web.chrome.connection.cut'))
+      return { admitted: 'pending' }
+    }
+  }
+
+  /** Which of the messages sent under $keys the server has; null when it could not be asked. */
+  async function lookUp(keys: string[]): Promise<MethodResult<'session.received'> | null> {
+    if (!connection.connected) sendNotice.value = t('web.chrome.connection.asking')
+    try {
+      while (await connection.whenConnected()) {
+        try {
+          return await connection.request('session.received', { sessionId, keys })
+        } catch (failure) {
+          if (!(failure instanceof ProtocolError) || failure.kind !== 'disconnected') return null
+        }
+      }
+      return null
+    } finally {
+      if (sendNotice.value === t('web.chrome.connection.asking')) sendNotice.value = null
+    }
+  }
+
+  /**
+   * The process that ran this session is gone, and with it the turn that was
+   * under way and the messages that waited: show the session as it is now, say
+   * what was cut off, and put back into the box what nobody will answer.
+   */
+  async function afterLoss(): Promise<void> {
+    const worked = busy.value
+    const waited = unanswered.take()
+    await subscribe(true, true)
+    if (!worked && waited.length === 0) return
+    const found = await lookUp(waited.slice(0, 64).map((message) => message.key))
+    if (found === null) return
+    if (worked && found.interrupted) say(t('web.chrome.connection.cut'))
+    const lost = waited.filter(({ key }) => !found.stored.includes(key) && !found.held.includes(key))
+    if (lost.length === 0) return
+    const layout = useLayoutStore()
+    layout.setDraft(sessionId, [layout.draft(sessionId), ...lost.map((message) => message.text)].filter((text) => text.trim() !== '').join('\n\n'))
+    say(t('web.chrome.connection.queue_lost', { n: lost.length }))
+    if (lost.some((message) => message.files)) say(t('web.chrome.connection.files_lost'))
+  }
+
+  function say(text: string): void {
+    if (sendNotice.value?.includes(text) !== true) sendNotice.value = [sendNotice.value, text].filter(Boolean).join(' ')
   }
 
   /**

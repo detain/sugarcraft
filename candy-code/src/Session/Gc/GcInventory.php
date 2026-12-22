@@ -58,6 +58,7 @@ final class GcInventory
         'shares' => ['token', 'session_id', 'format', 'html'],
         'session_imports' => ['source_key', 'session_id', 'items', 'digest'],
         'session_tombstones' => ['id'],
+        'received_sends' => ['session_id', 'send_key'],
         'session_messages_fts_data' => ['data', 'block'],
     ];
 

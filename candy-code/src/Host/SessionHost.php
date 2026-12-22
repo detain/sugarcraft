@@ -161,6 +161,8 @@ final class SessionHost
     /** ccweb-parity-002: the queue id counter, moved here with the mint that used to live in the protocol feed. */
     private int $nextQueueId = 0;
 
+    private readonly SendReceipts $sends;
+
     /** The dispatch in flight, or the token a parked submission holds. */
     private ?CancellationSource $turn = null;
 
@@ -427,6 +429,7 @@ final class SessionHost
         private readonly ?string $ephemeralName = null,
     ) {
         $this->history = array_values($history);
+        $this->sends = SendReceipts::new();
         $this->inbox = new \ArrayObject();
         $this->clientTools = new ClientToolRegistry();
         // The session's own "always" answers, saved with it (Chat does the same).
@@ -926,6 +929,25 @@ final class SessionHost
     }
 
     /**
+     * Of the messages sent under $keys, those the transcript has taken in and
+     * those this host still holds: waiting in the queue, or being judged.
+     *
+     * @param list<string> $keys
+     *
+     * @return array{stored: list<string>, held: list<string>}
+     */
+    public function sentUnder(array $keys): array
+    {
+        $stored = $this->transcripts->store()?->receivedSends($this->sessionId, $keys) ?? [];
+        $queued = array_map(static fn (QueuedSubmission $entry): ?string => $entry->sendKey, $this->queue);
+
+        return ['stored' => $stored, 'held' => array_values(array_filter(
+            $keys,
+            fn (string $key): bool => !\in_array($key, $stored, true) && ($this->sends->holds($key, $this->turn !== null) || \in_array($key, $queued, true)),
+        ))];
+    }
+
+    /**
      * Drop the queued prompt at $index (0 is the next to go out).
      *
      * @return string|null the prompt dropped, or null when there was none there
@@ -1324,6 +1346,7 @@ final class SessionHost
 
         $running = Message::notice($turns->bangRunningNotice($bang));
         $this->history[] = $running;
+        $this->sends->arrived();
         $cancellation = CancellationSource::new();
         $this->turn = $cancellation;
         $generation = ++$this->generation;
@@ -1569,6 +1592,7 @@ final class SessionHost
         }
 
         $this->history = [...$baseHistory, ...$newTurnMessages];
+        $this->sends->arrived();
         $this->lastStepUsage = null;
         $this->stepped = false;
         $cancellation = CancellationSource::new();
@@ -1952,6 +1976,9 @@ final class SessionHost
     /** Say in the transcript which held messages the running turn has read, where it read them. */
     private function noteDeliveredSteers(): void
     {
+        foreach ($this->queue as $entry) {
+            $this->sends->took($entry->unnotedKey());
+        }
         [$this->queue, $rows] = QueuedSubmission::noteDeliveries($this->queue);
         foreach ($rows as $row) {
             $this->appendMessageRow($row);
@@ -2047,7 +2074,8 @@ final class SessionHost
         }
 
         try {
-            $this->transcripts->save($this->sessionId, $this->history);
+            $this->transcripts->save($this->sessionId, $this->history, $this->sends->unsaved());
+            $this->sends->saved();
         } catch (\Throwable) {
             // A failed save never costs the session its turn; the next one retries.
         }

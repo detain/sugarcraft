@@ -144,11 +144,12 @@ final class TranscriptStore
      * pending snapshot first so the two cannot land out of order.
      *
      * @param list<Message> $history
+     * @param list<string> $sends the keys of the messages this save takes in for the first time
      *
      * @throws \Throwable whatever the store throws: unlike the debounced path,
      *                    a caller that saves synchronously wants to know
      */
-    public function save(string $sessionId, array $history): void
+    public function save(string $sessionId, array $history, array $sends = []): void
     {
         if ($this->store === null) {
             return;
@@ -156,7 +157,7 @@ final class TranscriptStore
 
         $this->writer->flush();
         $store = $this->store;
-        LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, static fn () => $store->saveTranscript($sessionId, $history));
+        LoopBlame::during(LoopBlame::TRANSCRIPT_SAVE, static fn () => $store->saveTranscript($sessionId, $history, $sends));
     }
 
     /** Write any snapshot still waiting on its debounce tick, now. */

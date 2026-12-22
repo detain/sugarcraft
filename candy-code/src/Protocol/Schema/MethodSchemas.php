@@ -138,6 +138,7 @@ final class MethodSchemas
                     'protocol' => Schema::integer(1),
                     'server' => Schema::object([
                         'version' => Schema::string(),
+                        'boot' => Schema::string()->describe('Random, and another one after every start of the server: a request sent to another boot is not recognized when it is repeated.'),
                         'connectionId' => Schema::string(),
                         'root' => Schema::string()->nullable(),
                         'pid' => Schema::integer()->nullable(),
@@ -381,6 +382,14 @@ final class MethodSchemas
             'session.cancel' => [
                 Schema::object([...$sid, 'turnId' => Schema::string(64), 'mode' => Schema::enum(['hard', 'soft']), 'clearQueue' => Schema::boolean()], ['sessionId']),
                 Schema::object(['cancelled' => Schema::boolean(), 'mode' => Schema::enum(['hard', 'soft']), 'cleared' => Schema::integer(0)], ['cancelled', 'mode', 'cleared']),
+            ],
+            'session.received' => [
+                Schema::object([...$sid, 'keys' => Schema::arrayOf(Schema::string(64), TurnMethods::MAX_ASKED_KEYS)], ['sessionId', 'keys']),
+                Schema::object([
+                    'stored' => Schema::arrayOf(Schema::string())->describe('In the transcript: these are never sent again, also when their turn was cut off.'),
+                    'held' => Schema::arrayOf(Schema::string())->describe('Waiting in the running session, which will take them in.'),
+                    'interrupted' => Schema::boolean()->describe('The last turn began and never ended: its process went away.'),
+                ], ['stored', 'held', 'interrupted']),
             ],
             'session.queue' => [$sessionOnly, $items(Schema::ref(D::QUEUE_ENTRY))],
             'session.dequeue' => [

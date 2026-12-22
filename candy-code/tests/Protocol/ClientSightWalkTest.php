@@ -121,6 +121,7 @@ final class ClientSightWalkTest extends TestCase
         'session.get' => 'the transcript',
         'session.list' => 'titles, directories, and what a search was found in',
         'session.queue' => 'the prompts that wait',
+        'session.received' => 'keys only their sender knows',
         'session.shares' => 'the links of the pages published',
         'session.subscribe' => 'the transcript, and the questions that are open',
         'session.unsubscribe' => 'nothing',
@@ -677,6 +678,7 @@ final class ClientSightWalkTest extends TestCase
             'fs.search' => [['query' => 'a']],
             'files.read' => [$session + ['path' => 'a.txt']],
             'files.diff' => [$session + ['path' => 'a.txt']],
+            'session.received' => [$session + ['keys' => ['k']]],
             'bg.output' => [['bgId' => $this->owner->call('bg.list')['items'][0]['bgId'] ?? '']],
         ];
     }

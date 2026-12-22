@@ -570,6 +570,7 @@ candy-code/tests/Workflows/StageWorktreeIsolationTest.php	1.510	12
 candy-code/tests/Cli/ProjectTierRefusalInventoryTest.php	1.507	15
 candy-code/tests/Tools/ExtraRootsTest.php	1.500	40
 candy-code/tests/Palette/PaletteSearchTest.php	1.500	130
+candy-code/tests/Server/SessionReceivedTest.php	1.500	5
 candy-code/tests/Session/Gc/GcVacuumTest.php	1.499	4
 candy-code/tests/Cli/WindowsSwapTest.php	1.494	8
 candy-code/tests/Backend/EngineBackendCacheHealthTest.php	1.490	7
@@ -998,6 +999,7 @@ candy-code/tests/Background/WorkflowDaemonRunsTest.php	0.300	7
 candy-code/tests/App/SessionNameSurfacesTest.php	0.300	5
 candy-code/tests/Agents/ScopedBashGrantTest.php	0.300	38
 candy-code/tests/Session/OlderBuildGuardTest.php	0.300	19
+candy-code/tests/Session/ReceivedSendsTest.php	0.300	4
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25

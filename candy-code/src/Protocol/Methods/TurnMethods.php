@@ -8,6 +8,7 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend\QueueMode;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Host\TurnTicket;
@@ -20,6 +21,7 @@ use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Server\ServerConfig;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 
 /**
  * Prompting (Appendix O §6.3 "turn", §6.6): send, steer, interrupt, cancel,
@@ -59,6 +61,9 @@ final class TurnMethods
 
     /** Raster kinds `session.send`'s `images` may declare; the handler re-sniffs and this list must match what {@see FileMentions::sniffImage()} recognizes. */
     public const PASTED_IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+    /** How many keys one `session.received` may ask about. */
+    public const MAX_ASKED_KEYS = 64;
 
     /** How many base64 images one `session.send` may carry (WEB-5b, the composer paste strip). */
     public const MAX_IMAGES = 4;
@@ -114,6 +119,7 @@ final class TurnMethods
     {
         $registry->add(MethodSpec::new('session.send', Scope::Write, 'Send a prompt: start a turn, or queue / steer / interrupt the running one.', self::send(...), true));
         $registry->add(MethodSpec::new('session.cancel', Scope::Write, 'Cancel the running turn (hard, or soft at the next step boundary).', self::cancel(...), true));
+        $registry->add(MethodSpec::new('session.received', Scope::Read, 'Which messages, by the idempotencyKey they were sent with, the session has: asked after a restart, over which a repeated key is no longer recognized.', self::received(...)));
         $registry->add(MethodSpec::new('session.queue', Scope::Read, 'The prompts queued behind the running turn.', self::queue(...)));
         $registry->add(MethodSpec::new('session.dequeue', Scope::Write, 'Remove a queued prompt.', self::dequeue(...), true));
     }
@@ -396,6 +402,31 @@ final class TurnMethods
         $host = $call->host(SessionMethods::sessionId($params));
 
         return ['items' => $call->feed($host)->queueEntries()];
+    }
+
+    /**
+     * Answered from the store when the session is not open here: a client asks
+     * right after a restart, and asking must not start anything.
+     *
+     * @return array{stored: list<string>, held: list<string>, interrupted: bool}
+     */
+    private static function received(CallContext $call, Params $params): array
+    {
+        $sessionId = SessionMethods::sessionId($params);
+        $keys = \array_values(\array_unique($params->strings('keys', self::MAX_ASKED_KEYS, 64)));
+        $hub = $call->server->hub();
+        $host = $hub->get($sessionId);
+        $store = $hub->workspace()->sessionStore;
+        if ($host === null && $store?->session($sessionId) === null) {
+            throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
+        }
+        $events = $store instanceof EnhancedSessionStore ? $store : null;
+
+        return ($host?->sentUnder($keys) ?? ['stored' => $events?->receivedSends($sessionId, $keys) ?? [], 'held' => []]) + [
+            // A turn says when it ends, whatever ends it but the death of its process.
+            'interrupted' => $host?->isBusy() !== true
+                && $events?->lastSessionEventOf($sessionId, [SessionEvent::TURN_STARTED, SessionEvent::TURN_COMPLETED]) === SessionEvent::TURN_STARTED,
+        ];
     }
 
     /** @return array<string, mixed> */

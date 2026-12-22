@@ -147,5 +147,10 @@ export const useMemoryStore = defineStore('memory', () => {
     return result
   }
 
+  // A change the connection broke under shows here, or does not.
+  connection.onHello(() => {
+    if (complete.value !== null || query.value !== '') void reload()
+  })
+
   return { sessionId, show, scope, entries, complete, query, loading, error, revisions, historyLoading, load, search, add, edit, remove, log, undo }
 })

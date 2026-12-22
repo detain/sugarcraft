@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { login, logout, SECRET_KEY, storedLoginSecret, ticket, wsUrl } from '../protocol/auth'
 import { CandyCodeClient, type ClientOptions, type ClientStatus, type HelloResult } from '../protocol/client'
 import type { EventEnvelope, MethodName, MethodParams, MethodResult, Subscription } from '../protocol/generated'
@@ -39,7 +39,8 @@ const LABELS: Record<ClientStatus, string> = {
 export interface SessionFollower {
   cursor(): number | null
   event(envelope: EventEnvelope): void
-  resumed(result: Subscription | { error: string } | undefined): void
+  /** $restarted: another process answers than before the connection broke, and nothing that was only running or waiting is there any more. */
+  resumed(result: Subscription | { error: string } | undefined, restarted?: boolean): void
   resubscribe(dropped: number, hostLost: boolean): void
 }
 
@@ -97,6 +98,8 @@ export const useConnectionStore = defineStore('connection', () => {
   let account: string | null = null
   /** The browser's cache scope while this page was connected: gone once another tab signs out. */
   let scope: string | null = null
+  /** The process that answered last (`server.boot`). */
+  let boot: string | null = null
   const statusLabel = computed(() => t(LABELS[status.value]))
   const connected = computed(() => status.value === 'connected')
   const scopes = computed(() => hello.value?.principal.scopes ?? [])
@@ -307,10 +310,12 @@ export const useConnectionStore = defineStore('connection', () => {
       // a fresh resubscribe. Isolation mirrors flush() above; the absence
       // agreement with the wire guard is pinned by helloSpineIsolation.spec.ts
       // and the client.spec.ts M-19 family.
+      const restarted = boot !== null && boot !== (result.server.boot ?? '')
+      boot = result.server.boot ?? ''
       const resumed = (result.resumed ?? {}) as Record<string, Subscription | { error: string }>
       for (const [id, follower] of followers) {
         try {
-          follower.resumed(resumed[id])
+          follower.resumed(resumed[id], restarted)
         } catch {
           // one consumer's crash is not the spine's
         }
@@ -341,6 +346,18 @@ export const useConnectionStore = defineStore('connection', () => {
 
   function stop(): void {
     client?.stop()
+  }
+
+  /** Settles once there is a connection; false when somebody else has taken this page over by then. */
+  function whenConnected(): Promise<boolean> {
+    const before = takeovers.value
+    return new Promise((resolve) => {
+      const stopWatching = watch([connected, takeovers], () => {
+        if (!connected.value && takeovers.value === before) return
+        void nextTick(() => stopWatching())
+        resolve(takeovers.value === before)
+      }, { immediate: true, flush: 'sync' })
+    })
   }
 
   /** Reconnect at once instead of waiting out the backoff. */
@@ -496,6 +513,7 @@ export const useConnectionStore = defineStore('connection', () => {
     start,
     stop,
     retryNow,
+    whenConnected,
     signIn,
     signOut,
     forget,

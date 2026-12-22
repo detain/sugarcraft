@@ -63,7 +63,6 @@ const KNOWN_RAWS = [
   "src-web/protocol/client.ts|ts|server.hello returned a malformed result",
   "src-web/protocol/client.ts|ts|signed out by the server",
   "src-web/protocol/client.ts|ts|the server did not answer after tries",
-  "src-web/protocol/jsonrpc.ts|ts|the connection to the server was lost",
   "src-web/stores/clientTools.ts|ts|the call had already reached its deadline when it arrived here",
   "src-web/stores/clientTools.ts|ts|the tool did not finish before its deadline",
   "src-web/stores/clientTools.ts|ts|this tab no longer implements that tool",
@@ -154,7 +153,8 @@ describe('raw-copy census (MA-17)', () => {
     // behind web.* keys). The floor is the MEASURED figure, re-derived — the
     // set-equality leg above stays exact, so this tightens the ratchet, never loosens it.
     // 2026-12-22: 42, the reducer's own rows and the panels' last sentences are catalog keys.
-    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(42)
+    // 2026-12-22: 41, the lost connection is told from the catalog.
+    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(41)
   })
 
   test('the shipped tree matches the frozen offender roster exactly', () => {

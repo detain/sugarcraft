@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { FakeSocket, FakeTimers, flush, helloResult } from '../../__tests__/fakes'
 import { AuthError } from '../auth'
-import { CandyCodeClient } from '../client'
-import type { EventEnvelope } from '../generated'
+import { CandyCodeClient, RESEND_WITHIN_MS } from '../client'
+import { IDEMPOTENT_METHODS, type EventEnvelope } from '../generated'
 import { ProtocolError } from '../jsonrpc'
+import { shownIn } from '../outcome'
 import { Backoff } from '../reconnect'
 
 function harness(options: { resume?: () => Record<string, number>; connectUrl?: () => Promise<string> } = {}) {
@@ -193,7 +194,37 @@ describe('CandyCodeClient', () => {
     await flush()
     handshake()
     socket().drop()
-    await expect(write).rejects.toMatchObject({ kind: 'disconnected' })
+    await expect(write).rejects.toMatchObject({ kind: 'outcome_unknown', data: { method: 'session.send' } })
+  })
+
+  it('sends no change a second time to another process, or once the server has forgotten its key', async () => {
+    const { client, socket, timers, handshake } = harness()
+    client.start()
+    await flush()
+    handshake()
+    const writes = [client.request('bg.spawn', { task: 't' }), client.request('session.create', {})]
+    socket().drop()
+    const held = client.request('memory.add', { scope: 'user', content: 'never sent before' } as never)
+    timers.advance(500)
+    await flush()
+    handshake({ server: { version: '1.0.0', connectionId: 'c2', boot: 'boot-2' } })
+    expect(socket().sent.map((frame) => frame.method)).toEqual(['server.hello', 'memory.add'])
+    await expect(writes[0]).rejects.toMatchObject({ kind: 'outcome_unknown', message: expect.stringContaining('look here: Background') })
+    await expect(writes[1]).rejects.toMatchObject({ kind: 'outcome_unknown', message: expect.stringContaining('look here: Sessions') })
+    socket().answer({})
+    await held
+
+    const late = client.request('session.send', { sessionId: 's', text: 'hi' })
+    late.catch(() => {})
+    timers.advance(RESEND_WITHIN_MS)
+    await flush()
+    if (client.status !== 'connected') handshake({ server: { version: '1.0.0', connectionId: 'c3', boot: 'boot-2' } })
+    expect(socket().sent.map((frame) => frame.method)).toEqual(['server.hello'])
+    await expect(late).rejects.toMatchObject({ kind: 'outcome_unknown' })
+  })
+
+  it('names a place to look for every change there is', () => {
+    for (const method of IDEMPOTENT_METHODS) expect(shownIn(method), method).toMatch(/^[A-Z][A-Za-z ]+$/)
   })
 
   it('is signed out, without retrying, when the ticket is refused', async () => {
@@ -276,7 +307,7 @@ describe('CandyCodeClient', () => {
     expect(client.lastError).toBe('the server did not answer after 6 tries')
     expect(timers.pending).toBe(0)
     // A verdict, not a wait: nothing is held for a reconnect that will not come.
-    await expect(write).rejects.toMatchObject({ kind: 'disconnected' })
+    await expect(write).rejects.toMatchObject({ kind: 'outcome_unknown' })
 
     // The banner's way back spends a fresh ladder.
     client.start()

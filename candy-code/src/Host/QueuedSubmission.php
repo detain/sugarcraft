@@ -45,6 +45,8 @@ final class QueuedSubmission
         public readonly bool $notice = false,
         /** Whether the transcript already says that the turn read this entry ({@see noteDeliveries()}). */
         private readonly bool $noted = false,
+        /** The key its sender gave it (`session.send {idempotencyKey}`), or null. */
+        public readonly ?string $sendKey = null,
     ) {
     }
 
@@ -86,6 +88,18 @@ final class QueuedSubmission
     public function withQueueId(string $queueId): self
     {
         return $this->mutate(['queueId' => $queueId]);
+    }
+
+    /** A copy its sender will ask for by $key. */
+    public function withSendKey(?string $key): self
+    {
+        return $this->mutate(['sendKey' => $key]);
+    }
+
+    /** The key of an entry the turn has read and the transcript does not say so yet. */
+    public function unnotedKey(): ?string
+    {
+        return $this->noted || $this->deliveredAtStep() === null ? null : $this->sendKey;
     }
 
     /** The step at which the turn read this entry's steer, or null when it never did. */
@@ -162,7 +176,7 @@ final class QueuedSubmission
         }
         $options = SubmitOptions::new()->withAttachments($this->attachments);
         if ($this->deliveredAtStep() === null) {
-            return [$this->text, $options->withResolveMentions($this->resolveMentions)->withNotice($this->notice)];
+            return [$this->text, $options->withResolveMentions($this->resolveMentions)->withNotice($this->notice)->withIdempotencyKey($this->sendKey)];
         }
 
         // The text already reached the model; the caption is harness-written,
@@ -215,6 +229,7 @@ final class QueuedSubmission
             'queueId' => $this->queueId,
             'notice' => $this->notice,
             'noted' => $this->noted,
+            'sendKey' => $this->sendKey,
             ...$changes,
         ];
 
@@ -227,6 +242,7 @@ final class QueuedSubmission
             $state['queueId'] === null ? null : (string) $state['queueId'],
             (bool) $state['notice'],
             (bool) $state['noted'],
+            $state['sendKey'] === null ? null : (string) $state['sendKey'],
         );
     }
 }

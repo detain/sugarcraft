@@ -146,6 +146,16 @@ export class CandyCodeServer {
     this.child = null
   }
 
+  /** Freeze the process: what is sent to it from now on arrives and is never read. */
+  freeze(): void {
+    this.child?.kill('SIGSTOP')
+  }
+
+  /** Start again after {@link kill}, on the same port and state. */
+  async revive(): Promise<void> {
+    await this.launch(this.port)
+  }
+
   /**
    * Stop and start again on the same port and state. Sessions and browser
    * sign-ins persist; with $forgetSignIns the server comes back without the

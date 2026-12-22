@@ -110,6 +110,7 @@ final class ServerMethods
                 // Resolved, as a session's `cwd` is, so a client can compare the two.
                 'root' => SessionDirectory::of(['cwd' => $config->root ?? $workspace->root])->path ?? $config->root ?? $workspace->root,
                 'pid' => \getmypid(),
+                'boot' => $call->server->bootId(),
             ],
             'features' => [
                 'methods' => $call->methods->names(),

@@ -184,6 +184,10 @@ trait SessionCommands
         if ($result->isRefused()) {
             return TurnTicket::refused((string) $result->error);
         }
+        if (!$this->isBusy()) {
+            // One that runs beside a turn did not come through admit().
+            $this->sends->arrived();
+        }
 
         // C-CTX-2.d: the dispatched name rides into the result application
         // so the context-changing roster can be keyed on it (see

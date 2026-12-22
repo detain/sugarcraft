@@ -495,6 +495,29 @@ Every method that changes something takes an optional `idempotencyKey` (up to
 doing the thing twice — a prompt resent after a dropped connection is not a
 second turn. Answers are kept five minutes, at most 1,000.
 
+They are kept in memory, so a restarted server takes a repeat for a new
+request. `server.hello` therefore names the process that answers
+(`server.boot`, another random id after every start), and a client sends a
+change again by itself only to the `boot` it was first sent to, and only within
+those five minutes. What becomes of a change that was sent and not answered when
+the server is another one:
+
+| Methods | Over a restart |
+| --- | --- |
+| `session.send` | The key is stored with the message, in the same transaction, so `session.received {sessionId, keys}` tells: `stored` ones are in the transcript and are never sent again, also when their turn was cut off (`interrupted`); one that is neither `stored` nor `held` never arrived, or waited in the queue, which is in memory. The keys of a session are kept seven days. |
+| `permission.respond` | The question ended with the process that asked it: `permission.pending` no longer lists it, and an answer to it is refused. |
+| `session.create`, `session.fork`, `session.import`, `session.delete`, `session.rename`, `session.pin`, `session.archive`, `session.unarchive`, `session.close` | Done or not done: `session.list` shows it. A repeat would make a second session. |
+| `session.share`, `session.unshare` | `session.shares` lists the links there are. |
+| `memory.*`, `context.instructionWrite`, `settings.set`, `permission.forget`, `schedules.set`, `token.*`, `push.*` | Written to disk or not: `memory.list`, `files.read`, `settings.get`, `permission.rules`, `schedules.list`, `token.list` show it. |
+| `bg.spawn`, `bg.inject`, `bg.stop` | A background session outlives the server: `bg.list` shows whether it was started or stopped, the conversation whether its result was handed in. |
+| `workflow.*`, `agents.*` | What ran in the server ended with it and `workflow.runs` and `agents.subtree` say so; a run in a process of its own goes on, and its transcript shows the message it was sent. |
+| `command.exec`, `session.setMode`, `session.cancel`, `session.dequeue` | The transcript shows what a command wrote. Mode, queue and running turn were the process's own and are gone. |
+| `generate.submit`, `audio.transcribe`, `shells.*`, `tools.client.*`, `workspace.*`, `server.shutdown` | Belonged to the process and ended with it. |
+
+The web page repeats none of these after a restart. It looks a message up as
+above, and says of everything else that it is not known whether it was done and
+where that shows. The attached terminal repeats answers to questions only.
+
 ### Methods
 
 Scope `read` is enough for everything that only looks; the owner holds all four
@@ -581,6 +604,7 @@ it and the two tables below are generated from the code
 | `session.list` | read |  | — | The workspace's sessions, newest activity first, paged. |
 | `session.pin` | write | yes | `sessionId`, `pinned` | Pin a session, or unpin it: clients list pinned sessions first, and pruning spares them. |
 | `session.queue` | read |  | `sessionId` | The prompts queued behind the running turn. |
+| `session.received` | read |  | `sessionId`, `keys` | Which messages, by the idempotencyKey they were sent with, the session has: asked after a restart, over which a repeated key is no longer recognized. |
 | `session.rename` | write | yes | `sessionId`, `name` | Rename a session. |
 | `session.send` | write | yes | `sessionId`, `text` | Send a prompt: start a turn, or queue / steer / interrupt the running one. |
 | `session.setMode` | write | yes | `sessionId`, `permissionMode` | The permission mode the session's next turns run in. |
