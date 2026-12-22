@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Providers\ModelMetadata;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
 use SugarCraft\Code\Tests\Support\HostProc;
 
@@ -118,6 +119,7 @@ final class WorkflowResumeVerbTest extends TestCase
 
         self::assertSame(1, $code);
         self::assertSame('', $out);
+        self::assertFileDoesNotExist($this->home . '/.candy-code/cache/' . ModelMetadata::CACHE_FILE, 'nothing is fetched from outside');
         self::assertStringContainsString("{$runId}", $err);
         self::assertStringContainsString('completed, so there is nothing left to do', $err);
     }
@@ -199,7 +201,7 @@ final class WorkflowResumeVerbTest extends TestCase
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', "{$this->home}/{$key}.out", 'w'], 2 => ['file', "{$this->home}/{$key}.err", 'w']],
             $pipes,
             $this->project,
-            ['PATH' => getenv('PATH') ?: '/usr/bin:/bin', 'HOME' => $this->home, 'TMPDIR' => $this->home, 'CANDY_CODE_MCP_DISABLE' => '1'],
+            ['PATH' => getenv('PATH') ?: '/usr/bin:/bin', 'HOME' => $this->home, 'TMPDIR' => $this->home, 'CANDY_CODE_MCP_DISABLE' => '1', ModelMetadata::OPT_OUT_ENV => '1'],
         );
         self::assertIsResource($process);
         $this->children[$key] = $process;

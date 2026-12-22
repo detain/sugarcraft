@@ -8,6 +8,7 @@ use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Subcommands;
+use SugarCraft\Code\Providers\ModelMetadata;
 use SugarCraft\Code\Tests\Support\ChildOpcache;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -1009,6 +1010,8 @@ PHP;
             'HOME' => $home,
             'TMPDIR' => $home,
             'CANDY_CODE_MCP_DISABLE' => '1',
+            // The price table is fetched from outside, by a process that outlives the child.
+            ModelMetadata::OPT_OUT_ENV => '1',
         ] + (HostProc::windows() ? ['TMP' => $home, 'TEMP' => $home] + HostProc::baseEnv() : []);
 
         $process = \proc_open(
