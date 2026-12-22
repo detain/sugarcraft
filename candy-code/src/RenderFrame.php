@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code;
 
 use SugarCraft\Code\Tui\DisplayPath;
+use SugarCraft\Code\Tui\Transcript\TranscriptLayout;
 
 /**
  * The per-frame mutable state of one {@see Renderer::renderView()} paint.
@@ -79,6 +80,15 @@ final class RenderFrame
      * @var array{0: int, 1: int, 2: int, 3: int}|null
      */
     private ?array $transcriptView = null;
+
+    /**
+     * For a frame of the transcript's end alone: the layout of that end, which
+     * {@see $transcriptView} counts its rows in, and the visible row it starts
+     * at. Null for a whole frame, whose layout the block cache keeps.
+     *
+     * @var array{0: TranscriptLayout, 1: int}|null
+     */
+    private ?array $transcriptEnd = null;
 
     /**
      * The key of the one thought Ctrl+O reaches in this frame — the only
@@ -365,6 +375,17 @@ final class RenderFrame
     public function transcriptView(): ?array
     {
         return $this->transcriptView;
+    }
+
+    public function noteTranscriptEnd(TranscriptLayout $layout, int $from): void
+    {
+        $this->transcriptEnd = [$layout, $from];
+    }
+
+    /** @return array{0: TranscriptLayout, 1: int}|null */
+    public function transcriptEnd(): ?array
+    {
+        return $this->transcriptEnd;
     }
 
     public function resetToolRowHeads(): void
@@ -714,6 +735,12 @@ final class RenderFrame
     public function noteScrolledShort(int $at): void
     {
         $this->scrolledShortAt = $at;
+    }
+
+    /** The chat is scrolled to what this frame shows by now. */
+    public function forgetScrolledShort(): void
+    {
+        $this->scrolledShortAt = null;
     }
 
     public function scrolledShort(): bool

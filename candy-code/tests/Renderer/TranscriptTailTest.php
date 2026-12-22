@@ -179,7 +179,7 @@ final class TranscriptTailTest extends TestCase
                 $body = Renderer::render($chat);
                 $stats = Renderer::transcriptWindowStats();
                 $work[$rows][$n] = $stats['rendered'] + $stats['served'];
-                self::assertStringContainsString("↑{$chat->scrollOffset()} ", $body, 'how far it goes is not known yet');
+                self::assertStringContainsString("↑ {$chat->scrollOffset()} · End ↓", $body, 'how far it goes is not known yet');
                 $frames[] = [$chat, self::rowsOf($body)];
             }
         }
@@ -219,7 +219,7 @@ final class TranscriptTailTest extends TestCase
                 if (!Renderer::publishedFrame()->scrolledShort()) {
                     break;
                 }
-                self::assertMatchesRegularExpression('/↑\d+… /u', $body, 'it is on its way');
+                self::assertMatchesRegularExpression('/↑ \d+… · End ↓/u', $body, 'it is on its way');
                 self::assertLessThan(60, $frames, 'it does not get there');
                 do {
                     $more = Renderer::fillTranscript(0);
@@ -285,6 +285,75 @@ final class TranscriptTailTest extends TestCase
         self::assertTrue(Renderer::wantsRepaint(), 'then it goes on');
         self::assertSame(self::whole($jump)[0], Renderer::render($jump));
         self::assertFalse(Renderer::wantsRepaint());
+    }
+
+    /**
+     * Ctrl+O scrolled back answers a row in view and keeps it in its place:
+     * from the end alone the same as with every row laid out, also when the
+     * rest is laid out before the key or before the next frame.
+     */
+    public function testARowInViewOpensInPlaceWhileRowsAreLeftOut(): void
+    {
+        $start = self::chat(800);
+        $press = static function (Chat $chat): Chat {
+            [$next] = $chat->update(new KeyMsg(KeyType::Char, 'o', ctrl: true));
+            self::assertInstanceOf(Chat::class, $next);
+
+            return $next;
+        };
+        $told = static function (): void {
+        };
+        $opened = 0;
+        foreach ([5, 28, 40, 77, 150, 210] as $offset) {
+            $chat = $start->withScrollOffset($offset);
+            Renderer::leaveRowsTo(null);
+            self::dropBlockCache();
+            Renderer::render($chat);
+            $open = $press($chat);
+            $body = self::rowsOf(Renderer::render($open));
+            $closed = $press($open);
+            $opened += $open->scrollOffset() === $offset ? 0 : 1;
+
+            foreach (['no more', 'before the key', 'before the frame'] as $filled) {
+                self::dropBlockCache();
+                Renderer::leaveRowsTo($told);
+                Renderer::render($chat);
+                self::assertTrue(self::filling());
+                if ($filled === 'before the key') {
+                    Renderer::fillTranscript();
+                }
+                $seen = $press($chat);
+                self::assertSame([$open->expanded(), $open->scrollOffset()], [$seen->expanded(), $seen->scrollOffset()], "{$offset}, {$filled}");
+                $twice = $press($seen);
+                self::assertSame([$closed->expanded(), $closed->scrollOffset()], [$twice->expanded(), $twice->scrollOffset()], "{$offset}, {$filled}, twice");
+                if ($filled === 'before the frame') {
+                    Renderer::fillTranscript();
+                }
+                self::assertSame($body, self::rowsOf(Renderer::render($seen)), "{$offset}, {$filled}");
+                Renderer::fillTranscript();
+                self::assertSame(self::whole($seen)[0], Renderer::render($seen), "{$offset}, {$filled}, all of it");
+            }
+        }
+        self::assertGreaterThan(2, $opened, 'the rows opened above the bottom of the view');
+    }
+
+    /** A view on its way up stops at the row the reader opens. */
+    public function testARowOpenedDuringAJumpStopsIt(): void
+    {
+        $chat = self::chat(3000);
+        Renderer::render($chat);
+        $jump = $chat->withScrollOffset(100_000);
+        Renderer::render($jump);
+        $at = Renderer::publishedFrame()->scrolledShortAt();
+        self::assertNotNull($at);
+
+        $open = $jump->update(new KeyMsg(KeyType::Char, 'o', ctrl: true))[0];
+        self::assertInstanceOf(Chat::class, $open);
+        self::assertNotSame($jump->expanded(), $open->expanded());
+        self::assertEqualsWithDelta($at, $open->scrollOffset(), 30);
+        self::assertFalse(Renderer::wantsRepaint());
+        Renderer::render($open);
+        self::assertFalse(Renderer::publishedFrame()->scrolledShort());
     }
 
     /** The guess was too high: the next key counts from the true top. */

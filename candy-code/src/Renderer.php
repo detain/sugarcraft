@@ -1566,15 +1566,16 @@ final class Renderer
      * viewport stood in it; null when that frame kept no layout (an open
      * Agent View, an empty transcript). For {@see OutputToggle}, which like a
      * click is asked between frames. The layout is the live one: the next
-     * paint writes over it. `cols` and `height` are the size the chat was
-     * painted at.
+     * paint writes over it. A frame of the transcript's end alone answers with
+     * the layout of that end, and `top` counts from its first row. `cols` and
+     * `height` are the size the chat was painted at.
      *
      * @return array{layout: TranscriptLayout, top: int, rows: int, cols: int, height: int}|null
      */
     public static function paintedTranscript(): ?array
     {
         $view = self::publishedFrame()->transcriptView();
-        $layout = self::$blockCache?->layout();
+        $layout = self::publishedFrame()->transcriptEnd()[0] ?? self::$blockCache?->layout();
 
         return $view === null || $layout === null || !$layout->valid
             ? null
@@ -1586,7 +1587,8 @@ final class Renderer
      * painting its next frame early. At the size of the last frame every
      * block that did not change is taken from it, and the paint that follows
      * takes this one's work in turn; at another size the whole transcript is
-     * laid out twice.
+     * laid out twice. After a frame of the transcript's end alone, the rows
+     * from the same place on.
      *
      * Nothing of it is on screen, so the frame and the click zones that are
      * stay the published ones.
@@ -1594,14 +1596,22 @@ final class Renderer
     public static function transcriptRowsOf(Chat $chat, int $cols, int $rows): int
     {
         [$frame, $scanner] = [self::publishedFrame(), self::$scanner];
+        // Nor did it leave anything out that is to be laid out for a frame.
+        [$leftOut, $endPainted] = [self::$leftOut, self::$endPainted];
         self::$scanner = null;
+        $end = null;
         try {
-            self::paintView($chat->withSize($cols, $rows), null, [], true);
+            self::paintView($chat->withSize($cols, $rows), null, [], true, $frame->transcriptEnd()[1] ?? 0);
+            $end = self::publishedFrame()->transcriptEnd();
         } finally {
             [self::$frame, self::$scanner] = [$frame, $scanner];
+            [self::$leftOut, self::$endPainted] = [$leftOut, $endPainted];
+        }
+        if ($end !== null) {
+            $frame->noteTranscriptEnd(...$end);
         }
 
-        return self::$blockCache?->layout()->bodyRows ?? 0;
+        return ($end[0] ?? self::$blockCache?->layout())->bodyRows ?? 0;
     }
 
     /** The rows an open thought takes at $width, its head included ({@see renderThought()}). */
@@ -1668,6 +1678,14 @@ final class Renderer
         $had = $goesOn ? $last['lines'] : 3 * $chat->rows();
 
         return min($needed, max($had, min($had + $step, self::TAIL_MAX_LINES)));
+    }
+
+    /** How far up the published frame shows $chat, which may be on its way further up. */
+    public static function shownScrollOffset(Chat $chat): int
+    {
+        $frame = self::publishedFrame();
+
+        return $frame->scrolledShortAt() ?? min($chat->scrollOffset(), $frame->maxScrollOffset());
     }
 
     /**
@@ -2217,8 +2235,10 @@ final class Renderer
      * $transcriptWindow}) or whole.
      *
      * @param array<string, true> $agentStripDismissed
+     * @param int|null            $from the visible row to paint the transcript from, 0 for all of it;
+     *                                  null leaves out what {@see leaveRowsTo()} allows
      */
-    private static function paintView(Chat $chat, ?string $agentStripFocus, array $agentStripDismissed, bool $window): View
+    private static function paintView(Chat $chat, ?string $agentStripFocus, array $agentStripDismissed, bool $window, ?int $from = null): View
     {
         $theme = $chat->theme();
         $images = new ImageLayer();
@@ -2272,7 +2292,7 @@ final class Renderer
         $scrollTo = max(0, self::heldOffset() ?? $chat->scrollOffset());
         // Scrolled back, the end has to start that much further up.
         $pass = self::$rowsLeftTo !== null && $cache !== null
-            ? TranscriptPass::tail(self::linesFromTheEnd($chat, $scrollTo))
+            ? ($from === null ? TranscriptPass::tail(self::linesFromTheEnd($chat, $scrollTo)) : TranscriptPass::from($from))
             : null;
         $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
@@ -2410,6 +2430,15 @@ final class Renderer
         $bodyLines = array_sum($pieceLines);
         $bodyFirstLine = $pieces === [] ? '' : explode("\n", $pieces[0], 2)[0];
         if ($pass !== null && $leftOut) {
+            if ($pass->painted !== null) {
+                $pass->painted->pieces = \array_slice($pieces, 0, 2 * $settledBlocks - 1);
+                $pass->painted->pieceLines = \array_slice($pieceLines, 0, 2 * $settledBlocks - 1);
+                $pass->painted->bodyRows = $bodyLines;
+                $pass->painted->heads = $drawing->toolRowHeads();
+                $pass->painted->headKeys = $drawing->toolRowKeys();
+                $pass->painted->valid = true;
+                $drawing->noteTranscriptEnd($pass->painted, $pass->from);
+            }
             // The rows left out are counted as if they were like these ones,
             // until they are laid out.
             $skipped = (int) ceil($bodyLines / max(1, $pass->end - $pass->from) * $pass->from);
@@ -2625,7 +2654,10 @@ final class Renderer
         self::$windowStats['windowLines'] = $bodyLines - $skipped;
         if ($zoned && $zoneMarks !== null) {
             self::commitLayout($layout, $draft, \array_slice($blocks, 0, $settledBlocks), $drawing, $zoneMarks, $bodyLines);
-            $drawing->noteTranscriptView($sliceStart - $aboveRows, $available, $chat->cols(), $chat->rows());
+        }
+        if (($zoned && $zoneMarks !== null) || $drawing->transcriptEnd() !== null) {
+            // In the rows of the layout: the end's own when only that was painted.
+            $drawing->noteTranscriptView($sliceStart - $aboveRows - ($leftOut ? $skipped : 0), $available, $chat->cols(), $chat->rows());
         }
         $drawing->noteMaxScrollOffset($overflow, $leftOut);
         $drawing->noteScreenRows(max(0, $available - $popup), $available + $headerRows + 1, $chat->cols());
@@ -6448,14 +6480,14 @@ final class Renderer
         [$reuse, $recheck] = $reusable();
         if ($pass !== null && $pass->isTail()) {
             $known = $reuse === 0 ? 0 : $plan['positions'][$layout->keys[$reuse - 1]] + 1;
-            $pass->from = \count($history) - $known > self::$tailMinRows
+            $pass->from = $pass->at ?? (\count($history) - $known > self::$tailMinRows
                 ? self::tailStart($history, $runOf, (int) $pass->rows, static function (int $key) use ($emit, $take, $history): int {
                     $emit($key, $history[$key], false);
 
                     return array_sum(array_map(static fn(string $block): int => substr_count($block, "\n") + 2, $take()[0]));
                 })
-                : 0;
-            if ($pass->from - $known <= self::$tailMinRows) {
+                : 0);
+            if ($pass->at === null ? $pass->from - $known <= self::$tailMinRows : $pass->from === 0) {
                 // The layout reaches as far, or nearly (rows were added since
                 // it was asked to): the usual walk paints little more.
                 $pass->from = 0;
@@ -6467,12 +6499,17 @@ final class Renderer
                 }
                 $frame->restoreTranscriptRegistries([], [], []);
                 $zoneMarks = [];
+                $headMarks = [];
                 $keys = array_keys($history);
                 $sections = array_filter($allSections, static fn(int $start): bool => $start > $keys[$pass->from - 1], ARRAY_FILTER_USE_KEY);
                 foreach (\array_slice($history, $pass->from, null, true) as $key => $msg) {
                     $emit($key, $msg, true);
                 }
                 $pass->end = \count($history);
+                $pass->painted = new TranscriptLayout();
+                $pass->painted->history = $fullHistory;
+                $pass->painted->keys = array_column($metas, 1);
+                $pass->painted->headMarks = [...$headMarks, \count($frame->toolRowHeads())];
                 self::$windowStats['visited'] = \count($blocks);
 
                 return $blocks;
@@ -6742,6 +6779,7 @@ final class Renderer
         $width = max(1, $chat->cols() - self::SHELL_CHROME_COLS);
         $frame = self::publishedFrame()->beginNext();
         $frame->noteCtrlOThoughtKey($chat->latestThoughtKey());
+        $frame->noteDisplayPath(DisplayPath::new($chat->projectRoot()));
         $pass->from = $from;
         $zoneMarks = null;
         $draft = null;

@@ -30,6 +30,9 @@ final class TranscriptPass
     /** The visible row the walk stopped before, likewise. */
     public int $end = 0;
 
+    /** For a tail: the layout of what it painted, blocks counted from its first one. */
+    public ?TranscriptLayout $painted = null;
+
     /** For a tail: the transcript's first block, which some of the frame's geometry is measured on. */
     public ?string $firstBlock = null;
 
@@ -47,6 +50,8 @@ final class TranscriptPass
         public readonly ?int $rows,
         /** For a chunk: how many visible rows to go. */
         public readonly int $count = PHP_INT_MAX,
+        /** For a tail: the visible row to start at, 0 for the whole transcript; null to find it. */
+        public readonly ?int $at = null,
     ) {
     }
 
@@ -54,6 +59,12 @@ final class TranscriptPass
     public static function tail(int $rows): self
     {
         return new self(max(1, $rows));
+    }
+
+    /** The transcript from visible row $from on, whatever of it is laid out by now. */
+    public static function from(int $from): self
+    {
+        return new self(1, at: $from);
     }
 
     /** The next $count visible rows from where the layout stands. */

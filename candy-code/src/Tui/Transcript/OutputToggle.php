@@ -81,7 +81,8 @@ final class OutputToggle
      */
     public static function hold(Chat $before, Chat $after, string $key): Chat
     {
-        $offset = $before->scrollOffset();
+        // A view still on its way up stops where the reader pressed the key.
+        $offset = Renderer::shownScrollOffset($before);
         $painted = $offset > 0 && $after !== $before ? Renderer::paintedTranscript() : null;
         $row = $painted === null ? null : self::anchorRow($before, $painted, $key);
         if ($painted === null || $row === null) {
@@ -93,6 +94,7 @@ final class OutputToggle
         $rows = $painted['layout']->bodyRows;
         $nth = \count(array_keys(\array_slice($painted['layout']->headKeys, 0, $row['head']), $key, true));
         $grown = Renderer::transcriptRowsOf($after, $painted['cols'], $painted['height']) - $rows;
+        $painted['layout'] = Renderer::paintedTranscript()['layout'] ?? $painted['layout'];
         $moved = self::nthRow($after, $painted, $key, $nth);
         $pushed = $moved === null ? 0 : $moved['row'] - $row['row'];
         $newTop = ($grown < 0 ? min($top, $row['row']) : $top) + $pushed;
@@ -103,7 +105,8 @@ final class OutputToggle
         $ceiling = max(0, $frame->maxScrollOffset() + $grown);
         $offset = min(max(0, $wanted), $ceiling);
         // A second press can arrive before the next paint: it asks this frame.
-        $frame->noteMaxScrollOffset($ceiling);
+        $frame->noteMaxScrollOffset($ceiling, $frame->maxScrollOffsetGuessed());
+        $frame->forgetScrolledShort();
         $frame->noteTranscriptView($newTop + $wanted - $offset, $painted['rows'], $painted['cols'], $painted['height']);
 
         return $after->withScrollOffset($offset);
