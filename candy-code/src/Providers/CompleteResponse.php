@@ -174,6 +174,15 @@ final readonly class CompleteResponse
          * came before the cut.
          */
         public bool $templateLeaked = false,
+        /**
+         * On a streamed chunk, the ids of the tool calls the reply has begun
+         * so far, '' for one that has none yet. The calls themselves arrive
+         * whole on a later chunk, so this is what says that one came before
+         * the text in between ({@see TemplateLeak}).
+         *
+         * @var list<string>
+         */
+        public array $toolCallsBegun = [],
     ) {}
 
     /**

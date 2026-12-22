@@ -1116,7 +1116,11 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
 
         // W1.A1  fragment reassembly, shared with Sglang/OpenAI since
         // X-31a: see ReassemblesStreamedToolCalls::reassembleStreamedToolCalls().
-        $toolCalls = $this->reassembleStreamedToolCalls($delta, $finishReason, $toolCallBuffer);
+        // Buffered first, drained second, so that the calls begun are known
+        // on the finish frame too.
+        $this->reassembleStreamedToolCalls($delta, null, $toolCallBuffer);
+        $begun = self::streamedToolCallsBegun($toolCallBuffer);
+        $toolCalls = $this->reassembleStreamedToolCalls([], $finishReason, $toolCallBuffer);
 
         // W1.A2, applied per chunk here - see
         // SglangProvider::parseChunk()'s docblock for the same per-chunk
@@ -1135,6 +1139,7 @@ final readonly class CustomProvider implements ProviderInterface, RebindsModel, 
             tokensUsed: 0,
             costUsd: 0.0,
             truncated: in_array($finishReason, self::TRUNCATED_FINISH_REASONS, true),
+            toolCallsBegun: $begun,
         );
     }
 

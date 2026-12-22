@@ -3015,6 +3015,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             errorTransient: $chunk->errorTransient,
             truncated: $chunk->truncated,
             usage: $chunk->usage,
+            toolCallsBegun: $chunk->toolCallsBegun,
         );
     }
 
@@ -3050,6 +3051,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
         // {@see flushTruncatedToolCalls()} drains it at the generator's
         // terminal seam for every end except `error`.
         $this->reassembleStreamedToolCalls($delta, null, $toolCallBuffer);
+        $begun = self::streamedToolCallsBegun($toolCallBuffer);
         $declared = $finishReason === 'tool_calls' ? $toolCallBuffer : [];
         $toolCalls = $this->reassembleStreamedToolCalls([], $finishReason, $toolCallBuffer);
         $model = is_string($data['model'] ?? null) && $data['model'] !== '' ? $data['model'] : $this->model;
@@ -3090,6 +3092,7 @@ final readonly class SglangProvider implements ProviderInterface, ReportsServedM
             toolCalls: $toolCalls,
             tokensUsed: 0,
             costUsd: 0.0,
+            toolCallsBegun: $begun,
         );
     }
 

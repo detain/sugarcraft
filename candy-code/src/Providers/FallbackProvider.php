@@ -214,7 +214,7 @@ final class FallbackProvider implements ProviderInterface, ReportsServedModel, M
 
             try {
                 $provider = $this->providerFor($model);
-                $response = TemplateLeak::reply($provider, $provider->complete($this->addressedTo($request, $model)));
+                $response = TemplateLeak::reply($provider, $request, $provider->complete($this->addressedTo($request, $model)));
             } catch (\Throwable $failure) {
                 $reason = self::reasonFor($failure);
                 if (!$this->fallsBack($candidates, $index, $model, $reason, $overflowWindow)) {
@@ -260,7 +260,7 @@ final class FallbackProvider implements ProviderInterface, ReportsServedModel, M
 
             try {
                 $provider = $this->providerFor($model);
-                foreach (TemplateLeak::stream($provider, $provider->completeStream($this->addressedTo($request, $model))) as $key => $chunk) {
+                foreach (TemplateLeak::stream($provider, $request, $provider->completeStream($this->addressedTo($request, $model))) as $key => $chunk) {
                     if (!$started) {
                         $reason = $chunk->isError ? self::reasonFor($chunk) : null;
                         if ($this->fallsBack($candidates, $index, $model, $reason, $overflowWindow)) {

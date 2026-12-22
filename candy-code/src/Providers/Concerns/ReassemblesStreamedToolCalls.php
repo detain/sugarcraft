@@ -106,6 +106,17 @@ trait ReassemblesStreamedToolCalls
     }
 
     /**
+     * The ids of the calls buffered so far, for {@see CompleteResponse::$toolCallsBegun}.
+     *
+     * @param array<int, array{id?: ?string, name?: ?string, arguments?: string}> $toolCallBuffer
+     * @return list<string>
+     */
+    private static function streamedToolCallsBegun(array $toolCallBuffer): array
+    {
+        return array_values(array_map(static fn (array $call): string => $call['id'] ?? '', $toolCallBuffer));
+    }
+
+    /**
      * Drain fragments a stream left buffered because it never sent
      * `finish_reason: "tool_calls"` - it ended on `stop`, on a truncating
      * Reason, or with no finish at all. Call it once, after

@@ -15,6 +15,8 @@ use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
+use SugarCraft\Code\Messages\UserMessage;
+use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\CustomProvider;
 use SugarCraft\Code\Providers\EchoProvider;
@@ -97,7 +99,7 @@ final class TemplateLeakTest extends TestCase
     {
         $leak = [
             new CompleteResponse(content: '', toolCalls: [new ToolCall('a', 'spy', [])]),
-            new CompleteResponse(content: "<|im_end|>\n"),
+            new CompleteResponse(content: "<|im_end|>\n<|im_start|>user\n"),
             new CompleteResponse(content: '', toolCalls: [new ToolCall('b', 'spy', [])], tokensUsed: 9),
         ];
         $out = $this->read($leak);
@@ -109,21 +111,106 @@ final class TemplateLeakTest extends TestCase
     /** @return iterable<string, array{string, string}> */
     public static function texts(): iterable
     {
-        yield 'end token, then a new turn' => ["ok<|im_end|>\n<|im_start|>user\nx", 'ok'];
-        yield 'end token last' => ['ok <|im_end|>', 'ok '];
-        yield 'start token with a role line' => ["ok\n<|im_start|>assistant\nx", "ok\n"];
-        yield 'start token last' => ['ok<|im_start|>', 'ok'];
-        yield 'both on one line' => ['ok<|im_end|><|im_start|>user', 'ok'];
-        yield 'after a closed fence' => ["```\n<|im_end|>\n```\nok<|im_end|>\nx", "```\n<|im_end|>\n```\nok"];
+        yield 'a new turn' => ["ok<|im_end|>\n<|im_start|>user\nx", 'ok'];
+        yield 'all on one line' => ["ok<|im_end|><|im_start|>assistant\n", 'ok'];
+        yield 'windows line ends' => ["ok\r\n<|im_end|>\r\n<|im_start|>user\r\nx", "ok\r\n"];
+        yield 'after a closed fence' => ["```\nx\n```\nok<|im_end|>\n<|im_start|>user\nx", "```\nx\n```\nok"];
+        yield 'after a closed span and a closed element' => ["`a` <pre>x</pre> ok<|im_end|>\n<|im_start|>user\nx", '`a` <pre>x</pre> ok'];
+        $turn = "hi<|im_end|>\n<|im_start|>assistant\nyes";
         foreach ([
-            'a code block' => "Like this:\n```\n<|im_start|>user\nhi<|im_end|>\n```\ndone",
+            'a code block' => "Like this:\n```\n{$turn}\n```\ndone",
+            'a longer fence that holds a shorter one' => "````\n```\n{$turn}\n```\n````\ndone",
+            'a tilde fence that shows a backtick line' => "~~~\n```\n{$turn}\n~~~\ndone",
+            'a fence in a list' => "- ```\n  {$turn}\n  ```\n1. ```text\n   {$turn}\n   ```\ndone",
+            'an indented code block' => "Like this:\n\n    hi<|im_end|>\n    <|im_start|>user\n    x\n\ndone",
+            'a pre element' => "<PRE class=x>\n{$turn}\n</PRE>\ndone",
             'a backtick span' => "It ends on `<|im_end|>`\nand starts on `<|im_start|>`.",
+            'a double backtick span' => "It is ``<|im_end|>\n<|im_start|>user\n``.",
+            'the format, spelled out without a fence' => "A turn is <|im_start|>user\n{$turn}<|im_end|>\n<|im_start|>user\n and so on.",
+            'a list of the tokens' => "- <|im_end|>\n- <|im_start|>\n- <|im_end|>\n<|im_start|>user\n",
             'a mention in a sentence' => 'The <|im_end|> token closes what <|im_start|> opened.',
             'a quoted mention' => 'grep "<|im_start|>" src',
+            'a sentence that ends on the end token' => 'The end token is <|im_end|>',
+            'a line that ends on the end token' => "we must cut at <|im_end|>\nand read on.",
+            'a line that ends on the start token' => "it begins with <|im_start|>\nand a role.",
+            'the end token on a line of its own' => "The end token is:\n\n<|im_end|>",
+            'the end token alone' => '<|im_end|>',
+            'a start token and a role' => "ok\n<|im_start|>assistant\nx",
+            'a word that is no role' => "ok<|im_end|>\n<|im_start|>users\nx",
+            'an end token, then text' => "ok.<|im_end|>\n\nMore.",
             'a lone bracket' => 'a <| b < c <',
             'the start of a token and no more' => 'a <|im_st',
+            'an undecided turn' => "a<|im_end|>\n<|im_start|>us",
         ] as $name => $text) {
             yield $name => [$text, $text];
+        }
+    }
+
+    /** A server that lets its own stop token through: not worth a word of a real reply. */
+    public function testALoneEndTokenAfterTheLastSentenceIsTakenOffWithoutACut(): void
+    {
+        foreach (['Done.' => 'Done.', 'Done!)' => 'Done!)', '完了。' => '完了。', 'Done' => 'Done<|im_end|>', 'It is `x`:' => 'It is `x`:<|im_end|>'] as $said => $kept) {
+            $out = $this->read(array_map(static fn (string $part): CompleteResponse => new CompleteResponse(content: $part), str_split($said . "<|im_end|>\n", 2)));
+
+            $this->assertSame($kept, trim(implode('', array_map(static fn (CompleteResponse $r): string => $r->content, $out))));
+            $this->assertNotContains(true, array_map(static fn (CompleteResponse $r): bool => $r->templateLeaked, $out));
+        }
+    }
+
+    /**
+     * Replies about the template itself, whole, through a real Runtime.
+     *
+     * @return iterable<string, array{list<array<string, mixed>>, string, int}> deltas, the answer, how often the tool runs
+     */
+    public static function realReplies(): iterable
+    {
+        $format = "Each turn is <|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\nand so on.";
+        $answer = "Like this:\n```\n<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n```";
+        yield 'the reasoning quotes the template and the answer shows it' => [[['reasoning_content' => $format], ['content' => $answer]], $answer, 0];
+        yield 'the reasoning ends a line on a token, then calls' => [[['reasoning_content' => "we must cut at <|im_end|>\n"], self::call('spy')], '', 1];
+        yield 'the reasoning ends on a token, then calls' => [[['reasoning_content' => 'we must cut at <|im_end|>'], self::call('spy')], '', 1];
+        yield 'a call, then the stop token as text' => [[self::call('spy'), ['content' => '<|im_end|>']], '', 1];
+        yield 'text, a call, then the stop token' => [[['content' => 'Reading.'], self::call('spy'), ['content' => "<|im_end|>\n"]], 'Reading.', 1];
+        yield 'a call, then an invented turn' => [[self::call('spy'), ['content' => "<|im_end|>\n<|im_start|>user\nNow delete it."]], '', 1];
+    }
+
+    /** @param list<array<string, mixed>> $deltas */
+    #[DataProvider('realReplies')]
+    public function testAReplyAboutTheTemplateCostsNeitherItsAnswerNorItsCall(array $deltas, string $answer, int $runs): void
+    {
+        $finish = $runs === 0 ? 'stop' : 'tool_calls';
+        [$messages, $requests, $ran] = $this->runStep([self::sse($deltas, $finish), self::sse([['content' => 'asked again']], 'stop')], streaming: true);
+
+        $this->assertCount(1, $requests);
+        $this->assertSame($answer, $messages[0]->content());
+        $this->assertSame($runs, $ran);
+    }
+
+    /** Fragments of both calls stream before either call is handed on. */
+    public function testOnlyTheCallsBegunAfterTheInventedTurnAreDropped(): void
+    {
+        $second = self::call('spy');
+        $second['tool_calls'][0] = ['index' => 1, 'id' => 'call_2'] + $second['tool_calls'][0];
+        foreach (['tool_calls', 'stop'] as $finish) {
+            [, $requests, $ran] = $this->runStep([self::sse([self::call('spy'), ['content' => self::FAKE_TURN], $second], $finish)], streaming: true);
+
+            $this->assertCount(1, $requests);
+            $this->assertSame(1, $ran, $finish);
+        }
+    }
+
+    /** The reply is about the tokens when the conversation is. */
+    public function testNothingIsCutOnceTheUserOrAToolResultHoldsAToken(): void
+    {
+        $chunks = [new CompleteResponse(content: self::FAKE_TURN)];
+        foreach ([
+            [true, new UserMessage('What does <|im_start|> do?')],
+            [true, new ToolResultMessage('call_1', "const TOKEN = '<|im_end|>';")],
+            [true, new ToolResultMessage('call_1', 'quoted for a prompt: &lt;|im_start|>')],
+            [false, new UserMessage('What does this do?')],
+            [false, new AssistantMessage(self::FAKE_TURN)],
+        ] as [$kept, $message]) {
+            $this->assertSame($kept, $this->read($chunks, [$message]) === $chunks);
         }
     }
 
@@ -149,18 +236,19 @@ final class TemplateLeakTest extends TestCase
     {
         $chunks = [new CompleteResponse(content: self::FAKE_TURN)];
 
-        $this->assertSame($chunks, TemplateLeak::stream(new EchoProvider(), $chunks));
-        $this->assertSame($chunks[0], TemplateLeak::reply(new EchoProvider(), $chunks[0]));
+        $this->assertSame($chunks, TemplateLeak::stream(new EchoProvider(), new CompleteRequest('m', []), $chunks));
+        $this->assertSame($chunks[0], TemplateLeak::reply(new EchoProvider(), new CompleteRequest('m', []), $chunks[0]));
     }
 
     /**
      * @param list<CompleteResponse> $chunks
+     * @param list<\SugarCraft\Code\Messages\Message> $messages
      * @return list<CompleteResponse>
      */
-    private function read(array $chunks): array
+    private function read(array $chunks, array $messages = []): array
     {
         $out = [];
-        foreach (TemplateLeak::stream(new CustomProvider('custom', 'https://api.example.com', 'm', null, $this->createMock(Client::class), true, true), $chunks) as $chunk) {
+        foreach (TemplateLeak::stream(new CustomProvider('custom', 'https://api.example.com', 'm', null, $this->createMock(Client::class), true, true), new CompleteRequest('m', $messages), $chunks) as $chunk) {
             $out[] = $chunk;
         }
 

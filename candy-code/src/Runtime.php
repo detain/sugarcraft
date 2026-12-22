@@ -1984,7 +1984,7 @@ final class Runtime
                     // the model on the next step and what lands in the transcript, and
                     // that has to be the WHOLE turn. $onToken is an additional live
                     // observer of the same bytes, not a replacement for assembling them.
-                    foreach (\SugarCraft\Code\Providers\TemplateLeak::stream($this->provider, $this->provider->completeStream($request)) as $response) {
+                    foreach (\SugarCraft\Code\Providers\TemplateLeak::stream($this->provider, $request, $this->provider->completeStream($request)) as $response) {
                         $buffer .= $response->content;
                         // Forwarded before the tool-call/reasoning bookkeeping below so a
                         // chunk carrying both text and the start of a tool call still
@@ -2230,7 +2230,7 @@ final class Runtime
                 $lastAttempt = $attempt === $maxAttempts;
 
                 try {
-                    $response = \SugarCraft\Code\Providers\TemplateLeak::reply($this->provider, $this->provider->complete($request));
+                    $response = \SugarCraft\Code\Providers\TemplateLeak::reply($this->provider, $request, $this->provider->complete($request));
                 } catch (\Throwable $e) {
                     if ($lastAttempt || !TransientFailure::isTransient($e)) {
                         throw $e;
