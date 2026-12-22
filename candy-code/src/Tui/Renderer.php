@@ -15,6 +15,7 @@ use SugarCraft\Core\View;
 use SugarCraft\Code\Lang;
 use SugarCraft\Style\Bar\Segment;
 use SugarCraft\Style\Bar\StatusBar as BarStatusBar;
+use SugarCraft\Style\Border;
 use SugarCraft\Style\Layout;
 use SugarCraft\Style\Position;
 use SugarCraft\Style\Style;
@@ -37,6 +38,7 @@ use SugarCraft\Code\Tui\Components\SettingsPane;
 use SugarCraft\Code\Tui\Components\TodoPane;
 use SugarCraft\Code\Tui\Components\TasksPane;
 use SugarCraft\Code\Tui\Components\ToolsPane;
+use SugarCraft\Code\Tui\Components\ListOverlayBox;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Components\SessionsPane;
@@ -49,7 +51,6 @@ use SugarCraft\Constraints\Region;
 use SugarCraft\Mouse\Scanner;
 use SugarCraft\Mouse\Zone;
 use SugarCraft\Overlay\Position as OverlayPosition;
-use SugarCraft\Overlay\Veil;
 
 /**
  * Stateless renderer for the candy-code TUI shell.
@@ -1347,7 +1348,7 @@ final class Renderer
         // full band first, so CENTER means band centre.
         $backdrop = self::padBand($band['middle'], $cols, $paneRows);
 
-        $middle = Veil::new()->withBackdrop(50)->composite(
+        $middle = OverlayVeil::dialog()->composite(
             $form->view($theme, $boxCols, $boxRows),
             $backdrop,
             OverlayPosition::CENTER,
@@ -1433,7 +1434,7 @@ final class Renderer
         // exceed $cols and keeps chrome before rows.
         $boxRows = min($paneRows, 7 + count($dialog->targets()));
 
-        $middle = Veil::new()->withBackdrop(50)->composite(
+        $middle = OverlayVeil::dialog()->composite(
             $dialog->view($cols, $boxRows, $theme),
             $backdrop,
             OverlayPosition::CENTER,
@@ -1467,9 +1468,10 @@ final class Renderer
      * C-TUI-5.e: the first-run provider wizard, a keyboard-only full-band
      * modal on the trust dialog's law. The model's view() chases no width —
      * the host fits each line to the band here: clip over-wide fields at
-     * the frame width, pad every line to the box's own widest row so Veil
-     * centers a rectangle and not a ragged column, and keep the box inside
-     * the pane rows the way the trust dialog keeps its target list. No
+     * the frame width, draw one border around them like the other dialogs,
+     * and keep the box inside the pane rows the way the trust dialog keeps
+     * its target list. A band too short for a border and a line gets the
+     * lines alone. No
      * zones: the wizard answers keys only, so the frame carries none.
      */
     private static function renderFirstRunWizard(
@@ -1490,19 +1492,23 @@ final class Renderer
         $lines = [];
         $boxCols = 0;
         foreach (explode("\n", $wizard->view()) as $line) {
-            $line = self::clipWidth($line, $cols);
+            $line = self::clipWidth($line, max(1, $cols - ListOverlayBox::CHROME_COLS));
             $boxCols = max($boxCols, Width::of($line));
             $lines[] = $line;
         }
 
-        $boxRows = min($paneRows, count($lines));
-        $lines = array_slice($lines, 0, $boxRows);
-        $canvas = implode("\n", array_map(
-            static fn (string $line): string => $line . str_repeat(' ', max(0, $boxCols - Width::of($line))),
-            $lines,
-        ));
+        $framed = $paneRows > 2;
+        $canvas = implode("\n", array_slice($lines, 0, $framed ? $paneRows - 2 : $paneRows));
+        if ($framed) {
+            $canvas = Style::new()
+                ->border(ScreenReaderMode::border(Border::rounded()))
+                ->borderForeground($a->theme()->shellPrimary)
+                ->padding(0, 1)
+                ->width($boxCols)
+                ->render($canvas);
+        }
 
-        $middle = Veil::new()->withBackdrop(50)->composite(
+        $middle = OverlayVeil::dialog()->composite(
             $canvas,
             $backdrop,
             OverlayPosition::CENTER,
@@ -1641,7 +1647,7 @@ final class Renderer
         }
         $box[] = self::reviewDim($theme)->faint()->render(self::reviewText($review->hints()));
 
-        $middle = Veil::new()->withBackdrop(50)->composite(
+        $middle = OverlayVeil::dialog()->composite(
             implode("\n", $box),
             $backdrop,
             OverlayPosition::CENTER,
@@ -1729,7 +1735,7 @@ final class Renderer
 
         // The picker stands alone at the shell (its own docblock's rule): it
         // spends no Chat-side chrome, so 0 keeps its box within the band.
-        $middle = Veil::new()->withBackdrop(50)->composite(
+        $middle = OverlayVeil::dialog()->composite(
             $picker->view($cols, $paneRows, $theme, 0),
             $backdrop,
             OverlayPosition::CENTER,

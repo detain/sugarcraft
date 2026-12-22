@@ -9,9 +9,9 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tui\Components\ListOverlayBox;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Code\Tui\OverlayWidth;
-use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 use SugarCraft\QuickPick\Item;
 use SugarCraft\QuickPick\QuickPick;
@@ -65,10 +65,10 @@ use function str_pad;
  */
 final class MessagePicker
 {
-    /** Title and query lines above the box. */
+    /** Query and section lines above the rows. */
     private const HEADER_LINES = 2;
 
-    /** Border (2) and the hint footer (1) around the body. */
+    /** Border (2) and the key hints (1) around them. */
     private const CHROME_LINES = 3;
 
     /**
@@ -207,7 +207,7 @@ final class MessagePicker
             $content++;
         }
 
-        return [$width + 4, $content + 6];
+        return [$width + ListOverlayBox::CHROME_COLS, $content + ListOverlayBox::CHROME_ROWS];
     }
 
     /**
@@ -229,8 +229,7 @@ final class MessagePicker
 
         $zones = [];
         for ($i = $from; $i < $to; $i++) {
-            // 3 header lines, then the box's top border, before content row 0.
-            $zones[] = [4 + ($i - $from), 0, $width, self::ZONE_PREFIX . $i];
+            $zones[] = [ListOverlayBox::ROWS_TOP + ($i - $from), 0, $width, self::ZONE_PREFIX . $i];
         }
 
         return $zones;
@@ -280,8 +279,8 @@ final class MessagePicker
 
     /**
      * The whole overlay box for a terminal of $cols x $rows: the title, the
-     * live query line, the windowed row list and the hint footer, drawn with
-     * $theme. $shellChromeCols is the frame the host already spends on the
+     * live query line, the windowed row list and the hint footer inside one
+     * frame ({@see ListOverlayBox}), drawn with $theme. $shellChromeCols is the frame the host already spends on the
      * shell (the other Chat overlays pass theirs; the picker stands alone at 0).
      */
     public function view(int $cols, int $rows, Theme $theme, int $shellChromeCols = 0): string
@@ -315,23 +314,15 @@ final class MessagePicker
             $lines[] = Style::new()->foreground($theme->shellMuted)->render(self::fit('  ' . Lang::t('tui.msgpicker.more_below', ['count' => count($hits) - $to]), $width));
         }
 
-        $box = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.msgpicker.box_title') . ' '))
-            ->borderForeground($theme->shellPrimary)
-            ->padding(0, 1)
-            ->width($width);
-
-        $title = Style::new()->foreground($theme->shellPrimary)->bold()
-            ->render(self::fit(' ' . Lang::t('tui.msgpicker.title'), $width + 4));
-        $rule = Style::new()->foreground($theme->border)->render(str_repeat('─', max(0, $width + 4)));
-        $caret = self::fit(Selection::filterTail($this->query . '▏', max(1, $width + 1)), max(1, $width + 1));
-        $queryLine = Style::new()->foreground($theme->shellPrimary)->render(' ' . $caret);
-        $footer = Style::new()->foreground($theme->shellMuted)
-            ->render(self::fit(' ' . Lang::t('tui.msgpicker.hints'), $width + 4));
-
-        return $title . "\n" . $rule . "\n" . $queryLine . "\n"
-            . $box->render(implode("\n", $lines)) . "\n"
-            . $footer;
+        return ListOverlayBox::render(
+            $width,
+            $theme,
+            Lang::t('tui.msgpicker.title'),
+            Selection::filterTail(self::fit($this->query . '▏', \PHP_INT_MAX), max(1, $width)),
+            Lang::t('tui.msgpicker.box_title'),
+            $lines,
+            Lang::t('tui.msgpicker.hints'),
+        );
     }
 
     /**

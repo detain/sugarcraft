@@ -8,6 +8,8 @@ use SugarCraft\CellBuffer\Buffer;
 use SugarCraft\CellBuffer\Cell;
 use SugarCraft\CellBuffer\Hyperlink;
 use SugarCraft\CellBuffer\Style as BufferStyle;
+use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Mouse\Mark;
@@ -38,6 +40,12 @@ final class Veil
 
     /** @var DimMode how the armed scrim writes the backdrop (SO-27, sugar-overlay-021/022) */
     private readonly DimMode $backdropMode;
+
+    /** @var ColorProfile what the terminal can show; the scrim's pen is spelled within it */
+    private readonly ColorProfile $colorProfile;
+
+    /** @var bool Whether the overlay hides the backdrop across its whole block, not just under its own cells */
+    private readonly bool $opaqueForeground;
 
     /** @var AnimationKind|Fade|Scale|Slide|null Animation driver: a preset kind or a carried instance (with custom easing) */
     private readonly AnimationKind|Fade|Scale|Slide|null $animation;
@@ -176,6 +184,8 @@ final class Veil
      * @param int $posY Y offset in rows
      * @param string $content Overlay content for stack-driven compositing
      * @param SegmentMemo|null $segments Shared tokenize memo (null = a fresh one)
+     * @param ColorProfile $colorProfile Colors the scrim may use
+     * @param bool $opaqueForeground Fill short overlay rows to the block's width
      */
     private function __construct(
         int $backdropOpacity = 0,
@@ -196,6 +206,8 @@ final class Veil
         string $content = '',
         bool $reducedMotion = false,
         ?SegmentMemo $segments = null,
+        ColorProfile $colorProfile = ColorProfile::TrueColor,
+        bool $opaqueForeground = false,
     ) {
         $this->backdropOpacity = \max(0, \min(100, $backdropOpacity));
         $this->backdropMode = $backdropMode;
@@ -215,6 +227,8 @@ final class Veil
         $this->posY = $posY;
         $this->content = $content;
         $this->segments = $segments ?? new SegmentMemo();
+        $this->colorProfile = $colorProfile;
+        $this->opaqueForeground = $opaqueForeground;
     }
 
     /**
@@ -292,6 +306,50 @@ final class Veil
     public function backdropMode(): DimMode
     {
         return $this->backdropMode;
+    }
+
+    /**
+     * Tell the scrim which colors the terminal can show, so its pen is spelled
+     * in them: `38;2;…` under TrueColor (the default, byte for byte the
+     * historical pen), the nearest `38;5;n` under Ansi256, the nearest of the
+     * sixteen palette slots under Ansi. A profile without color (Ascii, which
+     * is what `NO_COLOR` negotiates to, and NoTty) writes no scrim in any
+     * mode, exactly like {@see DimMode::None}.
+     *
+     * The compositor still never reads the environment itself: the host has
+     * already negotiated a profile for its own styles, and passes that one.
+     */
+    public function withColorProfile(ColorProfile $profile): self
+    {
+        return $this->mutate(colorProfile: $profile);
+    }
+
+    /** The color profile the scrim is written in (default TrueColor). */
+    public function colorProfile(): ColorProfile
+    {
+        return $this->colorProfile;
+    }
+
+    /**
+     * Make the overlay one solid block. By default each overlay row covers
+     * only its own cells, so beside a row shorter than the widest one the
+     * backdrop shows through, which is what a free-form shape wants and what
+     * makes a dialog unreadable. With this on, every short row is filled with
+     * unstyled blanks to the block's width.
+     *
+     * The fill counts as part of the overlay everywhere: placement,
+     * {@see coveredCells()}, {@see lastCompositeRect()} and
+     * {@see overflowFor()} all describe the filled block.
+     */
+    public function withOpaqueForeground(bool $enabled = true): self
+    {
+        return $this->mutate(opaqueForeground: $enabled);
+    }
+
+    /** Whether short overlay rows are filled to the block's width. */
+    public function opaqueForeground(): bool
+    {
+        return $this->opaqueForeground;
     }
 
     /**
@@ -1153,6 +1211,32 @@ final class Veil
         $fgWidths = $fg['widths'];
         $fgWidth  = $fg['width'];
 
+        if ($this->opaqueForeground) {
+            foreach ($fgWidths as $r => $rowWidth) {
+                if ($rowWidth === $fgWidth) {
+                    continue;
+                }
+
+                // The fill must not show anything the row left open. Unlike
+                // the splice, which lets attributes ride across a seam, it
+                // resets those too: underlined or reversed blanks are visible.
+                // One segment per blank: the clip walks cut between segments.
+                $open = ['fg' => null, 'bg' => null, 'attrs' => 0];
+                foreach ($fgSegs[$r] as $seg) {
+                    if ($seg['kind'] === 'sgr') {
+                        $open = SgrWalker::fold($seg['id'], $open);
+                    }
+                }
+                $reset = $open['fg'] === null && $open['bg'] === null && $open['attrs'] === 0 ? '' : "\e[0m";
+                $blanks = $fgWidth - $rowWidth;
+                foreach (MarkedFrame::segments($reset . \str_repeat(' ', $blanks)) as $seg) {
+                    $fgSegs[$r][] = $seg;
+                }
+                $fgLines[$r] .= $reset . \str_repeat(' ', $blanks);
+                $fgWidths[$r] = $fgWidth;
+            }
+        }
+
         if ($bgHeight === 0 || $bgWidth === 0) {
             // No canvas to clip against; composite() returns the overlay
             // itself as the frame and coveredCells() reads the same flag.
@@ -1682,11 +1766,14 @@ final class Veil
     /**
      * Whether the scrim writes anything outside the overlay footprint: an
      * armed opacity AND a mode that emits a pen (sugar-overlay-021/022 —
-     * {@see DimMode::None} passes the backdrop through, so nothing dims).
+     * {@see DimMode::None} passes the backdrop through, so nothing dims) AND
+     * a terminal that shows color, which every pen here is.
      */
     private function scrimArmed(): bool
     {
-        return $this->backdropOpacity > 0 && $this->backdropMode !== DimMode::None;
+        return $this->backdropOpacity > 0
+            && $this->backdropMode !== DimMode::None
+            && $this->colorProfile->supportsAnsi();
     }
 
     /**
@@ -1913,11 +2000,9 @@ final class Veil
         }
 
         $factor = 1.0 - ($opacity / 100.0);
-        $r = (int) \round(255 * $factor);
-        $g = (int) \round(255 * $factor);
-        $b = (int) \round(255 * $factor);
+        $gray = (int) \round(255 * $factor);
 
-        $pen = self::sgrPen("\e[38;2;{$r};{$g};{$b}m", "\e[39m");
+        $pen = self::sgrPen(Color::rgb($gray, $gray, $gray)->toFg($this->colorProfile), "\e[39m");
 
         $this->dimPenMemo        = $pen;
         $this->dimPenMemoOpacity = $opacity;
@@ -2020,6 +2105,8 @@ final class Veil
         ?string $content = null,
         ?bool $reducedMotion = null,
         ?SegmentMemo $segments = null,
+        ?ColorProfile $colorProfile = null,
+        ?bool $opaqueForeground = null,
     ): self {
         return new self(
             backdropOpacity: $backdropOpacity ?? $this->backdropOpacity,
@@ -2044,6 +2131,8 @@ final class Veil
             content: $content ?? $this->content,
             reducedMotion: $reducedMotion ?? $this->reducedMotion,
             segments: $segments ?? $this->segments,
+            colorProfile: $colorProfile ?? $this->colorProfile,
+            opaqueForeground: $opaqueForeground ?? $this->opaqueForeground,
         );
     }
 
@@ -2352,6 +2441,8 @@ final class Veil
             content: $this->content,
             reducedMotion: $this->reducedMotion,
             segments: $this->segments,
+            colorProfile: $this->colorProfile,
+            opaqueForeground: $this->opaqueForeground,
         );
     }
 

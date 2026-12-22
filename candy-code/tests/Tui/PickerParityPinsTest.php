@@ -296,8 +296,8 @@ final class PickerParityPinsTest extends TestCase
         $rendered = (string) preg_replace('/\e\[[0-9;]*m/', '', $pasted->render(18, 8, Theme::dark()));
         $lines = explode("\n", $rendered);
 
-        $expected = ' ' . Selection::filterTail($pasted->query() . '▏', 19);
-        $this->assertSame($expected, $lines[2] ?? '', 'the painted query line IS the shared tail clip');
-        $this->assertStringEndsWith('▏', (string) ($lines[2] ?? ''), 'and the caret stays on screen');
+        $expected = '│ ' . Selection::filterTail($pasted->query() . '▏', 18) . ' │';
+        $this->assertSame($expected, $lines[1] ?? '', 'the painted query line IS the shared tail clip');
+        $this->assertStringEndsWith('▏ │', (string) ($lines[1] ?? ''), 'and the caret stays on screen');
     }
 }

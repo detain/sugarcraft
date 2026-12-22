@@ -23,6 +23,7 @@ use SugarCraft\Code\Tui\AgentStatusBar;
 use SugarCraft\Code\Tui\AgentViewMode;
 use SugarCraft\Code\Tui\AgentViewPane;
 use SugarCraft\Code\Tui\Mode;
+use SugarCraft\Code\Tui\OverlayVeil;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\StallWarning;
 use SugarCraft\Code\Tui\Window\AgentColor;
@@ -396,7 +397,7 @@ final class AgentDashboardPane
         // the rows the caller budgeted first; the shell (Renderer's
         // clipHead) never gives this pane more than $rows, so the filled
         // rows are blank on screen either way.
-        return Veil::new()->withBackdrop(50)->composite(
+        return OverlayVeil::dialog()->composite(
             $overlay,
             self::padCanvas($frame, $rows),
             Position::CENTER,

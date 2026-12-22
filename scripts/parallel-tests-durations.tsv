@@ -561,6 +561,7 @@ candy-code/tests/Chat/BudgetCommandTest.php	1.389	48
 candy-code/tests/Session/SessionQueryTest.php	1.388	15
 candy-code/tests/Backend/CancelSoftStopsAtBoundaryTest.php	1.385	4
 candy-code/tests/Chat/EngineAskModalTest.php	1.384	12
+candy-code/tests/Tui/OverlayVeilTest.php	1.384	33
 candy-code/tests/Tools/BuiltIn/MemoryToolTest.php	1.380	9
 candy-code/tests/Workflows/StageArgumentScopedGrantTest.php	1.380	6
 candy-code/tests/Chat/IncognitoLaunchTest.php	1.372	5
@@ -962,6 +963,7 @@ candy-code/tests/MCP/McpTrustPinsTest.php	0.265	8
 candy-code/tests/Skills/SkillManagerTest.php	0.264	44
 candy-code/tests/Host/Commands/PermissionsCommandPolicyGrantsTest.php	0.264	10
 candy-code/tests/Server/Push/WebPushSenderTest.php	0.263	17
+candy-code/tests/Tui/Components/ListOverlayBoxTest.php	0.263	2
 candy-code/tests/Host/Commands/AgentsHandoffCommandTest.php	0.260	9
 candy-code/tests/Chat/ChatToolCancelKillsCommandTreeTest.php	0.258	1
 candy-code/tests/Cli/BootstrapProjectTrustGrantTest.php	0.258	10

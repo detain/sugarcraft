@@ -91,7 +91,8 @@ final class FirstRunWizardWiringTest extends TestCase
     /**
      * NN-01 wiring: opening the wizard through the model seeds the pill row
      * with the frame's current width, so the eleven-provider roster windows
-     * inside the band instead of overrunning the renderer's clip.
+     * inside the band instead of overrunning the renderer's clip. Four columns
+     * go to the dialog's border and padding.
      */
     public function testOpeningTheWizardFromASizedAppSeedsThePillBudget(): void
     {
@@ -100,7 +101,7 @@ final class FirstRunWizardWiringTest extends TestCase
         $wizard = $sized->openFirstRunWizard()->firstRunWizard;
 
         self::assertNotNull($wizard);
-        self::assertSame(110, self::reflectedPillWidth($wizard));
+        self::assertSame(106, self::reflectedPillWidth($wizard));
     }
 
     /** The headless twin: no measured frame, so the legacy unwindowed row. */

@@ -165,6 +165,31 @@ echo Veil::new()->composite($fg, $bg, Position::BOTTOM_RIGHT, Position::BOTTOM_R
 for the vertical anchor with `Position::RIGHT` for the horizontal one
 composites the same frame as `BOTTOM_RIGHT` on both axes.)
 
+## Ragged Foregrounds
+
+Each overlay row covers only its own cells. Beside a row shorter than the
+widest one the backdrop shows through, which suits a free-form shape and
+makes a dialog hard to read. `withOpaqueForeground()` turns the overlay
+into one solid block by filling short rows with blanks:
+
+```php
+<?php
+use SugarCraft\Overlay\{Position, Veil};
+
+$bg = "......\n......";
+$fg = "abcd\nef";
+
+echo Veil::new()->composite($fg, $bg, Position::LEFT, Position::TOP) . "\n";
+// abcd..
+// ef....
+echo Veil::new()->withOpaqueForeground()->composite($fg, $bg, Position::LEFT, Position::TOP) . "\n";
+// abcd..
+// ef  ..
+```
+
+The fill belongs to the overlay for `coveredCells()`, `lastCompositeRect()`
+and `overflowFor()` too. Off by default.
+
 ## Backdrop Dimming
 
 ```php
@@ -193,7 +218,10 @@ explicit background (SGR 48) keeps that background at full brightness under
 the scrim, so pre-styled rows degrade unevenly rather than dimming as one.
 The pen is a **darkening** convention that assumes a light default
 foreground: on a terminal that renders dark text (the usual light-theme
-setup) the gray pen brightens that text instead of dimming it. During an
+setup) the gray pen brightens that text instead of dimming it. On a terminal
+without 24-bit color pass its profile with `withColorProfile()`: the same
+gray is then written as the nearest `38;5;n` or as one of the sixteen
+palette slots, and not at all without color. During an
 animation the scrim ramps with the transition —
 the first frames are partially dimmed, full strength lands only with the
 settled frame (see [Animations](#animations)).
@@ -917,11 +945,11 @@ box-glyph noise for terminal screen readers, so never treat it as the
 announcement — users who want the box itself gone have
 `Border::hidden()` and `Border::ascii()` from sugar-style. Return focus to the underlying pane when it closes.
 
-`NO_COLOR` gets the opposite treatment: the renderer intentionally does
-not consult it, because the dim pen *is* color and stripping pens is the
-host's presentation choice, not the compositor's. A host that honours
-`NO_COLOR` decides upstream — emit the backdrop pre-striped and run with
-`withBackdrop(0)` and no animation for the color-free rendering.
+`NO_COLOR` gets the opposite treatment: the renderer never reads the
+environment, because which colors to use is the host's choice, not the
+compositor's. A host that honours `NO_COLOR` passes the profile it
+negotiated for its own styles, `withColorProfile($profile)`, and under
+`Ascii` or `NoTty` the scrim writes nothing in any mode.
 
 For motion, call `withReducedMotion()` whenever the user has asked their
 platform to reduce it. The fleet-standard read is sugar-colorprofile's
@@ -954,6 +982,10 @@ instance; the instance also carries a private render session (see
 | `withBackdrop(int $opacity): self` | backdrop dim percentage (clamped 0–100; a truecolor grey pen — never the faint attribute); dims never compound, so the first scrim to touch a cell governs (see [Scrim modes](#scrim-modes)) |
 | `withBackdropMode(DimMode $mode): self` | which pen the armed scrim writes: `Foreground` (the default), `Blend`, `Reverse`, `None` |
 | `backdropMode(): DimMode` | current scrim mode |
+| `withColorProfile(ColorProfile $profile): self` | colors the scrim pen may use (default `TrueColor`); a profile without color writes no scrim |
+| `colorProfile(): ColorProfile` | current color profile |
+| `withOpaqueForeground(bool $enabled = true): self` | fill short overlay rows to the block's width so no backdrop shows beside them (see [Ragged Foregrounds](#ragged-foregrounds)) |
+| `opaqueForeground(): bool` | whether short overlay rows are filled |
 | `withAnimation(AnimationKind\|Fade\|Scale\|Slide\|null $animation): self` | attach a transition for `animate()` |
 | `animation(): AnimationKind\|Fade\|Scale\|Slide\|null` | current animation |
 | `withZIndex(int $zIndex): self` | stack rank for `VeilStack` (higher paints later, on top) |

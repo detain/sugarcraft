@@ -9,7 +9,7 @@ use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
-use SugarCraft\Style\Border;
+use SugarCraft\Code\Tui\Components\ListOverlayBox;
 use SugarCraft\Style\Style;
 use SugarCraft\QuickPick\Item;
 use SugarCraft\QuickPick\QuickPick;
@@ -24,7 +24,6 @@ use function mb_substr;
 use function max;
 use function min;
 use function preg_replace;
-use function str_repeat;
 
 /**
  * The Ctrl+G reverse history search (plan_comparison TUI-2), an overlay state
@@ -59,10 +58,10 @@ use function str_repeat;
  */
 final class HistorySearch
 {
-    /** Title and query lines above the box. */
+    /** Query and section lines above the rows. */
     private const HEADER_LINES = 2;
 
-    /** Border (2) and the hint footer (1) around the body. */
+    /** Border (2) and the key hints (1) around them. */
     private const CHROME_LINES = 3;
 
     /**
@@ -274,23 +273,15 @@ final class HistorySearch
             $lines[] = Style::new()->foreground($theme->shellMuted)->render(self::fit('  ' . Lang::t('tui.history.more_below', ['count' => count($rows) - $to]), $width));
         }
 
-        $box = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.history.box_title') . ' '))
-            ->borderForeground($theme->shellPrimary)
-            ->padding(0, 1)
-            ->width($width);
-
-        $title = Style::new()->foreground($theme->shellPrimary)->bold()
-            ->render(self::fit(' ' . Lang::t('tui.history.title'), $width + 4));
-        $rule = Style::new()->foreground($theme->border)->render(str_repeat('─', max(0, $width + 4)));
-        $caret = self::fit(Selection::filterTail($this->query . '▏', max(1, $width + 1)), max(1, $width + 1));
-        $queryLine = Style::new()->foreground($theme->shellPrimary)->render(' ' . $caret);
-        $footer = Style::new()->foreground($theme->shellMuted)
-            ->render(self::fit(' ' . Lang::t('tui.history.hints'), $width + 4));
-
-        return $title . "\n" . $rule . "\n" . $queryLine . "\n"
-            . $box->render(implode("\n", $lines)) . "\n"
-            . $footer;
+        return ListOverlayBox::render(
+            $width,
+            $theme,
+            Lang::t('tui.history.title'),
+            Selection::filterTail(self::fit($this->query . '▏', \PHP_INT_MAX), max(1, $width)),
+            Lang::t('tui.history.box_title'),
+            $lines,
+            Lang::t('tui.history.hints'),
+        );
     }
 
     /** Re-derive the engine for a new query: the highlight restarts at the top. */
@@ -328,9 +319,14 @@ final class HistorySearch
         return [$from, $from + $body];
     }
 
-    /** Cut $text to $width cells with a trailing ellipsis; control bytes out. */
+    /**
+     * Cut $text to $width cells with a trailing ellipsis; control bytes out.
+     * A line break or a tab separates words, so it becomes a space: dropped,
+     * it ran the lines of a multi-line prompt together ("a promptsecond line").
+     */
     private static function fit(string $text, int $width): string
     {
+        $text = (string) preg_replace('/[\r\n\t]+/', ' ', $text);
         $text = (string) preg_replace('/[\x00-\x1f\x7f]+/u', '', $text);
         if ($width <= 0) {
             return '';

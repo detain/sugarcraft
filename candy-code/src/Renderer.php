@@ -61,6 +61,7 @@ use SugarCraft\Code\Skills\SkillMentions;
 use SugarCraft\Code\Tui\AgentStatusBar;
 use SugarCraft\Code\Tui\AgentViewPane;
 use SugarCraft\Code\Tui\DiffGutter;
+use SugarCraft\Code\Tui\OverlayVeil;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\SessionTabStrip;
@@ -2543,7 +2544,7 @@ final class Renderer
                     $lifted = [];
                 }
                 $shift = self::overlayLeftShift($backdrop, $overlay, $chat->cols());
-                $frame = Veil::new()->withBackdrop(50)->composite(
+                $frame = OverlayVeil::dialog()->composite(
                     $overlay,
                     $backdrop,
                     Position::CENTER,

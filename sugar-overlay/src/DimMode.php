@@ -29,7 +29,8 @@ namespace SugarCraft\Overlay;
  *    on a light paper and on a dark one, at the cost of a single fixed
  *    strength — the opacity only decides whether the scrim is armed at all.
  *  - {@see self::None} is the passthrough: the backdrop ships byte for byte,
- *    which is what a `NO_COLOR` host or a pre-dimmed canvas wants.
+ *    which is what a pre-dimmed canvas wants. A `NO_COLOR` host does not need
+ *    it: {@see Veil::withColorProfile()} writes no scrim without color.
  *
  * No mode compounds: dims stack by "the pen closest to the text wins", so the
  * first dim to touch a cell governs and a later scrim can never darken it

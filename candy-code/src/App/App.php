@@ -68,6 +68,7 @@ use SugarCraft\Code\Tui\Commands\SourceSkillCmd;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Tui\Components\ContextPane;
 use SugarCraft\Code\Tui\Components\FilesPane;
+use SugarCraft\Code\Tui\Components\ListOverlayBox;
 use SugarCraft\Code\Tui\Components\MenuBar;
 use SugarCraft\Code\Tui\Components\MenuSelectedMsg;
 use SugarCraft\Code\Tui\Components\SessionsPane;
@@ -2390,7 +2391,7 @@ final class App implements Model, RevisionCapable
 
         MenuBar::closeMenu();
 
-        return $this->mutate(['firstRunWizard' => FirstRunWizard::open(null, '', $this->cols)]);
+        return $this->mutate(['firstRunWizard' => FirstRunWizard::open(null, '', $this->cols === null ? null : max(1, $this->cols - ListOverlayBox::CHROME_COLS))]);
     }
 
     /** Drop the first-run wizard if one stands (C-TUI-5.e); idempotent. */
