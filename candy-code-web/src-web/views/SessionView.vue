@@ -7,6 +7,7 @@ import RunningAgentsLine from '../components/agents/RunningAgentsLine.vue'
 import { useAgentsStore } from '../stores/agents/agents'
 import { t } from '../lib/i18n'
 import type { PastedDocument, PastedImage } from '../lib/paste'
+import LiveReply from '../components/LiveReply.vue'
 import PermissionCard, { type Reply } from '../components/PermissionCard.vue'
 import QueueStrip from '../components/QueueStrip.vue'
 import ReasoningFold from '../components/ReasoningFold.vue'
@@ -38,10 +39,9 @@ const canAnswer = computed(() => connection.scopes.includes('approve'))
 const liveText = computed(() => state.value.live?.text ?? '')
 const liveReasoning = computed(() => state.value.reasoning?.text ?? '')
 /**
- * ISS-108: the streaming tail is plain pre-wrap text, not markdown re-parsed
- * per token, and nothing with `aria-live` watches it — a polite region fed
- * every delta spams screen readers. The announcement fires once, when the
- * reply has landed as a completed row.
+ * ISS-108: nothing with `aria-live` watches the streaming tail (LiveReply) — a
+ * polite region fed every delta spams screen readers. The announcement fires
+ * once, when the reply has landed as a completed row.
  */
 const finishedReply = computed(() => {
   if (state.value.status !== 'idle' || liveText.value !== '') return ''
@@ -338,10 +338,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
     >
       <template #after>
         <ReasoningFold v-if="liveReasoning" :text="liveReasoning" live />
-        <div v-if="liveText" class="live" data-testid="live-reply">
-          <p v-if="state.live?.gap" class="gap">…</p>
-          <pre class="live-text">{{ liveText }}</pre>
-        </div>
+        <LiveReply v-if="liveText" :text="liveText" :gap="state.live?.gap" />
         <PermissionCard
           v-for="ask in state.asks"
           :key="ask.askId"
@@ -412,22 +409,6 @@ h1 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.live {
-  padding: 0.35rem 0;
-}
-/* ISS-108: the streaming tail is verbatim text, wrapped like the finished
-   markdown will be — no per-token parse while it arrives. */
-.live-text {
-  margin: 0;
-  font: inherit;
-  line-height: 1.55;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.gap {
-  margin: 0;
-  color: var(--muted);
 }
 .dock {
   padding: 0.5rem 1rem 0.25rem;

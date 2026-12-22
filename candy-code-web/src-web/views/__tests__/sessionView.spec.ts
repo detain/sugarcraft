@@ -34,16 +34,16 @@ async function openSession(plugins: Plugin[] = []): Promise<ReturnType<typeof mo
 }
 
 describe('live tail (ISS-108)', () => {
-  it('streams as pre-wrap text without an aria-live flood', async () => {
+  it('streams as the Markdown it will land as, without an aria-live flood', async () => {
     const wrapper = await openSession()
     wire.event('s1', 'session.status', { status: 'busy' })
-    wire.event('s1', 'assistant.delta', { partId: 'p1', offset: 0, text: '# Heading\ntail text' })
+    wire.event('s1', 'assistant.delta', { partId: 'p1', offset: 0, text: 'Intro\n\n# Heading\ntail text' })
     await flushPromises()
 
     const live = wrapper.find('[data-testid="live-reply"]')
     expect(live.exists()).toBe(true)
     expect(live.attributes('aria-live')).toBeUndefined()
-    expect(live.find('pre.live-text').text()).toContain('# Heading')
+    expect(live.find('h1').text()).toBe('Heading')
     expect(wrapper.find('[data-testid="reply-announcement"]').text()).toBe('')
   })
 
