@@ -35,9 +35,14 @@ final class TemplateLeakTest extends TestCase
     private string $log;
     private string|false $previousLog;
 
+    /** An empty project: a request quotes the changes in a checkout, which could be to this very file. */
+    private string $root;
+
     protected function setUp(): void
     {
         $this->log = (string) tempnam(sys_get_temp_dir(), 'template_leak_');
+        $this->root = $this->log . '_project';
+        mkdir($this->root, 0o700);
         $this->previousLog = ini_set('error_log', $this->log);
         RuntimeNoticeSink::reset();
         RuntimeNoticeSink::arm(false);
@@ -47,6 +52,7 @@ final class TemplateLeakTest extends TestCase
     {
         ini_set('error_log', $this->previousLog === false ? '' : $this->previousLog);
         @unlink($this->log);
+        rmdir($this->root);
         RuntimeNoticeSink::reset();
     }
 
@@ -280,7 +286,7 @@ final class TemplateLeakTest extends TestCase
         $provider = new CustomProvider('custom', 'https://api.example.com', 'm', null, $client, $streaming, true);
         $runtime = new Runtime($provider, new HookManager(new HookRegistry()));
 
-        return [iterator_to_array($runtime->run(App::new($provider, 'm')->withTools([$spy])), false), $requests, $spy->ran];
+        return [iterator_to_array($runtime->run(App::new($provider, 'm')->withRoot($this->root)->withTools([$spy])), false), $requests, $spy->ran];
     }
 
     /** @return array<string, mixed> */
