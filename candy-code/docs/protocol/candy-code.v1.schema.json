@@ -208,6 +208,11 @@
                                     "project",
                                     "personal"
                                 ]
+                            },
+                            "entry": {
+                                "type": "string",
+                                "maxLength": 64,
+                                "description": "What context.instructionRead and context.instructionWrite know the row by; absent for a document that is no file here (one fetched from a URL)."
                             }
                         },
                         "required": [
@@ -216,7 +221,7 @@
                             "tier"
                         ]
                     },
-                    "description": "The documents the system prompt splices — names and sizes, bodies never (on the roadmap); null when this server could not price them."
+                    "description": "The documents the system prompt splices — names and sizes, never the text; null when this server could not price them."
                 },
                 "memorySections": {
                     "type": "array",
@@ -2919,8 +2924,59 @@
                 ]
             }
         },
+        "context.instructionRead": {
+            "description": "The text of one instruction document context.sources listed, named by its row's entry (no path is accepted), with the revision a save must name. A document past the loader's size cap refuses instruction_too_large, one that is not UTF-8 text instruction_not_text, a link instruction_symlink, and a name the listing no longer holds instruction_not_listed.",
+            "scope": "write",
+            "idempotent": false,
+            "params": {
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
+                    "entry": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "The `entry` of a context.sources instructionFiles row."
+                    }
+                },
+                "required": [
+                    "sessionId",
+                    "entry"
+                ]
+            },
+            "result": {
+                "type": "object",
+                "properties": {
+                    "entry": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "bytes": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "The size of the file itself; the listing's figure counts its imports as well."
+                    },
+                    "revision": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Digest of these bytes, for context.instructionWrite's `expectRevision`."
+                    },
+                    "content": {
+                        "type": "string",
+                        "description": "The whole text, never a part of it."
+                    }
+                },
+                "required": [
+                    "entry",
+                    "bytes",
+                    "revision",
+                    "content"
+                ]
+            }
+        },
         "context.instructionWrite": {
-            "description": "Write one instruction document the session already reads — replace it by spelling content, or append raw bytes by spelling append (exactly one). The jail is the listing itself: path must equal a context.sources instructionFiles row, or \"personal\" for your own ~/.candy-code/AGENTS.md. A replace whose expectBytes no longer matches the file on disk refuses instruction_changed; a document past the loader's size cap refuses instruction_too_large; a path that now resolves through a symlink outside its jail refuses instruction_symlink. A landed write announces context.changed (reason \"instructions\") so the panel re-measures.",
+            "description": "Write one instruction document the session already reads — replace it by spelling content, or append raw bytes by spelling append (exactly one). The jail is the listing itself: entry names a context.sources instructionFiles row, and path takes only \"personal\", for your own ~/.candy-code/AGENTS.md. A write whose expectRevision or expectBytes no longer matches the file on disk refuses instruction_changed; a document past the loader's size cap refuses instruction_too_large; a path that now resolves through a symlink outside its jail refuses instruction_symlink. A landed write announces context.changed (reason \"instructions\") so the panel re-measures.",
             "scope": "write",
             "idempotent": true,
             "params": {
@@ -2929,15 +2985,20 @@
                     "sessionId": {
                         "$ref": "#/$defs/SessionId"
                     },
+                    "entry": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "The `entry` of a context.sources instructionFiles row. Exactly one of `entry` / `path` must be spelled."
+                    },
                     "path": {
                         "type": "string",
                         "maxLength": 4096,
-                        "description": "A path context.sources listed for this session (an instructionFiles row, spelled exactly), or the sentinel `personal` for your own ~/.candy-code/AGENTS.md — the jail is the listing, and `personal` resolves server-side so a first quick-add works before the file exists."
+                        "description": "Only the word `personal`: your own ~/.candy-code/AGENTS.md, which resolves server-side so a first quick-add works before the file exists. Any real path is refused `instruction_path_retired`; a listed file is named by its `entry`."
                     },
                     "content": {
                         "type": "string",
                         "maxLength": 61440,
-                        "description": "The full replacement text (the loader's per-document size cap; an instruction document larger than the prompt would ever read back is refused `instruction_too_large`). Exactly one of `content` / `append` must be spelled (`instruction_mode`)."
+                        "description": "The full replacement text (the loader's per-document size cap; an instruction document larger than the prompt would ever read back is refused `instruction_too_large`). An empty text needs `expectRevision` beside it. Exactly one of `content` / `append` must be spelled (`instruction_mode`)."
                     },
                     "append": {
                         "type": "string",
@@ -2949,6 +3010,11 @@
                         "minimum": 0,
                         "description": "Conflict latch: the byte count the editor measured. A different count on disk now refuses `instruction_changed` — the same law the memory note save follows — so two surfaces cannot silently overwrite each other."
                     },
+                    "expectRevision": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "Conflict latch: the `revision` context.instructionRead answered with. Any other content on disk now refuses `instruction_changed`, one of the same length as well."
+                    },
                     "idempotencyKey": {
                         "type": "string",
                         "maxLength": 64,
@@ -2956,8 +3022,7 @@
                     }
                 },
                 "required": [
-                    "sessionId",
-                    "path"
+                    "sessionId"
                 ]
             },
             "result": {
@@ -3722,6 +3787,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "content": {
                         "type": "string",
                         "maxLength": 65536,
@@ -3781,6 +3849,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "id": {
                         "type": "string",
                         "maxLength": 128
@@ -3814,6 +3885,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "id": {
                         "type": "string",
                         "maxLength": 128
@@ -3852,6 +3926,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "scope": {
                         "enum": [
                             "user",
@@ -3883,6 +3960,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "limit": {
                         "type": "integer",
                         "minimum": 1,
@@ -3934,6 +4014,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "query": {
                         "type": "string",
                         "maxLength": 1024
@@ -3970,6 +4053,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "revision": {
                         "type": "string",
                         "maxLength": 64,

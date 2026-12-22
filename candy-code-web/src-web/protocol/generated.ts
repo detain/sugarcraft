@@ -57,11 +57,13 @@ export interface BackgroundShell {
 
 /** What the session's context is built from — structure for the panel `/context` prints as text. */
 export interface ContextSources {
-  /** The documents the system prompt splices — names and sizes, bodies never (on the roadmap); null when this server could not price them. */
+  /** The documents the system prompt splices — names and sizes, never the text; null when this server could not price them. */
   instructionFiles: ({
     path: string
     bytes: number
     tier: "project" | "personal"
+    /** What context.instructionRead and context.instructionWrite know the row by; absent for a document that is no file here (one fetched from a URL). */
+    entry?: string
   })[] | null
   /** Every note of both stores across all scopes, the `memory.list` grouping rule (repo rows first). */
   memorySections: MemoryEntry[]
@@ -786,18 +788,39 @@ export interface Methods {
       })[]
     }
   }
-  /** Write one instruction document the session already reads — replace it by spelling content, or append raw bytes by spelling append (exactly one). The jail is the listing itself: path must equal a context.sources instructionFiles row, or "personal" for your own ~/.candy-code/AGENTS.md. A replace whose expectBytes no longer matches the file on disk refuses instruction_changed; a document past the loader's size cap refuses instruction_too_large; a path that now resolves through a symlink outside its jail refuses instruction_symlink. A landed write announces context.changed (reason "instructions") so the panel re-measures. */
+  /** The text of one instruction document context.sources listed, named by its row's entry (no path is accepted), with the revision a save must name. A document past the loader's size cap refuses instruction_too_large, one that is not UTF-8 text instruction_not_text, a link instruction_symlink, and a name the listing no longer holds instruction_not_listed. */
+  "context.instructionRead": {
+    params: {
+      sessionId: SessionId
+      /** The `entry` of a context.sources instructionFiles row. */
+      entry: string
+    }
+    result: {
+      entry: string
+      /** The size of the file itself; the listing's figure counts its imports as well. */
+      bytes: number
+      /** Digest of these bytes, for context.instructionWrite's `expectRevision`. */
+      revision: string
+      /** The whole text, never a part of it. */
+      content: string
+    }
+  }
+  /** Write one instruction document the session already reads — replace it by spelling content, or append raw bytes by spelling append (exactly one). The jail is the listing itself: entry names a context.sources instructionFiles row, and path takes only "personal", for your own ~/.candy-code/AGENTS.md. A write whose expectRevision or expectBytes no longer matches the file on disk refuses instruction_changed; a document past the loader's size cap refuses instruction_too_large; a path that now resolves through a symlink outside its jail refuses instruction_symlink. A landed write announces context.changed (reason "instructions") so the panel re-measures. */
   "context.instructionWrite": {
     params: {
       sessionId: SessionId
-      /** A path context.sources listed for this session (an instructionFiles row, spelled exactly), or the sentinel `personal` for your own ~/.candy-code/AGENTS.md — the jail is the listing, and `personal` resolves server-side so a first quick-add works before the file exists. */
-      path: string
-      /** The full replacement text (the loader's per-document size cap; an instruction document larger than the prompt would ever read back is refused `instruction_too_large`). Exactly one of `content` / `append` must be spelled (`instruction_mode`). */
+      /** The `entry` of a context.sources instructionFiles row. Exactly one of `entry` / `path` must be spelled. */
+      entry?: string
+      /** Only the word `personal`: your own ~/.candy-code/AGENTS.md, which resolves server-side so a first quick-add works before the file exists. Any real path is refused `instruction_path_retired`; a listed file is named by its `entry`. */
+      path?: string
+      /** The full replacement text (the loader's per-document size cap; an instruction document larger than the prompt would ever read back is refused `instruction_too_large`). An empty text needs `expectRevision` beside it. Exactly one of `content` / `append` must be spelled (`instruction_mode`). */
       content?: string
       /** Raw bytes appended under a lock instead of replacing — the web Composer spells the TUI quick-add line (`- note\n`) through this. The result must still fit the cap. */
       append?: string
       /** Conflict latch: the byte count the editor measured. A different count on disk now refuses `instruction_changed` — the same law the memory note save follows — so two surfaces cannot silently overwrite each other. */
       expectBytes?: number
+      /** Conflict latch: the `revision` context.instructionRead answered with. Any other content on disk now refuses `instruction_changed`, one of the same length as well. */
+      expectRevision?: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
     }
@@ -1033,6 +1056,7 @@ export interface Methods {
   /** Add a note, routed like `/memory add`: a project note goes to the repository store when the tree can host one. */
   "memory.add": {
     params: {
+      sessionId?: SessionId
       /** Empty text and project notes over the store bound (ProjectMemoryWriter::MAX_CONTENT_BYTES, setting memory.projectNoteMaxBytes) are refused as invalid_params. */
       content: string
       scope?: "user" | "project" | "agent"
@@ -1050,6 +1074,7 @@ export interface Methods {
   /** Delete a note from the store that owns the id. */
   "memory.delete": {
     params: {
+      sessionId?: SessionId
       id: string
       /** A retry with the same key gets the original answer (5 min). */
       idempotencyKey?: string
@@ -1061,6 +1086,7 @@ export interface Methods {
   /** Replace a note's text in the store that owns the id. */
   "memory.edit": {
     params: {
+      sessionId?: SessionId
       id: string
       content: string
       /** A retry with the same key gets the original answer (5 min). */
@@ -1073,6 +1099,7 @@ export interface Methods {
   /** The notes of one memory scope, from both stores, each badged with its source. */
   "memory.list": {
     params: {
+      sessionId?: SessionId
       scope?: "user" | "project" | "agent"
     }
     result: {
@@ -1082,6 +1109,7 @@ export interface Methods {
   /** The home store's commit history, newest first — the revisions memory.undo names. */
   "memory.log": {
     params: {
+      sessionId?: SessionId
       /** Newest revisions to list (default memory.log's own default). Like /memory log, this commits pending changes first so the list ends at what is on disk now. */
       limit?: number
     }
@@ -1098,6 +1126,7 @@ export interface Methods {
   /** Notes matching a query, best first, across every scope and both stores. */
   "memory.search": {
     params: {
+      sessionId?: SessionId
       query: string
       limit?: number
     }
@@ -1108,6 +1137,7 @@ export interface Methods {
   /** Restore the home store to an earlier revision (by default the state before its latest commit), recorded as a new commit. */
   "memory.undo": {
     params: {
+      sessionId?: SessionId
       /** Hex commit id as memory.log lists; omitted means the state before the newest commit. */
       revision?: string
       /** A retry with the same key gets the original answer (5 min). */
@@ -2222,6 +2252,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "client.viewing": "read",
   "command.exec": "write",
   "command.list": "read",
+  "context.instructionRead": "write",
   "context.instructionWrite": "write",
   "context.sources": "read",
   "context.trust": "approve",
