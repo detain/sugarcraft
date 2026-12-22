@@ -615,17 +615,16 @@ final class TrustKeyDocumentationDriftTest extends TestCase
 
         self::assertSame(
             1,
-            preg_match('/Even for a trusted project, (?:\*\*)?([a-z]+(?:-[a-z]+)?)(?:\*\*)? keys are/', $unit, $m),
+            preg_match('/Even for a trusted project, (?:\*\*)?([a-z][a-z -]*?)(?:\*\*)? keys are/', $unit, $m),
             'README.md\'s refusal enumeration must spell its count in words after "Even for a trusted project, " — '
                 . 'this guard derives that word from count(userTierOnlyKeys())',
         );
-        self::assertArrayHasKey(
-            \count($keys),
-            self::NUMBER_WORDS,
+        self::assertNotNull(
+            self::numberWord(\count($keys)),
             'count(userTierOnlyKeys()) has moved outside the range this file can spell; add the word',
         );
         self::assertSame(
-            self::NUMBER_WORDS[\count($keys)],
+            self::numberWord(\count($keys)),
             strtolower($m[1]),
             'README.md spells a never-project-settable count that is not count(userTierOnlyKeys()): there are '
                 . \count($keys) . ' such keys, and the sentence must name all of them',

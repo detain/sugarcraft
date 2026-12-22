@@ -10,7 +10,7 @@ stops working, the symptom-first fixes are in
 ### Do I need an API key to try it?
 
 No. With no provider configured, the TUI and `-p` both answer from the offline
-`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2145-2157`).
+`EchoProvider`, which quotes your prompt back (`src/Cli/LaunchContext.php:2148-2160`).
 [TUTORIAL.md](TUTORIAL.md) walks that first run.
 
 ### Which providers can I use?
@@ -27,9 +27,9 @@ Every provider is built in `src/Providers/ProviderFactory.php`.
 No provider is selected for that run. `candy-code doctor` reports
 `WARN provider` in that state. The selection order is the environment variable
 first, then the provider saved by a previous model switch
-(`src/Cli/LaunchContext.php:2225-2237`). If `CANDY_CODE_PROVIDER` is set but the
+(`src/Cli/LaunchContext.php:2228-2240`). If `CANDY_CODE_PROVIDER` is set but the
 provider cannot be constructed, the run also falls back to echo
-(`src/Cli/LaunchContext.php:2145-2157`). `candy-code models` shows which provider
+(`src/Cli/LaunchContext.php:2148-2160`). `candy-code models` shows which provider
 the run selected.
 
 ### Where does my code go?
