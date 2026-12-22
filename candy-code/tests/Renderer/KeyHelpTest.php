@@ -132,7 +132,9 @@ final class KeyHelpTest extends TestCase
         }
         $fitCols = $need + 4;
 
-        [$next] = $this->chat('/help', $fitCols, 30)->update(new KeyMsg(KeyType::Enter));
+        // The listing is laid out for the last painted frame, so that is one of this chat.
+        Renderer::render($chat = $this->chat('/help', $fitCols, 30));
+        [$next] = $chat->update(new KeyMsg(KeyType::Enter));
 
         $this->assertNull($next->keyHelp(), '/help must not open the keybinding reference any more');
         $this->assertSame('', $next->inputBuf, 'but it IS a command, so it clears the draft');
@@ -157,7 +159,8 @@ final class KeyHelpTest extends TestCase
 
         // And at the narrow frame the loss is measured, not silent: the
         // `/skills` spill row ends in the ellipsis that marks it.
-        [$narrow] = $this->chat('/help')->update(new KeyMsg(KeyType::Enter));
+        Renderer::render($chat = $this->chat('/help'));
+        [$narrow] = $chat->update(new KeyMsg(KeyType::Enter));
         $narrowRow = null;
         foreach (explode("\n", $narrow->history[array_key_last($narrow->history)]->content) as $row) {
             if (str_starts_with($row, '  /skills ')) {

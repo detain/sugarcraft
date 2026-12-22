@@ -99,7 +99,7 @@ hooks and tool as a model's call (`src/Providers/EchoProvider.php:23-30`):
 ```
 
 In `default` mode a `Write` waits for your reply. The keys are bound in
-`src/Commands/KeyBindingRegistry.php:1330-1351`:
+`src/Commands/KeyBindingRegistry.php:1361-1382`:
 
 | Key | Reply | What it does |
 |---|---|---|
@@ -111,7 +111,7 @@ In `default` mode a `Write` waits for your reply. The keys are bound in
 | `x` | `Reject` with a fixed note | Refuses this call and stops the turn at the next step boundary. The note reads "The user refused this call and stopped the turn." (`src/Chat/Handlers/HandlesSessionSurface.php:752`, `src/Commands/KeyBindingRegistry.php:1351`). On a question relayed from a background run it stops that run instead, never the foreground turn. |
 
 The reply enum is `src/Permissions/PermissionReply.php`. Esc stops the running
-turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1141`).
+turn (`chat.stop`, `src/Commands/KeyBindingRegistry.php:1171`).
 
 The TUI starts in `default` mode (`src/Permissions/PermissionMode.php:13`). There
 are six modes in all. [PERMISSIONS.md](PERMISSIONS.md#the-six-modes) describes
