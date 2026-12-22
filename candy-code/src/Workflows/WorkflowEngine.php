@@ -1725,12 +1725,18 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 : $context;
 
             $this->startedBy[$runId] = is_string($stored['session'] ?? null) ? $stored['session'] : null;
-            QueueWave::releaseAbandoned(
-                is_array($data['dynamicWaves'] ?? null) ? $data['dynamicWaves'] : [],
-                is_array($prior['dynamicWaves'] ?? null) ? $prior['dynamicWaves'] : [],
-                $workflow->stages,
-                $this->environmentRoot,
-            );
+            $waves = is_array($data['dynamicWaves'] ?? null) ? $data['dynamicWaves'] : [];
+            if ($waves !== []) {
+                // Judged by the plan and the context the rows were taken under.
+                $takenUnder = $this->planStages($stored['plan']) ?? $workflow->stages;
+                QueueWave::handBack(
+                    $waves,
+                    is_array($prior['dynamicWaves'] ?? null) ? $prior['dynamicWaves'] : [],
+                    $takenUnder,
+                    $this->environmentRoot,
+                    $this->finishedQueueItem($data['mapProgress'] ?? null, $takenUnder, self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : [])),
+                );
+            }
 
             $this->storePlan($runId, $planYaml, $context);
             $this->planRuns[$runId] = true;
@@ -3573,11 +3579,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     if ($queueLoop) {
                         $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $loopName, 'stageIndex' => $stageIndex, 'hash' => FanOutIdentity::of($stage), 'round' => $round, 'shadowed' => $shadowed];
                     }
-                    if ($stageType === 'map' && isset($stage['from']['queue'])) {
-                        // Each round takes the rows ready when it starts.
-                        $this->liveRuns[$liveToken]['dynamicWaves'] = QueueWave::forRound($this->liveRuns[$liveToken]['dynamicWaves'], $stage, $round, $this->environmentRoot);
-                    }
-
                     // C6: one StageStarted per dispatched ROUND, raised before
                     // any resource acquisition — a looped stage announces once
                     // per round, matching what the executor will see.
@@ -3593,6 +3594,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $votes = null;
 
                     try {
+                        if ($stageType === 'map' && isset($stage['from']['queue'])) {
+                            // Each round takes the rows ready when it starts.
+                            $this->liveRuns[$liveToken]['dynamicWaves'] = QueueWave::forRound(
+                                $this->liveRuns[$liveToken]['dynamicWaves'],
+                                $stage,
+                                $round,
+                                $this->environmentRoot,
+                                $this->finishedQueueItem($this->liveRuns[$liveToken]['mapProgress'] ?? null, [$stage], ['round' => $round - 1] + $context),
+                            );
+                        }
+
                         // O3: exclusive, sorted, bounded flocks on every declared
                         // resource BEFORE dispatch — full law: acquireStageResources().
                         $heldLocks = $this->acquireStageResources($stage, $stageType);
@@ -8082,6 +8094,39 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return null;
         }
         $id = (string) ($items[$index]['id'] ?? '');
+        [$state, $note, $cascade] = $this->queueRowOutcome($from, $context, $items, $index, $row);
+
+        try {
+            if (PlanQueue::settle($queue['path'], $id, $state, $note, $cascade, $queue['run'])) {
+                return null;
+            }
+            $live = null;
+            foreach (PlanQueue::load($queue['path']) as $candidate) {
+                if ($candidate->id === $id) {
+                    $live = $candidate;
+                }
+            }
+            if ($live !== null && ($live->status === PlanQueue::DONE || $live->status === PlanQueue::BLOCKED)) {
+                return null;
+            }
+
+            return "row {$id} is no longer this run's on the board (" . ($live === null ? 'gone' : PlanQueueRow::joinStatus($live->status, $live->note)) . ')';
+        } catch (\Throwable $e) {
+            return "row {$id}: " . self::flatLine($e->getMessage());
+        }
+    }
+
+    /**
+     * What the board is to say of one settled map item.
+     *
+     * @param array<string, mixed> $from
+     * @param array<array-key, mixed> $context
+     * @param list<mixed> $items
+     * @param array<string, mixed> $row the item's published row
+     * @return array{string, string, bool} the state, its note, and whether a block cascades
+     */
+    private function queueRowOutcome(array $from, array $context, array $items, int $index, array $row): array
+    {
         $itemContext = self::fanOutItemContext($context, false, null, $items, $index);
         foreach (is_array($row['steps'] ?? null) ? $row['steps'] : [] as $name => $step) {
             if (is_array($step) && ($step['status'] ?? null) !== 'skipped') {
@@ -8098,23 +8143,45 @@ final class WorkflowEngine implements WorkflowEngineInterface
             ? self::flatLine($this->interpolateContext($template, $itemContext))
             : ($state === PlanQueue::BLOCKED && isset($row['error']) ? self::flatLine((string) $row['error']) : '');
 
-        try {
-            if (PlanQueue::settle($queue['path'], $id, $state, $note, ($from['cascade'] ?? null) === 'skip', $queue['run'])) {
-                return null;
-            }
-            $live = null;
-            foreach (PlanQueue::load($queue['path']) as $candidate) {
-                if ($candidate->id === $id) {
-                    $live = $candidate;
+        return [$state, $note, ($from['cascade'] ?? null) === 'skip'];
+    }
+
+    /**
+     * The answer {@see QueueWave::handBack()} asks for each row of a wave:
+     * what the board is owed for it when $ledger says its item finished, else
+     * null.
+     *
+     * @param mixed $ledger the item ledger recorded beside the wave
+     * @param array<array-key, mixed> $stages the declarations the wave was taken under
+     * @param array<array-key, mixed> $context
+     * @return \Closure(string, list<mixed>, int): ?array{string, string, bool}
+     */
+    private function finishedQueueItem(mixed $ledger, array $stages, array $context): \Closure
+    {
+        return function (string $name, array $items, int $index) use ($ledger, $stages, $context): ?array {
+            foreach ($stages as $stage) {
+                if (is_array($stage) && ($stage['name'] ?? null) === $name && is_array($stage['from'] ?? null) && is_array($stage['steps'] ?? null)) {
+                    $row = MapItemLedger::finishedRow($ledger, $name, $index, $items[$index], $stage['steps'], self::planStageHash(...));
+
+                    return $row === null ? null : $this->queueRowOutcome($stage['from'], $context, $items, $index, $row);
                 }
             }
-            if ($live !== null && ($live->status === PlanQueue::DONE || $live->status === PlanQueue::BLOCKED)) {
-                return null;
-            }
 
-            return "row {$id} is no longer this run's on the board (" . ($live === null ? 'gone' : PlanQueueRow::joinStatus($live->status, $live->note)) . ')';
-        } catch (\Throwable $e) {
-            return "row {$id}: " . self::flatLine($e->getMessage());
+            return null;
+        };
+    }
+
+    /**
+     * The stages of a stored plan, or null when this version no longer parses it.
+     *
+     * @return ?array<array-key, mixed>
+     */
+    private function planStages(string $yaml): ?array
+    {
+        try {
+            return $this->registry->fromYamlString($yaml, self::PLAN_SOURCE)->stages;
+        } catch (\Throwable) {
+            return null;
         }
     }
 

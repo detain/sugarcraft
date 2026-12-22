@@ -28,6 +28,10 @@ use SugarCraft\Code\Workflows\Workflow;
  * - After an item is on the record as settled, before its row is: the resume
  *   carries the item and writes the row.
  * - After both: the resume carries the item and leaves the row alone.
+ * - After the board refused an item's write (a full disk, a lock that never
+ *   came free), which fails the stage: the resume writes the row it owes
+ *   before it reads the board again, so the item is not taken a second time.
+ *   The same goes for a finished item of a plan that was edited since.
  *
  * - Between two rounds of a looped stage: the resume carries the finished
  *   round's items, which starts nothing, and goes on to the next round.
@@ -159,18 +163,20 @@ final class QueueWave
      * takes the rows that are ready as each round starts, and replays a list
      * only when a resume lands inside the round that took it. The dropped
      * wave's rows are all settled or handed back when a round ends; any still
-     * held are a dead run's, and go back too.
+     * held are a dead run's, or finished ones whose write the board refused,
+     * and {@see handBack()} answers for both.
      *
      * @param array<array-key, mixed> $waves by stage name
      * @param array<array-key, mixed> $stage
+     * @param \Closure(string, list<mixed>, int): ?array{string, string, bool} $outcome
      * @return array<array-key, mixed>
      */
-    public static function forRound(array $waves, array $stage, int $round, ?string $root): array
+    public static function forRound(array $waves, array $stage, int $round, ?string $root, \Closure $outcome): array
     {
         $name = (string) ($stage['name'] ?? 'unknown');
         // Only a record from before rounds took their own rows names no round.
         if (isset($waves[$name]) && ($waves[$name]['round'] ?? 1) !== $round) {
-            self::releaseAbandoned([$name => $waves[$name]], [], [$stage], $root);
+            self::handBack([$name => $waves[$name]], [], [$stage], $root, $outcome);
             unset($waves[$name]);
         }
 
@@ -196,15 +202,20 @@ final class QueueWave
     }
 
     /**
-     * Give back the rows a dead run still holds and its resume will not take
-     * up, because the plan or its context changed. The caller has established
-     * that the run's writer is gone.
+     * Let go of the rows a wave still holds and nothing will take up again,
+     * because its stage failed or the plan or its context changed. A row whose
+     * item finished is settled as it would have been: its work is done, and a
+     * row put back to pending would have it done twice. The rest go back to
+     * pending. The caller has established that no other process runs the wave.
      *
      * @param array<array-key, mixed> $waves the record's waves, by stage name
      * @param array<array-key, mixed> $kept the ones the resume replays or carries
-     * @param array<array-key, mixed> $stages the plan as it now stands, for records that do not name their board
+     * @param array<array-key, mixed> $stages the plan the waves were taken under, for records that do not name their board
+     * @param \Closure(string, list<mixed>, int): ?array{string, string, bool} $outcome the state, note and
+     *        cascade of a stage's item, or null when it did not finish
+     * @throws \Throwable when the board cannot be written: a finished row must not be lost sight of
      */
-    public static function releaseAbandoned(array $waves, array $kept, array $stages, ?string $root): void
+    public static function handBack(array $waves, array $kept, array $stages, ?string $root, \Closure $outcome): void
     {
         if ($root === null || $root === '') {
             return;
@@ -220,9 +231,17 @@ final class QueueWave
                 }
             }
             $path = \is_string($queue) ? PathJail::resolve($root, $queue) : null;
-            if ($path !== null && is_file($path)) {
-                PlanQueue::resumeReset($path, $wave['queueRun']);
+            if ($path === null || !is_file($path)) {
+                continue;
             }
+            $items = \is_array($wave['items'] ?? null) ? array_values($wave['items']) : [];
+            foreach ($items as $i => $item) {
+                $settled = \is_array($item) && \is_string($item['id'] ?? null) ? $outcome((string) $name, $items, $i) : null;
+                if ($settled !== null) {
+                    PlanQueue::settle($path, $item['id'], $settled[0], $settled[1], $settled[2], $wave['queueRun']);
+                }
+            }
+            PlanQueue::resumeReset($path, $wave['queueRun']);
         }
     }
 

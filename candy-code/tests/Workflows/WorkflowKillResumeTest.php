@@ -51,6 +51,9 @@ final class WorkflowKillResumeTest extends TestCase
     /** @var array<string, int> prompt => how many of its next runs fail */
     private array $failures = [];
 
+    /** @var ?\Closure(string): void told every point first, to change the world at one */
+    private ?\Closure $interfere = null;
+
     /** @var ?\Closure(string): void told `run <prompt>` before each dispatch */
     private ?\Closure $observer = null;
 
@@ -338,6 +341,78 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'pending'], $this->rows());
     }
 
+    /** @return iterable<string, array{string, bool, string, int, array<string, string>}> edit, killed, point, pass, the board after the resume */
+    public static function refusedWrites(): iterable
+    {
+        $all = ['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'];
+        yield 'the stage failed over it' => ['', false, '', 0, $all];
+        yield 'killed right after it' => ['', true, 'item-settled', 1, $all];
+        yield 'killed in the next item' => ['', true, 'run work D', 1, $all];
+        yield 'killed right after it, the fan-out edited' => ['take: 1, ', true, 'item-settled', 1, ['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'pending']];
+    }
+
+    /**
+     * The board is owed the row, not the work again.
+     *
+     * @dataProvider refusedWrites
+     * @param array<string, string> $rows
+     */
+    public function testAnItemWhoseRowTheBoardRefusedIsSettledByTheResumeAndNotRunAgain(string $edit, bool $killed, string $point, int $pass, array $rows): void
+    {
+        $seen = 0;
+        $this->interfere = function (string $reached) use (&$seen): void {
+            // Refused for the first item alone, and good again for the second.
+            if ($reached === 'item-recorded' && ++$seen === 1) {
+                @unlink($this->root . '/board.tsv.lock');
+                mkdir($this->root . '/board.tsv.lock');
+            } elseif ($reached === 'item-recorded' && $seen === 2) {
+                rmdir($this->root . '/board.tsv.lock');
+            }
+        };
+        if ($killed) {
+            $runId = $this->runKilledAt(self::QUEUE_PLAN, $point, $pass);
+        } else {
+            $failed = $this->engine(true)->runPlan($this->plans()->fromYamlString(self::QUEUE_PLAN), self::QUEUE_PLAN);
+            self::assertStringContainsString('refused a write-back', (string) $failed->firstFailure()?->error);
+            $runId = $failed->workflowId;
+        }
+        self::assertStringStartsWith('running', $this->rows()['B'], 'the write was refused');
+        if (is_dir($this->root . '/board.tsv.lock')) {
+            rmdir($this->root . '/board.tsv.lock');
+        }
+        $this->interfere = null;
+        $plan = str_replace('chunk: 1', $edit . 'chunk: 1', self::QUEUE_PLAN);
+
+        $resumed = $this->engine()->resumePlan($runId, $this->plans()->fromYamlString($plan), $plan);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($rows, $this->rows());
+        $ran = array_count_values($this->prompts());
+        self::assertSame(1, $ran['work B'], 'its work is done');
+        self::assertSame(1, $ran['check B']);
+    }
+
+    /** The next round is not a retry of the round before: its finished rows are settled first. */
+    public function testALoopSettlesTheRowARoundCouldNotWriteBeforeItTakesMore(): void
+    {
+        $this->boardLines(self::CHAIN);
+        $seen = 0;
+        $this->interfere = function (string $reached) use (&$seen): void {
+            if ($reached === 'item-recorded' && ++$seen === 1) {
+                @unlink($this->root . '/board.tsv.lock');
+                mkdir($this->root . '/board.tsv.lock');
+            } elseif ($reached === 'item-settled' && $seen === 1) {
+                rmdir($this->root . '/board.tsv.lock');
+            }
+        };
+
+        $result = $this->engine(true)->runPlan($this->plans()->fromYamlString(self::CHAIN_PLAN), self::CHAIN_PLAN);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(['work A in 1', 'work B in 2', 'work C in 3', 'after {{round}}'], $this->prompts());
+        self::assertSame(['A' => 'done', 'B' => 'done', 'C' => 'done'], $this->rows());
+    }
+
     /** A stage that ran to its end holds no claim: running it again takes what is ready now. */
     public function testAStageThatFailedReadsTheBoardAfresh(): void
     {
@@ -433,7 +508,9 @@ final class WorkflowKillResumeTest extends TestCase
     private function runToThePoint(string $plan, string $point, int $pass, array $context): never
     {
         try {
-            $this->observer = static function (string $reached) use ($point, &$pass): void {
+            $interfere = $this->interfere;
+            $this->observer = static function (string $reached) use ($point, &$pass, $interfere): void {
+                $interfere === null || $interfere($reached);
                 if ($reached === $point && --$pass === 0) {
                     posix_kill((int) getmypid(), \SIGKILL);
                 }
@@ -525,7 +602,8 @@ final class WorkflowKillResumeTest extends TestCase
         return new WorkflowRegistry($this->root . '/workflows');
     }
 
-    private function engine(): WorkflowEngine
+    /** @param bool $interfering whether {@see $interfere} watches this engine's run */
+    private function engine(bool $interfering = false): WorkflowEngine
     {
         $executor = new class ($this) implements ExecutorInterface {
             public function __construct(private readonly WorkflowKillResumeTest $test) {}
@@ -545,6 +623,9 @@ final class WorkflowKillResumeTest extends TestCase
             public function cancelAll(): void {}
         };
 
-        return new WorkflowEngine($this->plans(), new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
+        $engine = new WorkflowEngine($this->plans(), new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
+        $engine->setCheckpointObserver($interfering ? $this->interfere : null);
+
+        return $engine;
     }
 }

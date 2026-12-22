@@ -147,6 +147,26 @@ final class MapItemLedger
     }
 
     /**
+     * The published row of item $index of $stage when $ledger holds it
+     * finished: settled, or with every step done and only its settle lost.
+     *
+     * @param mixed $ledger an item ledger as recorded
+     * @param array<array-key, mixed> $steps the declarations it ran under
+     * @param \Closure(mixed): string $hash the identity of one declaration
+     * @return ?array<string, mixed>
+     */
+    public static function finishedRow(mixed $ledger, string $stage, int $index, mixed $item, array $steps, \Closure $hash): ?array
+    {
+        $row = is_array($ledger) && ($ledger['stage'] ?? null) === $stage && is_array($ledger['items'] ?? null) ? ($ledger['items'][$index] ?? null) : null;
+        if (!is_array($row) || !is_string($row['item'] ?? null) || $row['item'] === '' || $row['item'] !== self::itemIdentity($item)) {
+            return null;
+        }
+        $settled = self::isSettled($row) ? $row : self::finishedBySteps($row, array_column($steps, null, 'name'), $hash);
+
+        return $settled === null ? null : self::publishedRow($settled);
+    }
+
+    /**
      * The settled step rows of an unfinished item, for the chain to carry the
      * ones whose declaration is unchanged; null for a settled or absent row.
      *
