@@ -588,7 +588,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             }
             // Settled is what the server says it is: the first answer of any
             // client counts, and this one may not have been it.
-            $tool = ($asks[$resolution->askId] ?? null)?->tool ?? '';
+            $tool = isset($asks[$resolution->askId]) ? $asks[$resolution->askId]->tool : '';
             $sent->then(
                 static function () use ($resolution, $onEvent): void {
                     $onEvent?->__invoke($resolution);

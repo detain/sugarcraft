@@ -58,9 +58,9 @@ final class ClientSightWalkTest extends TestCase
     /** What a waiting and a refused call would have done. */
     private const COMMAND = 'curl-the-secret-host';
 
-    private const NOTE = 'note-of-the-approver';
+    private const APPROVERS_NOTE = 'note-of-the-approver';
 
-    private const PROSE = 'prose of the conversation';
+    private const SPOKEN = 'prose of the conversation';
 
     /** A place that is neither below the project nor below the home. */
     private const ELSEWHERE = '/opt/owners-disk/shared';
@@ -165,7 +165,7 @@ final class ClientSightWalkTest extends TestCase
             $this->assertTells($data, $readsDirectories, $type);
         }
         $all = \json_encode($reader->received(), \JSON_UNESCAPED_SLASHES);
-        self::assertStringContainsString(self::PROSE, (string) $all, 'the conversation is passed on');
+        self::assertStringContainsString(self::SPOKEN, (string) $all, 'the conversation is passed on');
     }
 
     /** The same through the gateway, whose hosts answer it as the owner. */
@@ -224,7 +224,7 @@ final class ClientSightWalkTest extends TestCase
         foreach (ClientSight::MADE_OF_ROWS as $method) {
             $this->assertTells($this->owner->call($method, $session + ['withheld' => true]), true, $method);
         }
-        self::assertStringContainsString(self::NOTE, (string) \json_encode($this->owner->call('session.export', $session)));
+        self::assertStringContainsString(self::APPROVERS_NOTE, (string) \json_encode($this->owner->call('session.export', $session)));
 
         [$gateway, $other, $clients] = $this->gateway();
         try {
@@ -308,7 +308,7 @@ final class ClientSightWalkTest extends TestCase
 
         $this->assertTells($reader->received(), $readsDirectories, 'what was heard meanwhile');
         self::assertStringContainsString(self::COMMAND, (string) \json_encode($this->owner->call('session.get', ['sessionId' => $this->sessionId])), 'the owner reads it');
-        self::assertStringContainsString(self::NOTE, $this->owner->call('session.export', ['sessionId' => $this->sessionId])['content']);
+        self::assertStringContainsString(self::APPROVERS_NOTE, $this->owner->call('session.export', ['sessionId' => $this->sessionId])['content']);
     }
 
     public function testACallThatRanIsReadInFull(): void
@@ -360,7 +360,7 @@ final class ClientSightWalkTest extends TestCase
         $refusal = RpcError::of(ErrorCode::Conflict, "{$this->root}/a.txt and " . self::ELSEWHERE . '/b.json are gone', 'already_resolved', [
             'root' => $this->root,
             'files' => [self::ELSEWHERE . '/b.json'],
-            'resolved' => ['reply' => 'reject', 'note' => self::NOTE],
+            'resolved' => ['reply' => 'reject', 'note' => self::APPROVERS_NOTE],
         ]);
         $viewer = WireClient::open($this->fixture->dispatcher, 'v', 'viewer', ['read'], 'tok');
         $seen = ClientSight::ofConnection($viewer->connection)->refusal($refusal, $this->root);
@@ -379,7 +379,7 @@ final class ClientSightWalkTest extends TestCase
     private function turn(): void
     {
         $this->owner->call('session.subscribe', ['sessionId' => $this->sessionId]);
-        $this->owner->call('session.send', ['sessionId' => $this->sessionId, 'text' => self::PROSE]);
+        $this->owner->call('session.send', ['sessionId' => $this->sessionId, 'text' => self::SPOKEN]);
         $this->fixture->run();
     }
 
@@ -395,21 +395,21 @@ final class ClientSightWalkTest extends TestCase
         \file_put_contents($this->root . '/a.txt', 'first');
         $git = 'git -C ' . \escapeshellarg($this->root) . ' -c user.name=t -c user.email=t@example.test ';
         \exec("{$git}init --quiet 2>&1 && {$git}add a.txt 2>&1 && {$git}commit --quiet --no-gpg-sign -m first 2>&1");
-        \file_put_contents($this->root . '/a.txt', self::PROSE);
+        \file_put_contents($this->root . '/a.txt', self::SPOKEN);
         \file_put_contents($this->home . '/.candy-code/config.json', '{"includes":["' . self::ELSEWHERE . '/team.json"]}');
         $this->turn();
         $backend = $this->fixture->backend;
         $backend->emit(new ToolStarted('ran', 'Bash', ['command' => 'date']));
         $backend->emit(new ToolFinished('ran', 'Bash', new ToolResult('ran', 'Tuesday')));
         $backend->emit(new ToolStarted('refused', 'Bash', ['command' => self::COMMAND . ' 1']));
-        $backend->emit(new ToolFinished('refused', 'Bash', ToolResult::denied('refused', DenialKind::Refused, self::NOTE)));
+        $backend->emit(new ToolFinished('refused', 'Bash', ToolResult::denied('refused', DenialKind::Refused, self::APPROVERS_NOTE)));
 
         $log = SubAgentTranscriptLog::forRun('walk-parent', 'sub-1');
-        $log->user(self::PROSE);
+        $log->user(self::SPOKEN);
         $log->toolCall('sub-ran', 'Bash', ['command' => 'pwd']);
         $log->toolResult('sub-ran', 'Bash', true, 'here');
         $log->toolCall('sub-refused', 'Bash', ['command' => self::COMMAND . ' 2']);
-        $log->toolResult('sub-refused', 'Bash', false, DenialKind::Refused->value . ' ' . self::NOTE);
+        $log->toolResult('sub-refused', 'Bash', false, DenialKind::Refused->value . ' ' . self::APPROVERS_NOTE);
         $log->toolCall('sub-waits', 'Bash', ['command' => self::COMMAND . ' 3']);
         $backend->emit(new ToolStarted('task', 'Task', ['prompt' => self::COMMAND . ' 4']));
         $backend->emit($this->beat('sub-1', $log->path()));
@@ -440,7 +440,7 @@ final class ClientSightWalkTest extends TestCase
         $job = $session + ['jobId' => 'none'];
 
         return [
-            'session.list' => [[], ['query' => self::COMMAND], ['query' => self::PROSE]],
+            'session.list' => [[], ['query' => self::COMMAND], ['query' => self::SPOKEN]],
             'session.export' => [$session, $session + ['format' => 'json'], $session + ['format' => 'text', 'limit' => 65536]],
             'session.subscribe' => [$session, $session + ['mode' => 'narration'], $session + ['afterSeq' => 0]],
             'server.hello' => [['protocol' => 1, 'client' => ['name' => 'walk', 'version' => '1'], 'resume' => [$this->sessionId => 0]]],
@@ -480,7 +480,7 @@ final class ClientSightWalkTest extends TestCase
                 ['id' => 'x2', 'label' => 'Bash date', 'state' => SubAgentActivity::CALL_OK, 'at' => 1],
             ],
             'parentCallId' => 'task', 'parentAgentId' => null, 'description' => 'port it',
-            'items' => [['t' => ActivityItem::TOOL_STARTED, 'callId' => 'x1', 'tool' => 'Bash', 'summary' => self::COMMAND . ' 9'], ['t' => ActivityItem::TEXT, 'delta' => self::PROSE]],
+            'items' => [['t' => ActivityItem::TOOL_STARTED, 'callId' => 'x1', 'tool' => 'Bash', 'summary' => self::COMMAND . ' 9'], ['t' => ActivityItem::TEXT, 'delta' => self::SPOKEN]],
             'stats' => [], 'outcome' => '', 'error' => null, 'resumeId' => null, 'transcriptLog' => $log, 'parentSessionId' => 'walk-parent',
             'childSessionId' => null, 'askedModel' => null, 'workflowRunId' => null, 'workflowJournal' => self::ELSEWHERE . '/wf/run.jsonl',
         ]);
@@ -507,24 +507,24 @@ final class ClientSightWalkTest extends TestCase
             'askId' => 'a1', 'toolCallId' => 'c1', 'tool' => 'Bash', 'arguments' => ['command' => self::COMMAND], 'reason' => 'runs ' . self::COMMAND,
             'options' => ['once', 'reject'], 'diff' => '+' . self::COMMAND, 'choices' => [self::COMMAND], 'alwaysScope' => ['pattern' => self::COMMAND],
         ];
-        $settled = ['askId' => 'a1', 'reply' => 'reject', 'note' => self::NOTE];
+        $settled = ['askId' => 'a1', 'reply' => 'reject', 'note' => self::APPROVERS_NOTE];
 
         return match ($type) {
-            E::MESSAGE_CREATED => ['messageId' => 'm1', 'role' => 'user', 'content' => self::PROSE],
+            E::MESSAGE_CREATED => ['messageId' => 'm1', 'role' => 'user', 'content' => self::SPOKEN],
             E::SESSION_STATUS => ['status' => 'busy'],
             E::TURN_STARTED, E::TURN_STOPPING => ['turnId' => 't1'],
             E::TURN_STEP => ['step' => 1, 'maxSteps' => 2],
             E::TURN_STEERED => ['steerId' => 's1'],
-            E::TURN_QUEUED => ['queueId' => 'q1', 'text' => self::PROSE, 'position' => 1],
+            E::TURN_QUEUED => ['queueId' => 'q1', 'text' => self::SPOKEN, 'position' => 1],
             E::TURN_DEQUEUED => ['queueId' => 'q1', 'reason' => 'sent'],
             E::TURN_COMPLETED => ['stopReason' => 'end_turn'],
-            E::ASSISTANT_DELTA, E::REASONING_DELTA => ['partId' => 'p1', 'text' => self::PROSE, 'offset' => 0],
-            EventType::ASSISTANT_NARRATION => ['partId' => 'p1', 'tail' => self::PROSE],
-            E::ASSISTANT_COMPLETED => ['content' => self::PROSE, 'lengthStopped' => false, 'stepsTruncated' => false],
+            E::ASSISTANT_DELTA, E::REASONING_DELTA => ['partId' => 'p1', 'text' => self::SPOKEN, 'offset' => 0],
+            EventType::ASSISTANT_NARRATION => ['partId' => 'p1', 'tail' => self::SPOKEN],
+            E::ASSISTANT_COMPLETED => ['content' => self::SPOKEN, 'lengthStopped' => false, 'stepsTruncated' => false],
             E::TOOL_STARTED => ['toolCallId' => 'c1', 'name' => 'Bash', 'arguments' => ['command' => self::COMMAND]],
             E::TOOL_FINISHED => [
-                'toolCallId' => 'c1', 'name' => 'Bash', 'isError' => true, 'content' => 'Permission denied: ' . self::NOTE, 'arguments' => ['command' => self::COMMAND],
-                'diff' => '+' . self::COMMAND, 'denial' => ['kind' => 'Refused', 'reason' => 'Permission denied: ' . self::NOTE],
+                'toolCallId' => 'c1', 'name' => 'Bash', 'isError' => true, 'content' => 'Permission denied: ' . self::APPROVERS_NOTE, 'arguments' => ['command' => self::COMMAND],
+                'diff' => '+' . self::COMMAND, 'denial' => ['kind' => 'Refused', 'reason' => 'Permission denied: ' . self::APPROVERS_NOTE],
             ],
             // Its call was agreed to before it runs.
             E::TOOL_PROGRESS => ['toolCallId' => 'c1', 'name' => 'Bash', 'seq' => 1, 'tail' => 'x', 'truncated' => false, 'tailBudget' => 1],
@@ -544,7 +544,7 @@ final class ClientSightWalkTest extends TestCase
             E::SPEND_CAP_BREACHED => ['calls' => 1, 'spent' => 1.0, 'cap' => 1.0],
             E::COMPACTION_COMPLETED => ['kind' => 'llm', 'before' => 2, 'after' => 1],
             E::TRANSCRIPT_REWRITTEN => ['reason' => 'clear'],
-            E::PROMPT_SUGGESTED => ['text' => self::PROSE, 'generation' => 1],
+            E::PROMPT_SUGGESTED => ['text' => self::SPOKEN, 'generation' => 1],
             E::CONTEXT_CHANGED => ['reason' => 'model'],
             EventType::SESSION_CREATED, EventType::SESSION_UPDATED => ['cwd' => $this->root] + $this->fixture->context->summaryOf($this->sessionId),
             EventType::SESSION_DELETED => ['id' => 's1'],
@@ -563,7 +563,7 @@ final class ClientSightWalkTest extends TestCase
     {
         $text = (string) \json_encode($told, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
         // The words of a search are the reader's own.
-        $hidden = [self::COMMAND, self::NOTE];
+        $hidden = [self::COMMAND, self::APPROVERS_NOTE];
         if (!$readsDirectories) {
             \array_push($hidden, $root ?? $this->root, $this->fixture->root, $this->home, self::ELSEWHERE);
         }

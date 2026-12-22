@@ -1703,6 +1703,7 @@ candy-code/tests/Support/PathJailContainmentTest.php	0.012	12
 candy-code/tests/Providers/SglangProviderSystemMergeTest.php	0.012	16
 candy-code/tests/MCP/McpConfigToleranceTest.php	0.012	16
 candy-code/tests/Permissions/CommandOptionsTest.php	0.012	5
+candy-code/tests/Protocol/WithheldCallsTest.php	0.012	5
 candy-code/tests/App/WindowTitleTest.php	0.011	4
 candy-code/tests/Agents/CapabilityCardTest.php	0.011	38
 candy-code/tests/Permissions/SafetyClassifierTest.php	0.011	49
