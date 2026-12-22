@@ -188,6 +188,8 @@ final class ReadOnlyAutoAllowTest extends TestCase
             // repo's diff.external driver — a program, not a read.
             'git log with an external diff driver' => ['git log --ext-diff'],
             'git log abbreviated --ext-d' => ['git log --ext-d'],
+            'a function named like a command' => ['ls() (ls|ls); ls'],
+            'a function definition with a space before it' => ['ls () ( pwd ); ls'],
         ];
     }
 

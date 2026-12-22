@@ -439,6 +439,12 @@ final class ReadOnlyCommands
                 return false;
             }
         }
+        // `ls() (…)` defines a function, and every later `ls` of the line is it.
+        foreach ($parsed->terminators as $index => $terminator) {
+            if ($terminator === '(' && ($parsed->commands[$index] ?? []) !== []) {
+                return false;
+            }
+        }
         // A background job outlives the call that started it (`tail -f x &`
         // would keep running after the tool row says done): plan's judgement
         // is about writes only, the auto-allow also about what it leaves behind.
