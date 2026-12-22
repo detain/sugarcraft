@@ -12,6 +12,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Tests\Skills\TemporaryDirectoryTrait;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\ToolCall;
 
 /**
@@ -21,6 +22,7 @@ use SugarCraft\Code\ToolCall;
  */
 final class GitRepositoriesTest extends TestCase
 {
+    use HomeSandboxTrait;
     use TemporaryDirectoryTrait;
 
     private string $base = '';
@@ -124,8 +126,7 @@ final class GitRepositoriesTest extends TestCase
         file_put_contents($this->base . '/other/HEAD', 'x');
         symlink($this->root . '/vendor/shipped/lib', $this->root . '/shortcut');
         self::repository($this->base . '/home/repo/.git');
-        $home = getenv('HOME');
-        putenv('HOME=' . $this->base . '/home');
+        $this->useHomeSandbox($this->base . '/home');
         try {
             $call = new ToolCall('Bash', ['command' => str_replace('{base}', $this->base, $command)]);
             $gate = new PermissionGate(PermissionMode::Plan);
@@ -136,7 +137,7 @@ final class GitRepositoriesTest extends TestCase
                 'without a project there is nothing to compare with',
             );
         } finally {
-            putenv($home === false ? 'HOME' : 'HOME=' . $home);
+            $this->restoreHomeSandbox();
             unlink($this->root . '/shortcut');
         }
     }

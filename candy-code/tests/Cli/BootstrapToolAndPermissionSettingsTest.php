@@ -290,12 +290,6 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         );
     }
 
-    /**
-     * NO PROJECT TIER, at any trust level: `bypass-permissions` from a file that
-     * arrived with a clone would be a sandbox escape delivered by `git clone`.
-     * The project here is TRUSTED and still cannot do it, which is the point —
-     * a test with an untrusted project would pass for the wrong reason.
-     */
     /** A prefix rule written by hand covers the plain command, and an earlier rule still wins. */
     public function testAPrefixRuleInTheSettingsFileCoversTheCommandAlone(): void
     {
@@ -319,6 +313,12 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
         self::assertSame(PermissionDecision::Ask, $decision('git fetch-pack x'), 'a longer word is another command');
     }
 
+    /**
+     * NO PROJECT TIER, at any trust level: `bypass-permissions` from a file that
+     * arrived with a clone would be a sandbox escape delivered by `git clone`.
+     * The project here is TRUSTED and still cannot do it, which is the point —
+     * a test with an untrusted project would pass for the wrong reason.
+     */
     public function testATrustedProjectCannotSetThePermissionModeAtAll(): void
     {
         $this->trustTheProject();
