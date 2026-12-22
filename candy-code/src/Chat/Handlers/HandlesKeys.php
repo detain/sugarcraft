@@ -1513,4 +1513,11 @@ trait HandlesKeys
     {
         return $this->ownsEnter() || VoiceSession::active();
     }
+
+    /** Whether Escape closes something of the chat's own, a permission prompt aside: that one it answers. */
+    public function closesOnEscape(): bool
+    {
+        return $this->ownsEscape() || $this->keyHelp() !== null || $this->palette !== null
+            || $this->sessionPicker !== null || $this->dirPicker !== null || $this->titleEditor !== null;
+    }
 }

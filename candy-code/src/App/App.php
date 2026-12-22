@@ -4320,6 +4320,13 @@ final class App implements Model, RevisionCapable
         HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell(\SugarCraft\Code\Tui\CtrlJ::of($msg));
         $next = $next->withoutEmptyRunList();
+        // A popup may have taken the place of a view or of the run list, so
+        // the Escape that closed it is no more a press for the turn than theirs.
+        if ($msg instanceof KeyMsg && $msg->type === KeyType::Escape && $next->chat?->inFlight === true
+            && $this->chat?->closesOnEscape() === true && !$next->chat->closesOnEscape()) {
+            [$chat] = $next->chat->update(new \SugarCraft\Code\App\CloseAgentViewMsg());
+            $next = $chat instanceof Chat ? $next->withChat($chat) : $next;
+        }
         // Neither a leader nor the list outlives a paste: the text is in the
         // box, and the next Enter is meant for it. A click ends a leader too.
         if ($msg instanceof PasteMsg && $this->chat?->pendingPermission() === null) {
@@ -6765,9 +6772,10 @@ final class App implements Model, RevisionCapable
             $cmd instanceof \SugarCraft\Code\Tui\Commands\GroupInputCmd => [$this->toggleAgentBroadcast(), null],
             // The Agent View (P-C2): the dashboard's Peek → Attach `Enter`
             // opens it, and `Esc`/`Alt+↑` in it, or the dashboard's `q`,
-            // leave it — the chat hears the close, to disarm its `Esc` `Esc`.
+            // leave it. The run list's `Esc` says the same, with or without a
+            // view under it: the chat always hears it, to disarm its `Esc` `Esc`.
             $cmd instanceof \SugarCraft\Code\App\OpenAgentViewMsg => [$this->openAgentView($cmd->agentId, $cmd->childSessionId, $cmd->name), null],
-            $cmd instanceof \SugarCraft\Code\App\CloseAgentViewMsg,
+            $cmd instanceof \SugarCraft\Code\App\CloseAgentViewMsg => $this->closeAgentView()->delegateToChat($cmd),
             $cmd instanceof \SugarCraft\Code\Tui\Commands\QuitAgentViewCmd => $this->agentViewTarget === null
                 ? [$this->closeAgentView(), null]
                 : $this->closeAgentView()->delegateToChat(new \SugarCraft\Code\App\CloseAgentViewMsg()),

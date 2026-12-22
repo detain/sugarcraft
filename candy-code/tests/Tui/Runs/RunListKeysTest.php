@@ -15,6 +15,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Events\StepStarted;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\PermissionReply;
@@ -143,6 +144,57 @@ final class RunListKeysTest extends TestCase
         $this->assertNull($main->runList);
         $this->assertNull($main->agentViewTarget);
         $this->assertTrue(self::press($main, KeyType::Escape)->chat?->inFlight, 'and was no half of a cancel');
+    }
+
+    /**
+     * Each Escape closes one thing, and the press after the last is no press
+     * for the turn: not its soft stop, nor the first half of its cancel.
+     *
+     * @param list<string> $open what is opened, the last one on top
+     */
+    #[DataProvider('closedByEscape')]
+    public function testEscapeOnePressTooManyLeavesTheTurnGoing(array $open, int $presses): void
+    {
+        $token = new CancellationSource();
+        $app = $this->app(token: $token, stepping: true);
+        foreach ($open as $what) {
+            $app = match ($what) {
+                'view' => $app->openAgentView('r2'),
+                'list' => self::press($app, KeyType::Down, alt: true),
+                'prompt' => $this->asked($app),
+                'help' => self::type($app, '?'),
+                'palette' => self::told($app, new KeyMsg(KeyType::Char, 'p', ctrl: true)),
+                default => $app->withChat($app->chat?->withDraft($what, \strlen($what))),
+            };
+        }
+        $still = static fn (App $at): array => array_keys(array_filter([
+            'view' => $at->agentViewTarget !== null, 'list' => $at->runList !== null, 'prompt' => $at->chat?->pendingPermission() !== null,
+            'help' => $at->chat?->keyHelp() !== null, 'palette' => $at->chat?->palette() !== null, 'popup' => $at->chat?->ownsEscape() === true,
+        ]));
+        for ($i = 0; $i < $presses; $i++) {
+            $this->assertNotSame([], $still($app), "press {$i} has something to close");
+            $app = self::press($app, KeyType::Escape);
+        }
+        $this->assertSame([], $still($app));
+
+        $app = self::press(self::press($app, KeyType::Escape), KeyType::Escape);
+
+        $this->assertSame([false, false, true], [$token->isSoftCancelled(), $token->isCancelled(), $app->chat?->inFlight]);
+        $this->assertSame([], $token->takeToolCancels());
+    }
+
+    /** @return iterable<string, array{list<string>, int}> */
+    public static function closedByEscape(): iterable
+    {
+        yield 'the list' => [['list'], 1];
+        yield 'a view' => [['view'], 1];
+        yield 'the list over a view' => [['view', 'list'], 1];
+        foreach (['a prompt' => 'prompt', 'the keys' => 'help', 'the palette' => 'palette', 'the commands' => '/he'] as $name => $over) {
+            yield "{$name} over a view" => [['view', $over], 2];
+            // Those that are typed for take the list's place.
+            yield "{$name} over the list" => [['list', $over], $over === 'prompt' ? 2 : 1];
+            yield "{$name} over the list over a view" => [['view', 'list', $over], 2];
+        }
     }
 
     public function testAnotherKeyClosesTheListAndLandsInTheInput(): void
@@ -372,13 +424,13 @@ final class RunListKeysTest extends TestCase
         return $answer instanceof Msg ? $next->update($answer)[0] : $next;
     }
 
-    private function app(int $runs = 3, ?CancellationSource $token = null): App
+    private function app(int $runs = 3, ?CancellationSource $token = null, bool $stepping = false): App
     {
         $history = [Message::user('go')];
         for ($i = 1; $i <= $runs; $i++) {
             $history[] = Message::toolRunning(new ToolCall('Task', [], "call_{$i}"));
         }
-        $chat = new Chat(history: $history, backend: new EchoBackend(), inFlight: true, generation: 1, inFlightCancellation: $token ?? new CancellationSource(), liveToolEvents: $this->inbox);
+        $chat = new Chat(history: $history, backend: new EchoBackend(), inFlight: true, generation: 1, inFlightCancellation: $token ?? new CancellationSource(), liveToolEvents: $this->inbox, liveStep: $stepping ? new StepStarted(2, 1000) : null, liveStepGeneration: $stepping ? 1 : -1);
         for ($i = 1; $i <= $runs; $i++) {
             $chat->agentLive()->apply(self::started($i));
         }
