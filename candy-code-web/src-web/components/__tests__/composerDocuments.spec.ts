@@ -193,11 +193,15 @@ describe('Composer document attachments (C-WEB-4.e)', () => {
     expect(emitted?.[3]?.map((doc) => doc.name)).toEqual(['a.pdf', 'b.pdf'])
   })
 
-  it('an accepted send (draft cleared by the parent) empties the document strip too', async () => {
+  it('an accepted send empties the document strip too', async () => {
     const wrapper = mountComposer({ modelValue: 'one and done' })
     await dropOnto(wrapper, [clipboardItem(pdfFile())])
     await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    const emitted = wrapper.emitted<SendEmit>('send')?.[0]
     await wrapper.setProps({ modelValue: '' })
+    expect(wrapper.find('[data-testid="document-chips"]').exists()).toBe(true)
+    wrapper.vm.accepted('', emitted?.[2] ?? [], emitted?.[3] ?? [])
+    await flushPromises()
     expect(wrapper.find('[data-testid="document-chips"]').exists()).toBe(false)
   })
 

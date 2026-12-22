@@ -1,5 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PastedDocument, PastedImage } from '../../lib/paste'
 import type { CommandInfo } from '../../stores/session'
 import Composer from '../Composer.vue'
 
@@ -121,7 +123,7 @@ describe('Composer image paste (WEB-5b)', () => {
     expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(false)
   })
 
-  it('chips clear only when the accepted send clears the draft', async () => {
+  it('chips outlive a draft deleted by hand and go with the accepted send', async () => {
     const wrapper = mountComposer({ modelValue: 'look' })
     await wrapper.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
     await flushPromises()
@@ -129,6 +131,43 @@ describe('Composer image paste (WEB-5b)', () => {
     await typeInto(wrapper, 'edited')
     expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(true)
     await typeInto(wrapper, '')
+    expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(true)
+
+    await typeInto(wrapper, 'look again')
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    const [, , images, documents] = wrapper.emitted('send')?.[0] as [string, string, PastedImage[], PastedDocument[]]
+    // One added while the send is on its way stays for the next message.
+    await wrapper.find('[data-testid="composer-input"]').trigger('paste', { clipboardData: { items: [clipboardItem(pngFile('next.png'))] } })
+    await flushPromises()
+    wrapper.vm.accepted('', images, documents)
+    await flushPromises()
+    expect(wrapper.findAll('[data-testid="paste-chips"] img').map((img) => img.attributes('alt'))).toEqual(['next.png'])
+  })
+
+  it('attachments and collapsed pastes stay with the session they were put in', async () => {
+    setActivePinia(createPinia())
+    const long = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n')
+    const wrapper = mountComposer({ sessionId: 's1' })
+    const input = wrapper.find('[data-testid="composer-input"]')
+    await input.trigger('paste', { clipboardData: { items: [clipboardItem(pngFile())] } })
+    await input.trigger('paste', { clipboardData: { items: [], getData: () => long } })
+    await flushPromises()
+    const chip = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as string
+    await typeInto(wrapper, chip)
+
+    await wrapper.setProps({ modelValue: 'another matter', sessionId: 's2' })
+    expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(false)
+
+    await wrapper.setProps({ modelValue: chip, sessionId: 's1' })
+    expect(wrapper.findAll('[data-testid="paste-chips"] img')).toHaveLength(1)
+    await wrapper.find('[data-testid="composer-send"]').trigger('click')
+    expect(wrapper.emitted('send')?.[0]?.[0]).toBe(long)
+
+    // The answer comes after the reader moved on again.
+    const [, , images, documents] = wrapper.emitted('send')?.[0] as [string, string, PastedImage[], PastedDocument[]]
+    await wrapper.setProps({ modelValue: 'another matter', sessionId: 's2' })
+    wrapper.vm.accepted('s1', images, documents)
+    await wrapper.setProps({ modelValue: '', sessionId: 's1' })
     expect(wrapper.find('[data-testid="paste-chips"]').exists()).toBe(false)
   })
 

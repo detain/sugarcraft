@@ -144,7 +144,7 @@ function complete(command: CommandInfo): void {
     input.value?.focus();
 }
 
-/** The images pasted since the last accepted send, as `session.send` wants them. */
+/** The images pasted since the last accepted send ({@link accepted}), as `session.send` wants them. */
 const images = ref<PastedImage[]>([]);
 /**
  * C-WEB-4.e: the documents (PDFs) dropped or picked since the last accepted
@@ -318,15 +318,53 @@ const activeListId = computed(() => {
     return undefined;
 });
 
-// The parent clears the draft only once the send was accepted; the chips ride
-// that same edge, so a refused send keeps its paste for a retry.
+/**
+ * What another session's draft still holds. One composer serves every session
+ * the page shows, so its attachments and collapsed pastes are put away with
+ * the draft they belong to, and come back with it.
+ */
+interface Held {
+    images: PastedImage[];
+    documents: PastedDocument[];
+    chips: [string, string][];
+}
+const held = new Map<string, Held>();
+
+function swapHeld(id: string, previous: string): void {
+    if (images.value.length + documents.value.length + textChips.size > 0) {
+        held.set(previous, { images: images.value, documents: documents.value, chips: [...textChips] });
+    }
+    const back = held.get(id);
+    held.delete(id);
+    images.value = back?.images ?? [];
+    documents.value = back?.documents ?? [];
+    textChips.clear();
+    for (const [chip, text] of back?.chips ?? []) textChips.set(chip, text);
+}
+
+/**
+ * The server took a message of $sessionId: what rode it leaves the strips.
+ * The parent says so, because an empty draft alone does not mean it: the text
+ * may only have been deleted to type it anew.
+ */
+function accepted(sessionId: string, sentImages: PastedImage[], sentDocuments: PastedDocument[]): void {
+    if (sessionId === activeSessionId.value) {
+        images.value = images.value.filter((image) => !sentImages.includes(image));
+        documents.value = documents.value.filter((doc) => !sentDocuments.includes(doc));
+        return;
+    }
+    const other = held.get(sessionId);
+    if (other === undefined) return;
+    other.images = other.images.filter((image) => !sentImages.includes(image));
+    other.documents = other.documents.filter((doc) => !sentDocuments.includes(doc));
+}
+
+// One watcher for both: another session's draft must not prune the pastes of
+// the one that just left.
 watch(
-    () => props.modelValue,
-    (value, previous) => {
-        if (value === "" && previous !== "") {
-            images.value = [];
-            documents.value = [];
-        }
+    [() => props.modelValue, activeSessionId],
+    ([value, id], [, previous]) => {
+        if (id !== previous) swapHeld(id, previous);
         // C-WEB-4.a: a placeholder the user deleted is no longer a chip —
         // its payload is dropped with it, so re-typing the same text later
         // is just typing, never a resurrection of the filed paste.
@@ -373,8 +411,8 @@ function submit(): void {
         "send",
         sent,
         props.busy ? delivery.value : initialDelivery(),
-        images.value,
-        documents.value,
+        [...images.value],
+        [...documents.value],
     );
 }
 
@@ -910,7 +948,7 @@ function cancelQuickAdd(): void {
     quickAddError.value = null;
 }
 
-defineExpose({ focus: () => input.value?.focus() });
+defineExpose({ focus: () => input.value?.focus(), accepted });
 </script>
 
 <template>

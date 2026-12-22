@@ -90,6 +90,8 @@ watch(() => connection.connected, (connected) => {
   if (connected && session.value.phase === 'idle') void session.value.subscribe()
 })
 
+const composer = ref<InstanceType<typeof Composer> | null>(null)
+
 async function send(text: string, delivery: Delivery, images: PastedImage[] = [], documents: PastedDocument[] = []): Promise<void> {
   // The page may show another session by the time the answer comes.
   const id = props.id
@@ -100,6 +102,7 @@ async function send(text: string, delivery: Delivery, images: PastedImage[] = []
     // `/undo` and `/rewind` hand back the prompt they took out, to edit and
     // send again, as in the terminal.
     layout.setDraft(id, restoredPrompt(result))
+    composer.value?.accepted(id, images, documents)
   } catch (failure) {
     error.value = describe(failure)
   } finally {
@@ -370,6 +373,7 @@ async function fetchOlderTranscript(): Promise<string | null> {
       <p v-if="notice" class="save-notice" role="status" data-testid="session-save-notice">{{ notice }}</p>
       <p v-if="session.readOnly" class="save-notice" role="status" data-testid="session-read-only">{{ session.readOnly }}</p>
       <Composer
+        ref="composer"
         v-model="draft"
         :session-id="id"
         :busy="session.busy"
