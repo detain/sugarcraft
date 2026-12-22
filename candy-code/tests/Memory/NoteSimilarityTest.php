@@ -38,6 +38,36 @@ final class NoteSimilarityTest extends TestCase
         self::assertSame('a', $notes->closest("  lint with\ncomposer   LINT ", 'project')?->id());
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function differentFacts(): iterable
+    {
+        yield 'swapped around not' => ['Indent every PHP source file in this repository with tabs, not spaces.', 'Indent every PHP source file in this repository with spaces, not tabs.'];
+        yield 'before and after' => ['Run the linter over changed files before the commit is written.', 'Run the linter over changed files after the commit is written.'];
+        yield 'a contraction' => ['The nightly export job does retry failed uploads to archive storage.', "The nightly export job doesn't retry failed uploads to archive storage."];
+        yield 'only' => ['The release script publishes library packages from master builds.', 'The release script publishes only library packages from master builds.'];
+        yield 'off' => ['Session tracing is on for every worker process in staging clusters.', 'Session tracing is off for every worker process in staging clusters.'];
+        yield 'the number moved' => ['Raise the worker limit from 8 to 32 when the queue grows long.', 'Raise the worker limit from 32 to 8 when the queue grows long.'];
+        yield 'another name' => ['The figures for the suite live in tests/figures.json and need a refresh each release.', 'The figures for the suite live in docs/figures.json and need a refresh each release.'];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('differentFacts')]
+    public function testNotesThatDifferInWhatTurnsOrLimitsThemAreTwoNotes(string $one, string $other): void
+    {
+        self::assertNull(NoteSimilarity::over([self::note('a', $one)])->closest($other, 'project'));
+        self::assertNull(NoteSimilarity::over([self::note('a', $other)])->closest($one, 'project'));
+        self::assertSame('a', NoteSimilarity::over([self::note('a', $one)])->closest(strtoupper($one), 'project')?->id());
+    }
+
+    public function testAnExactRepeatIsToldApartFromACloseOne(): void
+    {
+        $notes = NoteSimilarity::over([self::note('a', self::NOTE)]);
+
+        self::assertTrue($notes->holds(strtoupper(self::NOTE), 'project'));
+        self::assertFalse($notes->holds(self::NOTE, 'user'));
+        self::assertFalse($notes->holds(self::REWORDED, 'project'));
+        self::assertNull($notes->without('a')->closest(self::NOTE, 'project'));
+    }
+
     public function testAStandingIntentIsNeverTheMatch(): void
     {
         self::assertNull(NoteSimilarity::over([self::note('a', self::NOTE, 'intent')])->closest(self::NOTE, 'project'));

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Context;
 
 use SugarCraft\Code\Agents\MemoryScope;
 use SugarCraft\Code\Memory\AutoMemoryConsolidator;
+use SugarCraft\Code\Memory\AutoNotes;
 use SugarCraft\Code\Memory\DreamPass;
 use SugarCraft\Code\Memory\MemoryEntry;
 use SugarCraft\Code\Memory\MemoryStore;
@@ -1122,14 +1123,14 @@ final class MemoryBlock implements PromptSection
     }
 
     /**
-     * The tags of $entry worth showing: not the two that only record which pass
+     * The tags of $entry worth showing: not those that only record which pass
      * wrote it.
      *
      * @return list<string>
      */
     public static function shownTags(MemoryEntry $entry): array
     {
-        return array_values(array_diff($entry->tags(), [AutoMemoryConsolidator::TAG, DreamPass::TAG]));
+        return array_values(array_diff($entry->tags(), [AutoMemoryConsolidator::TAG, DreamPass::TAG, AutoNotes::UPDATED_TAG]));
     }
 
     /**
@@ -1158,7 +1159,7 @@ final class MemoryBlock implements PromptSection
         }
 
         $id = $this->oneLine($entry->id());
-        if (preg_match('/^[0-9a-f]{32}$/', $id) === 1) {
+        if (MemoryWriter::isGeneratedId($id)) {
             $id = substr($id, 0, MemoryWriter::MIN_ID_PREFIX);
         }
         $line = '- [' . $this->oneLine($entry->type()) . '] ' . $id . ': ' . $content;
@@ -1183,8 +1184,9 @@ final class MemoryBlock implements PromptSection
     /**
      * $content without an opening "In the <project> …, ": most notes a session
      * writes open with one, and in a list of this project's notes it says
-     * nothing. Only a clause that names the project goes, since "In tests, …"
-     * is part of the fact.
+     * nothing. Only a clause that names the project and nothing else goes:
+     * "In tests, …" and "In the <project> color reviews, …" say where the fact
+     * holds.
      */
     private function withoutProjectClause(string $content): string
     {
@@ -1192,7 +1194,7 @@ final class MemoryBlock implements PromptSection
             return $content;
         }
         $name = strtr(preg_quote($this->projectName, '/'), ['\\-' => '[-_ ]?', '_' => '[-_ ]?']);
-        $rest = preg_replace('/^In (?:the |this )?' . $name . '\b[^,.;:]{0,40}, (?=\S)/iu', '', $content, 1, $cut);
+        $rest = preg_replace('/^In (?:the |this )?' . $name . '(?: (?:repo|repository|monorepo|project|codebase|pipeline|review[- ]pipeline))?, (?=\S)/iu', '', $content, 1, $cut);
 
         return $rest === null || $cut === 0 ? $content : mb_strtoupper(mb_substr($rest, 0, 1)) . mb_substr($rest, 1);
     }

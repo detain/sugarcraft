@@ -937,6 +937,11 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — readState(): the `.auto-memory-<key>.json` throttle this class writes beside '
                 . 'the home store\'s notes (roadmap 5.2); decoded as JSON, never executed',
         ],
+        'Memory/AutoNotes.php|file_get_contents' => [
+            'SELF_LOCATED — keep(): the note a pass is about to change, at the path the store resolved for its '
+                . 'id; copied, never parsed',
+            'SELF_LOCATED — keep(): the copy just written under the home store, read back to prove it whole',
+        ],
         'Memory/CompactionJournal.php|file' => [
             'SELF_LOCATED — entries(): the `.compaction-journal-<key>.jsonl` this class appends beside '
                 . 'the home store\'s notes (roadmap 5.4-1); each line decoded as JSON, never executed',

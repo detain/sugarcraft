@@ -757,7 +757,7 @@ final class MemoryCommand implements HostCommand
             if ($entry === null) {
                 $response = Lang::t('host.memory.not_found', ['id' => $id]);
             } else {
-                $store->update($id, $entry->withContent($newContent));
+                $store->update($id, \SugarCraft\Code\Memory\AutoNotes::takenOver($entry->withContent($newContent)));
                 $response = Lang::t('host.memory.updated', ['id' => $id]);
             }
         } catch (\InvalidArgumentException $e) {

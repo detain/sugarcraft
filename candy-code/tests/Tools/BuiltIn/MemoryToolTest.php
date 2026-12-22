@@ -143,6 +143,19 @@ final class MemoryToolTest extends TestCase
         self::assertSame("Deleted note {$id}.", $this->call(['action' => 'delete', 'id' => $short])->content());
     }
 
+    /** A note with a name of its own is shown by it, so nothing shorter was ever offered for it. */
+    public function testANoteNamedByHandIsNotFoundByTheStartOfItsName(): void
+    {
+        $id = self::savedId($this->call(['action' => 'save', 'content' => 'release on Fridays', 'scope' => 'user']));
+        $path = (string) $this->store->notePath($id);
+        $named = 'deadbeef-release';
+        file_put_contents(\dirname($path) . "/{$named}.md", str_replace($id, $named, (string) file_get_contents($path)));
+
+        self::assertTrue($this->call(['action' => 'delete', 'id' => 'deadbeef'])->isError());
+        self::assertNotNull($this->store->get($named));
+        self::assertSame("Deleted note {$named}.", $this->call(['action' => 'delete', 'id' => $named])->content());
+    }
+
     public function testDeleteAndRecall(): void
     {
         $id = self::savedId($this->call(['action' => 'save', 'content' => 'the staging host is blue']));

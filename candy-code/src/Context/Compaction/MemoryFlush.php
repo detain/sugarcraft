@@ -166,6 +166,12 @@ final readonly class MemoryFlush implements HookInterface
         ?callable $onHeartbeat = null,
     ): array {
         $request = $app->withMessages([...$app->messages, UserMessage::harness(self::request($app->tools))]);
+        // The model gets no second step to answer a refusal in, so a note that
+        // resembles another is saved beside it.
+        $request = $request->withTools(array_map(
+            static fn (mixed $tool): mixed => $tool instanceof MemoryTool ? $tool->withSimilarSaves() : $tool,
+            $app->tools,
+        ));
         $refuseAsks = static fn (): bool => false;
 
         $saved = [];

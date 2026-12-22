@@ -36,9 +36,11 @@ final readonly class ConsolidationOp
      * The reasons the plan parser and {@see AutoMemoryConsolidator::apply()}
      * give when they refuse an operation: unparseable or malformed, over the
      * per-run cap, naming a note that does not exist, or naming a note the
-     * user wrote (auto-memory only changes its own notes).
+     * user wrote (auto-memory only changes its own notes); a delete held back
+     * because another change of the answer was refused; and a note no copy could
+     * be kept of.
      */
-    public const APPLIER_REASONS = ['invalid', 'quota_guard', 'missing', 'not_auto', 'failed'];
+    public const APPLIER_REASONS = ['invalid', 'quota_guard', 'missing', 'not_auto', 'failed', 'held_back', 'no_copy'];
 
     /**
      * @param list<string> $tags

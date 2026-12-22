@@ -75,7 +75,7 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         $flush = $provider->requests[3];
         $this->assertTrue(self::isFlush($flush));
         $this->assertTrue(self::isSummary($provider->requests[4]));
-        $this->assertSame($provider->requests[2]->tools, $flush->tools, 'every tool stays advertised: a cached prefix');
+        $this->assertSame(self::advertised($provider->requests[2]->tools), self::advertised($flush->tools), 'every tool stays advertised: a cached prefix');
         $this->assertSame($provider->requests[2]->systemPrompt, $flush->systemPrompt);
         $this->assertSame(
             self::wire($provider->requests[2]->messages),
@@ -163,7 +163,7 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         $this->assertTrue(self::isFlush($flush));
         $this->assertSame('m', $flush->model, 'the flush reads the conversation\'s own cached prefix');
         $this->assertSame('small', $summary->model);
-        $this->assertSame($flush->tools, $summary->tools);
+        $this->assertSame(self::advertised($flush->tools), self::advertised($summary->tools));
         $this->assertSame(
             self::wire(\array_slice($flush->messages, 0, -1)),
             self::wire(\array_slice($summary->messages, 0, -1)),
@@ -321,6 +321,42 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         self::assertCount(3, $saved, 'the save, the edit and the delete; not the recall or the view');
         self::assertMatchesRegularExpression('/^Saved note /', $saved[0]);
         self::assertSame(["Updated note {$kept}.", "Deleted note {$gone}."], \array_slice($saved, 1));
+    }
+
+    /**
+     * What a request tells the provider about its tools.
+     *
+     * @param iterable<\SugarCraft\Code\Tools\Tool> $tools
+     * @return list<array{string, string, array<string, mixed>}>
+     */
+    private static function advertised(iterable $tools): array
+    {
+        $rows = [];
+        foreach ($tools as $tool) {
+            $rows[] = [$tool->name(), $tool->description(), $tool->inputSchema()];
+        }
+
+        return $rows;
+    }
+
+    /** The flush is one step: a refusal would reach nobody, and the fact would be gone. */
+    public function testANoteThatResemblesAnotherIsSavedByTheFlush(): void
+    {
+        $this->store->add('Reviewers end every report with a verdict line that the router parses, PASS or FAIL.', 'project');
+        $save = static fn (string $id, string $content): ToolCall => new ToolCall($id, 'Memory', ['action' => 'save', 'content' => $content]);
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [
+                $save('f1', 'Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.'),
+                $save('f2', 'Every reviewer report must end with a verdict line, PASS or FAIL, which the router parses.'),
+            ]),
+            new CompleteResponse(content: 'flushed'),
+        ]);
+        $hooks = new HookManager(new HookRegistry());
+        $hooks->register(MemoryFlush::new());
+        $app = App::new($provider, 'm')->withRoot($this->dir . '/repo')->withTools([$this->memoryTool()])->withMessages([new UserMessage('map the project')]);
+
+        self::assertCount(1, MemoryFlush::run(new Runtime($provider, $hooks), $app, static function (AssistantMessage $reply): void {
+        }), 'the resembling note is saved, its exact repeat is not');
     }
 
     /**

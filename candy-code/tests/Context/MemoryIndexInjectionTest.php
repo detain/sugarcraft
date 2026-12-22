@@ -66,12 +66,14 @@ final class MemoryIndexInjectionTest extends TestCase
         $store->add('In the my-app review-pipeline, a verdict line ends every report.', MemoryScope::Project, ['auto-memory', 'dream', 'review']);
         $store->add('In my_app, tests need a database.', MemoryScope::Project, ['auto-memory']);
         $store->add('In tests, never sleep.', MemoryScope::Project);
+        $store->add('In the my-app color reviews, two people sign.', MemoryScope::Project);
 
         $index = MemoryBlock::capture($store)->index();
 
         self::assertMatchesRegularExpression('/^- \[pattern\] [0-9a-f]{8}: A verdict line ends every report\. \(tags: review\)$/m', $index);
         self::assertMatchesRegularExpression('/^- \[pattern\] [0-9a-f]{8}: Tests need a database\.$/m', $index);
         self::assertStringContainsString(': In tests, never sleep.', $index, 'only a clause naming the project goes');
+        self::assertStringContainsString(': In the my-app color reviews, two people sign.', $index, 'and only one that says nothing else');
     }
 
     public function testStandingRulesAreListedBeforeNewerDetails(): void

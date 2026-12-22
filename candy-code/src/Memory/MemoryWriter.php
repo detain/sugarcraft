@@ -192,17 +192,24 @@ final class MemoryWriter
         return @file_put_contents($ignore, "*\n") !== false;
     }
 
+    /** Whether $id is one a store generated, not a name someone gave the file. */
+    public static function isGeneratedId(string $id): bool
+    {
+        return preg_match('/\A[0-9a-f]{32}\z/', $id) === 1;
+    }
+
     /**
      * The full id $id stands for: itself when a note has it, else the one id
      * that starts with it. The prompt's index shows only that much of a
-     * generated id. An id nothing starts with comes back unchanged, for
-     * {@see locate()} to answer.
+     * generated id, so only those are matched: a note named by hand is shown and
+     * asked for by its whole name. An id nothing starts with comes back
+     * unchanged, for {@see locate()} to answer.
      *
      * @throws \InvalidArgumentException when it is shorter than {@see MIN_ID_PREFIX} or several notes start with it
      */
     public function resolve(string $id): string
     {
-        if ($id === '' || $this->locate($id) !== null) {
+        if (preg_match('/\A[0-9a-f]{1,31}\z/', $id) !== 1 || $this->locate($id) !== null) {
             return $id;
         }
 
@@ -210,7 +217,7 @@ final class MemoryWriter
         foreach ([$this->repository(), $this->home()] as $store) {
             foreach (MemoryScope::cases() as $scope) {
                 foreach ($store?->list($scope) ?? [] as $entry) {
-                    if (str_starts_with($entry->id(), $id)) {
+                    if (str_starts_with($entry->id(), $id) && self::isGeneratedId($entry->id())) {
                         $matches[$entry->id()] = true;
                     }
                 }
@@ -274,7 +281,9 @@ final class MemoryWriter
             throw new \InvalidArgumentException('the edit would leave the note empty; delete it instead');
         }
 
-        $updated = $entry->withContent($content)->withModifiedAt(new \DateTimeImmutable());
+        // Without the mark of a pass, the later time says someone else edited it.
+        $updated = $entry->withContent($content)->withModifiedAt(new \DateTimeImmutable())
+            ->withTags(array_values(array_diff($entry->tags(), [AutoNotes::UPDATED_TAG])));
         $store->update($id, $updated);
 
         return $updated;
@@ -330,15 +339,20 @@ final class MemoryWriter
         return array_values($found);
     }
 
-    /** The note of $scope, in either store, that saving $content would repeat, or null. */
-    public function similar(string $content, string $scope): ?MemoryEntry
+    /**
+     * The note of $scope, in either store, that saving $content would repeat, or
+     * null; with $exact only a note of the very same text.
+     */
+    public function similar(string $content, string $scope, bool $exact = false): ?MemoryEntry
     {
         $notes = [];
         foreach ([$this->repository(), $this->home()] as $store) {
             $notes = [...$notes, ...($store?->list($scope) ?? [])];
         }
 
-        return NoteSimilarity::over($notes)->closest($content, $scope);
+        $known = NoteSimilarity::over($notes);
+
+        return $exact && !$known->holds($content, $scope) ? null : $known->closest($content, $scope);
     }
 
     /**

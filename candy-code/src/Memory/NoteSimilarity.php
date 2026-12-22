@@ -12,6 +12,12 @@ namespace SugarCraft\Code\Memory;
  * let the same fact in several times. Here two notes are compared by the
  * content words they share.
  *
+ * - WHEN IT IS NOT SURE, THEY ARE TWO NOTES. A correction uses nearly all the
+ *   words of the note it corrects, so two notes are never one when their
+ *   numbers, their names (paths, identifiers) or the words that turn or limit a
+ *   statement differ ({@see marksOf()}): "never push", "limited to 32", "after
+ *   the suite". The words are English; a note in another language is protected
+ *   by its numbers, names and the threshold alone.
  * - The threshold is high on purpose. A false match refuses a fact that is new;
  *   a missed one costs a line. Pairs that say one thing in different words sit
  *   well below it, and are left to a writer that can read them.
@@ -30,8 +36,18 @@ final readonly class NoteSimilarity
     /** Fewer distinct content words than this in either note: whole text only. */
     public const MIN_WORDS = 6;
 
+    /** Words that turn a statement around or say how far it goes. */
+    private const LIMITS = [
+        'no', 'not', 'never', 'none', 'nor', 'neither', 'without', 'except', 'unless', 'until', 'instead', 'rather',
+        'always', 'only', 'just', 'solely', 'some', 'any', 'most', 'least', 'more', 'less', 'over', 'under', 'than',
+        'before', 'after', 'during', 'while', 'when', 'if', 'on', 'off', 'from', 'longer', 'still', 'yet', 'already',
+        'first', 'last', 'may', 'might', 'can', 'should', 'optional', 'optionally', 'prefer', 'avoid',
+        'enable', 'enabled', 'disable', 'disabled', 'allow', 'allowed', 'deny', 'denied', 'forbid', 'forbidden',
+        'true', 'false', 'on-demand', 'opt-in', 'opt-out',
+    ];
+
     /**
-     * @param array<string, array{entry: MemoryEntry, text: string, words: array<string, true>}> $notes by id
+     * @param array<string, array{entry: MemoryEntry, text: string, words: array<string, true>, marks: array{list<string>, list<string>, list<string>}}> $notes by id
      */
     private function __construct(private array $notes)
     {
@@ -54,21 +70,34 @@ final readonly class NoteSimilarity
         return new self([$entry->id() => self::prepared($entry)] + $this->notes);
     }
 
+    /** The same notes but the one with $id. */
+    public function without(string $id): self
+    {
+        return new self(array_diff_key($this->notes, [$id => true]));
+    }
+
+    /** Whether a note of $scope has the very text of $content, letter case and spacing aside. */
+    public function holds(string $content, string $scope): bool
+    {
+        return $this->exact($content, $scope) !== null;
+    }
+
     /** The note of $scope that $content repeats, the closest one, or null. */
     public function closest(string $content, string $scope): ?MemoryEntry
     {
-        $text = self::normalized($content);
+        $exact = $this->exact($content, $scope);
+        if ($exact !== null) {
+            return $exact;
+        }
         $words = self::wordsOf($content);
+        $marks = self::marksOf($content);
         $closest = null;
         $best = 0.0;
         foreach ($this->notes as $note) {
             if ($note['entry']->scope() !== $scope || $note['entry']->type() === 'intent') {
                 continue;
             }
-            if ($note['text'] === $text) {
-                return $note['entry'];
-            }
-            if (min(\count($words), \count($note['words'])) < self::MIN_WORDS) {
+            if ($note['marks'] !== $marks || min(\count($words), \count($note['words'])) < self::MIN_WORDS) {
                 continue;
             }
             $overlap = \count(array_intersect_key($words, $note['words'])) / \count($words + $note['words']);
@@ -81,10 +110,53 @@ final readonly class NoteSimilarity
         return $closest;
     }
 
-    /** @return array{entry: MemoryEntry, text: string, words: array<string, true>} */
+    private function exact(string $content, string $scope): ?MemoryEntry
+    {
+        $text = self::normalized($content);
+        foreach ($this->notes as $note) {
+            if ($note['text'] === $text && $note['entry']->scope() === $scope && $note['entry']->type() !== 'intent') {
+                return $note['entry'];
+            }
+        }
+
+        return null;
+    }
+
+    /** @return array{entry: MemoryEntry, text: string, words: array<string, true>, marks: array{list<string>, list<string>, list<string>}} */
     private static function prepared(MemoryEntry $entry): array
     {
-        return ['entry' => $entry, 'text' => self::normalized($entry->content()), 'words' => self::wordsOf($entry->content())];
+        $content = $entry->content();
+
+        return ['entry' => $entry, 'text' => self::normalized($content), 'words' => self::wordsOf($content), 'marks' => self::marksOf($content)];
+    }
+
+    /**
+     * What must agree for two notes to say the same: the numbers in order, the
+     * names, and each turning or limiting word with the word after it, in order,
+     * so "tabs, not spaces" and "spaces, not tabs" are two notes.
+     *
+     * @return array{list<string>, list<string>, list<string>}
+     */
+    private static function marksOf(string $content): array
+    {
+        $plain = preg_replace(['/[’ʼ]/u', '/\bcannot\b/iu', "/n't\\b/iu"], ["'", 'can not', ' not'], $content) ?? $content;
+        preg_match_all('~[\p{L}\p{N}_]+(?:[-./:,\\\\][\p{L}\p{N}_]+)*~u', $plain, $m);
+        $tokens = $m[0];
+        $numbers = $names = $limits = [];
+        foreach ($tokens as $i => $token) {
+            $word = mb_strtolower($token);
+            if (preg_match('/\p{N}/u', $token) === 1) {
+                $numbers[] = $word;
+            } elseif (preg_match('~[-_./:\\\\]|\p{Ll}\p{Lu}~u', $token) === 1) {
+                $names[$word] = $word;
+            }
+            if (\in_array($word, self::LIMITS, true)) {
+                $limits[] = $word . ' ' . mb_strtolower($tokens[$i + 1] ?? '');
+            }
+        }
+        sort($names, \SORT_STRING);
+
+        return [$numbers, $names, $limits];
     }
 
     /** @return array<string, true> */

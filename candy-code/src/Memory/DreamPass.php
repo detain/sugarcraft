@@ -134,7 +134,7 @@ final class DreamPass
     private const PROMPT = <<<'PROMPT'
 You are running the dream pass: an unattended, periodic review that folds the compaction journal below into this project's long-term memory notes. Nobody is waiting on this turn and no user reads your reply; your only output is the JSON object described at the end.
 
-The journal holds the summaries written when earlier conversations were compacted, oldest first. Look for what recurs or was settled: decisions and their reasons, conventions, constraints, environment and tooling facts (commands, paths), and lasting user preferences. Corrections matter most: when the journal shows a note is now wrong, update or delete it. Remove notes about resolved incidents, abandoned plans and superseded facts. Merge overlapping notes into one.
+The journal holds the summaries written when earlier conversations were compacted, oldest first. Look for what recurs or was settled: decisions and their reasons, conventions, constraints, environment and tooling facts (commands, paths), and lasting user preferences. Corrections matter most: when the journal shows a note is now wrong, update or delete it. Delete a note only when the journal or a file shows it is false, or when the same answer adds a note that says all it said, which is how to merge two into one.
 
 Your tools only read. `Memory`: `view` without an id lists every note with its id and tags, `view` with an id shows one in full, `recall` searches. `Read`, when offered, opens a file of this repository. Look at the existing notes before proposing anything, so you merge instead of repeating. Read a file only to confirm a fact the journal states about the repository; a fact the repository already shows needs no note.
 
@@ -163,7 +163,7 @@ PROMPT;
 
     /** Rendered before the notes a pass is given to confirm. */
     private const CONFIRM_PROMPT = <<<'PROMPT'
-Saved notes to confirm. These auto-memory notes went longest without a look, and what they say may have stopped being true: a setting changed, a file moved, a limit was lifted. Where a file of the repository can settle it, read that file. Update a note that is partly wrong, delete one that is false or no longer of use, and leave a note that still holds, or that you cannot check, out of your answer. Spend your steps on the notes most likely to be wrong.
+Saved notes to confirm. These auto-memory notes went longest without a look, and what they say may have stopped being true: a setting changed, a file moved, a limit was lifted. Where a file of the repository can settle it, read that file. Update a note that is partly wrong. Delete one only when a file or the journal shows it is false. Leave a note that still holds, that you cannot check, or that only seems of little use, out of your answer. Spend your steps on the notes most likely to be wrong.
 PROMPT;
 
     /** Appended to {@see PROMPT} only while {@see SETTING_PROPOSE_SKILLS} is on. */
@@ -450,7 +450,11 @@ PROMPT;
     {
         $notes = array_filter(
             $this->writer->changedSince(new \DateTimeImmutable('@0')),
-            static fn (MemoryEntry $note): bool => \in_array(AutoMemoryConsolidator::TAG, $note->tags(), true),
+            function (MemoryEntry $note): bool {
+                $located = $this->writer->locate($note->id());
+
+                return $located !== null && AutoNotes::mayChange(...$located);
+            },
         );
         $seen = static fn (MemoryEntry $note): int => max($note->modifiedAt()->getTimestamp(), $checked[$note->id()] ?? 0);
         usort($notes, static fn (MemoryEntry $a, MemoryEntry $b): int => [$seen($a), $a->id()] <=> [$seen($b), $b->id()]);
@@ -656,6 +660,7 @@ PROMPT;
             null,
             $warning,
             $proposed,
+            $outcome->refused,
         );
     }
 
@@ -697,8 +702,11 @@ PROMPT;
             implode(', ', array_map(static fn(string $name): string => '`' . $name . '`', $msg->proposed)),
             ProposedSkills::SUBDIR,
         );
+        $refused = AutoMemoryConsolidator::refusedNote($msg->refused);
         if (!$msg->changed()) {
-            return $proposed;
+            $nothing = $refused === '' ? null : 'Dream pass changed no note. ' . $refused;
+
+            return $nothing === null || $proposed === null ? $nothing ?? $proposed : $nothing . ' ' . $proposed;
         }
 
         $parts = [];
@@ -712,7 +720,7 @@ PROMPT;
             . ($msg->entries === 1 ? ' compaction journal entry' : ' compaction journal entries')
             . ' (tagged `' . AutoMemoryConsolidator::TAG . '`) — `/memory list` shows them'
             . ($msg->commit !== null ? ', `/memory log` the commit (`' . $msg->commit . '`)' : '')
-            . '; set `' . AutoMemoryConsolidator::ENV_DISABLE . '=1` to turn it off.';
+            . '; set `' . AutoMemoryConsolidator::ENV_DISABLE . '=1` to turn it off.' . ($refused === '' ? '' : ' ' . $refused);
 
         $notice = $proposed === null ? $notice : $notice . ' ' . $proposed;
 

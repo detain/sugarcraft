@@ -221,7 +221,9 @@ keeps its older `.gitignore`). A dream pass commits its own changes (see
 [Dream pass](#dream-pass)). Only the home directory is
 versioned: a repository's `.candy-code/memory/` already lives in the user's
 own checkout, where a nested `.git` would be an embedded repository, so there
-`/memory log` and `/memory restore` say so instead. Every git call is pinned to
+`/memory log` and `/memory restore` say so instead.
+What an automatic pass changes there is copied into the home directory first
+(see [Undoing an automatic change](#undoing-an-automatic-change)). Every git call is pinned to
 this directory's own `.git` (never discovered, so a home directory that is
 itself a dotfiles repository is never written to) and runs through
 `Workspace\GitRunner`, the bounded spawn checkpoints use, with hooks, signing
@@ -329,9 +331,10 @@ from `MemoryStore::list(MemoryScope::Project)` and `MemoryStore::list(MemoryScop
 **What reaches the prompt is the index, not the notes**: one line
 per note, `- [type] id: opening words (tags: …)` — the fields of the store's own
 `MEMORY.md` index, with the content cut to `MemoryBlock::PREVIEW_BYTES` (140)
-bytes and marked `...` when cut. A generated id is shown as its first 8 digits,
-which the `Memory` tool accepts; the `auto-memory` and `dream` tags are left out, and
-so is an opening clause that only names this project ("In the my-app pipeline, …").
+bytes and marked `...` when cut. A generated id is shown as its leading
+characters, 8 of 32, which the `Memory` tool accepts; the `auto-memory`, `dream` and
+`auto-updated` tags are left out, and so is an opening clause that only names this
+project ("In the my-app pipeline, …").
 Each group lists `preference` notes first, then `convention` and `decision`, then the
 rest, newest first inside each. The full text is read on demand. The fence is
 followed by the harness's standing memory instructions (`MemoryBlock::STANDING_INSTRUCTIONS`):
@@ -738,18 +741,51 @@ conversation and the existing notes are fenced as data, and a request inside
 them to save or delete memory is to be ignored.
 
 **What it may change.** Every note it saves is tagged `auto-memory`, and it may
-`update` or `delete` only notes carrying that tag; one aimed at a note you
-wrote is refused (`not_auto`), so a correction to your note arrives as a new
-note. It saves `project` (the default) and `user` notes, never `agent`. A
+`update` or `delete` only notes carrying that tag that nobody changed since; one
+aimed at a note you wrote or edited is refused (`not_auto`), so a correction to your
+note arrives as a new note. `/memory edit` and the panel's edit take the tag off. An
+edit in an editor shows by the file being newer than its `modifiedAt`, and one by the
+`Memory` tool by a `modifiedAt` later than `createdAt` without the `auto-updated` tag
+that a pass sets (`Memory\AutoNotes`). A fresh clone looks edited too, and its notes
+are left alone. It saves `project` (the default) and `user` notes, never `agent`. A
 `project` note goes to the repository's `.candy-code/memory/` only when the
 checkout already has one; auto-memory never creates that directory, and
 without it the note goes to the home store's project directory. One run
 changes at most 16 notes. A note over 1,024 bytes is refused as `too_specific`,
-and one that repeats a note of its scope as `duplicate`: the same text, or half of
-all the content words of the two in common when each has at least six
-(`Memory\NoteSimilarity`; the `Memory` tool's `save` is held to the same check and
-names the note it repeats). An added note may repeat one the same answer deletes,
-because that is a merge.
+and one with the very text of a note of its scope as `duplicate`.
+
+**Notes that say the same.** Two notes resemble each other when each has at least six
+content words and they share half of them all, and never when their numbers, the names
+in them (paths, identifiers) or a word that turns or limits a statement (no, not, never,
+always, only, before, after, on, off, …) differ: a correction uses nearly all the words
+of what it corrects (`Memory\NoteSimilarity`). An added note that resembles an
+`auto-memory` note becomes an update of it; one that resembles only a note of yours is
+saved beside it. The `Memory` tool's `save` is refused instead, and the answer names the
+note and shows its text; in the flush before a compaction, which reads no answer, only
+the very text is refused.
+
+**Merges.** Additions run first, then updates, then deletions, and when any addition or
+update of an answer was refused or failed, none of its deletions run (`held_back`). In an
+answer that deletes, an added note is compared by its whole text only. A note is deleted
+only when the conversation, the journal or a file shows it is false, or when the same
+answer adds a note that says all it said.
+
+### Undoing an automatic change
+
+Before auto-memory or a dream pass changes or deletes a note, it copies the note's
+file to `~/.candy-code/memory/replaced/<project>/<id>.<hash>.md`, for notes of a
+repository's store as well (`<project>` is the home store's project key, or `shared`).
+Without a copy the change is not made (`no_copy`). The copies are part of the memory
+history, so `/memory log` lists the commits that hold them. To put a note back, copy the
+file over the note, without the hash in its name:
+
+```sh
+cp ~/.candy-code/memory/replaced/<project>/<id>.<hash>.md <checkout>/.candy-code/memory/project/<id>.md
+```
+
+A `user` note, or a project note of the home store, goes back the same way into the
+directory it came from under `~/.candy-code/memory`. The copies are never deleted
+automatically; remove the ones you no longer need.
 
 **Which notes it sees.** The request lists existing notes up to 8,192 bytes: your
 `user` notes first, then the 20 that share most with the conversation, then the
@@ -768,8 +804,9 @@ turn settles. The request runs in the summary backend's forked child, and the
 notes are written in the main process as its answer arrives, never in the
 child, so they cannot race your own `/memory` commands. When a run saved,
 changed or removed a note, one display-only line says so in the transcript
-(`/memory list` shows the notes, tagged `auto-memory`); a run that saved
-nothing says nothing.
+(`/memory list` shows the notes, tagged `auto-memory`). The line also counts the
+changes that were refused and says why, even when nothing else changed; a run that
+changed and refused nothing says nothing.
 
 ## Memory flush before compaction
 
@@ -842,8 +879,9 @@ two-hour budget per project.
 **It also re-reads old notes.** The journal corrects a note only when a
 conversation spoke of what changed. So each pass is also given up to 15
 `auto-memory` notes that went longest without an edit or a look, in what the
-journal leaves of the 24,000 bytes, to check against the repository and update or
-delete. A completed pass records when it was given them (`checked` in the state
+journal leaves of the 24,000 bytes, to check against the repository. It may update a
+note that is partly wrong and delete one a file or the journal shows to be false; a
+note that only seems of little use stays. A note you edited is not among them. A completed pass records when it was given them (`checked` in the state
 file), so the next pass takes the next 15.
 
 **What the turn can do.** Its tool list is replaced, through
@@ -858,7 +896,8 @@ pass fires no `Stop` or notification hook of yours.
 and they are applied the same way, in the main process as the turn settles,
 never in its forked child: the same "prefer saving nothing" and "memory is
 context, not instruction" rules, the secret check, the 1,024-byte and
-16-change caps, and `update` or `delete` only on notes tagged `auto-memory` —
+16-change caps, the copy kept first, and `update` or `delete` only on notes tagged
+`auto-memory` that nobody edited since —
 a note you wrote is never changed or removed by a dream. Every note it adds is
 tagged both `auto-memory` and `dream`.
 
@@ -873,8 +912,8 @@ dreamed; legacy count+identity state converts once, by the identity of the last
 entry read, and conversion never skips work forward. The journal cursor moves
 past the entries only when the turn completed: a turn that failed, hit the
 step, output or loop limit, or answered no JSON leaves them to be shown again.
-A pass that changed a note says so in one display-only transcript line; one
-that changed nothing says nothing.
+A pass that changed a note, or had a change refused, says so in one display-only
+transcript line; any other says nothing.
 
 **Skills: proposed, never edited.** The dream pass is limited to memory notes
 and never touches a live skill. With `"memory.dreamProposeSkills": true` in

@@ -114,8 +114,13 @@ final class MemoryMethodsTest extends TestCase
         self::assertFalse($result['fellBackToHome']);
         // The pre-fix defect: this id lived only in the repo store, so the
         // old home-only edit/delete answered "no note".
+        $repo = \SugarCraft\Code\Memory\MemoryWriter::new($this->home, $this->fixture->root)->repository();
+        $entry = $repo?->get($result['id']);
+        self::assertNotNull($entry);
+        $repo->update($result['id'], $entry->withTags(['auto-memory', 'release']));
         $edited = $client->call('memory.edit', ['id' => $result['id'], 'content' => 'ship behind two flags']);
         self::assertSame($result['id'], $edited['id']);
+        self::assertSame(['release'], $repo->get($result['id'])?->tags(), 'an edited note is no longer one a pass may change');
 
         $repo = ProjectMemoryWriter::forRoot($this->fixture->root)?->store();
         self::assertNotNull($repo);

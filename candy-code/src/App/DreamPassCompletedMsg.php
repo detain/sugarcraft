@@ -38,6 +38,7 @@ final class DreamPassCompletedMsg implements Msg
      * @param ?string            $warning  why the memory history could not record the pass, or null
      * @param list<string>       $proposed names of the skill drafts written to `~/.candy-code/skills-proposed`
      *                                     (only with `memory.dreamProposeSkills` on; never a live skill)
+     * @param array<string, int> $refused  the changes to notes the pass asked for and did not get
      */
     public function __construct(
         public readonly array $saved = [],
@@ -52,6 +53,7 @@ final class DreamPassCompletedMsg implements Msg
         public readonly ?string $error = null,
         public readonly ?string $warning = null,
         public readonly array $proposed = [],
+        public readonly array $refused = [],
     ) {}
 
     /** Whether the pass changed any note. */

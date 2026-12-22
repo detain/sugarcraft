@@ -187,9 +187,13 @@ final class DreamPassTest extends TestCase
             $ids[] = $id = $this->store->add("Fact number {$i} about the build.", 'project', [AutoMemoryConsolidator::TAG]);
             $entry = $this->store->get($id);
             self::assertNotNull($entry);
-            $this->store->update($id, $entry->withModifiedAt(new \DateTimeImmutable('-' . (100 - $i) . ' days')));
+            $written = new \DateTimeImmutable('-' . (100 - $i) . ' days');
+            $this->store->update($id, $entry->withCreatedAt($written)->withModifiedAt($written));
+            touch((string) $this->store->notePath($id), $written->getTimestamp());
         }
         $mine = $this->store->add('A note the user wrote.', 'project');
+        $edited = $this->store->add('A note the user corrected in an editor.', 'project', [AutoMemoryConsolidator::TAG]);
+        touch((string) $this->store->notePath($edited), time() + 60);
         $provider = new ScriptedProvider([
             new CompleteResponse(content: '{"operations":[{"op":"delete","id":"' . $ids[3] . '"}]}'),
             new CompleteResponse(content: '{"operations":[]}'),
@@ -213,7 +217,8 @@ final class DreamPassTest extends TestCase
         self::assertNull($this->store->get($ids[3]), 'and a false one can be deleted');
         self::assertSame(\array_slice($ids, 15), \array_slice($given[1], 0, 5), 'then the ones not given yet');
         self::assertCount(15, $given[1]);
-        self::assertNotContains($mine, [...$given[0], ...$given[1]], 'only the notes a pass may change');
+        self::assertSame([], array_intersect([$mine, $edited], array_merge(...$given)), 'only the notes a pass may change');
+        self::assertStringNotContainsString('no longer of use', self::lastUserText($provider->requests[0]));
         self::assertSame($given[2], $given[3], 'a pass that did not finish looked at nothing');
 
         $state = json_decode((string) file_get_contents(DreamPass::statePath($this->store)), true);

@@ -153,7 +153,7 @@ final class MemoryMethods
         self::recordAround($writer, 'edit', static function () use ($writer, $id, $content): void {
             [$entry, $store] = $writer->locate($id)
                 ?? throw RpcError::notFound(\sprintf('no note %s', $id), 'note_not_found');
-            $store->update($id, $entry->withContent($content));
+            $store->update($id, \SugarCraft\Code\Memory\AutoNotes::takenOver($entry->withContent($content)));
         });
 
         return ['id' => $id];

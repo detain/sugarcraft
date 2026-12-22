@@ -110,11 +110,13 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
      *                                form `sessions.cwd` stores it; from the catalog
      * @param string|null $sessionRef the turn's session id ({@see withShellOwner()});
      *                                a `sessions` recall never returns this session
+     * @param bool        $similarSaves see {@see withSimilarSaves()}
      */
     public function __construct(
         private ?MemoryWriter $writer = null,
         private ?string $root = null,
         private ?string $sessionRef = null,
+        private bool $similarSaves = false,
     ) {
     }
 
@@ -151,7 +153,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
      */
     public function withWriter(?MemoryWriter $writer): self
     {
-        return new self($writer, $this->root, $this->sessionRef);
+        return new self($writer, $this->root, $this->sessionRef, $this->similarSaves);
     }
 
     /**
@@ -166,7 +168,16 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
      */
     public function withShellOwner(?string $owner): self
     {
-        return new self($this->writer, $this->root, $owner);
+        return new self($this->writer, $this->root, $owner, $this->similarSaves);
+    }
+
+    /**
+     * This tool saving a note that resembles another instead of refusing it, for
+     * a step that reads no answer: only a repeat of the very text is refused.
+     */
+    public function withSimilarSaves(): self
+    {
+        return new self($this->writer, $this->root, $this->sessionRef, true);
     }
 
     public function name(): string
@@ -372,7 +383,7 @@ final readonly class MemoryTool implements Tool, BuildsFromCatalog, AcceptsShell
             ? $args['when']
             : null;
         $type = (string) ($args['type'] ?? 'pattern');
-        $like = $type === 'intent' ? null : $this->writer?->similar($content, $scope);
+        $like = $type === 'intent' ? null : $this->writer?->similar($content, $scope, $this->similarSaves);
         if ($like !== null) {
             $text = trim((string) preg_replace('/\s+/u', ' ', $like->content()));
 

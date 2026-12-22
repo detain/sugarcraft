@@ -32,6 +32,7 @@ final class MemoryConsolidatedMsg implements Msg
      * @param ?Usage             $usage   what the call cost, or null when unreported
      * @param ?string            $sessionId the session the run consolidated
      * @param ?string            $error   why the call failed, or null when it answered
+     * @param array<string, int> $refused the part of $skipped the answer asked for and did not get
      */
     public function __construct(
         public readonly array $saved = [],
@@ -41,6 +42,7 @@ final class MemoryConsolidatedMsg implements Msg
         public readonly ?Usage $usage = null,
         public readonly ?string $sessionId = null,
         public readonly ?string $error = null,
+        public readonly array $refused = [],
     ) {}
 
     /** Whether the run changed any note. */
