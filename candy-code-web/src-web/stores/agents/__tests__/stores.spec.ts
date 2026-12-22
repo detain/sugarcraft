@@ -280,6 +280,53 @@ describe('memory store', () => {
     await removing
     expect(memory.entries).toEqual([])
   })
+
+  it('names the session in every request, so the notes are those of its project', async () => {
+    await wire.connect()
+    const memory = useMemoryStore()
+    const params = (method: string) => {
+      const sent = { ...(wire.sent(method).pop()?.params as Record<string, unknown>) }
+      delete sent.idempotencyKey
+      return sent
+    }
+    void memory.show('s1')
+    await flush()
+    expect(params('memory.list')).toEqual({ sessionId: 's1', scope: 'project' })
+    await wire.answer('memory.list', { items: [{ id: 'n1', scope: 'project', content: 'tabs', source: 'repo' }] })
+    void memory.search('tab')
+    void memory.add('spaces')
+    void memory.edit('n1', 'both')
+    void memory.remove('n1')
+    void memory.log(5)
+    void memory.undo()
+    await flush()
+    expect(params('memory.search')).toEqual({ sessionId: 's1', query: 'tab', limit: 100 })
+    expect(params('memory.add')).toEqual({ sessionId: 's1', content: 'spaces', scope: 'project' })
+    expect(params('memory.edit')).toEqual({ sessionId: 's1', id: 'n1', content: 'both' })
+    expect(params('memory.delete')).toEqual({ sessionId: 's1', id: 'n1' })
+    expect(params('memory.log')).toEqual({ sessionId: 's1', limit: 5 })
+    expect(params('memory.undo')).toEqual({ sessionId: 's1' })
+  })
+
+  it('takes the notes of the project left behind off the screen, and drops its late answer', async () => {
+    await wire.connect()
+    const memory = useMemoryStore()
+    void memory.show('s1')
+    await flush()
+    await wire.answer('memory.list', { items: [{ id: 'n1', scope: 'project', content: 'project one', source: 'repo' }] })
+    expect(memory.entries).toHaveLength(1)
+
+    void memory.load()
+    await flush()
+    const late = wire.sent('memory.list').pop()
+    void memory.show('s2')
+    await flush()
+    expect(memory.entries).toEqual([])
+    await wire.answer('memory.list', { items: [{ id: 'n2', scope: 'project', content: 'project two', source: 'repo' }] })
+    wire.socket().answer({ items: [{ id: 'n1', scope: 'project', content: 'project one', source: 'repo' }] }, late?.id)
+    await flush()
+    expect(memory.entries.map((entry) => entry.content)).toEqual(['project two'])
+  })
 })
 
 describe('panels store', () => {

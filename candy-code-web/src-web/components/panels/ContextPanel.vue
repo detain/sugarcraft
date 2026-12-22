@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { useDialog } from '../../lib/useDialog'
 import { useConnectionStore } from '../../stores/connection'
@@ -235,7 +235,7 @@ function subFigure(row: CategorySub): string {
 
 const loading = computed(() => context.loading && context.sessionId !== props.sessionId)
 
-onMounted(() => void context.load(props.sessionId))
+watch(() => props.sessionId, (id) => void context.load(id), { immediate: true })
 </script>
 
 <template>

@@ -1148,7 +1148,9 @@ run can be resumed. The event is not stored, so a client that reconnects asks
 again.
 
 **Memory and todos.** `memory.list|search|add|edit|delete` are `/memory` over
-the wire, per scope (`user`, `project`, `agent`). `todo.get` answers the
+the wire, per scope (`user`, `project`, `agent`). Notes belong to a project:
+with a `sessionId` they are those of the directory that session runs in,
+without one the server's own. `todo.get` answers the
 session's todo list as its `Todo` tool last wrote it, and every `Todo` call
 that changes the list is broadcast as the durable `todo.updated` (the whole
 list), so a client follows it live and a reconnecting one replays it.
@@ -1243,7 +1245,8 @@ lists, the MCP clients started once per launch). So a second root runs in a
   `too_many_workspaces`); a directory that no longer exists is `-32004`
   `session_root_missing {root}`. Neither falls back to the server's own
   project, and naming the server's `root` for such a session is refused too
-  (`-32009` `session_elsewhere`). Renaming, archiving, forking, sharing,
+  (`-32009` `session_elsewhere`). That holds for what is asked about a
+  session's project as well: `files.*`, `fs.search` and `memory.*`. Renaming, archiving, forking, sharing,
   exporting and deleting need only the stored row, so they start no host and
   still work when the directory is gone. So does reading it: `session.get`,
   `session.subscribe` and `tool.output` answer from the saved rows, and the

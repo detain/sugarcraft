@@ -30,14 +30,19 @@ final class CallContext
         try {
             $host = $this->server->host($sessionId);
         } catch (RpcError $e) {
-            // A viewer token does not learn the owner's paths, refused or not.
-            throw $this->client->principal() === 'viewer' && isset($e->data['root'])
-                ? RpcError::of($e->errorCode, $e->getMessage(), $e->kind, \array_diff_key($e->data, ['root' => true]))
-                : $e;
+            throw $this->withoutRootForViewer($e);
         }
         $this->server->feedFor($host);
 
         return $host;
+    }
+
+    /** $refusal as this client may read it: a viewer token does not learn the owner's paths. */
+    public function withoutRootForViewer(RpcError $refusal): RpcError
+    {
+        return $this->client->principal() === 'viewer' && isset($refusal->data['root'])
+            ? RpcError::of($refusal->errorCode, $refusal->getMessage(), $refusal->kind, \array_diff_key($refusal->data, ['root' => true]))
+            : $refusal;
     }
 
     public function feed(SessionHost $host): SessionFeed

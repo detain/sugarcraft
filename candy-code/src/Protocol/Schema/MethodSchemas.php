@@ -550,10 +550,11 @@ final class MethodSchemas
                 ], ['scope', 'written', 'changed']),
             ],
 
-            'memory.list' => [Schema::object(['scope' => $memoryScope]), $items(Schema::ref(D::MEMORY_ENTRY))],
-            'memory.search' => [Schema::object(['query' => Schema::string(1024), 'limit' => Schema::integer(1, 500)], ['query']), $items(Schema::ref(D::MEMORY_ENTRY))],
+            // `sessionId` picks the project whose notes are meant; none is the server's own.
+            'memory.list' => [Schema::object([...$sid, 'scope' => $memoryScope]), $items(Schema::ref(D::MEMORY_ENTRY))],
+            'memory.search' => [Schema::object([...$sid, 'query' => Schema::string(1024), 'limit' => Schema::integer(1, 500)], ['query']), $items(Schema::ref(D::MEMORY_ENTRY))],
             'memory.add' => [
-                Schema::object(['content' => Schema::string(65_536)->describe('Empty text and project notes over the store bound (ProjectMemoryWriter::MAX_CONTENT_BYTES, setting memory.projectNoteMaxBytes) are refused as invalid_params.'), 'scope' => $memoryScope, 'tags' => Schema::arrayOf(Schema::string(), 32)], ['content']),
+                Schema::object([...$sid, 'content' => Schema::string(65_536)->describe('Empty text and project notes over the store bound (ProjectMemoryWriter::MAX_CONTENT_BYTES, setting memory.projectNoteMaxBytes) are refused as invalid_params.'), 'scope' => $memoryScope, 'tags' => Schema::arrayOf(Schema::string(), 32)], ['content']),
                 Schema::object([
                     'id' => Schema::string(),
                     'source' => Schema::enum(['home', 'repo']),
@@ -561,12 +562,12 @@ final class MethodSchemas
                 ], ['id', 'source']),
             ],
             'memory.edit' => [
-                Schema::object(['id' => Schema::string(128), 'content' => Schema::string(65_536)], ['id', 'content']),
+                Schema::object([...$sid, 'id' => Schema::string(128), 'content' => Schema::string(65_536)], ['id', 'content']),
                 Schema::object(['id' => Schema::string()], ['id']),
             ],
-            'memory.delete' => [Schema::object(['id' => Schema::string(128)], ['id']), Schema::object(['deleted' => Schema::boolean()], ['deleted'])],
+            'memory.delete' => [Schema::object([...$sid, 'id' => Schema::string(128)], ['id']), Schema::object(['deleted' => Schema::boolean()], ['deleted'])],
             'memory.log' => [
-                Schema::object(['limit' => Schema::integer(1, MemoryHistory::MAX_LOG_ENTRIES)->describe('Newest revisions to list (default memory.log\'s own default). Like /memory log, this commits pending changes first so the list ends at what is on disk now.')]),
+                Schema::object([...$sid, 'limit' => Schema::integer(1, MemoryHistory::MAX_LOG_ENTRIES)->describe('Newest revisions to list (default memory.log\'s own default). Like /memory log, this commits pending changes first so the list ends at what is on disk now.')]),
                 $items(Schema::object([
                     'sha' => Schema::string(),
                     'shortSha' => Schema::string(),
@@ -575,7 +576,7 @@ final class MethodSchemas
                 ], ['sha', 'shortSha', 'committedAt', 'subject'])),
             ],
             'memory.undo' => [
-                Schema::object(['revision' => Schema::string(64)->describe('Hex commit id as memory.log lists; omitted means the state before the newest commit.')]),
+                Schema::object([...$sid, 'revision' => Schema::string(64)->describe('Hex commit id as memory.log lists; omitted means the state before the newest commit.')]),
                 Schema::object([
                     'restored' => Schema::string()->describe('The revision the store was restored to.'),
                     'commit' => Schema::string()->nullable()->describe('New commit id, or null when the restored tree equalled the current one.'),

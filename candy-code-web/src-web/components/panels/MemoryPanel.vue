@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
 import { MEMORY_SCOPES, useMemoryStore, type MemoryRevision, type MemoryScope } from '../../stores/agents/memory'
 import { useConnectionStore } from '../../stores/connection'
@@ -15,8 +15,11 @@ import { describe } from '../../stores/session'
  * scope tabs lists the home store's `memory.log` commits — loaded when the
  * tab opens, not on mount, because the log commits pending notes first — and
  * each row offers a confirmed `memory.undo` back to that revision, but only
- * with write scope; the note list reloads after an undo.
+ * with write scope; the note list reloads after an undo. The notes are those
+ * of the project the session on screen runs in, so another session loads its
+ * own; without a session they are the server's.
  */
+const props = withDefaults(defineProps<{ sessionId?: string | null }>(), { sessionId: null })
 const memory = useMemoryStore()
 const connection = useConnectionStore()
 const draft = ref('')
@@ -28,7 +31,13 @@ const notice = ref('')
 const tab = ref<'notes' | 'history'>('notes')
 const canWrite = computed(() => connection.scopes.includes('write'))
 
-onMounted(() => void memory.load())
+watch(() => props.sessionId, (id) => {
+  error.value = null
+  notice.value = ''
+  query.value = ''
+  void memory.show(id)
+  if (tab.value === 'history') void memory.log()
+}, { immediate: true })
 
 async function act(action: () => Promise<unknown>): Promise<void> {
   error.value = null

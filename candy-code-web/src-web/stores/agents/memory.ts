@@ -19,7 +19,9 @@ export type MemoryUndoResult = MethodResult<'memory.undo'>
 /**
  * The notes `/memory` keeps (roadmap O-6c, `memory.*`): one scope's notes at
  * a time, a search across every scope, and add / edit / delete. Notes belong
- * to the workspace, not a session, so one list serves every session's panel.
+ * to a project, not a session, so the list is that of the project the session
+ * on screen runs in: every request names that session, and the server answers
+ * from its directory ({@see show}).
  * Since ISS-020 the server routes through the same MemoryWriter `/memory`
  * uses: a `project` listing carries both the repository store (the repo-local
  * memory directory, shared through the checkout) and the home store, each row
@@ -34,33 +36,58 @@ export const useMemoryStore = defineStore('memory', () => {
   const historyLoading = ref(false)
   const revisions = ref<MemoryRevision[]>([])
   const error = ref<string | null>(null)
+  /** The session on screen; null asks for the notes of the server's own project. */
+  const sessionId = ref<string | null>(null)
+  // A slow answer for the project or scope left behind must not land under the
+  // one now shown, neither as a list nor as an error.
+  let listing = 0
+  let logging = 0
+
+  function named(): { sessionId?: string } {
+    return sessionId.value === null ? {} : { sessionId: sessionId.value }
+  }
+
+  /**
+   * Show the notes of $id's project. Another session's are taken off the
+   * screen first: a row acted on is always one of the project it is sent to.
+   */
+  async function show(id: string | null): Promise<void> {
+    if (id !== sessionId.value) {
+      sessionId.value = id
+      entries.value = []
+      revisions.value = []
+      error.value = null
+      logging++
+      historyLoading.value = false
+    }
+    await load()
+  }
 
   async function load(next: MemoryScope = scope.value): Promise<void> {
     scope.value = next
     query.value = ''
+    await list(async () => (await connection.request('memory.list', { ...named(), scope: next })).items)
+  }
+
+  async function list(ask: () => Promise<MemoryEntry[]>): Promise<void> {
+    const mine = ++listing
     loading.value = true
     try {
-      entries.value = (await connection.request('memory.list', { scope: next })).items
+      const items = await ask()
+      if (mine !== listing) return
+      entries.value = items
       error.value = null
     } catch (failure) {
-      error.value = describe(failure)
+      if (mine === listing) error.value = describe(failure)
     } finally {
-      loading.value = false
+      if (mine === listing) loading.value = false
     }
   }
 
   async function search(text: string): Promise<void> {
     query.value = text.trim()
     if (query.value === '') return load()
-    loading.value = true
-    try {
-      entries.value = (await connection.request('memory.search', { query: query.value, limit: 100 })).items
-      error.value = null
-    } catch (failure) {
-      error.value = describe(failure)
-    } finally {
-      loading.value = false
-    }
+    await list(async () => (await connection.request('memory.search', { ...named(), query: query.value, limit: 100 })).items)
   }
 
   async function reload(): Promise<void> {
@@ -68,18 +95,18 @@ export const useMemoryStore = defineStore('memory', () => {
   }
 
   async function add(content: string, tags: string[] = []): Promise<MemoryAddResult> {
-    const result = await connection.request('memory.add', tags.length === 0 ? { content, scope: scope.value } : { content, scope: scope.value, tags })
+    const result = await connection.request('memory.add', { ...named(), content, scope: scope.value, ...(tags.length === 0 ? {} : { tags }) })
     await reload()
     return result
   }
 
   async function edit(id: string, content: string): Promise<void> {
-    await connection.request('memory.edit', { id, content })
+    await connection.request('memory.edit', { ...named(), id, content })
     await reload()
   }
 
   async function remove(id: string): Promise<void> {
-    await connection.request('memory.delete', { id })
+    await connection.request('memory.delete', { ...named(), id })
     entries.value = entries.value.filter((entry) => entry.id !== id)
   }
 
@@ -90,14 +117,17 @@ export const useMemoryStore = defineStore('memory', () => {
    * opens this tab on demand rather than loading it on every mount.
    */
   async function log(limit?: number): Promise<void> {
+    const mine = ++logging
     historyLoading.value = true
     try {
-      revisions.value = (await connection.request('memory.log', limit === undefined ? {} : { limit })).items
+      const { items } = await connection.request('memory.log', { ...named(), ...(limit === undefined ? {} : { limit }) })
+      if (mine !== logging) return
+      revisions.value = items
       error.value = null
     } catch (failure) {
-      error.value = describe(failure)
+      if (mine === logging) error.value = describe(failure)
     } finally {
-      historyLoading.value = false
+      if (mine === logging) historyLoading.value = false
     }
   }
 
@@ -107,10 +137,10 @@ export const useMemoryStore = defineStore('memory', () => {
    * notes on disk changed with it, so the current scope list reloads.
    */
   async function undo(revision?: string): Promise<MemoryUndoResult> {
-    const result = await connection.request('memory.undo', revision === undefined ? {} : { revision })
+    const result = await connection.request('memory.undo', { ...named(), ...(revision === undefined ? {} : { revision }) })
     await reload()
     return result
   }
 
-  return { scope, entries, query, loading, error, revisions, historyLoading, load, search, add, edit, remove, log, undo }
+  return { sessionId, show, scope, entries, query, loading, error, revisions, historyLoading, load, search, add, edit, remove, log, undo }
 })

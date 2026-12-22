@@ -15,6 +15,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
@@ -130,6 +131,7 @@ final class FsMethods
      */
     private static function search(CallContext $call, Params $params): array|PromiseInterface
     {
+        SessionProject::check($call, $params);
         $root = FilesMethods::root($call);
         $query = \trim($params->optionalString('query', 4096) ?? '');
         $limit = $params->int('limit', self::SEARCH_DEFAULT_LIMIT, 1, self::SEARCH_MAX_LIMIT);

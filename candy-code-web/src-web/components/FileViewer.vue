@@ -76,7 +76,7 @@ function reset(): void {
   error.value = null
 }
 
-watch(() => props.path, () => {
+watch(() => [props.path, props.sessionId], () => {
   reset()
   void load(0)
 })

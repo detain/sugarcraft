@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { createAppRouter } from '../../../router'
 import { useBackgroundStore } from '../../../stores/agents/background'
-import { usePanelsStore } from '../../../stores/agents/panels'
+import { usePanelsStore, type PanelName } from '../../../stores/agents/panels'
 import { Wire } from '../../../stores/agents/__tests__/harness'
 import { useLayoutStore } from '../../../stores/layout'
 import { useSessionsStore } from '../../../stores/sessions'
@@ -125,6 +125,25 @@ describe('SidePanels', () => {
     await wrapper.find('[data-testid="panels-close"]').trigger('click')
     expect(wrapper.find('[data-testid="side-panels"]').exists()).toBe(false)
     expect(usePanelsStore().active).toBe('memory')
+  })
+})
+
+describe('a session switch with the drawer open', () => {
+  it('asks again for the project of the session now on screen, panel by panel', async () => {
+    await wire.connect()
+    const wrapper = mount(SidePanels, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+    usePanelsStore().toggle(true)
+    const asked = { memory: 'memory.list', files: 'fs.search', context: 'context.sources', changes: 'files.changed' } as const
+    for (const [panel, method] of Object.entries(asked)) {
+      await wrapper.setProps({ sessionId: 's1' })
+      usePanelsStore().show(panel as PanelName)
+      await flushPromises()
+      expect(wire.sent(method).pop()?.params, panel).toMatchObject({ sessionId: 's1' })
+      await wrapper.setProps({ sessionId: 's2' })
+      await flushPromises()
+      expect(wire.sent(method).pop()?.params, panel).toMatchObject({ sessionId: 's2' })
+    }
+    wrapper.unmount()
   })
 })
 

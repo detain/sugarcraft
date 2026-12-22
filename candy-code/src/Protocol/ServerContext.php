@@ -429,11 +429,9 @@ final class ServerContext
         if ($store !== null && $row === null) {
             throw RpcError::notFound(\sprintf('no session %s', $sessionId), 'session_not_found');
         }
-        $directory = SessionDirectory::of($row);
-        if (!$directory->belongsTo($this->hub->workspace()->root)) {
-            throw $directory->isMissing()
-                ? RpcError::of(ErrorCode::NotFound, 'the directory this session was started in no longer exists', 'session_root_missing', ['root' => $directory->recorded])
-                : RpcError::of(ErrorCode::Conflict, 'this session belongs to another directory and runs in that directory\'s own process', 'session_elsewhere', ['root' => $directory->recorded]);
+        $elsewhere = SessionProject::refusal(SessionDirectory::of($row), $this->hub->workspace()->root);
+        if ($elsewhere !== null) {
+            throw $elsewhere;
         }
 
         try {

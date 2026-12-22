@@ -23,8 +23,10 @@ import WorkflowPanel from './WorkflowPanel.vue'
  * The session's side panels (roadmap O-6c, Appendix O §7.4): a drawer over
  * the right edge with a tab each for the delegated runs, the todo list, the
  * background sessions, workflows and memory. The panels that belong to a
- * session show the one on screen; background sessions and memory belong to
- * the workspace and show anywhere.
+ * session show the one on screen; background sessions and memory belong to a
+ * project and show anywhere: that of the session on screen, or the server's.
+ * The drawer outlives a session switch, so a panel that takes its session once,
+ * at setup, is keyed by it.
  */
 const props = defineProps<{ sessionId: string | null }>()
 
@@ -98,11 +100,11 @@ function onKey(event: KeyboardEvent): void {
       <TodoPanel v-else-if="panels.active === 'todo' && sessionId" :session-id="sessionId" />
       <WorkflowPanel v-else-if="panels.active === 'workflows' && sessionId" :session-id="sessionId" />
       <BackgroundPanel v-else-if="panels.active === 'background'" :session-id="sessionId" />
-      <MemoryPanel v-else-if="panels.active === 'memory'" />
+      <MemoryPanel v-else-if="panels.active === 'memory'" :session-id="sessionId" />
       <RulesPanel v-else-if="panels.active === 'rules'" :session-id="sessionId" />
       <AgentCatalogPanel v-else-if="panels.active === 'catalog'" />
       <ChangesPanel v-else-if="panels.active === 'changes'" />
-      <FilesPanel v-else-if="panels.active === 'files' && sessionId" :session-id="sessionId" />
+      <FilesPanel v-else-if="panels.active === 'files' && sessionId" :key="sessionId" :session-id="sessionId" />
       <ContextPanel v-else-if="panels.active === 'context' && sessionId" :session-id="sessionId" />
       <GeneratePanel v-else-if="panels.active === 'generate' && sessionId" :session-id="sessionId" />
       <UsagePanel v-else-if="panels.active === 'usage' && sessionId" :session-id="sessionId" />

@@ -12,6 +12,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Workspace\CheckpointDiff;
@@ -71,6 +72,7 @@ final class FilesMethods
      */
     private static function diff(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $checkpoint = $params->optionalInt('checkpoint', 1);
         $turnOnly = $params->bool('turnOnly');
         if ($turnOnly && $checkpoint === null) {
@@ -192,6 +194,7 @@ final class FilesMethods
     /** @return array<string, mixed> */
     private static function changed(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $captured = self::git($call)->capture(self::MAX_DIFF_BYTES, 'status', '--porcelain=v1', '-z', '--untracked-files=all', ...self::INSIDE_ROOT);
         self::refuseFailure($captured);
         // Where the root is in its repository: '' at the top, else `sub/dir/`.
@@ -222,6 +225,7 @@ final class FilesMethods
     /** @return array<string, mixed> */
     private static function read(CallContext $call, Params $params): array
     {
+        SessionProject::check($call, $params);
         $root = self::root($call);
         $path = $params->string('path', 4096);
         $resolved = PathJail::resolve($root, $path);

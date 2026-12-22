@@ -276,6 +276,58 @@ final class WorkspaceSharedStoreTest extends TestCase
         self::assertSame($this->alpha, \realpath((string) $imported['cwd']));
     }
 
+    public function testFilesAndNotesOfASessionAreThoseOfItsOwnDirectory(): void
+    {
+        \file_put_contents($this->alpha . '/here.txt', "alpha\n");
+        \file_put_contents($this->beta . '/there.txt', "beta\n");
+        $client = $this->client();
+        $beta = (string) $this->call($client, 'session.create', ['root' => $this->beta])['id'];
+
+        self::assertSame(['there.txt'], $this->call($client, 'fs.search', ['sessionId' => $beta])['matches']);
+        self::assertSame("beta\n", $this->call($client, 'files.read', ['sessionId' => $beta, 'path' => 'there.txt'])['content']);
+
+        $added = $this->call($client, 'memory.add', ['sessionId' => $beta, 'content' => 'beta uses pnpm', 'scope' => 'project']);
+        self::assertSame('repo', $added['source']);
+        self::assertDirectoryExists($this->beta . '/.candy-code/memory');
+        self::assertDirectoryDoesNotExist($this->alpha . '/.candy-code/memory', 'the note went into the project on screen');
+        self::assertSame(['beta uses pnpm'], \array_column($this->call($client, 'memory.list', ['sessionId' => $beta, 'scope' => 'project'])['items'], 'content'));
+        $this->call($client, 'memory.edit', ['sessionId' => $beta, 'id' => $added['id'], 'content' => 'beta uses npm']);
+        self::assertSame(['beta uses npm'], \array_column($this->call($client, 'memory.search', ['sessionId' => $beta, 'query' => 'npm'])['items'], 'content'));
+        self::assertTrue($this->call($client, 'memory.delete', ['sessionId' => $beta, 'id' => $added['id']])['deleted']);
+    }
+
+    public function testAProjectQuestionForASessionOfNoSuchDirectoryIsNotAnsweredFromTheServersOwn(): void
+    {
+        \file_put_contents($this->alpha . '/here.txt', "alpha\n");
+        $gone = $this->fixture->dir . '/gone';
+        $this->fixture->store->createSession('orphan', 'p', 'm', cwd: $gone);
+        $this->fixture->store->createSession('b1', 'p', 'm', cwd: $this->beta);
+        $questions = [
+            'fs.search' => [],
+            'files.read' => ['path' => 'here.txt'],
+            'files.changed' => [],
+            'files.diff' => [],
+            'memory.list' => [],
+            'memory.search' => ['query' => 'x'],
+            'memory.add' => ['content' => 'lost'],
+            'memory.edit' => ['id' => 'x', 'content' => 'lost'],
+            'memory.delete' => ['id' => 'x'],
+            'memory.log' => [],
+            'memory.undo' => [],
+        ];
+        $client = $this->client();
+        $viewer = WireClient::open($this->gateway, 'v', 'viewer', ['read'], 'tok-v');
+        $viewer->hello();
+        // Past the gateway, which would have sent it to its own directory.
+        $direct = $this->fixture->client('direct');
+        foreach ($questions as $method => $params) {
+            self::assertSame(['kind' => 'session_root_missing', 'root' => $gone], $client->request($method, ['sessionId' => 'orphan', ...$params])['error']['data'] ?? null, $method);
+            self::assertSame(['kind' => 'session_elsewhere', 'root' => $this->beta], $direct->request($method, ['sessionId' => 'b1', ...$params])['error']['data'] ?? null, $method);
+        }
+        self::assertSame(['kind' => 'session_root_missing'], $viewer->request('fs.search', ['sessionId' => 'orphan'])['error']['data'] ?? null);
+        self::assertSame(['here.txt'], $client->call('fs.search')['matches'], 'a question that names no session is about the server\'s own project');
+    }
+
     public function testAViewerNeitherStartsADirectorysProcessNorLearnsItsPath(): void
     {
         $this->fixture->store->createSession('b1', 'p', 'm', cwd: $this->beta);

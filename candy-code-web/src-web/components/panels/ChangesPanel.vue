@@ -124,6 +124,11 @@ watch(
     base.value = 0
     turnOnly.value = false
     bases.value = 0
+    // The session may be of another project: none of the rows on screen are its.
+    items.value = []
+    loaded.value = false
+    selected.value = null
+    viewerPath.value = null
     void load()
   },
 )

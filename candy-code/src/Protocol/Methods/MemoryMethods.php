@@ -16,6 +16,7 @@ use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Protocol\SessionProject;
 
 /**
  * `memory.*` (Appendix O §6.3): the `/memory` surface over the workspace's
@@ -75,7 +76,7 @@ final class MemoryMethods
     private static function list(CallContext $call, Params $params): array
     {
         $scope = $params->enum('scope', self::SCOPES, 'user');
-        $writer = self::writer($call);
+        $writer = self::writer($call, $params);
         $items = [];
         // The grouping rule `/memory list` ships: repo rows lead, home rows
         // follow, and only the scope that can host repo notes reads two
@@ -97,7 +98,7 @@ final class MemoryMethods
     {
         $limit = $params->int('limit', 50, 1, 500);
         $query = $params->string('query', 1024);
-        $writer = self::writer($call);
+        $writer = self::writer($call, $params);
         $seen = [];
         $items = [];
         foreach ($writer->repository()?->search($query) ?? [] as $entry) {
@@ -122,7 +123,7 @@ final class MemoryMethods
         $content = $params->string('content', self::MAX_NOTE_BYTES);
         $scope = $params->enum('scope', self::SCOPES, 'user');
         $tags = $params->strings('tags', 32);
-        $writer = self::writer($call);
+        $writer = self::writer($call, $params);
         try {
             $saved = self::recordAround($writer, 'add', static fn () => $writer->save($content, $scope, 'pattern', $tags));
         } catch (RpcError $e) {
@@ -149,7 +150,7 @@ final class MemoryMethods
     {
         $id = $params->string('id', 128);
         $content = $params->string('content', self::MAX_NOTE_BYTES);
-        $writer = self::writer($call);
+        $writer = self::writer($call, $params);
         self::recordAround($writer, 'edit', static function () use ($writer, $id, $content): void {
             [$entry, $store] = $writer->locate($id)
                 ?? throw RpcError::notFound(\sprintf('no note %s', $id), 'note_not_found');
@@ -163,7 +164,7 @@ final class MemoryMethods
     private static function delete(CallContext $call, Params $params): array
     {
         $id = $params->string('id', 128);
-        $writer = self::writer($call);
+        $writer = self::writer($call, $params);
         self::recordAround($writer, 'delete', static function () use ($writer, $id): void {
             if (!$writer->delete($id)) {
                 throw RpcError::notFound(\sprintf('no note %s', $id), 'note_not_found');
@@ -184,7 +185,7 @@ final class MemoryMethods
     private static function log(CallContext $call, Params $params): array
     {
         $limit = $params->int('limit', MemoryHistory::DEFAULT_LOG_ENTRIES, 1, MemoryHistory::MAX_LOG_ENTRIES);
-        $history = self::history($call);
+        $history = self::history($call, $params);
         $history->commit(MemoryHistoryCommand::OUTSIDE_SUBJECT);
         $items = [];
         foreach ($history->log($limit) as $revision) {
@@ -215,7 +216,7 @@ final class MemoryMethods
     private static function undo(CallContext $call, Params $params): array
     {
         $revision = $params->optionalString('revision', 64);
-        $history = self::history($call);
+        $history = self::history($call, $params);
         if ($revision === null) {
             $log = $history->log(2);
             if (\count($log) < 2) {
@@ -243,9 +244,9 @@ final class MemoryMethods
      * a history question — the CLI says so in prose; the wire says it in a
      * code and a kind.
      */
-    private static function history(CallContext $call): MemoryHistory
+    private static function history(CallContext $call, Params $params): MemoryHistory
     {
-        $history = MemoryHistory::forStore(self::homeStore(self::writer($call)));
+        $history = MemoryHistory::forStore(self::homeStore(self::writer($call, $params)));
         if ($history === null) {
             throw RpcError::of(ErrorCode::UnsupportedInServer, 'this memory store keeps no history', 'memory_history_unavailable');
         }
@@ -303,9 +304,15 @@ final class MemoryMethods
      * The router `/memory` shares with the `Memory` tool, over the
      * workspace's home store and project root — a server with no root has no
      * repository half, exactly like a headless `--root ''` launch.
+     *
+     * Notes belong to a project, so a `sessionId` says which one's are meant:
+     * the gateway sends the call to that session's directory, and one whose
+     * directory is not this server's is refused rather than answered here.
      */
-    private static function writer(CallContext $call): MemoryWriter
+    private static function writer(CallContext $call, Params $params): MemoryWriter
     {
+        SessionProject::check($call, $params);
+
         return MemoryWriter::new(self::store($call), $call->server->hub()->workspace()->root ?? '');
     }
 
