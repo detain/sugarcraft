@@ -12,9 +12,9 @@ use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
 use SugarCraft\Code\Support\Directories\DirectoryListing;
 use SugarCraft\Code\Theme;
+use SugarCraft\Code\Tui\Components\ListOverlayBox;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Code\Tui\OverlayWidth;
-use SugarCraft\Style\Border;
 use SugarCraft\Style\Style;
 
 /**
@@ -47,11 +47,8 @@ use SugarCraft\Style\Style;
  */
 final class DirectoryPicker
 {
-    /** Header lines above the box: title, rule, key hints. */
-    private const HEADER_LINES = 3;
-
-    /** Border (2) and the footer (path, status) around the body. */
-    private const CHROME_LINES = 4;
+    /** Lines kept free under the list for a notice or the restart question. */
+    private const STATUS_LINES = 2;
 
     private const PAGE = 10;
 
@@ -217,19 +214,17 @@ final class DirectoryPicker
     }
 
     /**
-     * The painted-geometry twin of {@see self::render()}'s body loop — the
-     * styled line per row actually on screen, keyed by the same absolute row
-     * index the renderer stamps `dir-row:` zones with and the whitelist in
-     * {@see \SugarCraft\Code\Chat::dirPickerRowIndex()} re-checks. If
-     * render()'s arithmetic changes, this changes with it; the pins break
-     * when the two drift apart. The empty-listing and truncation state lines
-     * are not rows and never carry a zone.
+     * The styled line per row actually on screen, keyed by the same absolute
+     * row index the renderer stamps `dir-row:` zones with and the whitelist in
+     * {@see \SugarCraft\Code\Chat::dirPickerRowIndex()} re-checks.
+     * {@see self::render()} paints these very lines. The empty-listing and
+     * truncation state lines are not rows and never carry a zone.
      *
      * @return array<int, string>
      */
     public function rowZoneLines(int $width, int $height, Theme $theme): array
     {
-        $body = \max(1, $height - self::HEADER_LINES - self::CHROME_LINES);
+        $body = \max(1, $height - ListOverlayBox::CHROME_ROWS - self::STATUS_LINES);
         $rows = $this->rowLabels();
         [$from, $to] = self::window(\count($rows), $this->selected, $body);
 
@@ -363,40 +358,31 @@ final class DirectoryPicker
 
     public function render(int $width, int $height, Theme $theme): string
     {
-        $body = \max(1, $height - self::HEADER_LINES - self::CHROME_LINES);
-        $rows = $this->rowLabels();
-        [$from, $to] = self::window(\count($rows), $this->selected, $body);
-
-        $lines = [];
-        for ($i = $from; $i < $to; $i++) {
-            $line = self::fit($rows[$i], $width);
-            $style = Style::new();
-            if ($i === $this->selected) {
-                $style = $style->reverse();
-            } elseif ($i === 0) {
-                $style = $style->foreground($theme->shellPrimary)->bold();
-            } elseif (!$this->listing->entries[$i - 1]->readable) {
-                $style = $style->foreground($theme->shellMuted);
-            }
-            $lines[] = $style->render($line);
-        }
-        if (\count($rows) === 1) {
-            $lines[] = Style::new()->foreground($theme->shellMuted)->render(self::fit(
+        $muted = Style::new()->foreground($theme->shellMuted);
+        $lines = \array_values($this->rowZoneLines($width, $height, $theme));
+        if ($this->listing->entries === []) {
+            $lines[] = $muted->render(self::fit(
                 '  ' . Lang::t($this->listing->readable ? 'tui.dirpicker.empty' : 'tui.dirpicker.cannot_read'),
                 $width,
             ));
         }
         if ($this->listing->truncated) {
-            $lines[] = Style::new()->foreground($theme->shellMuted)->render(self::fit('  ' . Lang::t('tui.dirpicker.truncated'), $width));
+            $lines[] = $muted->render(self::fit('  ' . Lang::t('tui.dirpicker.truncated'), $width));
         }
 
-        $box = Style::new()
-            ->border(Border::rounded()->withTitle(' ' . Lang::t('tui.dirpicker.box_title') . ' '))
-            ->borderForeground($this->confirm !== null ? $theme->shellWarning : $theme->shellPrimary)
-            ->padding(0, 1)
-            ->width($width);
-
-        return $this->renderHeader($width, $theme) . "\n" . $box->render(\implode("\n", $lines)) . "\n" . $this->renderFooter($width, $theme);
+        return ListOverlayBox::render(
+            $width,
+            $theme,
+            Lang::t('tui.dirpicker.title') . ($this->showHidden ? ' · ' . Lang::t('tui.dirpicker.hidden_on') : ''),
+            $this->pathLine($width),
+            Lang::t('tui.dirpicker.box_title'),
+            [...$lines, ...$this->statusLines($width, $theme)],
+            Lang::t(match (true) {
+                $this->confirm !== null => 'tui.dirpicker.hints.confirm',
+                $this->typed !== null => 'tui.dirpicker.hints.typing',
+                default => 'tui.dirpicker.hints.browse',
+            }),
+        );
     }
 
     /**
@@ -417,45 +403,39 @@ final class DirectoryPicker
         return $rows;
     }
 
-    private function renderHeader(int $width, Theme $theme): string
+    /** The directory on screen, or the path being typed; cut from the left, because a path's end tells it apart. */
+    private function pathLine(int $width): string
     {
-        $title = ' ' . Lang::t('tui.dirpicker.title') . ($this->showHidden ? ' · ' . Lang::t('tui.dirpicker.hidden_on') : '');
-        $hints = ' ' . Lang::t(match (true) {
-            $this->confirm !== null => 'tui.dirpicker.hints.confirm',
-            $this->typed !== null => 'tui.dirpicker.hints.typing',
-            default => 'tui.dirpicker.hints.browse',
-        });
+        if ($this->typed !== null) {
+            $prompt = Lang::t('tui.dirpicker.path_prompt') . ' ';
 
-        return Style::new()->foreground($theme->shellPrimary)->bold()->render(self::fit($title, $width + 4))
-            . "\n" . Style::new()->foreground($theme->border)->render(\str_repeat('─', \max(0, $width + 4)))
-            . "\n" . Style::new()->foreground($theme->shellMuted)->render(self::fit($hints, $width + 4));
+            return $prompt . self::fitLeft(PaneLabel::safe($this->typed) . '▏', \max(1, $width - Width::string($prompt)));
+        }
+
+        return self::fitLeft(
+            PaneLabel::safe($this->listing->path) . ($this->listing->project ? '  [' . Lang::t('tui.dirpicker.project') . ']' : ''),
+            $width,
+        );
     }
 
-    /** The directory on screen (cut from the left), then a typed path, a confirm question or a notice. */
-    private function renderFooter(int $width, Theme $theme): string
+    /**
+     * What the last key led to: the restart question, or a notice.
+     *
+     * @return list<string>
+     */
+    private function statusLines(int $width, Theme $theme): array
     {
-        // The restart question takes both footer lines: it names the
-        // directory itself, and cut to one line its "(y/n)" would be lost.
+        $warn = Style::new()->foreground($theme->shellWarning);
         if ($this->confirm !== null) {
-            [$first, $second] = self::twoLines(Lang::t('tui.dirpicker.confirm', ['path' => PaneLabel::safe($this->confirm)]), $width + 3);
-            $warn = Style::new()->foreground($theme->shellWarning)->bold();
-
-            return $warn->render(' ' . $first) . "\n" . $warn->render(' ' . $second);
+            // Both lines: it names the directory itself, and cut to one line
+            // its "(y/n)" would be lost.
+            return \array_map(
+                static fn (string $line): string => $warn->bold()->render($line),
+                self::twoLines(Lang::t('tui.dirpicker.confirm', ['path' => PaneLabel::safe($this->confirm)]), $width),
+            );
         }
-        $path = ' ' . self::fitLeft(PaneLabel::safe($this->listing->path) . ($this->listing->project ? '  [' . Lang::t('tui.dirpicker.project') . ']' : ''), $width + 3);
-        $status = match (true) {
-            $this->confirm !== null => Style::new()->foreground($theme->shellWarning)->bold()->render(self::fit(
-                ' ' . Lang::t('tui.dirpicker.confirm', ['path' => PaneLabel::safe($this->confirm)]),
-                $width + 4,
-            )),
-            $this->typed !== null => Style::new()->foreground($theme->shellPrimary)->render(
-                ' ' . Lang::t('tui.dirpicker.path_prompt') . ' ' . self::fitLeft(PaneLabel::safe($this->typed) . '▏', \max(1, $width + 3 - Width::string(Lang::t('tui.dirpicker.path_prompt')) - 1)),
-            ),
-            $this->notice !== null => Style::new()->foreground($theme->shellWarning)->render(self::fit(' ' . PaneLabel::safe($this->notice), $width + 4)),
-            default => '',
-        };
 
-        return Style::new()->foreground($theme->shellMuted)->render($path) . "\n" . $status;
+        return $this->notice === null ? [] : ['', $warn->render(self::fit(PaneLabel::safe($this->notice), $width))];
     }
 
     /**

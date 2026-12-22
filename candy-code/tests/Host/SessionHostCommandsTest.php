@@ -110,12 +110,12 @@ final class SessionHostCommandsTest extends TestCase
         $gate = new PermissionGate(PermissionMode::Plan);
         $hooks = new HookManager(new HookRegistry());
         $hooks->register(new PermissionGateHook($gate));
-        [$chat] = (new Chat(inputBuf: '/permissions', backend: new EchoBackend(), hooks: $hooks))
+        [$chat] = (new Chat(inputBuf: '/permissions report', backend: new EchoBackend(), hooks: $hooks))
             ->withSize(100, 30)
             ->update(new KeyMsg(KeyType::Enter));
 
         $host = $this->host(gate: $gate);
-        $host->submit('/permissions');
+        $host->submit('/permissions report');
 
         self::assertSame(
             self::rows($chat->history),

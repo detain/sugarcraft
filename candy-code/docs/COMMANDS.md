@@ -378,7 +378,7 @@ edit it by hand.
 | `/mcp` | ✓ | | `<list\|add\|remove\|login\|reconnect\|enable\|disable> [server]` | Manage MCP server auth (list/add/remove; login prints the CLI command) and session enable/disable |
 | `/keys` | ✓ | | `[reload]` | Show the keyboard shortcut reference (or press ?) |
 | `/help` | ✓ | ✓ | `[command]` | List every slash command, or explain one |
-| `/permissions` | ✓ | ✓ | `[mode <name> \| revoke <n\|all> \| saved \| forget <n\|pattern>]` | Show this session's permission mode, its rules and its grants; switch the mode or revoke a grant |
+| `/permissions` | ✓ | ✓ | `[mode <name> \| report \| revoke <n\|all> \| saved \| forget <n\|pattern>]` | Show this session's permission mode, its rules and its grants; switch the mode or revoke a grant |
 | `/notices` | ✓ | | — | Show every warning this launch raised, un-capped and un-aggregated |
 | `/status` | ✓ | | — | Show where this session stands: version, model, context, spend, config, MCP, hooks, serve |
 | `/doctor` | ✓ | | — | Run the install checks and report every row |
@@ -539,6 +539,10 @@ record is re-stamped with the new owner under a lock, so two launches started
 together cannot both adopt one daemon. A record is deleted when its session
 settles, and the index directory goes with its last record.
 
+Bare `/model`, `/theme` and `/permissions` open a list to choose from, on the
+value in use; the first two are the palette's own lists. In the web client,
+which has no such list, bare `/permissions` answers the report.
+
 Two guards apply to every arm, and neither guesses. A draft must begin with the
 canonical spelling verbatim, so `/KEYS` is prose. And the argument-less
 commands — `exit`, `quit`, `clear` — fire only when the
@@ -628,7 +632,7 @@ model-summarized `/compact` holds the rest of the queue until its summary
 lands. **Per form**: `/permissions`, `/tasks`, `/shells`, `/pruning`,
 `/skills`, `/schedules`, `/mcp`, `/sessions` and `/share` decide on the draft
 (`withMidTurnForms()`). A form that only shows runs now: the bare report or
-list, `/permissions saved|explain`, `/tasks tail`, `/shells output`,
+list, `/permissions report|saved|explain`, `/tasks tail`, `/shells output`,
 `/skills installed|list|proposed|history`, `/mcp list` and the bare
 `/mcp login` guide, `/share list`, and every `/sessions` form (the picker
 itself refuses resuming mid-turn). A form that changes something queues, and so
@@ -884,7 +888,7 @@ prompt build on, and a commit away from every other checkout.
 - [`SETTINGS.md`](SETTINGS.md) — `disabledRules`, the persisted counterpart to a
   `/rules` toggle.
 - [`MEMORY.md`](MEMORY.md) — `/memory`'s sub-actions, including `import`.
-- [`PERMISSIONS.md`](PERMISSIONS.md) — the gate `/permissions` reports on.
+- [`PERMISSIONS.md`](PERMISSIONS.md) — the gate `/permissions report` reports on.
 - [`CONTEXT.md`](CONTEXT.md) — `/context`, `/compact`, `/sweep`, `/pruning`,
   `/compress`, `/decompress`, `/recompress`.
 - [`AGENTS.md`](AGENTS.md) — `/agents`, `/bg`, `/fork` and the Agent View.

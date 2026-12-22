@@ -97,15 +97,15 @@ final class PermissionsCommandTest extends TestCase
         return $next;
     }
 
-    /** The report text `/permissions` appended to the two-message fixture. */
+    /** The report text `/permissions report` appended to the two-message fixture. */
     private function report(?PermissionGate $gate): string
     {
-        $next = $this->submit($this->chat($gate));
+        $next = $this->submit($this->chat($gate, '/permissions report'));
         $added = array_slice($next->history, 2);
 
-        self::assertCount(2, $added, '/permissions must echo the command and answer it');
+        self::assertCount(2, $added, '/permissions report must echo the command and answer it');
         self::assertSame(Role::User, $added[0]->role);
-        self::assertSame('/permissions', $added[0]->content);
+        self::assertSame('/permissions report', $added[0]->content);
         self::assertSame(Role::Assistant, $added[1]->role);
 
         return $added[1]->content;
@@ -168,11 +168,28 @@ final class PermissionsCommandTest extends TestCase
         );
     }
 
+    public function testTheBareCommandOpensTheModeListInsteadOfPrinting(): void
+    {
+        [$next, $cmd] = $this->chat(new PermissionGate(PermissionMode::Plan))->update(new KeyMsg(KeyType::Enter));
+
+        self::assertInstanceOf(\Closure::class, $cmd);
+        self::assertInstanceOf(\SugarCraft\Code\App\OpenPermissionModeMenuMsg::class, $cmd());
+        self::assertCount(2, $next->history, 'nothing is printed');
+        self::assertSame('', $next->inputBuf);
+    }
+
+    public function testWithoutAGateTheBareCommandReports(): void
+    {
+        $next = $this->submit($this->chat(null));
+
+        self::assertCount(4, $next->history, 'there is no mode to choose, so the answer is the report');
+    }
+
     /** @return array<string, array{0: string}> */
     public static function permissionsSpellings(): array
     {
         return [
-            'bare' => ['/permissions'],
+            'the report' => ['/permissions report'],
             // The report has no sub-views, so an argument naming one is
             // answered with the whole screen rather than "no such subcommand":
             // mode, source, rules and breaker are all already on it.
@@ -639,7 +656,7 @@ final class PermissionsCommandTest extends TestCase
      */
     public function testTheReportLeavesTheExistingTranscriptAlone(): void
     {
-        $chat = $this->chat(new PermissionGate(PermissionMode::Plan));
+        $chat = $this->chat(new PermissionGate(PermissionMode::Plan), '/permissions report');
         $before = $chat->history;
 
         $next = $this->submit($chat);

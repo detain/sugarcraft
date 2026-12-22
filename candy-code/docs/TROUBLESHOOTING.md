@@ -296,7 +296,7 @@ interactive session shows them after the alt screen has opened.
 `default`, which asks before every write and every shell command that is not
 made only of read-only commands — so either a mode
 was configured (`candy-code doctor` names it on its `permission policy` line,
-and `/permissions` shows which source set it) or this is a locally spawned
+and `/permissions report` shows which source set it) or this is a locally spawned
 background-daemon run, whose default is `bypass-permissions` (a `-p` run starts
 in the asking `default` and refuses its unattended asks). With no rules
 configured, that is

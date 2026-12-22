@@ -105,7 +105,7 @@ final class BashPermissionPromptTest extends TestCase
         self::assertNull($granted->pendingPermission(), '`a` answers at once');
         self::assertSame(['rule:Bash(git status)' => true, 'rule:Bash(git status *)' => true], $granted->permissionGrants());
         $last = $granted->history[\count($granted->history) - 1];
-        self::assertSame('Allowed Bash(git status *) for this session — /permissions to review or revoke', $last->content);
+        self::assertSame('Allowed Bash(git status *) for this session — /permissions report to review or revoke', $last->content);
         self::assertTrue($last->uiOnly, 'the model never sees it');
     }
 

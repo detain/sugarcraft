@@ -1558,6 +1558,12 @@ final class Renderer
         return self::publishedFrame()->transcriptRows();
     }
 
+    /** 1-based row of the status bar in the last painted screen; 0 before the first one. */
+    public static function statusBarRow(): int
+    {
+        return self::publishedFrame()->statusBarRow();
+    }
+
     /**
      * Content width the keybinding reference aims for, before its own border
      * and padding — see {@see renderKeyHelp()}. Chosen to hold the widest
@@ -2481,7 +2487,7 @@ final class Renderer
             $drawing->noteTranscriptView($sliceStart - $aboveRows, $available, $chat->cols(), $chat->rows());
         }
         $drawing->noteMaxScrollOffset($overflow);
-        $drawing->noteTranscriptRows(max(0, $available - $popup));
+        $drawing->noteScreenRows(max(0, $available - $popup), $available + $headerRows + 1);
         if ($overflow > 0) {
             $contentLines = array_slice($contentLines, $sliceStart - $skipped, $available);
         } else {

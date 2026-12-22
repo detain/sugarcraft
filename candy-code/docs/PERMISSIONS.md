@@ -36,7 +36,7 @@ Four places, highest first:
 In the TUI the mode can also be switched **while the session runs**:
 `Alt+M` toggles `plan` — into it from any mode, and back out to the mode it
 was entered from (`default` when the session started in `plan`) — and
-`/permissions mode <name>` switches to any of `default`, `accept-edits`,
+`/permissions` opens the list of modes, and `/permissions mode <name>` switches to any of `default`, `accept-edits`,
 `plan` and `auto`, plus `bypass-permissions` since the 2026-10-06 ruling —
 the command is typed by the human with their own hands, so the switch is by
 construction the user's explicit choice; it prints a loud warning and keeps
@@ -45,11 +45,11 @@ guard hooks stand down and `Ask`-class rules answer allow (2026-10-06 ruling). `
 question by silently denying, switches only when the session was launched in
 it — `PermissionGate::launchMode()`. Every permission prompt names the mode that
 asked and both ways to change it (`mode: default · Alt+M plan · /permissions
-mode <name>`, shortened on a narrow terminal), and so does `/permissions`. The switch
+mode <name>`, shortened on a narrow terminal), and so does `/permissions report`. The switch
 replaces the gate in both places a turn reads it — the hook chain's
 `PermissionGateHook` and the engine backend's copy — keeping your rules and
 the session's "always allow" grants (`PermissionGate::withMode()`), and
-`/permissions` then names the source as `Alt+M, this session` (or
+`/permissions report` then names the source as `Alt+M, this session` (or
 `/permissions mode, this session`). It applies
 between turns only: a running turn keeps the gate it forked with, so `Alt+M`
 mid-turn is refused with a notice, and a `/permissions mode <name>` typed
@@ -754,7 +754,7 @@ trust grant is what stands in for it) — and it shares the same item-wise
 parser, so the malformed-entry rows above are identical from both tiers. The
 `settings.local.json` sibling is not read for rules at all, `permissionMode`
 is read from no project file at any trust level, and `doctor`'s audit counts
-`permissionRules` as an allowed key of the shared file only. `/permissions`
+`permissionRules` as an allowed key of the shared file only. `/permissions report`
 rows carry a tier column naming which list each rule rode in on; the naming is
 by rule signature, so a user rule byte-identical to a project-contributed one
 shows as `project` — cosmetic only, the rule is in both lists.
@@ -1029,8 +1029,8 @@ situations, not two:
   - `a` remembers a **pattern** for the rest of the session — at once, no
     second confirm: the modal's `a` row names the scope before you press it,
     and a transcript row says what was allowed afterwards (`Allowed
-    Bash(npm test *), Bash(tail *) for this session — /permissions to review
-    or revoke`). `/permissions` lists the session's grants, numbered — each
+    Bash(npm test *), Bash(tail *) for this session — /permissions report to review
+    or revoke`). `/permissions report` lists the session's grants, numbered — each
     part of a per-part grant on its own row — and `/permissions revoke <n>`
     (or `all`) takes them back, one part at a time if you like. The path answers a
     `protect-files` question took (`a` for one file, `d` twice for a protected
@@ -1376,7 +1376,7 @@ workflow scripts are what the mode exists to run):
 the prompt names the call, and a project skill or command can be edited by the
 agent with your yes. It is a policy question: `a` answers for that file alone
 and `d` (twice) for the whole protected directory, both for this session only
-and never saved — `/permissions` lists and revokes them. A run with nobody to
+and never saved — `/permissions report` lists them and `/permissions revoke-path` takes them back. A run with nobody to
 answer (`-p` without a terminal) refuses it. A **strictly read-only** shell
 command no longer puts this question at all — on the owner's ruling of
 2026-12-17, `cat .mcp.json` and `ls .candy-code/skills` walk past it, because
@@ -1766,7 +1766,7 @@ candy-code config show --sources     # every setting, with the layer each value 
 call. Each row is `index  action  source  pattern  (file)`. The source is one
 of `user` (a `permissionRules` entry in your config or settings file),
 `project` (a deny or ask from the trusted repository), `saved` (an answer `p`
-wrote to your config), `session` or `skill`. `/permissions` shows the same
+wrote to your config), `session` or `skill`. `/permissions report` shows the same
 column for the live gate.
 
 ### Which rule decided a call

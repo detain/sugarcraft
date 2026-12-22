@@ -169,6 +169,27 @@ final class DirectoryPickerTest extends TestCase
         return ['40 cols' => [40], '80 cols' => [80], '120 cols' => [120]];
     }
 
+    public function testOneBorderFramesTheWholePicker(): void
+    {
+        $picker = DirectoryPicker::open($this->root);
+        $states = [
+            'browsing' => [$picker, \basename($this->root)],
+            'typing' => [self::press($picker, ['/', 'x'])[0], 'Path: '],
+            'asking' => [self::press($picker, [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter), 's'])[0], '(y/n)'],
+        ];
+        foreach ($states as $label => [$state, $expected]) {
+            $lines = \explode("\n", (string) \preg_replace('/\e\[[0-9;]*m/', '', $state->render(70, 20, Theme::byName('dark'))));
+
+            self::assertStringStartsWith('╭ New session', $lines[0], "{$label}: the title is in the border");
+            self::assertStringStartsWith('╰', $lines[\count($lines) - 1], $label);
+            foreach (\array_slice($lines, 1, -1) as $line) {
+                self::assertMatchesRegularExpression('/^│.*│$/u', $line, "{$label}: nothing stands outside the border");
+            }
+            self::assertStringContainsString($expected, \implode("\n", $lines), $label);
+            self::assertLessThanOrEqual(20, \count($lines), $label);
+        }
+    }
+
     /** @dataProvider widths */
     public function testNoPaintedLineIsWiderThanTheTerminal(int $cols): void
     {

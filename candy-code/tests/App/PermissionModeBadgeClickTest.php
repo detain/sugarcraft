@@ -244,6 +244,29 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertNull(LiveRenderer::scanner()->get(LiveRenderer::PERMMODE_ZONE), 'no zone with clicks off');
     }
 
+    public function testBarePermissionsOpensTheListInEveryMode(): void
+    {
+        $statusBar = null;
+        foreach ([PermissionMode::Plan, PermissionMode::Default] as $mode) {
+            $app = $this->app($mode);
+            $statusBar ??= $this->badgeY() - 1;
+            $app = $app->withChat($app->chat->withDraft('/permissions', 12));
+            [$app, $cmd] = $app->update(new KeyMsg(KeyType::Enter));
+            self::assertInstanceOf(\Closure::class, $cmd);
+            $msg = $cmd();
+            [$app] = $app->update($msg);
+            $this->paintFrame($app);
+
+            self::assertNotNull($app->modeMenu, $mode->value);
+            self::assertSame($statusBar, $app->modeMenu->floor, 'just above the status bar, badge or none');
+            self::assertSame($mode->value, substr((string) $app->modeMenu->tree->node($app->modeMenu->menu->cursor->path)?->id, 5), 'on the current mode');
+
+            [$app] = $app->update(new KeyMsg(KeyType::Down));
+            [$app] = $app->update(new KeyMsg(KeyType::Enter));
+            self::assertNotSame($mode, $app->chat->currentPermissionMode(), 'and choosing a row switches');
+        }
+    }
+
     public function testTheAppMenuCarriesTheSameRowsAndRunsTheSameSwitch(): void
     {
         $app = $this->app(PermissionMode::Default);

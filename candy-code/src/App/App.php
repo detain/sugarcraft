@@ -5450,19 +5450,23 @@ final class App implements Model, RevisionCapable
 
     /**
      * Open the permission-mode list above the status bar's mode badge, at
-     * the cell the badge was painted on in the frame that was clicked. A
-     * menu-bar menu closes first: the two never stand together. Nothing
-     * opens without a painted badge or a permission gate to read modes off.
+     * the cell the badge was painted on in the last frame. `default` mode has
+     * no badge, and `/permissions` opens the list there too: it then stands at
+     * the left end of the status bar. A menu-bar menu closes first: the two
+     * never stand together. Nothing opens without a permission gate to read
+     * modes off.
      */
     private function openPermissionModeMenu(): self
     {
         $badge = Renderer::scanner()->get(Renderer::PERMMODE_ZONE);
-        if ($this->chat === null || $badge === null) {
+        if ($this->chat === null) {
             return $this;
         }
 
         [$originCol, $originRow] = Renderer::zoneOrigin();
-        $list = PermissionModeMenu::open($this->chat, $badge->startCol + $originCol, $badge->startRow + $originRow - 1);
+        $list = $badge === null
+            ? PermissionModeMenu::open($this->chat, 1 + $originCol, Renderer::statusBarRow() + $originRow - 1)
+            : PermissionModeMenu::open($this->chat, $badge->startCol + $originCol, $badge->startRow + $originRow - 1);
         if ($list === null) {
             return $this;
         }

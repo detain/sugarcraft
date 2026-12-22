@@ -1440,14 +1440,14 @@ final class ChatTest extends TestCase
         $this->assertSame($chat, $next);
     }
 
-    public function testThemeCommandWithNoArgsShowsCurrentAndAvailable(): void
+    public function testThemeCommandWithNoArgsOpensTheThemeList(): void
     {
         $chat = new Chat(inputBuf: '/theme');
         [$next] = $chat->update(new KeyMsg(KeyType::Enter, ''));
 
-        $this->assertSame('dark', $next->theme()->name);
-        $this->assertStringContainsString('dark', $next->history[1]->content);
-        $this->assertStringContainsString('dracula', $next->history[1]->content);
+        $this->assertSame('dark', $next->theme()->name, 'opening the list changes nothing');
+        $this->assertSame('themes', $next->palette()?->mode);
+        $this->assertContains('dracula', $next->paletteMatches());
     }
 
     public function testThemeCommandSwitchesTheme(): void
@@ -5107,7 +5107,7 @@ final class ChatTest extends TestCase
 
         // One row says what was allowed and where to take it back.
         $this->assertSame(
-            'Allowed this exact call for this session — /permissions to review or revoke',
+            'Allowed this exact call for this session — /permissions report to review or revoke',
             $granted->history[0]->content,
         );
         $this->assertTrue($granted->history[0]->uiOnly, 'the model never sees it');

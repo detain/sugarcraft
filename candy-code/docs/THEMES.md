@@ -144,8 +144,8 @@ or, in a session started after the file was saved, `/theme midnight-amber`. The
 list of themes is read at launch, so a file saved during a session is not offered
 until you relaunch.
 
-To check a file, run `/theme` with no argument: it lists the current theme and
-every name the app can use, custom files included. A file the app refuses
+To check a file, run `/theme` with no argument: it opens the list of
+every name the app can use, custom files included, the current one marked. A file the app refuses
 produces a notice at launch, and the theme still paints its base.
 
 ## See also

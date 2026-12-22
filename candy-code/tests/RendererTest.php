@@ -1807,7 +1807,7 @@ final class RendererTest extends TestCase
         $lines = $this->visibleLines(Renderer::render($chat));
         $trimmed = array_map(self::stripBox(...), $lines);
 
-        $this->assertContains('▸ dark', $trimmed);
+        $this->assertNotSame([], preg_grep('~^▸ dark +current$~u', $trimmed));
         $this->assertContains('dracula', $trimmed);
         $this->assertNotContains('Appearance', $trimmed);
     }

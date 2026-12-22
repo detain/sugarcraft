@@ -236,8 +236,11 @@ final class RenderFrame
      */
     private int $maxScrollOffset = 0;
 
-    /** See {@see noteTranscriptRows()}. */
+    /** See {@see noteScreenRows()}. */
     private int $transcriptRows = 0;
+
+    /** See {@see noteScreenRows()}. */
+    private int $statusBarRow = 0;
 
     /**
      * How far this frame's keybinding reference overflowed its box, in lines;
@@ -664,15 +667,24 @@ final class RenderFrame
         $this->maxScrollOffset = $overflow;
     }
 
-    /** The rows the screen has for the transcript, everything around it counted. */
-    public function noteTranscriptRows(int $rows): void
+    /**
+     * How the screen was divided: the rows it had for the transcript, with
+     * everything around it counted, and the 1-based row of the status bar.
+     */
+    public function noteScreenRows(int $transcript, int $statusBar): void
     {
-        $this->transcriptRows = $rows;
+        $this->transcriptRows = $transcript;
+        $this->statusBarRow = $statusBar;
     }
 
     public function transcriptRows(): int
     {
         return $this->transcriptRows;
+    }
+
+    public function statusBarRow(): int
+    {
+        return $this->statusBarRow;
     }
 
     public function maxScrollOffset(): int

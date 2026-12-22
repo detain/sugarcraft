@@ -785,17 +785,19 @@ By task (every command, with its arguments, is in
 | Context | `/context`, `/compact [--self] [focus]`, `/sweep [n]`, `/pruning [mode]`, `/compress [focus]`, `/decompress [bN]`, `/recompress [bN]` |
 | Working | `/goal <condition>`, `/grind <condition>`, `/btw <question>`, `/init [focus]`, `/editor [text]`, `/websearch <query>`, `/workflow …` |
 | Agents | `/agents [name\|run id]` |
-| Configuration | `/settings [search|reload]`, `/model [provider [model]]`, `/theme`, `/permissions [mode <name> \| revoke <n\|all>]`, `/rules [name]`, `/newrule [focus]`, `/memory …`, `/mcp …`, `/budget [amount\|off]` |
+| Configuration | `/settings [search|reload]`, `/model [provider [model]]`, `/theme`, `/permissions [mode <name> \| report \| revoke <n\|all>]`, `/rules [name]`, `/newrule [focus]`, `/memory …`, `/mcp …`, `/budget [amount\|off]` |
 | Interface | `/pane …`, `/layout reset`, `/keys`, `/help`, `/notices`, `/exit` |
 
-`/permissions` answers, in the transcript, what this session is actually gated
+`/permissions` opens the list of permission modes, the current one checked;
+choosing a row switches the session to it. `/permissions report` answers, in the
+transcript, what this session is actually gated
 by: the mode, the source it came from (`--permission-mode`, the env var, or the
 file — named), the rules in the order they are tried, and where the Auto-mode
 circuit breaker stands. Every line is read off the launch's live
 `PermissionGate` rather than re-derived from config, because a permission
 screen that disagrees with the gate is worse than no screen. It is READ-ONLY in
 the strong sense — `PermissionGate::evaluate()` moves the Auto strike counters,
-so opening this must not, and does not, go anywhere near it. To CHANGE the
+so printing it must not, and does not, go anywhere near it. To CHANGE the
 mode for this session, type `/permissions mode <name>` between turns
 (`default`, `accept-edits`, `plan`, `auto` or `bypass-permissions`; `dont-ask`
 only when the session was launched in that mode). Switching into
@@ -815,7 +817,7 @@ the wrong file. Below the policy it lists the session's **grants** — what
 `a` remembered at a permission prompt, numbered — and `/permissions revoke
 <n>` (or `revoke all`) takes them back. Those two subcommands are the only
 things it changes. Every other spelling is answered locally — `/permissions rules` and
-`/permissions --help` get the same screen. Unlike `/keys`, it is never
+`/permissions --help` get the same report. Unlike `/keys`, it is never
 handed to the model: a question about the local gate answered by the one
 participant that cannot see it comes back fluent and wrong.
 
@@ -879,7 +881,9 @@ that is the list above without the five aliases: `/agents`, `/bg`, `/context`,
 `/exit` and `/settings` appear, `/agent`, `/background`, `/tokens`, `/quit` and
 `/config` do not. `tests/Commands/SlashDispatchTest.php` fails if a sixth unadvertised alias
 turns up without a reason written next to it. `/model` on its own opens the
-same provider picker `Ctrl+P` → **Switch model** opens; `/model <provider>`
+same provider picker `Ctrl+P` → **Switch model** opens, on the provider in use,
+with the ones that lack a key, program or address listed last as "not set up".
+`/theme` on its own opens the theme list. `/model <provider>`
 switches straight to one, and an unknown name says so in the transcript instead
 of failing silently. `/clear` empties the transcript and **keeps** the session —
 its id, its name on disk and its checkpoints all survive, so `/rewind` still
@@ -1818,7 +1822,7 @@ the rule grammar and the sandbox are in
 Set the mode with `--permission-mode`, `$CANDY_CODE_PERMISSION_MODE` or
 `permissionMode` in your own settings — never from a project file — and narrow
 it with `permissionRules` such as `{"pattern": "Bash(rm *)", "action":
-"deny"}`. `/permissions` shows the live policy and the session's grants. At the modal,
+"deny"}`. `/permissions report` shows the live policy and the session's grants. At the modal,
 `y` allows once, `a` allows calls like this one for the session (`e` edits
 that scope first), `n` refuses, `r`
 refuses with a note the model reads, and `x` refuses and stops the turn (on

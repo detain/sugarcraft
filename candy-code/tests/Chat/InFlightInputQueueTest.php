@@ -688,7 +688,7 @@ final class InFlightInputQueueTest extends TestCase
         $run = MidTurnPolicy::Run;
         $queue = MidTurnPolicy::Queue;
         $forms = [
-            '/permissions' => $run, '/permissions saved' => $run, '/permissions explain Bash(ls)' => $run,
+            '/permissions' => $run, '/permissions report' => $run, '/permissions saved' => $run, '/permissions explain Bash(ls)' => $run,
             '/permissions mode plan' => $queue, '/permissions MODE plan' => $queue, '/permissions revoke all' => $queue,
             '/permissions forget 1' => $queue, '/permissions rules' => $queue,
             '/tasks' => $run, '/tasks list' => $run, '/tasks tail 3' => $run, '/tasks stop 3' => $queue, '/tasks frob' => $queue,

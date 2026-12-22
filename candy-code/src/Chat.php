@@ -44,6 +44,7 @@ use SugarCraft\Code\Tui\SessionTabs;
 use SugarCraft\Code\Tui\TextSelection;
 use SugarCraft\Code\Tui\Components\PaneLabel;
 use SugarCraft\Code\Tui\Keys\KeyReference;
+use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\EnvBool;
 use SugarCraft\Code\Support\StartupSummary;
@@ -156,6 +157,7 @@ use SugarCraft\Code\App\CloseAgentViewMsg;
 use SugarCraft\Code\App\StatusLineTickMsg;
 use SugarCraft\Code\App\InitialPromptMsg;
 use SugarCraft\Code\App\OpenAgentViewMsg;
+use SugarCraft\Code\App\OpenPermissionModeMenuMsg;
 use SugarCraft\Code\App\SessionTitledMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\App\AgentControlMsg;
@@ -11957,7 +11959,8 @@ final class Chat implements Model
     }
 
     /**
-     * `/permissions` — what this session is actually gated by; the report is
+     * `/permissions`: bare, the list of modes the status bar's badge opens;
+     * with a word, or without a gate to switch, the report and its verbs,
      * {@see \SugarCraft\Code\Host\Commands\PermissionsCommand}'s (roadmap
      * O-2h), read off the launch's live gate and never through its evaluator.
      *
@@ -11965,6 +11968,10 @@ final class Chat implements Model
      */
     private function handlePermissionsCommand(string $inputText): array
     {
+        if (self::commandArgument($inputText) === '' && PermissionModeMenu::gateOf($this) !== null) {
+            return [$this->withInputBuf(''), static fn (): Msg => new OpenPermissionModeMenuMsg()];
+        }
+
         return $this->runHostCommand(new \SugarCraft\Code\Host\Commands\PermissionsCommand(), $inputText);
     }
 
@@ -12209,9 +12216,7 @@ final class Chat implements Model
     private function handleModelCommand(array $args): array
     {
         if ($args === []) {
-            return [$this->withInputBuf('')->mutate([
-                'palette' => PaletteState::root()->withMode('providers'),
-            ]), null];
+            return [$this->withInputBuf('')->withPicker(PaletteState::root()->withMode('providers')), null];
         }
 
         // A provider name is a single token and a model id another. More than
@@ -17536,8 +17541,17 @@ final class Chat implements Model
     private function paletteEntries(): array
     {
         return match ($this->palette?->mode) {
-            'providers' => PaletteChoices::of(array_keys(\SugarCraft\Code\Cli\Bootstrap::availableProviders())),
-            'models' => PaletteChoices::of($this->paletteModelLabels((string) $this->palette->provider)),
+            'providers' => PaletteChoices::providers(
+                \SugarCraft\Code\Cli\Bootstrap::availableProviders(),
+                array_map('strval', array_keys((array) (\SugarCraft\Code\Cli\Bootstrap::readUserConfig()['providers'] ?? []))),
+                $this->backend instanceof Backend\EngineBackend ? $this->backend->providerName() : null,
+            ),
+            'models' => PaletteChoices::of(
+                $this->paletteModelLabels((string) $this->palette->provider),
+                $this->backend instanceof Backend\EngineBackend && $this->backend->providerName() === $this->palette->provider
+                    ? $this->backend->model()
+                    : null,
+            ),
             'themes' => PaletteChoices::of(Theme::names(), $this->activeThemeName()),
             // Every PaletteAction row, then a '/<name>' prefill row for every
             // other slash command this session can reach.
@@ -17911,7 +17925,7 @@ final class Chat implements Model
             return [$next, $warm === null ? $cmd : Cmd::batch($cmd, $warm)];
         }
 
-        return [$next->mutate(['palette' => PaletteState::root()->withModelsOf($name)]), $warm === null ? $cmd : Cmd::batch($cmd, $warm)];
+        return [$next->withPicker(PaletteState::root()->withModelsOf($name)), $warm === null ? $cmd : Cmd::batch($cmd, $warm)];
     }
 
     /**
@@ -18015,14 +18029,14 @@ final class Chat implements Model
         // $this, or its own internal mutate() call would silently reopen
         // the palette in its result).
         if ($action === PaletteAction::SwitchModel) {
-            return [$this->mutate(['palette' => $this->palette->withMode('providers')]), null];
+            return [$this->withPicker($this->palette->withMode('providers')), null];
         }
         if ($action === PaletteAction::SwitchTheme) {
             // Seed the highlight on the theme in use, not on NAMES[0]. The
             // picker's rows are Theme::names() in that fixed order, so the
             // current theme's index is the row Enter would run — arriving
             // there is the whole of ISS-104's second half.
-            return [$this->mutate(['palette' => $this->palette->withMode('themes', $this->currentThemeIndex())]), null];
+            return [$this->withPicker($this->palette->withMode('themes')), null];
         }
 
         $closed = $this->mutate(['palette' => null]);
@@ -18576,18 +18590,17 @@ final class Chat implements Model
         return $this->theme()->name;
     }
 
-    /**
-     * The row index the themes picker should open on: the position of the
-     * active theme within {@see Theme::names()} — the same fixed order {@see
-     * paletteItemLabels()} lists them in — or 0 when the stored name resolves
-     * to none (which {@see Theme::byName()} makes unreachable, but the picker
-     * must not index out of range if that ever changes).
-     */
-    private function currentThemeIndex(): int
+    /** The palette showing $picker, landing on the value in use. */
+    private function withPicker(PaletteState $picker): self
     {
-        $index = array_search($this->activeThemeName(), Theme::names(), true);
+        $next = $this->mutate(['palette' => $picker]);
+        foreach ($next->paletteHits() as $index => $hit) {
+            if ($hit->entry->current) {
+                return $next->mutate(['palette' => $picker->withSelectedIndex($index)]);
+            }
+        }
 
-        return $index === false ? 0 : $index;
+        return $next;
     }
 
     private function selectPaletteTheme(string $name): array
@@ -20767,8 +20780,8 @@ final class Chat implements Model
     }
 
     /**
-     * Handle /theme command — switch the active color theme, or show the
-     * current one + available choices when called with no argument.
+     * Handle /theme command — switch the active color theme, or open the
+     * palette's theme list when called with no argument.
      *
      * @return array{0:Chat,1:?\Closure}
      */
@@ -20777,10 +20790,7 @@ final class Chat implements Model
         $afterTheme = self::commandArgument($inputText);
 
         if ($afterTheme === '') {
-            return $this->sessionResponse(
-                $inputText,
-                Lang::t('chat.theme.current', ['theme' => $this->themeName, 'available' => implode(', ', Theme::names())])
-            );
+            return [$this->withInputBuf('')->withPicker(PaletteState::root()->withMode('themes')), null];
         }
 
         try {

@@ -14,7 +14,8 @@ use SugarCraft\Code\Palette\PaletteAction;
 // provider switch by object identity, so filing it under Session would
 // advertise a scope it does not have.
 //
-// The report is read-only; two subcommands change things, both typed by the
+// Bare, the terminal opens the list of modes; `report` prints what gates the
+// session. The report is read-only; two subcommands change things, both typed by the
 // user (the model cannot run a slash command): `mode <name>` switches the mode
 // for the session's next turns — the in-session way to `accept-edits` or
 // `auto` that Alt+M (plan only) does not give; `bypass-permissions` and
@@ -35,12 +36,12 @@ return BuiltInCommand::new(CommandSpec::new(
     paletteLabel: Lang::t('cmd.permissions.label'),
 ))->withHandler('handlePermissionsCommand')
     ->withHostCommand(\SugarCraft\Code\Host\Commands\PermissionsCommand::class)
-    // Mid-turn the report, `saved` and `explain` only read, so they run now;
+    // Mid-turn the mode list, `report`, `saved` and `explain` only read, so they run now;
     // `mode`, `revoke` and `forget` change the gate or the saved rules, and
     // any other word queues too: the table cannot prove a word the command
     // learns later only reads, and the report it gets today waits a moment.
     ->withMidTurnForms(static fn (string $text): MidTurnPolicy => \in_array(
         strtolower(CommandText::words($text)[0] ?? ''),
-        ['', 'saved', 'explain'],
+        ['', 'report', 'saved', 'explain'],
         true,
     ) ? MidTurnPolicy::Run : MidTurnPolicy::Queue);
