@@ -13,11 +13,11 @@ use SugarCraft\Code\Host\SessionDirectory;
 use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Protocol\ClientSight;
+use SugarCraft\Code\Protocol\DirBrowseAccess;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
-use SugarCraft\Code\Protocol\Methods\FsMethods;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Connection;
@@ -56,7 +56,7 @@ use SugarCraft\McpClient\Protocol\JsonRpc;
  *  - `workspace.list` → `{items: [{root, primary, running, pid}]}`;
  *  - `workspace.open {root, browse?}` → starts that root's host (or finds it
  *    running); with `browse: true` (the web UI's directory picker) only while
- *    `--allow-dir-browse` is on and inside the browse root;
+ *    directory browsing is on for the caller and inside the browse root;
  *  - `workspace.close {root, force?}` → stops it; refused while one of its
  *    turns runs, unless `force`.
  *
@@ -592,15 +592,15 @@ final class Gateway implements MessageHandler
      *
      * @throws RpcError
      */
-    private function browsedRoot(mixed $root): string
+    private function browsedRoot(Connection $connection, mixed $root): string
     {
         if (!\is_string($root) || \trim($root) === '' || \strlen($root) > 4096) {
             throw RpcError::invalidParams('root must be a directory path');
         }
         try {
-            return FsMethods::browser($this->config)->resolve($root);
+            return DirBrowseAccess::browser($this->config, $connection)->resolve($root);
         } catch (DirectoryBrowserException $e) {
-            throw FsMethods::refusal($e);
+            throw DirBrowseAccess::refusal($e);
         }
     }
 
@@ -857,7 +857,7 @@ final class Gateway implements MessageHandler
             }
 
             $root = $method === 'workspace.open' && ($params->browse ?? false) === true
-                ? $this->browsedRoot($params->root ?? null)
+                ? $this->browsedRoot($connection, $params->root ?? null)
                 : $this->canonicalRoot($params->root ?? null);
             if ($method === 'workspace.open') {
                 if ($root === $this->primaryRoot) {
@@ -1005,7 +1005,7 @@ final class Gateway implements MessageHandler
             }
         }
         if ($longest === null) {
-            return \React\Promise\reject(RpcError::of(ErrorCode::Busy, \sprintf('%d workspaces are already open; close one first', $this->maxHosts), 'too_many_workspaces'));
+            return \React\Promise\reject(RpcError::of(ErrorCode::Busy, \sprintf('%d workspaces are already open; close one first', $this->maxHosts), 'too_many_workspaces', ['limit' => $this->maxHosts]));
         }
 
         // Taken, so that two directories opened together do not both count on the room it leaves.

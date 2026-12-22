@@ -539,7 +539,8 @@ Sitzung aus; acp führt Runden für einen Editor aus, bis der Editor sich trennt
                          wählt explizit eine der beiden Linien.
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          WebSocket- und HTTP-Server für die Web-UI starten,
@@ -586,10 +587,13 @@ Sitzung aus; acp führt Runden für einen Editor aus, bis der Editor sich trennt
       --allow-dir-browse Angemeldeten Clients erlauben, das Verzeichnis für
                          eine neue Sitzung auszuwählen: Sie dürfen
                          Verzeichnisnamen (nie Dateien) unter --browse-root
-                         auflisten. Standardmäßig aus.
+                         auflisten. Standardmäßig an, solange nur dieser
+                         Rechner den Server erreicht, sonst aus.
+      --no-dir-browse    Nie erlauben, auch nicht auf diesem Rechner.
       --browse-root <dir>
-                         Verzeichnis, auf das --allow-dir-browse beschränkt ist
-                         (Standard: Ihr Home-Verzeichnis).
+                         Verzeichnis, auf das das Browsing beschränkt ist
+                         (Standard: /, solange nur dieser Rechner den Server
+                         erreicht, sonst Ihr Home-Verzeichnis).
       --web-root <dir>   Web-UI aus <dir> ausliefern statt aus dem
                          installierten Paket sugarcraft/candy-code-web.
       --no-web           Nur API und WebSocket bedienen, keine UI-Dateien.
@@ -1355,7 +1359,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(Einmal-Code, gültig {seconds} s)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: der QR-Code ist Text; er lässt sich nicht mit --output-format json kombinieren',
     'cli.serve.url.token_refused' => 'der Server hat dieses Token abgelehnt (wurde er mit einem anderen CANDY_CODE_SERVER_TOKEN gestartet?)',
-    'cli.serve.usage' => 'Verwendung: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Verwendung: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => 'der Arbeitsbereich kann nicht geöffnet werden: {error}',
     'cli.session.accepts' => 'session {action} akzeptiert: {flags}.',
     'cli.session.ambiguous' => 'session {action} {target}: mehrdeutiges ID-Präfix, {count} Sitzungen stimmen überein',
@@ -4215,7 +4219,7 @@ TXT,
     'serve.browse_root.no_home' => 'Kein Home-Verzeichnis zum Browsen ermittelt; übergeben Sie --browse-root <dir>',
     'serve.browse_root.invalid' => 'Browse-Root `{root}` kann nicht verwendet werden: {reason}',
     'serve.announce.dir_browse' => '  Verzeichnis-Browsing: an, unter {root} — angemeldete Clients können dort Verzeichnisnamen auflisten und Sitzungen darin starten',
-    'serve.dir_browse.disabled' => 'Verzeichnis-Browsing ist deaktiviert — starten Sie serve mit --allow-dir-browse (oder setzen Sie server.dirBrowse)',
+    'serve.dir_browse.disabled' => 'Verzeichnis-Browsing ist für diesen Client aus — starten Sie serve mit --allow-dir-browse --browse-root <dir> (oder setzen Sie server.dirBrowse und server.browseRoot)',
     'serve.push.endpoint_denied' => 'Der Push-Endpoint-Host `{host}` ist kein bekannter Push-Dienst; die Nachricht wurde nicht gesendet und nichts wurde gewählt',
     'serve.push.endpoint_blocked' => 'Der Push-Endpoint `{host}` kann nicht gewählt werden: {reason}. Die Adresse wird durch dieselbe Regel abgelehnt wie jeder andere ausgehende Abruf, und keine Anfrage hat diesen Prozess verlassen',
     'serve.push.ttl_invalid' => 'Die TTL einer Push-Nachricht muss eine Lebensdauer in Sekunden zwischen 0 und 2147483647 sein, erhalten: {ttl}',
@@ -4696,8 +4700,8 @@ TXT,
     'settings.server.allowedIps.help' => 'Client-IPs oder CIDR-Bereiche, die sich neben Loopback verbinden dürfen; alle anderen werden vor dem Login mit 403 abgelehnt. Leer: kein Adressfilter.',
     'settings.server.allowedOrigins.help' => 'Zusätzliche Browser-Origin (http(s)://host[:port]), die der Server neben seinen eigenen akzeptiert.',
     'settings.server.askTimeoutSeconds.help' => 'Sekunden, die eine Berechtigungsanfrage auf einen Client wartet, bevor sie abgelehnt wird; 0 wartet ewig.',
-    'settings.server.browseRoot.help' => 'Das Verzeichnis, auf das server.dirBrowse beschränkt ist (wie --browse-root); nicht gesetzt ist dein Home-Verzeichnis.',
-    'settings.server.dirBrowse.help' => 'Angemeldeten Clients erlauben, Verzeichnisnamen unter server.browseRoot aufzulisten und dort Sitzungen zu starten (wie --allow-dir-browse). Standardmäßig aus.',
+    'settings.server.browseRoot.help' => 'Das Verzeichnis, auf das server.dirBrowse beschränkt ist (wie --browse-root). Nicht gesetzt ist es /, solange nur dieser Rechner den Server erreicht, sonst dein Home-Verzeichnis.',
+    'settings.server.dirBrowse.help' => 'Angemeldeten Clients erlauben, Verzeichnisnamen unter server.browseRoot aufzulisten und dort Sitzungen zu starten (true wie --allow-dir-browse, false wie --no-dir-browse). Nicht gesetzt ist es nur an, solange allein dieser Rechner den Server erreicht.',
     'settings.server.clientTools.help' => 'Clients mit Write-Bereich erlauben, Tools über tools.client.register zu registrieren, damit das Modell Code aufrufen kann, der im Client selbst läuft (client__*-Tools). Standardmäßig aus.',
     'settings.server.drainSeconds.help' => 'Sekunden, die ein stoppender Server auf laufende Runden wartet, bevor er sie abbricht; 0 stoppt sofort.',
     'settings.server.host.help' => 'Die Adresse, an die `serve` bindet. Alles außer Loopback braucht zusätzlich --allow-remote beim Start.',
@@ -5138,6 +5142,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => 'inkognito',
     'web.chrome.sidebar.loading' => 'Sitzungen werden geladen…',
     'web.chrome.sidebar.new' => '+ Neu',
+    'web.chrome.sidebar.new_in' => 'Sitzung in {root} starten',
     'web.chrome.sidebar.pinned_title' => 'Angeheftete Sitzung',
     'web.chrome.sidebar.pr_title' => 'PR #{number} ({state}) — CI: {checks}',
     'web.chrome.sidebar.restore' => 'Wiederherstellen',
@@ -5610,6 +5615,7 @@ TXT,
     'web.views.login.title' => 'Anmelden',
     'web.views.session.busy_manual' => 'Der Server ist beschäftigt — nichts wurde angenommen. Sende den Prompt erneut, sobald er wieder Platz hat.',
     'web.views.session.root_missing' => 'Diese Sitzung gehört zu {root}. Dieses Verzeichnis existiert nicht mehr, daher kann sie nicht laufen. Stelle das Verzeichnis wieder her, um fortzufahren, oder exportiere sie aus der Sitzungsliste.',
+    'web.views.session.too_many_directories' => 'In {n} anderen Verzeichnissen sind bereits Sitzungen aktiv, mehr führt dieser Server nicht gleichzeitig aus. Warte, bis eines fertig ist, oder schließe seine Sitzungen und versuche es dann erneut.',
     'web.views.session.read_only' => 'Das Verzeichnis dieser Sitzung existiert nicht mehr, daher kann sie nur gelesen werden.',
     'web.views.session.busy_resend' => 'Der Server ist beschäftigt — nichts wurde angenommen; der Prompt wird in etwa {ms} ms erneut gesendet.',
     'web.views.session.busy_retry' => 'Der Server ist beschäftigt — nichts wurde angenommen; der Prompt wird erneut gesendet.',

@@ -539,7 +539,8 @@ esecuzione; acp esegue turni per un editor, finché l'editor non si disconnette)
                          seleziona esplicitamente l'uno o l'altro ramo.
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          Esegue il server WebSocket + HTTP a cui si collega la UI web,
@@ -580,10 +581,13 @@ esecuzione; acp esegue turni per un editor, finché l'editor non si disconnette)
                          proprio del server. Ripetibile.
       --allow-dir-browse Consente ai client autenticati di scegliere la directory in cui avviare
                          una nuova sessione: possono elencare nomi di directory (mai
-                         file) sotto --browse-root. Disattivato per impostazione predefinita.
+                         file) sotto --browse-root. Attivo per impostazione predefinita
+                         finché solo questa macchina raggiunge il server, altrimenti no.
+      --no-dir-browse    Non consentirlo mai, nemmeno su questa macchina.
       --browse-root <dir>
-                         La directory a cui --allow-dir-browse è limitato
-                         (predefinita: la tua home directory).
+                         La directory a cui è limitata la navigazione (predefinita: /
+                         finché solo questa macchina raggiunge il server, altrimenti
+                         la tua home directory).
       --web-root <dir>   Serve la UI web da <dir> invece del pacchetto
                          sugarcraft/candy-code-web installato.
       --no-web           Serve solo API e WebSocket, senza file UI.
@@ -1356,7 +1360,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(codice monouso, valido {seconds} s)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: il codice QR è testo; non è combinabile con --output-format json',
     'cli.serve.url.token_refused' => 'il server ha rifiutato questo token (è stato avviato con un CANDY_CODE_SERVER_TOKEN diverso?)',
-    'cli.serve.usage' => 'Uso: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Uso: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => 'impossibile aprire il workspace: {error}',
     'cli.session.accepts' => 'session {action} accetta: {flags}.',
     'cli.session.ambiguous' => 'session {action} {target}: prefisso id ambiguo, {count} sessioni corrispondono',
@@ -4216,7 +4220,7 @@ TXT,
     'serve.browse_root.no_home' => 'impossibile determinare una home directory da cui navigare; passa --browse-root <dir>',
     'serve.browse_root.invalid' => 'radice di navigazione `{root}` non utilizzabile: {reason}',
     'serve.announce.dir_browse' => '  navigazione dir:    attiva, sotto {root} — i client autenticati possono elencare i nomi delle directory e avviare sessioni al loro interno',
-    'serve.dir_browse.disabled' => 'navigazione directory disabilitata — avvia serve con --allow-dir-browse (o imposta server.dirBrowse)',
+    'serve.dir_browse.disabled' => 'navigazione directory disabilitata per questo client — avvia serve con --allow-dir-browse --browse-root <dir> (o imposta server.dirBrowse e server.browseRoot)',
     'serve.push.endpoint_denied' => 'l\'host dell\'endpoint push `{host}` non è un servizio push noto; il messaggio non è stato inviato e non è stata effettuata alcuna connessione',
     'serve.push.endpoint_blocked' => 'l\'endpoint push `{host}` non è raggiungibile: {reason}. L\'indirizzo è rifiutato dalla stessa regola che rifiuta ogni altra fetch in uscita, e nessuna richiesta ha lasciato questo processo',
     'serve.push.ttl_invalid' => 'il TTL di un messaggio push deve essere una durata in secondi tra 0 e 2147483647, ottenuto {ttl}',
@@ -4697,8 +4701,8 @@ TXT,
     'settings.server.allowedIps.help' => 'IP client o range CIDR autorizzati a connettersi oltre al loopback; chiunque altro viene rifiutato con 403 prima del sign-in. Vuoto: nessun filtro indirizzi.',
     'settings.server.allowedOrigins.help' => 'Origini browser extra (http(s)://host[:port]) che il server accetta oltre alla propria.',
     'settings.server.askTimeoutSeconds.help' => 'Secondi in cui una domanda di permesso attende un client prima di essere rifiutata; 0 attende per sempre.',
-    'settings.server.browseRoot.help' => 'La directory a cui server.dirBrowse è confinato (stesso effetto di --browse-root); non impostato è la tua home directory.',
-    'settings.server.dirBrowse.help' => 'Consenti ai client autenticati di elencare i nomi di directory sotto server.browseRoot e avviare sessioni lì (stesso effetto di --allow-dir-browse). Off per impostazione predefinita.',
+    'settings.server.browseRoot.help' => 'La directory a cui server.dirBrowse è confinato (stesso effetto di --browse-root). Se non impostata è / finché solo questa macchina raggiunge il server, altrimenti la tua home directory.',
+    'settings.server.dirBrowse.help' => 'Consenti ai client autenticati di elencare i nomi di directory sotto server.browseRoot e avviare sessioni lì (true equivale a --allow-dir-browse, false a --no-dir-browse). Se non impostato è attivo solo finché unicamente questa macchina raggiunge il server.',
     'settings.server.clientTools.help' => 'Consenti ai client con scope Write di registrare tool tramite tools.client.register così che il modello possa chiamare codice eseguito nel client stesso (tool client__*). Off per impostazione predefinita.',
     'settings.server.drainSeconds.help' => 'Secondi in cui un server in arresto attende i turn in esecuzione prima di annullarli; 0 si ferma subito.',
     'settings.server.host.help' => 'L\'indirizzo a cui `serve` si vincola. Qualsiasi cosa diversa dal loopback richiede anche --allow-remote al lancio.',
@@ -5139,6 +5143,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => 'incognito',
     'web.chrome.sidebar.loading' => 'Caricamento delle sessioni…',
     'web.chrome.sidebar.new' => '+ Nuova',
+    'web.chrome.sidebar.new_in' => 'Avvia una sessione in {root}',
     'web.chrome.sidebar.pinned_title' => 'Sessione fissata',
     'web.chrome.sidebar.pr_title' => 'PR #{number} ({state}) — CI: {checks}',
     'web.chrome.sidebar.restore' => 'Ripristina',
@@ -5611,6 +5616,7 @@ TXT,
     'web.views.login.title' => 'Accedi',
     'web.views.session.busy_manual' => 'Il server è occupato — nulla è stato accettato. Reinvia il prompt quando ha spazio.',
     'web.views.session.root_missing' => 'Questa sessione appartiene a {root}, che non esiste più, quindi non può essere eseguita. Ripristina la directory per continuarla, oppure esportala dall\'elenco delle sessioni.',
+    'web.views.session.too_many_directories' => 'Ci sono già sessioni attive in altre {n} directory, il massimo che questo server esegue insieme. Attendi che una abbia finito, o chiudi le sue sessioni, poi riprova.',
     'web.views.session.read_only' => 'La directory a cui appartiene questa sessione non esiste più, quindi si può solo leggere.',
     'web.views.session.busy_resend' => 'Il server è occupato — nulla è stato accettato; reinvio del prompt tra circa {ms} ms.',
     'web.views.session.busy_retry' => 'Il server è occupato — nulla è stato accettato; reinvio del prompt.',

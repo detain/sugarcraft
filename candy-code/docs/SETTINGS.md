@@ -1519,7 +1519,7 @@ project-settable.
 | `server.askTimeoutSeconds` | Server | number | `0` | C | — | restart | security |
 | `server.drainSeconds` | Server | number | `10` | C | — | restart | security |
 | `server.allowBypass` | Server | bool | `false` | C | — | restart | security |
-| `server.dirBrowse` | Server | bool | `false` | C | — | restart | security |
+| `server.dirBrowse` | Server | bool | unset | C | — | restart | security |
 | `server.clientTools` | Server | bool | `false` | C | — | restart | security |
 | `server.browseRoot` | Server | path | unset | C | — | restart | security |
 | `webhooks` | Server | object | `{}` | C | — | restart | security |

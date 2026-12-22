@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { test as base, CandyCodeServer, expect, openApp, press, send, signIn } from './fixtures/server'
 
 /**
- * `serve --allow-dir-browse`: "New session" opens a directory picker over the
+ * A server only this machine can reach: "New session" opens a directory picker over the
  * browse root (here the scratch directory, which holds the server's own repo
  * and a `projects/` tree), and the session starts in the picked directory —
  * a workspace host of its own, whose tools act there.
@@ -15,7 +15,8 @@ const test = base.extend<object, { browseServer: CandyCodeServer }>({
         mkdirSync(join(scratch, 'projects', 'alpha', '.git'), { recursive: true })
         mkdirSync(join(scratch, 'projects', 'beta', 'deeper'), { recursive: true })
         mkdirSync(join(scratch, 'projects', '.hidden'), { recursive: true })
-        return ['--allow-dir-browse', '--browse-root', scratch]
+        // Nothing asks for the picker: a server only this machine reaches has it.
+        return ['--browse-root', scratch]
       })
       await use(server)
       await server.dispose()

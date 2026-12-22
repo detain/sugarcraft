@@ -52,10 +52,10 @@ export class Wire {
     await flush()
   }
 
-  async fail(method: string, code: number, kind: string, message = kind): Promise<void> {
+  async fail(method: string, code: number, kind: string, message = kind, data: Record<string, unknown> = {}): Promise<void> {
     const frame = this.sent(method).pop()
     if (!frame) throw new Error(`no ${method} sent`)
-    this.socket().fail(code, kind, message, frame.id)
+    this.socket().fail(code, kind, message, frame.id, data)
     await flush()
   }
 

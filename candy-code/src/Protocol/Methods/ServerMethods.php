@@ -14,6 +14,7 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\CallContext;
+use SugarCraft\Code\Protocol\DirBrowseAccess;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventType;
@@ -115,10 +116,7 @@ final class ServerMethods
                 'events' => EventType::all(),
                 // Whether the new-session directory picker may be offered:
                 // `fs.listDirs` and a browse-rooted `workspace.open` answer.
-                'dirBrowse' => [
-                    'enabled' => $config->dirBrowse && $config->browseRoot !== null,
-                    'root' => $config->dirBrowse ? $config->browseRoot : null,
-                ],
+                'dirBrowse' => DirBrowseAccess::feature($config, $call->client),
                 // crush-media W6.7: whether media generation may be offered,
                 // derived from config ∩ capability doors at boot — this read
                 // dials nothing (plan :844) and the host rides hashed (:839).

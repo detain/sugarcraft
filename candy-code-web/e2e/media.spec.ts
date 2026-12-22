@@ -38,7 +38,7 @@ test.beforeAll(async () => {
     const settings = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>
     settings['sd.baseUrl'] = stub.baseUrl
     writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 })
-    return ['--allow-bypass']
+    return ['--allow-bypass', '--no-dir-browse']
   })
 })
 

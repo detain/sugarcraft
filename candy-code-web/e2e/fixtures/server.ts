@@ -39,9 +39,10 @@ export class CandyCodeServer {
 
   /**
    * $prepare runs on the scratch directory before the server starts, and
-   * returns the extra `serve` flags it needs (e.g. `--allow-dir-browse`).
+   * returns the extra `serve` flags it needs (e.g. `--browse-root`). Unless a
+   * spec asks for it, New session starts one at once, without the picker.
    */
-  static async start(prepare: (scratch: string) => string[] = () => []): Promise<CandyCodeServer> {
+  static async start(prepare: (scratch: string) => string[] = () => ['--no-dir-browse']): Promise<CandyCodeServer> {
     const scratch = mkdtempSync(join(process.env.E2E_TMPDIR ?? tmpdir(), 'scw-'))
     chmodSync(scratch, 0o1777)
     const home = join(scratch, 'home')

@@ -78,7 +78,7 @@ function maximize(id: string): void {
         </select>
         <button type="submit" :disabled="picked === ''" data-testid="grid-open">{{ t('web.grid.open') }}</button>
       </form>
-      <button type="button" class="primary" :disabled="creating || !connection.connected" data-testid="grid-new" @click="create">{{ t('web.grid.new_session') }}</button>
+      <button type="button" class="primary" :disabled="creating || !connection.connected" :title="newSession.hint" data-testid="grid-new" @click="create">{{ t('web.grid.new_session') }}</button>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
   </section>

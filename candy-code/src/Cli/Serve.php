@@ -105,7 +105,7 @@ final class Serve
      * @var array<string, list<string>>
      */
     public const ACTION_FLAGS = [
-        '' => ['--allow-bypass', '--allow-dir-browse', '--allow-remote', '--allow-root', '--allowed-host', '--allowed-ips', '--allowed-origin', '--browse-root', '--detach', '--host', '--no-web', '--parent-pid', '--port', '--tls-cert', '--tls-key', '--web-root'],
+        '' => ['--allow-bypass', '--allow-dir-browse', '--allow-remote', '--allow-root', '--allowed-host', '--allowed-ips', '--allowed-origin', '--browse-root', '--detach', '--host', '--no-dir-browse', '--no-web', '--parent-pid', '--port', '--tls-cert', '--tls-key', '--web-root'],
         'status' => [],
         'stop' => ['--force'],
         'logs' => ['--follow', '-f'],
@@ -213,21 +213,43 @@ final class Serve
         if ($config->isWildcard() && $config->allowRemote) {
             $config = $config->withInterfaceAddresses(InterfaceAddresses::detect());
         }
-        // The browse root is resolved once, here, so a typo is a startup
-        // refusal (exit 2) rather than every picker failing later.
-        if ($config->dirBrowse) {
-            $root = $config->browseRoot ?? HomeDirectory::resolved();
-            if ($root === null) {
-                throw new ServerConfigException(Lang::t('serve.browse_root.no_home'));
-            }
-            try {
-                $config = $config->withBrowseRoot((string) DirectoryBrowser::new($root)->root());
-            } catch (DirectoryBrowserException $e) {
-                throw new ServerConfigException(Lang::t('serve.browse_root.invalid', ['root' => $root, 'reason' => $e->getMessage()]));
-            }
-        }
 
-        return $config;
+        return self::withResolvedBrowseRoot($config);
+    }
+
+    /**
+     * $config with its browse root resolved once, at start, so a typo is a
+     * startup refusal (exit 2) rather than every picker failing later. Not
+     * named, it is the whole filesystem on a server only this machine can
+     * reach, and the home directory on any other.
+     *
+     * Browsing nobody asked for must not keep the server from starting: with
+     * an unusable root it is off instead.
+     *
+     * @throws ServerConfigException
+     */
+    private static function withResolvedBrowseRoot(ServerConfig $config): ServerConfig
+    {
+        if (!$config->dirBrowse) {
+            return $config;
+        }
+        $askedFor = !$config->dirBrowseLocalOnly;
+        if ($config->browseRoot === null && $config->isLocalOnly()) {
+            $config = $config->withDirBrowse(true, localOnly: true)->withBrowseRoot('/');
+        }
+        $root = $config->browseRoot ?? HomeDirectory::resolved();
+        if ($root === null) {
+            throw new ServerConfigException(Lang::t('serve.browse_root.no_home'));
+        }
+        try {
+            return $config->withBrowseRoot((string) DirectoryBrowser::new($root)->root());
+        } catch (DirectoryBrowserException $e) {
+            if (!$askedFor) {
+                return $config->withDirBrowse(false);
+            }
+
+            throw new ServerConfigException(Lang::t('serve.browse_root.invalid', ['root' => $root, 'reason' => $e->getMessage()]));
+        }
     }
 
     /**

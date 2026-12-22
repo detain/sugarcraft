@@ -538,7 +538,8 @@ CandyCode — 터미널용 AI 코딩 어시스턴트.
                          트레인을 명시적으로 선택.
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          웹 UI가 접속하는 WebSocket + HTTP 서버를
@@ -579,10 +580,12 @@ CandyCode — 터미널용 AI 코딩 어시스턴트.
                          반복 지정 가능.
       --allow-dir-browse 로그인한 클라이언트가 새 세션의 시작 디렉터리를
                          선택할 수 있도록 합니다: --browse-root 아래에서
-                         디렉터리 이름만 나열 가능 (파일은 불가). 기본: 꺼짐.
+                         디렉터리 이름만 나열 가능 (파일은 불가). 이 컴퓨터만
+                         서버에 접근할 수 있으면 기본 켜짐, 아니면 꺼짐.
+      --no-dir-browse    이 컴퓨터에서도 허용하지 않습니다.
       --browse-root <dir>
-                         --allow-dir-browse가 제한되는 디렉터리
-                         (기본: 홈 디렉터리).
+                         탐색이 제한되는 디렉터리 (기본: 이 컴퓨터만 서버에
+                         접근할 수 있으면 /, 아니면 홈 디렉터리).
       --web-root <dir>   설치된 sugarcraft/candy-code-web 패키지 대신
                          <dir>에서 웹 UI를 제공합니다.
       --no-web           API와 WebSocket만 제공, UI 파일 없음.
@@ -1352,7 +1355,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(일회용 코드, {seconds}초간 유효)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: QR 코드는 텍스트; --output-format json과 함께 사용할 수 없음',
     'cli.serve.url.token_refused' => '서버가 이 토큰을 거부 (다른 CANDY_CODE_SERVER_TOKEN으로 시작했는지 확인)',
-    'cli.serve.usage' => 'Usage: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Usage: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => '작업 공간을 열 수 없음: {error}',
     'cli.session.accepts' => 'session {action} 허용: {flags}.',
     'cli.session.ambiguous' => 'session {action} {target}: 모호한 id 접두사, {count}개 세션이 일치',
@@ -4212,7 +4215,7 @@ TXT,
     'serve.browse_root.no_home' => '탐색할 홈 디렉터리를 확인할 수 없습니다; --browse-root <dir>을 지정하세요',
     'serve.browse_root.invalid' => '탐색 루트 `{root}`을 사용할 수 없습니다: {reason}',
     'serve.announce.dir_browse' => '  디렉터리 탐색:    켜짐, {root} 아래 — 로그인한 클라이언트가 해당 디렉터리 목록을 보고 세션을 시작할 수 있습니다',
-    'serve.dir_browse.disabled' => '디렉터리 탐색이 비활성화됨 — --allow-dir-browse로 serve를 시작하세요 (또는 server.dirBrowse 설정)',
+    'serve.dir_browse.disabled' => '이 클라이언트에서는 디렉터리 탐색이 비활성화됨 — --allow-dir-browse --browse-root <dir>로 serve를 시작하세요 (또는 server.dirBrowse와 server.browseRoot 설정)',
     'serve.push.endpoint_denied' => '푸시 엔드포인트 호스트 `{host}`가 알려진 푸시 서비스가 아닙니다; 메시지가 전송되지 않았으며 연결 시도도 없었습니다',
     'serve.push.endpoint_blocked' => '푸시 엔드포인트 `{host}`에 연결할 수 없습니다: {reason}. 이 주소는 다른 모든 발신 요청과 동일한 규칙에 의해 거부되며, 이 프로세스에서 요청이 나가지 않았습니다',
     'serve.push.ttl_invalid' => '푸시 메시지 TTL은 0~2147483647초 사이의 수명이어야 합니다, 입력값: {ttl}',
@@ -4693,8 +4696,8 @@ TXT,
     'settings.server.allowedIps.help' => '루프백 외에 연결이 허용되는 클라이언트 IP 또는 CIDR 범위; 그 외에는 로그인 전에 403으로 거부됨. 비어 있으면: 주소 필터 없음.',
     'settings.server.allowedOrigins.help' => '서버가 자체 오리진 외에 추가로 허용하는 브라우저 오리진 (http(s)://host[:port])',
     'settings.server.askTimeoutSeconds.help' => '권한 요청이 거절되기 전 클라이언트 대기 시간(초); 0은 무한 대기.',
-    'settings.server.browseRoot.help' => 'server.dirBrowse 디렉터리는 (--browse-root와 동일)으로 제한됩니다. 미설정 시 홈 디렉터리가 기본값입니다.',
-    'settings.server.dirBrowse.help' => '로그인한 클라이언트가 server.browseRoot 아래 디렉터리 이름을 나열하고 해당 위치에서 세션을 시작할 수 있도록 허용 (--allow-dir-browse와 동일). 기본값: 꺼짐.',
+    'settings.server.browseRoot.help' => 'server.dirBrowse가 제한되는 디렉터리 (--browse-root와 동일). 미설정 시 이 컴퓨터만 서버에 접근할 수 있으면 /, 아니면 홈 디렉터리입니다.',
+    'settings.server.dirBrowse.help' => '로그인한 클라이언트가 server.browseRoot 아래 디렉터리 이름을 나열하고 해당 위치에서 세션을 시작할 수 있도록 허용 (true는 --allow-dir-browse, false는 --no-dir-browse와 동일). 미설정 시 이 컴퓨터만 서버에 접근할 수 있을 때만 켜집니다.',
     'settings.server.clientTools.help' => 'Let Write-scope clients register tools over tools.client.register so the model can call code that runs in the client itself (client__* tools). Off by default.',
     'settings.server.drainSeconds.help' => '서버 중지 시 실행 중인 턴을 취소하기 전 대기 시간(초); 0이면 즉시 중지.',
     'settings.server.host.help' => '`serve`가 바인딩하는 주소. loopback 외의 주소는 실행 시 --allow-remote도 필요.',
@@ -5135,6 +5138,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => '시크릿',
     'web.chrome.sidebar.loading' => '세션 불러오는 중…',
     'web.chrome.sidebar.new' => '+ 새 세션',
+    'web.chrome.sidebar.new_in' => '{root}에서 세션 시작',
     'web.chrome.sidebar.pinned_title' => '고정된 세션',
     'web.chrome.sidebar.pr_title' => 'PR #{number} ({state}) — CI: {checks}',
     'web.chrome.sidebar.restore' => '복원',
@@ -5607,6 +5611,7 @@ TXT,
     'web.views.login.title' => '로그인',
     'web.views.session.busy_manual' => '서버가 사용 중이라 아무것도 접수되지 않았습니다. 서버에 여유가 생기면 프롬프트를 다시 보내세요.',
     'web.views.session.root_missing' => '이 세션은 {root}에 속하지만 해당 디렉터리가 더 이상 없어 실행할 수 없습니다. 계속하려면 디렉터리를 복원하거나 세션 목록에서 내보내세요.',
+    'web.views.session.too_many_directories' => '이미 다른 디렉터리 {n}개에서 세션이 활성 상태이며, 이는 이 서버가 동시에 실행하는 최대치입니다. 하나가 작업을 마칠 때까지 기다리거나 해당 세션을 닫은 후 다시 시도하세요.',
     'web.views.session.read_only' => '이 세션이 속한 디렉터리가 더 이상 존재하지 않아 읽기만 할 수 있습니다.',
     'web.views.session.busy_resend' => '서버가 사용 중이라 아무것도 접수되지 않았습니다. 약 {ms}밀리초 후 프롬프트를 다시 보냅니다.',
     'web.views.session.busy_retry' => '서버가 사용 중이라 아무것도 접수되지 않았습니다. 프롬프트를 다시 보냅니다.',

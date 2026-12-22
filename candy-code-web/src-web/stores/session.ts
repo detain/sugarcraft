@@ -774,10 +774,13 @@ export function restoredPrompt(result: MethodResult<'command.exec'> | MethodResu
 
 export function describe(failure: unknown): string {
   if (failure instanceof ProtocolError) {
-    // The one refusal a reload cannot cure and the server cannot word in the
-    // reader's language: it says which directory has to come back.
+    // The refusals a reload cannot cure and the server cannot word in the
+    // reader's language: they say what has to happen first.
     if (failure.kind === 'session_root_missing' && typeof failure.data.root === 'string') {
       return t('web.views.session.root_missing', { root: failure.data.root })
+    }
+    if (failure.kind === 'too_many_workspaces' && typeof failure.data.limit === 'number') {
+      return t('web.views.session.too_many_directories', { n: failure.data.limit })
     }
     return failure.message
   }

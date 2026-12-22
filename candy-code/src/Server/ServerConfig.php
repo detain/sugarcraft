@@ -115,8 +115,9 @@ final class ServerConfig
      * @param list<string> $interfaceAddresses this machine's own IPs, for a wildcard bind ({@see InterfaceAddresses})
      * @param list<string> $allowedIps     client IPs/CIDRs admitted beside loopback; empty admits every address ({@see Http\ClientAddressGuard})
      * @param bool         $dirBrowse      whether `fs.listDirs` and the browse-rooted `workspace.open` answer
+     * @param bool         $dirBrowseLocalOnly whether they answer only a client on this machine, because nobody asked for more ({@see withDirBrowse()})
      * @param bool $clientTools whether `tools.client.*` answers at all — off means every client-hosted tool call is refused with kind `client_tools_disabled`
-     * @param string|null  $browseRoot     the directory they are confined to (resolved by {@see \SugarCraft\Code\Cli\Serve::config()}; null = the user's home)
+     * @param string|null  $browseRoot     the directory they are confined to (resolved by {@see \SugarCraft\Code\Cli\Serve::config()}; null = not named)
      * @param array<string,array{secret:string,prompt:string,permissionMode:PermissionMode|null,rate:int,timeoutSeconds:int|null,signature:null|array{scheme:string,header:string,deliveryHeader:string|null}}> $webhooks
      *                                     AUT-6 inbound webhook hooks, validated at launch ({@see self::webhooksValue()}); empty = the route is not mounted at all
      * @param string|null  $tlsCert        C-WEB-5.a: the PEM certificate the public listener serves with; null (with null {@see $tlsKey}) = plain HTTP ({@see self::withTls()})
@@ -148,6 +149,7 @@ final class ServerConfig
         public readonly array $webhooks = [],
         public readonly ?string $tlsCert = null,
         public readonly ?string $tlsKey = null,
+        public readonly bool $dirBrowseLocalOnly = false,
     ) {
     }
 
@@ -245,9 +247,16 @@ final class ServerConfig
             $config = $config->withAskTimeoutSeconds(self::secondsValue('server.askTimeoutSeconds', $userConfig['server.askTimeoutSeconds']));
         }
 
-        $dirBrowseKey = $userConfig['server.dirBrowse'] ?? false;
-        if (!\is_bool($dirBrowseKey)) {
+        $dirBrowse = $userConfig['server.dirBrowse'] ?? null;
+        if ($dirBrowse !== null && !\is_bool($dirBrowse)) {
             throw new ServerConfigException(Lang::t('serve.dir_browse.not_bool'));
+        }
+        if (isset($flags['--allow-dir-browse'])) {
+            $dirBrowse = true;
+        }
+        // Given together, the flag that shows less wins.
+        if (isset($flags['--no-dir-browse'])) {
+            $dirBrowse = false;
         }
         // Key-only — there is deliberately no command-line flag
         // for this door; the user config is its single switch.
@@ -300,14 +309,18 @@ final class ServerConfig
             $config = $config->withPermissionMode($parsed);
         }
 
-        return $config
+        $config = $config
             ->withAllowRemote(isset($flags['--allow-remote']))
             ->withWeb(!isset($flags['--no-web']))
             ->withAllowBypass(isset($flags['--allow-bypass']) || $allowBypassKey)
             ->withAllowRoot(isset($flags['--allow-root']))
-            ->withDirBrowse(isset($flags['--allow-dir-browse']) || $dirBrowseKey)
             ->withClientTools($clientToolsKey)
             ->withRoot($root);
+
+        // Last, because "not set" is answered by everything above.
+        return $dirBrowse === null
+            ? $config->withDirBrowse($config->isLocalOnly(), localOnly: true)
+            : $config->withDirBrowse($dirBrowse);
     }
 
     /**
@@ -433,12 +446,19 @@ final class ServerConfig
 
     /**
      * Whether a signed-in client may list directories under {@see $browseRoot}
-     * (`fs.listDirs`) and open a workspace there to start a session in — off
-     * unless `--allow-dir-browse` or `server.dirBrowse` asks for it.
+     * (`fs.listDirs`) and open a workspace there to start a session in. A
+     * launch turns it on when `--allow-dir-browse` or `server.dirBrowse` asks
+     * for it, and by itself when {@see isLocalOnly()} holds.
+     *
+     * $localOnly records that the owner did not ask for something it gives -
+     * browsing itself, or the whole filesystem as its root - and got it only
+     * because the server looked local. The configuration cannot prove that
+     * nothing forwards to the port, so {@see \SugarCraft\Code\Protocol\DirBrowseAccess}
+     * then also wants each connection to be a direct one.
      */
-    public function withDirBrowse(bool $dirBrowse): self
+    public function withDirBrowse(bool $dirBrowse, bool $localOnly = false): self
     {
-        return $this->mutate(dirBrowse: $dirBrowse);
+        return $this->mutate(dirBrowse: $dirBrowse, dirBrowseLocalOnly: $dirBrowse && $localOnly);
     }
 
     /**
@@ -452,7 +472,7 @@ final class ServerConfig
         return $this->mutate(clientTools: $clientTools);
     }
 
-    /** The directory browsing is confined to; null = the user's home. */
+    /** The directory browsing is confined to; null = not named, so {@see \SugarCraft\Code\Cli\Serve::config()} picks it. */
     public function withBrowseRoot(?string $browseRoot): self
     {
         return $this->mutate(browseRoot: $browseRoot === null || \trim($browseRoot) === '' ? null : $browseRoot);
@@ -615,6 +635,24 @@ final class ServerConfig
     {
         return \in_array($this->host, self::LOOPBACK_HOSTS, true)
             || \str_starts_with($this->host, '127.');
+    }
+
+    /**
+     * Whether nothing in this configuration lets anyone but this machine reach
+     * the server. A loopback bind alone does not say so: a reverse proxy or a
+     * tunnel on the machine passes the outside on to it. Each of the other
+     * settings only makes sense when something does (`webhooks` too: their
+     * senders are elsewhere), so any of them means "not known to be local".
+     */
+    public function isLocalOnly(): bool
+    {
+        return $this->isLoopback()
+            && !$this->allowRemote
+            && $this->trustedProxies === []
+            && $this->allowedHosts === []
+            && $this->allowedOrigins === []
+            && $this->allowedIps === []
+            && $this->webhooks === [];
     }
 
     /** Whether the bind address is every interface: `0.0.0.0` or `::`. */

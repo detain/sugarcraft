@@ -537,7 +537,8 @@ CandyCode — 终端 AI 编程助手。
                          任一通道。
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          运行 Web UI 所连接的 WebSocket + HTTP 服务器，
@@ -578,10 +579,12 @@ CandyCode — 终端 AI 编程助手。
                          来源之外允许。可重复指定。
       --allow-dir-browse 允许已登录客户端选择新会话的起始目录：
                          可在 --browse-root 下列出目录名（不显示
-                         文件）。默认关闭。
+                         文件）。仅本机可访问服务器时默认开启，
+                         否则默认关闭。
+      --no-dir-browse    始终不允许，本机也不例外。
       --browse-root <dir>
-                         --allow-dir-browse 限定在此目录内
-                         （默认为主目录）。
+                         目录浏览限定在此目录内（仅本机可访问
+                         服务器时默认为 /，否则为主目录）。
       --web-root <dir>   从 <dir> 提供 Web UI，而非已安装的
                          sugarcraft/candy-code-web 包。
       --no-web           仅提供 API 和 WebSocket，不提供 UI 文件。
@@ -1349,7 +1352,7 @@ TXT,
     'cli.serve.url.one_time_code' => '（一次性代码，有效期 {seconds} 秒）',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr：二维码为文本格式；不能与 --output-format json 同时使用',
     'cli.serve.url.token_refused' => '服务器拒绝了此令牌（是否使用了不同的 CANDY_CODE_SERVER_TOKEN 启动？）',
-    'cli.serve.usage' => '用法：candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => '用法：candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => '无法打开工作区：{error}',
     'cli.session.accepts' => 'session {action} 接受：{flags}。',
     'cli.session.ambiguous' => 'session {action} {target}：ID 前缀有歧义，{count} 个会话匹配',
@@ -4209,7 +4212,7 @@ TXT,
     'serve.browse_root.no_home' => '无法确定要浏览的主目录；请传入 --browse-root <dir>',
     'serve.browse_root.invalid' => '浏览根目录 `{root}` 无法使用：{reason}',
     'serve.announce.dir_browse' => '  目录浏览：      开启，位于 {root} 下——已登录客户端可列出该目录名并在其中启动会话',
-    'serve.dir_browse.disabled' => '目录浏览已禁用——使用 --allow-dir-browse 启动 serve（或设置 server.dirBrowse）',
+    'serve.dir_browse.disabled' => '此客户端的目录浏览已禁用——使用 --allow-dir-browse --browse-root <dir> 启动 serve（或设置 server.dirBrowse 和 server.browseRoot）',
     'serve.push.endpoint_denied' => '推送端点主机 `{host}` 不是已知的推送服务；消息未发送，未发起任何连接',
     'serve.push.endpoint_blocked' => '无法连接推送端点 `{host}`：{reason}。该地址被与其他所有出站请求相同的规则拒绝，未发出任何请求',
     'serve.push.ttl_invalid' => '推送消息 TTL 必须为 0 到 2147483647 之间的秒数，当前为 {ttl}',
@@ -4690,8 +4693,8 @@ TXT,
     'settings.server.allowedIps.help' => '除回环外允许连接的客户端 IP 或 CIDR 范围；其他地址在登录前即被拒绝 403。为空：无地址过滤。',
     'settings.server.allowedOrigins.help' => '除自身外服务器接受的额外浏览器来源（http(s)://host[:port]）。',
     'settings.server.askTimeoutSeconds.help' => '权限询问在拒绝前等待客户端的秒数；0 表示永久等待。',
-    'settings.server.browseRoot.help' => 'server.dirBrowse 限定到的目录（同 --browse-root）；未设置则为主目录。',
-    'settings.server.dirBrowse.help' => '允许已登录客户端列出 server.browseRoot 下的目录名并在其中启动会话（同 --allow-dir-browse）。默认关闭。',
+    'settings.server.browseRoot.help' => 'server.dirBrowse 限定到的目录（同 --browse-root）。未设置时，仅本机可访问服务器则为 /，否则为主目录。',
+    'settings.server.dirBrowse.help' => '允许已登录客户端列出 server.browseRoot 下的目录名并在其中启动会话（true 同 --allow-dir-browse，false 同 --no-dir-browse）。未设置时，仅在只有本机可访问服务器时开启。',
     'settings.server.clientTools.help' => '允许 Write 作用域客户端通过 tools.client.register 注册工具，使模型可调用在客户端自身运行的代码（client__* 工具）。默认关闭。',
     'settings.server.drainSeconds.help' => '服务器停止前等待运行中轮次的秒数；0 表示立即停止。',
     'settings.server.host.help' => '`serve` 绑定的地址。非回环地址还需启动时指定 --allow-remote。',
@@ -5132,6 +5135,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => '无痕',
     'web.chrome.sidebar.loading' => '正在加载会话…',
     'web.chrome.sidebar.new' => '+ 新建',
+    'web.chrome.sidebar.new_in' => '在 {root} 中启动会话',
     'web.chrome.sidebar.pinned_title' => '已置顶会话',
     'web.chrome.sidebar.pr_title' => 'PR #{number}（{state}）— CI：{checks}',
     'web.chrome.sidebar.restore' => '恢复',
@@ -5604,6 +5608,7 @@ TXT,
     'web.views.login.title' => '登录',
     'web.views.session.busy_manual' => '服务器正忙 — 未接受任何内容。请在服务器有空余时重新发送提示。',
     'web.views.session.root_missing' => '此会话属于 {root}，但该目录已不存在，因此无法运行。请恢复该目录后继续，或从会话列表中导出。',
+    'web.views.session.too_many_directories' => '已有 {n} 个其他目录中的会话处于活动状态，这是此服务器同时运行的上限。请等待其中一个完成工作，或关闭其会话，然后重试。',
     'web.views.session.read_only' => '此会话所属的目录已不存在，因此只能阅读。',
     'web.views.session.busy_resend' => '服务器正忙 — 未接受任何内容；约 {ms} 毫秒后将重新发送该提示。',
     'web.views.session.busy_retry' => '服务器正忙 — 未接受任何内容；正在重新发送该提示。',

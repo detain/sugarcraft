@@ -583,7 +583,8 @@ answers from the pause records alone):
                          selects either train explicitly.
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          Run the WebSocket + HTTP server the web UI talks to,
@@ -624,10 +625,13 @@ answers from the pause records alone):
                          own. Repeatable.
       --allow-dir-browse Let signed-in clients pick the directory a new session
                          starts in: they may list directory names (never
-                         files) under --browse-root. Off by default.
+                         files) under --browse-root. On by default while only
+                         this machine can reach the server, off otherwise.
+      --no-dir-browse    Never let them, on this machine either.
       --browse-root <dir>
-                         The directory --allow-dir-browse is confined to
-                         (default your home directory).
+                         The directory browsing is confined to (default / while
+                         only this machine can reach the server, otherwise your
+                         home directory).
       --web-root <dir>   Serve the web UI from <dir> instead of the installed
                          sugarcraft/candy-code-web package.
       --no-web           Serve the API and WebSocket only, no UI files.
@@ -1433,7 +1437,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(one-time code, valid {seconds} s)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: the QR code is text; it does not combine with --output-format json',
     'cli.serve.url.token_refused' => 'the server refused this token (was it started with a different CANDY_CODE_SERVER_TOKEN?)',
-    'cli.serve.usage' => 'Usage: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Usage: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => 'cannot open the workspace: {error}',
     'cli.session.accepts' => 'session {action} accepts: {flags}.',
     'cli.session.ambiguous' => 'session {action} {target}: ambiguous id prefix, {count} sessions match',
@@ -4295,7 +4299,7 @@ TXT,
     'serve.browse_root.no_home' => 'cannot determine a home directory to browse from; pass --browse-root <dir>',
     'serve.browse_root.invalid' => 'browse root `{root}` cannot be used: {reason}',
     'serve.announce.dir_browse' => '  dir browsing:    on, under {root} — signed-in clients can list directory names there and start sessions in them',
-    'serve.dir_browse.disabled' => 'directory browsing is disabled — start serve with --allow-dir-browse (or set server.dirBrowse)',
+    'serve.dir_browse.disabled' => 'directory browsing is off for this client — start serve with --allow-dir-browse --browse-root <dir> (or set server.dirBrowse and server.browseRoot)',
     'serve.push.endpoint_denied' => 'the push endpoint host `{host}` is not a known push service; the message was not sent and nothing was dialed',
     'serve.push.endpoint_blocked' => 'the push endpoint `{host}` cannot be dialed: {reason}. The address is refused by the same rule every other outbound fetch is, and no request left this process',
     'serve.push.ttl_invalid' => 'a push message TTL must be a lifetime in seconds between 0 and 2147483647, got {ttl}',
@@ -4776,8 +4780,8 @@ TXT,
     'settings.server.allowedIps.help' => 'Client IPs or CIDR ranges allowed to connect beside loopback; anyone else is refused 403 before sign-in. Empty: no address filter.',
     'settings.server.allowedOrigins.help' => 'Extra browser origins (http(s)://host[:port]) the server accepts beside its own.',
     'settings.server.askTimeoutSeconds.help' => 'Seconds a permission question waits for a client before it is refused; 0 waits forever.',
-    'settings.server.browseRoot.help' => 'The directory server.dirBrowse is confined to (same as --browse-root); unset is your home directory.',
-    'settings.server.dirBrowse.help' => 'Let signed-in clients list directory names under server.browseRoot and start sessions there (same as --allow-dir-browse). Off by default.',
+    'settings.server.browseRoot.help' => 'The directory server.dirBrowse is confined to (same as --browse-root). Unset, it is / while only this machine can reach the server, and your home directory otherwise.',
+    'settings.server.dirBrowse.help' => 'Let signed-in clients list directory names under server.browseRoot and start sessions there (true is --allow-dir-browse, false is --no-dir-browse). Unset, it is on only while nothing but this machine can reach the server.',
     'settings.server.clientTools.help' => 'Let Write-scope clients register tools over tools.client.register so the model can call code that runs in the client itself (client__* tools). Off by default.',
     'settings.server.drainSeconds.help' => 'Seconds a stopping server waits for running turns before cancelling them; 0 stops at once.',
     'settings.server.host.help' => 'The address `serve` binds. Anything but loopback also needs --allow-remote at launch.',
@@ -5216,6 +5220,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => 'incognito',
     'web.chrome.sidebar.loading' => 'Loading sessions…',
     'web.chrome.sidebar.new' => '+ New',
+    'web.chrome.sidebar.new_in' => 'Start a session in {root}',
     'web.chrome.sidebar.pinned_title' => 'Pinned session',
     'web.chrome.sidebar.pr_title' => 'PR #{number} ({state}) — CI: {checks}',
     'web.chrome.sidebar.restore' => 'Restore',
@@ -5688,6 +5693,7 @@ TXT,
     'web.views.login.title' => 'Sign in',
     'web.views.session.busy_manual' => 'The server is busy — nothing was admitted. Send the prompt again once it has room.',
     'web.views.session.root_missing' => 'This session belongs to {root}, which no longer exists, so it can\'t run. Restore the directory to continue it, or export it from the session list.',
+    'web.views.session.too_many_directories' => 'Sessions are already active in {n} other directories, the most this server runs at once. Wait until one has finished its work, or close its sessions, then try again.',
     'web.views.session.read_only' => 'The directory this session belongs to no longer exists, so it can only be read.',
     'web.views.session.busy_resend' => 'The server is busy — nothing was admitted; sending the prompt once more in about {ms} ms.',
     'web.views.session.busy_retry' => 'The server is busy — nothing was admitted; sending the prompt once more.',

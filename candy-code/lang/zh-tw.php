@@ -537,7 +537,8 @@ CandyCode — 終端機 AI 程式碼助理。
                          更新通道。
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          執行 WebSocket + HTTP 伺服器，供 Web UI 連線，
@@ -578,10 +579,12 @@ CandyCode — 終端機 AI 程式碼助理。
                          來源並列。可重複指定。
       --allow-dir-browse 讓已登入客戶端選擇新工作階段的起始目錄：
                          可列出 --browse-root 下的目錄名稱（不含
-                         檔案）。預設關閉。
+                         檔案）。僅本機可連線到伺服器時預設開啟，
+                         否則預設關閉。
+      --no-dir-browse    一律不允許，本機也一樣。
       --browse-root <dir>
-                         --allow-dir-browse 限定的目錄範圍
-                         （預設為家目錄）。
+                         目錄瀏覽限定的範圍（僅本機可連線到伺服器時
+                         預設為 /，否則為家目錄）。
       --web-root <dir>   從 <dir> 提供 Web UI，而非安裝的
                          sugarcraft/candy-code-web 套件。
       --no-web           僅提供 API 與 WebSocket，不提供 UI 檔案。
@@ -1349,7 +1352,7 @@ TXT,
     'cli.serve.url.one_time_code' => '（一次性代碼，有效 {seconds} 秒）',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr：QR 碼為文字格式；無法與 --output-format json 併用',
     'cli.serve.url.token_refused' => '伺服器拒絕此 token（是否以不同的 CANDY_CODE_SERVER_TOKEN 啟動？）',
-    'cli.serve.usage' => '用法：candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => '用法：candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => '無法開啟工作區：{error}',
     'cli.session.accepts' => 'session {action} 接受：{flags}。',
     'cli.session.ambiguous' => 'session {action} {target}：id 前綴有歧義，{count} 個工作階段符合',
@@ -4209,7 +4212,7 @@ TXT,
     'serve.browse_root.no_home' => '無法判斷要瀏覽的主目錄；請傳入 --browse-root <dir>',
     'serve.browse_root.invalid' => '瀏覽根目錄 `{root}` 無法使用：{reason}',
     'serve.announce.dir_browse' => '  目錄瀏覽：    開啟，位於 {root} 下 — 已登入的客戶端可列出該處目錄名稱並在其中啟動工作階段',
-    'serve.dir_browse.disabled' => '目錄瀏覽已停用 — 請以 --allow-dir-browse 啟動 serve（或設定 server.dirBrowse）',
+    'serve.dir_browse.disabled' => '此用戶端的目錄瀏覽已停用 — 請以 --allow-dir-browse --browse-root <dir> 啟動 serve（或設定 server.dirBrowse 與 server.browseRoot）',
     'serve.push.endpoint_denied' => '推送端點主機 `{host}` 不是已知的推送服務；訊息未送出，也未撥接任何連線',
     'serve.push.endpoint_blocked' => '無法撥接推送端點 `{host}`：{reason}。該位址被與其他出站抓取相同的規則拒絕，且無任何請求離開此程序',
     'serve.push.ttl_invalid' => '推送訊息 TTL 必須為 0 至 2147483647 秒的存活時間，收到 {ttl}',
@@ -4690,8 +4693,8 @@ TXT,
     'settings.server.allowedIps.help' => '除迴環外，允許連線的用戶端 IP 或 CIDR 範圍；其他來源在登入前即被拒絕 403。空白：不進行位址篩選。',
     'settings.server.allowedOrigins.help' => '伺服器除自身外所接受的額外瀏覽器來源 (http(s)://host[:port])。',
     'settings.server.askTimeoutSeconds.help' => '權限詢問等待用戶端的秒數，逾時即拒絕；0 表示無限等待。',
-    'settings.server.browseRoot.help' => 'server.dirBrowse 限制目錄（同 --browse-root）；未設定則為家目錄。',
-    'settings.server.dirBrowse.help' => '讓已登入的用戶端列出 server.browseRoot 下的目錄名稱，並在其中啟動工作階段（同 --allow-dir-browse）。預設關閉。',
+    'settings.server.browseRoot.help' => 'server.dirBrowse 限制的目錄（同 --browse-root）。未設定時，僅本機可連線到伺服器則為 /，否則為家目錄。',
+    'settings.server.dirBrowse.help' => '讓已登入的用戶端列出 server.browseRoot 下的目錄名稱，並在其中啟動工作階段（true 同 --allow-dir-browse，false 同 --no-dir-browse）。未設定時，僅在只有本機可連線到伺服器時開啟。',
     'settings.server.clientTools.help' => '允許 Write-scope 用戶端透過 tools.client.register 註冊工具，讓模型能呼叫在用戶端本身執行的程式碼（client__* 工具）。預設關閉。',
     'settings.server.drainSeconds.help' => '伺服器停止時等待執行中回合的秒數，逾時即取消；0 表示立即停止。',
     'settings.server.host.help' => '`serve` 綁定的位址。非迴環位址啟動時也需要 --allow-remote。',
@@ -5132,6 +5135,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => '無痕',
     'web.chrome.sidebar.loading' => '正在載入工作階段…',
     'web.chrome.sidebar.new' => '+ 新增',
+    'web.chrome.sidebar.new_in' => '在 {root} 中啟動工作階段',
     'web.chrome.sidebar.pinned_title' => '已釘選工作階段',
     'web.chrome.sidebar.pr_title' => 'PR #{number}（{state}）— CI：{checks}',
     'web.chrome.sidebar.restore' => '還原',
@@ -5604,6 +5608,7 @@ TXT,
     'web.views.login.title' => '登入',
     'web.views.session.busy_manual' => '伺服器正忙 — 未接受任何內容。請在伺服器有空間後重新傳送提示。',
     'web.views.session.root_missing' => '此工作階段屬於 {root}，但該目錄已不存在，因此無法執行。請還原該目錄後繼續，或從工作階段清單匯出。',
+    'web.views.session.too_many_directories' => '已有 {n} 個其他目錄中的工作階段正在執行，這是此伺服器同時執行的上限。請等待其中一個完成工作，或關閉其工作階段，然後再試一次。',
     'web.views.session.read_only' => '此工作階段所屬的目錄已不存在，因此只能閱讀。',
     'web.views.session.busy_resend' => '伺服器正忙 — 未接受任何內容；約 {ms} 毫秒後將重新傳送該提示。',
     'web.views.session.busy_retry' => '伺服器正忙 — 未接受任何內容；正在重新傳送該提示。',

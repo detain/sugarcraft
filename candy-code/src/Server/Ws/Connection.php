@@ -58,6 +58,7 @@ final class Connection implements Peer
      * @param list<string>|null           $scopes        the viewer grant's scope names (D-5); null for every non-viewer socket
      * @param string|null                 $tokenId       the minting viewer grant's public id (D-12 audit trail, D-9 bucket key); null otherwise
      * @param list<string>|null           $viewerSessions the sessions a pinned viewer grant covers (D-13); null means unpinned
+     * @param bool                        $direct        whether the upgrade came straight from this machine ({@see \SugarCraft\Code\Server\Http\DirectClient}); not said, it did not
      */
     public function __construct(
         private readonly string $id,
@@ -78,6 +79,7 @@ final class Connection implements Peer
         private readonly ?array $scopes = null,
         private readonly ?string $tokenId = null,
         private readonly ?array $viewerSessions = null,
+        private readonly bool $direct = false,
     ) {
         $this->buffer = new MessageBuffer(
             new CloseFrameChecker(),
@@ -168,6 +170,12 @@ final class Connection implements Peer
     public function viewerSessions(): ?array
     {
         return $this->viewerSessions;
+    }
+
+    /** Whether a client on this machine opened this socket itself, with no proxy in between. */
+    public function isDirect(): bool
+    {
+        return $this->direct;
     }
 
     public function isOpen(): bool

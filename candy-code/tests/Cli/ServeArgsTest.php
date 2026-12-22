@@ -270,26 +270,112 @@ final class ServeArgsTest extends TestCase
         self::assertSame(NonInteractive::EXIT_CONFIG, Serve::run(self::parse(['serve', '--port', 'x'])));
     }
 
-    public function testDirBrowsingIsOffUnlessAskedForAndItsRootIsResolvedAtStart(): void
+    public function testNotSetDirBrowsingIsOnOnlyForAServerThisMachineAloneCanReach(): void
     {
-        $off = self::config(['serve', '--browse-root', '/srv']);
-        self::assertFalse($off->dirBrowse, 'a browse root alone does not turn browsing on');
-        self::assertFalse(self::config(['serve'])->dirBrowse);
+        foreach ([['serve'], ['serve', '--host', '::1'], ['serve', '--host', '127.0.0.5'], ['serve', '--port', '0', '--no-web']] as $argv) {
+            $local = self::config($argv);
+            self::assertTrue($local->isLocalOnly(), \implode(' ', $argv));
+            self::assertTrue($local->dirBrowse, \implode(' ', $argv));
+            self::assertTrue($local->dirBrowseLocalOnly, 'nobody asked for it');
+        }
+        self::assertFalse(ServerConfig::new('/x')->dirBrowse, 'a configuration no launch resolved offers nothing');
+    }
+
+    /**
+     * Each of these says, or may say, that the server is reached from
+     * elsewhere: a LAN bind, a reverse proxy, a tunnel.
+     *
+     * @return array<string, array{list<string>, array<string, string>, array<string, mixed>}>
+     */
+    public static function reachableFromElsewhere(): array
+    {
+        return [
+            'a wildcard bind' => [['serve', '--host', '0.0.0.0', '--allow-remote'], [], []],
+            'a bind named by the environment' => [['serve', '--allow-remote'], ['CANDY_CODE_SERVER_HOST' => '10.0.0.5'], []],
+            'a bind without its flag' => [['serve'], [], ['server.host' => '192.168.1.4']],
+            'an unused --allow-remote' => [['serve', '--allow-remote'], [], []],
+            'a trusted proxy' => [['serve'], [], ['server.trustedProxies' => ['127.0.0.1']]],
+            'an extra host name' => [['serve', '--allowed-host', 'dev.example.com'], [], []],
+            'an extra host name in the environment' => [['serve'], ['CANDY_CODE_SERVER_ALLOWED_HOSTS' => 'dev.example.com'], []],
+            'an extra origin' => [['serve', '--allowed-origin', 'https://dev.example.com'], [], []],
+            'an address list' => [['serve', '--allowed-ips', '10.0.0.0/8'], [], []],
+            'an inbound webhook' => [['serve'], [], ['webhooks' => ['ci' => ['secret' => \str_repeat('s', 32), 'prompt' => 'Look']]]],
+        ];
+    }
+
+    /**
+     * @param list<string>          $argv
+     * @param array<string, string> $env
+     * @param array<string, mixed>  $user
+     *
+     * @dataProvider reachableFromElsewhere
+     */
+    public function testNotSetDirBrowsingIsOffWhenOthersMayReachTheServer(array $argv, array $env, array $user): void
+    {
+        $config = self::config($argv, $env, $user);
+        self::assertFalse($config->isLocalOnly());
+        self::assertFalse($config->dirBrowse);
+
+        $asked = Serve::config(self::parse([...$argv, '--allow-dir-browse', '--browse-root', \sys_get_temp_dir()]), $env, $user);
+        self::assertTrue($asked->dirBrowse, 'asked for, it is on');
+        self::assertFalse($asked->dirBrowseLocalOnly, 'for every client that may sign in');
+    }
+
+    public function testAskedForOrRefusedDirBrowsingFollowsTheFlagAndTheKey(): void
+    {
         self::assertTrue(self::config(['serve'], [], ['server.dirBrowse' => true])->dirBrowse);
+        self::assertFalse(self::config(['serve'], [], ['server.dirBrowse' => true])->dirBrowseLocalOnly);
+        self::assertFalse(self::config(['serve'], [], ['server.dirBrowse' => false])->dirBrowse, 'off is off on a local server too');
+        self::assertFalse(self::config(['serve', '--no-dir-browse'])->dirBrowse);
+        self::assertFalse(self::config(['serve', '--no-dir-browse'], [], ['server.dirBrowse' => true])->dirBrowse);
+        self::assertTrue(self::config(['serve', '--allow-dir-browse'], [], ['server.dirBrowse' => false])->dirBrowse, 'the flag wins over the key');
+        self::assertFalse(self::config(['serve', '--allow-dir-browse', '--no-dir-browse'])->dirBrowse, 'together, the one that shows less wins');
+    }
+
+    public function testTheBrowseRootIsTheWholeFilesystemOnlyOnALocalServer(): void
+    {
         self::assertSame('/key', self::config(['serve', '--allow-dir-browse'], [], ['server.browseRoot' => '/key'])->browseRoot);
         self::assertSame('/flag', self::config(['serve', '--allow-dir-browse', '--browse-root', '/flag'], [], ['server.browseRoot' => '/key'])->browseRoot);
 
+        $slash = (string) \realpath('/');
+        $byItself = Serve::config(self::parse(['serve']), [], []);
+        self::assertSame($slash, $byItself->browseRoot);
+        $asked = Serve::config(self::parse(['serve', '--allow-dir-browse']), [], []);
+        self::assertSame($slash, $asked->browseRoot);
+        self::assertTrue($asked->dirBrowseLocalOnly, 'nobody asked for the whole filesystem');
+
+        $home = \getenv('HOME');
+        $mine = \realpath(\sys_get_temp_dir()) . '/cc-browse-home-' . \bin2hex(\random_bytes(4));
+        \mkdir($mine, 0o700);
+        try {
+            \putenv('HOME=' . $mine);
+            $remote = Serve::config(self::parse(['serve', '--allowed-host', 'dev.example.com', '--allow-dir-browse']), [], []);
+        } finally {
+            \putenv($home === false ? 'HOME' : 'HOME=' . $home);
+            \rmdir($mine);
+        }
+        self::assertSame($mine, $remote->browseRoot, 'the home directory for a server others may reach');
+        self::assertFalse($remote->dirBrowseLocalOnly);
+    }
+
+    public function testTheBrowseRootIsResolvedAtStart(): void
+    {
         $tmp = (string) \realpath(\sys_get_temp_dir());
         $resolved = Serve::config(self::parse(['serve', '--allow-dir-browse', '--browse-root', $tmp . '/.']), [], []);
         self::assertSame($tmp, $resolved->browseRoot, 'canonicalised once, at start');
+        self::assertFalse($resolved->dirBrowseLocalOnly, 'both were asked for');
 
+        $missing = $tmp . '/no-such-dir-' . \bin2hex(\random_bytes(4));
         try {
-            Serve::config(self::parse(['serve', '--allow-dir-browse', '--browse-root', $tmp . '/no-such-dir-' . \bin2hex(\random_bytes(4))]), [], []);
+            Serve::config(self::parse(['serve', '--allow-dir-browse', '--browse-root', $missing]), [], []);
             self::fail('a missing browse root was accepted');
         } catch (ServerConfigException $e) {
             self::assertStringContainsString('cannot be used: no directory at', $e->getMessage());
         }
         self::assertSame(NonInteractive::EXIT_CONFIG, Serve::run(self::parse(['serve', '--allow-dir-browse', '--browse-root', '/no/such/dir/anywhere'])));
+
+        $byItself = Serve::config(self::parse(['serve']), [], ['server.browseRoot' => $missing]);
+        self::assertFalse($byItself->dirBrowse, 'what nobody asked for does not keep the server from starting');
     }
 
     /**

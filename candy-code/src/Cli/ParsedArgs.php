@@ -210,6 +210,7 @@ final readonly class ParsedArgs
             '--follow' => false,
             '--force' => false,
             '--host' => true,
+            '--no-dir-browse' => false,
             '--no-web' => false,
             '--parent-pid' => true,
             '--port' => true,

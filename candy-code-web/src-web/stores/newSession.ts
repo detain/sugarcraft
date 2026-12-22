@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { MethodResult, SessionSummary } from '../protocol/generated'
+import { t } from '../lib/i18n'
 import { useConnectionStore } from './connection'
+import { describe } from './session'
 import { useSessionsStore } from './sessions'
 
 export type DirListing = MethodResult<'fs.listDirs'>
@@ -9,12 +11,12 @@ export type DirListing = MethodResult<'fs.listDirs'>
 /**
  * "New session", wherever it is clicked (sidebar, dashboard, grid, palette).
  *
- * On a server started with `--allow-dir-browse` (`server.hello`'s
- * `features.dirBrowse.enabled`) it first opens the directory picker
- * (DirectoryPicker.vue, mounted once in App.vue) and resolves with the session
- * started in the picked directory — or null when the picker was cancelled.
- * Without the capability it starts a session on the server's own root at once,
- * as it always did.
+ * Where the server lets this client pick a directory (`server.hello`'s
+ * `features.dirBrowse.enabled`: by default on a server only this machine can
+ * reach) it first opens the directory picker (DirectoryPicker.vue, mounted
+ * once in App.vue) and resolves with the session started in the picked
+ * directory — or null when the picker was cancelled. Without the capability
+ * it starts a session on the server's own root at once, and `hint` says so.
  */
 export const useNewSessionStore = defineStore('newSession', () => {
   const connection = useConnectionStore()
@@ -32,6 +34,10 @@ export const useNewSessionStore = defineStore('newSession', () => {
   const browseRoot = computed(() => connection.hello?.features.dirBrowse?.root ?? null)
   /** The server's own project root, where the picker opens. */
   const serverRoot = computed(() => connection.hello?.server.root ?? null)
+  /** The tooltip of a "New" button that will not ask: the directory it uses. */
+  const hint = computed(() => canBrowse.value || serverRoot.value === null
+    ? undefined
+    : t('web.chrome.sidebar.new_in', { root: serverRoot.value }))
 
   /**
    * Start a session: through the picker when the server offers one.
@@ -72,7 +78,7 @@ export const useNewSessionStore = defineStore('newSession', () => {
       finish(summary)
       return summary
     } catch (failure) {
-      error.value = failure instanceof Error ? failure.message : String(failure)
+      error.value = describe(failure)
       throw failure
     } finally {
       starting.value = false
@@ -91,5 +97,5 @@ export const useNewSessionStore = defineStore('newSession', () => {
     resolve?.(summary)
   }
 
-  return { pickerOpen, starting, error, canBrowse, browseRoot, serverRoot, start, list, startIn, cancel }
+  return { pickerOpen, starting, error, canBrowse, browseRoot, serverRoot, hint, start, list, startIn, cancel }
 })

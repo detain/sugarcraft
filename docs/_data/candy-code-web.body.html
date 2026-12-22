@@ -35,7 +35,7 @@ echo Assets::version(), PHP_EOL; // bundle version stamped into dist/build-info.
     <p>Open the sign-in URL. Each session opens as a tab, and the sessions sidebar lists every session on the server, newest first, with a filter and a status for each. A badge marks a session that is waiting on a question. Rows for another workspace carry a Close action that asks first, and retries with force when the server refuses because a turn is running.</p>
 
     <h3 style="margin-top: 24px;">Start a session in another directory</h3>
-    <p>Start the server with <code>--allow-dir-browse</code>. New session then opens a folder picker over the server's browse root, with a breadcrumb, child directories with a project badge, a show-hidden toggle and a path box. Without the flag, New session starts on the server's own root.</p>
+    <p>New session opens a folder picker over the server's browse root, with a breadcrumb, child directories with a project badge, a show-hidden toggle and a path box. A server that only your machine can reach offers it by default; any other needs <code>--allow-dir-browse</code>, and without it New session starts on the server's own root.</p>
 
     <h3 style="margin-top: 24px;">Answer a permission card</h3>
     <p>A permission card offers once, always for this session, always and save, reject, and reject and stop. Press <code>y</code>, <code>a</code> or <code>n</code> on a focused card. <em>Always (save)</em> is the only answer that writes a durable grant to the config, so it takes two steps. The first click spells out what it saves, and the second commits. A card whose answer never settles re-arms its buttons after ten seconds.</p>
@@ -81,7 +81,7 @@ Assets::diagnose($packageRoot);  // {dist, manifest, version, error}, never an e
     <tr><th>Setting</th><th>Type</th><th>Default</th><th>Effect</th></tr>
     <tr><td><code>--web-root &lt;dir&gt;</code> (<code>candy-code serve</code>)</td><td>path</td><td>the packaged <code>dist/</code></td><td>Serves a custom build of the bundle. It is the only documented way to serve your own <code>dist/</code>.</td></tr>
     <tr><td><code>CANDY_CODE_SERVER_WEB_ROOT</code></td><td>path</td><td>unset</td><td>The environment form of <code>--web-root</code>.</td></tr>
-    <tr><td><code>--allow-dir-browse</code> (<code>serve</code>)</td><td>flag</td><td>off</td><td>Lets New session open a folder picker over the server's browse root.</td></tr>
+    <tr><td><code>--allow-dir-browse</code> (<code>serve</code>)</td><td>flag</td><td>on for a server only this machine can reach</td><td>Lets New session open a folder picker over the server's browse root. <code>--no-dir-browse</code> turns it off.</td></tr>
     <tr><td><code>--allow-remote</code>, <code>--tls-cert</code>, <code>--tls-key</code>, <code>--allowed-ips</code></td><td>flags</td><td>loopback only</td><td>Exposure. The server refuses a non-loopback host without <code>--allow-remote</code>. The TLS flags terminate TLS in the server, and <code>--allowed-ips</code> bounds who may connect.</td></tr>
     </table>
     <p>The Settings form in the UI is generated from the server's own schema. Each value shows where it came from, whether an environment variable or a flag locks it, and how it applies. A diff of the file is previewed before anything is saved.</p>
@@ -179,7 +179,7 @@ npm run e2e                                  # Playwright (Chromium) against a r
     <p>Both need a secure context, which means HTTPS or <code>localhost</code>. On a plain-HTTP address that is not localhost, the browser refuses the microphone and the push APIs, so the controls are hidden. Serve the UI over TLS with <code>--tls-cert</code> and <code>--tls-key</code>, or through a TLS front proxy.</p>
 
     <h3 style="margin-top: 24px;">The folder picker is missing from New session</h3>
-    <p>The picker needs the server to run with <code>--allow-dir-browse</code>. Without it, New session starts on the server's own root, which is the intended behaviour.</p>
+    <p>Other machines can reach this server, or it sits behind a proxy, so it offers the picker only when started with <code>--allow-dir-browse</code>. Without it, New session starts on the server's own root, which the button's tooltip names.</p>
 
     <h3 style="margin-top: 24px;">The page says the server is gone</h3>
     <p>The reconnect ladder ran out. The client retries six times, with the delay doubling from half a second to fifteen seconds, plus or minus thirty per cent jitter. Click <em>Try again</em> to spend a fresh ladder. If the server is still down, start <code>candy-code serve</code> again.</p>

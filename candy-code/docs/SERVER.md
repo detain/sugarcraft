@@ -56,8 +56,9 @@ refused `401` and burns a lockout strike.
 | `--allowed-host <list>` | none | Comma-separated extra host names (or `host:port`; an IPv6 address in brackets) the server answers to beside the loopback names and its own addresses — e.g. a DNS name for this machine. Repeats accumulate. |
 | `--allowed-ips <list>` | none — every address | Comma-separated client IPs or CIDR ranges (`1.2.3.4,10.0.0.0/8,2001:db8::/32`) allowed to connect. Any other client is refused `403 ip_refused` before the Host check, sign-in or any credential; loopback is always allowed. Repeats accumulate ([Remote access](#remote-access)). |
 | `--allowed-origin <list>` | none | Comma-separated extra browser origins (`http(s)://host[:port]`) accepted beside the server's own. Repeats accumulate. |
-| `--allow-dir-browse` | off | Let signed-in clients choose the directory a new session starts in: `fs.listDirs` lists directory names (never files) under `--browse-root`, and the web UI's "New session" opens a folder picker ([Choosing a new session's directory](#choosing-a-new-sessions-directory---allow-dir-browse)). |
-| `--browse-root <dir>` | your home directory | The directory `--allow-dir-browse` is confined to. Resolved at start; one that does not exist refuses startup. Has no effect without `--allow-dir-browse`. |
+| `--allow-dir-browse` | on while only this machine can reach the server, otherwise off | Let signed-in clients choose the directory a new session starts in: `fs.listDirs` lists directory names (never files) under `--browse-root`, and the web UI's "New session" opens a folder picker ([Choosing a new session's directory](#choosing-a-new-sessions-directory---allow-dir-browse)). |
+| `--no-dir-browse` | — | Never offer that, on this machine either. Wins over `--allow-dir-browse` and `server.dirBrowse`. |
+| `--browse-root <dir>` | `/` while only this machine can reach the server, otherwise your home directory | The directory the browsing is confined to. Resolved at start; with `--allow-dir-browse` one that does not exist refuses startup, and when browsing is only on by default it turns browsing off. |
 | `--web-root <dir>` | the installed `sugarcraft/candy-code-web` build | Serve the UI from `<dir>`. |
 | `--no-web` | off | API and WebSocket only. |
 | `--allow-bypass` | off | Let sessions run in `bypass-permissions` or `dont-ask`. |
@@ -88,7 +89,7 @@ the TUI's and does not apply here.
 | `CANDY_CODE_SERVER_PARENT_PID` | — | The parent pid to watch, like `--parent-pid`. |
 | — | `server.trustedProxies` | IPs or CIDRs whose `X-Forwarded-For` / `X-Forwarded-Proto` are believed. |
 | — | `server.allowBypass` | `true` is the same as `--allow-bypass`. |
-| — | `server.dirBrowse` | `true` is the same as `--allow-dir-browse`. |
+| — | `server.dirBrowse` | `true` is the same as `--allow-dir-browse`, `false` as `--no-dir-browse`. |
 | — | `server.browseRoot` | The browse root, like `--browse-root`. |
 
 Every `server.*` key is read from `~/.candy-code/config.json` only — never from
@@ -534,7 +535,7 @@ it and the two tables below are generated from the code
 | `files.changed` | read |  | — | The workspace's changed and untracked files. |
 | `files.diff` | read |  | — | The workspace's uncommitted changes to tracked files, as a unified diff. |
 | `files.read` | read |  | `path` | A file under the project root, read-only and size-capped. |
-| `fs.listDirs` | read |  | — | The child directories (names only, never files) of a directory under the browse root; needs serve --allow-dir-browse. |
+| `fs.listDirs` | write |  | — | The child directories (names only, never files) of a directory under the browse root; a server other machines can reach needs serve --allow-dir-browse. |
 | `fs.search` | read |  | — | Workspace file names ranked against a partial (the web composer @-mention popup); jailed to the project root. |
 | `generate.status` | read |  | `sessionId`, `jobId` | A generation job's state, progress and artifact refs, from its ledger. |
 | `generate.submit` | write | yes | `sessionId`, `prompt` | Start an image or video generation; answers with its job id. |
@@ -1368,15 +1369,33 @@ TERM-then-KILL ladder over its group, its turns with it. Its output goes to
 
 ### Choosing a new session's directory (`--allow-dir-browse`)
 
-Off by default. With `--allow-dir-browse` (or `server.dirBrowse: true`) a
-client can pick the project root a new session starts in, anywhere under the
-browse root (`--browse-root`, default your home directory):
+A client can pick the project root a new session starts in, anywhere under the
+browse root. Whether it may depends on who can reach the server:
+
+| `server.dirBrowse` or flag | Only this machine can reach the server | Anything else |
+|---|---|---|
+| not set | on, browse root `/` | off |
+| `true` / `--allow-dir-browse` | on, browse root `/` | on, browse root your home directory |
+| `false` / `--no-dir-browse` | off | off |
+
+`--browse-root` (or `server.browseRoot`) names another root in every row.
+
+**Only this machine** means a loopback `--host` and none of `--allow-remote`,
+`--allowed-host`, `--allowed-ips`, `--allowed-origin`, `server.trustedProxies`
+and `webhooks`: each of them says that something elsewhere is meant to get
+through. A proxy or tunnel that was set up without telling the server cannot be
+seen in the settings, so whatever the server allowed only because it looked
+local — browsing itself, or `/` as its root — also needs a connection that a
+program on this machine opened itself: a WebSocket upgrade that carries
+`X-Forwarded-For`, `Forwarded`, `Via`, `CF-Connecting-IP` or another
+forwarding header is refused the picker. To offer it through a proxy, ask for
+it and name the root:
 
 ```sh
 candy-code serve --allow-dir-browse --browse-root ~/src
 ```
 
-- **`fs.listDirs {path?, showHidden?}`** (scope `read`) lists one directory:
+- **`fs.listDirs {path?, showHidden?}`** (scope `write`) lists one directory:
   `{root, path, parent, entries: [{name, path, project, readable}], truncated,
   readable, project}`. `path` is absolute, `~`-relative or relative to the
   browse root (omitted: the root itself); `parent` is null at the root.
@@ -1398,15 +1417,21 @@ candy-code serve --allow-dir-browse --browse-root ~/src
   workspace, so the session is the server's own; any other root runs in a
   workspace host like any other (the eight-host cap applies).
 - **Off**, both `fs.listDirs` and `workspace.open {browse: true}` answer
-  `-32003` `dir_browse_disabled` ("start serve with --allow-dir-browse"),
+  `-32003` `dir_browse_disabled` ("start serve with --allow-dir-browse …"),
   `features.dirBrowse.enabled` is false, and the web UI's "New session" starts
-  a session on the server's own root as before.
+  a session on the server's own root, which the button's tooltip names. A
+  viewer token always gets this answer.
 
 **What it exposes:** every signed-in client can see the **names of the
 directories** under the browse root (not files, not contents) and start an
 agent session — which can then read and run things — in any of them. That is
-why it is opt-in and rooted: set `--browse-root` to the directory that holds
-your projects rather than leaving it at your whole home directory.
+why a server that others can reach has it only when asked, and rooted: set
+`--browse-root` there to the directory that holds your projects rather than
+leaving it at your whole home directory. On a server of this machine only, the
+owner's own browser learns nothing new: it can already start a session in any
+directory whose path it knows. A page of another site cannot use the picker
+through that browser, because its WebSocket is refused by the `Origin` and
+`Host` checks ([Security model](#security-model)), and no HTTP route lists directories.
 `candy-code attach` does not use it; the TUI has its own `/new` picker.
 
 ## Attaching a terminal (`candy-code attach`)
@@ -1611,8 +1636,10 @@ in this order and names what it found on the `web UI:` startup line:
 
 Open the sign-in URL and the page signs in, connects and shows:
 
-- **New session** (sidebar, dashboard, grid, palette): on a server started
-  with `--allow-dir-browse` it opens a folder picker first — the current path
+- **New session** (sidebar, dashboard, grid, palette): where the server lets
+  clients pick a directory — by default on one that only this machine can reach
+  ([Choosing a new session's directory](#choosing-a-new-sessions-directory---allow-dir-browse)) —
+  it opens a folder picker first — the current path
   as a breadcrumb, **Up** to the parent (disabled at the browse root), the
   child directories with a `project` badge, a "show hidden" toggle, a path box
   to type or paste into, and **Start session here**; keyboard-driven (arrows,
@@ -1744,9 +1771,10 @@ report what it returned:
   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
   `Referrer-Policy: no-referrer` and a `default-src 'self'` content security
   policy.
-- **Directory browsing (opt-in).** `--allow-dir-browse` shows signed-in
-  clients directory names — never files — under `--browse-root`, and lets
-  them start sessions there; off by default
+- **Directory browsing.** Signed-in owner clients may list directory names —
+  never files — under the browse root and start sessions there. On by default
+  only while nothing but this machine can reach the server, and then only for
+  direct connections; anywhere else `--allow-dir-browse` has to ask for it
   ([Choosing a new session's directory](#choosing-a-new-sessions-directory---allow-dir-browse)).
 - **Logs** record the method, path and status of each request and WebSocket
   open/close — never a query string (a ticket rides there), a header, a body or

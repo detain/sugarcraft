@@ -7,7 +7,7 @@ import { t } from '../lib/i18n'
 import { useDialog } from '../lib/useDialog'
 
 /**
- * The new-session directory picker (`serve --allow-dir-browse`): browse the
+ * The new-session directory picker (`features.dirBrowse` in the hello): browse the
  * directories under the server's browse root and start a session in one.
  *
  * Opens where the server's own project lives (or at the browse root). The

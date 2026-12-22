@@ -246,6 +246,7 @@ final class WorkspaceSharedStoreTest extends TestCase
         $refused = $this->refusal($client, 'workspace.open', ['root' => $delta]);
 
         self::assertSame('too_many_workspaces', $refused['data']['kind']);
+        self::assertSame(2, $refused['data']['limit'], 'a client can say how many in its own words');
         self::assertSame([$this->beta, $gamma], $this->gateway->hostRoots());
 
         // What the refusal asks for works.

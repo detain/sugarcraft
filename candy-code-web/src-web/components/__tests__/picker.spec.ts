@@ -7,6 +7,7 @@ import { Wire } from '../../stores/agents/__tests__/harness'
 import { useNewSessionStore } from '../../stores/newSession'
 import { useSessionsStore } from '../../stores/sessions'
 import DirectoryPicker from '../DirectoryPicker.vue'
+import SessionSidebar from '../SessionSidebar.vue'
 
 let pinia: ReturnType<typeof createPinia>
 let wire: Wire
@@ -50,6 +51,20 @@ describe('new session without directory browsing', () => {
     await wire.answer('session.create', { id: 's9', open: true, status: 'idle' })
     expect((await started)?.id).toBe('s9')
     expect(wire.sent('fs.listDirs')).toHaveLength(0)
+  })
+
+  it('the New button names the directory it will use, and says nothing where it asks', async () => {
+    const off = { server: BROWSE.server, features: { ...BROWSE.features, dirBrowse: { enabled: false, root: null } } }
+    await wire.connect(() => useSessionsStore(), off)
+    const router = createAppRouter(createMemoryHistory())
+    const wrapper = mount(SessionSidebar, { props: { activeId: null }, global: { plugins: [pinia, router] } })
+    expect(wrapper.find('[data-testid="new-session"]').attributes('title')).toBe('Start a session in /home/me/src/app')
+    wrapper.unmount()
+
+    setActivePinia(createPinia())
+    const asking = new Wire()
+    await asking.connect(() => useSessionsStore(), BROWSE)
+    expect(useNewSessionStore().hint).toBeUndefined()
   })
 })
 
@@ -134,6 +149,20 @@ describe('DirectoryPicker', () => {
     expect((await started as { id: string }).id).toBe('s2')
     expect(useNewSessionStore().pickerOpen).toBe(false)
     expect(useSessionsStore().byId['s2']?.root).toBe('/home/me/src/app/lib')
+    wrapper.unmount()
+  })
+
+  it('says in the reader\'s words that too many directories are in use, and stays open', async () => {
+    const { wrapper, started } = await openPicker()
+    await wrapper.find('[data-testid="picker-start"]').trigger('click')
+    await wire.fail('workspace.open', -32010, 'too_many_workspaces', '8 workspaces are already open; close one first', { limit: 8 })
+    await flushPromises()
+    const said = wrapper.find('[data-testid="picker-start-error"]').text()
+    expect(said).toContain('in 8 other directories')
+    expect(said).not.toContain('workspaces')
+    expect(wrapper.find('[data-testid="dir-picker"]').exists()).toBe(true)
+    useNewSessionStore().cancel()
+    expect(await started).toBeNull()
     wrapper.unmount()
   })
 

@@ -444,7 +444,7 @@ function onKey(event: KeyboardEvent): void {
         class="primary"
         :disabled="creating || !connection.connected"
         :aria-busy="creating"
-        :title="connection.connected ? undefined : t('web.chrome.banner.no_answer')"
+        :title="connection.connected ? newSession.hint : t('web.chrome.banner.no_answer')"
         data-testid="new-session"
         @click="create()"
       >

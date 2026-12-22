@@ -131,7 +131,7 @@ final class ServerSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.server.allowBypass.help'))
                 ->withReaderSymbol(ServerConfig::class . '::resolve')
                 ->withReadBy('`Cli\Serve::config()` → `ServerConfig::resolve()`'),
-            SettingDefinition::new('server.dirBrowse', SettingType::Bool, false)
+            SettingDefinition::new('server.dirBrowse', SettingType::Bool)
                 ->withCategory(SettingCategory::Server)
                 ->withRiskClass(RiskClass::Security)
                 ->withLabel(Lang::t('settings.server.dirBrowse.label'))

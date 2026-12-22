@@ -54,7 +54,7 @@ column.
 | Web content fetched by `WebFetch` | Untrusted | Each host is resolved and refused if any answer is in a blocked range, on every redirect hop (`src/Tools/BuiltIn/WebFetch.php:28-42`, hop check at `:361`). When you have permission rules configured, each redirect target is also judged by them, and a rule that denies or would ask refuses the hop (`src/Tools/BuiltIn/WebFetch.php:345-358`). With no rules configured that rule check does not run. | [PERMISSIONS.md](PERMISSIONS.md) |
 | A command you type with `!` | Trusted, by you | It runs without a prompt, because you typed it. A policy you configured still applies (`src/Commands/BangShell.php`). | [TUTORIAL.md](TUTORIAL.md#6-run-your-own-commands) |
 | The provider you select | Trusted with your prompts | Prompts go to the endpoint you chose, and your key authenticates the request. The offline echo provider makes no network calls. | [ENVIRONMENT.md](ENVIRONMENT.md) |
-| Network clients of `candy-code serve` | Untrusted until authenticated | The server binds `127.0.0.1` by default (`src/Server/ServerConfig.php:28`). Any other address needs `--allow-remote` (`src/Server/ServerConfig.php:760`). Every route except the health check, the login exchange and the static UI needs a credential: the owner token or a viewer token (as a bearer header or a WebSocket subprotocol), the HttpOnly login session cookie (API only, with its per-login secret header), or a single-use `/ws?ticket=` (`src/Server/Http/AuthMiddleware.php:24-45`). `--allowed-host` and `--allowed-ips` narrow who may connect. | [SERVER.md](SERVER.md) |
+| Network clients of `candy-code serve` | Untrusted until authenticated | The server binds `127.0.0.1` by default (`src/Server/ServerConfig.php:28`). Any other address needs `--allow-remote` (`src/Server/ServerConfig.php:798`). Every route except the health check, the login exchange and the static UI needs a credential: the owner token or a viewer token (as a bearer header or a WebSocket subprotocol), the HttpOnly login session cookie (API only, with its per-login secret header), or a single-use `/ws?ticket=` (`src/Server/Http/AuthMiddleware.php:24-45`). `--allowed-host` and `--allowed-ips` narrow who may connect. | [SERVER.md](SERVER.md) |
 
 Two defaults are worth knowing before you rely on the model. The TUI starts in
 `default` mode, which asks before it writes. The Bash sandbox is off, so a Bash
@@ -79,7 +79,7 @@ your user account can reach, including the shell.
 - *A project you clone.* Its `.mcp.json`, hooks, settings and bundles stay inert
   until you trust them. The table above names the gate for each.
 - *A network client of `serve`.* The server binds loopback by default, and any
-  other address needs `--allow-remote` (`src/Server/ServerConfig.php:760`). Every
+  other address needs `--allow-remote` (`src/Server/ServerConfig.php:798`). Every
   route except the health check, the login exchange and the static UI needs a
   token (`src/Server/Http/AuthMiddleware.php:18-30`).
 - *Untrusted pull requests in CI.* The fork-PR and prompt-injection rules in

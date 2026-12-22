@@ -71,7 +71,7 @@ async function create(): Promise<void> {
     </p>
     <p v-if="approvals.total > 0" class="asks">{{ t(approvals.total === 1 ? 'web.views.dashboard.asks_one' : 'web.views.dashboard.asks_other', { n: approvals.total }) }}</p>
     <p>
-      <button type="button" class="primary" :disabled="creating || !connection.connected" :aria-busy="creating" :title="connection.connected ? undefined : t('web.chrome.banner.no_answer')" data-testid="dashboard-new" @click="create">{{ slowCreating ? t('web.chrome.about.loading') : t('web.views.dashboard.new_session') }}</button>
+      <button type="button" class="primary" :disabled="creating || !connection.connected" :aria-busy="creating" :title="connection.connected ? newSession.hint : t('web.chrome.banner.no_answer')" data-testid="dashboard-new" @click="create">{{ slowCreating ? t('web.chrome.about.loading') : t('web.views.dashboard.new_session') }}</button>
       <!-- MA-36: `title` alone is not reliably announced — say the reason inline too. -->
       <span v-if="!connection.connected" class="offline-note" data-testid="dashboard-offline">{{ t('web.chrome.banner.no_answer') }}</span>
     </p>

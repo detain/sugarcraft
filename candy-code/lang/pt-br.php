@@ -540,7 +540,8 @@ parados — e attach, que é a exceção a ambos: executa a TUI na sessão de um
                          seleciona explicitamente uma das trilhas.
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          Executa o servidor WebSocket + HTTP usado pela interface web,
@@ -581,10 +582,14 @@ parados — e attach, que é a exceção a ambos: executa a TUI na sessão de um
                          servidor. Repetível.
       --allow-dir-browse Permite que clientes autenticados escolham o diretório de
                          início de uma nova sessão: podem listar nomes de diretórios
-                         (nunca arquivos) sob --browse-root. Desativado por padrão.
+                         (nunca arquivos) sob --browse-root. Ativado por padrão
+                         enquanto só esta máquina alcança o servidor; senão,
+                         desativado.
+      --no-dir-browse    Nunca permitir, nem nesta máquina.
       --browse-root <dir>
-                         Diretório ao qual --allow-dir-browse fica restrito
-                         (padrão: seu diretório home).
+                         Diretório ao qual a navegação fica restrita (padrão: /
+                         enquanto só esta máquina alcança o servidor; senão, seu
+                         diretório home).
       --web-root <dir>   Serve a interface web de <dir> em vez do pacote
                          sugarcraft/candy-code-web instalado.
       --no-web           Serve apenas a API e o WebSocket, sem arquivos de UI.
@@ -1356,7 +1361,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(código de uso único, válido por {seconds} s)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: o código QR é texto; não é compatível com --output-format json',
     'cli.serve.url.token_refused' => 'o servidor recusou este token (foi iniciado com um CANDY_CODE_SERVER_TOKEN diferente?)',
-    'cli.serve.usage' => 'Uso: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Uso: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => 'não foi possível abrir o workspace: {error}',
     'cli.session.accepts' => 'session {action} aceita: {flags}.',
     'cli.session.ambiguous' => 'session {action} {target}: prefixo de id ambíguo, {count} sessões correspondem',
@@ -4216,7 +4221,7 @@ TXT,
     'serve.browse_root.no_home' => 'não é possível determinar um diretório inicial para navegar; passe --browse-root <dir>',
     'serve.browse_root.invalid' => 'raiz de navegação `{root}` não pode ser usada: {reason}',
     'serve.announce.dir_browse' => '  navegação de dir: ativa, sob {root} — clientes autenticados podem listar nomes de diretórios ali e iniciar sessões neles',
-    'serve.dir_browse.disabled' => 'navegação de diretórios está desativada — inicie serve com --allow-dir-browse (ou defina server.dirBrowse)',
+    'serve.dir_browse.disabled' => 'navegação de diretórios está desativada para este cliente — inicie serve com --allow-dir-browse --browse-root <dir> (ou defina server.dirBrowse e server.browseRoot)',
     'serve.push.endpoint_denied' => 'o host do endpoint de push `{host}` não é um serviço de push conhecido; a mensagem não foi enviada e nenhuma conexão foi feita',
     'serve.push.endpoint_blocked' => 'o endpoint de push `{host}` não pode ser conectado: {reason}. O endereço é recusado pela mesma regra que recusa qualquer outra requisição de saída, e nenhuma solicitação saiu deste processo',
     'serve.push.ttl_invalid' => 'o TTL de uma mensagem de push deve ser um tempo de vida em segundos entre 0 e 2147483647, obtido {ttl}',
@@ -4697,8 +4702,8 @@ TXT,
     'settings.server.allowedIps.help' => 'IPs de cliente ou faixas CIDR permitidos para conectar, além de loopback; qualquer outro recebe 403 antes do login. Vazio: sem filtro de endereço.',
     'settings.server.allowedOrigins.help' => 'Origens de navegador extras (http(s)://host[:porta]) que o servidor aceita, além das suas.',
     'settings.server.askTimeoutSeconds.help' => 'Segundos que uma pergunta de permissão aguarda um cliente antes de ser recusada; 0 espera para sempre.',
-    'settings.server.browseRoot.help' => 'O diretório ao qual server.dirBrowse está confinado (mesmo que --browse-root); sem definição é seu diretório home.',
-    'settings.server.dirBrowse.help' => 'Permite que clientes autenticados listem nomes de diretórios sob server.browseRoot e iniciem sessões ali (mesmo que --allow-dir-browse). Desligado por padrão.',
+    'settings.server.browseRoot.help' => 'O diretório ao qual server.dirBrowse está confinado (mesmo que --browse-root). Sem definição é / enquanto só esta máquina alcança o servidor; senão, seu diretório home.',
+    'settings.server.dirBrowse.help' => 'Permite que clientes autenticados listem nomes de diretórios sob server.browseRoot e iniciem sessões ali (true equivale a --allow-dir-browse, false a --no-dir-browse). Sem definição, fica ligado só enquanto apenas esta máquina alcança o servidor.',
     'settings.server.clientTools.help' => 'Permite que clientes de escopo Write registrem ferramentas via tools.client.register para que o modelo possa chamar código que executa no próprio cliente (ferramentas client__*). Desligado por padrão.',
     'settings.server.drainSeconds.help' => 'Segundos que um servidor em parada aguarda pelos turnos em execução antes de cancelá-los; 0 interrompe imediatamente.',
     'settings.server.host.help' => 'O endereço ao qual `serve` se vincula. Qualquer coisa que não seja loopback também precisa de --allow-remote na inicialização.',
@@ -5139,6 +5144,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => 'incógnito',
     'web.chrome.sidebar.loading' => 'Carregando sessões…',
     'web.chrome.sidebar.new' => '+ Nova',
+    'web.chrome.sidebar.new_in' => 'Iniciar uma sessão em {root}',
     'web.chrome.sidebar.pinned_title' => 'Sessão fixada',
     'web.chrome.sidebar.pr_title' => 'PR #{number} ({state}) — CI: {checks}',
     'web.chrome.sidebar.restore' => 'Restaurar',
@@ -5611,6 +5617,7 @@ TXT,
     'web.views.login.title' => 'Entrar',
     'web.views.session.busy_manual' => 'O servidor está ocupado — nada foi aceito. Envie o prompt novamente quando ele tiver espaço.',
     'web.views.session.root_missing' => 'Esta sessão pertence a {root}, que não existe mais, por isso não pode ser executada. Restaure o diretório para continuá-la ou exporte-a pela lista de sessões.',
+    'web.views.session.too_many_directories' => 'Já há sessões ativas em outros {n} diretórios, o máximo que este servidor executa ao mesmo tempo. Espere um deles terminar o trabalho, ou feche as sessões dele, e tente novamente.',
     'web.views.session.read_only' => 'O diretório ao qual esta sessão pertence não existe mais, então ela só pode ser lida.',
     'web.views.session.busy_resend' => 'O servidor está ocupado — nada foi aceito; enviando o prompt novamente em cerca de {ms} ms.',
     'web.views.session.busy_retry' => 'O servidor está ocupado — nada foi aceito; enviando o prompt novamente.',

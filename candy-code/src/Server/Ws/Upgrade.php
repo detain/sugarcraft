@@ -15,6 +15,7 @@ use React\Stream\CompositeStream;
 use React\Stream\ThroughStream;
 use SugarCraft\Code\Server\ErrorLog;
 use SugarCraft\Code\Server\Http\AuthMiddleware;
+use SugarCraft\Code\Server\Http\DirectClient;
 use SugarCraft\Code\Server\Http\Responses;
 use SugarCraft\Code\Server\ServerConfig;
 
@@ -110,6 +111,7 @@ final class Upgrade
             \is_array($scopes) ? $scopes : null,
             \is_string($tokenId) ? $tokenId : null,
             \is_array($viewerSessions) ? $viewerSessions : null,
+            DirectClient::sent($request),
         );
         ($this->onOpen)($connection);
         // Next tick, not now: the 101 has not been written yet, so anything

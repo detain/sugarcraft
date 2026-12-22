@@ -6,21 +6,27 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use React\Stream\ThroughStream;
+use SugarCraft\Code\Host\InProcessPeer;
+use SugarCraft\Code\Protocol\DirBrowseAccess;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
 use SugarCraft\Code\Protocol\Schema\MethodSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
+use SugarCraft\Code\Server\Ws\Connection;
+use SugarCraft\Code\Server\Ws\ProtocolPendingHandler;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HostFs;
 use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
- * `serve --allow-dir-browse`: the web UI's new-session directory picker.
- * Off by default (`fs.listDirs` and a browse-rooted `workspace.open` refuse,
- * `server.hello` says so); on, it lists directory names under the browse root
- * and nothing outside it, and a session can be started in a picked root.
+ * The web UI's new-session directory picker. Off, `fs.listDirs` and a
+ * browse-rooted `workspace.open` refuse and `server.hello` says so; on, it
+ * lists directory names under the browse root and nothing outside it, and a
+ * session can be started in a picked root. Who may reach it over a real socket
+ * is {@see DirBrowseReachTest}'s.
  */
 final class DirBrowseTest extends TestCase
 {
@@ -74,9 +80,8 @@ final class DirBrowseTest extends TestCase
         return $client;
     }
 
-    public function testItIsOffByDefault(): void
+    public function testOffItRefusesAndTheHelloSaysSo(): void
     {
-        self::assertFalse(ServerConfig::new('/x')->dirBrowse);
         $client = $this->serve(false);
 
         $hello = WireClient::open($this->gateway, 'c2')->hello();
@@ -86,6 +91,39 @@ final class DirBrowseTest extends TestCase
         self::assertSame('dir_browse_disabled', $refused['error']['data']['kind']);
         self::assertStringContainsString('--allow-dir-browse', $refused['error']['message']);
         self::assertSame('dir_browse_disabled', $client->request('workspace.open', ['root' => $this->fixture->root, 'browse' => true])['error']['data']['kind']);
+    }
+
+    /** A viewer reads what it was shared, not where the owner's projects live. */
+    public function testAReadOnlyClientIsRefusedAndNotToldTheRoot(): void
+    {
+        $this->serve(true);
+        foreach ([['read'], ['read', 'write']] as $i => $scopes) {
+            $viewer = WireClient::open($this->gateway, 'v' . $i, 'viewer', $scopes, 'tok' . $i);
+            self::assertSame(['enabled' => false, 'root' => null], $viewer->hello()['features']['dirBrowse'], \implode('+', $scopes));
+
+            $refused = $viewer->request('fs.listDirs', ['path' => $this->base]);
+            self::assertContains($refused['error']['data']['kind'] ?? null, ['forbidden', 'dir_browse_disabled'], \implode('+', $scopes));
+            self::assertStringNotContainsString($this->tmp, (string) \json_encode($refused));
+        }
+    }
+
+    /**
+     * On only because the server looked local, the picker answers neither a
+     * socket that is not known to come from this machine nor a server whose
+     * configuration has since stopped saying so.
+     */
+    public function testWhatNobodyAskedForNeedsADirectConnection(): void
+    {
+        $config = ServerConfig::new('/x')->withDirBrowse(true, localOnly: true)->withBrowseRoot((string) \realpath(\sys_get_temp_dir()));
+        $peer = static fn (bool $direct, string $principal = 'cookie'): Connection => new Connection('c', $principal, new ThroughStream(), new ThroughStream(), new ProtocolPendingHandler(), 1024, direct: $direct);
+
+        self::assertTrue(DirBrowseAccess::allows($config, $peer(true)));
+        self::assertFalse(DirBrowseAccess::allows($config, $peer(false)), 'a forwarded or unknown socket');
+        self::assertFalse(DirBrowseAccess::allows($config, $peer(true, 'viewer')));
+        self::assertFalse(DirBrowseAccess::allows($config, InProcessPeer::new()), 'a chat bundle speaks for people elsewhere');
+        self::assertFalse(DirBrowseAccess::allows($config->withAllowedHosts(['dev.example.com']), $peer(true)));
+        self::assertTrue(DirBrowseAccess::allows($config->withDirBrowse(true), $peer(false)), 'asked for, it is for every owner client');
+        self::assertFalse(DirBrowseAccess::allows($config->withDirBrowse(false), $peer(true)));
     }
 
     public function testItListsDirectoryNamesUnderTheBrowseRoot(): void

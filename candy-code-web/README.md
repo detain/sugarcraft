@@ -86,14 +86,15 @@ documents the protocol and the UI).
   share snapshot and shows the full link with its expiry and a copy button —
   and a revoke item per live link the server lists, so any browser can revoke
   a share it never made; the token is kept in memory only, never in storage.
-- **New session in any directory** (servers started with `serve
-  --allow-dir-browse`): New session opens a folder picker over the server's
+- **New session in any directory** (by default on a server only this machine can
+  reach; any other needs `serve --allow-dir-browse`): New session opens a folder picker over the server's
   browse root — breadcrumb, Up, child directories with a project badge, show
   hidden, a path box — and starts the session in the directory chosen (a
   workspace host of its own when it is not the server's root). Keyboard:
   ↑/↓, Enter/→ to open, Backspace/← for up, Home/End to jump to the
-  first/last entry, Esc to cancel. Without the flag,
-  New session starts on the server's own root, as before.
+  first/last entry, Esc to cancel. Where the server
+  does not offer it, New session starts on the server's own root, which the
+  button's tooltip names.
 - **Tabs and a grid**: every session opened stays a tab (a configurable
   chord plus the physical digit key picks one — Alt+1…9 by default, cycled
   from the `tabs: Alt+1` button in the tab strip;

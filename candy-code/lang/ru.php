@@ -539,7 +539,8 @@ acp выполняет ходы для редактора, пока редакт
                          явно выбирает одну из веток.
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          Запуск WebSocket + HTTP-сервера, с которым общается
@@ -580,10 +581,13 @@ acp выполняет ходы для редактора, пока редакт
                          помимо собственного. Повторяемый.
       --allow-dir-browse Разрешить авторизованным клиентам выбирать каталог
                          для новой сессии: они могут просматривать имена
-                         каталогов (не файлов) внутри --browse-root. Выкл.
+                         каталогов (не файлов) внутри --browse-root. Вкл., пока
+                         сервер доступен только с этой машины, иначе выкл.
+      --no-dir-browse    Не разрешать никогда, даже на этой машине.
       --browse-root <dir>
-                         Каталог, в котором ограничено --allow-dir-browse
-                         (по умолчанию домашний каталог).
+                         Каталог, которым ограничен обзор (по умолчанию /, пока
+                         сервер доступен только с этой машины, иначе домашний
+                         каталог).
       --web-root <dir>   Раздавать веб-интерфейс из <dir> вместо пакета
                          sugarcraft/candy-code-web.
       --no-web           Раздавать только API и WebSocket, без файлов UI.
@@ -1355,7 +1359,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(одноразовый код, действителен {seconds} с)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: QR-код — это текст; он несовместим с --output-format json',
     'cli.serve.url.token_refused' => 'сервер отклонил этот токен (возможно, он запущен с другим CANDY_CODE_SERVER_TOKEN?)',
-    'cli.serve.usage' => 'Использование: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Использование: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => 'не удалось открыть рабочее пространство: {error}',
     'cli.session.accepts' => 'session {action} принимает: {flags}.',
     'cli.session.ambiguous' => 'session {action} {target}: неоднозначный префикс id, совпадений: {count}',
@@ -4215,7 +4219,7 @@ TXT,
     'serve.browse_root.no_home' => 'не удалось определить домашний каталог для обзора; укажите --browse-root <dir>',
     'serve.browse_root.invalid' => 'корень обзора `{root}` недоступен: {reason}',
     'serve.announce.dir_browse' => '  обзор каталогов: вкл., в {root} — авторизованные клиенты могут просматривать имена каталогов и запускать в них сессии',
-    'serve.dir_browse.disabled' => 'обзор каталогов отключён — запустите serve с --allow-dir-browse (или установите server.dirBrowse)',
+    'serve.dir_browse.disabled' => 'обзор каталогов отключён для этого клиента — запустите serve с --allow-dir-browse --browse-root <dir> (или задайте server.dirBrowse и server.browseRoot)',
     'serve.push.endpoint_denied' => 'хост push-эндпоинта `{host}` не является известным push-сервисом; сообщение не отправлено, соединение не установлено',
     'serve.push.endpoint_blocked' => 'эндпоинт push `{host}` недоступен: {reason}. Адрес отклоняется тем же правилом, что и любой исходящий запрос; ни один запрос не покинул процесс',
     'serve.push.ttl_invalid' => 'TTL push-сообщения должен быть временем жизни в секундах от 0 до 2147483647, получено {ttl}',
@@ -4696,8 +4700,8 @@ TXT,
     'settings.server.allowedIps.help' => 'IP-адреса или диапазоны CIDR клиентов, которым разрешено подключение помимо loopback; остальным — отказ 403 до входа. Пусто: фильтр по адресу отсутствует.',
     'settings.server.allowedOrigins.help' => 'Дополнительные origins браузера (http(s)://host[:port]), которые сервер принимает помимо собственного.',
     'settings.server.askTimeoutSeconds.help' => 'Секунды, в течение которых запрос на разрешение ждёт клиента перед отказом; 0 — ждёт бесконечно.',
-    'settings.server.browseRoot.help' => 'Каталог server.dirBrowse ограничен (то же, что и --browse-root); если не задан — домашний каталог.',
-    'settings.server.dirBrowse.help' => 'Позволяет авторизованным клиентам просматривать имена каталогов в server.browseRoot и запускать сессии в них (то же, что --allow-dir-browse). По умолчанию отключено.',
+    'settings.server.browseRoot.help' => 'Каталог, которым ограничен server.dirBrowse (то же, что и --browse-root). Если не задан — /, пока сервер доступен только с этой машины, иначе домашний каталог.',
+    'settings.server.dirBrowse.help' => 'Позволяет авторизованным клиентам просматривать имена каталогов в server.browseRoot и запускать сессии в них (true — как --allow-dir-browse, false — как --no-dir-browse). Если не задано, включено, только пока сервер доступен лишь с этой машины.',
     'settings.server.clientTools.help' => 'Разрешить клиентам с областью Write регистрировать инструменты через tools.client.register, чтобы модель могла вызывать код, выполняемый в самом клиенте (инструменты client__*). По умолчанию отключено.',
     'settings.server.drainSeconds.help' => 'Секунды ожидания останавливающегося сервера перед отменой текущих ходов; 0 — остановка немедленно.',
     'settings.server.host.help' => 'Адрес привязки `serve`. Любой адрес, кроме loopback, также требует --allow-remote при запуске.',
@@ -5138,6 +5142,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => 'инкогнито',
     'web.chrome.sidebar.loading' => 'Загрузка сеансов…',
     'web.chrome.sidebar.new' => '+ Новая',
+    'web.chrome.sidebar.new_in' => 'Начать сессию в {root}',
     'web.chrome.sidebar.pinned_title' => 'Закреплённая сессия',
     'web.chrome.sidebar.pr_title' => 'PR #{number} ({state}) — CI: {checks}',
     'web.chrome.sidebar.restore' => 'Восстановить',
@@ -5610,6 +5615,7 @@ TXT,
     'web.views.login.title' => 'Войти',
     'web.views.session.busy_manual' => 'Сервер занят — ничего не принято. Отправьте запрос снова, когда у него появится место.',
     'web.views.session.root_missing' => 'Эта сессия относится к {root}, но этого каталога больше нет, поэтому она не может работать. Восстановите каталог, чтобы продолжить, или экспортируйте её из списка сессий.',
+    'web.views.session.too_many_directories' => 'Сессии уже активны в других каталогах ({n}) — больше этот сервер одновременно не запускает. Дождитесь, пока один из них закончит работу, или закройте его сессии и повторите попытку.',
     'web.views.session.read_only' => 'Каталог, к которому относится этот сеанс, больше не существует, поэтому его можно только читать.',
     'web.views.session.busy_resend' => 'Сервер занят — ничего не принято; запрос будет отправлен ещё раз примерно через {ms} мс.',
     'web.views.session.busy_retry' => 'Сервер занят — ничего не принято; запрос будет отправлен ещё раз.',

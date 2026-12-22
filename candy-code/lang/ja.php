@@ -538,7 +538,8 @@ CandyCode — ターミナル向けAIコーディングアシスタント。
                          train を明示的に選択します。
   serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <list>]
         [--allowed-ips <list>] [--allowed-origin <list>] [--allow-dir-browse]
-        [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass]
+        [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web]
+        [--allow-bypass]
         [--allow-root] [--detach] [--parent-pid <pid>]
         [--tls-cert <file>] [--tls-key <file>]
                          Web UI が接続する WebSocket + HTTP サーバーを、
@@ -579,10 +580,13 @@ CandyCode — ターミナル向けAIコーディングアシスタント。
                          複数回指定可。
       --allow-dir-browse サインイン済みクライアントが新規セッションの開始
                          ディレクトリを選択可能に。--browse-root 配下の
-                         ディレクトリ名のみ一覧表示（ファイルは不可）。デフォルト無効。
+                         ディレクトリ名のみ一覧表示（ファイルは不可）。このマシン
+                         だけがサーバーに到達できる間はデフォルト有効、それ以外は無効。
+      --no-dir-browse    このマシンでも許可しない。
       --browse-root <dir>
-                         --allow-dir-browse が限定されるディレクトリ
-                         （デフォルト: ホームディレクトリ）。
+                         閲覧が限定されるディレクトリ（デフォルト: このマシン
+                         だけがサーバーに到達できる間は /、それ以外はホーム
+                         ディレクトリ）。
       --web-root <dir>   インストール済みの sugarcraft/candy-code-web パッケージ
                          ではなく、<dir> から Web UI を提供。
       --no-web           API と WebSocket のみ提供。UI ファイルはなし。
@@ -1352,7 +1356,7 @@ TXT,
     'cli.serve.url.one_time_code' => '(ワンタイムコード、有効期間 {seconds} 秒)',
     'cli.serve.url.qr_json' => 'candy-code serve url --qr: QR コードはテキスト形式のため、--output-format json とは併用できません',
     'cli.serve.url.token_refused' => 'サーバーがこのトークンを拒否しました (異なる CANDY_CODE_SERVER_TOKEN で起動されていませんか?)',
-    'cli.serve.usage' => 'Usage: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
+    'cli.serve.usage' => 'Usage: candy-code serve [--host <ip>] [--port <n>] [--allow-remote] [--allowed-host <hosts>] [--allowed-ips <ips>] [--allowed-origin <origins>] [--allow-dir-browse] [--no-dir-browse] [--browse-root <dir>] [--web-root <dir>] [--no-web] [--allow-bypass] [--allow-root] [--detach] [--parent-pid <pid>] [--tls-cert <file>] [--tls-key <file>] | serve status | serve stop [--force] | serve logs [-f] | serve url [--qr] | serve token [--rotate]',
     'cli.serve.workspace_unavailable' => 'ワークスペースを開けません: {error}',
     'cli.session.accepts' => 'session {action} が受け付けるフラグ: {flags}。',
     'cli.session.ambiguous' => 'session {action} {target}: ID プレフィックスが曖昧です。{count} 件のセッションが一致します',
@@ -4212,7 +4216,7 @@ TXT,
     'serve.browse_root.no_home' => '閲覧用のホームディレクトリを特定できません。--browse-root <dir> を指定してください',
     'serve.browse_root.invalid' => '閲覧ルート `{root}` は使用できません: {reason}',
     'serve.announce.dir_browse' => '  ディレクトリ閲覧:    オン、{root} 配下 — 認証済みクライアントはディレクトリ一覧を取得し、セッションを開始できます',
-    'serve.dir_browse.disabled' => 'ディレクトリ閲覧は無効です — --allow-dir-browse で serve を起動してください（または server.dirBrowse を設定）',
+    'serve.dir_browse.disabled' => 'このクライアントではディレクトリ閲覧は無効です — --allow-dir-browse --browse-root <dir> で serve を起動してください（または server.dirBrowse と server.browseRoot を設定）',
     'serve.push.endpoint_denied' => 'プッシュエンドポイントホスト `{host}` は既知のプッシュサービスではありません。メッセージは送信されず、接続も試みられていません',
     'serve.push.endpoint_blocked' => 'プッシュエンドポイント `{host}` に接続できません: {reason}。このアドレスは他のすべてのアウトバウンド取得と同じルールで拒否されており、リクエストは送信されていません',
     'serve.push.ttl_invalid' => 'プッシュメッセージのTTLは0〜2147483647秒の生存期間である必要があります。指定値: {ttl}',
@@ -4693,8 +4697,8 @@ TXT,
     'settings.server.allowedIps.help' => 'ループバック以外で接続を許可するクライアント IP または CIDR 範囲。それ以外はサインイン前に 403 で拒否。空：アドレスフィルタなし。',
     'settings.server.allowedOrigins.help' => 'サーバーが自身のもの以外に受け入れる追加ブラウザオリジン（http(s)://host[:port]）。',
     'settings.server.askTimeoutSeconds.help' => '権限質問がクライアントの応答を待つ秒数。0 は無限待ち。',
-    'settings.server.browseRoot.help' => 'server.dirBrowse が制限されるディレクトリ（--browse-root と同等）。未設定ならホームディレクトリ。',
-    'settings.server.dirBrowse.help' => 'サインイン済みクライアントが server.browseRoot 配下のディレクトリ名を一覧し、そこでセッションを開始できるようにする（--allow-dir-browse と同等）。デフォルト off。',
+    'settings.server.browseRoot.help' => 'server.dirBrowse が制限されるディレクトリ（--browse-root と同等）。未設定なら、このマシンだけがサーバーに到達できる間は /、それ以外はホームディレクトリ。',
+    'settings.server.dirBrowse.help' => 'サインイン済みクライアントが server.browseRoot 配下のディレクトリ名を一覧し、そこでセッションを開始できるようにする（true は --allow-dir-browse、false は --no-dir-browse と同等）。未設定なら、このマシンだけがサーバーに到達できる間のみ有効。',
     'settings.server.clientTools.help' => 'Write スコープのクライアントが tools.client.register 経由でツールを登録し、モデルがクライアント自体で実行されるコードを呼び出せるようにする（client__* ツール）。デフォルト off。',
     'settings.server.drainSeconds.help' => '停止中のサーバーが実行中ターンをキャンセルする前に待つ秒数。0 は即停止。',
     'settings.server.host.help' => '`serve` がバインドするアドレス。ループバック以外には起動時に --allow-remote も必要。',
@@ -5135,6 +5139,7 @@ TXT,
     'web.chrome.sidebar.incognito_label' => 'シークレット',
     'web.chrome.sidebar.loading' => 'セッションを読み込み中…',
     'web.chrome.sidebar.new' => '+ 新規',
+    'web.chrome.sidebar.new_in' => '{root} でセッションを開始',
     'web.chrome.sidebar.pinned_title' => 'ピン留めされたセッション',
     'web.chrome.sidebar.pr_title' => 'PR #{number}（{state}）— CI: {checks}',
     'web.chrome.sidebar.restore' => '復元',
@@ -5607,6 +5612,7 @@ TXT,
     'web.views.login.title' => 'サインイン',
     'web.views.session.busy_manual' => 'サーバーが混雑しているため、何も受け付けられませんでした。余裕ができたときにプロンプトを再送信してください。',
     'web.views.session.root_missing' => 'このセッションは {root} のものですが、このディレクトリはもう存在しないため実行できません。続けるにはディレクトリを復元するか、セッション一覧からエクスポートしてください。',
+    'web.views.session.too_many_directories' => 'すでに他の {n} 個のディレクトリでセッションが動作しています。これはこのサーバーが同時に実行できる上限です。いずれかの作業が終わるのを待つか、そのセッションを閉じてから、もう一度お試しください。',
     'web.views.session.read_only' => 'このセッションが属するディレクトリはもう存在しないため、閲覧のみ可能です。',
     'web.views.session.busy_resend' => 'サーバーが混雑しているため、何も受け付けられませんでした。約 {ms} ミリ秒後にプロンプトを再送します。',
     'web.views.session.busy_retry' => 'サーバーが混雑しているため、何も受け付けられませんでした。プロンプトを再送します。',
