@@ -45,6 +45,21 @@ export interface RunTranscript {
   ends: number
   /** The end that the continuation asked for here will write; null while none is under way. */
   continuedUntil: number | null
+  /** What the log read so far says became of a message, by its id: an item that says so may have fallen off since. */
+  fates: Record<string, MessageFate>
+}
+
+type MessageFate = 'read' | 'undelivered' | 'kept'
+
+/** What $items say became of messages; the last word about one holds. */
+function fatesIn(items: TranscriptEntry[]): Record<string, MessageFate> {
+  const fates: Record<string, MessageFate> = {}
+  for (const item of items) {
+    if (typeof item.msgId !== 'string') continue
+    if (item.t === 'inbox') fates[item.msgId] = 'read'
+    else if (item.t === 'status' && item.status === 'inbox') fates[item.msgId] = item.outcome === LEFT_UNREAD ? 'kept' : 'undelivered'
+  }
+  return fates
 }
 
 /** How a run can end; a status line with another outcome is a note on the way. */
@@ -67,7 +82,7 @@ function key(sessionId: string, target: RunTarget): string {
 }
 
 function emptyTranscript(): RunTranscript {
-  return { items: [], offset: 0, more: false, finished: false, expired: false, loading: false, error: null, pending: [], ends: 0, continuedUntil: null }
+  return { items: [], offset: 0, more: false, finished: false, expired: false, loading: false, error: null, pending: [], ends: 0, continuedUntil: null, fates: {} }
 }
 
 /**
@@ -374,6 +389,7 @@ export const useAgentsStore = defineStore('agents', () => {
           offset: result.offset,
           more: result.more,
           finished: result.finished,
+          fates: { ...view.fates, ...fatesIn(result.items) },
         }
         if (!result.more || result.offset <= from) break
         if (page % PAGES_PER_STEP === 0) {
@@ -381,23 +397,17 @@ export const useAgentsStore = defineStore('agents', () => {
           put(sessionId, target, { ...view, pending, continuedUntil })
         }
       }
-      // What the run has read is no longer pending; the last note about one it did not says what became of it.
-      const fates = new Map<string, 'read' | 'undelivered' | 'kept'>()
-      for (const item of view.items) {
-        if (typeof item.msgId !== 'string') continue
-        if (item.t === 'inbox') fates.set(item.msgId, 'read')
-        else if (item.t === 'status' && item.status === 'inbox') fates.set(item.msgId, item.outcome === LEFT_UNREAD ? 'kept' : 'undelivered')
-      }
-      setPending(sessionId, target, (pending) => pending.flatMap((message) => {
-        const fate = message.msgId === undefined ? undefined : fates.get(message.msgId)
-        if (fate === 'read') return []
-        return fate === undefined ? [message] : [{ ...message, status: fate }]
-      }))
     } catch (failure) {
       if (gone()) return
       const expired = failure instanceof ProtocolError && failure.kind === 'transcript_expired'
       view = expired ? { ...view, expired, finished: true } : { ...view, error: describe(failure) }
     }
+    // What the run has read is no longer pending; the last note about one it did not says what became of it.
+    setPending(sessionId, target, (pending) => pending.flatMap((message) => {
+      const fate = message.msgId === undefined ? undefined : view.fates[message.msgId]
+      if (fate === 'read') return []
+      return fate === undefined ? [message] : [{ ...message, status: fate }]
+    }))
     // What was sent while this was read is in the view by now, not in what was read.
     const { pending, continuedUntil } = transcript(sessionId, target)
     put(sessionId, target, { ...view, pending, continuedUntil, loading: false })

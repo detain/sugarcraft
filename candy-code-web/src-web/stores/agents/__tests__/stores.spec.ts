@@ -114,6 +114,36 @@ describe('agents store', () => {
     expect(agents.transcript('s1', 'a1').pending).toEqual([])
   })
 
+  it('knows a message as read however much the run wrote after it', async () => {
+    await wire.connect()
+    const agents = useAgentsStore()
+    const read = { t: 'inbox', text: 'also the tests', from: 'user', msgId: 'm1' }
+    const page = (offset: number, first: Record<string, unknown>[], more: boolean) => ({
+      agentId: 'a1', offset, items: [...first, ...Array.from({ length: 800 }, (_, n) => ({ t: 'assistant', text: `${offset}.${n}` }))], more, finished: true,
+    })
+    const closed = agents.viewTranscript('s1', 'a1')
+    const sending = agents.message('s1', 'a1', 'also the tests')
+    await flush()
+    await wire.answer('agents.message', { agentId: 'a1', status: 'queued', msgId: 'm1' })
+    await sending
+    closed()
+
+    // Opened again after the end.
+    agents.viewTranscript('s1', 'a1')
+    void agents.loadTranscript('s1', 'a1', true)
+    await flush()
+    await wire.answer('agents.transcript', page(10, [read], true))
+    await wire.answer('agents.transcript', page(20, [], true))
+    await wire.answer('agents.transcript', page(30, [], false))
+    await flush()
+    const view = agents.transcript('s1', 'a1')
+    expect(view.items).toHaveLength(2000)
+    expect(view.items.some((item) => item.t === 'inbox')).toBe(false)
+    expect(view.pending).toEqual([])
+    agents.giveUpUnread('s1', 'a1')
+    expect(agents.transcript('s1', 'a1').pending).toEqual([])
+  })
+
   it('keeps a refused message with its reason, and sends controls', async () => {
     await wire.connect()
     const agents = useAgentsStore()
