@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\MessageMode;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Context\PromptFence;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Messages\UserMessage;
 
 /**
@@ -126,7 +127,10 @@ final class MailboxTurnInbox implements TurnInbox
                 'text' => $message->text,
                 'step' => $step,
             ]);
-            $messages[] = new UserMessage(self::frame($message, $this->parent));
+            // A sub-agent answers to the user and to the agent that delegated
+            // to it; anyone else's message is news, not a request.
+            $asks = $message->isFromUser() || $this->parent === null || $message->senderName() === $this->parent;
+            $messages[] = new UserMessage(self::frame($message, $this->parent), [], $asks ? RowOrigin::Person : RowOrigin::Notice);
         }
         // What was waiting has been handed out; the next probe rescans.
         $this->probedSize = null;

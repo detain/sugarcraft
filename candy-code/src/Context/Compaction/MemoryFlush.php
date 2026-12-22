@@ -125,7 +125,7 @@ final readonly class MemoryFlush implements HookInterface
         ?callable $onProgress = null,
         ?callable $onHeartbeat = null,
     ): array {
-        $request = $app->withMessages([...$app->messages, new UserMessage(self::INSTRUCTION)]);
+        $request = $app->withMessages([...$app->messages, UserMessage::harness(self::INSTRUCTION)]);
         $refuseAsks = static fn (): bool => false;
 
         $saved = [];

@@ -292,7 +292,7 @@ final class BangShell
             self::printable($command),
             $status,
             $output === '' ? BackgroundSession::OUTPUT_NONE : "Output:\n" . $output,
-        ));
+        ))->withOrigin(\SugarCraft\Code\Context\RowOrigin::Harness);
     }
 
     /**

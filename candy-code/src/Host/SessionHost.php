@@ -1131,7 +1131,8 @@ final class SessionHost
             $this->history[] = $notice;
             $this->save();
             $this->announceTranscriptRow($notice);
-            $this->submit($prompt, SubmitOptions::new()->withDelivery(QueueMode::Followup));
+            // Another session's words: its `@path` tokens attach nothing here.
+            $this->submit($prompt, SubmitOptions::new()->withDelivery(QueueMode::Followup)->withResolveMentions(false));
             $fired++;
         }
 

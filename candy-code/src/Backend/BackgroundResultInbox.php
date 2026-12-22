@@ -191,7 +191,7 @@ final class BackgroundResultInbox implements TurnInbox
             }
             $text = $this->verified(basename($file, self::SUFFIX), $raw);
             if ($text !== null) {
-                $rows[] = new UserMessage(self::content($text));
+                $rows[] = UserMessage::notice(self::content($text));
             }
         }
 

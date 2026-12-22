@@ -302,8 +302,9 @@ re-prefills the whole conversation behind it.
 - **Step summaries.** When a request is still over its budget after that prune,
   the engine asks the turn's model for a summary with the request it last sent
   plus one user row, `StepSummarizer::INSTRUCTION` ("…Do not call any tools —
-  answer with the summary only. Cover, in this order: the user's requests (quote
-  the most recent one verbatim); what has been done so far…"), keeping the same
+  answer with the summary only. The user's own messages are carried along word
+  for word, so do not repeat them: say how far each request in them has got…"),
+  keeping the same
   system prompt and tool block so the request is a cached prefix. The summary
   then stands in for those rows as one user-role row opening
   `[Conversation summary b1 — the harness condensed the earlier part of this

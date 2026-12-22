@@ -1574,6 +1574,7 @@ final class ContextCompactor
         }
 
         $previousState = null;
+        $userPrompts = null;
         $foldedEarlier = 0;
 
         // Generate summaries - one per pair
@@ -1589,6 +1590,12 @@ final class ContextCompactor
                 $state = Compaction\StateSummaryTemplate::fromRow((string) $content);
                 if ($state !== null) {
                     $previousState = $state; // merged into the new block below
+                    continue;
+                }
+                if (Compaction\UserPrompts::isCarryRow((string) $content)) {
+                    // The user's words, never clipped or folded; the host adds
+                    // this round's to it.
+                    $userPrompts = (string) $content;
                     continue;
                 }
                 $folded = self::foldedSummaryCount((string) $content);
@@ -1672,6 +1679,7 @@ final class ContextCompactor
 
         return [
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
+            ...($userPrompts === null ? [] : [['role' => 'assistant', 'content' => $userPrompts]]),
             ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier)]] : []),
             ...$summaries,
         ];

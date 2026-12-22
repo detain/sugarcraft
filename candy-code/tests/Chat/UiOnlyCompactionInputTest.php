@@ -213,13 +213,13 @@ final class UiOnlyCompactionInputTest extends TestCase
             $visible,
             static fn(Message $m): bool => str_starts_with($m->content, '[summary] '),
         ));
-        // The state block every compaction leads with (roadmap 2.5), then the
-        // three records.
-        $this->assertCount(4, $summaries);
+        // The state block every compaction leads with (roadmap 2.5), the
+        // user's own messages, then the three records.
+        $this->assertCount(5, $summaries);
         $this->assertStringStartsWith('[summary] Session state (compacted):', $summaries[0]->content);
-        $this->assertStringContainsString('topic one', $summaries[1]->content);
-        $this->assertStringContainsString('topic two', $summaries[2]->content);
-        $this->assertStringContainsString('topic three', $summaries[3]->content);
+        $this->assertStringContainsString('topic one', $summaries[2]->content);
+        $this->assertStringContainsString('topic two', $summaries[3]->content);
+        $this->assertStringContainsString('topic three', $summaries[4]->content);
         $this->assertStringNotContainsString('[exchanged information]', self::joined($visible));
 
         $this->assertUiRowsSurviveInOrder($landed->history);

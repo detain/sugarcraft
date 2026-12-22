@@ -9355,7 +9355,7 @@ final class Chat implements Model
     /**
      * @return array{0:Chat,1:?\Closure}
      */
-    private function submit(bool $fromPaste = false): array
+    private function submit(bool $fromPaste = false, bool $notice = false): array
     {
         // ISS-051: this is where the draft becomes SENT TEXT — the chip (if
         // any) expands here and the model never sees the marker.
@@ -9394,7 +9394,7 @@ final class Chat implements Model
         // rest, and what the model is finally sent is still cleaned.
         $stripped = Sanitize::stripInvisibleFormatting($text, $invisibleRemoved);
         if ($invisibleRemoved === 0) {
-            return $this->submitDraft($text, $fromPaste);
+            return $this->submitDraft($text, $fromPaste, $notice);
         }
 
         if ($stripped === '') {
@@ -9414,7 +9414,7 @@ final class Chat implements Model
         return $this->mutate([
             'history' => [...$this->history, Message::notice(Lang::t('chat.notice.invisible_stripped', ['count' => $invisibleRemoved]))],
             'inputBuf' => $stripped,
-        ])->submitDraft($stripped, $fromPaste);
+        ])->submitDraft($stripped, $fromPaste, $notice);
     }
 
     /**
@@ -9427,9 +9427,10 @@ final class Chat implements Model
      * rewriting what was judged.
      *
      * $fromPaste is true when the draft held a paste chip that expanded:
-     * such a draft is never a `#` quick-add nor a `!` shell line.
+     * such a draft is never a `#` quick-add nor a `!` shell line. $notice is
+     * true for a queued harness notice, which nobody typed.
      */
-    private function submitDraft(string $text, bool $fromPaste = false): array
+    private function submitDraft(string $text, bool $fromPaste = false, bool $notice = false): array
     {
         // MID-TURN, Enter QUEUES instead of dispatching. This is the arm the
         // user's report asked for ("new messages should be typable and sendable
@@ -9579,8 +9580,7 @@ final class Chat implements Model
         // announcement reaches the agent through this same door, quoting the
         // daemon's answer verbatim, and an `@path` in that answer is the
         // model's text, not the user asking for a file.
-        $mentionsAreTheUsers = $expanded === null
-            && !\SugarCraft\Code\Background\BackgroundSession::isAnnouncement($text);
+        $mentionsAreTheUsers = $expanded === null && !$notice;
         if ($expanded !== null) {
             // AN EXPANSION THAT PRODUCED NOTHING IS REFUSED, not sent. The
             // empty-draft guard at the top of this method runs against the
@@ -19142,7 +19142,7 @@ final class Chat implements Model
             // A store that keeps no transcripts (a bare SessionStore) still
             // gets the seed: it is what the next turn must read.
             'history' => [
-                ...($seeded === [] ? [Message::user($msg->seed)] : $seeded),
+                ...($seeded === [] ? [Message::user($msg->seed)->withOrigin(Context\RowOrigin::Harness)] : $seeded),
                 Message::notice(Lang::t('chat.handoff.landed', ['report' => $report])),
             ],
         ]), null];

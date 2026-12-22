@@ -1372,6 +1372,7 @@ candy-code/tests/Config/ReadmeRosterDriftTest.php	0.040	10
 candy-code/tests/Host/Commands/PermissionsSavedRulesCommandTest.php	0.040	10
 candy-code/tests/Commands/NoticesCommandTest.php	0.040	12
 candy-code/tests/Tools/Sandbox/ScopedRunnerJailTest.php	0.040	6
+candy-code/tests/Context/Compaction/UserPromptsTest.php	0.040	6
 candy-code/tests/Backend/EngineBackendWitherPreservesStateTest.php	0.039	40
 candy-code/tests/Hooks/AuditHookProductionPathIsolationTest.php	0.039	2
 candy-code/tests/Commands/ForeignCommandDiscoveryTest.php	0.039	14
@@ -1431,6 +1432,7 @@ candy-code/tests/Chat/DeckHostedSessionRoutesTest.php	0.030	14
 candy-code/tests/Agents/Live/OrphanedRunsTest.php	0.030	5
 candy-code/tests/Agents/Live/AnimatedCellsTest.php	0.030	8
 candy-code/tests/Chat/AnimationClockTest.php	0.030	5
+candy-code/tests/Context/HarnessRowTest.php	0.030	33
 candy-code/tests/Tui/TuiComponentTest.php	0.029	25
 candy-code/tests/Tui/MenuBarTest.php	0.029	15
 candy-code/tests/Media/Sd/ClientTest.php	0.029	23

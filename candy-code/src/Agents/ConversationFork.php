@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Agents;
 
+use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\HistorySanitizer;
@@ -86,7 +87,7 @@ final class ConversationFork
             }
             $carried[] = $row->role === Role::Assistant
                 ? new AssistantMessage($row->content, null, $row->reasoning)
-                : new UserMessage($row->content);
+                : new UserMessage($row->content, [], HarnessRow::originOf($row));
         }
 
         return HistorySanitizer::sanitize(array_slice($carried, -self::MAX_INHERITED_MESSAGES));

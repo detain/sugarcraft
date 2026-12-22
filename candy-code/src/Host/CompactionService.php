@@ -11,9 +11,11 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Compaction\HistoryFingerprint;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\Compaction\SummarySafeguard;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Context\CompactionSource;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\Context\ContextCompactor;
+use SugarCraft\Code\Context\HarnessRow;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
 use SugarCraft\Code\Context\Pruning\HeadTailClip;
 use SugarCraft\Code\Context\PromptFence;
@@ -200,8 +202,8 @@ final class CompactionService
      * $compactor is the SESSION's compactor; {@see attemptCompactor()} narrows
      * its preserved window here. $tokenLimit and $estimate are the session's
      * PROVIDER-COUNTED window and its calibrated estimate, handed in as
-     * closures because only the tier report reads them — `/compact`'s own
-     * answer never asks the backend for its window.
+     * closures: the window also bounds the user messages carried along
+     * ({@see withUserPrompts()}), the estimate only the tier report reads.
      *
      * @param list<Message> $baseHistory
      * @param array<string, string> $summaries
@@ -250,7 +252,7 @@ final class CompactionService
             $summaries[StateSummaryTemplate::SUMMARY_KEY] = self::heuristicState($baseHistory)->render();
         }
         $compactor = $attemptCompactor->withExchangeSummaries($summaries);
-        $compactedWire = $compactor->compact($wireHistory);
+        $compactedWire = self::withUserPrompts($compactor->compact($wireHistory), $baseHistory, $tokenLimit(), $compactor);
         $savingsPercentage = $compactor->savingsPercentage();
 
         $compactedHistory = self::messagesFromWire($compactedWire, $baseHistory);
@@ -384,6 +386,46 @@ final class CompactionService
         $wireCount = count($wire);
         $visibleCount = count($visible);
 
+        $preserved = self::preservedCount($wire, $visible);
+
+        // A user row that came through unchanged keeps the record of who wrote
+        // it: hidden rows are otherwise read as the harness's.
+        $origins = [];
+        foreach (\array_slice($visible, 0, $visibleCount - $preserved) as $row) {
+            if ($row->role === Role::User) {
+                $origins[$row->content] = HarnessRow::originOf($row);
+            }
+        }
+
+        $rewritten = [];
+        for ($index = 0; $index < $wireCount - $preserved; $index++) {
+            $entry = $wire[$index];
+            $role = Role::from($entry['role'] ?? 'assistant');
+            $content = $entry['content'] ?? '';
+            $line = match ($role) {
+                Role::User => Message::user($content)->withOrigin($origins[$content] ?? null),
+                Role::Assistant => Message::assistant($content),
+                default => new Message($role, $content, time()),
+            };
+            // What the model reads in place of the rows it replaces; the user
+            // goes on reading those rows themselves (roadmap 1.B-3).
+            $rewritten[] = $line->withUserVisible(false);
+        }
+
+        return self::withCompactedRowsHidden($original, $rewritten, $visibleCount - $preserved);
+    }
+
+    /**
+     * How many rows at the end of $wire are $visible's own, unchanged: the
+     * preserved tail {@see messagesFromWire()} hands back as it was.
+     *
+     * @param list<array<string, mixed>> $wire
+     * @param list<Message> $visible
+     */
+    private static function preservedCount(array $wire, array $visible): int
+    {
+        $wireCount = count($wire);
+        $visibleCount = count($visible);
         $preserved = 0;
         while ($preserved < $wireCount && $preserved < $visibleCount) {
             $entry = $wire[$wireCount - 1 - $preserved];
@@ -397,22 +439,65 @@ final class CompactionService
             $preserved++;
         }
 
-        $rewritten = [];
-        for ($index = 0; $index < $wireCount - $preserved; $index++) {
-            $entry = $wire[$index];
-            $role = Role::from($entry['role'] ?? 'assistant');
-            $content = $entry['content'] ?? '';
-            $line = match ($role) {
-                Role::User => Message::user($content),
-                Role::Assistant => Message::assistant($content),
-                default => new Message($role, $content, time()),
-            };
-            // What the model reads in place of the rows it replaces; the user
-            // goes on reading those rows themselves (roadmap 1.B-3).
-            $rewritten[] = $line->withUserVisible(false);
-        }
+        return $preserved;
+    }
 
-        return self::withCompactedRowsHidden($original, $rewritten, $visibleCount - $preserved);
+    /**
+     * $wire, a compaction of $original, with the user's own messages from the
+     * condensed rows added word for word ({@see UserPrompts}): one row after
+     * the state block, taking in and replacing the one an earlier compaction
+     * wrote.
+     *
+     * On the wire rather than on the rebuilt rows, because the tier checks
+     * count this list and {@see intraExchangeTruncation()} needs it aligned
+     * with them index for index.
+     *
+     * The messages never cost the user a turn: where they alone would put the
+     * result over the tier that refuses it, they take less, down to nothing.
+     *
+     * @param array<array{role:string,content:string}> $wire
+     * @param list<Message> $original
+     * @param int $tokenLimit the session's context window
+     * @param ContextCompactor|null $compactor judges the refusing tier; null checks none
+     * @return list<array<string, mixed>>
+     */
+    public static function withUserPrompts(array $wire, array $original, int $tokenLimit, ?ContextCompactor $compactor = null): array
+    {
+        $wire = array_values($wire);
+        $visible = Message::agentVisible($original);
+        $preserved = self::preservedCount($wire, $visible);
+        $tail = \array_slice($wire, count($wire) - $preserved);
+        $front = array_values(array_filter(
+            \array_slice($wire, 0, count($wire) - $preserved),
+            static fn (array $row): bool => !UserPrompts::isCarryRow((string) ($row['content'] ?? '')),
+        ));
+        $stillThere = array_column(array_filter($front, static fn (array $row): bool => ($row['role'] ?? '') === 'user'), 'content');
+        $prompts = UserPrompts::fromRows(\array_slice($visible, 0, count($visible) - $preserved), kept: $stillThere);
+        $at = StateSummaryTemplate::isStateRow((string) ($front[0]['content'] ?? '')) ? 1 : 0;
+        $build = static function (int $budget) use ($prompts, $front, $tail, $at): array {
+            $carried = $prompts->within($budget)->carryRow();
+
+            return [
+                ...\array_slice($front, 0, $at),
+                ...($carried === null ? [] : [['role' => 'assistant', 'content' => $carried]]),
+                ...\array_slice($front, $at),
+                ...$tail,
+            ];
+        };
+
+        $budget = UserPrompts::budgetFor($tokenLimit);
+        $full = $build($budget);
+        $refused = static fn (array $rows): bool => $compactor !== null && $tokenLimit > 0
+            && $compactor->shouldCompactForeground($rows, $tokenLimit);
+        if ($prompts->isEmpty() || !$refused($full) || $refused($build(0))) {
+            return $full;
+        }
+        do {
+            $budget = intdiv($budget, 2);
+            $rows = $build($budget);
+        } while ($budget > 0 && $refused($rows));
+
+        return $rows;
     }
 
     /**
@@ -995,8 +1080,8 @@ final class CompactionService
     /**
      * What a `PostCompact` hook is handed as `compact_summary` (roadmap 2.12):
      * the summary rows the model now reads in place of what was condensed —
-     * every agent-visible {@see SUMMARY_ROW_PREFIX} row of $history, marker
-     * stripped, one per line, bounded at {@see COMPACT_SUMMARY_HOOK_MAX_CHARS}.
+     * every agent-visible {@see SUMMARY_ROW_PREFIX} row of $history but the
+     * user's own carried messages, marker stripped, one per line, bounded at {@see COMPACT_SUMMARY_HOOK_MAX_CHARS}.
      *
      * @param list<Message> $history
      */
@@ -1004,7 +1089,7 @@ final class CompactionService
     {
         $rows = [];
         foreach (Message::agentVisible($history) as $message) {
-            if (str_starts_with($message->content, self::SUMMARY_ROW_PREFIX)) {
+            if (str_starts_with($message->content, self::SUMMARY_ROW_PREFIX) && !UserPrompts::isCarryRow($message->content)) {
                 $rows[] = substr($message->content, \strlen(self::SUMMARY_ROW_PREFIX));
             }
         }
@@ -1725,6 +1810,12 @@ final class CompactionService
         foreach ($wireHistory as $row) {
             $content = (string) ($row['content'] ?? '');
             if (!str_starts_with($content, self::SUMMARY_ROW_PREFIX)) {
+                continue;
+            }
+
+            if (UserPrompts::isCarryRow($content)) {
+                // The harness carries the user's messages itself; a model asked
+                // to merge them would only paraphrase what is kept verbatim.
                 continue;
             }
 

@@ -62,7 +62,7 @@ final class TodoReminder
     /** The row to append: user-role, hidden from the transcript, sent to the model. */
     public static function row(TodoList $list): Message
     {
-        return Message::user(self::render($list))->withUserVisible(false);
+        return Message::user(self::render($list))->withUserVisible(false)->withOrigin(\SugarCraft\Code\Context\RowOrigin::Harness);
     }
 
     /**

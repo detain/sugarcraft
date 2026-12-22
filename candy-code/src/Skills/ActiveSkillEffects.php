@@ -288,7 +288,7 @@ final readonly class ActiveSkillEffects
                 );
             }
             if ($message->role === Role::User) {
-                $normalized[] = new UserMessage($message->content);
+                $normalized[] = new UserMessage($message->content, [], $message->origin);
             }
             foreach ($message->toolResults as $result) {
                 if (!$result instanceof ToolResult) {

@@ -397,7 +397,7 @@ final readonly class TurnContextBlock
     {
         $rendered = $this->render();
 
-        return $rendered === '' ? null : new UserMessage($rendered);
+        return $rendered === '' ? null : UserMessage::harness($rendered);
     }
 
     /**

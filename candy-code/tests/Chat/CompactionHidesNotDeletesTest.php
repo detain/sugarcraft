@@ -17,6 +17,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Context\CompactorConfig;
 use SugarCraft\Code\App\HistoryCompactedMsg;
 use SugarCraft\Code\Message;
@@ -158,10 +159,10 @@ final class CompactionHidesNotDeletesTest extends TestCase
         $this->assertHiddenNotDeleted($handed, $next->history, 6);
 
         // The report counts what the model reads: 10 rows went in, the state
-        // block (roadmap 2.5), 3 summaries and 4 preserved rows come out - not
+        // block (roadmap 2.5), the user's messages, 3 summaries and 4 preserved rows come out - not
         // the whole list, which grew.
         $report = $next->history[count($next->history) - 1]->content;
-        $this->assertStringContainsString('was 10 messages, now 8 messages', $report);
+        $this->assertStringContainsString('was 10 messages, now 9 messages', $report);
     }
 
     public function testTheModelSummaryLandingHidesTheCondensedRowsInsteadOfDeletingThem(): void
@@ -186,9 +187,10 @@ final class CompactionHidesNotDeletesTest extends TestCase
             Message::agentVisible($landed->history),
             static fn(Message $m): bool => str_starts_with($m->content, '[summary] '),
         ));
-        $this->assertCount(4, $summaries, 'the model reads its own summaries, after the state block (roadmap 2.5)');
+        $this->assertCount(5, $summaries, 'the model reads its own summaries, after the state block and the user\'s messages');
         $this->assertStringStartsWith('[summary] Session state (compacted):', $summaries[0]->content);
-        $this->assertStringContainsString('one', $summaries[1]->content);
+        $this->assertStringContainsString('question 1', $summaries[1]->content);
+        $this->assertStringContainsString('asked: one', $summaries[2]->content);
     }
 
     public function testTheAutomaticTierHidesTheCondensedRowsAndReportsWhatTheModelReads(): void
@@ -209,7 +211,7 @@ final class CompactionHidesNotDeletesTest extends TestCase
 
         $this->assertHiddenNotDeleted($handed, array_slice($next->history, 0, -2), 6);
         $this->assertStringContainsString(
-            '26 messages -> 24 messages',
+            '26 messages -> 25 messages',
             $next->history[count($next->history) - 2]->content,
             'the tier report counts what the model reads, so it still counts down',
         );
@@ -275,7 +277,9 @@ final class CompactionHidesNotDeletesTest extends TestCase
 
             $summaries = array_values(array_filter(
                 $history,
-                static fn(Message $m): bool => str_starts_with($m->content, '[summary] ') && !StateSummaryTemplate::isStateRow($m->content),
+                static fn(Message $m): bool => str_starts_with($m->content, '[summary] ') && !StateSummaryTemplate::isStateRow($m->content)
+                    // One row that takes in the round's messages, so it is written anew like the state row.
+                    && !UserPrompts::isCarryRow($m->content),
             ));
             $contents = array_map(static fn(Message $m): string => $m->content, $summaries);
             $this->assertSame(array_values(array_unique($contents)), $contents, "round {$round}: no summary row is stored twice");
@@ -409,6 +413,7 @@ final class CompactionHidesNotDeletesTest extends TestCase
             // could not see it.
             'thinkingBlocks' => [['text' => 'first thought', 'stoppedAt' => 12]],
             'recallTitles' => ['Remembered: launch checklist'],
+            'origin' => \SugarCraft\Code\Context\RowOrigin::Notice,
             'rowKey' => new \stdClass(),
         ];
         $parameters = array_map(

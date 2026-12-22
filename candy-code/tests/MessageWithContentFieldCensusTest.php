@@ -177,6 +177,7 @@ final class MessageWithContentFieldCensusTest extends TestCase
             'SugarCraft\Code\Role' => Role::Assistant,
             'SugarCraft\Code\Usage' => Usage::new(7, 0.25),
             'SugarCraft\Code\Context\Pruning\ContextLedger' => ContextLedger::new(),
+            'SugarCraft\Code\Context\RowOrigin' => \SugarCraft\Code\Context\RowOrigin::Notice,
             'object' => new \stdClass(),
             default => throw new \RuntimeException(
                 "MessageWithContentFieldCensusTest has no probe for {$name} of type {$typeName} —"

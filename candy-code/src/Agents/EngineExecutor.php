@@ -680,7 +680,7 @@ final class EngineExecutor implements ForksAskFreeAgents
                 if ($maxTurns !== null) {
                     $engine = $engine->withMaxSteps(max(1, $maxTurns - $stepsUsed));
                 }
-                $attemptMessages = [...$turn->transcript, new UserMessage(StructuredOutputTool::NUDGE)];
+                $attemptMessages = [...$turn->transcript, UserMessage::harness(StructuredOutputTool::NUDGE)];
 
                 continue;
             }
@@ -712,7 +712,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             }
 
             $blankUsages[] = $turn->reply->usage;
-            $attemptMessages = [...$turn->transcript, new UserMessage(BlankReturnResume::INSTRUCTION)];
+            $attemptMessages = [...$turn->transcript, UserMessage::harness(BlankReturnResume::INSTRUCTION)];
         }
 
         // G2: release the stage's worktree exactly as Task leaves it — a clean

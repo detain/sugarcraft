@@ -196,7 +196,7 @@ final class SessionHostAheadOfNeedTest extends TestCase
         $text = self::agentText($host->history());
         self::assertStringContainsString('ahead-of-need record 1', $text, "the model's records were spliced in");
         self::assertStringContainsString('keep the router fast', $text, 'and its state block');
-        self::assertStringNotContainsString(str_repeat('a', 1_000), $text, 'the heavy exchanges were condensed');
+        self::assertStringNotContainsString(str_repeat('a', 20_000), $text, 'the heavy exchanges were condensed, their prompts cut to the carried share');
         self::assertSame(1, $backend->summaryCalls, 'no second summarization was paid for');
         self::assertStringContainsString('ahead-of-need record 2', self::agentText($backend->lastHistory), 'the provider read the summaries');
     }

@@ -10,6 +10,8 @@ use SugarCraft\Code\Context\Pruning\CompressionBlock;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\ContextProjector;
 use SugarCraft\Code\Context\Pruning\PruneAuthor;
+use SugarCraft\Code\Context\Pruning\PruningMode;
+use SugarCraft\Code\Context\Pruning\RefTag;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\Message as TypedMessage;
 use SugarCraft\Code\Messages\ToolResultMessage;
@@ -40,7 +42,10 @@ use SugarCraft\Code\Util\TokenEstimate;
  * and results, the new state row, anything the user sent mid-turn — goes out
  * verbatim after it (nanobot's rule), so no call is ever separated from its
  * result. The result is a {@see CompressionBlock} written by the harness; the
- * turn's rows are never rewritten.
+ * turn's rows are never rewritten. The user's own messages in that range are
+ * not the model's to condense: the block carries them itself
+ * ({@see UserPrompts}), read from the raw rows, so a later block has them all
+ * again rather than a copy of a copy.
  *
  * THE MODEL. The turn's own by default — that is what makes the cache hit.
  * `CANDY_CODE_SUMMARY_MODEL` / `summaryModel`, the knob `/compact` reads too,
@@ -59,8 +64,9 @@ final class StepSummarizer
 
     /** The final user row of a step summary request. */
     public const INSTRUCTION = 'The conversation above is close to the context limit, so the harness will replace it with a '
-        . 'summary you write now. Do not call any tools — answer with the summary only. Cover, in this order: the '
-        . 'user\'s requests (quote the most recent one verbatim); what has been done so far, naming every file read, '
+        . 'summary you write now. Do not call any tools — answer with the summary only. The '
+        . 'user\'s own messages are carried along word for word, so do not repeat them: say how far each request in '
+        . 'them has got. Cover, in this order: that progress; what has been done so far, naming every file read, '
         . 'created or changed; key findings, decisions and their reasons; errors met and how they were resolved; what '
         . 'remains to be done; and the very next step. Be specific and complete but concise: anything you leave out '
         . 'is lost.';
@@ -123,6 +129,8 @@ final class StepSummarizer
      *                                                      sees progress; the
      *                                                      summary's text itself
      *                                                      is never shown
+     * @param int|null $contextWindow bounds the user's messages the block
+     *                                carries ({@see UserPrompts::budgetFor()})
      */
     public static function summarise(
         Runtime $runtime,
@@ -133,6 +141,7 @@ final class StepSummarizer
         ?callable $onLiveness = null,
         ?callable $onHeartbeat = null,
         ?string $model = null,
+        ?int $contextWindow = null,
     ): ?CompressionBlock {
         $plan = self::plan($app, $ledger, $unsentFrom);
         if ($plan === null) {
@@ -150,7 +159,7 @@ final class StepSummarizer
         };
 
         try {
-            $reply = self::summaryStep($runtime, $summaryApp, new UserMessage(self::INSTRUCTION), $onAssistant, null, $progress, $onHeartbeat);
+            $reply = self::summaryStep($runtime, $summaryApp, UserMessage::harness(self::INSTRUCTION), $onAssistant, null, $progress, $onHeartbeat);
         } catch (\Throwable) {
             return null;
         }
@@ -159,13 +168,37 @@ final class StepSummarizer
         if ($summary === '') {
             return null;
         }
-        $block = new CompressionBlock($ledger->nextBlockId, $keepFrom, $summary, $compressed, 0, PruneAuthor::Harness);
+        // At most half of what the block replaces, so a short range that is
+        // mostly prompt still leaves the summary something to free.
+        $prompts = UserPrompts::fromRows($range, self::refLabels(array_values($app->messages), $ledger))
+            ->within(min(UserPrompts::budgetFor($contextWindow), intdiv($compressed, 2)));
+        $block = new CompressionBlock($ledger->nextBlockId, $keepFrom, $summary, $compressed, 0, PruneAuthor::Harness, userPrompts: $prompts);
         $summaryTokens = ContextPressure::MESSAGE_OVERHEAD_TOKENS + TokenEstimate::ofText($block->summaryRow()->content());
         if ($summaryTokens >= $compressed) {
             return null;
         }
 
-        return new CompressionBlock($block->id, $keepFrom, $summary, $compressed, $summaryTokens, PruneAuthor::Harness);
+        return new CompressionBlock($block->id, $keepFrom, $summary, $compressed, $summaryTokens, PruneAuthor::Harness, userPrompts: $prompts);
+    }
+
+    /**
+     * The `rN` label of each row by index, where the model can use one: only
+     * the automatic mode offers it `Recall`.
+     *
+     * @param list<TypedMessage> $rows
+     * @return array<int, string>
+     */
+    private static function refLabels(array $rows, ContextLedger $ledger): array
+    {
+        if ($ledger->effectiveMode() !== PruningMode::Auto) {
+            return [];
+        }
+        $refs = $ledger->refsFor($rows);
+
+        return array_map(static fn (string $key): string => RefTag::label($refs[$key]), array_filter(
+            ContextLedger::rowKeys($rows),
+            static fn (string $key): bool => isset($refs[$key]),
+        ));
     }
 
     /**

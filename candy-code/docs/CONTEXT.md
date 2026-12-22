@@ -184,6 +184,18 @@ of the history stays bounded and each compaction frees about as much as the
 first one did. If the model call fails or answers something unusable, the
 heuristic fills the gaps and the transcript says which one did the work.
 
+**Your own messages are kept word for word.** A summary is the model's account,
+and standing instructions are what it tends to leave out, so the harness copies
+what you typed instead (`Context\Compaction\UserPrompts`): every prompt and
+mid-turn message in the condensed part goes into one row beside the state block,
+and after a step summary below it. Rows the harness wrote itself (turn state,
+background results, reminders) are not among them; each row records who wrote it
+(`Context\RowOrigin`). They may take 10% of the context window, at most 20,000
+tokens. Past that the first message and the newest ones stay, a message too long
+for its share keeps its start and end, and each cut is marked where it was made,
+with the refs `Recall` can bring back while the rows are still in the
+conversation. A later compaction takes the row in and adds to it.
+
 **Rows are hidden, not deleted.** Compaction marks the condensed rows as
 display-only: they stay in your transcript (and in the saved session), the
 summary rows take their place in what the model reads, and a boundary notice
@@ -277,7 +289,9 @@ A request over budget gets relief, cheapest first, at most once each per step:
    summarises what it has already been sent — same system prompt and tools, so
    the request reuses the provider's cache, plus an instruction not to call
    tools — and the summary (a `bN` block) stands in for those rows while the
-   step in progress goes out whole. A failed summary never fails the turn.
+   step in progress goes out whole. Your own messages in those rows are not
+   summarised: they follow the summary word for word (see *Your own messages*
+   above). A failed summary never fails the turn.
 
 In `auto` pruning mode the same rules, without the age rule, also run once at
 the start of each turn when they would free at least 20,000 tokens.

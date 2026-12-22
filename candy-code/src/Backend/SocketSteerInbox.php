@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Backend;
 
+use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Messages\UserMessage;
 
 /**
@@ -61,7 +63,10 @@ final class SocketSteerInbox implements TurnInbox
                 continue;
             }
             $this->channel->send(ChildChannel::STEER_ACK, ['steerId' => $steer['steerId'], 'step' => $step]);
-            $messages[] = new UserMessage(self::content($steer['text']));
+            // A served host steers its background results in through this door too.
+            $messages[] = BackgroundResultRow::isOne($steer['text'])
+                ? UserMessage::notice(self::content($steer['text']))
+                : new UserMessage(self::content($steer['text']), [], RowOrigin::Person);
         }
 
         return $messages;

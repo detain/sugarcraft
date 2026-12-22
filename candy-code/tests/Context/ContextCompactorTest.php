@@ -1657,8 +1657,9 @@ final class ContextCompactorTest extends TestCase
         // to touch. Read off the rows the model reads: since roadmap 1.B-3 the
         // six condensed originals stay in the transcript ahead of them, hidden
         // from it.
-        // Past the leading state block (roadmap 2.5) and the three summaries.
-        $preserved = array_slice(Message::agentVisible($next->history), 4, 20);
+        // Past the leading state block (roadmap 2.5), the user's own messages
+        // and the three summaries.
+        $preserved = array_slice(Message::agentVisible($next->history), 5, 20);
         $this->assertSame(
             array_slice($history, 6, 20),
             $preserved,
@@ -1709,7 +1710,7 @@ final class ContextCompactorTest extends TestCase
             $next->history,
             static fn(Message $m): bool => str_starts_with($m->content, '[summary]'),
         ));
-        $this->assertCount(3, $summaries, 'fixture: the dispatched history really carries the between-exchanges rewrite (state block + two summaries)');
+        $this->assertCount(4, $summaries, 'fixture: the dispatched history really carries the between-exchanges rewrite (state block, the user\'s messages, two summaries)');
 
         $compactionHits = array_values(array_filter(
             $next->history,
@@ -1734,9 +1735,9 @@ final class ContextCompactorTest extends TestCase
         );
 
         $this->assertStringContainsString(
-            '24 messages -> 23 messages',
+            '24 messages -> 24 messages',
             $compaction->content,
-            'the rewrite reports its OWN counts: 24 in, the two oldest exchanges condensed to a state block and two summary lines, 23 out',
+            'the rewrite reports its OWN counts: 24 in, the two oldest exchanges condensed to a state block, the user\'s messages and two summary lines, 24 out',
         );
         $this->assertMatchesRegularExpression(
             '/~[1-9]\d*% of the estimated token count freed/',
@@ -1961,44 +1962,44 @@ final class ContextCompactorTest extends TestCase
         );
         $this->assertSame(
             '[summary] q0 → a0',
-            $dispatched[1]->content,
-            'dispatched entry 1 is the FIRST exchange summary from the compacted wire',
+            $dispatched[2]->content,
+            'after the user\'s own messages, dispatched entry 2 is the FIRST exchange summary from the compacted wire',
         );
         $this->assertSame(
             '[summary] q1 → a1',
-            $dispatched[2]->content,
-            'and entry 2 the second — the mutant lands q0 and a0 here and carries zero summaries',
+            $dispatched[3]->content,
+            'and entry 3 the second — the mutant lands q0 and a0 here and carries zero summaries',
         );
-        $this->assertSame(3, count(array_filter(
+        $this->assertSame(4, count(array_filter(
             $dispatched,
             static fn(Message $m): bool => str_starts_with($m->content, '[summary]'),
-        )), 'exactly the state block and the two summaries the 24-to-23 compaction wrote, no more, no fewer');
+        )), 'exactly the state block, the user\'s messages and the two summaries the compaction wrote, no more, no fewer');
 
-        // Alignment below the summaries: entry i of the 23-entry wire is entry i of
+        // Alignment below the summaries: entry i of the 24-entry wire is entry i of
         // the re-derived list, so the preserved exchanges are THE SAME OBJECTS at
-        // the shifted indices. The mutant's off-by-two splice hands dispatched[3]
-        // the q1 object and dispatched[20] the a9.
-        $this->assertSame($history[4], $dispatched[3], 'the first preserved exchange is the original q2 object, at the compacted wire’s index — not q1');
-        $this->assertSame($history[21], $dispatched[20], 'and the last tiny exchange the original a10 object at wire index 20 — not a9');
+        // the shifted indices. The mutant's off-by-two splice hands dispatched[4]
+        // the wrong exchange and dispatched[21] the a9.
+        $this->assertSame($history[4], $dispatched[4], 'the first preserved exchange is the original q2 object, at the compacted wire’s index — not q1');
+        $this->assertSame($history[21], $dispatched[21], 'and the last tiny exchange the original a10 object at wire index 21 — not a9');
 
         // The giant itself: truncated in place (role and position intact) and the
-        // TAILMARK retaining its value. The mutant overwrites [22] with a10 and
+        // TAILMARK retaining its value. The mutant overwrites [23] with a10 and
         // drops the real tail and the real giant entirely.
         $this->assertStringContainsString(
             'characters truncated to fit the context window',
-            $dispatched[21]->content,
-            'the giant sits at wire index 21 and really was truncated there',
+            $dispatched[22]->content,
+            'the giant sits at wire index 22 and really was truncated there',
         );
-        $this->assertSame(Role::User, $dispatched[21]->role, 'the truncated giant keeps the user role — the copy inherits it from the aligned original, here the giant itself');
-        $this->assertNotSame($history[22], $dispatched[21], 'the truncated giant is a copy — the splice never mutates the original');
-        $this->assertSame($history[23], $dispatched[22], 'the TAILMARK survives as the very same object at the last base position — the mutant lands a10 here');
-        $this->assertSame('tail', $dispatched[22]->content, 'and keeps its value — under the mutant this message is absent from the wire entirely');
+        $this->assertSame(Role::User, $dispatched[22]->role, 'the truncated giant keeps the user role — the copy inherits it from the aligned original, here the giant itself');
+        $this->assertNotSame($history[22], $dispatched[22], 'the truncated giant is a copy — the splice never mutates the original');
+        $this->assertSame($history[23], $dispatched[23], 'the TAILMARK survives as the very same object at the last base position — the mutant lands a10 here');
+        $this->assertSame('tail', $dispatched[23]->content, 'and keeps its value — under the mutant this message is absent from the wire entirely');
 
         // The turn’s own messages ride behind the aligned history. The truncation
         // notice submit() commits ahead of the user’s line is a UI-only row
         // (audit 15b-03): it is in the transcript, and the user’s line is what
-        // follows the 23-entry aligned history on the wire.
-        $this->assertSame('go', $dispatched[23]->content, 'the user prompt rides at index 23, immediately after the 23-entry aligned history — index 1 lower than the un-aligned 24-message history would put it');
+        // follows the 24-entry aligned history on the wire.
+        $this->assertSame('go', $dispatched[24]->content, 'the user prompt rides at index 24, immediately after the 24-entry aligned history');
         foreach ($dispatched as $row) {
             $this->assertStringStartsNotWith('1 message reached the 95% blocking tier on its own', $row->content, 'the rescue notice is not a turn, so no wire row carries it');
         }

@@ -8,17 +8,51 @@ use SugarCraft\Code\Attachment;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Attachments\ContextMentions;
 use SugarCraft\Code\Attachments\FileMentions;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Lang;
 
 final readonly class UserMessage implements Message
 {
     /**
      * @param list<Attachment> $attachments
+     * @param RowOrigin|null   $origin who wrote the row; null when nobody said
+     *                                 ({@see \SugarCraft\Code\Context\HarnessRow})
      */
     public function __construct(
         private string $content,
         private array $attachments = [],
+        private ?RowOrigin $origin = null,
     ) {}
+
+    /** A row the harness itself writes: a nudge, a reminder, an instruction. */
+    public static function harness(string $content): self
+    {
+        return new self($content, [], RowOrigin::Harness);
+    }
+
+    /** A row reporting work that finished, or mail that arrived, on its own. */
+    public static function notice(string $content): self
+    {
+        return new self($content, [], RowOrigin::Notice);
+    }
+
+    /** Who wrote this row, or null when it carries no record. Never sent to a provider. */
+    public function origin(): ?RowOrigin
+    {
+        return $this->origin;
+    }
+
+    /** A copy with $origin recorded. */
+    public function withOrigin(?RowOrigin $origin): self
+    {
+        return new self($this->content, $this->attachments, $origin);
+    }
+
+    /** A copy saying $content, with its attachments and origin kept. */
+    public function withContent(string $content): self
+    {
+        return new self($content, $this->attachments, $this->origin);
+    }
 
     public function role(): string
     {
@@ -40,7 +74,7 @@ final readonly class UserMessage implements Message
 
     public function withAttachment(Attachment $attachment): self
     {
-        return new self($this->content, [...$this->attachments, $attachment]);
+        return new self($this->content, [...$this->attachments, $attachment], $this->origin);
     }
 
     public function withFile(string $path): self

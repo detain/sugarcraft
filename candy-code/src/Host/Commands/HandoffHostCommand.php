@@ -222,7 +222,7 @@ final class HandoffHostCommand implements HostCommand
                 // on the debounce is written first (audit R2).
                 $transcripts->flush();
                 $id = $store->forkSession($parentId, SessionKind::Branch);
-                $transcripts->save($id, [Message::user($seed)]);
+                $transcripts->save($id, [Message::user($seed)->withOrigin(\SugarCraft\Code\Context\RowOrigin::Harness)]);
                 $transcripts->saveLedger($id, ContextLedger::new());
             } catch (\Throwable $e) {
                 return new HandoffSeededMsg($parentId, null, $seed, $modelWritten, $usage, Lang::t('host.handoff.open_failed', ['reason' => self::oneLine($e->getMessage())]));

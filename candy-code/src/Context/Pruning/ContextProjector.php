@@ -173,12 +173,12 @@ final class ContextProjector
                 $ref = $refs[$key] ?? null;
                 $entry = $ledger->prune($key);
                 if ($entry !== null && BackgroundResultRow::isOne($message->content())) {
-                    $message = new UserMessage(self::prunedRow($message->content(), $entry, $ref), $message->attachments());
+                    $message = $message->withContent(self::prunedRow($message->content(), $entry, $ref));
                 }
                 $content = $ref === null ? $message->content() : RefTag::appendTo($message->content(), $ref);
                 $content = $nudge === null ? $content : NudgePolicy::appendTo($content, $nudge);
                 if ($content !== $message->content()) {
-                    $message = new UserMessage($content, $message->attachments());
+                    $message = $message->withContent($content);
                 }
             } elseif ($message instanceof AssistantMessage) {
                 if (($message->toolCalls() ?? []) !== []) {

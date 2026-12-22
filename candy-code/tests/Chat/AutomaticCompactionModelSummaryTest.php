@@ -811,10 +811,10 @@ final class AutomaticCompactionModelSummaryTest extends TestCase
         $cmd();
         $this->assertSame(1, $main->calls());
         $this->assertNull($this->latchOf($next), 'nothing was asked of anyone, so nothing is outstanding');
-        $this->assertLessThan(
-            count(self::compactablePairs()),
-            count(Message::agentVisible($next->history)),
-            'the heuristic compaction ran in-line (the model reads fewer rows; the condensed ones stay in the transcript, roadmap 1.B-3)',
+        $this->assertCount(
+            1,
+            array_filter($next->history, Chat::isCompactionBoundary(...)),
+            'the heuristic compaction ran in-line (the condensed ones stay in the transcript, roadmap 1.B-3)',
         );
 
         $last = $next->history[count($next->history) - 1];

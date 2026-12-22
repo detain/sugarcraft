@@ -645,7 +645,7 @@ trait HandlesPromptQueue
             [$after, $next] = $chat->mutate([
                 'queuedPrompts' => $queue,
                 'inputBuf' => $entry->text,
-            ])->submit($entry->fromPaste);
+            ])->submit($entry->fromPaste, $entry->announcement);
 
             if ($next !== null) {
                 $cmds[] = $next;

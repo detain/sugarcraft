@@ -1275,7 +1275,14 @@ final class TurnController
         array $extraAttachments = [],
         ?\Closure $agentRoster = null,
     ): array {
-        $message = Message::user($text);
+        // Recorded here, at the one door every submission takes, so no later
+        // reader has to guess from the text who wrote the row. Text whose
+        // mentions stay text is a command's expansion or a harness notice.
+        $message = Message::user($text)->withOrigin(
+            !$resolveMentions && \SugarCraft\Code\Context\HarnessRow::opensAsNotice($text)
+                ? \SugarCraft\Code\Context\RowOrigin::Notice
+                : \SugarCraft\Code\Context\RowOrigin::Person,
+        );
         foreach ($extraAttachments as $attachment) {
             $message = match ($attachment->type) {
                 AttachmentType::Image => $message->attachImage($attachment->path, $attachment->data, $attachment->mimeType),
@@ -1386,7 +1393,7 @@ final class TurnController
         $attemptCompactor = $compaction->attemptCompactor($compactor, $history)->withExchangeSummaries($summaries + [
             StateSummaryTemplate::SUMMARY_KEY => CompactionService::heuristicState($history)->render(),
         ]);
-        $compactedWire = $attemptCompactor->compact($wireHistory);
+        $compactedWire = CompactionService::withUserPrompts($attemptCompactor->compact($wireHistory), $history, $tokenLimit, $attemptCompactor);
         $savedPercentage = $attemptCompactor->savingsPercentage();
 
         if ($savedPercentage > 0) {

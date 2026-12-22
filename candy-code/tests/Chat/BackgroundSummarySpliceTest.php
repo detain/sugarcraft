@@ -215,7 +215,7 @@ final class BackgroundSummarySpliceTest extends TestCase
         $text = self::agentText($next->history);
         $this->assertStringContainsString('ahead-of-need record 1', $text, 'the model\'s records were spliced in');
         $this->assertStringContainsString('keep the router fast', $text, 'and its state block');
-        $this->assertStringNotContainsString(str_repeat('a', 1_000), $text, 'the heavy exchanges were condensed');
+        $this->assertStringNotContainsString(str_repeat('a', 20_000), $text, 'the heavy exchanges were condensed, their prompts cut to the carried share');
         $this->assertSame('x', self::lastUser($next->history), 'the prompt itself, once');
 
         self::drain($nextCmd);

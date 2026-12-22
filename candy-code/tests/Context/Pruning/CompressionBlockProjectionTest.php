@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Context\Pruning;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Context\Pruning\CompressionBlock;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
 use SugarCraft\Code\Context\Pruning\ContextProjector;
@@ -39,6 +40,20 @@ final class CompressionBlockProjectionTest extends TestCase
         $this->assertTrue(CompressionBlock::isSummaryRow($projected[0]));
         $this->assertSame($rows[5], $projected[1]);
         $this->assertSame($rows[6], $projected[2]);
+    }
+
+    public function testTheUsersOwnMessagesFollowTheSummaryAndSurviveStorage(): void
+    {
+        $block = new CompressionBlock(1, 'c3', 'did one and two', 1_000, 10, PruneAuthor::Harness, userPrompts: UserPrompts::fromRows([new UserMessage('never push')]));
+        $ledger = ContextLedger::fromArray(json_decode((string) json_encode(ContextLedger::new()->withBlock($block)->toArray()), true));
+
+        $row = ContextProjector::new()->project(self::rows(), $ledger)->messages[0]->content();
+
+        $this->assertSame(ContextProjector::new()->project(self::rows(), ContextLedger::new()->withBlock($block))->messages[0]->content(), $row);
+        $this->assertStringContainsString("did one and two\n\n" . UserPrompts::HEADING, $row);
+        $this->assertStringContainsString("\nnever push\n", $row);
+        $this->assertArrayNotHasKey('userPrompts', self::block(1, 'c3', 's')->toArray());
+        $this->assertNull(CompressionBlock::fromArray(self::block(1, 'c3', 's')->toArray())?->userPrompts, 'a ledger stored before the field reads as before');
     }
 
     public function testABlockWhoseStepIsGoneIsInert(): void

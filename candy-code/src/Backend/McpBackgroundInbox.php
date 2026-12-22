@@ -47,7 +47,7 @@ final class McpBackgroundInbox implements TurnInbox
     {
         $rows = [];
         foreach (McpBackgroundCalls::takeFinished() as $frame) {
-            $rows[] = new UserMessage(
+            $rows[] = UserMessage::notice(
                 Lang::t('mcp.background.finished', [
                     'id' => $frame['job'],
                     'server' => $frame['server'],

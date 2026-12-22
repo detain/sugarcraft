@@ -2840,7 +2840,7 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 'outcome' => 'resumed the same session after a silent turn',
                 'error' => null,
             ]);
-            $attemptMessages = [...$turn->transcript, new UserMessage(BlankReturnResume::INSTRUCTION)];
+            $attemptMessages = [...$turn->transcript, UserMessage::harness(BlankReturnResume::INSTRUCTION)];
         }
         // @endregion run
 

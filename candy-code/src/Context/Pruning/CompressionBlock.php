@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Context\Pruning;
 
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Messages\UserMessage;
 
 /**
@@ -62,6 +63,8 @@ final readonly class CompressionBlock
      * @param int|null    $fromRef          the ref the range starts at, as the model named it
      * @param int|null    $toRef            the ref it ends at
      * @param bool        $deactivatedByUser taken back by `/decompress`
+     * @param UserPrompts|null $userPrompts what the user said in the rows a step
+     *                                      summary replaces, word for word
      */
     public function __construct(
         public int $id,
@@ -78,6 +81,7 @@ final readonly class CompressionBlock
         public ?int $fromRef = null,
         public ?int $toRef = null,
         public bool $deactivatedByUser = false,
+        public ?UserPrompts $userPrompts = null,
     ) {
     }
 
@@ -117,15 +121,18 @@ final readonly class CompressionBlock
     /**
      * The user-role row the model reads in place of the rows it replaces.
      * A range block's $expanded is its summary with every `(bN)` placeholder
-     * already replaced ({@see ContextProjector}); a step summary has none.
+     * already replaced ({@see ContextProjector}); a step summary has none, and
+     * ends with the user's own messages instead ({@see $userPrompts}).
      */
     public function summaryRow(?string $expanded = null): UserMessage
     {
         if (!$this->isRange()) {
-            return new UserMessage(sprintf(self::HEADER, $this->id) . "\n" . $this->summary);
+            $prompts = $this->userPrompts?->render() ?? '';
+
+            return UserMessage::harness(sprintf(self::HEADER, $this->id) . "\n" . $this->summary . ($prompts === '' ? '' : "\n\n" . $prompts));
         }
 
-        return new UserMessage(sprintf(
+        return UserMessage::harness(sprintf(
             self::RANGE_HEADER,
             $this->id,
             $this->topic ?? '',
@@ -201,6 +208,7 @@ final readonly class CompressionBlock
                 'toRef' => $this->toRef,
                 'deactivatedByUser' => $this->deactivatedByUser,
             ] : []),
+            ...($this->userPrompts === null || $this->userPrompts->isEmpty() ? [] : ['userPrompts' => $this->userPrompts->toArray()]),
         ];
     }
 
@@ -237,6 +245,7 @@ final readonly class CompressionBlock
             $range ? $raw['fromRef'] : null,
             $range ? $raw['toRef'] : null,
             $range && ($raw['deactivatedByUser'] ?? false) === true,
+            isset($raw['userPrompts']) ? UserPrompts::fromArray($raw['userPrompts']) : null,
         );
     }
 

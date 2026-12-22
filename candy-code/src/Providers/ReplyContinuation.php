@@ -85,7 +85,7 @@ final class ReplyContinuation
 
         return [
             new AssistantMessage($partial->content()),
-            new UserMessage(sprintf("%s\n\n<%s>%s</%s>", $prompt, self::TAIL_TAG, $tail, self::TAIL_TAG)),
+            UserMessage::harness(sprintf("%s\n\n<%s>%s</%s>", $prompt, self::TAIL_TAG, $tail, self::TAIL_TAG)),
         ];
     }
 

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Host;
 
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Pruning\ContextLedger;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\DebouncedTranscriptWriter;
 use SugarCraft\Code\Session\EnhancedSessionStore;
@@ -452,7 +453,7 @@ final class TranscriptStore
         $message = match ($row['role'] ?? '') {
             'assistant' => Message::assistant($content),
             'system'    => Message::system($content),
-            default     => Message::user($content),
+            default     => Message::user($content)->withOrigin(RowOrigin::tryFrom(\is_string($row['origin'] ?? null) ? $row['origin'] : '')),
         };
 
         // A command echo or notice must come back off a `/rewind` as UI-only

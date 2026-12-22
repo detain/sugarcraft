@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Background;
 
 use SugarCraft\Code\Context\PromptFence;
+use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Messages\UserMessage;
 use SugarCraft\Code\Role;
@@ -87,7 +88,7 @@ final class ActiveSubagentsBlock
     {
         $text = self::render($sessions);
 
-        return $text === '' ? null : Message::user($text)->withUserVisible(false);
+        return $text === '' ? null : Message::user($text)->withUserVisible(false)->withOrigin(RowOrigin::Harness);
     }
 
     /**

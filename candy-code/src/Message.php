@@ -319,6 +319,14 @@ final class Message implements \JsonSerializable
          */
         public readonly array $recallTitles = [],
         /**
+         * Who wrote this user-role row, recorded where the row is made, or
+         * null when nobody said (every other role, and rows saved before it
+         * was recorded). Read it through {@see \SugarCraft\Code\Context\HarnessRow},
+         * which judges an unrecorded row by its shape. Persisted by
+         * {@see jsonSerialize()} only when set; never part of {@see toWire()}.
+         */
+        public readonly ?\SugarCraft\Code\Context\RowOrigin $origin = null,
+        /**
          * The row-identity token {@see rowKey()} returns. Never pass one:
          * null mints a fresh token, which is what a new row is, and
          * {@see mutate()} passes the original's on so a wither's copy stays
@@ -917,6 +925,12 @@ final class Message implements \JsonSerializable
         return $this->mutate(['userVisible' => $userVisible]);
     }
 
+    /** Record who wrote this user-role row - see $origin's docblock. */
+    public function withOrigin(?\SugarCraft\Code\Context\RowOrigin $origin): self
+    {
+        return $this->mutate(['origin' => $origin]);
+    }
+
     /**
      * Attach (or clear, via []) the rows the turn added - see
      * $turnTranscript's docblock. Anything that is not a Message is dropped.
@@ -1106,6 +1120,7 @@ final class Message implements \JsonSerializable
             'error' => $this->error,
             'thinkingBlocks' => $this->thinkingBlocks,
             'recallTitles' => $this->recallTitles,
+            'origin' => $this->origin,
             'rowKey' => $this->rowKey,
         ], $changes));
     }
@@ -1242,6 +1257,7 @@ final class Message implements \JsonSerializable
             ...($this->error ? ['error' => true] : []),
             ...($this->thinkingBlocks !== [] ? ['thinkingBlocks' => $this->thinkingBlocks] : []),
             ...($this->recallTitles !== [] ? ['recallTitles' => $this->recallTitles] : []),
+            ...($this->origin !== null ? ['origin' => $this->origin->value] : []),
             ...($this->pendingToolName !== null ? ['pendingToolName' => $this->pendingToolName] : []),
             // Identity (1.B-1) on the same only-when-set rule: an id-less row
             // encodes exactly as it did before, so the checkpoint blobs it
@@ -1372,6 +1388,7 @@ final class Message implements \JsonSerializable
                 static fn(mixed $title): bool => \is_string($title),
             )),
             loopGuardStoppedBy: $string($row['loopGuardStoppedBy'] ?? null),
+            origin: \SugarCraft\Code\Context\RowOrigin::tryFrom($string($row['origin'] ?? null) ?? ''),
             id: ($string($row['id'] ?? null) ?? '') === '' ? null : $row['id'],
             ref: \is_int($row['ref'] ?? null) && $row['ref'] >= 1 ? $row['ref'] : null,
             stepId: ($string($row['stepId'] ?? null) ?? '') === '' ? null : $row['stepId'],

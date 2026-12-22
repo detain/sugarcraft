@@ -91,6 +91,45 @@ final class StepLevelSummaryTest extends TestCase
         $this->assertSame('all mapped', $turn->reply->content);
     }
 
+    /**
+     * The brief a session opens with holds its standing rules, and a summary
+     * leaves out the ones nothing has tested yet. Two summaries in one turn:
+     * the second must not carry a copy of what the first kept, but the words.
+     */
+    public function testTheOpeningPromptSurvivesTwoSummariesWordForWord(): void
+    {
+        $brief = "Never push. Write the status file after each step.\n" . str_repeat("- rule: keep é exactly as written\n", 460);
+        $this->assertGreaterThan(16_000, \strlen($brief));
+        $step = 0;
+        $provider = new ScriptedProvider([
+            static function (CompleteRequest $request) use (&$step): CompleteResponse {
+                if (self::asksForSummary($request)) {
+                    return new CompleteResponse(content: 'probed; nothing said about any rule');
+                }
+                $step++;
+
+                return $step <= 7
+                    ? new CompleteResponse(content: '', toolCalls: [new ToolCall("c{$step}", 'probe', ['n' => $step])])
+                    : new CompleteResponse(content: 'all mapped');
+            },
+        ], contextWindow: 100_000);
+
+        $turn = $this->engine($provider)->withTools([self::probe()])->completeTranscript([
+            new UserMessage($brief),
+            new AssistantMessage('understood'),
+            new UserMessage('now map the project'),
+        ]);
+
+        $this->assertSame('all mapped', $turn->reply->content);
+        $asked = array_filter($provider->requests, self::asksForSummary(...));
+        $this->assertGreaterThanOrEqual(2, \count($asked), 'the turn was summarised twice');
+        $row = $provider->requests[array_key_last($provider->requests)]->messages[0]->content();
+        $this->assertStringStartsWith(sprintf(CompressionBlock::HEADER, \count($asked)), $row);
+        $this->assertStringContainsString("\n" . $brief . "\n", $row, 'byte for byte');
+        $this->assertStringContainsString("\nnow map the project\n", $row);
+        $this->assertSame(1, substr_count($row, 'Never push.'), 'once, not once per summary');
+    }
+
     public function testTheSummaryModelOverrideIsHonoured(): void
     {
         $provider = self::provider();

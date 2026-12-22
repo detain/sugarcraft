@@ -1993,7 +1993,7 @@ final class NonInteractive
             ? $stdinContext . "\n\n" . $text
             : $text;
 
-        $message = Message::user($content);
+        $message = Message::user($content)->withOrigin(\SugarCraft\Code\Context\RowOrigin::Person);
         $mentionNotices = [];
         // The `$name` leg needs no root: the registry is the whole answerer.
         // Gated on a literal `$` the way the TUI gates it, so a plain prompt

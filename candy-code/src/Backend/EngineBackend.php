@@ -2459,7 +2459,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 \SugarCraft\Code\Todo\TodoReminder::due($todos, $app->messages)
                 || ($reinjection !== null && $todos->hasOpenItems())
             )) {
-                $app = $app->withMessages([...$app->messages, new UserMessage(\SugarCraft\Code\Todo\TodoReminder::render($todos))]);
+                $app = $app->withMessages([...$app->messages, UserMessage::harness(\SugarCraft\Code\Todo\TodoReminder::render($todos))]);
             }
 
             // Roadmap 2.1: the step-level pressure check. Chat judges the
@@ -2767,6 +2767,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                                 $summaryLiveness,
                                 $onHeartbeat,
                                 $this->summaryModel,
+                                $contextWindow,
                             );
                             $relieved = $block === null ? null : $contextLedger->withBlock($block);
                             if ($block !== null) {
@@ -2799,7 +2800,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                             }
                             $todos = \SugarCraft\Code\Todo\TodoReminder::latestIn($app->messages);
                             if ($todos !== null && $todos->hasOpenItems()) {
-                                $reinjected[] = new UserMessage(\SugarCraft\Code\Todo\TodoReminder::render($todos));
+                                $reinjected[] = UserMessage::harness(\SugarCraft\Code\Todo\TodoReminder::render($todos));
                             }
                             $app = $app->withMessages([...$app->messages, ...$reinjected]);
                         }
@@ -2885,6 +2886,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                             // ignored the `summaryModel` key and moved with an
                             // environment the launch had already resolved.
                             $this->summaryModel,
+                            $contextWindow,
                         );
                         if ($block !== null) {
                             $relieved = $relieved->withBlock($block);
@@ -2971,7 +2973,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ) {
                     if ($reasoningOnly) {
                         $reasoningOnlyNudges++;
-                        $nudge = new UserMessage(
+                        $nudge = UserMessage::harness(
                             'Your last reply contained only reasoning, with no answer and no tool call. '
                             . 'Continue the task: call a tool if you need one, or give your final answer now.',
                         );
@@ -3061,7 +3063,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                         $app = $app->withMessages([
                             ...$app->messages,
                             ...($assistant !== null ? [$assistant] : []),
-                            new UserMessage(HookManager::stopFeedback($verdict, $stopEvent)),
+                            UserMessage::harness(HookManager::stopFeedback($verdict, $stopEvent)),
                         ]);
                         $transcript = $app->messages;
 
@@ -3196,7 +3198,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 }
                 if (!($wrapUpNudged ?? false) && $sentPercent >= $wrapUpAt) {
                     $wrapUpNudged = true;
-                    $app = $app->withMessages([...$app->messages, new UserMessage(sprintf(self::WRAP_UP_NUDGE, $sentPercent, $stopAt))]);
+                    $app = $app->withMessages([...$app->messages, UserMessage::harness(sprintf(self::WRAP_UP_NUDGE, $sentPercent, $stopAt))]);
                 }
             }
 
@@ -3207,7 +3209,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 ? self::stepBudgetNudge($this->maxSteps - ($step + 1), $this->maxSteps)
                 : null;
             if ($stepBudgetRow !== null) {
-                $app = $app->withMessages([...$app->messages, new UserMessage($stepBudgetRow)]);
+                $app = $app->withMessages([...$app->messages, UserMessage::harness($stepBudgetRow)]);
             }
             // @endregion after-step
         }
@@ -3321,9 +3323,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                         : new \SugarCraft\Code\ToolResult($name, $row->content(), null, $id)])
                     ->withStepId($stepId);
             } elseif ($row instanceof UserMessage) {
-                // A harness-written prompt: the reasoning-only nudge, or the
-                // stopped turn's summary request.
-                $turnRows[] = Message::user($row->content())->withUserVisible(false);
+                // A harness-written prompt (the reasoning-only nudge, the
+                // stopped turn's summary request), or something the user sent
+                // mid-turn. The row says which, and hidden rows need it said.
+                $turnRows[] = Message::user($row->content())->withUserVisible(false)
+                    ->withOrigin(\SugarCraft\Code\Context\HarnessRow::originOf($row));
             } elseif ($row instanceof SystemMessage) {
                 $turnRows[] = Message::system($row->content())->withUserVisible(false);
             }
@@ -3609,7 +3613,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         ?callable $onHeartbeat,
         array &$stepUsages,
     ): ?AssistantMessage {
-        $request = new UserMessage($loopedTool === null
+        $request = UserMessage::harness($loopedTool === null
             ? sprintf(self::BUDGET_EXHAUSTED_SUMMARY_PROMPT, $this->maxSteps ?? 0)
             : sprintf(self::LOOP_GUARD_SUMMARY_PROMPT, $loopedTool, ToolCallLoopGuard::END_TURN_AT));
 
@@ -5641,7 +5645,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         $assistant = \SugarCraft\Code\Context\Compaction\StepSummarizer::summaryStep(
             $runtime,
             $app,
-            new UserMessage($instruction),
+            UserMessage::harness($instruction),
             function (AssistantMessage $assistant) use (&$usage): void {
                 $usage = $assistant->usage();
                 $this->observeCacheHealth($assistant->usage());
@@ -7178,7 +7182,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             $kept[] = $attachment;
         }
 
-        $typed = new UserMessage($content);
+        // A row judged by its shape keeps that judgement: the typed row has
+        // no "hidden from the transcript" flag left to judge it by.
+        $origin = \SugarCraft\Code\Context\HarnessRow::is($msg) ? \SugarCraft\Code\Context\HarnessRow::originOf($msg) : $msg->origin;
+        $typed = new UserMessage($content, [], $origin);
         foreach ($kept as $attachment) {
             $typed = $typed->withAttachment($attachment);
         }

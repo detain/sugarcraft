@@ -181,13 +181,13 @@ final class BootstrapContextWindowTest extends TestCase
         // from the model, followed by the boundary row compaction leaves; the
         // state block (roadmap 2.5) leads what the model reads instead.
         $this->assertCount(
-            33,
+            35,
             $compacted->history,
-            '6 condensed (hidden) + the state block + 3 summaries + the boundary + 20 preserved + the notice + the user turn',
+            '6 condensed (hidden) + the state block + the user\'s messages + 3 summaries + the boundary + 20 preserved + the notice + the user turn + the reminder (these prompts are as large as the answers)',
         );
-        $this->assertSame(Role::System, $compacted->history[31]->role, 'the notice, BEFORE the user turn');
-        $this->assertSame(Role::User, $compacted->history[32]->role);
-        $this->assertSame('hello', $compacted->history[32]->content);
+        $this->assertSame(Role::System, $compacted->history[32]->role, 'the notice, BEFORE the user turn');
+        $this->assertSame(Role::User, $compacted->history[33]->role);
+        $this->assertSame('hello', $compacted->history[33]->content);
     }
 
     /**
@@ -209,13 +209,13 @@ final class BootstrapContextWindowTest extends TestCase
         $this->assertNull($cmd, 'nothing was scheduled');
         $this->assertFalse($next->inFlight);
         $this->assertCount(
-            34,
+            35,
             $next->history,
-            '6 condensed (hidden, roadmap 1.B-3) + the state block (roadmap 2.5) + 3 summaries + the boundary + 20 preserved + notice + user turn + refusal',
+            '6 condensed (hidden, roadmap 1.B-3) + the state block (roadmap 2.5) + the user\'s messages + 3 summaries + the boundary + 20 preserved + notice + user turn + refusal',
         );
-        $this->assertSame(Role::User, $next->history[32]->role);
-        $this->assertSame('hello', $next->history[32]->content);
-        $this->assertSame(Role::Assistant, $next->history[33]->role);
+        $this->assertSame(Role::User, $next->history[33]->role);
+        $this->assertSame('hello', $next->history[33]->content);
+        $this->assertSame(Role::Assistant, $next->history[34]->role);
     }
 
     /**

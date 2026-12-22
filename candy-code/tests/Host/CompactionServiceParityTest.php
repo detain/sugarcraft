@@ -14,6 +14,7 @@ use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\ReportsContextWindow;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
+use SugarCraft\Code\Context\Compaction\UserPrompts;
 use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Context\IdleCompactionPolicy;
 use SugarCraft\Code\App\HistoryCompactedMsg;
@@ -290,6 +291,44 @@ final class CompactionServiceParityTest extends TestCase
         ));
         self::assertNotSame([], $blocks, 'the inline tier compacted and wrote its state block');
         self::assertStringContainsString('src/RouterTable.php', $blocks[0]->content);
+    }
+
+    /**
+     * What the user said in the condensed exchanges reaches the model word for
+     * word, through one compaction and the next, on the typed route and on the
+     * tier's: one row beside the state block, which only grows.
+     */
+    public function testTheUsersOwnMessagesAreCarriedThroughEveryCompaction(): void
+    {
+        $brief = "Never push.\n## Goal\n" . str_repeat('Keep the status file current. ', 100);
+        $compact = static fn (array $history): array => CompactionService::new()->compactedHistory(
+            ContextCompactor::new(),
+            '/compact',
+            $history,
+            [],
+            static fn (): int => 200_000,
+            static fn (array $rows): int => 0,
+        );
+        $carried = static fn (array $history): array => array_values(array_filter(
+            Message::agentVisible($history),
+            static fn (Message $m): bool => UserPrompts::isCarryRow($m->content),
+        ));
+
+        $once = $compact([Message::user($brief), Message::assistant('understood'), ...self::exchanges(12)]);
+        self::assertCount(1, $carried($once));
+        self::assertStringContainsString("\n" . $brief . "\n", $carried($once)[0]->content);
+        self::assertFalse($carried($once)[0]->userVisible, 'the user reads the rows themselves');
+        self::assertTrue(StateSummaryTemplate::isStateRow(Message::agentVisible($once)[0]->content), 'the state block still leads');
+
+        $twice = $compact([...$once, ...self::exchanges(12)]);
+        self::assertCount(1, $carried($twice), 'taken in, not stacked');
+        self::assertStringContainsString("\n" . $brief . "\n", $carried($twice)[0]->content);
+        self::assertGreaterThan(\strlen($carried($once)[0]->content), \strlen($carried($twice)[0]->content));
+
+        $chat = new Chat(history: [Message::user($brief), Message::assistant('understood'), ...self::overTheTier()], inputBuf: 'go on', backend: self::window(88_000));
+        [$next] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+        self::assertCount(1, $carried($next->history), 'the automatic tier carries them too');
+        self::assertStringContainsString("\n" . $brief . "\n", $carried($next->history)[0]->content);
     }
 
     public function testTheSummaryRequestResolvesToTheServicesParseOfTheReply(): void
