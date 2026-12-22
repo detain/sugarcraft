@@ -218,7 +218,11 @@ documents the protocol and the UI).
 - **Nothing is done twice.** A change whose answer got lost is sent again only
   to the same server process, which recognizes it. After a restart the page
   asks for a message it was sending: one the server has counts as sent, one it
-  never got is still in the box, and it says which. When the restart cut a turn
+  never got is still in the box, and it says which. That holds as well for a page
+  that was loaded anew or opened again meanwhile, since the key of a message is
+  stored until the conversation has it, and for a second tab: the same text goes
+  out again only once the server said that it does not have it and no other tab
+  is sending it. When the restart cut a turn
   off, it says so, and messages that were waiting behind that turn are back in
   the box. Of any other change it says that it is not known whether it was
   done, and which list shows it (`protocol/outcome.ts`; per method in
@@ -360,8 +364,8 @@ documents the protocol and the UI).
 Everything this UI keeps client-side lives in `localStorage` under the
 `candy-code-web:` prefix. Default retention is indefinite — state survives
 server restarts. Sign-out clears the credential, the transcript caches and
-the tab-restore keys (`tabs`, `focused`, `lastSession`). `promptHistory` and
-`drafts` are stored per account (`candy-code-web:<account>/…`): a page reads
+the tab-restore keys (`tabs`, `focused`, `lastSession`). `promptHistory`,
+`drafts` and `sends` are stored per account (`candy-code-web:<account>/…`): a page reads
 them once the server has said who it let in, and only that account's.
 Device preferences survive sign-out.
 
@@ -370,6 +374,7 @@ Device preferences survive sign-out.
 | `login-secret` | sign-in secret (a credential) | one | sign-out; a 401 to anything but a sign-in |
 | `promptHistory` | recent SENT prompts, newest first | 50 × 16 Ki chars | the account's own sign-out (all tabs); palette "Clear prompt history" |
 | `drafts` | unsent composer text per session | 50 sessions × 16 Ki chars | the account's own sign-out (all tabs); session leaving the index; FIFO eviction |
+| `sends` | messages sent and not answered for yet, or still waiting behind a turn: key, text, what the box held | 50 × 2 × 16 Ki chars | the conversation having the message; the account's own sign-out (all tabs); session leaving the index; FIFO eviction |
 | `tabs` / `mode` / `focused` / `lastSession` | open tab ids / list vs grid / focused session / last opened id | tabs: 12 | sign-out sweeps tabs/focused/lastSession; mode kept (view pref); a vanished session prunes its own rows |
 | `theme` / `notify` / `diffStyle` | UI preferences | enum values | kept |
 | `paletteRecent` | ids of the palette entries used last (commands, panels, actions; no sessions, no permission modes) | 8 | kept |

@@ -119,10 +119,11 @@ async function send(text: string, delivery: Delivery, images: PastedImage[] = []
   sending.add(id)
   error.value = null
   try {
-    const result = await session.value.send(text, delivery, images, documents)
+    const result = await session.value.send(text, delivery, images, documents, typed)
     // `/undo` and `/rewind` hand back the prompt they took out, to edit and
     // send again, as in the terminal.
     layout.setDraft(id, unsentText(layout.draft(id), typed, restoredPrompt(result)))
+    layout.persistDrafts()
     composer.value?.accepted(id, images, documents)
   } catch (failure) {
     error.value = describe(failure)

@@ -4,17 +4,19 @@ import { SeqCursor } from '../protocol/cursor'
 import { SNAPSHOT_PAGE_LIMIT, randomKey } from '../protocol/client'
 import { IDEMPOTENT_METHODS, type EventEnvelope, type MethodName, type MethodParams, type MethodResult, type PermissionMode, type Subscription } from '../protocol/generated'
 import { ProtocolError } from '../protocol/jsonrpc'
-import { leavesOpen } from '../protocol/outcome'
+import { leavesOpen, outcomeUnknown } from '../protocol/outcome'
 import { runClientAction } from '../lib/clientActions'
 import { findCommand } from '../lib/commandRows'
+import { oneLine } from '../lib/format'
 import { t } from '../lib/i18n'
+import { unsentText } from '../lib/unsentText'
 import type { AnswerOptions } from '../lib/askAnswer'
 import { answeredElsewhere, respondNotice } from '../lib/respondNotice'
 import type { PastedDocument, PastedImage } from '../lib/paste'
 import { useConnectionStore } from './connection'
 import { useClientToolsStore } from './clientTools'
 import { useLayoutStore } from './layout'
-import { sentMessages } from './sentMessages'
+import { sentMessages, type SentMessage } from './sentMessages'
 import { useSessionsStore } from './sessions'
 import { applyEvent, applyOlderPage, applyPendingAsks, applySnapshot, createState, noteOverflow, overflowNoticeCopy, type ToolItem } from './reducer'
 
@@ -175,7 +177,11 @@ function setup(sessionId: string) {
   let unfollow: (() => void) | null = null
   let releaseTimer: ReturnType<typeof setTimeout> | null = null
   let holders = 0
-  const unanswered = sentMessages()
+  /** What became of the messages this page or one before it sent and heard nothing about. */
+  const fates = new Map<string, 'arrived' | 'lost' | 'elsewhere'>()
+  /** The last look at them, which the next one waits for; and whether there was one that got an answer. */
+  let settlement: Promise<unknown> = Promise.resolve()
+  let settled = false
 
   const busy = computed(() => state.status !== 'idle')
   const contextPct = computed(() =>
@@ -214,7 +220,7 @@ function setup(sessionId: string) {
     for (const ready of cursor.offer(envelope.seq, envelope, now)) {
       try {
         applyEvent(state, ready)
-        unanswered.hear(ready)
+        sentMessages.hear(sessionId, ready)
         landHandoff(ready)
         refetchRewritten(ready)
       } catch {
@@ -310,6 +316,7 @@ function setup(sessionId: string) {
       // Nothing runs a session whose directory is gone: no command, no tool.
       if (state.readOnly !== null) return
       void loadCommands()
+      if (!settled) void settle()
       // C-TOOL-6.i: every fresh subscription re-announces this tab's
       // client-hosted tools — the registration id the answers must carry only
       // lives as long as the socket, so a replay or a resume needs a new one.
@@ -449,9 +456,10 @@ function setup(sessionId: string) {
    * Send what the composer holds. A `/name` that is a built-in running on
    * the server goes through `command.exec`; one that only the terminal UI
    * runs is refused here with the reason; a command file and plain prose
-   * are a prompt (`session.send`), exactly as typing them in the TUI.
+   * are a prompt (`session.send`), exactly as typing them in the TUI. $box is
+   * what the session's message box holds, when it is sent from there.
    */
-  async function send(text: string, delivery: Delivery = 'queue', images: PastedImage[] = [], documents: PastedDocument[] = []): Promise<MethodResult<'session.send'> | MethodResult<'command.exec'>> {
+  async function send(text: string, delivery: Delivery = 'queue', images: PastedImage[] = [], documents: PastedDocument[] = [], box: string | null = null): Promise<MethodResult<'session.send'> | MethodResult<'command.exec'>> {
     // A fresh prompt retires the last refusal's sentence: whatever it said
     // about a call already made is no longer what this pane is doing.
     sendNotice.value = null
@@ -488,7 +496,7 @@ function setup(sessionId: string) {
           if (!(failure instanceof ProtocolError)) throw failure
           if (failure.kind === 'ui_only') return onThePage(failure.data as Pick<CommandInfo, 'action' | 'instead'>, args)
           // `/exit now` is a message, by the server's rule and not by one kept here.
-          if (failure.kind === 'not_a_command') return prompt(text, delivery, images, documents)
+          if (failure.kind === 'not_a_command') return prompt(text, delivery, images, documents, box)
           throw failure
         }
         settleHandoff('admitted' in result || result.effects.includes('async'))
@@ -500,7 +508,7 @@ function setup(sessionId: string) {
         return result
       }
     }
-    return prompt(text, delivery, images, documents)
+    return prompt(text, delivery, images, documents, box)
   }
 
   /** A command this page does itself, or the sentence that says what to do instead. */
@@ -511,8 +519,12 @@ function setup(sessionId: string) {
   }
 
   /** Send a message. One whose answer got lost is looked up, never sent a second time. */
-  async function prompt(text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[]): Promise<MethodResult<'session.send'>> {
+  async function prompt(text: string, delivery: Delivery, images: PastedImage[], documents: PastedDocument[], box: string | null): Promise<MethodResult<'session.send'>> {
+    const doubtful = sentMessages.left(sessionId).filter((message) =>
+      message.taken === undefined && (goesOn(text, message.text) || goesOn(text, message.box?.trim() ?? '')))
+    if (doubtful.length > 0 && await arrivedBefore(doubtful)) return { admitted: 'pending' }
     const key = randomKey()
+    sentMessages.begin({ key, sessionId, text, box, files: images.length + documents.length > 0 })
     try {
       const result = await withBusyRetry('session.send', {
         ...(busy.value ? { sessionId, text, delivery } : { sessionId, text }),
@@ -520,18 +532,52 @@ function setup(sessionId: string) {
         ...(documents.length > 0 ? { documents } : {}),
         idempotencyKey: key,
       }, (body) => connection.request('session.send', body))
-      unanswered.admitted(result, { key, text, files: images.length + documents.length > 0 })
+      sentMessages.admitted(key, result)
       return result
     } catch (failure) {
-      if (!leavesOpen(failure)) throw failure
+      if (!leavesOpen(failure)) {
+        sentMessages.drop(key)
+        throw failure
+      }
+      sentMessages.asking(key)
       const found = await lookUp([key])
       if (found === null) throw failure
-      if (!found.stored.includes(key) && !found.held.includes(key)) {
-        throw failure.kind === 'outcome_unknown' ? new ProtocolError(0, t('web.chrome.connection.not_received'), 'not_received') : failure
+      if (found.held.includes(key)) {
+        sentMessages.taken(key, queuedAs(text))
+      } else {
+        sentMessages.drop(key)
+        if (!found.stored.includes(key)) {
+          throw failure.kind === 'outcome_unknown' ? new ProtocolError(0, t('web.chrome.connection.not_received'), 'not_received') : failure
+        }
       }
       if (found.interrupted) say(t('web.chrome.connection.cut'))
       return { admitted: 'pending' }
+    } finally {
+      sentMessages.released(key)
     }
+  }
+
+  /**
+   * Whether the server has one of $again, sent before with the text that is
+   * about to go out now and never answered for.
+   */
+  async function arrivedBefore(again: SentMessage[]): Promise<boolean> {
+    if (!(await settle())) throw outcomeUnknown('session.send')
+    if (again.some(({ key }) => fates.get(key) === 'elsewhere')) {
+      throw new ProtocolError(0, t('web.chrome.connection.elsewhere'), 'under_way_elsewhere')
+    }
+    const arrived = again.find(({ key }) => fates.get(key) === 'arrived')
+    if (arrived === undefined) {
+      sendNotice.value = null
+      return false
+    }
+    say(t('web.chrome.connection.arrived', { text: oneLine(arrived.text, 60) }))
+    return true
+  }
+
+  /** The id the queue has $text under, when it is in there. */
+  function queuedAs(text: string): string | undefined {
+    return state.queue.find((entry) => entry.text === text)?.queueId
   }
 
   /** Which of the messages sent under $keys the server has; null when it could not be asked. */
@@ -558,18 +604,89 @@ function setup(sessionId: string) {
    */
   async function afterLoss(): Promise<void> {
     const worked = busy.value
-    const waited = unanswered.take()
+    settled = true
     await subscribe(true, true)
-    if (!worked && waited.length === 0) return
-    const found = await lookUp(waited.slice(0, 64).map((message) => message.key))
-    if (found === null) return
-    if (worked && found.interrupted) say(t('web.chrome.connection.cut'))
-    const lost = waited.filter(({ key }) => !found.stored.includes(key) && !found.held.includes(key))
-    if (lost.length === 0) return
+    await settle(worked)
+  }
+
+  /**
+   * Ask the server for the messages of this session that went out and were not
+   * answered for, from this page or from one that was closed or loaded anew.
+   * What it has leaves the message box, what it never got is in there and
+   * said to be; nothing is sent. $worked: a turn was under way when the process
+   * went away. False when the server did not say.
+   */
+  function settle(worked = false): Promise<boolean> {
+    const run = settlement.then(() => settleLeft(worked))
+    settlement = run.catch(() => undefined)
+    return run
+  }
+
+  async function settleLeft(worked: boolean): Promise<boolean> {
+    const left = sentMessages.left(sessionId)
+    const elsewhere = await sentMessages.underWayElsewhere(left)
+    for (const key of elsewhere) fates.set(key, 'elsewhere')
+    const mine = left.filter(({ key }) => !elsewhere.has(key)).slice(0, 64)
+    if (mine.length === 0 && !worked) return settled = true
+    const found = await lookUp(mine.map(({ key }) => key))
+    // Another tab may have settled one meanwhile, or somebody else signed in.
+    const open = mine.filter(({ key }) => sentMessages.stands(key))
+    if (found === null) {
+      settled = false
+      if (open.length > 0) say(outcomeUnknown('session.send').message)
+      return false
+    }
+    settled = true
+    if (found.interrupted && (worked || found.stored.length > 0)) say(t('web.chrome.connection.cut'))
+    const lost: SentMessage[] = []
+    for (const message of open) {
+      const held = found.held.includes(message.key)
+      if (held || found.stored.includes(message.key)) {
+        fates.set(message.key, 'arrived')
+        if (message.taken === undefined) takeOut(message)
+        if (!held) sentMessages.drop(message.key)
+        else if (message.taken === undefined) sentMessages.taken(message.key, queuedAs(message.text))
+      } else if (sentMessages.answerable(message)) {
+        fates.set(message.key, 'lost')
+        putBack(message)
+        lost.push(message)
+        sentMessages.drop(message.key)
+      } else {
+        sentMessages.drop(message.key)
+        say(outcomeUnknown('session.send').message)
+      }
+    }
+    if (lost.some(({ taken }) => taken === undefined)) say(t('web.chrome.connection.not_received'))
+    const waited = lost.filter(({ taken }) => taken !== undefined)
+    if (waited.length > 0) say(t('web.chrome.connection.queue_lost', { n: waited.length }))
+    if (lost.some(({ files }) => files)) say(t('web.chrome.connection.files_lost'))
+    return true
+  }
+
+  /** $message arrived: leave in the box only what was typed after it. */
+  function takeOut(message: SentMessage): void {
     const layout = useLayoutStore()
-    layout.setDraft(sessionId, [layout.draft(sessionId), ...lost.map((message) => message.text)].filter((text) => text.trim() !== '').join('\n\n'))
-    say(t('web.chrome.connection.queue_lost', { n: lost.length }))
-    if (lost.some((message) => message.files)) say(t('web.chrome.connection.files_lost'))
+    const now = layout.draft(sessionId)
+    if (message.box === null || !now.startsWith(message.box)) return
+    if (goesOn(now, message.box.trimEnd())) {
+      layout.setDraft(sessionId, unsentText(now, message.box))
+      layout.persistDrafts()
+    } else {
+      // Changed since, or typed on without a space: that is not to be told apart.
+      say(t('web.chrome.connection.arrived', { text: oneLine(message.text, 60) }))
+    }
+  }
+
+  /** $message never arrived: it stands in the box, whole, whatever was typed since. */
+  function putBack(message: SentMessage): void {
+    const layout = useLayoutStore()
+    const now = layout.draft(sessionId)
+    const there = message.taken === undefined && message.box !== null && now.startsWith(message.box)
+    if (there && message.box?.trim() === message.text) return
+    layout.setDraft(sessionId, there
+      ? message.text + now.slice(message.box?.length)
+      : [now, message.text].filter((text) => text.trim() !== '').join('\n\n'))
+    layout.persistDrafts()
   }
 
   function say(text: string): void {
@@ -813,6 +930,11 @@ function setup(sessionId: string) {
     /** Test seam: feed one event as if the connection routed it. */
     handle,
   }
+}
+
+/** Whether $text is $start, or $start with something typed after it. */
+function goesOn(text: string, start: string): boolean {
+  return start !== '' && text.startsWith(start) && /^(\s|$)/.test(text.slice(start.length))
 }
 
 /** The effects that replace rows already on screen. */

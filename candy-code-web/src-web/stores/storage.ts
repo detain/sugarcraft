@@ -6,8 +6,8 @@
  * by `protocol/auth.ts` under its own key) is origin-scoped, minted by this
  * very sign-in, and useless without the HttpOnly cookie beside it.
  *
- * What somebody typed — the drafts map and the prompt-history ring — belongs
- * to who typed it: it is stored under the account the server names at a
+ * What somebody typed — the drafts map, the prompt-history ring and the
+ * messages under way — belongs to who typed it: it is stored under the account the server names at a
  * sign-in (`candy-code-web:<account>/drafts`). The same account finds it again
  * after any sign-in, whatever happened to the owner token; another one gets a
  * place of its own, and what is stored for the first stays there, not shown.
@@ -27,10 +27,10 @@ export const SCOPE_POINTER = PREFIX + 'cacheScope'
 const SCOPE_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
 
 /** The logical keys holding text one principal typed; stored under the scope. */
-const SCOPED_KEYS = new Set(['drafts', 'promptHistory'])
+const SCOPED_KEYS = new Set(['drafts', 'promptHistory', 'sends'])
 
 /** Everything one principal left behind that is not a preference. */
-const PRINCIPAL_KEYS = ['drafts', 'promptHistory', 'tabs', 'lastSession', 'focused']
+const PRINCIPAL_KEYS = ['drafts', 'promptHistory', 'sends', 'tabs', 'lastSession', 'focused']
 
 /** Whose bucket this page uses, from the moment the server let it in: another tab may let in somebody else. */
 let pageScope: string | null = null

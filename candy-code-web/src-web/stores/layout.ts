@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { useConnectionStore } from './connection'
+import { sentMessages } from './sentMessages'
 import { useSessionsStore } from './sessions'
 import { cacheScope, eraseKey, onKeyErased, onScopeChange, physicalKeyMatches, readJson, removeJson, storageKey, writeJson } from './storage'
 
@@ -211,6 +212,7 @@ export const useLayoutStore = defineStore('layout', () => {
    * disclosure the README had not made (fixed alongside it).
    */
   function forget(sessionId: string): void {
+    sentMessages.forget(sessionId)
     if (drafts.value[sessionId] === undefined && lastSessionId.value !== sessionId && focused.value !== sessionId) return
     if (drafts.value[sessionId] !== undefined) {
       setDraft(sessionId, '') // debounced persist carries the deletion
