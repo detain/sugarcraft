@@ -890,19 +890,17 @@ final class AgentManager
      * A value that changes when anything a row or tile shows of a run does.
      * A workflow in this process writes its runs' output and figures between
      * messages, so a frame can only learn by looking whether what it drew
-     * still stands. In memory, no clock.
+     * still stands. Asked on every clock tick, so it costs the same however
+     * much the runs have written ({@see SubAgent::displayStamp()}).
      */
     public function displayStamp(): string
     {
-        $stamp = hash_init('xxh3');
+        $stamp = '';
         foreach ($this->subAgents as $id => $run) {
-            hash_update($stamp, implode('|', [
-                $id, $run->status, $run->stepCapped ? 1 : 0, $run->startedAt?->getTimestamp() ?? 0,
-                $run->tokensUsed, $run->contextTokens, $run->costUsd, $run->outputLines, $run->modelPair(), $run->output,
-            ]) . "\n");
+            $stamp .= $id . '|' . $run->displayStamp() . "\n";
         }
 
-        return hash_final($stamp);
+        return $stamp;
     }
 
     /**

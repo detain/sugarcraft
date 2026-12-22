@@ -22,6 +22,9 @@ final class SubAgent
     public const STATUS_STOPPED = 'stopped';
     public const STATUS_FAILED = 'failed';
 
+    /** Bytes of the output's end that {@see displayStamp()} looks at. */
+    private const STAMPED_OUTPUT_BYTES = 256;
+
     /** Status of the subagent task. */
     public string $status;
     /** Output accumulated during execution. */
@@ -239,6 +242,20 @@ final class SubAgent
         $held = $this->output === '' ? 0 : substr_count(rtrim($this->output, "\n"), "\n") + 1;
 
         return max($held, $this->outputLines);
+    }
+
+    /**
+     * What a view shows of this run, as one short string to compare. The
+     * output is in it by its length and its end, never whole: it can be
+     * megabytes, and this is asked ten times a second.
+     */
+    public function displayStamp(): string
+    {
+        return implode('|', [
+            $this->status, $this->stepCapped ? 1 : 0, $this->startedAt?->getTimestamp() ?? 0,
+            $this->tokensUsed, $this->contextTokens, $this->costUsd, $this->outputLines, $this->modelPair(),
+            \strlen($this->output), substr($this->output, -self::STAMPED_OUTPUT_BYTES),
+        ]);
     }
 
     /** The model to show for this run — see {@see $runModel}. */

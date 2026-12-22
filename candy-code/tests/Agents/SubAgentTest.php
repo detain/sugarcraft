@@ -476,6 +476,27 @@ final class SubAgentTest extends TestCase
     // Helper methods
     // -------------------------------------------------------------------------
 
+    /** The stamp is compared on every clock tick, so its size is the work a tick does for a run. */
+    public function testTheDisplayStampFollowsWhatIsShownAndStaysShort(): void
+    {
+        $run = $this->createSubAgentWithStatus(SubAgent::STATUS_RUNNING);
+        $run->output = str_repeat("line\n", 1_000_000);
+        self::assertLessThan(400, \strlen($run->displayStamp()), 'five megabytes of output cost no more than one line');
+
+        $stamp = $run->displayStamp();
+        self::assertSame($stamp, $run->displayStamp());
+        foreach ([
+            'output grew' => static fn () => $run->output .= 'x',
+            'its last line was rewritten' => static fn () => $run->output = substr($run->output, 0, -1) . 'y',
+            'tokens' => static fn () => $run->tokensUsed = 10,
+            'cost' => static fn () => $run->costUsd = 0.5,
+            'status' => static fn () => $run->status = SubAgent::STATUS_COMPLETE,
+        ] as $what => $change) {
+            $change();
+            self::assertNotSame($stamp, $stamp = $run->displayStamp(), $what);
+        }
+    }
+
     private function createAgent(?string $name = null): Agent
     {
         return new Agent(
