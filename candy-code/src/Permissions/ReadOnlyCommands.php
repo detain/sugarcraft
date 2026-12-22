@@ -416,7 +416,23 @@ final class ReadOnlyCommands
         // see ReadTargets. `plan` keeps its broader judgement.
         return $cdAnywhere
             || (ReadTargets::areInside($name, $args, $argFlags, $projectRoot, $directories)
-                && ($name !== 'git' || ReadOnlyOptions::connectsOnlyToConfiguredRemotes($args, $projectRoot)));
+                && ($name !== 'git' || (ReadOnlyOptions::connectsOnlyToConfiguredRemotes($args, $projectRoot)
+                    && self::gitUsesTheProjectsRepository($projectRoot, $directories))));
+    }
+
+    /** @param array<int|string, string> $directories where an earlier `cd` of the line led */
+    private static function gitUsesTheProjectsRepository(?string $projectRoot, array $directories): bool
+    {
+        if ($projectRoot === null) {
+            return true; // no `cd` was judged either
+        }
+        foreach (ProjectLinks::in($projectRoot, $directories)->starts() as $directory) {
+            if (GitRepositories::isForeign($directory, $projectRoot)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** @param list<string> $directories where the shell may be when $command starts, beside the project's root */

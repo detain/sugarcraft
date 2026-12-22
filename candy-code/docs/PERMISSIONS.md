@@ -348,6 +348,13 @@ no `~`, no `-`, and with `CDPATH` set a bare relative name does not count);
 after one `cd`, a further one must be absolute. `cd /etc && ls`,
 `cd .. && ls` and bare `cd` ask.
 
+**`git`** runs unasked only with the repository the project belongs to
+(`Permissions\GitRepositories`): in the project, a directory of it, a linked
+worktree (`cd .candy-code/worktrees/x && git status`) or a submodule. In a
+directory with a `.git` of its own, or with the files of a bare repository
+(`HEAD`, `objects`, `refs`), it asks, because the configuration of a repository
+can name a program that even `git status` runs.
+
 **What makes the whole line ask** (fail closed — anything not shown read-only
 is a question, exactly as before): a command off the list (`xargs`, `tee`, `sh`, `python3 -c …`, `php artisan …`, `npm test`, …, so
 `ls | sh` and `ls | xargs rm` ask); a writing redirection (`> f`, `>> f`,

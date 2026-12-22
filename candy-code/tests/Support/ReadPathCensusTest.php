@@ -1032,6 +1032,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'git itself reads for the listing being judged; size-capped, and only the names of tracked files '
                 . 'are taken from it',
         ],
+        'Permissions/GitRepositories.php|file_get_contents' => [
+            'CALLER_SUPPLIED — the `.git` file of the directory a shell line would start git in, 4 KiB of it, read as '
+                . 'git reads it to learn whose repository that is; a directory it names is only compared, never opened',
+        ],
         'Permissions/ProjectLinks.php|opendir' => [
             'CALLER_SUPPLIED — directories a shell line names, listed for their entry names only to find links '
                 . 'that lead out of the project; the text of each path was judged to be inside before',
