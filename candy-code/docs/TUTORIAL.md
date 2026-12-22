@@ -205,9 +205,9 @@ an echo (`src/Cli/LaunchContext.php:2148-2160`). The `session_id` differs on eac
 ```
 
 The JSON envelope is one document on the last line, with `schema: 1`
-(`src/Cli/NonInteractive.php:84`). The exit codes are `0` for an answer,
+(`src/Cli/NonInteractive.php:87`). The exit codes are `0` for an answer,
 `1` when the backend ran and failed, and `2` for a usage or pre-flight error
-(`src/Cli/NonInteractive.php:108`, `:147`, `:187`).
+(`src/Cli/NonInteractive.php:111`, `:147`, `:187`).
 
 ## 10. Come back to it later
 

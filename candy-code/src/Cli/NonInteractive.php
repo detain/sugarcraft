@@ -9,6 +9,9 @@ use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\AttachmentType;
 use SugarCraft\Code\Backend;
 use SugarCraft\Code\Backend\ObservesReasoning;
+use SugarCraft\Code\Commands\CommandLoader;
+use SugarCraft\Code\Commands\CommandRegistry;
+use SugarCraft\Code\Commands\UnknownCommand;
 use SugarCraft\Code\Events\SpendCapBreached;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Hooks\HookEvent;
@@ -561,6 +564,11 @@ final class NonInteractive
         // URL a permission rule denies WebFetch is not fetched, and
         // `@agent:` is answered from the launch's roster below.
         $gate = $backend instanceof \SugarCraft\Code\Backend\EngineBackend ? $backend->permissionGate() : null;
+        $skills = $backend instanceof \SugarCraft\Code\Backend\EngineBackend ? $backend->skillRegistry() : null;
+        $mistyped = self::mistypedCommand([(string) $args->prompt, ...$streamInputRows], $mentionRoot, $skills);
+        if ($mistyped !== null) {
+            return self::failUsage($mistyped->notSentNotice(), $outputFormat);
+        }
         $history = self::historyFrom(
             // BM-1: the first event row IS the prompt when batching; the
             // argv prompt (if any) waits at the back of the queue.
@@ -599,7 +607,7 @@ final class NonInteractive
             // Skill tool with, read off the backend itself (never a second
             // fresh discovery pass). A non-engine injected backend carries
             // none, and the whole leg stays off, byte-identical to before.
-            $backend instanceof \SugarCraft\Code\Backend\EngineBackend ? $backend->skillRegistry() : null,
+            $skills,
         );
         foreach ($mentionNotices as $notice) {
             self::noticeAttachment($notice);
@@ -2029,6 +2037,37 @@ final class NonInteractive
         $mentionNotices = [...$skilled['notices'], ...$resolved['notices'], ...$context['notices']];
 
         return [$message];
+    }
+
+    /**
+     * The first of $prompts that is a mistyped slash command, as the terminal
+     * judges one. A command that exists stays what it is on this route, prose:
+     * only a name nothing has is refused, before anything is billed.
+     *
+     * @param list<string> $prompts
+     */
+    private static function mistypedCommand(array $prompts, string $root, ?SkillRegistry $skills): ?UnknownCommand
+    {
+        $rows = null;
+        foreach ($prompts as $prompt) {
+            $prompt = trim($prompt);
+            if (!str_starts_with($prompt, '/')) {
+                continue;
+            }
+            if ($rows === null) {
+                // Silent, and with the project's files whatever their trust:
+                // they are only read for their names here.
+                $loader = new CommandLoader(false);
+                $loader->useBundles(Bootstrap::bundles($root === '' ? null : $root));
+                $rows = [...CommandRegistry::slashCommands(), ...array_values($loader->loadAll($root === '' ? '.' : $root, true))];
+            }
+            $unknown = UnknownCommand::in($prompt, $rows, $skills);
+            if ($unknown !== null) {
+                return $unknown;
+            }
+        }
+
+        return null;
     }
 
     /**

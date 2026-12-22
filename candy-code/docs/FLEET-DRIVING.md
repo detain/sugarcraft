@@ -33,7 +33,7 @@ Rules that make a fleet reproducible:
 ## The stdout envelope (`--output-format json`)
 
 A json run writes exactly one JSON document to stdout, on every exit path.
-Success shape (assembled at src/Cli/NonInteractive.php:2746):
+Success shape (assembled at src/Cli/NonInteractive.php:2785):
 
 | Key | Presence | Meaning |
 | --- | --- | --- |
@@ -45,12 +45,12 @@ Success shape (assembled at src/Cli/NonInteractive.php:2746):
 | `steps_truncated` / `length_stopped` / `loop_guard_stopped_by` | only when true | The stop-reason trio: a step budget cut, an output-length stop, or a loop-guard intervention. |
 | `json_schema_applied` | only when `false` | Appears only when a schema was requested and the answer rode a tool result instead — the schema was not enforced on that turn. |
 
-Error shape (src/Cli/NonInteractive.php:1823): `{"schema":1,"result":null,
+Error shape (src/Cli/NonInteractive.php:1831): `{"schema":1,"result":null,
 "error":{"type":...,"message":...}}` with an optional `provider` key; here
 `refusals` stays conditional — present only when denials were recorded
-(src/Cli/NonInteractive.php:1825). A machine error document is only emitted
+(src/Cli/NonInteractive.php:1833). A machine error document is only emitted
 under json/stream-json output — plain-text mode dies with prose on stderr
-instead (guard at src/Cli/NonInteractive.php:1814).
+instead (guard at src/Cli/NonInteractive.php:1822).
 Provider failures surface as `error.type` `backend` with a raw English message
 (connection refused, HTTP status) — not locale-tied, safe to pattern-match.
 
@@ -66,7 +66,7 @@ to be the expensive one.
 `--output-format stream-json` emits NDJSON progress events
 `{sessionId, type, ts, durable, data}` (thin writer at
 src/Cli/StreamJsonEmitter.php:164) and then **the last line is the plain json
-success document above** (src/Cli/NonInteractive.php:931). Event vocabulary
+success document above** (src/Cli/NonInteractive.php:939). Event vocabulary
 observed: `assistant.delta`, `reasoning.delta`, `tool.started`, `tool.progress`
 (tail-bounded, 4096-byte budget), `tool.finished`. Gate on the final line only;
 the preceding lines are a live tail, not the verdict.
@@ -85,8 +85,8 @@ the preceding lines are a live tail, not the verdict.
 | `--json-schema` pointing at a bad path | 2 | config refusal |
 
 `EXIT_OK` / `EXIT_FAILURE` / `EXIT_CONFIG` are the three constants a driver
-needs (src/Cli/NonInteractive.php:108, src/Cli/NonInteractive.php:147,
-src/Cli/NonInteractive.php:187). `2` means your command line was wrong — fail
+needs (src/Cli/NonInteractive.php:111, src/Cli/NonInteractive.php:150,
+src/Cli/NonInteractive.php:190). `2` means your command line was wrong — fail
 loud and fix the launcher; `1` means the run itself failed, and the envelope
 tells you why.
 
@@ -148,8 +148,8 @@ there is no `json_schema_applied` to check on that path (see
 
 Running `-p` with stdin closed or empty is the normal shape. Piping bytes to
 stdin prepends them to the prompt as context — bounded by a 10 MB cap
-(src/Cli/NonInteractive.php:194) and a two-second first-byte grace
-(src/Cli/NonInteractive.php:222). It is **not** an envelope channel: never feed
+(src/Cli/NonInteractive.php:197) and a two-second first-byte grace
+(src/Cli/NonInteractive.php:225). It is **not** an envelope channel: never feed
 JSON *into* the process expecting a request protocol, and never leave stdin
 open in a wrapper that has nothing to send — the grace window stalls the turn
 instead.

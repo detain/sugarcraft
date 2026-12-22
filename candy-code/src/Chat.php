@@ -84,7 +84,7 @@ use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
-use SugarCraft\Code\Commands\CommandSuggestion;
+use SugarCraft\Code\Commands\UnknownCommand;
 use SugarCraft\Code\Commands\McpAuthCommand;
 use SugarCraft\Code\Commands\McpPromptCommands;
 use SugarCraft\Code\Commands\ShareCommand;
@@ -9618,8 +9618,8 @@ final class Chat implements Model
                 // ISS-037: a draft whose first token LOOKS like a slash command was
                 // advertised as one and nothing claimed it. Sending it to the model
                 // spends a paid turn to answer a typo with an essay, so it is
-                // refused here instead, with the popup's own anchored matcher as the
-                // did-you-mean source. Everything else — `//text` as the declared
+                // refused here instead, naming the nearest command. Everything
+                // else — `//text` as the declared
                 // escape, `/etc/hosts` and `/2fa` because their tokens cannot be
                 // command names, `/exit now` because `exit` is a claimed name whose
                 // `accepts()` gate declined the argument — still falls through to
@@ -11155,74 +11155,21 @@ final class Chat implements Model
     }
 
     /**
-     * The ISS-037 refusal notice for a draft that LOOKS like an advertised
-     * slash command but is claimed by nothing, or null when the draft is not
-     * that thing.
+     * The refusal notice for a draft that is a slash command by its shape and
+     * that nothing claims ({@see UnknownCommand::in()}), or null for any other
+     * draft.
      *
-     * WHAT COUNTS AS unknown, as the mechanical rule it is: the first
-     * whitespace-delimited token matches `/[A-Za-z][\w:-]*` — the colon form
-     * included, with the NAME read before the colon exactly as `CommandParser`
-     * reads it — and that name is claimed by no built-in spelling, byte-exact
-     * OR case-folded. The case-folded leg is what keeps `/KEYS` prose, where
-     * {@see dispatchCommand()} deliberately refuses to dispatch
-     * case-insensitively and `SlashDispatchTest` pins that for every command.
-     * No custom-command leg is needed: `submit()` reached this point only
-     * because {@see expandCustomCommand()} found nothing to expand, which for
-     * the space AND the colon spelling means no file of this session owns the
-     * name.
-     *
-     * WHY THE SUGGESTION HALF IS USUALLY QUIET, and exactly when it is not:
-     * while the "/" popup shows ANY row for the draft, Enter completes that
-     * row instead of submitting ({@see slashMenuShouldIntercept()}), so every
-     * fuzzy near-miss dies as a completion, not a refusal. The suggestion
-     * therefore fires on one shape only: the draft whose TOKEN names a real
-     * command but whose BUFFER does not — the colon form `/key:status`, whose
-     * popup query `key:status` no name contains while `key` matches `keys`. An empty query
-     * would be an honest result more often than a helpful one; the matcher
-     * earns the sentence or it stays silent.
-     *
-     * WHAT THIS NEVER TOUCHES, and the class boundary the issue drew:
-     * `//text` — the second character is not a letter, and the leading double
-     * slash is the DECLARED escape for "send this literally"; `/etc/hosts` and
-     * every other path-shaped token — `/` is not in the character class;
-     * `/2fa` and `/3d` — a command never starts with a digit; `/exit now` and
-     * `/keys foo` — claimed names whose `accepts()` gate declined the extra
-     * argument stay prose, because their prose-ness is pinned behaviour, not
-     * a typo; and a name a user-invocable skill claims — VIS-5 rewrites that
-     * draft into the mention channel before this notice is consulted
-     * ({@see skillInvocationDraft()}), so this half speaks only when that
-     * gate declined the name. Everything else that reaches the tail of
-     * `submit()` still goes to the model exactly as before.
-     *
-     * WHY A NOTICE INSTEAD OF A TURN: a typo'd command reaching a model is a
-     * PAID turn spent essaying about a word the user never meant to prompt
-     * with, in the one case where the application — which owns the command
-     * list — knows for certain it was not addressed to the model.
+     * `submit()` asks after the command files, the built-ins and the skill
+     * rewrite ({@see skillInvocationDraft()}) all passed on the name.
      */
     private function unknownSlashNotice(string $text): ?string
     {
-        $token = \explode("\n", \explode(' ', $text, 2)[0])[0];
-        if (preg_match('#^/([A-Za-z][\w:-]*)$#', $token, $shape) !== 1) {
+        $unknown = UnknownCommand::in($text, $this->slashCommandRows(), $this->workspace?->skills);
+        if ($unknown === null) {
             return null;
         }
 
-        $name = \explode(':', $shape[1], 2)[0];
-        if (\SugarCraft\Code\Commands\Specs\BuiltInCommands::forSpelling($name) !== null
-            || \SugarCraft\Code\Commands\Specs\BuiltInCommands::forSpelling(strtolower($name)) !== null
-        ) {
-            return null;
-        }
-
-        $notice = Lang::t('cmd.unknown.refused', [
-            'draft' => \SugarCraft\Code\Host\TurnController::quoteDraft($token),
-            'bare' => $name,
-        ]);
-
-        $nearest = CommandSuggestion::for($name, $this->slashCommandRows());
-        if ($nearest !== null) {
-            $notice .= ' ' . Lang::t('cmd.unknown.did_you_mean', ['name' => $nearest]);
-        }
-
+        $notice = $unknown->keptNotice();
         // A word that NAMES a skill is the other thing the user may have
         // meant — and since VIS-5 a typed `/name` DOES dispatch when the
         // registry answers it, so this half of the notice speaks only when
@@ -11230,9 +11177,8 @@ final class Chat implements Model
         // stopped being invocable between manifest walk and dispatch) and
         // points at the mention spelling instead. The walk is Stage-1
         // manifests on a refused submit, never per keystroke.
-        $skillNames = $this->userInvocableSkillNames();
-        if ($skillNames !== [] && in_array(strtolower($name), $skillNames, true)) {
-            $notice .= ' ' . Lang::t('cmd.unknown.skill-namesake', ['name' => $name]);
+        if (in_array(strtolower($unknown->name), $this->userInvocableSkillNames(), true)) {
+            $notice .= ' ' . Lang::t('cmd.unknown.skill-namesake', ['name' => $unknown->name]);
         }
 
         return $notice;

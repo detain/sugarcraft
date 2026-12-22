@@ -200,29 +200,18 @@ final class PermissionsCommandTest extends TestCase
     }
 
     /**
-     * `/PERMISSIONS` DOES still go to the model, and that is recorded here
-     * rather than fixed, because it is not a property of this command.
-     *
-     * `dispatchCommand()` is case-sensitive for everything: measured, `/THEME`
-     * reaches the model exactly as `/PERMISSIONS` does. Making one command
-     * case-insensitive would leave the dispatcher inconsistent in a way a user
-     * cannot predict, which is worse than uniformly strict. The pairing is
-     * asserted so that a future round making `/theme` case-insensitive reds
-     * here and has to decide for `/permissions` at the same time, instead of
-     * leaving the security surface as the strict one.
+     * Capitals are answered by the dispatcher's one rule for a slip, not by
+     * this command: `/PERMISSIONS` is neither run nor sent to the model, and
+     * neither is `/THEME`.
      */
-    public function testUppercaseIsNotSpecialToThisCommandAndIsNotFixedHere(): void
+    public function testCapitalsAreNotSpecialToThisCommand(): void
     {
-        $shouted = $this->submit($this->chat(new PermissionGate(PermissionMode::Plan), '/PERMISSIONS'));
-        $other = $this->submit($this->chat(new PermissionGate(PermissionMode::Plan), '/THEME'));
+        foreach (['permissions', 'theme'] as $name) {
+            $next = $this->submit($this->chat(new PermissionGate(PermissionMode::Plan), '/' . strtoupper($name)));
 
-        self::assertSame(
-            $other->inFlight,
-            $shouted->inFlight,
-            '/PERMISSIONS and /THEME must route the same way — case handling belongs to the dispatcher, '
-                . 'not to one command',
-        );
-        self::assertTrue($shouted->inFlight, 'the dispatcher is case-sensitive; this records that it is');
+            self::assertFalse($next->inFlight);
+            self::assertStringContainsString("Did you mean /{$name}?", $next->history[array_key_last($next->history)]->content);
+        }
     }
 
     /**

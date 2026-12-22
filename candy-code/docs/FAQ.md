@@ -183,7 +183,7 @@ Use `--max-cost <amount>` at launch, or `/budget <amount>` inside a session.
 ### Can I run it in CI?
 
 Yes, with `-p` and `--output-format json`. The JSON envelope is one document on
-the last line, with `schema: 1` (`src/Cli/NonInteractive.php:84`). The exit
+the last line, with `schema: 1` (`src/Cli/NonInteractive.php:87`). The exit
 codes are `0`, `1` and `2`, and the CI page covers the fork-PR and
 prompt-injection rules ([CI.md](CI.md)).
 

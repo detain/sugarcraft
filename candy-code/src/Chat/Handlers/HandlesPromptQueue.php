@@ -545,7 +545,8 @@ trait HandlesPromptQueue
      * have no state left to corrupt — and Ctrl+C already quits mid-turn.
      *
      * THE DRAFT IS KEPT. Nothing is lost: the line is still in the box, so Enter
-     * once the turn settles runs it, and the notice says so.
+     * once the turn settles runs it, and the notice says so. A word no command
+     * has would not run then either: that notice names the nearest one instead.
      *
      * @return array{0:self,1:?\Closure}
      */
@@ -553,7 +554,7 @@ trait HandlesPromptQueue
     {
         return [$this->mutate([
             'history' => [...$this->history, Message::notice(
-                $this->turnController()->inFlightCommandNotice($text),
+                $this->unknownSlashNotice($text) ?? $this->turnController()->inFlightCommandNotice($text),
             )],
         ]), null];
     }

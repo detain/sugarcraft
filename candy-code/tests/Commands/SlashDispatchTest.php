@@ -851,7 +851,8 @@ final class SlashDispatchTest extends TestCase
      * replaced compared raw bytes. Routing through the parser without a guard
      * would silently make every command case-insensitive — a behaviour change
      * dressed as a refactor, and one `KeyHelpTest`'s draft corpus happens to
-     * pin for `/KEYS` alone. Pinned here for every command at once.
+     * pin for `/KEYS` alone. Pinned here for every command at once: it is
+     * neither run nor sent to the model, but answered with the real spelling.
      */
     public function testTheRefactorDidNotMakeCommandsCaseInsensitive(): void
     {
@@ -862,7 +863,8 @@ final class SlashDispatchTest extends TestCase
             }
 
             $next = $this->submit($upper);
-            $this->assertTrue($next->inFlight, "{$upper} must go to the model, exactly as it did before");
+            $this->assertFalse($next->inFlight, "{$upper} is a slip, not a prompt");
+            $this->assertStringContainsString("Did you mean /{$spec->name}?", $next->history[array_key_last($next->history)]->content);
         }
     }
 
@@ -872,14 +874,13 @@ final class SlashDispatchTest extends TestCase
      * name-keyed dispatch had to keep an exactness guard or `/exit now` and
      * `/keys foo` would have quietly become commands.
      *
-     * `/exit:` is in the list on purpose: `CommandParser` treats `:` as a
-     * name/argument separator, so it parses to the name `exit` with no
-     * arguments — the one input where "no arguments" and "the text is exactly
-     * the name" disagree.
+     * `/exit:` is not: `CommandParser` treats `:` as a name/argument
+     * separator, so it parses to the name `exit` with no arguments, and is
+     * answered as the slip it is.
      */
     public function testTheArgumentLessCommandsStillTakeNoArguments(): void
     {
-        foreach (['/exit now', '/quit please', '/keys foo', '/help me name this variable', '/clear all', '/exit:'] as $draft) {
+        foreach (['/exit now', '/quit please', '/keys foo', '/help me name this variable', '/clear all'] as $draft) {
             $next = $this->submit($draft);
 
             $this->assertTrue($next->inFlight, "{$draft} must still be a prompt, not a command");

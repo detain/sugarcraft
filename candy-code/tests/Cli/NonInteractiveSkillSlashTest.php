@@ -231,7 +231,7 @@ final class NonInteractiveSkillSlashTest extends TestCase
         $this->assertStringContainsString('Review review the diff please', $wire, 'and the substituted skill body rode the same turn');
     }
 
-    public function testTheLiveChainLeavesThePromptUntouchedWithoutARegistry(): void
+    public function testAnEngineWithoutARegistryHasNoSuchSkillAndSendsNothing(): void
     {
         $provider = new ScriptedProvider([new CompleteResponse(content: 'all good')]);
         $backend = EngineBackend::new($provider, 'm');
@@ -243,10 +243,41 @@ final class NonInteractiveSkillSlashTest extends TestCase
         $code = NonInteractive::run($args, $backend);
         ob_end_clean();
 
-        $this->assertSame(NonInteractive::EXIT_OK, $code);
-        $this->assertCount(1, $provider->requests);
-        $wire = (string) print_r($provider->requests[0]->messages, true);
-        $this->assertStringContainsString('/shipit review the diff', $wire, 'an engine without a registry sends what was typed, byte-identical to the pre-lane shape');
-        $this->assertStringNotContainsString('Review review the diff please', $wire);
+        $this->assertSame(NonInteractive::EXIT_CONFIG, $code);
+        $this->assertCount(0, $provider->requests);
+    }
+
+    /** @return iterable<string, array{0: string, 1: ?string}> the prompt and the command its refusal names, null for a prompt that is sent */
+    public static function slashPrompts(): iterable
+    {
+        yield 'a mistyped built-in' => ['/modle gpt', 'model'];
+        yield 'a mistyped skill' => ['/shpit it', 'shipit'];
+        yield 'a mistyped command file' => ['/changelgo', 'changelog'];
+        yield 'a path' => ['/etc/hosts is wrong, why?', null];
+        yield 'a command file, which this route does not expand' => ['/changelog now', null];
+        yield 'the escape' => ['//modle', null];
+    }
+
+    /** @dataProvider slashPrompts */
+    public function testAMistypedCommandIsRefusedBeforeAnythingIsBilled(string $prompt, ?string $nearest): void
+    {
+        mkdir($this->project . '/.candy-code/commands', 0o700, true);
+        file_put_contents($this->project . '/.candy-code/commands/changelog.md', 'Write it.');
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'all good')]);
+        $skills = $this->diskRegistry(['shipit' => 'Review $ARGUMENTS please']);
+
+        ob_start();
+        $code = NonInteractive::run(
+            ArgvParser::parse(['candy-code', '--root', $this->project, '-p', $prompt]),
+            EngineBackend::new($provider, 'm')->withSkillRegistry($skills),
+        );
+        ob_end_clean();
+
+        $this->assertCount($nearest === null ? 1 : 0, $provider->requests);
+        $this->assertSame($nearest === null ? NonInteractive::EXIT_OK : NonInteractive::EXIT_CONFIG, $code);
+
+        // The sentence goes to the process's own stderr, out of a test's reach.
+        $refused = (new \ReflectionMethod(NonInteractive::class, 'mistypedCommand'))->invoke(null, [$prompt], $this->project, $skills);
+        $this->assertSame($nearest, $refused?->nearest);
     }
 }

@@ -22,7 +22,7 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
  * The refusals and the prose survivors are pinned TOGETHER, in one file,
  * because the defect class was a boundary nobody wrote down: every prose
  * half of the rule (paths, the `//` escape, digit-leading words, claimed names
- * declining their argument, uppercase spellings) is exactly as load-bearing as
+ * declining their argument) is exactly as load-bearing as
  * the refusal half, and either one can be broken without touching the other.
  *
  * Driven through the real `submit()` path, per this family's standing
@@ -100,6 +100,15 @@ final class UnknownSlashCommandTest extends TestCase
         yield 'a wrong letter' => ['/thene', 'theme'];
         yield 'a letter too many' => ['/undoo', 'undo'];
         yield 'near an alias, which is what was meant' => ['/quti', 'quit'];
+        yield 'a wrong accent' => ['/modèle', 'model'];
+        yield 'a tab before the argument' => ["/modle\tgpt", 'model'];
+        yield 'a line break before the argument' => ["/modle\ngpt", 'model'];
+        yield 'a full stop after it' => ['/modle.', 'model'];
+        yield 'a question mark after it' => ['/modle?', 'model'];
+        yield 'a real name and a tab' => ["/theme\tdark", 'theme'];
+        yield 'a real name and a full stop' => ['/exit.', 'exit'];
+        yield 'a real name in capitals' => ['/KEYS', 'keys'];
+        yield 'capitals with an argument it takes' => ['/CoMpAcT now', 'compact'];
         yield 'near nothing' => ['/zzzzzz', null];
         yield 'too short to tell' => ['/zq', null];
     }
@@ -117,6 +126,20 @@ final class UnknownSlashCommandTest extends TestCase
             $this->assertStringNotContainsString('Did you mean', $added[0]->content);
         } else {
             $this->assertStringContainsString("Did you mean /{$nearest}?", $added[0]->content);
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('typos')]
+    public function testATypoMadeWhileATurnRunsIsAnsweredTheSameWay(string $draft, ?string $nearest): void
+    {
+        $chat = $this->chat($draft);
+        [$next] = (new \ReflectionMethod($chat, 'mutate'))->invoke($chat, ['inFlight' => true])->update(new KeyMsg(KeyType::Enter));
+        $last = $next->history[count($next->history) - 1]->content;
+
+        $this->assertSame($draft, $next->inputBuf);
+        $this->assertStringContainsString('Nothing is named', $last);
+        if ($nearest !== null) {
+            $this->assertStringContainsString("Did you mean /{$nearest}?", $last);
         }
     }
 
@@ -238,16 +261,9 @@ final class UnknownSlashCommandTest extends TestCase
         $this->assertSame('/exit now', $this->added($next)[0]->content);
     }
 
-    public function testUppercaseSpellingsStayProseBecauseDispatchIsByteExact(): void
+    public function testCapitalsAheadOfAnArgumentTheCommandDoesNotTakeStayProse(): void
     {
-        // `SlashDispatchTest::testTheRefactorDidNotMakeCommandsCaseInsensitive`
-        // pins that `/HELP` never dispatches. ISS-037 must not quietly undo
-        // that by refusing the uppercase class: the claim check case-FOLDS, so
-        // every uppercase spelling of a real name keeps its prose route.
-        foreach (['/KEYS', '/HELP', '/CoMpAcT now'] as $draft) {
-            $next = $this->pressEnter($draft);
-            $this->assertTrue($next->inFlight, "{$draft} is prose, exactly as it was");
-        }
+        $this->assertTrue($this->pressEnter('/HELP me name this variable')->inFlight, 'the same sentence as in lower case');
     }
 
     public function testAFileCommandOfTheSessionIsNeverRefused(): void
