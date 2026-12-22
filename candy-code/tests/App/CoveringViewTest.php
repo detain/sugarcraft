@@ -93,6 +93,11 @@ final class CoveringViewTest extends TestCase
             [$typed] = $typed->update(new MouseWheelMsg(5, 10, MouseButton::WheelDown, MouseAction::Press));
             self::assertSame($before, self::state($typed), 'neither key nor wheel reaches the view behind');
 
+            foreach ([false, true] as $shift) {
+                [$tabbed] = $typed->update(new KeyMsg(KeyType::Tab, shift: $shift));
+                self::assertSame($before, self::state($tabbed), 'nor does Tab, which would move the focus behind the prompt');
+            }
+
             [$armed] = $typed->update(new KeyMsg(KeyType::Enter));
             self::assertSame(PermissionPromptStage::Armed, $armed->chat?->permissionStage());
             [$answered] = $armed->update(new KeyMsg(KeyType::Char, 'y'));

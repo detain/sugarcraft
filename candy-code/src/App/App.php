@@ -1958,9 +1958,12 @@ final class App implements Model, RevisionCapable
      */
     public function viewInFront(): ?CoveringView
     {
-        if ($this->chat?->pendingPermission() !== null) {
-            return null;
-        }
+        return $this->chat?->pendingPermission() !== null ? null : $this->openView();
+    }
+
+    /** The full-band view that is open, in front or behind a prompt; of several, the one that covers the others. */
+    private function openView(): ?CoveringView
+    {
         foreach (CoveringView::cases() as $view) {
             if ($view->isOpen($this)) {
                 return $view;
@@ -3529,9 +3532,17 @@ final class App implements Model, RevisionCapable
      *
      * Focus is not layout: pure {@see withPane()}, no `persistDock` — the
      * dock manifest is unchanged by where the keyboard sits.
+     *
+     * With a full-band view behind an open prompt the focus stays: the key was
+     * typed for that view, and the agents view would not be back after the
+     * answer.
      */
     public function cyclePaneFocus(int $direction): self
     {
+        if ($this->chat?->pendingPermission() !== null && $this->openView() !== null) {
+            return $this;
+        }
+
         $order = $this->paneCycleOrder();
         $index = array_search($this->pane, $order, true);
 
