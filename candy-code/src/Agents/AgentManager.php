@@ -1879,7 +1879,8 @@ final class AgentManager
         }
 
         foreach ($declarations as $declaration) {
-            if ((new PermissionRule((string) $declaration, PermissionAction::Allow))->matches($toolCall, true, $root)) {
+            $rule = new PermissionRule((string) $declaration, PermissionAction::Allow);
+            if ($rule->matches($toolCall, true, $root) && !GitPatternLimit::exceeds($rule, $toolCall)) {
                 return null;
             }
         }

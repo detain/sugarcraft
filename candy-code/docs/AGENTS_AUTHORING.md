@@ -367,7 +367,11 @@ two halves:
   `git status` and refuses `rm x`, and also `git log && rm x`: every segment of a
   shell chain must match a grant, while any one segment matching a denial
   refuses it. `disallowedTools: [Bash(git push*)]` refuses `git push` while
-  the rest of `Bash(git *)` keeps working.
+  the rest of `Bash(git *)` keeps working. The `*` of a git pattern does not
+  include `--output` (writes a file) or `--ext-diff` (runs a configured
+  program), nor a variable or a glob that could expand to one: name the option
+  in the pattern (`Bash(git diff --output=build/*)`) to allow it, and put file
+  names after `--`.
 - **A scoped `Bash` also reads, when the agent may read.** An agent that
   grants `Read` beside `Bash(git *)` may run commands that only read files
   inside the project (`cat`, `ls`, `grep`, `head`, `find` without `-delete` or

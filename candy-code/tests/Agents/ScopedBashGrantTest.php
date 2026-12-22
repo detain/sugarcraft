@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\GitPatternLimit;
 use SugarCraft\Code\Agents\ScopedBashGrant;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\RosterAgent;
@@ -102,6 +103,45 @@ final class ScopedBashGrantTest extends TestCase
             $this->assertNull(self::refusal($grant, 'git fetch -q origin' . $joiner . 'git diff HEAD'));
         }
         $this->assertNotNull(self::refusal($grant, 'git fetch -q origin && git push'));
+    }
+
+    /** Pins {@see \SugarCraft\Code\Agents\GitPatternLimit}. @return iterable<string, array{string, bool}> */
+    public static function gitLines(): iterable
+    {
+        yield 'the log' => ['git log -1 --format=%h', true];
+        yield 'an older position' => ['git show HEAD@{1}', true];
+        yield 'an option that only begins alike' => ['git log -p --output-indicator-new=x', true];
+        yield 'names after --' => ['git log --oneline -- src/*.php $f', true];
+        yield 'a commit message that looks like one' => ["git commit -m '--output'", true];
+        yield 'names for git add' => ['git add *.php $f', true];
+        yield 'writes a file' => ["git log -1 --format='x' --output=/home/other/.profile", false];
+        yield 'writes a file, value apart' => ['git diff --output src/x.php', false];
+        yield 'writes a file, shortened' => ['git diff --outpu=src/x.php', false];
+        yield 'writes a file, quoted' => ['git diff --out"put"=src/x.php', false];
+        yield 'runs a configured program' => ['git log -p --ext-diff', false];
+        yield 'runs a configured program, shortened' => ['git show --ext', false];
+        yield 'through another directory' => ['git -C src log --output=x', false];
+        yield 'by its path' => ['/usr/bin/git log --output=x', false];
+        yield 'made from braces' => ['git log --out{put,}=x', false];
+        yield 'made from a loop value' => ['for x in --output=f; do git log $x; done', false];
+        yield 'a -- that is a value' => ['git log -S -- --output=x', false];
+        yield 'behind an allowed command' => ['git log -1 && git log --output=x', false];
+    }
+
+    #[DataProvider('gitLines')]
+    public function testAGitPatternDoesNotIncludeTheOptionsThatWriteOrRun(string $command, bool $allowed): void
+    {
+        $refusal = self::refusal(['Bash(git*)', 'Bash(/usr/bin/git*)'], $command);
+        $allowed ? $this->assertNull($refusal) : $this->assertNotNull($refusal);
+    }
+
+    public function testAPatternThatNamesTheOptionIncludesIt(): void
+    {
+        $this->assertNull(self::refusal(['Bash(git diff --output=build/*)'], 'git diff --output=build/all.diff'));
+        $this->assertNull(self::refusal(['Bash(git log -p --ext-diff)'], 'git log -p --ext-diff'));
+        $this->assertNotNull(self::refusal(['Bash(git diff --output=build/*)'], 'git diff --output=build/all.diff --ext-diff'));
+        $this->assertSame(['--ext-diff'], GitPatternLimit::optionsIn('ls && git log --ext'));
+        $this->assertStringContainsString('--output', (string) self::refusal(['Bash(git log*)'], 'git log --output=x'));
     }
 
     public function testACommandThatChangesTheShellTakesTheReadCoverAway(): void

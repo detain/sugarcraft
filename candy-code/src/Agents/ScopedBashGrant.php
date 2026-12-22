@@ -125,7 +125,10 @@ final class ScopedBashGrant
     public function covers(string $command, ?string $projectRoot): bool
     {
         $call = new ToolCall('Bash', ['command' => $command]);
-        foreach ($this->rules as $rule) {
+        // Judged on the whole line: a second command that needs the option
+        // refuses the line, and the refusal asks for separate calls.
+        $rules = array_values(array_filter($this->rules, static fn (PermissionRule $rule): bool => !GitPatternLimit::exceeds($rule, $call)));
+        foreach ($rules as $rule) {
             if ($rule->matches($call, true, $projectRoot)) {
                 return true;
             }
@@ -136,7 +139,7 @@ final class ScopedBashGrant
             && !self::changesTheShell($command, $projectRoot);
 
         return ($reads && ReadOnlyCommands::autoAllows($command, $projectRoot))
-            || SessionPermissionMemo::coversBySegments($this->rules, $call, $projectRoot, $reads, self::JOINERS);
+            || SessionPermissionMemo::coversBySegments($rules, $call, $projectRoot, $reads, self::JOINERS);
     }
 
     /**
@@ -245,6 +248,15 @@ final class ScopedBashGrant
                 if (!ShellWords::isInertRedirection($redirection)) {
                     return sprintf('"%s" redirects with `%s`', self::quoted($part), $redirection['op']);
                 }
+            }
+
+            $options = GitPatternLimit::optionsIn($part);
+            if ($options !== []) {
+                return sprintf(
+                    '"%s" has, or may expand to, %s, which writes a file or runs another program and which no pattern names (put file names after `--`)',
+                    self::quoted($part),
+                    implode(' or ', $options),
+                );
             }
 
             return sprintf('"%s" is not allowed', self::quoted($part));
