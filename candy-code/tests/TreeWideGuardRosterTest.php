@@ -939,6 +939,9 @@ final class TreeWideGuardRosterTest extends TestCase
         // directory (spelled via chr(42) so the glob-shape corpus cannot see it).
         // Neither walk ever leaves a directory the test made.
         'Tools/ReviewBoardTest.php' => ['scandir($dir)', "glob(\$this->reviews.'/board-backups/'.chr(42).'op'.chr(42).'.tsv')"],
+        // tearDown() removes the sys_get_temp_dir() project setUp() made; the
+        // package root is named only to load the example workflows.
+        'Workflows/PlansThatRunStillStartTest.php' => ['RecursiveDirectoryIterator($this->root,\FilesystemIterator::SKIP_DOTS)'],
         // tearDown()'s removeDirectory() sweeps the sys_get_temp_dir()
         // environment-root sandbox setUp() made.
         'Workflows/WorkflowCommandStageTest.php' => ['scandir($dir)'],

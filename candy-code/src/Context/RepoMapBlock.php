@@ -398,13 +398,13 @@ final readonly class RepoMapBlock implements PromptSection
      * {@see \SugarCraft\Code\Tests\Tools\BuiltInToolCorpusTest::testTheRestatementGuardHasRoomBeforeItsNextFalsePositive()}.
      *
      * RAISED (roadmap W6: 20,000, then plan_comparison W3 weld: 40,000, then
-     * the workflow stage-schema weld: 50,000) each time this package's own
-     * `src/` grew past the slack that assertion demands: the bound is a
-     * backstop, so it moves with the tree rather than becoming the policy it
-     * was argued not to be. {@see MAX_WALK_ENTRIES} moved with it all three
-     * times, five times over.
+     * the workflow stage-schema weld: 50,000, then the workflow pre-check:
+     * 60,000) each time this package's own `src/` grew past the slack that
+     * assertion demands: the bound is a backstop, so it moves with the tree
+     * rather than becoming the policy it was argued not to be.
+     * {@see MAX_WALK_ENTRIES} moved with it all four times, five times over.
      */
-    public const MAX_SOURCE_FILES = 50000;
+    public const MAX_SOURCE_FILES = 60000;
 
     /**
      * Ceiling on directory entries of ANY kind listed across all PSR-4 source
@@ -421,7 +421,7 @@ final readonly class RepoMapBlock implements PromptSection
      * non-PHP files a package may carry. The walk is sorted, so the cut lands
      * at the same entry on every filesystem.
      */
-    public const MAX_WALK_ENTRIES = 250000;
+    public const MAX_WALK_ENTRIES = 300000;
 
     /**
      * Appended to a line cut at {@see MAX_ENTRY_BYTES}, and paid for OUT OF

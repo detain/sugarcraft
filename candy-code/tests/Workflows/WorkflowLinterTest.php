@@ -377,7 +377,6 @@ final class WorkflowLinterTest extends TestCase
         self::assertStringContainsString("[call] uses: ghost cannot be loaded: Workflow 'ghost' not found at /p/.candy-code/workflows/ghost.yaml, /h/.candy-code/workflows/ghost.yaml", $report->renderFindings());
     }
 
-    /** One warning per unservable name, every asking step listed, and the plan table shows the substitution. */
     /** As a count, a stage with every tool of the session and one with none both read 0. */
     public function testTheTableTellsAllToolsFromNoTools(): void
     {
@@ -395,6 +394,7 @@ final class WorkflowLinterTest extends TestCase
         self::assertSame(['all' => 'session', 'bare' => 'none', 'two' => '2', 'mix' => 'session + 1', 'run' => '—'], array_combine($cells[1], $cells[2]));
     }
 
+    /** One warning per unservable name, every asking step listed, and the plan table shows the substitution. */
     public function testAnUnservableModelIsOneWarningAndTheTableShowsWhatRuns(): void
     {
         $plan = new Workflow('m', 'models', [

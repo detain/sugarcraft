@@ -45,7 +45,7 @@ final class PlansThatRunStillStartTest extends TestCase
 
     private const LISTS = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'WebSearch', 'WebFetch', 'Workflow', 'Bash(git log*)', 'Bash(sh make.sh *)'];
 
-    private const MAKE = "  - {name: make, type: command, command: [sh, make.sh, board]}\n";
+    private const MAKE_BOARD = "  - {name: make, type: command, command: [sh, make.sh, board]}\n";
 
     private const DRIVE = "  - {name: drive, type: map, from: {queue: plan/board.jsonl}, steps: [{name: go, prompt: 'Do {{item.id}}'}]}\n";
 
@@ -74,9 +74,9 @@ final class PlansThatRunStillStartTest extends TestCase
     {
         $write = "  - {name: make, prompt: write it}\n";
         $command = static fn (string $argv, string $cwd = 'out'): string => "  - {name: use, type: command, command: {$argv}, cwd: {$cwd}}\n";
-        $made = str_replace('board]', 'out]', self::MAKE);
+        $made = str_replace('board]', 'out]', self::MAKE_BOARD);
 
-        yield 'a board and its directory from a command' => [self::MAKE . self::DRIVE, self::EVERYWHERE];
+        yield 'a board and its directory from a command' => [self::MAKE_BOARD . self::DRIVE, self::EVERYWHERE];
         yield 'a directory from a command' => [$made . $command('[ls]'), self::EVERYWHERE];
         yield 'a file in a directory from a command' => [$made . $command('[cat, r.txt]'), self::EVERYWHERE];
         yield 'an allowed command in a directory from a command' => [$made . $command('[sh, make.sh, none]', 'out/deep'), self::EVERYWHERE];

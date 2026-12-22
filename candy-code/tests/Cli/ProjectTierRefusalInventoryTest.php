@@ -417,6 +417,9 @@ final class ProjectTierRefusalInventoryTest extends TestCase
         // rest of the submit pipeline (roadmap O-2g). Never read or built here;
         // rooted at `~`, so user-tier like the protocol sentence above.
         'Host/TurnController.php|.candy-code/config.json' => self::USER,
+        // The lint of a command stage says where the rule that lets it run is
+        // declared. Never read or built here; rooted at `~`, so user-tier.
+        'Workflows/PlanCommandLint.php|.candy-code/config.json' => self::USER,
         // The install path `candy-code completion fish` PRINTS, in a comment.
         // Rooted at `~`, so it is user-tier by the same rule as every entry
         // around it -- and it is never read: nothing in src/ opens it, the
@@ -630,7 +633,7 @@ final class ProjectTierRefusalInventoryTest extends TestCase
      *
      * This walks `src/` with `token_get_all()`, takes every string literal, and
      * pulls out every `.<dot-dir>/<segment>` it contains, KEYED BY THE FILE IT
-     * APPEARS IN. On this tree that is NINETY-THREE occurrences — one per entry
+     * APPEARS IN. On this tree that is NINETY-FOUR occurrences — one per entry
      * in {@see DOT_PATHS} — of SIXTY-TWO distinct paths. THIRTY-EIGHT of those
      * occurrences are repository-chosen by this file's own definition
      * ({@see repositoryChosenPaths()}: class `REPOSITORY` or class `BOTH`), and
