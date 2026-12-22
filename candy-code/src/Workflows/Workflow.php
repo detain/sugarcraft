@@ -114,12 +114,6 @@ final readonly class Workflow
         return $this->mutate(stages: $stages);
     }
 
-    /** A copy whose stages have at most $seconds each. */
-    public function withTimeoutAtMost(int $seconds): self
-    {
-        return $this->mutate(timeout: min($this->timeout ?? $seconds, $seconds));
-    }
-
     /**
      * Returns a new Workflow instance that stops (or keeps running) a
      * parallel stage after its first agent failure.

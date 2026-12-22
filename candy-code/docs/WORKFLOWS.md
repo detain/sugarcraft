@@ -1478,8 +1478,12 @@ a step of a map:
   fails in a run that went well does fail it.
 - After a ceiling, `command` stages run as usual and each agent stage has
   `config.finalTokens` to spend beyond `maxTokens` (default 100,000; `0` starts no
-  agent) and up to ten dispatches beyond `maxAgents`. After a cancel a closing
-  stage has five minutes at most.
+  agent) and up to ten dispatches beyond `maxAgents`.
+- After a **cancel** all closing stages together have five minutes, those of an
+  included workflow among them; what runs then is stopped and the rest is not
+  started. Cancelling again (Esc Esc once more, *Stop* in the web) ends them at
+  once, and so does the first cancel when the run had failed or spent its budget
+  before, or has only closing stages left. The report names those that did not run.
 - A **resume** runs the missing stages first and then the closing ones again,
   because their report is about the whole run. So write them such that running
   twice does no harm. A run whose process is killed, by a signal or a closed
@@ -1970,6 +1974,7 @@ Beside the author's lines, the engine makes seven **mandatory** announcements
 | messages | a stage is over (or the run, for a stage an edited plan dropped) and nobody took over a message to an agent whose work was lost, or one came after its agent's last step | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` / `Stage 'fix': messages sent to fix came after the agent's last step, so nobody acted on them; its transcript names them` |
 | optional | a stage or a map step with `optional: true` failed and the run went on | `Stage 'scan' failed and is optional, so the run goes on without it: …` / `Stage 'each': the optional step 'note' failed for 2 of 9 items, which went on without it: …` |
 | result | the run's `result:` names a place where there is nothing, or not everywhere | `The run has no result: the answer of stage 'verify' has nothing at "/confirmed"` |
+| closing | stages with `always: true` were left out, because the user cancelled again or their time after a cancel was up | `Closing stages not run: log. The closing stages were cancelled too.` |
 | command-retry | a `type: command` with `retries:` failed and runs again | `Command 'clone' failed (command exited with code 128: …); running it again, retry 1 of 2` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or

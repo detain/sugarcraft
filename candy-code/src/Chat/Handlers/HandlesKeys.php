@@ -32,6 +32,7 @@ use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Backend\TracksActiveChildren;
 use SugarCraft\Code\Config\StatusLineCommand;
 use SugarCraft\Code\Skills\SkillMentions;
+use SugarCraft\Code\Host\CancelNotice;
 use SugarCraft\Code\Host\SessionTabState;
 use SugarCraft\Code\Host\SessionSwitch;
 use SugarCraft\Code\Media\Voice\VoiceSession;
@@ -1134,6 +1135,7 @@ trait HandlesKeys
      */
     private function cancelTurnNow(): array
     {
+        $closing = $this->workflowTurnInFlight ? CancelNotice::closing($this->workflowEngine) : null;
         $this->inFlightCancellation?->cancel();
         // CC-QA-2: the token cancel reaches backends that poll it (the
         // async paths, which reap their child on the next tick). A
@@ -1175,7 +1177,7 @@ trait HandlesKeys
             // A workflow turn says what the cancel is doing, since its
             // report is still to come (driveWorkflowFiber()).
             'history' => [...$this->historyWithInterruptedPlaceholders(), Message::notice(
-                Lang::t($this->workflowTurnInFlight ? 'chat.workflow.cancelled' : 'chat.request.cancelled'),
+                $closing ?? Lang::t($this->workflowTurnInFlight ? 'chat.workflow.cancelled' : 'chat.request.cancelled'),
             )],
             // Half a sentence left under the cancellation notice would
             // read as an answer the user is still waiting on. The
@@ -1496,9 +1498,14 @@ trait HandlesKeys
             // inside the same window, with an empty draft, and the
             // message picker opens over the shell.
             $now = microtime(true);
-            if ($this->lastEscapeAt !== null && $this->lastEscapeAt < 0
-                && ($now + $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds()
-                && trim($this->inputBuf) === '') {
+            $second = $this->lastEscapeAt !== null && $this->lastEscapeAt < 0
+                && ($now + $this->lastEscapeAt) <= self::doubleEscapeWindowSeconds();
+            // A cancelled workflow has let go of the turn and is still at
+            // its closing stages: the same two presses end those too.
+            if ($second && CancelNotice::endClosing($this->workflowEngine)) {
+                return [$this->mutate(['lastEscapeAt' => null, 'history' => [...$this->history, Message::notice(Lang::t('chat.workflow.closing_ended'))]]), null];
+            }
+            if ($second && trim($this->inputBuf) === '') {
                 return [$this->mutate(['lastEscapeAt' => null]), Cmd::send(new OpenMessagePickerMsg())];
             }
 

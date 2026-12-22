@@ -21,7 +21,7 @@ final class ClosingStages
     /** Dispatches a closing stage has left when `config.maxAgents` is used up. */
     public const AGENTS = 10;
 
-    /** Seconds a closing stage may take after a cancel: whoever cancelled is waiting. */
+    /** Seconds all closing stages together may take after a cancel: whoever cancelled is waiting. */
     public const SECONDS_AFTER_CANCEL = 300;
 
     /** What a closing stage can be told about the run. */
@@ -48,6 +48,26 @@ final class ClosingStages
     public static function isOne(array $stage): bool
     {
         return ($stage['always'] ?? false) === true;
+    }
+
+    /**
+     * The names of the closing stages a run would still come to when it is
+     * cancelled in the stage at place $at: none once only closing stages are
+     * left, since that cancel is meant for them.
+     *
+     * @param array<array-key, mixed> $stages
+     * @return list<string>
+     */
+    public static function afterCancel(array $stages, int $at): array
+    {
+        $left = array_filter($stages, static fn (int|string $place): bool => (int) $place >= $at, \ARRAY_FILTER_USE_KEY);
+        $closing = self::from($stages, $at);
+        if (count($left) === count($closing)) {
+            return [];
+        }
+        unset($closing[$at]);
+
+        return array_values(array_map(static fn (array $stage): string => (string) ($stage['name'] ?? 'unknown'), $closing));
     }
 
     /**

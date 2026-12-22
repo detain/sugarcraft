@@ -548,6 +548,7 @@ candy-code/tests/Workflows/StagePresetEffortTest.php	1.682	14
 candy-code/tests/Server/CookieSessionPersistenceTest.php	1.678	14
 candy-code/tests/Integration/MemoryPromptWiringTest.php	1.676	17
 candy-code/tests/MCP/McpRuntimeDisableTest.php	1.673	5
+candy-code/tests/Workflows/CancelledClosingStagesTest.php	1.670	9
 candy-code/tests/Cli/ServeArgsTest.php	1.666	47
 candy-code/tests/Backend/ForkChannelIdleTimerSuspendedTest.php	1.665	2
 candy-code/tests/Host/SessionHostChannelScopeTest.php	1.663	9
@@ -696,6 +697,7 @@ candy-code/tests/Server/CommandRowsReachDriversTest.php	0.973	2
 candy-code/tests/Runtime/ParallelBoardNoticeTest.php	0.966	7
 candy-code/tests/Tui/MediaForm/MediaFormPopupSizeTest.php	0.961	8
 candy-code/tests/Agents/AgentManagerProjectRootTest.php	0.960	9
+candy-code/tests/Host/CancelNoticeTest.php	0.960	4
 candy-code/tests/Cli/HeadlessPermissionPromptTest.php	0.956	19
 candy-code/tests/Server/SchedulesMethodsTest.php	0.950	8
 candy-code/tests/Context/StandingIntentTest.php	0.947	23

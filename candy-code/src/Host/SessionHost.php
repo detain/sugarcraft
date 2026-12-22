@@ -1049,6 +1049,9 @@ final class SessionHost
      * queued and go out with the next submission's settle; a caller that
      * wants them gone clears them ({@see clearQueue()}).
      *
+     * A workflow with closing stages to come keeps the session until these are
+     * done, so that a client can cancel them as well.
+     *
      * @return bool whether anything was cancelled
      */
     public function cancel(?string $turnId = null): bool
@@ -1057,7 +1060,16 @@ final class SessionHost
             return false;
         }
 
+        $engine = $this->workflowTurn ? $this->workspace->workflowEngine : null;
+        $closing = CancelNotice::closing($engine);
         $this->turn->cancel();
+        if ($closing !== null) {
+            $this->settleOpenAsks('the turn was cancelled');
+            $this->appendCommandRow($closing);
+
+            return true;
+        }
+        CancelNotice::endClosing($engine);
         $this->turn = null;
         $this->workflowTurn = false;
         $this->generation++;
