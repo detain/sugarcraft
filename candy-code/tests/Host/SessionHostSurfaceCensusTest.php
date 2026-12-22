@@ -349,7 +349,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public turnId(): ?string public\n",
             "  private turns(): SugarCraft\\Code\\Host\\TurnController hidden\n",
             "  private typedCompact(string \$text): void hidden\n",
-            "  private static unknownCommand(string \$name): string hidden\n",
+            "  private unknownCommand(string \$text): ?SugarCraft\\Code\\Commands\\UnknownCommand hidden\n",
             "  private usageRecordSink(): ?Closure hidden\n",
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
             "PUBLIC_SIGNATURES 44\n",

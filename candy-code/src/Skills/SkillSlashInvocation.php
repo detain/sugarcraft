@@ -40,8 +40,7 @@ final class SkillSlashInvocation
      */
     public static function draft(string $text, ?SkillRegistry $registry): ?string
     {
-        $token = \explode("\n", \explode(' ', $text, 2)[0])[0];
-        if (\preg_match('#^/([A-Za-z][\w:-]*)$#', $token, $shape) !== 1) {
+        if (\preg_match('#^/([A-Za-z][\w:-]*)(?=\s|$)#', $text, $shape) !== 1) {
             return null;
         }
 

@@ -192,7 +192,7 @@ trait SessionAdmission
 
             case TurnController::ROUTE_QUIT:
             case TurnController::ROUTE_REFUSE_COMMAND:
-                return TurnTicket::refused($turns->hostCommandNotice($text));
+                return TurnTicket::refused($this->unknownCommand($text)?->notSentNotice() ?? $turns->hostCommandNotice($text));
 
             case TurnController::ROUTE_INTERRUPT:
                 // The TUI's interrupt, soft: a steer that skips the running
@@ -288,11 +288,17 @@ trait SessionAdmission
             );
         }
 
-        // A built-in runs through its `Host\Commands` body, as in the TUI; a
-        // `/word` that names none is prose, as it is there.
+        // A built-in runs through its `Host\Commands` body, as in the TUI.
         $ran = $this->command($text);
         if ($ran !== null) {
             return $ran;
+        }
+
+        // A `/word` that names nothing is refused, as it is there. Text the
+        // program wrote itself is no typing slip.
+        $unknown = $options->notice ? null : $this->unknownCommand($text);
+        if ($unknown !== null) {
+            return TurnTicket::refused($unknown->notSentNotice());
         }
 
         if ($this->workspace->backend === null) {

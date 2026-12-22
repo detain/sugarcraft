@@ -35,7 +35,7 @@ use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
-use SugarCraft\Code\Commands\CommandSuggestion;
+use SugarCraft\Code\Commands\UnknownCommand;
 use SugarCraft\Code\Commands\McpPromptCommands;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Commands\Specs\BuiltInCommand;
@@ -153,12 +153,12 @@ trait SessionCommands
                 && $route !== TurnController::ROUTE_SIDE_QUESTION
                 && $route !== TurnController::ROUTE_RUN_COMMAND
             ) {
-                return CommandResult::refused($this->turns()->hostCommandNotice($text));
+                return CommandResult::refused($this->unknownCommand($text)?->notSentNotice() ?? $this->turns()->hostCommandNotice($text));
             }
         }
 
         $result = $this->dispatchCommand($text)
-            ?? CommandResult::refused(Lang::t('host.command.unknown', ['name' => $name]));
+            ?? CommandResult::refused($this->unknownCommand($text)?->notSentNotice() ?? Lang::t('host.command.unknown', ['name' => $name]));
         if (!$result->isRefused()) {
             $this->applyCommandResult($result, trim($name));
         }
@@ -166,13 +166,10 @@ trait SessionCommands
         return $result;
     }
 
-    /** The refusal of a name nothing has, with the nearest one that exists. */
-    private static function unknownCommand(string $name): string
+    /** The command $text names and this session does not have, or null when it is no such line. */
+    private function unknownCommand(string $text): ?UnknownCommand
     {
-        $nearest = CommandSuggestion::for($name, CommandRegistry::slashCommands());
-
-        return Lang::t('host.command.unknown', ['name' => $name])
-            . ($nearest === null ? '' : ' ' . Lang::t('cmd.unknown.did_you_mean', ['name' => $nearest]));
+        return UnknownCommand::in($text, [...CommandRegistry::slashCommands(), ...array_values($this->customCommands)], $this->workspace->skills);
     }
 
     /**

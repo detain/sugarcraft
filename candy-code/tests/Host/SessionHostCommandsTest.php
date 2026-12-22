@@ -124,6 +124,36 @@ final class SessionHostCommandsTest extends TestCase
         );
     }
 
+    /** @return iterable<string, array{0: string, 1: ?string}> */
+    public static function mistypedCommands(): iterable
+    {
+        yield 'a wrong name' => ['/modle', '/model'];
+        yield 'with an argument' => ['/modle gpt', '/model'];
+        yield 'in capitals' => ['/MODEL', '/model'];
+        yield 'near a command file' => ['/changelgo', '/changelog'];
+        yield 'near nothing' => ['/zzzzzz', null];
+    }
+
+    /** @dataProvider mistypedCommands */
+    public function testAMistypedCommandIsRefusedOnEveryDoorAndNamesTheNearest(string $text, ?string $nearest): void
+    {
+        $spec = \SugarCraft\Code\Commands\CommandSpec::new('changelog', 'x', 'custom', template: 'Write it.');
+        $host = $this->host(commands: ['changelog' => $spec]);
+
+        [$name, $args] = [...explode(' ', ltrim($text, '/'), 2), ''];
+        foreach ([$host->submit($text)->reason, $host->runCommand($name, $args)->error] as $answer) {
+            self::assertStringContainsString('Nothing is named', (string) $answer);
+            self::assertStringContainsString($nearest === null ? 'Nothing was sent' : "Did you mean {$nearest}?", (string) $answer);
+        }
+        self::assertSame([], $host->history(), 'no row, so no model answered');
+        self::assertFalse($host->isBusy());
+    }
+
+    public function testAPathIsStillAPromptOnTheServer(): void
+    {
+        self::assertSame(TurnTicket::STARTED, $this->host()->submit('/etc/hosts looks wrong')->admitted);
+    }
+
     /** The session's grants come back with it, and `/permissions revoke` takes one back for good. */
     public function testAHostStartsFromTheSessionsGrantsAndRevokeSavesTheChange(): void
     {

@@ -25,11 +25,12 @@ final class CommandSuggestion
      * spelling fewest typing slips away (`modle`, `exti`). An alias is
      * suggested as itself: it is the spelling the typed word is near to.
      *
-     * @param list<CommandSpec> $rows
+     * @param array<array-key, CommandSpec> $rows
+     * @param list<string> $names more names that can be typed after the slash, of skills
      */
-    public static function for(string $typed, array $rows): ?string
+    public static function for(string $typed, array $rows, array $names = []): ?string
     {
-        $typed = strtolower($typed);
+        $typed = mb_strtolower($typed, 'UTF-8');
         // A palette-only row is not a spelling anybody can type.
         $rows = array_values(array_filter($rows, static fn(CommandSpec $spec): bool => $spec->slashVisible));
 
@@ -39,15 +40,16 @@ final class CommandSuggestion
         }
 
         // Two slips in a two- or three-letter word leave nothing of it.
-        $best = \strlen($typed) < 4 ? 2 : 3;
+        $best = mb_strlen($typed, 'UTF-8') < 4 ? 2 : 3;
         $nearest = null;
+        $spellings = [];
         foreach ($rows as $spec) {
-            $spellings = $spec->isFileBased() ? [$spec->name] : (BuiltInCommands::forSpelling($spec->name)?->spellings() ?? [$spec->name]);
-            foreach ($spellings as $spelling) {
-                $slips = self::slips($typed, strtolower($spelling));
-                if ($slips < $best) {
-                    [$best, $nearest] = [$slips, $spelling];
-                }
+            array_push($spellings, ...($spec->isFileBased() ? [$spec->name] : (BuiltInCommands::forSpelling($spec->name)?->spellings() ?? [$spec->name])));
+        }
+        foreach ([...$spellings, ...$names] as $spelling) {
+            $slips = self::slips($typed, mb_strtolower($spelling, 'UTF-8'));
+            if ($slips < $best) {
+                [$best, $nearest] = [$slips, $spelling];
             }
         }
 
@@ -60,10 +62,12 @@ final class CommandSuggestion
      */
     private static function slips(string $a, string $b): int
     {
-        $width = \strlen($b);
+        // By character: a wrong accent is one slip, not one per byte.
+        [$a, $b] = [mb_str_split($a, 1, 'UTF-8'), mb_str_split($b, 1, 'UTF-8')];
+        $width = \count($b);
         $before = [];
         $previous = range(0, $width);
-        for ($i = 1, $height = \strlen($a); $i <= $height; $i++) {
+        for ($i = 1, $height = \count($a); $i <= $height; $i++) {
             $row = [$i];
             for ($j = 1; $j <= $width; $j++) {
                 $cost = $a[$i - 1] === $b[$j - 1] ? 0 : 1;
