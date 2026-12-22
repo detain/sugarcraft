@@ -349,7 +349,7 @@ final class AutoMemoryConsolidatorTest extends TestCase
             // It writes the fields it knows and keeps the tags.
             'by an older version' => function (string $id): void {
                 $path = (string) $this->home->notePath($id);
-                $file = (string) preg_replace('/^autoHash:.*\n/m', '', (string) file_get_contents($path), -1, $dropped);
+                $file = (string) preg_replace('/^autoHash: \S+\n/m', '', (string) file_get_contents($path), -1, $dropped);
                 self::assertSame(1, $dropped);
                 file_put_contents($path, (string) preg_replace('/^modifiedAt:.*$/m', "modifiedAt: '2030-01-01T00:00:00+00:00'", str_replace('staging', 'production', $file)));
             },

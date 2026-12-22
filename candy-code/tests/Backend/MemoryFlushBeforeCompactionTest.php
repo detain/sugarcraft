@@ -359,7 +359,7 @@ final class MemoryFlushBeforeCompactionTest extends TestCase
         self::assertSame('merges need two reviews', $this->store->get($mine)?->content());
         self::assertSame('deploys need two approvals', $this->store->get($changed)?->content());
         self::assertSame('releases go out on tuesday', $this->store->get($own)?->content());
-        $copies = glob($this->store->path() . '/' . \SugarCraft\Code\Memory\AutoNotes::COPIES . '/*/*.md') ?: [];
+        $copies = glob("{$this->store->path()}/" . \SugarCraft\Code\Memory\AutoNotes::COPIES . implode('/', ['', '*', '*.md'])) ?: [];
         self::assertCount(1, $copies);
         self::assertSame($before, file_get_contents($copies[0]));
 
