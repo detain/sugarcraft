@@ -654,7 +654,7 @@ final class ProcessExecutor implements ExecutorInterface
     /**
      * Spawn a worker process for the given agent.
      *
-     * Creates a proc_open descriptor with stdin/stdout pipes and starts
+     * Creates a proc_open descriptor for stdin and stdout and starts
      * a PHP worker script that handles the agent execution.
      *
      * @return array{process: resource, stdin: resource, stdout: resource, stderr: resource}
@@ -705,7 +705,8 @@ final class ProcessExecutor implements ExecutorInterface
         ]) . "\n";
 
         $descriptors = [
-            0 => ['pipe', 'r'],  // stdin
+            // stdin: the startup frame on it carries the provider's API key.
+            0 => ProcessContainment::secretDescriptor(),
             1 => ['pipe', 'w'],  // stdout
             2 => ['pipe', 'w'],  // stderr
         ];

@@ -1212,6 +1212,13 @@ final class ProcessExecutorTest extends TestCase
             tools: [['name' => 'grep'], 'sed', new \stdClass()],
         ));
 
+        // The frame carries the provider's API key, and any process of this
+        // user could read it out of a pipe before the worker does.
+        if (is_dir('/proc/self/fd')) {
+            $pid = proc_get_status($descriptor['process'])['pid'];
+            $this->assertStringStartsWith('socket:', (string) @readlink('/proc/' . $pid . '/fd/0'));
+        }
+
         // cat only flushes on EOF, so the write side has to go first.
         fclose($descriptor['stdin']);
         $deadline = microtime(true) + 5.0;
