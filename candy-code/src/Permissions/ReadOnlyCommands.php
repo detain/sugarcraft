@@ -492,7 +492,7 @@ final class ReadOnlyCommands
     }
 
     /**
-     * @param list<string> $directories where the shell may be when $command starts, beside the project's root;
+     * @param array<int|string, string> $directories where the shell may be when $command starts, beside the project's root;
      *        with $cdAnywhere, receives the operands of its `cd` commands and a {@see GIT} for each `git`
      */
     private static function judge(string $command, ?string $projectRoot, bool $cdAnywhere, array &$directories = []): bool
@@ -805,6 +805,7 @@ final class ReadOnlyCommands
      *        literally, else null; whether no value can begin with `-`; and
      *        every value it can have now, globs matched, or null for lines of
      *        input, which can name any file, unless they are `listed` names
+     * @param array<int|string, string> $directories
      * @param ?\Closure(array<string, mixed>): bool $covers
      */
     private static function itemsQualify(
@@ -858,6 +859,7 @@ final class ReadOnlyCommands
     /**
      * @param array<string, mixed>                                         $node
      * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
+     * @param array<int|string, string>                                    $directories
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function simpleQualifies(
@@ -1151,6 +1153,7 @@ final class ReadOnlyCommands
      *
      * @param array<string, mixed>                                         $node
      * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
+     * @param array<int|string, string>                                    $directories
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function forQualifies(
@@ -1221,6 +1224,7 @@ final class ReadOnlyCommands
      *
      * @param array<string, mixed>                                         $node
      * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
+     * @param array<int|string, string>                                    $directories
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function whileQualifies(
@@ -1285,6 +1289,7 @@ final class ReadOnlyCommands
      *
      * @param array<string, mixed>                                         $node
      * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
+     * @param array<int|string, string>                                    $directories
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function ifQualifies(

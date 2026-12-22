@@ -9,9 +9,11 @@ use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Config\LayeredSettings;
+use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostProc;
+use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\Tool;
 
 /**
@@ -294,6 +296,29 @@ final class BootstrapToolAndPermissionSettingsTest extends TestCase
      * The project here is TRUSTED and still cannot do it, which is the point —
      * a test with an untrusted project would pass for the wrong reason.
      */
+    /** A prefix rule written by hand covers the plain command, and an earlier rule still wins. */
+    public function testAPrefixRuleInTheSettingsFileCoversTheCommandAlone(): void
+    {
+        $this->writeUserSettings([
+            'permissionMode' => 'default',
+            'permissionRules' => [
+                ['pattern' => 'Bash(git fetch:*)', 'action' => 'allow'],
+                ['pattern' => 'Bash(git push:*)', 'action' => 'deny'],
+                ['pattern' => 'Bash(git push)', 'action' => 'allow'],
+                ['pattern' => 'Bash(git status:*)', 'action' => 'ask'],
+            ],
+        ]);
+
+        $gate = Bootstrap::permissionGate();
+        $decision = static fn (string $command): PermissionDecision => $gate->evaluate(new ToolCall('Bash', ['command' => $command]));
+
+        foreach (['git fetch' => PermissionDecision::Allow, 'git push' => PermissionDecision::Deny, 'git status' => PermissionDecision::Ask] as $command => $expected) {
+            self::assertSame($expected, $decision($command), $command);
+            self::assertSame($expected, $decision($command . ' origin'), $command . ' with an argument');
+        }
+        self::assertSame(PermissionDecision::Ask, $decision('git fetch-pack x'), 'a longer word is another command');
+    }
+
     public function testATrustedProjectCannotSetThePermissionModeAtAll(): void
     {
         $this->trustTheProject();

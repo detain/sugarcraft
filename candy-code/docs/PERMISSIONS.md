@@ -875,10 +875,13 @@ mode, `Bash{command: "rm -rf build"}`:
 | *(no rules)* with `command: "rm -rf /"` | Deny (step 0, the breaker) |
 
 One dialect is translated on load: a Claude Code `(prefix:*)` tail
-(`Bash(rm:*)`) is rewritten to the native `Bash(rm *)` by
-`PermissionRule::fromClaudePrefixDialect()` as `Bootstrap::permissionRules()`
-reads it — the raw spelling passes well-formedness and matches nothing, so a
-migrated settings file silently denied nothing until this. Only that exact
+(`Bash(rm:*)`) is rewritten by `PermissionRule::fromClaudePrefix()` as
+`Bootstrap::permissionRules()` reads it — the raw spelling passes
+well-formedness and matches nothing, so a migrated settings file silently
+denied nothing until this. For `Bash` it becomes two rules in its place, each
+with the entry's action: `Bash(git push:*)` is `Bash(git push)` and
+`Bash(git push *)`, so a `deny` or `ask` of it also holds for the plain
+command. A skill's `allowed-tools` list is read the same way. Only that exact
 `:*)`-at-end tail translates; everything else, `WebFetch(domain:github.com)`
 included, reaches the grammar byte-identically. Foreign agent preset files
 ride the same translation at import.

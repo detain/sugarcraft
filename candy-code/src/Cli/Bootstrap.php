@@ -8303,10 +8303,10 @@ public static function useMaxCost(?string $maxCost): void
             // ISS-012: a Claude-migrated `(prefix:*)` tail is translated to
             // the native form HERE, at the load boundary, before the grammar
             // ever sees it — the raw spelling passes well-formedness and
-            // matches nothing, which is the silent no-op this closes. The
-            // complaint below still names the user's own spelling.
-            $pattern = PermissionRule::fromClaudePrefixDialect($entry['pattern']);
-            $rejection = PermissionRule::patternRejectionReason($pattern);
+            // matches nothing. `Bash(git push:*)` is two patterns, the plain
+            // `git push` too. The complaint names the user's own spelling.
+            $patterns = PermissionRule::fromClaudePrefix($entry['pattern']);
+            $rejection = PermissionRule::patternRejectionReason($patterns[0]);
             if ($rejection !== null) {
                 $complaint = Lang::t('cli.warn.rule_bad_pattern', [
                     'key' => self::PERMISSION_RULES_CONFIG_KEY,
@@ -8328,7 +8328,7 @@ public static function useMaxCost(?string $maxCost): void
             $ruleSource = $source === RuleSource::User && ($entry['saved'] ?? false) === true
                 ? RuleSource::Saved
                 : $source;
-            $rules[] = new PermissionRule($pattern, $action, $ruleSource, $file);
+            array_push($rules, ...array_map(static fn (string $pattern): PermissionRule => new PermissionRule($pattern, $action, $ruleSource, $file), $patterns));
         }
 
         return $rules;

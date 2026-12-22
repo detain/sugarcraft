@@ -315,10 +315,10 @@ final class ActiveSkillEffectsTest extends TestCase
         );
 
         // R-EXT-1 honours the list AS WRITTEN, and 'as written' includes
-        // Claude Code's own dialect: `(prefix:*)` means the native
-        // `(prefix *)` — the exact rewrite the configured-rule loader applies.
+        // Claude Code's own dialect: `(prefix:*)` means the command alone and
+        // with arguments — the exact rewrite the configured-rule loader applies.
         $this->assertSame(
-            ['Read', 'Grep', 'Bash(composer *)'],
+            ['Read', 'Grep', 'Bash(composer)', 'Bash(composer *)'],
             array_map(static fn ($r) => $r->pattern, $effects->allowRules),
         );
     }

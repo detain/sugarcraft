@@ -42,6 +42,21 @@ final class PermissionRulesSourceTest extends TestCase
         self::assertSame(PermissionAction::Allow, $rules[0]->action);
     }
 
+    public function testBothPatternsOfAPrefixRuleKeepWhereItCameFrom(): void
+    {
+        $rules = Bootstrap::permissionRules(
+            ['permissionRules' => [['pattern' => 'Bash(git push:*)', 'action' => 'deny', 'saved' => true]]],
+            null,
+            RuleSource::User,
+            '/home/u/.candy-code/config.json',
+        );
+
+        self::assertSame(['Bash(git push)', 'Bash(git push *)'], array_column($rules, 'pattern'));
+        foreach ($rules as $rule) {
+            self::assertSame([PermissionAction::Deny, RuleSource::Saved, '/home/u/.candy-code/config.json'], [$rule->action, $rule->source, $rule->file]);
+        }
+    }
+
     public function testAProjectTierRuleKeepsTheProjectSource(): void
     {
         $rules = Bootstrap::permissionRules(

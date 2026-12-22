@@ -372,8 +372,8 @@ final readonly class ActiveSkillEffects
     /**
      * A skill's comma-folded tool list into matcher-ready rules, exactly as
      * written: each entry through the prefix dialect (`Bash(composer:*)`
-     * becomes the native `Bash(composer *)` prefix form the gate already
-     * speaks) and dropped when malformed, per the class docblock.
+     * becomes the native `Bash(composer)` and `Bash(composer *)` the gate
+     * already speaks) and dropped when malformed, per the class docblock.
      *
      * @return list<PermissionRule>
      */
@@ -389,11 +389,11 @@ final readonly class ActiveSkillEffects
             if ($entry === '') {
                 continue;
             }
-            $pattern = PermissionRule::fromClaudePrefixDialect($entry);
-            if (PermissionRule::patternRejectionReason($pattern) !== null) {
-                continue;
+            foreach (PermissionRule::fromClaudePrefix($entry) as $pattern) {
+                if (PermissionRule::patternRejectionReason($pattern) === null) {
+                    $rules[] = new PermissionRule($pattern, $action, RuleSource::Skill);
+                }
             }
-            $rules[] = new PermissionRule($pattern, $action, RuleSource::Skill);
         }
 
         return $rules;

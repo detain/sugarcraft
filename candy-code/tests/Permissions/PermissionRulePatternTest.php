@@ -740,10 +740,11 @@ final class PermissionRulePatternTest extends TestCase
             ],
         ]);
 
-        self::assertSame('Bash(rm *)', $rules[0]->pattern, 'the translated form is what the rule carries');
-        self::assertTrue($rules[0]->matches(new \SugarCraft\Code\ToolCall('Bash', ['command' => 'rm -rf build'], 'c1')));
-        self::assertSame('WebFetch(domain:github.com)', $rules[1]->pattern, 'a colon with no * tail is not the dialect');
-        self::assertSame('Bash(git *)', $rules[2]->pattern);
+        self::assertSame(['Bash(rm)', 'Bash(rm *)'], [$rules[0]->pattern, $rules[1]->pattern], 'the translated forms are what the rules carry');
+        self::assertSame([$rules[0]->action, $rules[0]->source, $rules[0]->file], [$rules[1]->action, $rules[1]->source, $rules[1]->file]);
+        self::assertTrue($rules[1]->matches(new \SugarCraft\Code\ToolCall('Bash', ['command' => 'rm -rf build'], 'c1')));
+        self::assertSame('WebFetch(domain:github.com)', $rules[2]->pattern, 'a colon with no * tail is not the dialect');
+        self::assertSame('Bash(git *)', $rules[3]->pattern);
 
         $loaded = \SugarCraft\Code\Cli\Bootstrap::permissionRules([
             'permissionRules' => [
