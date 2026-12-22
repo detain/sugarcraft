@@ -32,6 +32,7 @@ use SugarCraft\Code\Workflows\WorkflowJournalCursor;
 use SugarCraft\Code\Workflows\WorkflowJournalFold;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowProgressTail;
+use SugarCraft\Code\Workflows\WorkflowRecordFacts;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowRunId;
@@ -522,6 +523,53 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertGreaterThan($revision, $feed->revision());
         self::assertSame([WorkflowStep::INTERRUPTED, 0, ''], [$feed->steps()[0]->status, $feed->progress()->running, $feed->ended()]);
         self::assertFalse($feed->poll(), 'and that is all there is to say');
+    }
+
+    /** What the run wrote before it was killed is read first, however many polls that takes. */
+    public function testAnAgentThatEndedIsNeverShownInterruptedWhileItsEndIsStillUnread(): void
+    {
+        $runId = 'plan-0000000a-1';
+        file_put_contents(WorkflowRunLease::pathFor($this->h->dir, $runId), json_encode(['runId' => $runId, 'pid' => 999_999_999]));
+        $journal = WorkflowProgressJournal::forRun($this->h->dir, $runId);
+        $journal->runStarted($runId, 'demo', ['s']);
+        $journal->agentStarted('a', 's');
+        $feed = WorkflowStepFeed::forRun($this->h->dir, $runId);
+        $text = str_repeat('x', 400);
+        for ($i = 0; filesize($journal->path()) < 2 * WorkflowProgressTail::POLL_BYTES; $i++) {
+            $journal->agentStarted('b' . $i, $text);
+            $journal->agentSettled('b' . $i, $text, 'completed', 1, 0.0);
+        }
+        $journal->agentSettled('a', 's', 'completed', 1, 0.0);
+
+        $seen = [];
+        for ($polls = 0; $polls < 10 && $feed->poll(); $polls++) {
+            $seen[] = $feed->step('a')?->status;
+        }
+
+        self::assertGreaterThan(2, $polls);
+        self::assertSame([WorkflowStep::RUNNING, WorkflowStep::COMPLETED], array_values(array_unique($seen)));
+        self::assertSame(0, $feed->progress()->running);
+    }
+
+    /** Asked at every poll of every view of a killed run, whose record can be megabytes long. */
+    public function testAskingWhetherAKilledRunIsDrivenReadsItsRecordOnce(): void
+    {
+        $record = $this->h->dir . '/plan-0000000a-1.json';
+        $write = static function (int $pid) use ($record): void {
+            file_put_contents($record, json_encode(['workflowId' => 'plan-0000000a-1', 'status' => 'running', 'pid' => $pid, 'stageResults' => [str_repeat('x', $pid % 1000)]]));
+            // As if it had been there for a while.
+            WorkflowRecordFacts::of($record, time() + 60);
+        };
+        $write(999_999_999);
+        $before = WorkflowRecordFacts::decoded();
+
+        for ($i = 0; $i < 5; $i++) {
+            self::assertFalse(WorkflowEngine::isDriven($this->h->dir, 'plan-0000000a-1'));
+        }
+        self::assertSame($before, WorkflowRecordFacts::decoded());
+
+        $write(posix_getppid());
+        self::assertTrue(WorkflowEngine::isDriven($this->h->dir, 'plan-0000000a-1'), 'another process took the run up');
     }
 
     /** @return iterable<string, array{string, \Closure(string, int): void}> */

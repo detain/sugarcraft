@@ -12,6 +12,7 @@ use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Session\SessionLock;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowRecordFacts;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowRunEntry;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
@@ -167,31 +168,64 @@ final class WorkflowRunRetentionTest extends TestCase
         self::assertTrue(WorkflowRunNumbers::in($this->dir)->wasPruned('plan-0000000a-1'));
     }
 
+    /** A record can be megabytes long, so it is not read to keep a run there is room for, nor twice. */
+    public function testNoRecordIsReadWhileThereIsRoomAndEachOnlyOnce(): void
+    {
+        foreach ([1, 2, 3] as $number) {
+            $this->plan('plan-0000000a-' . $number, 30 - $number);
+            $this->write('plan-0000000a-' . $number . '.json', ['status' => 'paused', 'pausedCleanly' => true], 30 - $number);
+        }
+        $before = WorkflowRecordFacts::decoded();
+
+        self::assertSame([], $this->prune(keep: 3));
+        self::assertSame($before, WorkflowRecordFacts::decoded(), 'there is room');
+
+        foreach ([1, 2, 3] as $number) {
+            // As if the files had been there for a while.
+            WorkflowRecordFacts::of($this->dir . '/plan-0000000a-' . $number . '.json', time() + 60);
+        }
+        self::assertSame([], $this->prune(keep: 0));
+        self::assertSame([], $this->prune(keep: 0));
+        self::assertSame($before + 3, WorkflowRecordFacts::decoded());
+    }
+
     /** Sizing the runs takes a while: one resumed meanwhile must not lose its files. */
     #[DataProvider('resumes')]
     public function testARunResumedWhileTheOthersWereJudgedIsKept(\Closure $resume): void
     {
         $this->plan('plan-0000000a-1', 40);
-        $this->plan('plan-0000000a-2', 30);
-        $live = [];
-        $judge = function (string $runId) use (&$live, $resume): bool {
-            // The older run is judged last, and the newer one is resumed then.
-            if ($runId === 'plan-0000000a-1' && $live === []) {
-                $live[] = 'seen';
-                $resume($this->dir, 'plan-0000000a-2');
+        $this->plan('plan-0000000a-2', 30, session: 'closed-for-now');
+        touch($this->dir . '/.plan-0000000a-2.plan.lock');
+        $asked = [];
+        $live = false;
+        $session = null;
+        $judge = function (string $runId) use (&$asked, &$live, &$session, $resume): bool {
+            $asked[] = $runId;
+            // Asked a second time, the older run is about to be deleted: both have been judged.
+            if ($asked === ['plan-0000000a-1', 'plan-0000000a-2', 'plan-0000000a-1']) {
+                touch($this->dir . '/.plan-0000000c-7.plan.lock');
+                $done = $resume($this->dir, 'plan-0000000a-2');
+                $live = $done === true;
+                $session = $done;
             }
 
-            return \in_array($runId, $live, true);
+            return $live && $runId === 'plan-0000000a-2';
         };
 
         $pruned = WorkflowRunRetention::in($this->dir, 0, $judge, PHP_INT_MAX, static fn (): int => self::NOW)->prune('');
 
+        if ($session instanceof SessionLock) {
+            $session->release();
+        }
+        self::assertSame(['plan-0000000a-1', 'plan-0000000a-2', 'plan-0000000a-1', 'plan-0000000a-2'], $asked);
         self::assertSame(['plan-0000000a-1'], $pruned);
+        self::assertFileExists($this->dir . '/.plan-0000000a-2.plan.lock', 'the lock of a run that stayed');
+        self::assertFileExists($this->dir . '/.plan-0000000c-7.plan.lock', 'a number that nobody wrote down');
         self::assertFileExists($this->dir . '/plan-0000000a-2.plan');
         self::assertFileDoesNotExist($this->dir . '/plan-0000000a-1' . WorkflowRunLease::SUFFIX);
     }
 
-    /** @return iterable<string, array{\Closure(string, string): void}> */
+    /** @return iterable<string, array{\Closure(string, string): mixed}> */
     public static function resumes(): iterable
     {
         yield 'a process took its lease' => [static function (string $dir, string $runId): void {
@@ -208,6 +242,8 @@ final class WorkflowRunRetentionTest extends TestCase
         yield 'its lease cannot be taken' => [static function (string $dir, string $runId): void {
             symlink('/nonexistent', WorkflowRunLease::pathFor($dir, $runId));
         }];
+        yield 'only the engine can tell that it is driven' => [static fn (string $dir, string $runId): bool => true];
+        yield 'the session that started it was opened' => [static fn (string $dir, string $runId): ?SessionLock => SessionLock::acquire(\dirname($dir, 2) . '/' . SessionLock::DIRECTORY, 'closed-for-now')];
     }
 
     public function testARunThatCannotBeReadInFullStaysAndTheOthersStillGo(): void

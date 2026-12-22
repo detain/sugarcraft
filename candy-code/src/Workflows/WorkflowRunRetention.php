@@ -46,7 +46,7 @@ final class WorkflowRunRetention
     public const MAX_BYTES = 2_147_483_648;
 
     /**
-     * @param \Closure(string $runId): bool $isLive whether a process is driving the run
+     * @param \Closure(string $runId, string $workflow): bool $isLive whether a process is driving the run; $workflow is its workflow's name
      * @param ?string $unclear why the user's limit is not known, for the user; nothing is deleted then
      */
     private function __construct(
@@ -61,7 +61,7 @@ final class WorkflowRunRetention
 
     /**
      * @param string $recordDirectory {@see WorkflowEngine::runRecordDirectory()}
-     * @param \Closure(string $runId): bool $isLive whether a process is driving the run
+     * @param \Closure(string $runId, string $workflow): bool $isLive whether a process is driving the run; $workflow is its workflow's name
      * @param ?\Closure(): int $now the clock, in Unix seconds
      */
     public static function in(string $recordDirectory, int $keepRuns, \Closure $isLive, int $maxBytes = self::MAX_BYTES, ?\Closure $now = null): self
@@ -74,7 +74,7 @@ final class WorkflowRunRetention
      * does not parse, and a value that is not a limit, keep every run and say
      * so: the default would delete runs the user may have asked to keep.
      *
-     * @param \Closure(string $runId): bool $isLive
+     * @param \Closure(string $runId, string $workflow): bool $isLive
      * @param ?\Closure(): int $now
      */
     public static function configured(string $recordDirectory, \Closure $isLive, ?\Closure $now = null): self
@@ -136,53 +136,58 @@ final class WorkflowRunRetention
      *
      * @param string $current the run being started, which always stays
      * @param ?string $session the session starting it, whose runs stay
-     * @return list<string> the ids of the runs deleted
+     * @return list<string> the ids of the runs deleted, the oldest first
      */
     public function prune(string $current, ?string $session = null): array
     {
-        $kept = [];
-        $old = [];
-        $standing = null;
-        foreach (WorkflowRunCatalog::in($this->recordDirectory)->runs() as $run) {
-            if ($run->id === $current
-                || !$this->isPastItsDays($run)
-                || $this->isStanding($run->id, $standing ??= $this->standingRecords())
-                || $this->isOfAnOpenSession($run, $session)
-                || ($this->isLive)($run->id)
-            ) {
-                $kept[] = $run->id;
-            } else {
-                $old[] = $run->id;
-            }
-        }
-        if ($old !== [] && $this->unclear !== null) {
-            RuntimeNoticeSink::warn($this->unclear);
+        $runs = WorkflowRunCatalog::in($this->recordDirectory)->runs();
+        // The oldest first, and none is judged that need not go: judging may
+        // take reading a record of megabytes.
+        $old = array_reverse(array_filter($runs, fn (WorkflowRunEntry $run): bool => $run->id !== $current && $this->isPastItsDays($run)));
+        if ($this->unclear !== null) {
+            foreach ($old as $run) {
+                if (!$this->isNeeded($run, $session)) {
+                    RuntimeNoticeSink::warn($this->unclear);
 
-            return [];
+                    return [];
+                }
+            }
         }
 
         $over = [];
-        if ($old !== []) {
-            $count = \count($kept);
-            $bytes = array_sum(array_map(fn (string $runId): int => $this->bytesOf($runId) ?? 0, $kept));
-            foreach ($old as $runId) {
-                $size = $this->bytesOf($runId);
-                $count++;
-                $bytes += $size ?? 0;
-                if ($size !== null && ($over !== [] || $count > $this->keepRuns || $bytes > $this->maxBytes)) {
-                    $over[] = $runId;
+        if ($old !== [] && $this->unclear === null) {
+            $sizes = [];
+            foreach ($runs as $run) {
+                $sizes[$run->id] = $this->bytesOf($run->id);
+            }
+            $count = \count($runs);
+            $bytes = array_sum($sizes);
+            foreach ($old as $run) {
+                if ($count <= $this->keepRuns && $bytes <= $this->maxBytes) {
+                    break;
                 }
+                if ($sizes[$run->id] === null || $this->isNeeded($run, $session)) {
+                    continue;
+                }
+                $over[$run->id] = $run;
+                $count--;
+                $bytes -= $sizes[$run->id];
             }
         }
 
         $locks = $this->orphanLocks();
         try {
-            WorkflowRunNumbers::in($this->recordDirectory)->remember([...$over, ...array_values($locks)]);
+            WorkflowRunNumbers::in($this->recordDirectory)->remember([...array_map('strval', array_keys($over)), ...array_values($locks)]);
         } catch (\Throwable) {
             // A number nobody wrote down could be given out again: keep the evidence.
             return [];
         }
-        $pruned = array_values(array_filter($over, fn (string $runId): bool => $this->removeUnlessInUse($runId, $session)));
+        $pruned = [];
+        foreach ($over as $run) {
+            if ($this->removeUnlessInUse($run, $session)) {
+                $pruned[] = $run->id;
+            }
+        }
         // Read again: a run that was kept after all still owns its locks.
         foreach ($this->orphanLocks() as $lock => $runId) {
             if (isset($locks[$lock]) || \in_array($runId, $pruned, true)) {
@@ -194,14 +199,15 @@ final class WorkflowRunRetention
     }
 
     /**
-     * Delete run $runId, unless somebody began to use it since it was judged.
+     * Delete $run, unless somebody began to use it since it was judged.
      * Sizing the runs and waiting for the counter's lock take long enough for
      * a resume to begin, so everything is asked again while this process holds
      * the run's lease, which refuses a resume from here on.
      */
-    private function removeUnlessInUse(string $runId, ?string $session): bool
+    private function removeUnlessInUse(WorkflowRunEntry $run, ?string $session): bool
     {
-        if (($this->isLive)($runId)) {
+        $runId = $run->id;
+        if (($this->isLive)($runId, $run->name)) {
             return false;
         }
         try {
@@ -213,8 +219,8 @@ final class WorkflowRunRetention
         $run = WorkflowRunCatalog::in($this->recordDirectory)->run($runId);
         if (!WorkflowRunLease::isHeldHere($this->recordDirectory, $runId)
             || !$this->isPastItsDays($run)
-            || $this->isStanding($runId, $this->standingRecords())
             || $this->isOfAnOpenSession($run, $session)
+            || $this->isStanding($runId)
         ) {
             WorkflowRunLease::release($this->recordDirectory, $runId);
 
@@ -225,6 +231,14 @@ final class WorkflowRunRetention
         return true;
     }
 
+    /** Whether $run, past its days, must stay all the same. */
+    private function isNeeded(WorkflowRunEntry $run, ?string $session): bool
+    {
+        return $this->isOfAnOpenSession($run, $session)
+            || ($this->isLive)($run->id, $run->name)
+            || $this->isStanding($run->id);
+    }
+
     private function isPastItsDays(WorkflowRunEntry $run): bool
     {
         return $run->activeAt <= ($this->now)() - self::MIN_AGE_SECONDS;
@@ -232,33 +246,43 @@ final class WorkflowRunRetention
 
     /**
      * Whether run $runId is a pause somebody may resume, or has a record that
-     * cannot be read and so may be one.
-     *
-     * @param array<string, true> $saved {@see standingRecords()}
+     * cannot be read and so may be one. What a killed run left is neither: it
+     * counts like a failed run's.
      */
-    private function isStanding(string $runId, array $saved): bool
+    private function isStanding(string $runId): bool
     {
         if (!WorkflowRunId::isValid($runId)) {
+            $saved = $this->standingRecords();
+
             // `<workflow>-<8 hex>`: a damaged record does not say which of the workflow's runs it is.
             return isset($saved[$runId]) || isset($saved[substr($runId, 0, (int) strrpos($runId, '-')) . '.json']);
         }
         $file = $this->recordDirectory . '/' . $runId . '.json';
-        if (!file_exists($file)) {
-            return false;
+        $record = WorkflowRecordFacts::of($file);
+        if ($record === null) {
+            return file_exists($file);
         }
-        $record = json_decode((string) @file_get_contents($file), true);
-        if (!is_array($record) || !is_string($record['status'] ?? null)) {
+        if (!is_string($record['status'] ?? null)) {
             return true;
         }
 
-        // Without the marker but with a writer's pid it is what a killed run
-        // of an older version left; without either, a pause of an older one.
-        return $record['status'] === WorkflowStatus::Paused->value
+        return self::isPause($record);
+    }
+
+    /**
+     * Without the marker but with a writer's pid it is what a killed run of an
+     * older version left; without either, a pause of an older one.
+     *
+     * @param array<string, mixed> $record
+     */
+    private static function isPause(array $record): bool
+    {
+        return ($record['status'] ?? null) === WorkflowStatus::Paused->value
             && (($record['pausedCleanly'] ?? null) === true || !isset($record['pid']));
     }
 
     /**
-     * The runs of saved workflows whose record stands. It is named for the
+     * The runs of saved workflows whose record is a pause. It is named for the
      * workflow, not for the run, so the run's id is read out of it; one that
      * cannot be read is listed under its file name.
      *
@@ -267,17 +291,28 @@ final class WorkflowRunRetention
     private function standingRecords(): array
     {
         $ids = [];
-        foreach (glob($this->recordDirectory . '/*.json') ?: [] as $file) {
-            if (WorkflowRunId::isValid(basename($file, '.json'))) {
-                continue;
-            }
-            $id = json_decode((string) @file_get_contents($file), true)['workflowId'] ?? null;
+        foreach ($this->savedRecords() as $file => $record) {
+            $id = $record['workflowId'] ?? null;
             $ids[is_string($id) ? $id : basename($file)] = true;
         }
 
         return $ids;
     }
 
+    /** @return array<string, array<string, mixed>> what the saved workflows' records say, by path */
+    private function savedRecords(): array
+    {
+        $records = [];
+        foreach (glob($this->recordDirectory . '/*.json') ?: [] as $file) {
+            if (!WorkflowRunId::isValid(basename($file, '.json'))) {
+                $records[$file] = WorkflowRecordFacts::of($file) ?? [];
+            }
+        }
+
+        return $records;
+    }
+
+    /** Whether the session that started $run is open, or may be because nobody can tell which one it was. */
     private function isOfAnOpenSession(WorkflowRunEntry $run, ?string $session): bool
     {
         return $run->session !== null && ($run->session === $session || $this->isOpen($run->session));

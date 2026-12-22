@@ -1824,6 +1824,10 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — lock(): opens (`c`) the journal\'s own `.lock` beside it to flock the '
                 . 'rotation; nothing is read through the handle',
         ],
+        'Workflows/WorkflowRecordFacts.php|file_get_contents' => [
+            'SELF_LOCATED — of(): a run\'s own `.running/` record, for its status, its writer\'s pid and the run id it '
+                . 'names; the pid is re-proved against /proc, and one that cannot be read keeps the run',
+        ],
         'Workflows/WorkflowResumeRequest.php|file_get_contents' => [
             'SELF_LOCATED — take(): the `.running/<runId>.resume.json` a resume staged (0600) for '
                 . 'the daemon, read once and unlinked; its plan is linted and parsed as data',
@@ -1854,12 +1858,6 @@ final class ReadPathCensusTest extends TestCase
         'Workflows/WorkflowRunNumbers.php|scandir' => [
             'NAMES_ONLY — evidence(): the names in `.running/`, `subagents/` and `mailboxes/`, for the '
                 . 'run ids they carry',
-        ],
-        'Workflows/WorkflowRunRetention.php|file_get_contents' => [
-            'SELF_LOCATED — standingRecords(): a saved workflow\'s own `.running/<name>.json`, for the '
-                . 'run id it names; the id only ever keeps a run from being deleted',
-            'SELF_LOCATED — isStanding(): a plan run\'s own `.running/<runId>.json`, for whether it is a pause; '
-                . 'one that cannot be read keeps the run',
         ],
         'Workflows/WorkflowRunRetention.php|glob' => [
             'NAMES_ONLY — standingRecords(): the `.running/*.json` names',
