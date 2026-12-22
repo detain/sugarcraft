@@ -5,10 +5,17 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Commands\CommandRegistry;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 
@@ -47,6 +54,8 @@ use SugarCraft\Code\Tui\Renderer as TuiRenderer;
  */
 final class HostedFrameReadsThePaneTest extends TestCase
 {
+    use HomeSandboxTrait;
+
     private ProviderInterface $provider;
 
     protected function setUp(): void
@@ -132,6 +141,38 @@ final class HostedFrameReadsThePaneTest extends TestCase
         $this->assertStringContainsString('╭ agents ', $agents);
         $this->assertStringNotContainsString('╭ files ', $agents);
         $this->assertStringNotContainsString('┌ chat ', $agents);
+    }
+
+    /**
+     * `/help` opens at its heading beside the docked Files pane, whose columns
+     * the chat does not have.
+     */
+    public function testHelpOpensAtItsHeadingBesideADockedPane(): void
+    {
+        $dir = sys_get_temp_dir() . '/cc-help-pane-' . bin2hex(random_bytes(6));
+        mkdir($dir, 0700, true);
+        $this->useHomeSandbox($dir);
+        try {
+            foreach ([[80, 24], [120, 40], [200, 60]] as [$cols, $rows]) {
+                foreach ([[], [Message::user('hello'), Message::assistant(str_repeat('a long answer ', 60))]] as $history) {
+                    TuiRenderer::setSize($cols, $rows);
+                    [$app] = App::new($this->provider, 'test-model')
+                        ->withChat(new Chat(history: $history, inputBuf: '/help'))
+                        ->update(new WindowSizeMsg($cols, $rows));
+                    $this->assertStringContainsString(' files ', TuiRenderer::renderView($app, $cols, $rows)->body, 'fixture: Files is docked');
+
+                    [$app] = $app->update(new KeyMsg(KeyType::Enter));
+                    $lines = explode("\n", Ansi::strip(TuiRenderer::renderView($app, $cols, $rows)->body));
+                    $at = array_key_first(preg_grep('/' . preg_quote(Lang::t('chat.help.heading', ['count' => count(CommandRegistry::slashCommands())]), '/') . '/', $lines));
+
+                    $this->assertNotNull($at, "the heading is on screen at {$cols}x{$rows}");
+                    $this->assertLessThan(5, $at, "at its top at {$cols}x{$rows}");
+                }
+            }
+        } finally {
+            $this->restoreHomeSandbox();
+            exec('rm -rf ' . escapeshellarg($dir));
+        }
     }
 
     /**

@@ -12463,8 +12463,11 @@ final class Chat implements Model
     private function handleHelpCommand(array $args): array
     {
         $commands = $this->slashCommandRows();
+        // Under the shell $this->cols is the terminal, and a docked pane
+        // leaves the chat fewer.
+        $cols = $this->cols ?? 80;
         $text = $args === []
-            ? CommandHelp::listing($commands, $this->cols ?? 80)
+            ? CommandHelp::listing($commands, min($cols, Renderer::transcriptCols() ?: $cols))
             : CommandHelp::topic($args[0], $commands);
         $next = $this->withInputBuf('')->mutate(['history' => [
             ...$this->history,

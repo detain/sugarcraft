@@ -1555,6 +1555,12 @@ final class Renderer
         return self::publishedFrame()->transcriptRows();
     }
 
+    /** Columns the chat had in the last painted screen, docked panes taken off; 0 before the first one. */
+    public static function transcriptCols(): int
+    {
+        return self::publishedFrame()->transcriptCols();
+    }
+
     /** 1-based row of the status bar in the last painted screen; 0 before the first one. */
     public static function statusBarRow(): int
     {
@@ -2454,7 +2460,7 @@ final class Renderer
             $drawing->noteTranscriptView($sliceStart - $aboveRows, $available, $chat->cols(), $chat->rows());
         }
         $drawing->noteMaxScrollOffset($overflow);
-        $drawing->noteScreenRows(max(0, $available - $popup), $available + $headerRows + 1);
+        $drawing->noteScreenRows(max(0, $available - $popup), $available + $headerRows + 1, $chat->cols());
         if ($overflow > 0) {
             $contentLines = array_slice($contentLines, $sliceStart - $skipped, $available);
         } else {

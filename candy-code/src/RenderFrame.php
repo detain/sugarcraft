@@ -242,6 +242,9 @@ final class RenderFrame
     /** See {@see noteScreenRows()}. */
     private int $statusBarRow = 0;
 
+    /** See {@see noteScreenRows()}. */
+    private int $transcriptCols = 0;
+
     /**
      * How far this frame's keybinding reference overflowed its box, in lines;
      * 0 when it fits or was not painted. {@see Chat::withKeyHelp()} clamps
@@ -669,12 +672,20 @@ final class RenderFrame
 
     /**
      * How the screen was divided: the rows it had for the transcript, with
-     * everything around it counted, and the 1-based row of the status bar.
+     * everything around it counted, and the 1-based row of the status bar;
+     * and the columns the chat was painted at, fewer than the terminal has
+     * when a pane stands beside it.
      */
-    public function noteScreenRows(int $transcript, int $statusBar): void
+    public function noteScreenRows(int $transcript, int $statusBar, int $cols): void
     {
         $this->transcriptRows = $transcript;
         $this->statusBarRow = $statusBar;
+        $this->transcriptCols = $cols;
+    }
+
+    public function transcriptCols(): int
+    {
+        return $this->transcriptCols;
     }
 
     public function transcriptRows(): int
