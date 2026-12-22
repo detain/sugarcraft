@@ -228,6 +228,147 @@ final class ColumnTest extends TestCase
         $this->assertLessThanOrEqual(5, \SugarCraft\Core\Util\Width::string($result));
     }
 
+    // ---- withTruncation() (FBX-S34, finding-052) ------------------------
+
+    public function testDefaultTruncationIsTodaysHardClipByteIdentical(): void
+    {
+        // '' is the shipped default, and the door's own off spelling: for
+        // BOTH fixture polarities the armed-off cell equals the pre-door
+        // bytes, and those bytes are today's silent hard clip.
+        $off = TruncatedColumn::plain()->withTruncation('');
+        $this->assertSame('', $off->truncationHint);
+        foreach ([TruncatedColumn::FITS, TruncatedColumn::OVERFLOWS] as $value) {
+            $this->assertSame(
+                TruncatedColumn::plain()->padded($value, 0),
+                $off->padded($value, 0),
+                "withTruncation('') must not move a byte on " . json_encode($value),
+            );
+        }
+        $this->assertSame('abcde', TruncatedColumn::plain()->padded(TruncatedColumn::OVERFLOWS, 0));
+    }
+
+    public function testTruncatedCellEndsWithTheHintAtExactlyColumnWidth(): void
+    {
+        // Truncated polarity: the cut reserves the column's last cell for
+        // the hint — 4 content cells + '…' = 5, so 'abcdefgh' shows as
+        // 'abcd…' and the cell still measures exactly the column width.
+        $cell = TruncatedColumn::armed()->padded(TruncatedColumn::OVERFLOWS, 0);
+        $this->assertSame('abcd' . TruncatedColumn::HINT, $cell);
+        $this->assertSame(
+            TruncatedColumn::WIDTH,
+            \SugarCraft\Core\Util\Width::string($cell),
+            'the cut cell measures exactly the column width',
+        );
+    }
+
+    public function testCompleteCellNeverGainsTheHintAtExactlyColumnWidth(): void
+    {
+        // Complete polarity: a fitting value paints the bytes it painted
+        // before the door existed — hint armed or not.
+        $cell = TruncatedColumn::armed()->padded(TruncatedColumn::FITS, 0);
+        $this->assertSame('abc  ', $cell);
+        $this->assertSame(TruncatedColumn::plain()->padded(TruncatedColumn::FITS, 0), $cell);
+        $this->assertSame(
+            TruncatedColumn::WIDTH,
+            \SugarCraft\Core\Util\Width::string($cell),
+            'the complete cell measures exactly the column width',
+        );
+    }
+
+    public function testHintAppliesToTheFormattedValueNotTheRawOne(): void
+    {
+        // The pipeline is formatter → sanitize → truncate/pad, so the
+        // overflow test sees the formatter's answer.
+        $col = TruncatedColumn::armed()->withFormatter(static fn (string $v): string => $v . '!!!');
+        $this->assertSame('abc!' . TruncatedColumn::HINT, $col->padded(TruncatedColumn::FITS, 0));
+        // And a formatter keeping the value inside the budget gains no hint.
+        $short = TruncatedColumn::armed()->withFormatter(static fn (string $v): string => 'ab');
+        $this->assertSame('ab   ', $short->padded(TruncatedColumn::OVERFLOWS, 0));
+    }
+
+    public function testHintRespectsWideGlyphsNoMidGraphemeCut(): void
+    {
+        // '東東京' is 6 cells in a 5-cell column: the hint takes the last
+        // cell, the content gets 4 — two full glyphs, never half a cluster.
+        $col = Column::new('X', 5)->withTruncation('…');
+        $cell = $col->padded('東東京', 0);
+        $this->assertSame('東東' . TruncatedColumn::HINT, $cell);
+        $this->assertSame(5, \SugarCraft\Core\Util\Width::string($cell));
+    }
+
+    public function testHiddenColumnPaintsNoCellHintIncluded(): void
+    {
+        // The width-0 law outranks the hint: a hidden column contributes
+        // no cell at all.
+        $col = Column::new('T', 0)->withTruncation('…');
+        $this->assertSame('', $col->padded('abc', 0));
+    }
+
+    public function testWidthOneColumnShowsTheHintAloneWhenCut(): void
+    {
+        // The uniform rule at its degenerate width: the cut reserves the
+        // last (only) cell for the hint, so a cut cell answers '…' and a
+        // fitting cell answers its own byte — the ambiguity is resolved
+        // even where no content survives.
+        $col = Column::new('X', 1)->withTruncation('…');
+        $this->assertSame('…', $col->padded('ab', 0));
+        $this->assertSame('a', $col->padded('a', 0));
+    }
+
+    public function testHintDoorRefusesAnythingNotOneSanitizedCell(): void
+    {
+        $col = Column::new('X', 5);
+        // '…>' is two cells, '東' one wide cell, "a\nb" two cells over
+        // three codepoints, \x07 sanitizes away to nothing, \t measures
+        // four, and '\x1b[31m' alone sanitizes to nothing.
+        foreach (['…>', "\u{6771}", "a\nb", "\x07", "\t", "\x1b[31m"] as $bad) {
+            $threw = false;
+            try {
+                $col->withTruncation($bad);
+            } catch (\InvalidArgumentException $e) {
+                $threw = true;
+                $this->assertStringContainsString('truncation hint', $e->getMessage());
+            }
+            $this->assertTrue(
+                $threw,
+                'the hint door must refuse ' . json_encode($bad, JSON_INVALID_UTF8_SUBSTITUTE),
+            );
+        }
+    }
+
+    public function testEscapeDecoratedHintIsSanitizedAtTheDoor(): void
+    {
+        // The door sanitizes before it measures, so a decorated hint
+        // stores its clean rune — the knob cannot smuggle colour past the
+        // Trust boundary the README states for cells.
+        $col = Column::new('X', 5)->withTruncation("\x1b[31m…\x1b[0m");
+        $this->assertSame('…', $col->truncationHint);
+        $this->assertSame(
+            TruncatedColumn::armed()->padded(TruncatedColumn::OVERFLOWS, 0),
+            $col->padded(TruncatedColumn::OVERFLOWS, 0),
+        );
+    }
+
+    public function testWithTruncationStaysImmutable(): void
+    {
+        $plain = Column::new('X', 5);
+        $armed = $plain->withTruncation('…');
+        $this->assertNotSame($plain, $armed);
+        $this->assertSame('', $plain->truncationHint, 'the source column keeps its default');
+        $this->assertSame('…', $armed->truncationHint);
+        // ... and the carried hint survives the other doors' rebuilds.
+        $this->assertSame('…', $armed->withAlign('right')->withStyle('31')->truncationHint);
+    }
+
+    public function testHintRendersInsideTheColumnStyleAtFrameLevel(): void
+    {
+        // The style wraps the FULL padded cell, hint included; the frame
+        // proves padded() is the single truncation site render() reads.
+        $t = (new Table())
+            ->addColumn(Column::new('N', 5)->withStyle('31')->withTruncation('…'))
+            ->addRow(['abcdefgh']);
+        $this->assertStringContainsString("\x1b[31mabcd…\x1b[0m", $t->render());
+    }
     // ---- sorted() / unsorted() -------------------------------------------
 
     public function testSortedSetsDirectionAndPriority(): void

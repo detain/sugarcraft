@@ -14,7 +14,7 @@ use SugarCraft\Flexbox\Support\Sgr;
  * Defines a single column: title, width, alignment, per-column ANSI style
  * (applied to every data cell of that column at render — the SGR parameter
  * string, e.g. '31' or '1;38;5;196', wrapped as `CSI <style> m`), formatter,
- * and optional sort.
+ * optional truncation hint, and optional sort.
  *
  * Instances are immutable: every `with*` and the sort-state mutators return a
  * NEW Column (house style — see sugar-style/src/Style.php); `new()` is the
@@ -44,6 +44,7 @@ final class Column
         Align|string $align = 'left',
         public readonly string $ansiStyle = '',
         ?callable $formatter = null,
+        public readonly string $truncationHint = '',
     ) {
         $this->align = self::alignOf($align);
         // Width is a cell budget consumed by str_repeat/Width padding: a
@@ -73,10 +74,11 @@ final class Column
         string $align,
         string $ansiStyle,
         ?callable $formatter,
+        string $truncationHint,
         int $sortDir,
         int $sortPriority,
     ): self {
-        $col = new self($title, $width, $align, $ansiStyle, $formatter);
+        $col = new self($title, $width, $align, $ansiStyle, $formatter, $truncationHint);
         // Access private properties directly since we're in the same class.
         $col->sortDir = $sortDir;
         $col->sortPriority = $sortPriority;
@@ -90,10 +92,10 @@ final class Column
      * door, and the delta map states exactly what each mutator owns.
      *
      * Dated exemption (S-X06 ruling 2026-11-13, stamped 2026-12-18):
-     * Column carries 7 positional fields — the AGENTS.md threshold at
+     * Column carries 8 positional fields — the AGENTS.md threshold at
      * which a carrier rides the core Concerns\Mutable trait — but the
-     * trait spreads through the constructor and this door takes 5 of
-     * the 7: sortDir/sortPriority are authored post-construction by
+     * trait spreads through the constructor and this door takes 6 of
+     * the 8: sortDir/sortPriority are authored post-construction by
      * sorted()/unsorted() and carried by fromState, never passed by
      * callers. Folding them into the public ctor would widen the entry
      * point for no caller benefit, so the trait spread cannot apply
@@ -110,6 +112,7 @@ final class Column
             $changes['align'] ?? $this->align,
             $changes['ansiStyle'] ?? $this->ansiStyle,
             \array_key_exists('formatter', $changes) ? $changes['formatter'] : $this->formatter,
+            $changes['truncationHint'] ?? $this->truncationHint,
             $changes['sortDir'] ?? $this->sortDir,
             $changes['sortPriority'] ?? $this->sortPriority,
         );
@@ -215,6 +218,55 @@ final class Column
     }
 
     /**
+     * Arm the cut signal for this column (finding-052).
+     *
+     * A hard clip is silent: an 8-cell value shown in a 5-cell column and
+     * the 5-cell value it was cut to paint the SAME bytes, so the frame
+     * cannot answer "was this truncated?". With a hint armed, a cell that
+     * overflows the column width reserves its LAST cell for the hint — a
+     * truncated cell always ends with it, a complete cell never gains one.
+     * The documented residual: a complete value that already ends in the
+     * hint rune is byte-indistinguishable from a cut one; pick a hint your
+     * data cannot end with.
+     *
+     * The default `''` is today's hard clip, byte-identical. Any other
+     * value rides the same one-cell door as the sort arrows and the
+     * more-content hint: sanitized first (an escape-decorated hint stores
+     * its clean rune — the door cannot be repurposed as a colour channel),
+     * then refused unless it measures exactly one cell over one codepoint.
+     * A width-0 column stays the hidden-column law — it contributes no
+     * cell at all, hint included.
+     */
+    public function withTruncation(string $hint): self
+    {
+        if ($hint === '') {
+            return $this->mutate(['truncationHint' => '']);
+        }
+        return $this->mutate(['truncationHint' => self::assertOneCellHint($hint)]);
+    }
+
+    /**
+     * The one-cell door {@see self::withTruncation()} runs its hint
+     * through: sanitize, then measure — same law, stated by name, as the
+     * Viewport more-content rune door.
+     */
+    private static function assertOneCellHint(string $hint): string
+    {
+        $clean = \SugarCraft\Core\Util\Sanitize::untrusted($hint);
+        $cells = \SugarCraft\Core\Util\Width::string($clean);
+        $codepoints = mb_strlen($clean, 'UTF-8');
+        if ($cells !== 1 || $codepoints !== 1) {
+            throw new \InvalidArgumentException(sprintf(
+                'The truncation hint must be a single sanitized rune measuring one terminal cell; received %s (measuring %d cell(s) over %d codepoint(s)). A control byte, embedded newline or multi-cell rune corrupts the cell-width arithmetic of every padded cell.',
+                json_encode($hint, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE),
+                $cells,
+                $codepoints,
+            ));
+        }
+        return $clean;
+    }
+
+    /**
      * Author this column as a sort key. The direction is NORMALIZED to
      * the header-arrow contract: > 0 renders as +1 (ascending), < 0 as
      * -1 (descending), 0 clears the marker.
@@ -269,7 +321,18 @@ final class Column
     {
         $v = $this->format($value, $rowIndex);
 
-        // Clamp to display width using ANSI-aware truncation (no mid-grapheme cuts).
+        // Clamp to display width using ANSI-aware truncation (no mid-grapheme
+        // cuts). An armed hint changes only the OVERFLOW face (finding-052):
+        // the column's last cell is reserved for the hint, and the re-clip
+        // below still holds — the leg lands at exactly `width` cells. The
+        // width-0 hidden-column law wins over the hint: no cell is painted.
+        if (
+            $this->truncationHint !== ''
+            && $this->width > 0
+            && \SugarCraft\Core\Util\Width::string($v) > $this->width
+        ) {
+            $v = \SugarCraft\Core\Util\Width::truncateAnsi($v, $this->width - 1) . $this->truncationHint;
+        }
         $v = \SugarCraft\Core\Util\Width::truncateAnsi($v, $this->width);
 
         // Pad using Width methods for correct visual alignment.

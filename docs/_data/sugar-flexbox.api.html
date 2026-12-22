@@ -177,6 +177,7 @@
 <tr><td><code>withStyle(?string $ansiStyle): self</code></td><td>Set the SGR style applied to every data cell of this column at render (the cursor style is painted OVER this one on a cursor row — see Table::buildLines() — so the selected row stays visually dominant).</td></tr>
 <tr><td><code>clearStyle(): self</code></td><td>Clear this column&#039;s cell style.</td></tr>
 <tr><td><code>withFormatter(callable $fn): self</code></td><td>Attach a cell formatter: <code>fn(string $storedValue, int $rowIndex)</code> answering string or null (null keeps the raw value). The answer is checked at format time and a non-string return refuses with this column&#039;s title (FBX-35): an array would have silently became &#039;Array&#039; under the old cast and a plain object died a stack-trace away from the offending formatter.</td></tr>
+<tr><td><code>withTruncation(string $hint): self</code></td><td>Arm the cut signal for this column (finding-052).</td></tr>
 <tr><td><code>sorted(int $direction = 1, int $priority = 0): self</code></td><td>Author this column as a sort key. The direction is NORMALIZED to the header-arrow contract: &gt; 0 renders as +1 (ascending), &lt; 0 as -1 (descending), 0 clears the marker.</td></tr>
 <tr><td><code>unsorted(): self</code></td><td></td></tr>
 <tr><td><code>format(string $value, int $rowIndex): string</code></td><td></td></tr>

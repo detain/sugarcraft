@@ -56,7 +56,7 @@ intercept.
 ### Table
 - **Sortable columns** — `withSort($column, $ascending = true)` sets an order, `sortByNext($column)` flips it (mouse wiring belongs to the app); when BOTH cells are numeric they compare as numbers — 2 sorts before 100, and a column mixing '9' and text sorts as text; string comparison is Unicode case-folded, so 'a' precedes 'B' and (with ext-intl loaded) 'Ärger' sorts with the A's. Columns authored with `Column::sorted($dir, $priority)` are priority-ordered tiebreakers under the clicked primary (1 = first, 0 = last, each leg with its own direction) — a click never authors or erases them — and their arrows show beside the active one. The sort arrow is prepended before the header is truncated, so a sorted column narrower than arrow plus text shows the arrow alone
 - **Filterable** — keeps rows where any cell contains a Unicode case-folded substring ('ärger' finds 'Ärger', 'strasse' finds 'Straße'; ext-intl adds full accent folding — without it, letters still case-fold but accented words keep their code-point neighbourhood); matching runs on the stored raw strings, not the render-time sanitized text
-- **Configurable columns** — title, width (0 = hidden: the column contributes no cell, joint, or ruler cluster), alignment, formatter (`Column::new()`, `withAlign()`, `withStyle()`, `withFormatter()`); the render pipeline runs formatter → sanitize → truncate/pad, so a formatter's output is sanitized like any other cell value and cannot smuggle color to the screen — styling belongs to `withStyle()`; a formatter answers string or `null` (null keeps the raw value) — anything else refuses at format time naming the column
+- **Configurable columns** — title, width (0 = hidden: the column contributes no cell, joint, or ruler cluster), alignment, formatter (`Column::new()`, `withAlign()`, `withStyle()`, `withFormatter()`); the render pipeline runs formatter → sanitize → truncate/pad, so a formatter's output is sanitized like any other cell value and cannot smuggle color to the screen — styling belongs to `withStyle()`; a formatter answers string or `null` (null keeps the raw value) — anything else refuses at format time naming the column; `withTruncation('…')` arms a cut signal on the truncate leg — a value overflowing the column gets its LAST cell reserved for the hint, so a truncated cell always ends with it and a complete cell never gains one (default `''` is today's silent hard clip, byte-identical; anything that is not one sanitized single-cell rune refuses at the door)
 - **Cell styling** — per-column ANSI style support
 - **Empty states** — a filter that eats every row says so: by default one spanning row across the table width carries the library's neutral "No matches" copy, resolved through `Lang::t` (so a host locale or an `overrideNamespace` rewords it without touching the builder). `withEmptyText('no match')` supplies your own message for that state, `withEmptyText('')` opts out back to the bare frame, `withEmptyText(null)` returns to the default. The NO-DATA case (nothing was ever added) stays bare on purpose — apps own that canvas, and the pair `totalRowCount()` (rows supplied) vs `rowCount()` (settled view) plus `filterText()` is the API for painting custom copy per state
 - **Themeable borders** — `withSeparator()` themes the column joint; `withRulerChars($fill, $joint)` themes the ruler's two runes under the same ingress (sanitized, exactly one cell each or the door refuses by name), so an ASCII theme renders a fully ASCII frame. Defaults ('─' / '┬') are byte-identical to every frame ever shipped. `withSortArrows($asc, $desc)` themes the header's two sort arrows under the same one-cell ingress ('▲' / '▼' by default, byte-identical), so the sorted-column glyph stops smuggling unicode into an ASCII theme
@@ -353,6 +353,34 @@ stored row filter aside, `colCount()` the columns, `filterText()`
 answers the active filter, `clearFilter()` is exactly `withFilter('')`,
 and `buildLines()` returns the individual frame lines that `render()`
 implodes — memo, renderer and suite all read the same source of truth.
+
+A hard clip is silent: a value cut to fit and the exact-fit value that
+survives the cut paint the same bytes, so the frame cannot answer "was
+this truncated?". **`withTruncation('…')`** arms a per-column cut signal:
+when a value overflows its column width, the column's LAST cell is
+reserved for the hint — a truncated cell always ends with it, a complete
+cell never gains one. The door is single-cell: anything sanitizing to
+other than exactly one terminal cell refuses by name, and an
+escape-decorated hint stores its clean rune. `''` is the default and
+restores today's hard clip byte-identical, and a width-0 hidden column
+paints no cell at all, hint included. The residual ambiguity is
+documented, not fixed: a complete value that already ends in the hint
+rune is byte-indistinguishable from a cut one — choose a hint your data
+cannot end with.
+
+```php
+use SugarCraft\Flexbox\Table\{Table, Column};
+
+$table = Table::new()
+    ->withColumn(Column::new('Name', 6))
+    ->withColumn(Column::new('Path', 10)->withTruncation('…'))
+    ->withRows([
+        ['Alice', '/home/alice/notes.txt'],
+        ['Bob', '/tmp/b.txt'],
+    ]);
+
+echo $table->render(), "\n"; // the 21-cell path ends in '…'; the 10-cell one does not
+```
 
 A table wider than the terminal used to be honest about its width and
 nothing else: `render()` emitted the grid as measured, and a console
