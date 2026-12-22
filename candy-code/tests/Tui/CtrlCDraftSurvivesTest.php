@@ -5,7 +5,14 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tui;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Async\CancellationSource;
+use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Code\Attachments\MentionIndex;
+use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Events\PermissionAsked;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Session\DraftJournal;
 use SugarCraft\Code\Session\PromptHistory;
 use SugarCraft\Core\KeyType;
@@ -76,6 +83,72 @@ final class CtrlCDraftSurvivesTest extends TestCase
 
         $this->assertNull($cmd);
         $this->assertNotSame([], $next->history);
+    }
+
+    /** @return iterable<string, array{string, list<KeyMsg>}> */
+    public static function overTheTurn(): iterable
+    {
+        yield 'a plain draft' => ['hello', []];
+        yield 'the "/" popup' => ['/mod', []];
+        yield 'the whole command list' => ['/', []];
+        yield 'the "@" popup' => ['@cha', []];
+        yield 'the palette' => ['', [new KeyMsg(KeyType::Char, 'p', ctrl: true)]];
+        yield 'the key reference' => ['', [new KeyMsg(KeyType::Char, '?')]];
+    }
+
+    /**
+     * An open popup has its own use for Escape, so the stop must not depend on
+     * one: the stamp is set, and the next press quits.
+     *
+     * @param list<KeyMsg> $open
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('overTheTurn')]
+    public function testOnePressStopsTheRunningTurnWhateverIsOpenOverIt(string $draft, array $open): void
+    {
+        mkdir($this->dir . '/root');
+        touch($this->dir . '/root/Chat.php');
+        MentionIndex::forget();
+        $turn = CancellationSource::new();
+        $chat = new Chat(inputBuf: $draft, backend: new EchoBackend(), projectRoot: $this->dir . '/root', inFlight: true, inFlightCancellation: $turn);
+        foreach ($open as $key) {
+            [$chat] = $chat->update($key);
+        }
+        try {
+            $this->assertSame($draft === '@cha', $chat->mentionPopupOpen(), 'fixture');
+            $this->assertSame(str_starts_with($draft, '/'), $chat->slashMenuOwnsTab(), 'fixture');
+            $this->assertSame($open !== [], $chat->palette() !== null || $chat->keyHelp() !== null, 'fixture');
+
+            [$stopped, $cmd] = $chat->update($this->ctrlC());
+
+            $this->assertNull($cmd, 'it does not quit');
+            $this->assertTrue($turn->token()->isCancelled());
+            $this->assertFalse($stopped->inFlight);
+            $this->assertSame($draft, $stopped->inputBuf);
+            $this->assertNotNull($stopped->update($this->ctrlC())[1], 'the second press quits');
+        } finally {
+            MentionIndex::forget();
+            unlink($this->dir . '/root/Chat.php');
+            rmdir($this->dir . '/root');
+        }
+    }
+
+    public function testOnePressAtAnOpenQuestionRefusesItAndStopsTheTurn(): void
+    {
+        $turn = CancellationSource::new();
+        $inbox = new \ArrayObject();
+        $ask = new PendingAsk(PendingAsk::askId('c9', 'Bash', ['command' => 'ls']), 'c9', 'Bash', ['command' => 'ls'], 'r', 'gate', 'default', ['once', 'reject'], [], static function (): void {
+        });
+        $inbox[] = [3, new PermissionAsked($ask)];
+        [$asking] = (new Chat(backend: new EchoBackend(), inFlight: true, generation: 3, liveToolEvents: $inbox, inFlightCancellation: $turn))
+            ->update(new ToolEventPumpMsg());
+        $this->assertNotNull($asking->pendingPermission(), 'fixture');
+
+        [$stopped] = $asking->update($this->ctrlC());
+
+        $this->assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
+        $this->assertNull($stopped->pendingPermission());
+        $this->assertTrue($turn->token()->isCancelled());
+        $this->assertFalse($stopped->inFlight);
     }
 
     public function testRawSyntheticCtrlCStillQuitsAtOnceAndJournalsTheDraft(): void

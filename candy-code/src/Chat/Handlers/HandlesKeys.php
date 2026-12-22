@@ -185,12 +185,26 @@ trait HandlesKeys
     private function firstCtrlC(float $now): array
     {
         if ($this->inFlight) {
-            // The same hard cancel two Escapes inside the window perform; the
-            // arm is stamped so the very next Ctrl+C quits.
-            [$soft] = $this->handleKeysMessages(new KeyMsg(KeyType::Escape)) ?? [$this];
-            [$hard, $cmd] = $soft->handleKeysMessages(new KeyMsg(KeyType::Escape)) ?? [$soft, null];
+            // The hard cancel two Escapes perform, called rather than typed:
+            // an open popup, a vim state or a voice take each has its own use
+            // for an Escape, and the turn would run on while the stamp below
+            // makes the next Ctrl+C quit.
+            if (VoiceSession::active()) {
+                VoiceSession::cancel();
+            }
+            $chat = $this;
+            $asked = $this->flow->pendingPermission;
+            if ($asked !== null && !$this->permissionRelayed()) {
+                [$chat, $cmd] = $this->answerPermission(PermissionReply::Reject);
+                if ($asked->pendingAsk === null) {
+                    // This refusal ends the turn by itself, and may already
+                    // have started the next queued one.
+                    return [$chat->mutate(['lastCtrlCAt' => $now]), $cmd];
+                }
+            }
+            [$stopped, $cmd] = $chat->cancelTurnNow();
 
-            return [$hard->mutate(['lastCtrlCAt' => $now]), $cmd];
+            return [$stopped->mutate(['lastCtrlCAt' => $now]), $cmd];
         }
 
         $draft = trim($this->inputBuf);
@@ -544,101 +558,7 @@ trait HandlesKeys
                 return [$this->mutate(['lastEscapeAt' => $now]), null];
             }
 
-            $this->inFlightCancellation?->cancel();
-            // CC-QA-2: the token cancel reaches backends that poll it (the
-            // async paths, which reap their child on the next tick). A
-            // backend child whose loop drain is already gone never gets to
-            // poll: abandon what is still registered — SIGKILL on a corpse
-            // is free, and a child that was reaped cleanly is no longer in
-            // the registry to be touched.
-            $this->abandonActiveBackendChildren(true);
-            $parkedDraft = $this->pendingTurnHooks['draft'] ?? $this->pendingCustomCommand['draft'] ?? null;
-
-            return [$this->mutate([
-                // A submission parked behind a forked turn-hook chain (audit
-                // 15b-04) is released with the turn it stood in for: the cancel
-                // above makes the chain's poll kill the child, the generation bump
-                // below strands any verdict already on its way, and the prompt —
-                // never echoed, so it would otherwise be gone — goes back into the
-                // box when the box is still empty.
-                //
-                // A command line parked behind a forked template expansion (audit
-                // 15b-20) is released the same way, and so is any expansion kept
-                // for a turn-hook re-entry that will now never happen.
-                ...($parkedDraft !== null && trim($this->inputBuf) === ''
-                    ? ['inputBuf' => $parkedDraft]
-                    : []),
-                'pendingTurnHooks' => null,
-                'pendingCustomCommand' => null,
-                'resolvedCustomCommand' => null,
-                'inFlight' => false,
-                'inFlightCancellation' => null,
-                'lastEscapeAt' => null,
-                'workflowTurnInFlight' => false,
-                'generation' => $this->generation + 1,
-                // Every "running" placeholder of the aborted turn is healed into
-                // the "interrupted" row first (audit 15b-02): the generation
-                // bump below strands the ToolFinished that would have resolved
-                // it, so left alone it spun for the rest of the session - and a
-                // later turn reusing the call id (DSML's `dsml_call_0`) had its
-                // result written onto this dead row instead of its own.
-                // A workflow turn says what the cancel is doing, since its
-                // report is still to come (driveWorkflowFiber()).
-                'history' => [...$this->historyWithInterruptedPlaceholders(), Message::notice(
-                    Lang::t($this->workflowTurnInFlight ? 'chat.workflow.cancelled' : 'chat.request.cancelled'),
-                )],
-                // Half a sentence left under the cancellation notice would
-                // read as an answer the user is still waiting on. The
-                // generation bump also strands any delta still in the inbox,
-                // so nothing can type into the void after this.
-                'streamingText' => '',
-                'reasoningText' => '',
-                'expanded' => $this->expandedAfterLiveThought(null),
-                // The generation bump does NOT cover a summarization: the latch
-                // is $pendingCompactionId, deliberately not the generation
-                // counter (see that property's docblock). Releasing it here is
-                // load-bearing since Phase 5 item 6 wired the 85%
-                // tier, because a PARKED submission
-                // ({@see scheduleParkedCompaction()}) holds `inFlight` true with
-                // no turn running, which is what makes this arm reachable during
-                // the parked window at all - measured, it and Ctrl+C are the only
-                // two keys the swallow below leaves live there. Without this the
-                // latch still matched when the summary landed and
-                // {@see applyModelCompaction()} dispatched the very turn the user
-                // had just cancelled.
-                //
-                // Released UNCONDITIONALLY rather than only for a parked turn:
-                // this arm cannot tell a parked submission from a `/compact`
-                // running alongside a real turn without new state on Chat, and of
-                // the two possible errors, abandoning a compaction the user can
-                // simply re-run is strictly cheaper than sending a cancelled
-                // prompt to the provider. The prompt or the `/compact` line is
-                // still in the transcript either way - both routes echo before
-                // the request leaves. Whether the CALL is still paid for depends
-                // on the backend: the parked summarization carries its own token
-                // ({@see scheduleParkedCompaction()}, backlog §E32), so a provider
-                // that honours the best-effort {@see Backend} contract stops
-                // spending here, while one that ignores it is billed as before,
-                // because update() accounts usage ahead of the latch check. A
-                // `/compact` summarization is always in the second group - it is
-                // scheduled with no token, on purpose, and that method's own
-                // docblock says why the two triggers differ.
-                'pendingCompactionId' => null,
-                // CTX-5: same release for an idle fold in flight. Escape is the
-                // user being HERE; a fold landing under a session they just
-                // interrupted rewrites the transcript they were reading.
-                'pendingIdleCompaction' => null,
-                // `queuedPrompts` is deliberately ABSENT, which is a decision and
-                // not an omission. This arm clears `inFlight`, so it is the one
-                // turn-ending site that does NOT call
-                // {@see releaseQueuedPrompts()}: the user just asked to stop the
-                // RUNNING turn, which says nothing about a message they typed
-                // deliberately while it ran, and dispatching it here would send
-                // the one thing they may have been trying to stop. Nor is it
-                // dropped — that would silently destroy the user's text. It stays
-                // queued and stays visible ({@see Renderer::renderStatusBar()}
-                // counts it), and goes out when the next turn settles.
-            ]), null];
+            return $this->cancelTurnNow();
         }
         // MID-TURN KEY POLICY. This used to be
         //
@@ -1221,6 +1141,111 @@ trait HandlesKeys
                 => $this->delegateToInput($msg),
             default => [$this, null],
         };
+    }
+
+    /**
+     * Abort the running turn at once: what the second Escape and the first
+     * Ctrl+C do.
+     *
+     * @return array{0: self, 1: null}
+     */
+    private function cancelTurnNow(): array
+    {
+        $this->inFlightCancellation?->cancel();
+        // CC-QA-2: the token cancel reaches backends that poll it (the
+        // async paths, which reap their child on the next tick). A
+        // backend child whose loop drain is already gone never gets to
+        // poll: abandon what is still registered — SIGKILL on a corpse
+        // is free, and a child that was reaped cleanly is no longer in
+        // the registry to be touched.
+        $this->abandonActiveBackendChildren(true);
+        $parkedDraft = $this->pendingTurnHooks['draft'] ?? $this->pendingCustomCommand['draft'] ?? null;
+
+        return [$this->mutate([
+            // A submission parked behind a forked turn-hook chain (audit
+            // 15b-04) is released with the turn it stood in for: the cancel
+            // above makes the chain's poll kill the child, the generation bump
+            // below strands any verdict already on its way, and the prompt —
+            // never echoed, so it would otherwise be gone — goes back into the
+            // box when the box is still empty.
+            //
+            // A command line parked behind a forked template expansion (audit
+            // 15b-20) is released the same way, and so is any expansion kept
+            // for a turn-hook re-entry that will now never happen.
+            ...($parkedDraft !== null && trim($this->inputBuf) === ''
+                ? ['inputBuf' => $parkedDraft]
+                : []),
+            'pendingTurnHooks' => null,
+            'pendingCustomCommand' => null,
+            'resolvedCustomCommand' => null,
+            'inFlight' => false,
+            'inFlightCancellation' => null,
+            'lastEscapeAt' => null,
+            'workflowTurnInFlight' => false,
+            'generation' => $this->generation + 1,
+            // Every "running" placeholder of the aborted turn is healed into
+            // the "interrupted" row first (audit 15b-02): the generation
+            // bump below strands the ToolFinished that would have resolved
+            // it, so left alone it spun for the rest of the session - and a
+            // later turn reusing the call id (DSML's `dsml_call_0`) had its
+            // result written onto this dead row instead of its own.
+            // A workflow turn says what the cancel is doing, since its
+            // report is still to come (driveWorkflowFiber()).
+            'history' => [...$this->historyWithInterruptedPlaceholders(), Message::notice(
+                Lang::t($this->workflowTurnInFlight ? 'chat.workflow.cancelled' : 'chat.request.cancelled'),
+            )],
+            // Half a sentence left under the cancellation notice would
+            // read as an answer the user is still waiting on. The
+            // generation bump also strands any delta still in the inbox,
+            // so nothing can type into the void after this.
+            'streamingText' => '',
+            'reasoningText' => '',
+            'expanded' => $this->expandedAfterLiveThought(null),
+            // The generation bump does NOT cover a summarization: the latch
+            // is $pendingCompactionId, deliberately not the generation
+            // counter (see that property's docblock). Releasing it here is
+            // load-bearing since Phase 5 item 6 wired the 85%
+            // tier, because a PARKED submission
+            // ({@see scheduleParkedCompaction()}) holds `inFlight` true with
+            // no turn running, which is what makes this arm reachable during
+            // the parked window at all - measured, it and Ctrl+C are the only
+            // two keys the swallow below leaves live there. Without this the
+            // latch still matched when the summary landed and
+            // {@see applyModelCompaction()} dispatched the very turn the user
+            // had just cancelled.
+            //
+            // Released UNCONDITIONALLY rather than only for a parked turn:
+            // this arm cannot tell a parked submission from a `/compact`
+            // running alongside a real turn without new state on Chat, and of
+            // the two possible errors, abandoning a compaction the user can
+            // simply re-run is strictly cheaper than sending a cancelled
+            // prompt to the provider. The prompt or the `/compact` line is
+            // still in the transcript either way - both routes echo before
+            // the request leaves. Whether the CALL is still paid for depends
+            // on the backend: the parked summarization carries its own token
+            // ({@see scheduleParkedCompaction()}, backlog §E32), so a provider
+            // that honours the best-effort {@see Backend} contract stops
+            // spending here, while one that ignores it is billed as before,
+            // because update() accounts usage ahead of the latch check. A
+            // `/compact` summarization is always in the second group - it is
+            // scheduled with no token, on purpose, and that method's own
+            // docblock says why the two triggers differ.
+            'pendingCompactionId' => null,
+            // CTX-5: same release for an idle fold in flight. Escape is the
+            // user being HERE; a fold landing under a session they just
+            // interrupted rewrites the transcript they were reading.
+            'pendingIdleCompaction' => null,
+            // `queuedPrompts` is deliberately ABSENT, which is a decision and
+            // not an omission. This arm clears `inFlight`, so it is the one
+            // turn-ending site that does NOT call
+            // {@see releaseQueuedPrompts()}: the user just asked to stop the
+            // RUNNING turn, which says nothing about a message they typed
+            // deliberately while it ran, and dispatching it here would send
+            // the one thing they may have been trying to stop. Nor is it
+            // dropped — that would silently destroy the user's text. It stays
+            // queued and stays visible ({@see Renderer::renderStatusBar()}
+            // counts it), and goes out when the next turn settles.
+        ]), null];
     }
 
     /**
