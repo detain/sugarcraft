@@ -63,12 +63,13 @@ final class AtomicFileWriterReplaceTest extends TestCase
         file_put_contents($victim, 'theirs');
         $path = $this->dir . '/f.txt';
         HostFs::symlinkOrSkip($victim, $path);
+        $refusal = null;
         try {
             AtomicFileWriter::replace($path, 'ours', throughLinks: false);
-            self::fail('the link was written through');
         } catch (\RuntimeException $e) {
-            self::assertStringContainsString($path, $e->getMessage());
+            $refusal = $e->getMessage();
         }
+        self::assertStringContainsString($path, $refusal ?? 'the link was written through');
 
         // And when it becomes one while the new text is being written.
         unlink($path);
