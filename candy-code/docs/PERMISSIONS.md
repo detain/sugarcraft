@@ -338,8 +338,8 @@ whose words cannot start with `-` (`src/*`, not `*`), or after `--` (not for
 `find`) — and never as a sed script. Still asking: a body command off the
 list, a writing redirection anywhere (`done > out` included), a `cd` in a
 body, a loop variable re-bound by an inner loop, one named after something bash
-or a program obeys (`PATH`, `IFS`, `HOME`, `LC_ALL`, any name that is in the
-environment already), `until`, `case`, `select`,
+or a program obeys (`PATH`, `IFS`, `HOME`, `LC_ALL`, `GIT_PAGER`, `LD_PRELOAD`,
+any name in the environment the shell is started with), `until`, `case`, `select`,
 `while` on anything but `read`, `for ((…))`, and a loop in the background.
 
 **`cd`** is allowed only into an existing directory **inside the project**

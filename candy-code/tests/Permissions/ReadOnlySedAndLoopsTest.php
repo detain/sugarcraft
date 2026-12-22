@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Permissions;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Config\Settings\SessionSettings;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Permissions\LoopNames;
@@ -18,7 +19,9 @@ use SugarCraft\Code\Permissions\ReadOnlyCommands;
 use SugarCraft\Code\Permissions\SedCommand;
 use SugarCraft\Code\Permissions\ShellCompound;
 use SugarCraft\Code\Permissions\ShellWords;
+use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
 
 /**
  * User decision 2026-10-11: `sed` with a script that only reads, and `for` /
@@ -154,6 +157,11 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             'a loop that says where cd looks' => ['for CDPATH in /; do echo; done; ls'],
             'a loop that sets a counter bash evaluates' => ['for SECONDS in 1; do ls; done'],
             'a read whose second name is special' => ['ls | while read -r a LC_ALL; do echo "$a"; done'],
+            'a loop that says what git shows its output with' => ["for GIT_PAGER in 'touch marker'; do git log -1; done"],
+            'a read that says so' => ['ls | while read -r GIT_PAGER; do git log -1; done'],
+            'a loop that says what git asks for passwords' => ['for GIT_ASKPASS in ./evil; do git remote show origin; done'],
+            'a loop that says what programs load' => ['for LD_PRELOAD in ./evil.so; do ls; done'],
+            'a loop that names a proxy' => ['for https_proxy in http://x; do git remote show origin; done'],
             'a known value that is a sed write' => ['for s in w; do sed "${s} out" f; done'],
         ];
     }
@@ -186,6 +194,56 @@ final class ReadOnlySedAndLoopsTest extends TestCase
         } finally {
             putenv('ROSL_SEEN');
         }
+    }
+
+    /** @return iterable<string, array{array<string, bool>}> */
+    public static function shellsOfTheBashTool(): iterable
+    {
+        yield 'captured' => [[]];
+        yield 'on a terminal' => [['interactive' => true]];
+        yield 'in the background' => [['run_in_background' => true]];
+        yield 'in the background on a terminal' => [['run_in_background' => true, 'interactive' => true]];
+    }
+
+    /** Whatever the real shell says it exports asks, so a name added to its environment later is covered by itself. */
+    #[DataProvider('shellsOfTheBashTool')]
+    public function testNoLoopMayHaveANameTheShellExports(array $shape): void
+    {
+        if (isset($shape['interactive']) && !ProcessContainment::interactiveAvailable()) {
+            self::markTestSkipped('there is no terminal to give the shell');
+        }
+        $registry = BackgroundShellRegistry::forSession('rosl', $this->base . '/shells');
+        $file = $this->root . '/names';
+        try {
+            $result = (new Bash($this->root, registry: $registry))->execute(['command' => 'compgen -e > names.part && mv names.part names'] + $shape);
+            self::assertFalse($result->isError(), $result->content());
+            for ($i = 0; $i < 3000 && !is_file($file); $i++) {
+                usleep(10_000);
+            }
+            $names = file($file, FILE_IGNORE_NEW_LINES);
+        } finally {
+            $registry->teardown();
+            @unlink($file);
+            array_map(unlink(...), glob($this->base . '/shells/rosl/{,.}[!.]*', GLOB_BRACE) ?: []);
+            @rmdir($this->base . '/shells/rosl');
+            @rmdir($this->base . '/shells');
+        }
+
+        self::assertContains('GIT_PAGER', $names);
+        $names = array_diff([...$names, ...array_map(strval(...), array_keys(ProcessContainment::scrubbedEnv()))], [LoopNames::LAST_WORD]);
+        self::assertSame([], array_values(array_filter($names, LoopNames::isPlain(...))));
+    }
+
+    public function testNoLoopIsPlainInAShellThatExportsEverything(): void
+    {
+        $before = getenv('SHELLOPTS');
+        putenv('SHELLOPTS=braceexpand:allexport');
+        try {
+            self::assertFalse(LoopNames::isPlain('f'));
+        } finally {
+            putenv($before === false ? 'SHELLOPTS' : 'SHELLOPTS=' . $before);
+        }
+        self::assertTrue(LoopNames::isPlain('f'));
     }
 
     /**
