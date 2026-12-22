@@ -16,6 +16,7 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tests\Support\RemovesTempDirHoldingLockSidecarsTrait;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 
@@ -55,6 +56,7 @@ use SugarCraft\Code\Tui\Renderer as TuiRenderer;
 final class HostedFrameReadsThePaneTest extends TestCase
 {
     use HomeSandboxTrait;
+    use RemovesTempDirHoldingLockSidecarsTrait;
 
     private ProviderInterface $provider;
 
@@ -171,7 +173,7 @@ final class HostedFrameReadsThePaneTest extends TestCase
             }
         } finally {
             $this->restoreHomeSandbox();
-            exec('rm -rf ' . escapeshellarg($dir));
+            self::removeTempTree($dir);
         }
     }
 
