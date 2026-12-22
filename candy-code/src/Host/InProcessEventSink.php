@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host;
 
 use React\EventLoop\LoopInterface;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Server\Workspace\Gateway;
@@ -105,9 +106,9 @@ final class InProcessEventSink implements RelayTarget
     }
 
     /** An in-process client is an owner. */
-    public function readsPaths(): bool
+    public function sight(): ClientSight
     {
-        return true;
+        return ClientSight::whole();
     }
 
     public function deliver(?array $message, string $text, ?string $coalesceKey, bool $ephemeral, ?int $seq, ?string $sessionId): void

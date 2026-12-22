@@ -768,14 +768,16 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     case 'tool.finished': {
       const { data } = envelope
       const existing = runningTool(state, turnId, data.toolCallId)
+      // A client that may not approve is told what the call was only now that it ran.
+      const known = existing !== undefined && Object.keys(existing.arguments).length > 0
       const item: ToolItem = {
         kind: 'tool',
         key: existing?.key ?? toolKey(turnId, data.toolCallId),
         turnId,
         toolCallId: data.toolCallId,
         name: data.name,
-        arguments: existing?.arguments ?? {},
-        description: existing?.description,
+        arguments: known ? existing.arguments : (data.arguments ?? {}),
+        description: known || data.arguments === undefined ? existing?.description : undefined,
         status: data.denial ? 'denied' : data.isError ? 'error' : 'done',
         content: data.content,
         truncated: data.truncated === true,

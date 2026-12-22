@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Server\Workspace;
 
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Server\Ws\Connection;
+use SugarCraft\McpClient\Protocol\JsonRpc;
 
 /**
  * A wire client as a {@see RelayTarget}: the frames go through the connection's
@@ -42,9 +44,9 @@ final class ConnectionTarget implements RelayTarget
         return $this->connection->viewerSessions();
     }
 
-    public function readsPaths(): bool
+    public function sight(): ClientSight
     {
-        return $this->connection->principal() !== 'viewer';
+        return ClientSight::ofConnection($this->connection);
     }
 
     public function deliver(?array $message, string $text, ?string $coalesceKey, bool $ephemeral, ?int $seq, ?string $sessionId): void
@@ -56,7 +58,24 @@ final class ConnectionTarget implements RelayTarget
 
             return;
         }
-        $outbox?->pushEphemeral($message, $coalesceKey);
+        // Decoded to arrays, an empty object is an empty list, and would be sent as one.
+        $outbox?->pushEphemeral(\str_contains($text, '{}') ? self::withEmptyObjects($message, \json_decode($text, false, JsonRpc::MAX_DEPTH)) : $message, $coalesceKey);
+    }
+
+    /** $value, decoded to arrays, with the empty objects of $decoded (the same text, decoded to objects) kept as such. */
+    private static function withEmptyObjects(mixed $value, mixed $decoded): mixed
+    {
+        if (!\is_array($value)) {
+            return $value;
+        }
+        if ($value === []) {
+            return $decoded instanceof \stdClass ? $decoded : [];
+        }
+        foreach ((array) $decoded as $key => $item) {
+            $value[$key] = self::withEmptyObjects($value[$key] ?? null, $item);
+        }
+
+        return $value;
     }
 
     /** A wire client is told by the overflow notice it is sent, not by the gateway's bookkeeping. */

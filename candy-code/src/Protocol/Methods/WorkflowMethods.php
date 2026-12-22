@@ -163,7 +163,7 @@ final class WorkflowMethods
     {
         $host = $call->host(SessionMethods::sessionId($params));
 
-        return ['items' => self::transcriptRuns($host->history())];
+        return ['items' => self::transcriptRuns($call->rowsToRead($host->history(), $params))];
     }
 
     /** @return array<string, mixed> */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Protocol;
 
 use SugarCraft\Code\Host\SessionHost;
+use SugarCraft\Code\Message;
 
 /**
  * What one method call runs with: who asked ({@see Client}), what they asked
@@ -27,27 +28,29 @@ final class CallContext
      */
     public function host(string $sessionId): SessionHost
     {
-        try {
-            $host = $this->server->host($sessionId);
-        } catch (RpcError $e) {
-            throw $this->withoutRootForViewer($e);
-        }
+        $host = $this->server->host($sessionId);
         $this->server->feedFor($host);
 
         return $host;
     }
 
-    /** $refusal as this client may read it: a viewer token does not learn the owner's paths. */
-    public function withoutRootForViewer(RpcError $refusal): RpcError
-    {
-        return $this->client->principal() === 'viewer' && isset($refusal->data['root'])
-            ? RpcError::of($refusal->errorCode, $refusal->getMessage(), $refusal->kind, \array_diff_key($refusal->data, ['root' => true]))
-            : $refusal;
-    }
-
     public function feed(SessionHost $host): SessionFeed
     {
         return $this->server->feedFor($host);
+    }
+
+    /**
+     * $rows of a transcript as the caller may read them, for an answer made of
+     * their text, from which nothing can be taken afterwards. `withheld` is a
+     * gateway's word for its own client: to this host it is the owner.
+     *
+     * @param list<Message> $rows
+     *
+     * @return list<Message>
+     */
+    public function rowsToRead(array $rows, Params $params): array
+    {
+        return $params->bool('withheld') ? WithheldCalls::messages($rows) : ClientSight::of($this->client)->messages($rows);
     }
 
     /** The calling client must hold $scope. */

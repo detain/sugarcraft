@@ -1,0 +1,593 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Protocol;
+
+use PHPUnit\Framework\TestCase;
+use React\EventLoop\Loop;
+use React\Promise\Deferred;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Agents\Live\ActivityItem;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
+use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Events\ToolFinished;
+use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Code\Host\BackgroundEvents;
+use SugarCraft\Code\Host\SessionEvent as E;
+use SugarCraft\Code\Host\TranscriptProjector;
+use SugarCraft\Code\Memory\MemoryStore;
+use SugarCraft\Code\Permissions\DenialKind;
+use SugarCraft\Code\Protocol\ClientSight;
+use SugarCraft\Code\Protocol\Dispatcher;
+use SugarCraft\Code\Protocol\ErrorCode;
+use SugarCraft\Code\Protocol\EventEnvelope;
+use SugarCraft\Code\Protocol\EventType;
+use SugarCraft\Code\Protocol\RpcError;
+use SugarCraft\Code\Protocol\Schema\EventSchemas;
+use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
+use SugarCraft\Code\Protocol\Scope;
+use SugarCraft\Code\Server\ServerConfig;
+use SugarCraft\Code\Server\Workspace\ConnectionTarget;
+use SugarCraft\Code\Server\Workspace\Gateway;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
+use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Workflows\StepLabel;
+use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
+
+/**
+ * Every event type and every read method there is, walked: neither a call that
+ * waits for its answer, nor one that was refused, nor what was said when
+ * refusing it reaches a client without the `approve` scope, and no directory
+ * of the server reaches a viewer. Both walks are over the catalogues, so one
+ * added later fails here until somebody says what it holds.
+ */
+final class ClientSightWalkTest extends TestCase
+{
+    use HomeSandboxTrait;
+
+    /** What a waiting and a refused call would have done. */
+    private const COMMAND = 'curl-the-secret-host';
+
+    private const NOTE = 'note-of-the-approver';
+
+    private const PROSE = 'prose of the conversation';
+
+    /** A place that is neither below the project nor below the home. */
+    private const ELSEWHERE = '/opt/owners-disk/shared';
+
+    /**
+     * The read methods that answer with an error here, and which: what they
+     * read is not there, or not for a viewer. Said by name, so that one the
+     * walk calls wrongly is not taken for one that keeps quiet.
+     */
+    private const REFUSED = [
+        'audio.status' => 'voice_unconfigured',
+        'fs.listDirs' => 'owner_only',
+        'generate.status' => 'job_not_found',
+        'media.fetch' => 'media_artifact_not_found',
+        'shells.output' => 'shells_unavailable',
+        'workflow.status' => 'workflow_not_found',
+        'workspace.list' => 'no_gateway',
+    ];
+
+    private ProtocolFixture $fixture;
+
+    private WireClient $owner;
+
+    private string $sessionId = '';
+
+    private string $root = '';
+
+    private string $home = '';
+
+    private string $work = '';
+
+    private string $run = '';
+
+    private BackgroundSupervisor $supervisor;
+
+    private WorkflowEngine $engine;
+
+    private WorkflowProgressJournal $journal;
+
+    protected function setUp(): void
+    {
+        $this->home = \sys_get_temp_dir() . '/sight-walk-' . \bin2hex(\random_bytes(6));
+        $this->useHomeSandbox($this->home);
+        $this->work = $this->home . '/work';
+        \mkdir($this->work . '/workflows', 0o700, true);
+        \mkdir($this->home . '/.candy-code', 0o700, true);
+        \mkdir($this->home . '/memory', 0o700, true);
+        $this->run = 'plan-' . \bin2hex(\random_bytes(4)) . '-1';
+        $this->supervisor = new BackgroundSupervisor(tempRoot: $this->work);
+        $this->engine = new WorkflowEngine(new WorkflowRegistry($this->work . '/workflows'), new AgentWorkerPool(1));
+        @\mkdir($this->engine->runRecordDirectory(), 0o700, true);
+        $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run);
+        $this->fixture = ProtocolFixture::new(supervisor: $this->supervisor, workflows: $this->engine, memoryStore: new MemoryStore($this->home . '/memory'));
+        $this->root = (string) \realpath($this->fixture->root);
+        $this->owner = $this->fixture->client('owner');
+        $this->sessionId = $this->fixture->session($this->owner);
+    }
+
+    protected function tearDown(): void
+    {
+        WorkflowRunLease::release($this->engine->runRecordDirectory(), $this->run);
+        $this->fixture->tearDown();
+        foreach ([$this->run, 'walk-parent'] as $scope) {
+            ProtocolFixture::removeTree((string) SubAgentTranscriptLog::defaultRoot() . '/' . $scope);
+        }
+        $this->restoreHomeSandbox();
+        ProtocolFixture::removeTree($this->home);
+    }
+
+    /** @return array<string, array{list<string>|null, string, bool}> */
+    public static function readers(): array
+    {
+        return [
+            'a viewer token' => [['read'], 'viewer', false],
+            'a token without the approve scope' => [['read', 'write'], 'bearer', true],
+        ];
+    }
+
+    /**
+     * @dataProvider readers
+     *
+     * @param list<string> $scopes
+     */
+    public function testNoEventTypeTellsWhatACallNobodyAgreedToHolds(array $scopes, string $principal, bool $readsDirectories): void
+    {
+        $reader = WireClient::open($this->fixture->dispatcher, 'reader', $principal, $scopes, 'tok');
+        $reader->hello();
+        $reader->clear();
+
+        foreach (EventType::all() as $type) {
+            $sample = $this->sampleOf($type);
+            self::assertNotNull($sample, "say in sampleOf() where {$type} can hold a call, a note or a directory");
+            self::assertSame([], $this->invalid($type, $sample), "the sample of {$type}");
+            $this->fixture->context->broadcast(EventEnvelope::server($type, $sample));
+            $this->fixture->run(0.0);
+
+            $heard = $reader->events($type);
+            self::assertCount(1, $heard, $type);
+            $data = $heard[0]['data'];
+            self::assertNotSame([], $data, "{$type} is listed in ClientSight, so it says something");
+            self::assertSame([], $this->invalid($type, $data), "{$type} is still what the schema says");
+            $this->assertTells($data, $readsDirectories, $type);
+        }
+        $all = \json_encode($reader->received(), \JSON_UNESCAPED_SLASHES);
+        self::assertStringContainsString(self::PROSE, (string) $all, 'the conversation is passed on');
+    }
+
+    /** The same through the gateway, whose hosts answer it as the owner. */
+    public function testARelayedEventIsCutForEachReaderAsItsOwnServersAre(): void
+    {
+        [$gateway, $other, $clients] = $this->gateway();
+        try {
+            $bytes = '';
+            $clients['viewer']->toClient->on('data', static function (string $frame) use (&$bytes): void {
+                $bytes .= $frame;
+            });
+            $relay = new \ReflectionMethod(Gateway::class, 'relay');
+            foreach (EventType::all() as $type) {
+                $sample = $this->sampleOf($type) ?? [];
+                $payload = (string) \json_encode(['jsonrpc' => '2.0', 'method' => 'event', 'params' => ['type' => $type, 'data' => (object) $sample]], \JSON_UNESCAPED_SLASHES);
+                $relay->invoke($gateway, $other, ['type' => $type], \str_replace($this->root, $other, $payload));
+                $this->fixture->run(0.0);
+                foreach (['viewer' => false, 'writer' => true] as $who => $readsDirectories) {
+                    $heard = $clients[$who]->events($type);
+                    self::assertCount(1, $heard, "{$type} to the {$who}");
+                    $this->assertTells($heard[0]['data'], $readsDirectories, "{$type} to the {$who}", $other);
+                    self::assertSame($readsDirectories ? $other : null, $heard[0]['root'] ?? null);
+                }
+            }
+            self::assertStringContainsString(self::COMMAND, (string) \json_encode($clients['owner']->received()), 'the owner reads all of it');
+            self::assertStringContainsString('"arguments":{}', $bytes);
+            self::assertStringNotContainsString('"arguments":[]', $bytes, 'an object with nothing in it is still an object');
+        } finally {
+            $gateway->stop('test over');
+        }
+    }
+
+    /** Which directories the server has is not learnt from how it refuses. */
+    public function testAViewerIsToldTheSameOfARootThatExistsAndOneThatDoesNot(): void
+    {
+        [$gateway, $other, $clients] = $this->gateway();
+        try {
+            $refusals = [];
+            foreach ([$other, $other . '/none', $this->root . '/../other', '', 7] as $root) {
+                $refusals[] = $clients['viewer']->request('session.list', ['root' => $root])['error'];
+            }
+            self::assertSame('owner_only', $refusals[0]['data']['kind']);
+            self::assertSame([$refusals[0]], \array_values(\array_unique($refusals, \SORT_REGULAR)));
+            self::assertArrayHasKey('result', $clients['viewer']->request('session.list', ['root' => $this->root]), 'the root it is served from is no news');
+            self::assertSame('owner_only', $clients['viewer']->request('fs.listDirs', ['root' => $other, 'path' => ''])['error']['data']['kind']);
+        } finally {
+            $gateway->stop('test over');
+        }
+    }
+
+    /** A host takes its gateway for the owner, so the gateway says that its client is not. */
+    public function testAnAnswerMadeOfRowsIsCutWhenTheGatewaySaysSo(): void
+    {
+        $this->converse();
+        $session = ['sessionId' => $this->sessionId];
+        foreach (ClientSight::MADE_OF_ROWS as $method) {
+            $this->assertTells($this->owner->call($method, $session + ['withheld' => true]), true, $method);
+        }
+        self::assertStringContainsString(self::NOTE, (string) \json_encode($this->owner->call('session.export', $session)));
+
+        [$gateway, $other, $clients] = $this->gateway();
+        try {
+            $host = new Deferred();
+            (new \ReflectionProperty(Gateway::class, 'starting'))->setValue($gateway, [$other => $host->promise()]);
+            foreach (['viewer' => true, 'writer' => true, 'owner' => null] as $who => $withheld) {
+                $params = (object) $session;
+                (new \ReflectionMethod(Gateway::class, 'forward'))->invoke($gateway, $clients[$who]->connection, 7, $other, 'session.export', $params);
+                self::assertSame($withheld, $params->withheld ?? null, $who);
+            }
+            $host->reject(new \RuntimeException("cannot start in {$other}"));
+            $this->fixture->run(0.0);
+            self::assertStringNotContainsString($other, (string) \json_encode($clients['viewer']->response(7), \JSON_UNESCAPED_SLASHES));
+            self::assertStringContainsString($other, (string) \json_encode($clients['writer']->response(7), \JSON_UNESCAPED_SLASHES));
+        } finally {
+            $gateway->stop('test over');
+        }
+    }
+
+    /** @return array{Gateway, string, array<string, WireClient>} a gateway, another project's root, and three clients that follow it */
+    private function gateway(): array
+    {
+        $other = $this->fixture->dir . '/other';
+        \mkdir($other, 0o700, true);
+        $other = (string) \realpath($other);
+        $gateway = Gateway::new($this->fixture->dispatcher, ServerConfig::new($this->fixture->dir)->withRoot($this->fixture->root), 'test', Loop::get(), $this->fixture->dir . '/run');
+        $clients = [
+            'owner' => WireClient::open($gateway, 'gw-owner'),
+            'viewer' => WireClient::open($gateway, 'gw-viewer', 'viewer', ['read'], 'tok-v'),
+            'writer' => WireClient::open($gateway, 'gw-writer', 'bearer', ['read', 'write'], 'tok-w'),
+        ];
+        $targets = [];
+        foreach ($clients as $client) {
+            $client->hello();
+            $client->clear();
+            $targets[$client->connection->id()] = new ConnectionTarget($client->connection, $this->fixture->dispatcher);
+        }
+        (new \ReflectionProperty(Gateway::class, 'rootClients'))->setValue($gateway, [$other => $targets]);
+
+        return [$gateway, $other, $clients];
+    }
+
+    public function testAnEventOfAnUnlistedTypeReachesAReaderEmpty(): void
+    {
+        $reader = WireClient::open($this->fixture->dispatcher, 'reader', 'viewer', ['read'], 'tok');
+        $reader->hello();
+        $this->fixture->context->broadcast(EventEnvelope::server('brand.new', ['secret' => self::COMMAND]));
+        $this->fixture->run(0.0);
+
+        self::assertSame([], $reader->events('brand.new')[0]['data']);
+        self::assertSame(['secret' => self::COMMAND], $this->owner->events('brand.new')[0]['data']);
+    }
+
+    /**
+     * @dataProvider readers
+     *
+     * @param list<string> $scopes
+     */
+    public function testNoReadMethodTellsWhatACallNobodyAgreedToHolds(array $scopes, string $principal, bool $readsDirectories): void
+    {
+        $reader = WireClient::open($this->fixture->dispatcher, 'reader', $principal, $scopes, 'tok');
+        $reader->hello();
+        $params = $this->converse();
+
+        $refused = [];
+        foreach (Dispatcher::methods()->all() as $spec) {
+            if ($spec->scope !== Scope::Read) {
+                continue;
+            }
+            foreach ($params[$spec->name] ?? [['sessionId' => $this->sessionId]] as $n => $with) {
+                // It is said once on a connection.
+                $asks = $spec->name === 'server.hello' ? WireClient::open($this->fixture->dispatcher, "hello-{$n}", $principal, $scopes, 'tok') : $reader;
+                $answer = $asks->request($spec->name, $with);
+                if (isset($answer['error'])) {
+                    $refused[$spec->name] = $answer['error']['data']['kind'] ?? $answer['error']['message'];
+                }
+                $this->assertTells($answer, $readsDirectories, $spec->name . ' ' . \json_encode($with));
+            }
+        }
+        self::assertSame(['fs.listDirs' => $readsDirectories ? 'dir_browse_disabled' : 'owner_only'] + self::REFUSED, ['fs.listDirs' => $refused['fs.listDirs'] ?? null] + $refused, 'the walk said nothing about one that is not listed');
+
+        $this->assertTells($reader->received(), $readsDirectories, 'what was heard meanwhile');
+        self::assertStringContainsString(self::COMMAND, (string) \json_encode($this->owner->call('session.get', ['sessionId' => $this->sessionId])), 'the owner reads it');
+        self::assertStringContainsString(self::NOTE, $this->owner->call('session.export', ['sessionId' => $this->sessionId])['content']);
+    }
+
+    public function testACallThatRanIsReadInFull(): void
+    {
+        $reader = WireClient::open($this->fixture->dispatcher, 'reader', 'viewer', ['read'], 'tok');
+        $reader->hello();
+        $reader->call('session.subscribe', ['sessionId' => $this->sessionId]);
+        $this->converse();
+
+        $started = \array_column(\array_column($reader->events('tool.started'), 'data'), null, 'toolCallId');
+        self::assertSame([[], true], [$started['ran']['arguments'], $started['ran']['withheld']], 'nobody could know then that it would run');
+        $finished = \array_column(\array_column($reader->events('tool.finished'), 'data'), null, 'toolCallId');
+        self::assertSame(['command' => 'date'], $finished['ran']['arguments']);
+        self::assertSame('Tuesday', $finished['ran']['content']);
+        self::assertSame('Permission denied', $finished['refused']['content']);
+        self::assertSame('Permission denied', $finished['refused']['denial']['reason']);
+
+        $rows = $reader->call('session.get', ['sessionId' => $this->sessionId])['messages'];
+        $results = \array_column(\array_merge(...\array_column($rows, 'toolResults')), null, 'id');
+        self::assertSame(['command' => 'date'], $results['ran']['arguments']);
+        self::assertSame(['Bash', []], [$results['refused']['description'], $results['refused']['arguments']]);
+        self::assertStringContainsString('Tuesday', $reader->call('session.export', ['sessionId' => $this->sessionId, 'format' => 'json'])['content']);
+        self::assertSame('Permission denied', $reader->call('tool.output', ['sessionId' => $this->sessionId, 'toolCallId' => 'refused'])['content']);
+
+        $log = \array_column($reader->call('agents.transcript', $this->agent())['items'], 'args', 'callId');
+        self::assertSame(['sub-ran' => ['command' => 'pwd'], 'sub-refused' => [], 'sub-waits' => []], $log);
+    }
+
+    /** A file written whole is not sent a second time when the call finishes. */
+    public function testALongCallIsNotRepeatedWhenItFinishes(): void
+    {
+        $reader = WireClient::open($this->fixture->dispatcher, 'reader', 'viewer', ['read'], 'tok');
+        $reader->hello();
+        $reader->call('session.subscribe', ['sessionId' => $this->sessionId]);
+        $this->turn();
+        $long = ['path' => 'a.txt', 'content' => \str_repeat('x', TranscriptProjector::MAX_EVENT_ARGUMENT_BYTES)];
+        $this->fixture->backend->emit(new ToolStarted('long', 'Write', $long));
+        $this->fixture->backend->emit(new ToolFinished('long', 'Write', new ToolResult('long', 'written')));
+        $this->fixture->run(0.05);
+
+        self::assertArrayNotHasKey('arguments', $reader->events('tool.finished')[0]['data']);
+        $rows = $reader->call('session.get', ['sessionId' => $this->sessionId])['messages'];
+        self::assertSame($long, \array_merge(...\array_column($rows, 'toolResults'))[0]['arguments'], 'the row has it');
+    }
+
+    /** What a refusal's data and message say is cut like an answer. */
+    public function testARefusalIsCutToo(): void
+    {
+        $refusal = RpcError::of(ErrorCode::Conflict, "{$this->root}/a.txt and " . self::ELSEWHERE . '/b.json are gone', 'already_resolved', [
+            'root' => $this->root,
+            'files' => [self::ELSEWHERE . '/b.json'],
+            'resolved' => ['reply' => 'reject', 'note' => self::NOTE],
+        ]);
+        $viewer = WireClient::open($this->fixture->dispatcher, 'v', 'viewer', ['read'], 'tok');
+        $seen = ClientSight::ofConnection($viewer->connection)->refusal($refusal, $this->root);
+        self::assertSame('a.txt and …/b.json are gone', $seen->getMessage());
+        self::assertSame(['kind' => 'already_resolved', 'files' => ['…/b.json'], 'resolved' => ['reply' => 'reject']], ['kind' => $seen->kind] + \array_diff_key($seen->data, ['kind' => true]));
+
+        $writer = WireClient::open($this->fixture->dispatcher, 'w', 'bearer', ['read', 'write'], 'tok-w');
+        $seen = ClientSight::ofConnection($writer->connection)->refusal($refusal, $this->root);
+        self::assertSame($refusal->getMessage(), $seen->getMessage());
+        self::assertSame(['reply' => 'reject'], $seen->data['resolved']);
+        self::assertSame($refusal, ClientSight::ofConnection($this->owner->connection)->refusal($refusal, $this->root));
+    }
+
+    // ── what there is to tell ──────────────────────────────────────────
+
+    private function turn(): void
+    {
+        $this->owner->call('session.subscribe', ['sessionId' => $this->sessionId]);
+        $this->owner->call('session.send', ['sessionId' => $this->sessionId, 'text' => self::PROSE]);
+        $this->fixture->run();
+    }
+
+    /**
+     * A turn with a call that ran, one that was refused with a note, a
+     * delegated run, and a question that is open; a background session and a
+     * workflow beside it.
+     *
+     * @return array<string, list<array<string, mixed>>> the parameters each read method is walked with, where the session's id is not enough
+     */
+    private function converse(): array
+    {
+        \file_put_contents($this->root . '/a.txt', 'first');
+        $git = 'git -C ' . \escapeshellarg($this->root) . ' -c user.name=t -c user.email=t@example.test ';
+        \exec("{$git}init --quiet 2>&1 && {$git}add a.txt 2>&1 && {$git}commit --quiet --no-gpg-sign -m first 2>&1");
+        \file_put_contents($this->root . '/a.txt', self::PROSE);
+        \file_put_contents($this->home . '/.candy-code/config.json', '{"includes":["' . self::ELSEWHERE . '/team.json"]}');
+        $this->turn();
+        $backend = $this->fixture->backend;
+        $backend->emit(new ToolStarted('ran', 'Bash', ['command' => 'date']));
+        $backend->emit(new ToolFinished('ran', 'Bash', new ToolResult('ran', 'Tuesday')));
+        $backend->emit(new ToolStarted('refused', 'Bash', ['command' => self::COMMAND . ' 1']));
+        $backend->emit(new ToolFinished('refused', 'Bash', ToolResult::denied('refused', DenialKind::Refused, self::NOTE)));
+
+        $log = SubAgentTranscriptLog::forRun('walk-parent', 'sub-1');
+        $log->user(self::PROSE);
+        $log->toolCall('sub-ran', 'Bash', ['command' => 'pwd']);
+        $log->toolResult('sub-ran', 'Bash', true, 'here');
+        $log->toolCall('sub-refused', 'Bash', ['command' => self::COMMAND . ' 2']);
+        $log->toolResult('sub-refused', 'Bash', false, DenialKind::Refused->value . ' ' . self::NOTE);
+        $log->toolCall('sub-waits', 'Bash', ['command' => self::COMMAND . ' 3']);
+        $backend->emit(new ToolStarted('task', 'Task', ['prompt' => self::COMMAND . ' 4']));
+        $backend->emit($this->beat('sub-1', $log->path()));
+
+        $this->supervisor->addSession(new BackgroundSession(
+            id: 'sess_20261222000000_' . \bin2hex(\random_bytes(4)),
+            name: 'Port it',
+            agent: new Agent(name: 'coder', description: '', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: false),
+            task: 'port it',
+            workingDirectory: self::ELSEWHERE . '/tree',
+            status: BackgroundSessionStatus::Running,
+            tags: [BackgroundSession::PARENT_TAG_PREFIX . $this->sessionId],
+        ));
+        WorkflowRunLease::acquire($this->engine->runRecordDirectory(), $this->run);
+        $this->journal->runStarted($this->run, 'release', ['port'], $this->sessionId);
+        $this->journal->stage('port', 'running');
+        $step = SubAgentTranscriptLog::forRun($this->run, 'step-a');
+        $step->user('port');
+        $step->toolCall('w1', 'Bash', ['command' => self::COMMAND . ' 5']);
+        $this->journal->agentStarted('step-a', 'port', $step->path(), new StepLabel('port', 'docs'));
+
+        $backend->ask('waits', 'Bash', ['command' => self::COMMAND . ' 6']);
+        $this->fixture->run(0.08);
+
+        $session = ['sessionId' => $this->sessionId];
+        $run = $session + ['runId' => $this->run];
+        $steps = $this->owner->call('workflow.steps', $run);
+        $job = $session + ['jobId' => 'none'];
+
+        return [
+            'session.list' => [[], ['query' => self::COMMAND], ['query' => self::PROSE]],
+            'session.export' => [$session, $session + ['format' => 'json'], $session + ['format' => 'text', 'limit' => 65536]],
+            'session.subscribe' => [$session, $session + ['mode' => 'narration'], $session + ['afterSeq' => 0]],
+            'server.hello' => [['protocol' => 1, 'client' => ['name' => 'walk', 'version' => '1'], 'resume' => [$this->sessionId => 0]]],
+            'tool.output' => [$session + ['toolCallId' => 'ran'], $session + ['toolCallId' => 'refused']],
+            'agents.transcript' => [$this->agent()],
+            'workflow.steps' => [$run],
+            'workflow.transcript' => [$run + ['stepId' => $steps['items'][0]['stepId']]],
+            'workflow.status' => [['workflowId' => 'none']],
+            'checkpoints.changes' => [$session + ['messageId' => $this->owner->call('session.get', $session)['messages'][0]['id']]],
+            'audio.status' => [$job],
+            'generate.status' => [$session + ['jobId' => \str_repeat('0', 16)]],
+            'usage.rollup' => [$session + ['scope' => 'session'], ['scope' => 'all']],
+            'media.fetch' => [$session + ['artifactId' => 'none.png']],
+            'shells.output' => [$session + ['shellId' => 'none']],
+            'memory.search' => [['query' => 'port']],
+            'fs.listDirs' => [[]],
+            'fs.search' => [['query' => 'a']],
+            'files.read' => [$session + ['path' => 'a.txt']],
+            'files.diff' => [$session + ['path' => 'a.txt']],
+            'bg.output' => [['bgId' => $this->owner->call('bg.list')['items'][0]['bgId'] ?? '']],
+        ];
+    }
+
+    /** @return array<string, string> */
+    private function agent(): array
+    {
+        return ['sessionId' => $this->sessionId, 'agentId' => 'sub-1'];
+    }
+
+    private function beat(string $id, string $log): SubAgentActivity
+    {
+        $beat = SubAgentActivity::fromArray([
+            'v' => SubAgentActivity::VERSION, 'op' => SubAgentActivity::OP_STARTED, 'id' => $id, 'name' => 'coder', 'task' => 'port it', 'seq' => 1,
+            'tail' => '-> Bash: ' . self::COMMAND . ' 7', 'tokens' => 1, 'cost' => 0.0, 'lines' => 1, 'model' => 'm', 'context' => 1,
+            'calls' => [
+                ['id' => 'x1', 'label' => 'Bash ' . self::COMMAND . ' 8', 'state' => 'running', 'at' => 1],
+                ['id' => 'x2', 'label' => 'Bash date', 'state' => SubAgentActivity::CALL_OK, 'at' => 1],
+            ],
+            'parentCallId' => 'task', 'parentAgentId' => null, 'description' => 'port it',
+            'items' => [['t' => ActivityItem::TOOL_STARTED, 'callId' => 'x1', 'tool' => 'Bash', 'summary' => self::COMMAND . ' 9'], ['t' => ActivityItem::TEXT, 'delta' => self::PROSE]],
+            'stats' => [], 'outcome' => '', 'error' => null, 'resumeId' => null, 'transcriptLog' => $log, 'parentSessionId' => 'walk-parent',
+            'childSessionId' => null, 'askedModel' => null, 'workflowRunId' => null, 'workflowJournal' => self::ELSEWHERE . '/wf/run.jsonl',
+        ]);
+        self::assertNotNull($beat);
+
+        return $beat;
+    }
+
+    /**
+     * The data of an event of $type with a call, a note and a directory
+     * wherever the server puts one; null for a type nobody has described.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function sampleOf(string $type): ?array
+    {
+        $place = self::ELSEWHERE . '/tree';
+        $bg = [
+            'bgId' => 'b1', 'name' => 'Port it', 'task' => 'port it', 'status' => 'running', 'agent' => 'coder', 'model' => 'm', 'tags' => [],
+            'workingDirectory' => $this->root . '/packages/core', 'createdAt' => '2026-12-22', 'completedAt' => null, 'tokensUsed' => 0, 'costUsd' => 0.0,
+            'error' => "cannot start in {$place}/x", 'outputBytes' => 0, 'forkedSessionId' => null, 'adopted' => false,
+        ];
+        $ask = [
+            'askId' => 'a1', 'toolCallId' => 'c1', 'tool' => 'Bash', 'arguments' => ['command' => self::COMMAND], 'reason' => 'runs ' . self::COMMAND,
+            'options' => ['once', 'reject'], 'diff' => '+' . self::COMMAND, 'choices' => [self::COMMAND], 'alwaysScope' => ['pattern' => self::COMMAND],
+        ];
+        $settled = ['askId' => 'a1', 'reply' => 'reject', 'note' => self::NOTE];
+
+        return match ($type) {
+            E::MESSAGE_CREATED => ['messageId' => 'm1', 'role' => 'user', 'content' => self::PROSE],
+            E::SESSION_STATUS => ['status' => 'busy'],
+            E::TURN_STARTED, E::TURN_STOPPING => ['turnId' => 't1'],
+            E::TURN_STEP => ['step' => 1, 'maxSteps' => 2],
+            E::TURN_STEERED => ['steerId' => 's1'],
+            E::TURN_QUEUED => ['queueId' => 'q1', 'text' => self::PROSE, 'position' => 1],
+            E::TURN_DEQUEUED => ['queueId' => 'q1', 'reason' => 'sent'],
+            E::TURN_COMPLETED => ['stopReason' => 'end_turn'],
+            E::ASSISTANT_DELTA, E::REASONING_DELTA => ['partId' => 'p1', 'text' => self::PROSE, 'offset' => 0],
+            EventType::ASSISTANT_NARRATION => ['partId' => 'p1', 'tail' => self::PROSE],
+            E::ASSISTANT_COMPLETED => ['content' => self::PROSE, 'lengthStopped' => false, 'stepsTruncated' => false],
+            E::TOOL_STARTED => ['toolCallId' => 'c1', 'name' => 'Bash', 'arguments' => ['command' => self::COMMAND]],
+            E::TOOL_FINISHED => [
+                'toolCallId' => 'c1', 'name' => 'Bash', 'isError' => true, 'content' => 'Permission denied: ' . self::NOTE, 'arguments' => ['command' => self::COMMAND],
+                'diff' => '+' . self::COMMAND, 'denial' => ['kind' => 'Refused', 'reason' => 'Permission denied: ' . self::NOTE],
+            ],
+            // Its call was agreed to before it runs.
+            E::TOOL_PROGRESS => ['toolCallId' => 'c1', 'name' => 'Bash', 'seq' => 1, 'tail' => 'x', 'truncated' => false, 'tailBudget' => 1],
+            E::TOOL_CLIENT_CALL => ['callId' => 'c1', 'registrationId' => 'r1', 'name' => 'client__x', 'arguments' => ['q' => 1], 'deadlineAt' => 1],
+            E::PERMISSION_REQUESTED => $ask,
+            EventType::PERMISSION_ASKED => ['sessionId' => 's1'] + $ask,
+            E::PERMISSION_RESOLVED => $settled,
+            EventType::PERMISSION_SETTLED => ['sessionId' => 's1', 'bgId' => 'b1'] + $settled,
+            E::SUBAGENT_STARTED, E::SUBAGENT_PROGRESS, E::SUBAGENT_FINISHED => \array_diff_key($this->beat('sub-1', $this->home . '/agents/sub-1.jsonl')->toArray(), ['askedModel' => true]),
+            E::WORKFLOW_PROGRESS => [
+                'runId' => 'r1',
+                'run' => ['runId' => 'r1', 'name' => 'release', 'status' => 'failed', 'stages' => [['name' => 'port', 'status' => 'failed', 'round' => 1, 'error' => "{$place}/x is gone"]]],
+                'steps' => [],
+            ],
+            E::USAGE_UPDATED => ['step' => 1],
+            E::TODO_UPDATED => ['items' => [['content' => 'port it', 'status' => 'pending']]],
+            E::SPEND_CAP_BREACHED => ['calls' => 1, 'spent' => 1.0, 'cap' => 1.0],
+            E::COMPACTION_COMPLETED => ['kind' => 'llm', 'before' => 2, 'after' => 1],
+            E::TRANSCRIPT_REWRITTEN => ['reason' => 'clear'],
+            E::PROMPT_SUGGESTED => ['text' => self::PROSE, 'generation' => 1],
+            E::CONTEXT_CHANGED => ['reason' => 'model'],
+            EventType::SESSION_CREATED, EventType::SESSION_UPDATED => ['cwd' => $this->root] + $this->fixture->context->summaryOf($this->sessionId),
+            EventType::SESSION_DELETED => ['id' => 's1'],
+            BackgroundEvents::STARTED, BackgroundEvents::COMPLETED => $bg,
+            BackgroundEvents::STATUS => ['bgId' => 'b1', 'status' => 'running', 'previous' => 'pending'],
+            EventType::SERVER_TICK => ['now' => 1, 'turnsRunning' => 0],
+            EventType::SERVER_SHUTDOWN => ['reason' => 'stop', 'graceSeconds' => 1.0],
+            EventType::SERVER_OVERFLOW => ['dropped' => 1, 'action' => 'resubscribe'],
+            default => null,
+        };
+    }
+
+    // ── how it is judged ───────────────────────────────────────────────
+
+    private function assertTells(mixed $told, bool $readsDirectories, string $where, ?string $root = null): void
+    {
+        $text = (string) \json_encode($told, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR);
+        // The words of a search are the reader's own.
+        $hidden = [self::COMMAND, self::NOTE];
+        if (!$readsDirectories) {
+            \array_push($hidden, $root ?? $this->root, $this->fixture->root, $this->home, self::ELSEWHERE);
+        }
+        foreach ($hidden as $secret) {
+            $at = \strpos($text, $secret);
+            self::assertFalse($at, "{$where} tells {$secret}: " . \substr($text, \max(0, (int) $at - 120), 260));
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @return list<string>
+     */
+    private function invalid(string $type, array $data): array
+    {
+        $schema = EventSchemas::data($type) ?? self::fail("no schema for {$type}");
+        foreach (['arguments', 'stats'] as $map) {
+            // The wire client decodes an empty object as an empty list.
+            if (($data[$map] ?? null) === []) {
+                $data[$map] = new \stdClass();
+            }
+        }
+
+        return ProtocolSchema::errors($data, $schema);
+    }
+}

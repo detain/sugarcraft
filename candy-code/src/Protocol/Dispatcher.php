@@ -341,7 +341,7 @@ final class Dispatcher implements MessageHandler
                 'action' => 'resubscribe',
             ])->notification()),
         );
-        $client = new Client($connection, $outbox, $connection->scopes() ?? Scope::owner(), $this->context->clock());
+        $client = new Client($connection, $outbox, $connection->scopes() ?? Scope::owner(), $this->context->clock(), root: $this->root());
         $this->clients[$connection->id()] = $client;
         $this->context->addClient($client);
         $this->start();
@@ -584,7 +584,7 @@ final class Dispatcher implements MessageHandler
     {
         if ($e instanceof RpcError) {
             if ($request->hasId) {
-                $client->send(JsonRpc::error($request->id, ClientSight::of($client)->refusal($e)->toLibrary()));
+                $client->send(JsonRpc::error($request->id, ClientSight::of($client)->refusal($e, $this->root())->toLibrary()));
             }
 
             return;
@@ -609,6 +609,7 @@ final class Dispatcher implements MessageHandler
             ?? throw RpcError::of(ErrorCode::MethodNotFound, \sprintf('method not found: %s', \substr($request->method, 0, 64)));
         $call = new CallContext($client, $request, $this->context, $this->methods);
         $call->requireScope($spec->scope);
+        ClientSight::of($client)->assertMayCall($spec->name);
 
         // The published schema is the contract (O-3c): params that break
         // it never reach the method. The errors name paths, never values.
@@ -710,7 +711,13 @@ final class Dispatcher implements MessageHandler
      */
     private function seenBy(Client $client, Request $request, mixed $result): mixed
     {
-        return ClientSight::of($client)->answer($request->method, $result, $this->context->config()->root ?? $this->context->hub()->workspace()->root);
+        return ClientSight::of($client)->answer($request->method, $result, $this->root());
+    }
+
+    /** The project this server answers for. */
+    private function root(): string
+    {
+        return $this->context->config()->root ?? $this->context->hub()->workspace()->root;
     }
 
     private function answer(Client $client, Request $request, mixed $result): void

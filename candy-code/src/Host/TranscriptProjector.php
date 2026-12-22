@@ -103,6 +103,15 @@ final class TranscriptProjector
     /** Extensions whose refs project as {@see MediaKind::Video}; `html` projects as {@see MediaKind::Html}; everything else is image. */
     private const MEDIA_VIDEO_EXTENSIONS = ['mp4', 'webm', 'mov', 'mkv', 'avi'];
 
+    /**
+     * Bytes of a call's arguments, encoded, that `tool.finished` repeats. A
+     * client without the `approve` scope is not told them when the call
+     * starts, so this is where it learns what ran; a longer call (a file
+     * written whole) stays in the transcript's row, which it reads with a
+     * snapshot.
+     */
+    public const MAX_EVENT_ARGUMENT_BYTES = 8192;
+
     private function __construct()
     {
     }
@@ -298,6 +307,7 @@ final class TranscriptProjector
             'name' => $event->toolName,
             'isError' => $result->isError(),
             'durationMs' => $result->durationMs,
+            'arguments' => self::repeatedArguments($result),
             'content' => $content,
             'truncated' => $truncated ?: null,
             'diff' => $result->diff,
@@ -307,6 +317,17 @@ final class TranscriptProjector
             ...self::identityData($identity),
             'replaces' => $replaced === null ? null : $replaced[0],
         ], static fn (mixed $value): bool => $value !== null), $sessionId, $turnId);
+    }
+
+    /** @return array<string, mixed>|null the arguments of a call that ran; null when there are none, or too many to repeat */
+    private static function repeatedArguments(ToolResult $result): ?array
+    {
+        if ($result->arguments === [] || $result->denial !== null) {
+            return null;
+        }
+        $encoded = \json_encode($result->arguments, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
+
+        return $encoded === false || \strlen($encoded) > self::MAX_EVENT_ARGUMENT_BYTES ? null : $result->arguments;
     }
 
     /**

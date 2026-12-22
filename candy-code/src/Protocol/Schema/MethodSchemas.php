@@ -53,6 +53,7 @@ final class MethodSchemas
         $sid = ['sessionId' => Schema::ref(D::SESSION_ID)];
         $sessionOnly = Schema::object($sid, ['sessionId']);
         $empty = Schema::object();
+        $withheld = Schema::boolean()->describe('Leave out the arguments of calls that have not run and the words of refusals, as for a client without the approve scope. A gateway sends it for such a client, being the owner itself to the host it asks.');
         $items = static fn (Schema $item): Schema => Schema::object(['items' => Schema::arrayOf($item)], ['items']);
         $page = static fn (Schema $item): Schema => Schema::object(['items' => Schema::arrayOf($item), 'nextCursor' => Schema::string()->nullable()], ['items', 'nextCursor']);
         $summary = Schema::ref(D::SESSION_SUMMARY);
@@ -252,6 +253,7 @@ final class MethodSchemas
                     'offset' => Schema::integer(0)->describe('Byte offset into the rendered transcript; the page backs up to a UTF-8 lead byte. Only read with limit.'),
                     'limit' => Schema::integer(SessionMethods::EXPORT_MIN_PAGE_BYTES, SessionMethods::EXPORT_MAX_PAGE_BYTES)->describe('Ask for a page instead of the whole transcript; the answer shrinks further if the page would not fit the frame. Omitted: one unpaged answer.'),
                     'revision' => Schema::string(64)->describe('The revision a previous page reported; a page 2+ whose session re-rendered is refused export_changed so pages from two renders can never splice.'),
+                    'withheld' => $withheld,
                 ], ['sessionId']),
                 Schema::object([
                     'format' => Schema::enum(['markdown', 'json', 'text']),
@@ -807,7 +809,7 @@ final class MethodSchemas
                 Schema::object([...$sid, 'runId' => $runId, 'stepId' => $stepId, 'text' => Schema::string(65_536), 'mode' => $messageMode], ['sessionId', 'runId', 'stepId', 'text']),
                 $agentSent,
             ],
-            'workflow.runs' => [$sessionOnly, $items(Schema::object([
+            'workflow.runs' => [Schema::object([...$sid, 'withheld' => $withheld], ['sessionId']), $items(Schema::object([
                 'source' => Schema::enum(['command', 'tool']),
                 'name' => Schema::string(),
                 'status' => Schema::string(),
@@ -905,6 +907,7 @@ final class MethodSchemas
                     'total' => Schema::integer(0),
                     'isError' => Schema::boolean(),
                     'more' => Schema::boolean(),
+                    'denial' => Schema::string()->describe('Why the call never ran, when it was refused: Refused, Unanswered or Hook.'),
                 ], ['toolCallId', 'offset', 'content', 'total', 'isError', 'more']),
             ],
             // Client-hosted tools. `tools.client.register` replaces

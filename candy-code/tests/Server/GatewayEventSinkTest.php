@@ -9,6 +9,7 @@ use React\EventLoop\Loop;
 use SugarCraft\Code\Host\InProcessEventSink;
 use SugarCraft\Code\Host\InProcessHostServices;
 use SugarCraft\Code\Host\RemoteSessionHost;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\RpcError;
@@ -421,9 +422,9 @@ final class GatewayEventSinkTest extends TestCase
                 return null;
             }
 
-            public function readsPaths(): bool
+            public function sight(): ClientSight
             {
-                return true;
+                return ClientSight::whole();
             }
 
             public function deliver(?array $message, string $text, ?string $coalesceKey, bool $ephemeral, ?int $seq, ?string $sessionId): void

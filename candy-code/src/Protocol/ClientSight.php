@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol;
 
+use SugarCraft\Code\Host\BackgroundEvents;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
+use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Support\HomeDirectory;
 
 /**
@@ -15,13 +18,18 @@ use SugarCraft\Code\Support\HomeDirectory;
  * A QUESTION IS FOR WHOEVER MAY ANSWER IT. Its arguments, reason and diff hold
  * commands, paths and file contents nobody has agreed to yet, so a client
  * without the `approve` scope is told that a question is open, of which tool,
- * and nothing else (`withheld`). The note given with an answer is left out of
- * its settling for the same reason.
+ * and nothing else (`withheld`). The call it is about is withheld with it
+ * wherever else it stands ({@see WithheldCalls}), and so is the note given
+ * with an answer, which is the approver's.
  *
- * A DIRECTORY IS FOR THE OWNER. A viewer token reads conversations, not the
- * server's file system: a project's root becomes `.`, a path below it one
- * relative to it, and the home directory `~`. What a conversation or a file
- * says is passed on as it was written.
+ * A DIRECTORY IS FOR THE OWNER. A viewer token reads the conversations and the
+ * project's files, not where on the server they are: a project's root becomes
+ * `.`, a path below it one relative to it, the home directory `~`, and any
+ * other place its last name. What a conversation or a file says is passed on
+ * as it was written.
+ *
+ * An event of a type listed in neither {@see AS_WRITTEN} nor {@see PLAIN}
+ * reaches such a client empty: whoever adds one says what it holds.
  *
  * An answer is an array where a method of this process made it, and a decoded
  * `\stdClass` where the gateway relays one of another directory's host.
@@ -33,12 +41,43 @@ final class ClientSight
      * viewer reads as it was written, paths included.
      */
     private const ANSWERS_WITH_CONTENT = [
-        'session.get', 'session.subscribe', 'session.export', 'tool.output', 'agents.transcript',
+        'session.get', 'session.subscribe', 'session.export', 'tool.output', 'agents.transcript', 'workflow.transcript',
         'bg.output', 'shells.output', 'files.diff', 'files.read', 'media.fetch', 'context.instructionRead',
     ];
 
+    /** The methods whose answer is a text made of transcript rows: the rows are cut before, or by the `withheld` param. */
+    public const MADE_OF_ROWS = ['session.export', 'workflow.runs'];
+
+    /** The read methods that are about the server's directories and nothing else. */
+    private const ABOUT_DIRECTORIES = ['fs.listDirs'];
+
+    /** Events that carry what a conversation says. */
+    public const AS_WRITTEN = [
+        SessionEvent::MESSAGE_CREATED, SessionEvent::TURN_QUEUED, SessionEvent::TURN_DEQUEUED, SessionEvent::TURN_COMPLETED,
+        SessionEvent::ASSISTANT_DELTA, SessionEvent::REASONING_DELTA, EventType::ASSISTANT_NARRATION, SessionEvent::ASSISTANT_COMPLETED,
+        SessionEvent::TOOL_STARTED, SessionEvent::TOOL_FINISHED, SessionEvent::TOOL_PROGRESS, SessionEvent::TOOL_CLIENT_CALL,
+        SessionEvent::SUBAGENT_STARTED, SessionEvent::SUBAGENT_PROGRESS, SessionEvent::SUBAGENT_FINISHED,
+        SessionEvent::PROMPT_SUGGESTED,
+    ];
+
+    /** Events that carry the server's own words and figures. */
+    public const PLAIN = [
+        SessionEvent::SESSION_STATUS, SessionEvent::TURN_STARTED, SessionEvent::TURN_STEP, SessionEvent::TURN_STEERED, SessionEvent::TURN_STOPPING,
+        SessionEvent::PERMISSION_REQUESTED, SessionEvent::PERMISSION_RESOLVED, SessionEvent::WORKFLOW_PROGRESS, SessionEvent::USAGE_UPDATED,
+        SessionEvent::TODO_UPDATED, SessionEvent::SPEND_CAP_BREACHED, SessionEvent::COMPACTION_COMPLETED, SessionEvent::TRANSCRIPT_REWRITTEN,
+        SessionEvent::CONTEXT_CHANGED, EventType::SESSION_CREATED, EventType::SESSION_UPDATED, EventType::SESSION_DELETED,
+        EventType::PERMISSION_ASKED, EventType::PERMISSION_SETTLED, BackgroundEvents::STARTED, BackgroundEvents::STATUS, BackgroundEvents::COMPLETED,
+        EventType::SERVER_TICK, EventType::SERVER_SHUTDOWN, EventType::SERVER_OVERFLOW,
+    ];
+
+    /** Fields that name a place on the server, also inside what is otherwise passed on as written. */
+    private const PLACES = ['path', 'imagePath', 'workingDirectory', 'sourcePath', 'transcriptLog', 'workflowJournal', 'cwd'];
+
+    /** Fields that hold a call's own arguments, whose `path` is what the model wrote. */
+    private const ARGUMENTS = ['arguments', 'pendingToolArguments', 'args'];
+
     /** What is left of a question whose content is withheld. */
-    private const WITHHELD_KEEPS = ['sessionId', 'bgId', 'askId', 'toolCallId', 'tool', 'askedAt', 'expiresAt'];
+    private const WITHHELD_KEEPS = ['sessionId', 'bgId', 'askId', 'askToken', 'toolCallId', 'tool', 'askedAt', 'expiresAt'];
 
     private function __construct(
         private readonly bool $readsQuestions,
@@ -51,10 +90,25 @@ final class ClientSight
         return new self($client->hasScope(Scope::Approve), $client->principal() !== 'viewer');
     }
 
-    /** What a viewer token reads of another directory's host, which answers its gateway as the owner. */
-    public static function viewer(): self
+    /**
+     * What $connection reads of another directory's host, which answers its
+     * gateway as the owner. The same rule as {@see of()}: a connection without
+     * a list of scopes is the owner's.
+     */
+    public static function ofConnection(Connection $connection): self
     {
-        return new self(false, false);
+        $viewer = $connection->principal() === 'viewer';
+
+        return new self(
+            \in_array(Scope::Approve->value, $connection->scopes() ?? ($viewer ? [] : [Scope::Approve->value]), true),
+            !$viewer,
+        );
+    }
+
+    /** What the owner reads: everything. */
+    public static function whole(): self
+    {
+        return new self(true, true);
     }
 
     /** Whether everything is this client's to read, so nothing need be looked at. */
@@ -63,13 +117,41 @@ final class ClientSight
         return $this->readsQuestions && $this->readsDirectories;
     }
 
-    /** $event as this client may read it; the same object when nothing is taken out. */
-    public function event(EventEnvelope $event): EventEnvelope
+    public function readsQuestions(): bool
+    {
+        return $this->readsQuestions;
+    }
+
+    public function readsDirectories(): bool
+    {
+        return $this->readsDirectories;
+    }
+
+    /** Two clients of the same key read the same, so what is made for one serves the other. */
+    public function key(): string
+    {
+        return ($this->readsQuestions ? 'q' : '-') . ($this->readsDirectories ? 'd' : '-');
+    }
+
+    /** @throws RpcError when $method is about nothing this client may read */
+    public function assertMayCall(string $method): void
+    {
+        if (!$this->readsDirectories && \in_array($method, self::ABOUT_DIRECTORIES, true)) {
+            throw RpcError::of(ErrorCode::Forbidden, 'the directories of the server are the owner\'s to read', 'owner_only');
+        }
+    }
+
+    /**
+     * $event as this client may read it; the same object when nothing is taken out.
+     *
+     * @param string|null $root the project the event is about
+     */
+    public function event(EventEnvelope $event, ?string $root = null): EventEnvelope
     {
         if ($this->isWhole()) {
             return $event;
         }
-        $data = $this->eventData($event->type, $event->data);
+        $data = $this->eventData($event->type, $event->data, $root);
 
         return $data === $event->data ? $event : $event->withOnly($data);
     }
@@ -81,16 +163,71 @@ final class ClientSight
      *
      * @return array<string, mixed>
      */
-    public function eventData(string $type, array $data): array
+    public function eventData(string $type, array $data, ?string $root = null): array
     {
-        if ($type === SessionEvent::PERMISSION_REQUESTED || $type === EventType::PERMISSION_ASKED) {
-            return ($data['kind'] ?? null) === 'trust' ? $this->trust($data) : $this->question($data);
+        if ($this->isWhole()) {
+            return $data;
         }
-        if ($type === SessionEvent::PERMISSION_RESOLVED && !$this->readsQuestions) {
-            unset($data['note']);
+        $asWritten = \in_array($type, self::AS_WRITTEN, true);
+        if (!$asWritten && !\in_array($type, self::PLAIN, true)) {
+            return [];
+        }
+        if (!$this->readsQuestions) {
+            $data = $this->eventWithoutCalls($type, $data);
+        }
+        if ($this->readsDirectories) {
+            return $data;
+        }
+        if (\array_key_exists('cwd', $data)) {
+            $data['cwd'] = null;
+        }
+        if (($data['kind'] ?? null) === 'trust') {
+            return $this->trust($data);
         }
 
-        return $data;
+        return (array) ($asWritten ? self::placesIn($root, $data) : self::withoutPlaces($root, $data));
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     *
+     * @return array<string, mixed>
+     */
+    private function eventWithoutCalls(string $type, array $data): array
+    {
+        switch ($type) {
+            case SessionEvent::PERMISSION_REQUESTED:
+            case EventType::PERMISSION_ASKED:
+                return ($data['kind'] ?? null) === 'trust' ? $data : $this->question($data);
+            case SessionEvent::PERMISSION_RESOLVED:
+            case EventType::PERMISSION_SETTLED:
+                unset($data['note']);
+
+                return $data;
+            case SessionEvent::TOOL_STARTED:
+                return WithheldCalls::started($data);
+            case SessionEvent::TOOL_FINISHED:
+                return WithheldCalls::finished($data);
+            case SessionEvent::SUBAGENT_STARTED:
+            case SessionEvent::SUBAGENT_PROGRESS:
+            case SessionEvent::SUBAGENT_FINISHED:
+                return (array) WithheldCalls::beat($data);
+            default:
+                return $data;
+        }
+    }
+
+    /**
+     * $rows of a transcript as this client may read them, for a method of
+     * {@see MADE_OF_ROWS}.
+     *
+     * @param list<Message> $rows
+     *
+     * @return list<Message>
+     */
+    public function messages(array $rows): array
+    {
+        return $this->readsQuestions ? $rows : WithheldCalls::messages($rows);
     }
 
     /**
@@ -108,20 +245,33 @@ final class ClientSight
             return $result;
         }
 
-        $answer = $this->questions($method, (array) $result);
+        $answer = (array) $result;
+        if (!$this->readsQuestions) {
+            $answer = $this->withoutCalls($method, $answer);
+        }
         if (!$this->readsDirectories) {
-            $answer = self::withoutDirectories($method, $answer, $root);
+            $answer = $this->withoutDirectories($method, $answer, $root);
         }
 
         return $isObject ? (object) $answer : $answer;
     }
 
-    /** $refusal as this client may read it: one that names a session's directory says so without it. */
-    public function refusal(RpcError $refusal): RpcError
+    /** $refusal as this client may read it. */
+    public function refusal(RpcError $refusal, ?string $root = null): RpcError
     {
-        return $this->readsDirectories || !\array_key_exists('root', $refusal->data)
-            ? $refusal
-            : RpcError::of($refusal->errorCode, $refusal->getMessage(), $refusal->kind, \array_diff_key($refusal->data, ['root' => true]));
+        if ($this->isWhole()) {
+            return $refusal;
+        }
+        $data = $refusal->data;
+        if (!$this->readsQuestions && \is_array($data['resolved'] ?? null)) {
+            unset($data['resolved']['note']);
+        }
+        if ($this->readsDirectories) {
+            return RpcError::of($refusal->errorCode, $refusal->getMessage(), $refusal->kind, $data);
+        }
+        unset($data['root']);
+
+        return RpcError::of($refusal->errorCode, (string) self::withoutPlaces($root, $refusal->getMessage()), $refusal->kind, (array) self::withoutPlaces($root, $data));
     }
 
     /**
@@ -130,26 +280,59 @@ final class ClientSight
      */
     public static function relative(?string $root, mixed $value): mixed
     {
-        if (\is_string($value)) {
+        return self::mapped($value, static function (string $text) use ($root): string {
             foreach ([[$root, '.'], [HomeDirectory::resolved(), '~']] as [$directory, $short]) {
-                $value = self::shortened($value, $directory, $short);
+                $text = self::shortened($text, $directory, $short);
             }
 
+            return $text;
+        });
+    }
+
+    /** {@see relative()}, and of any other absolute path the last name: `/opt/shared/app.json` is `…/app.json`. */
+    private static function withoutPlaces(?string $root, mixed $value): mixed
+    {
+        return self::mapped(self::relative($root, $value), static fn (string $text): string => (string) \preg_replace(
+            '~(?<![\w:/\\\\.\~\x80-\xff-])(?:/|[A-Za-z]:[\\\\/])(?:[^\s/\\\\:\'"`,;|()<>]+[/\\\\])+([^\s/\\\\:\'"`,;|()<>]*)~',
+            '…/$1',
+            $text,
+        ));
+    }
+
+    /** $value with only its fields that name a place ({@see PLACES}) made so, at any depth outside a call's arguments. */
+    private static function placesIn(?string $root, mixed $value): mixed
+    {
+        if (!\is_array($value) && !$value instanceof \stdClass) {
             return $value;
         }
-        if (\is_array($value)) {
-            return \array_map(static fn (mixed $item): mixed => self::relative($root, $item), $value);
-        }
-        if ($value instanceof \stdClass) {
-            $copy = new \stdClass();
-            foreach (\get_object_vars($value) as $key => $item) {
-                $copy->{$key} = self::relative($root, $item);
+        $changed = [];
+        foreach ((array) $value as $key => $item) {
+            // Where a project lies is said by nothing but its root.
+            if ($key === 'root' && \is_string($item)) {
+                continue;
             }
-
-            return $copy;
+            $changed[$key] = match (true) {
+                \in_array($key, self::ARGUMENTS, true) => $item,
+                \is_string($item) && \in_array($key, self::PLACES, true) => self::withoutPlaces($root, $item),
+                default => self::placesIn($root, $item),
+            };
         }
 
-        return $value;
+        return $value instanceof \stdClass ? (object) $changed : $changed;
+    }
+
+    /** @param \Closure(string): string $change of every string in $value */
+    private static function mapped(mixed $value, \Closure $change): mixed
+    {
+        if (\is_string($value)) {
+            return $change($value);
+        }
+        if (!\is_array($value) && !$value instanceof \stdClass) {
+            return $value;
+        }
+        $changed = \array_map(static fn (mixed $item): mixed => self::mapped($item, $change), (array) $value);
+
+        return $value instanceof \stdClass ? (object) $changed : $changed;
     }
 
     /** $text with $directory written $short, and only where the whole name of it stands. */
@@ -170,29 +353,52 @@ final class ClientSight
     }
 
     /**
-     * Every open question and trust prompt an answer lists.
+     * $answer without what its open questions hold, and the calls nobody has
+     * agreed to.
      *
      * @param array<array-key, mixed> $answer
      *
      * @return array<array-key, mixed>
      */
-    private function questions(string $method, array $answer): array
+    private function withoutCalls(string $method, array $answer): array
     {
-        if ($method === 'permission.pending' && \is_array($answer['items'] ?? null)) {
-            $answer['items'] = \array_map(fn (mixed $row): array => $this->question((array) $row), $answer['items']);
+        $items = \is_array($answer['items'] ?? null) ? $answer['items'] : [];
+        switch ($method) {
+            case 'permission.pending':
+                $answer['items'] = \array_map(fn (mixed $row): array => $this->question((array) $row), $items);
+                break;
+            case 'agents.subtree':
+                $answer['items'] = \array_map(WithheldCalls::beat(...), $items);
+                break;
+            case 'agents.transcript':
+            case 'workflow.transcript':
+                $answer['items'] = WithheldCalls::log($items);
+                break;
+            case 'context.sources':
+                $breakdown = (array) ($answer['breakdown'] ?? []);
+                if (\is_array($breakdown['largest'] ?? null)) {
+                    $answer['breakdown'] = ['largest' => \array_map(WithheldCalls::sizeOfRow(...), $breakdown['largest'])] + $breakdown;
+                }
+                break;
+            case 'session.list':
+                // What the words of a search stand between, in any row of the session.
+                $answer['items'] = \array_map(static fn (mixed $row): array => ['snippet' => null] + (array) $row, $items);
+                break;
+            case 'tool.output':
+                $answer = WithheldCalls::output($answer);
+                break;
         }
-        if (\is_array($answer['pendingAsks'] ?? null)) {
-            $answer['pendingAsks'] = \array_map(fn (mixed $row): array => $this->question((array) $row), $answer['pendingAsks']);
-        }
-        if (\is_array($answer['trusts'] ?? null)) {
-            $answer['trusts'] = \array_map(fn (mixed $row): array => $this->trust((array) $row), $answer['trusts']);
+        foreach (['pendingAsks' => fn (mixed $row): array => $this->question((array) $row), 'messages' => WithheldCalls::row(...), 'subagents' => WithheldCalls::beat(...)] as $list => $withheld) {
+            if (\is_array($answer[$list] ?? null)) {
+                $answer[$list] = \array_map($withheld, $answer[$list]);
+            }
         }
         if (\is_array($answer['snapshot'] ?? null) || ($answer['snapshot'] ?? null) instanceof \stdClass) {
-            $answer['snapshot'] = $this->questions($method, (array) $answer['snapshot']);
+            $answer['snapshot'] = $this->withoutCalls('', (array) $answer['snapshot']);
         }
         // `server.hello` resubscribes a client that says what it followed.
         if (\is_array($answer['resumed'] ?? null)) {
-            $answer['resumed'] = \array_map(fn (mixed $row): array => $this->questions($method, (array) $row), $answer['resumed']);
+            $answer['resumed'] = \array_map(fn (mixed $row): array => $this->withoutCalls('', (array) $row), $answer['resumed']);
         }
 
         return $answer;
@@ -203,7 +409,7 @@ final class ClientSight
      *
      * @return array<array-key, mixed>
      */
-    private static function withoutDirectories(string $method, array $answer, ?string $root): array
+    private function withoutDirectories(string $method, array $answer, ?string $root): array
     {
         if ($method === ServerMethods::HELLO) {
             foreach (['server', 'features'] as $part) {
@@ -218,13 +424,13 @@ final class ClientSight
                 }
             }
 
-            return $answer;
+            return (array) self::placesIn($root, $answer);
         }
 
-        unset($answer['root']);
-        if (!\in_array($method, self::ANSWERS_WITH_CONTENT, true)) {
-            $answer = (array) self::relative($root, $answer);
+        if (\is_array($answer['trusts'] ?? null)) {
+            $answer['trusts'] = \array_map(fn (mixed $row): array => $this->trust((array) $row), $answer['trusts']);
         }
+        unset($answer['root']);
         if (\array_key_exists('cwd', $answer)) {
             $answer['cwd'] = null;
         }
@@ -232,7 +438,9 @@ final class ClientSight
             $answer['items'] = \array_map(self::withoutItsDirectory(...), $answer['items']);
         }
 
-        return $answer;
+        return (array) (\in_array($method, self::ANSWERS_WITH_CONTENT, true)
+            ? self::placesIn($root, $answer)
+            : self::withoutPlaces($root, $answer));
     }
 
     /** A listed session or prompt without the directory it runs in. */
@@ -257,10 +465,6 @@ final class ClientSight
      */
     private function question(array $row): array
     {
-        if ($this->readsQuestions) {
-            return $row;
-        }
-
         return \array_intersect_key($row, \array_flip(self::WITHHELD_KEEPS)) + ['arguments' => new \stdClass(), 'options' => [], 'withheld' => true];
     }
 
@@ -275,6 +479,6 @@ final class ClientSight
     {
         $root = $row['root'] ?? null;
 
-        return $this->readsDirectories ? $row : (array) self::relative(\is_string($root) ? $root : null, $row);
+        return (array) self::withoutPlaces(\is_string($root) ? $root : null, $row);
     }
 }

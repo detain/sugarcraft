@@ -34,7 +34,7 @@ final class SessionProject
         $directory = self::known($call, $params);
         $refusal = $directory === null ? null : self::refusal($directory, $call->server->hub()->workspace()->root);
         if ($refusal !== null) {
-            throw $call->withoutRootForViewer($refusal);
+            throw $refusal;
         }
     }
 

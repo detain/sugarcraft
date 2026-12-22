@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Server\Workspace;
 
+use SugarCraft\Code\Protocol\ClientSight;
+
 /**
  * Something the {@see Gateway} fans a workspace host's events out to: a client
  * {@see ConnectionTarget} on the wire, or an in-process event sink
@@ -25,8 +27,8 @@ interface RelayTarget
     /** The sessions a viewer grant is pinned to, or null for an owner (no pin). */
     public function viewerSessions(): ?array;
 
-    /** Whether the target may read the owner's paths: anyone but a viewer grant. */
-    public function readsPaths(): bool;
+    /** What the target may read of what a host says, which speaks to its gateway as to the owner. */
+    public function sight(): ClientSight;
 
     /**
      * One relayed event. $message is the whole JSON-RPC notification (null when it

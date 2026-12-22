@@ -400,6 +400,14 @@ final class Gateway implements MessageHandler
             return;
         }
 
+        // Judged on the name as it stands: to look first would tell a viewer
+        // which directories the server has.
+        $named = $params->root ?? null;
+        if ($named !== null && $named !== $this->primaryRoot && $connection->principal() === 'viewer'
+            && !$this->admit($connection, $id, $method, $params, \is_string($named) ? $named : '')) {
+            return;
+        }
+
         $root = null;
         try {
             $root = $this->routeOf($params, $method);
@@ -464,6 +472,7 @@ final class Gateway implements MessageHandler
             if (!\in_array($spec->scope->value, $granted ?? [], true)) {
                 throw RpcError::of(ErrorCode::Forbidden, \sprintf('this needs the %s scope', $spec->scope->value));
             }
+            ClientSight::ofConnection($connection)->assertMayCall($method);
             if (\in_array($method, self::METHODS, true)) {
                 throw RpcError::of(ErrorCode::Forbidden, 'this needs the admin scope', 'owner_only');
             }
@@ -618,12 +627,15 @@ final class Gateway implements MessageHandler
             unset($this->subscribers[$sessionId]);
         }
 
+        $sight = $target->sight();
+        if (!$sight->readsQuestions() && \in_array($method, ClientSight::MADE_OF_ROWS, true)) {
+            $params->withheld = true;
+        }
+
         $this->callRoot($root, $method, $params)->then(
-            function (mixed $result) use ($connection, $id, $root, $method, $params, $sessionId, $target): void {
-                if (!$target->readsPaths()) {
-                    // A host answers its gateway as the owner.
-                    $result = ClientSight::viewer()->answer($method, $result, $root);
-                }
+            function (mixed $result) use ($connection, $id, $root, $method, $params, $sessionId, $target, $sight): void {
+                // A host answers its gateway as the owner.
+                $result = $sight->answer($method, $result, $root);
                 if ($method === 'session.subscribe' && $sessionId !== null) {
                     $this->subscribers[$sessionId][$connection->id()] = $target;
                     $this->cursors[$connection->id()][$sessionId] = \is_int($params->afterSeq ?? null)
@@ -637,10 +649,9 @@ final class Gateway implements MessageHandler
                     ));
                 }
             },
-            function (\Throwable $e) use ($connection, $id, $root, $target): void {
+            function (\Throwable $e) use ($connection, $id, $root, $sight): void {
                 if ($connection->isOpen()) {
-                    $refusal = $this->asRefusal($root, $e);
-                    $this->send($connection, JsonRpc::error($id, ($target->readsPaths() ? $refusal : self::withoutPath($refusal, $root))->toLibrary()));
+                    $this->send($connection, JsonRpc::error($id, $sight->refusal($this->asRefusal($root, $e), $root)->toLibrary()));
                 }
             },
         );
@@ -773,17 +784,6 @@ final class Gateway implements MessageHandler
             ErrorCode::Internal,
             \sprintf('the workspace host for %s failed: %s', $root, \substr($e->getMessage(), 0, 300)),
             'workspace_failed',
-        );
-    }
-
-    /** $refusal as a viewer may read it: $root is where a project of the owner's lives. */
-    private static function withoutPath(RpcError $refusal, string $root): RpcError
-    {
-        return RpcError::of(
-            $refusal->errorCode,
-            \str_replace($root, 'that workspace', $refusal->getMessage()),
-            $refusal->kind,
-            \array_diff_key($refusal->data, ['root' => true]),
         );
     }
 
@@ -1083,8 +1083,8 @@ final class Gateway implements MessageHandler
         $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);
         $message = \is_array($message) ? $message : null;
 
-        // The same event for a target that may not read paths, made when one is there to hear it.
-        $blind = null;
+        // The same event for each kind of target that may not read all of it, made when one is there to hear it.
+        $seen = [];
         $targets = $sessionId === null ? ($this->rootClients[$root] ?? []) : ($this->subscribers[$sessionId] ?? []);
         $durable = ($envelope['durable'] ?? false) === true;
         $seq = $durable && \is_int($envelope['seq'] ?? null) ? $envelope['seq'] : null;
@@ -1111,33 +1111,32 @@ final class Gateway implements MessageHandler
             if ($sessionId === null && $target->viewerSessions() !== null) {
                 continue;
             }
-            if (!$target->readsPaths()) {
-                $blind ??= self::withoutDirectories($notification);
-            }
-            [$itsText, $itsMessage] = $target->readsPaths() ? [$text, $message] : $blind;
+            $sight = $target->sight();
+            [$itsText, $itsMessage] = $sight->isWhole() ? [$text, $message] : $seen[$sight->key()] ??= self::seenBy($sight, $root, $text);
             $target->deliver($itsMessage, $itsText, $coalesceKey, $ephemeral, $seq, $sessionId);
         }
     }
 
     /**
-     * $notification as a viewer may read it: without the root its host serves
-     * and the `cwd` of a session's row, and without what a question holds.
+     * The notification $text as a client of $sight may read it.
      *
      * @return array{string, array<string, mixed>|null} its encoded form, and that decoded
      */
-    private static function withoutDirectories(\stdClass $notification): array
+    private static function seenBy(ClientSight $sight, string $root, string $text): array
     {
-        unset($notification->params->root);
-        if (isset($notification->params->data->cwd)) {
-            $notification->params->data->cwd = null;
+        $notification = \json_decode($text, false, JsonRpc::MAX_DEPTH);
+        $params = $notification instanceof \stdClass ? ($notification->params ?? null) : null;
+        if (!$params instanceof \stdClass) {
+            return ['', null];
         }
-        if (($notification->params->data ?? null) instanceof \stdClass && \is_string($notification->params->type ?? null)) {
-            $notification->params->data = (object) ClientSight::viewer()->eventData($notification->params->type, (array) $notification->params->data);
+        if (!$sight->readsDirectories()) {
+            unset($params->root);
         }
-        $text = (string) \json_encode($notification, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
-        $message = \json_decode($text, true, JsonRpc::MAX_DEPTH);
+        $params->data = (object) $sight->eventData(\is_string($params->type ?? null) ? $params->type : '', (array) ($params->data ?? []), $root);
+        $seen = (string) \json_encode($notification, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE);
+        $message = \json_decode($seen, true, JsonRpc::MAX_DEPTH);
 
-        return [$text, \is_array($message) ? $message : null];
+        return [$seen, \is_array($message) ? $message : null];
     }
 
     /**

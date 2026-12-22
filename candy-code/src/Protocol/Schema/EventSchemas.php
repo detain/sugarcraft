@@ -139,6 +139,7 @@ final class EventSchemas
                 'toolCallId' => Schema::string(),
                 'name' => Schema::string(),
                 'arguments' => Schema::map(Schema::any()),
+                'withheld' => Schema::boolean()->describe('True for a client without the approve scope, whose arguments are left out until the call has run.'),
             ], ['toolCallId', 'name']),
             E::TOOL_FINISHED => Schema::object([
                 ...$row,
@@ -146,6 +147,7 @@ final class EventSchemas
                 'name' => Schema::string(),
                 'isError' => Schema::boolean(),
                 'durationMs' => Schema::integer(0),
+                'arguments' => Schema::map(Schema::any())->describe('What the call ran with, when it is at most 8 KiB encoded; for a client that was not told when it started.'),
                 'content' => Schema::string()->describe('At most 256 KiB; tool.output reads the rest.'),
                 'truncated' => Schema::boolean(),
                 'diff' => Schema::string(),
@@ -173,7 +175,7 @@ final class EventSchemas
             E::PERMISSION_RESOLVED => Schema::object([
                 'askId' => Schema::string(),
                 'reply' => Schema::enum(['once', 'always', 'reject']),
-                'note' => Schema::string(),
+                'note' => Schema::string()->describe('The words given with the answer; only for a client with the approve scope.'),
                 'cancelled' => Schema::boolean(),
                 'scope' => Schema::enum(['file', 'dir']),
                 'byUser' => Schema::boolean()->describe('true on a reject a person made; absent on one the program made (a timeout, no approver) and on one whose client did not say.'),
@@ -245,8 +247,10 @@ final class EventSchemas
             ),
             EventType::PERMISSION_SETTLED => Schema::object([
                 'sessionId' => Schema::ref(D::SESSION_ID),
+                'bgId' => Schema::string()->describe('The background session the question was relayed from.'),
                 'askId' => Schema::string(),
                 'reply' => Schema::enum(['once', 'always', 'reject']),
+                'note' => Schema::string()->describe('The words given with the answer; only for a client with the approve scope.'),
                 'cancelled' => Schema::boolean(),
             ], ['sessionId', 'askId']),
             EventType::SERVER_TICK => Schema::object(['now' => Schema::integer(0), 'turnsRunning' => Schema::integer(0)], ['now', 'turnsRunning']),

@@ -391,12 +391,11 @@ final class ServerContext
      */
     public function broadcast(EventEnvelope $event, bool $mustArrive = true): void
     {
-        $summary = \in_array($event->type, [EventType::SESSION_CREATED, EventType::SESSION_UPDATED], true);
         foreach ($this->clients as $client) {
             if (!$client->isInitialized()) {
                 continue;
             }
-            $client->emit($summary ? $event->withData(self::summaryFor($client, $event->data)) : $event, $mustArrive);
+            $client->emit($event, $mustArrive);
         }
     }
 
@@ -666,19 +665,6 @@ final class ServerContext
             // SessionRow::toArray(), the raw store paths the int column.
             'pinned' => (int) ($row['pinned'] ?? 0) !== 0,
         ];
-    }
-
-    /**
-     * $summary as $client may read it: a viewer token follows conversations,
-     * it does not learn where on the owner's disk they live.
-     *
-     * @param array<string, mixed> $summary
-     *
-     * @return array<string, mixed>
-     */
-    public static function summaryFor(Client $client, array $summary): array
-    {
-        return $client->principal() === 'viewer' ? [...$summary, 'cwd' => null] : $summary;
     }
 
     /**

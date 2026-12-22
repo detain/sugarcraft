@@ -60,6 +60,18 @@ describe('reducer: replay idempotency', () => {
     expect(tools(state)[0]).toMatchObject({ status: 'done', content: 'a.txt', arguments: { command: 'ls' }, durationMs: 12 })
   })
 
+  it('learns what a withheld call was when it finishes, live and after a snapshot of it waiting', () => {
+    const finished = ev('tool.finished', { toolCallId: 'c1', name: 'Bash', isError: false, content: 'a.txt', arguments: { command: 'ls' } })
+    const live = run(createState('s1'), [ev('tool.started', { toolCallId: 'c1', name: 'Bash', arguments: {}, withheld: true }), finished])
+    expect(tools(live)[0]).toMatchObject({ status: 'done', arguments: { command: 'ls' } })
+
+    const late = createState('s1')
+    late.items = itemsFromRow({ id: 'm1', role: 'system', content: 'Bash', pendingToolCallId: 'c1', pendingToolName: 'Bash', pendingToolArguments: {} }, 0)
+    run(late, [finished])
+    expect(tools(late)).toHaveLength(1)
+    expect(tools(late)[0]).toMatchObject({ arguments: { command: 'ls' }, description: undefined })
+  })
+
   it('keeps call ids that repeat across turns apart', () => {
     const state = run(createState('s1'), [
       ev('tool.started', { toolCallId: 'echo_call_1', name: 'Bash', arguments: {} }, { turnId: 't1' }),

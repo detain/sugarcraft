@@ -77,6 +77,7 @@ final class Client
      * @param list<string> $scopes
      * @param \Closure(): float $clock
      * @param (\Closure(EventEnvelope): void)|null $deliver
+     * @param string|null $root the project the server answers for, which a client that may not read directories is told as `.`
      */
     public function __construct(
         private readonly Peer $peer,
@@ -84,6 +85,7 @@ final class Client
         private readonly array $scopes,
         private readonly \Closure $clock,
         private readonly ?\Closure $deliver = null,
+        private readonly ?string $root = null,
     ) {
         if (($outbox === null) === ($deliver === null)) {
             throw new \InvalidArgumentException('A client is either a socket (an outbox) or in-process (a deliver closure), never both or neither.');
@@ -294,7 +296,7 @@ final class Client
      */
     public function emit(EventEnvelope $envelope, bool $mustArrive = false, ?string $coalesceKey = null, ?\Closure $frame = null): void
     {
-        $seen = ClientSight::of($this)->event($envelope);
+        $seen = ClientSight::of($this)->event($envelope, $this->root);
         if ($seen !== $envelope) {
             $envelope = $seen;
             $frame = null;

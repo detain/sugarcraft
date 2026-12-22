@@ -52,14 +52,15 @@ final class ToolMethods
                 $content = $result->isError() ? (string) $result->error : $result->result;
                 $slice = \mb_strcut($content, $offset, $limit, 'UTF-8');
 
-                return [
+                return \array_filter([
                     'toolCallId' => $toolCallId,
                     'offset' => $offset,
                     'content' => $slice,
                     'total' => \strlen($content),
                     'isError' => $result->isError(),
                     'more' => $offset + \strlen($slice) < \strlen($content),
-                ];
+                    'denial' => $result->denial?->name,
+                ], static fn (mixed $value): bool => $value !== null);
             }
         }
 

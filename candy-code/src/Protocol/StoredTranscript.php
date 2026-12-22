@@ -57,14 +57,10 @@ final class StoredTranscript
      *
      * @return array<string, mixed>
      */
-    public function snapshot(Client $reader, ?int $limit = null, ?int $beforeIndex = null): array
+    public function snapshot(?int $limit = null, ?int $beforeIndex = null): array
     {
         $transcripts = SessionHost::transcriptsFor($this->server->hub()->workspace());
         $cost = $this->row['cost_usd'] ?? null;
-        $readOnly = ['reason' => self::ROOT_MISSING];
-        if ($reader->principal() !== 'viewer') {
-            $readOnly['root'] = $this->directory->recorded;
-        }
 
         return [
             ...SessionSnapshot::new(
@@ -81,7 +77,7 @@ final class StoredTranscript
             'pendingAsks' => [],
             'queue' => [],
             'subagents' => [],
-            'readOnly' => $readOnly,
+            'readOnly' => ['reason' => self::ROOT_MISSING, 'root' => $this->directory->recorded],
         ];
     }
 
@@ -90,9 +86,9 @@ final class StoredTranscript
      *
      * @return array<string, mixed>
      */
-    public function subscription(Client $reader, ?int $limit = null): array
+    public function subscription(?int $limit = null): array
     {
-        $snapshot = $this->snapshot($reader, $limit);
+        $snapshot = $this->snapshot($limit);
 
         return ['reset' => true, 'snapshot' => $snapshot, 'throughSeq' => $snapshot['lastSeq'], 'pendingAsks' => []];
     }

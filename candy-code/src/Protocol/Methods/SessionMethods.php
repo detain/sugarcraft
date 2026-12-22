@@ -156,7 +156,7 @@ final class SessionMethods
      */
     public static function summary(CallContext $call, array $row): array
     {
-        return ServerContext::summaryFor($call->client, $call->server->summary($row));
+        return $call->server->summary($row);
     }
 
     /** @return array<string, mixed> */
@@ -247,7 +247,7 @@ final class SessionMethods
         $stored = StoredTranscript::whenDirectoryIsGone($call->server, $sessionId);
 
         return $stored !== null
-            ? $stored->snapshot($call->client, $limit, $beforeIndex)
+            ? $stored->snapshot($limit, $beforeIndex)
             : $call->feed($call->host($sessionId))->snapshot($limit, $beforeIndex);
     }
 
@@ -258,7 +258,7 @@ final class SessionMethods
         $snapshotLimit = $params->optionalInt('snapshotLimit', 1, SessionSnapshot::MAX_PAGE_ROWS);
         $stored = StoredTranscript::whenDirectoryIsGone($call->server, $sessionId);
         if ($stored !== null) {
-            return $stored->subscription($call->client, $snapshotLimit);
+            return $stored->subscription($snapshotLimit);
         }
         $host = $call->host($sessionId);
         // The trust prompt must reach a client before it opens the
@@ -416,7 +416,7 @@ final class SessionMethods
         }
         // The rows the transcript paints, the model's prose between tool
         // calls included; a hidden harness row is not part of the export.
-        $rows = \array_values(StepNarration::paintedRows($rows));
+        $rows = $call->rowsToRead(\array_values(StepNarration::paintedRows($rows)), $params);
         $text = match ($format) {
             'json' => Exporter::toJson($rows),
             'text' => Exporter::toText($rows),
@@ -777,6 +777,6 @@ final class SessionMethods
         $summary = $call->server->summaryOf($sessionId);
         $call->server->broadcast(EventEnvelope::server($type, $summary));
 
-        return ServerContext::summaryFor($call->client, $summary);
+        return $summary;
     }
 }
