@@ -10321,12 +10321,12 @@ final class Renderer
      * glyph was unconditionally appended to the end of the draft. When the
      * cursor IS at the end, this produces byte-identical output to that
      * older form. The offset is snapped to a grapheme-cluster boundary
-     * first (E5): the widget walks CODEPOINTS — measured, two Lefts from the
-     * end of "e" + U+0301 + "x" answer offset 1, between a base and its
-     * combining mark — and splicing a glyph there let the mark compose onto
-     * the CURSOR instead of onto its base. At every boundary offset (which
-     * is every state the keys themselves can produce) the snap answers
-     * unchanged.
+     * first (E5), because a glyph spliced between a base and its combining
+     * mark lets the mark compose onto the CURSOR. The widget moves by whole
+     * clusters, but of the RAW draft: a control character between the two is
+     * a boundary there and is gone from the sanitized text painted here, so
+     * the offset can still land inside a cluster. At every boundary offset
+     * the snap answers unchanged.
      */
     private static function renderInput(Chat $chat, Theme $theme, RenderFrame $frame): string
     {
