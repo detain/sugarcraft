@@ -164,7 +164,7 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
         yield 'a command of a map' => [$plan('{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p}], command: [make]}'), 'make it one of the steps: `- {"name":"command","type":"command","command":["make"]}`'];
         yield 'steps without a map' => [$plan('{name: a, from: {context: xs}, steps: [{name: s, prompt: p}]}'), 'write `type: map` beside it'];
         yield 'one agent has no others' => [$plan('{name: a, prompt: p, minSuccess: 1}'), 'delete it, for there is one agent here'];
-        yield 'a loop without its type' => [$plan('{name: a, reviewers: [{name: x, prompt: p}], fixer: {prompt: p}}'), 'write `type: review-fix` beside it'];
+        yield 'a loop without its type' => [$plan('{name: a, reviewers: [{name: x, prompt: p}], fixer: {prompt: p}}'), 'write `type: review-fix` and a limit such as `max: 5` beside it'];
         yield 'capture of a command' => [$plan('{name: a, type: command, command: [make], capture: true}'), 'delete it; `{{a.output}}` is what the command printed'];
         yield 'cache of a command' => [$plan('{name: a, type: command, command: [make], cache: true}'), 'is reached); delete it'];
         yield 'capture of a step' => [$plan('{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p, capture: true}]}'), 'move it up to the stage, beside steps:'];

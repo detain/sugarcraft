@@ -90,8 +90,9 @@ final class WorkflowKeyRemedy
             $key === 'from' => isset($stage['steps']) ? 'write `type: map` beside it' : 'write `type: parallel` beside it, for one agent per item',
             $key === 'steps' => 'write `type: map`' . (isset($stage['from']) ? '' : ' and `from: {context: <key that holds the items>}`') . ' beside it',
             $key === 'minSuccess' => 'delete it, for there is one agent here and no other to go on without',
-            isset($stage['reviewers'], $stage['fixer']) => 'write `type: review-fix` beside it',
-            default => 'delete it, or write the whole loop: `- {"name":"' . self::name($stage) . '","type":"review-fix","reviewers":[{"name":"<reviewer>","prompt":"<what to look for>"}],"fixer":{"prompt":"<how to fix>"}}`',
+            isset($stage['reviewers'], $stage['fixer']) => 'write `type: review-fix`' . (self::bound($stage) === [] ? ' and a limit such as `max: 5`' : '') . ' beside it',
+            default => 'delete it, or write the whole loop: `- {"name":"' . self::name($stage) . '","type":"review-fix","reviewers":[{"name":"<reviewer>","prompt":"<what to look for>","tools":["Read"]}],"fixer":{"prompt":"<how to fix>"},'
+                . substr((string) json_encode(self::bound($stage) ?: ['max' => 5]), 1) . '`',
         };
     }
 
@@ -108,6 +109,17 @@ final class WorkflowKeyRemedy
             'loop' => 'a step that goes round until its reviewers are content is `type: review-fix`',
             default => 'give it a stage of its own, before or after this one',
         };
+    }
+
+    /**
+     * What $stage says about when its loop is to end.
+     *
+     * @param array<array-key, mixed> $stage
+     * @return array<string, int>
+     */
+    private static function bound(array $stage): array
+    {
+        return array_filter(array_intersect_key($stage, ['max' => 1, 'stall' => 1]), \is_int(...));
     }
 
     /** @param array<array-key, mixed> $stage */
