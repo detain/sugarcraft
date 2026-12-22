@@ -1720,7 +1720,7 @@ final class WorkflowRegistry
                     $threshold = $stage['minSuccess'];
                     if (!is_int($threshold) && !is_string($threshold)) {
                         throw new WorkflowLoadException(
-                            "{$where} minSuccess must be a whole number of agents or a \"NN%\" percentage, got " . get_debug_type($threshold)
+                            "{$where} minSuccess must be a whole number of agents or a \"NN%\" percentage, got " . get_debug_type($threshold) . WorkflowKeyRemedy::threshold()
                         );
                     }
                     try {
@@ -1871,12 +1871,12 @@ final class WorkflowRegistry
                 }
                 if (!is_int($cost) && !is_float($cost)) {
                     throw new WorkflowLoadException(
-                        "Workflow file {$yamlPath} \"config.maxCost\" must be a positive number of USD, got " . get_debug_type($cost)
+                        "Workflow file {$yamlPath} \"config.maxCost\" must be a positive number of USD, got " . get_debug_type($cost) . WorkflowKeyRemedy::number('maxCost', $cost)
                     );
                 }
                 if (!is_finite((float) $cost) || $cost <= 0) {
                     throw new WorkflowLoadException(
-                        "Workflow file {$yamlPath} \"config.maxCost\" must be a positive number of USD, got " . var_export($cost, true)
+                        "Workflow file {$yamlPath} \"config.maxCost\" must be a positive number of USD, got " . var_export($cost, true) . WorkflowKeyRemedy::number('maxCost', $cost)
                     );
                 }
                 $builder = $builder->maxCost($cost);
@@ -2173,13 +2173,13 @@ final class WorkflowRegistry
 
         if ($int === null) {
             throw new WorkflowLoadException(
-                "{$where} \"{$key}\" must be a whole number, got " . get_debug_type($value)
+                "{$where} \"{$key}\" must be a whole number, got " . get_debug_type($value) . WorkflowKeyRemedy::number($key, $value)
             );
         }
 
         if ($int < 1) {
             throw new WorkflowLoadException(
-                "{$where} \"{$key}\" must be at least 1, got {$int}"
+                "{$where} \"{$key}\" must be at least 1, got {$int}" . WorkflowKeyRemedy::number($key, $value)
             );
         }
 
@@ -2216,13 +2216,13 @@ final class WorkflowRegistry
 
         if ($int === null) {
             throw new WorkflowLoadException(
-                "Workflow file {$yamlPath} \"{$key}\" must be a whole number, got " . get_debug_type($value)
+                "Workflow file {$yamlPath} \"{$key}\" must be a whole number, got " . get_debug_type($value) . WorkflowKeyRemedy::number($key, $value)
             );
         }
 
         if ($int < 0) {
             throw new WorkflowLoadException(
-                "Workflow file {$yamlPath} \"{$key}\" must be 0 (no cap) or at least 1, got {$int}"
+                "Workflow file {$yamlPath} \"{$key}\" must be 0 (no cap) or at least 1, got {$int}" . WorkflowKeyRemedy::number($key, $value)
             );
         }
 
@@ -3006,7 +3006,7 @@ final class WorkflowRegistry
                 $name = $this->requireString($step, 'name', '', $at);
                 $threshold = $step['minSuccess'] ?? null;
                 if (array_key_exists('minSuccess', $step) && !is_int($threshold) && !is_string($threshold)) {
-                    throw new WorkflowLoadException("{$at} minSuccess must be a whole number of agents or a \"NN%\" percentage, got " . get_debug_type($threshold));
+                    throw new WorkflowLoadException("{$at} minSuccess must be a whole number of agents or a \"NN%\" percentage, got " . get_debug_type($threshold) . WorkflowKeyRemedy::threshold());
                 }
                 $agents = $this->parseParallelAgents($step['agents'] ?? [], $at);
                 try {
@@ -3222,11 +3222,11 @@ final class WorkflowRegistry
         }
 
         if ($int === null) {
-            throw new WorkflowLoadException("{$where} \"{$key}\" must be a whole number, got " . get_debug_type($value));
+            throw new WorkflowLoadException("{$where} \"{$key}\" must be a whole number, got " . get_debug_type($value) . WorkflowKeyRemedy::number($key, $value));
         }
 
         if ($int < 0) {
-            throw new WorkflowLoadException("{$where} \"{$key}\" must be at least 0, got {$int}");
+            throw new WorkflowLoadException("{$where} \"{$key}\" must be at least 0, got {$int}" . WorkflowKeyRemedy::number($key, $value));
         }
 
         return $int;

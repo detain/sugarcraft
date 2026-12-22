@@ -224,12 +224,12 @@ final class WorkflowBuilder
     public static function mapParallel(string $name, array $agents, ?array $when = null, int|string|null $minSuccess = null): array
     {
         if ($agents === [] || !array_is_list($agents)) {
-            throw new \InvalidArgumentException("Parallel step '{$name}' needs a non-empty list of agents");
+            throw new \InvalidArgumentException("Parallel step '{$name}' needs a non-empty list of agents. Write `agents: [{name: <agent>, prompt: <what it is to do>}]`, or delete the step");
         }
         $built = array_map(static fn (TaskBuilder $agent): WorkflowTask => $agent->build(), $agents);
         $threshold = $minSuccess === null ? null : self::parseMinSuccess($minSuccess);
         if (($threshold['count'] ?? 0) > count($built)) {
-            throw new \InvalidArgumentException("minSuccess {$threshold['count']} exceeds the " . count($built) . ' agent' . (count($built) === 1 ? '' : 's') . " step '{$name}' declares; it could never be met");
+            throw new \InvalidArgumentException("minSuccess {$threshold['count']} exceeds the " . count($built) . ' agent' . (count($built) === 1 ? '' : 's') . " step '{$name}' declares; it could never be met" . WorkflowKeyRemedy::threshold(count($built)));
         }
 
         return ['type' => 'parallel', 'name' => $name, 'tasks' => $built]
@@ -1340,7 +1340,7 @@ final class WorkflowBuilder
         if (!isset($last['from']) && isset($normalized['count']) && $normalized['count'] > $agents) {
             throw new \InvalidArgumentException(
                 "minSuccess {$normalized['count']} exceeds the {$agents} agent" . ($agents === 1 ? '' : 's')
-                . " stage '" . $last['name'] . "' declares; it could never be met"
+                . " stage '" . $last['name'] . "' declares; it could never be met" . WorkflowKeyRemedy::threshold($agents)
             );
         }
 
@@ -1435,7 +1435,7 @@ final class WorkflowBuilder
             if (preg_match('/^(\d+)\s*%$/', $text, $m) === 1) {
                 $percent = (int) $m[1];
                 if ($percent < 1 || $percent > 100) {
-                    throw new \InvalidArgumentException("minSuccess percentage must be from 1% to 100%, got {$text}");
+                    throw new \InvalidArgumentException("minSuccess percentage must be from 1% to 100%, got {$text}" . WorkflowKeyRemedy::threshold());
                 }
 
                 return ['percent' => $percent];
@@ -1448,12 +1448,12 @@ final class WorkflowBuilder
         if (!is_int($threshold)) {
             throw new \InvalidArgumentException(
                 'minSuccess must be a whole number of agents or a "NN%" percentage, got '
-                . (is_string($threshold) ? "\"{$threshold}\"" : get_debug_type($threshold))
+                . (is_string($threshold) ? "\"{$threshold}\"" : get_debug_type($threshold)) . WorkflowKeyRemedy::threshold()
             );
         }
 
         if ($threshold < 1) {
-            throw new \InvalidArgumentException("minSuccess must be at least 1, got {$threshold}");
+            throw new \InvalidArgumentException("minSuccess must be at least 1, got {$threshold}" . WorkflowKeyRemedy::threshold());
         }
 
         return ['count' => $threshold];

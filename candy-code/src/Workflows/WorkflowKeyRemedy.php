@@ -39,7 +39,59 @@ final class WorkflowKeyRemedy
     /** Keys that say which stage waits for which. */
     private const ORDER = ['needs', 'dependson', 'requires', 'after', 'runafter'];
 
+    /** A number that makes sense under a key, for one that was given none. */
+    private const NUMBERS = [
+        'timeout' => 600, 'stallTimeout' => 120, 'maxConcurrent' => 4, 'maxAgents' => 100, 'maxTokens' => 500000, 'maxCost' => 5, 'finalTokens' => 20000, 'tokens' => 200000,
+        'max' => 5, 'stall' => 2, 'chunk' => 4, 'batch' => 5, 'retries' => 2, 'restarts' => 1, 'votes' => 3, 'quorum' => 2, 'maxTurns' => 20, 'rejectMinOccurrences' => 2, 'lockWaitSeconds' => 60,
+    ];
+
+    /** Keys that need not be there, and what holds without them. */
+    private const WITHOUT = [
+        'timeout' => 'no limit', 'maxTokens' => 'no limit', 'maxCost' => 'no limit', 'tokens' => 'no limit', 'finalTokens' => 'a fifth of the budget', 'maxAgents' => 'the usual 1000', 'maxConcurrent' => 'the width of this machine',
+        'retries' => 'none', 'restarts' => 'none',
+    ];
+
     private function __construct() {}
+
+    /**
+     * What to write for a number that is none or too small, as a sentence.
+     *
+     * @param string $key as the message names it, `config.timeout` or `batch`
+     */
+    public static function number(string $key, mixed $value): string
+    {
+        $key = substr((string) strrchr(".{$key}", '.'), 1);
+        $number = \is_string($value) ? self::spelled($value, \in_array($key, ['timeout', 'stallTimeout'], true)) : null;
+        $number ??= self::NUMBERS[$key] ?? 1;
+
+        return ". Write {$key}: {$number}" . (isset(self::WITHOUT[$key]) ? ', or delete the key for ' . self::WITHOUT[$key] : '');
+    }
+
+    /** The number `500k`, `10 minutes`, `$5` or `1,000` means, in seconds where $seconds; null for anything else. */
+    private static function spelled(string $text, bool $seconds): int|float|null
+    {
+        if (preg_match('/^\s*\$?\s*(\d[\d,_]*(?:\.\d+)?)\s*([a-z]*)\s*$/i', $text, $said) !== 1) {
+            return null;
+        }
+        $factor = match (true) {
+            $said[2] === '' => 1,
+            $seconds => ['s' => 1, 'sec' => 1, 'm' => 60, 'min' => 60, 'h' => 3600][strtolower($said[2])] ?? ['sec' => 1, 'min' => 60, 'hou' => 3600][strtolower(substr($said[2], 0, 3))] ?? null,
+            default => ['k' => 1000, 'm' => 1000000, 'usd' => 1, 'dollars' => 1, 'tokens' => 1][strtolower($said[2])] ?? null,
+        };
+        $number = $factor === null ? 0 : (float) str_replace([',', '_'], '', $said[1]) * $factor;
+
+        return $number <= 0 ? null : ($number === floor($number) ? (int) $number : $number);
+    }
+
+    /**
+     * What to write for a `minSuccess:` that is no threshold, or more than there are.
+     *
+     * @param ?int $agents how many there are, where that is known
+     */
+    public static function threshold(?int $agents = null): string
+    {
+        return $agents === null ? '. Write minSuccess: 1 for one that must succeed, or minSuccess: "50%" for half of them' : ". Write minSuccess: {$agents}, or delete the key when all must succeed";
+    }
 
     /**
      * The hint for a key nothing here reads, in parentheses, or null when no
@@ -55,6 +107,13 @@ final class WorkflowKeyRemedy
         }
         if (\in_array($flat, self::ORDER, true)) {
             return ' (delete it: stages run in the order they are written, and those that may run at once are the agents of one `type: parallel` stage)';
+        }
+        $meant = self::ALIASES[$flat] ?? [$flat];
+        if ($meant === ['result'] && !\in_array('result', $supported, true)) {
+            return ' (the answer of the whole run stands beside stages: write `result: {stage: <name>}` there; what a stage said is {{<name>.output}})';
+        }
+        if (\in_array($meant, [['optional'], ['always']], true) && (\in_array('schemas', $supported, true) || \in_array('maxAgents', $supported, true))) {
+            return $meant === ['optional'] ? ' (write `optional: true` on the stage that may fail)' : ' (write `always: true` on the stage that is to run in any case)';
         }
         if ($flat === 'timeoutminutes' && \in_array('timeout', $supported, true)) {
             return ' (write `timeout:` with the number of seconds)';
