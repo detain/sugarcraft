@@ -12,6 +12,7 @@ use SugarCraft\Code\Memory\SecretRedactor;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\ApprovalVerdict;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tui\Transcript\ActivityRuns;
@@ -85,6 +86,38 @@ final class AnsweredQuestionTest extends TestCase
         $message = self::asked('Which store?', ApprovalVerdict::rejectedByUser('turn_log'), self::OPTIONS);
         $again = Message::fromArray(json_decode((string) json_encode($message), true));
         self::assertContains('❓ Which store? → turn_log', self::rows([$again]));
+    }
+
+    /** Through the store on disk and the session picker, as a user reopens a session. */
+    public function testItReadsTheSameInASessionThatIsOpenedAgain(): void
+    {
+        $history = [
+            self::asked("Which store should it be, given that resume speed matters\nmore than disk use?", ApprovalVerdict::rejectedByUser('2'), self::OPTIONS, 'q1'),
+            self::asked('Name of the table?', ApprovalVerdict::rejectedByUser("turn_log\n\nand an index on it"), [], 'q2'),
+            self::asked('Drop the old one?', ApprovalVerdict::rejectedByUser(''), [], 'q3'),
+            self::settled('Which log?', "The user answered: ünïcode — 日本\n\n[lint hook] 3 files", [], 'q4'),
+        ];
+        $file = sys_get_temp_dir() . '/answered-' . bin2hex(random_bytes(6)) . '.sqlite';
+        try {
+            (new EnhancedSessionStore($file))->createSession('earlier', 'p', 'm', null, 'Earlier work');
+            (new EnhancedSessionStore($file))->saveTranscript('earlier', [Message::user('go'), ...$history]);
+
+            $chat = (new Chat(history: [Message::user('other')], backend: new EchoBackend(), sessionStore: new EnhancedSessionStore($file), currentSessionId: 'now'))
+                ->withSessionPickerOpen()->withSize(60, 60);
+            [$opened] = $chat->update(new KeyMsg(KeyType::Enter));
+            \assert($opened instanceof Chat);
+            self::assertSame('earlier', $opened->currentSessionId(), 'fixture');
+            $after = array_map(rtrim(...), explode("\n", Ansi::strip(Renderer::render($opened))));
+        } finally {
+            foreach (['', '-wal', '-shm'] as $suffix) {
+                @unlink($file . $suffix);
+            }
+        }
+
+        $asked = static fn (array $rows): array => array_values(array_filter($rows, static fn (string $row): bool => preg_match('/❓|→|index on it/u', $row) === 1));
+        $before = $asked(self::rows($history, 60));
+        self::assertGreaterThanOrEqual(5, \count($before), 'fixture');
+        self::assertSame($before, $asked($after));
     }
 
     /** The row shows the result as the session holds it: redacted there, redacted here. */
