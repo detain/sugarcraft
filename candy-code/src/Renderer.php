@@ -822,13 +822,35 @@ final class Renderer
     private static int $tailMinRows = self::TAIL_MIN_ROWS;
 
     /**
+     * How many screens further up than the last one a frame of the end goes,
+     * when the chat is scrolled up by more: a few held keys' worth, and no
+     * more than a key press can wait for.
+     */
+    private const TAIL_STEP_SCREENS = 8;
+
+    /**
+     * How many lines such frames go up at most. Each paints everything below
+     * its screen again, so from here on the rows are waited for instead.
+     */
+    private const TAIL_MAX_LINES = 8000;
+
+    /**
      * What the published frame left out: the chat it painted, the visible row
-     * its transcript starts at, the rows it took to be above that one, and
-     * whether the last chunk got no further. Null for a whole frame.
+     * its transcript starts at, the rows it took to be above that one,
+     * and whether the last chunk got no further. Null for a whole frame.
      *
-     * @var array{chat: Chat, from: int, above: int, reach: int, stuck: bool}|null
+     * @var array{chat: Chat, from: int, above: int, stuck: bool}|null
      */
     private static ?array $leftOut = null;
+
+    /**
+     * How many lines of its end the last frame of that sort was asked to
+     * paint, for the frames of the same session and width that go on from
+     * there; the first of them after the rest is laid out is one of these.
+     *
+     * @var array{cols: int, first: Message|null, lines: int}|null
+     */
+    private static ?array $endPainted = null;
 
     /** Visible rows {@see fillTranscript()} lays out before it keeps the layout; keeping it costs a copy of all of it. */
     private const FILL_CHUNK_ROWS = 500;
@@ -1528,17 +1550,12 @@ final class Renderer
      * against is the one already painted. {@see Chat} is immutable and would
      * discard a per-instance copy of it anyway.
      *
-     * A frame that left rows out ({@see leaveRowsTo()}) only guessed it, and
-     * counting takes laying all of them out. $reach, the offset a scroll is
-     * after, saves that where the transcript is sure to go up that far: the
-     * next frame lays out what it shows. Then the answer is $reach itself,
-     * or more.
+     * A frame that left rows out ({@see leaveRowsTo()}) only guessed it.
+     * Counting takes laying all of them out, which is seconds of a long
+     * session: a key or the wheel asks {@see scrolledBy()}.
      */
-    public static function maxScrollOffset(?int $reach = null): int
+    public static function maxScrollOffset(): int
     {
-        if ($reach !== null && self::$leftOut !== null && $reach <= self::$leftOut['reach']) {
-            return $reach;
-        }
         self::fillTranscript();
 
         return self::publishedFrame()->maxScrollOffset();
@@ -1612,6 +1629,55 @@ final class Renderer
     public static function statusBarRow(): int
     {
         return self::publishedFrame()->statusBarRow();
+    }
+
+    /**
+     * The offset a scroll by $delta lines from $offset ends at, clamped to
+     * {@see maxScrollOffset()} as well as that is known: nothing is laid out
+     * for a key or a notch of the wheel.
+     *
+     * Where it is only guessed, a scroll up may go well past it, so that one
+     * meant for the top gets there. An offset beyond the true end shows the
+     * top, and the next scroll counts from there.
+     */
+    public static function scrolledBy(int $offset, int $delta): int
+    {
+        $frame = self::publishedFrame();
+        $ceiling = $frame->maxScrollOffset();
+        $reach = $delta > 0 && $frame->maxScrollOffsetGuessed() ? 2 * $ceiling : $ceiling;
+
+        return min($reach, max(0, min($reach, $offset) + $delta));
+    }
+
+    /**
+     * How many lines of the transcript's end this frame paints, if it cannot
+     * have the whole: what its scroll offset asks for, but no more than some
+     * screens above what the last frame showed. The frame then stops short
+     * of the offset, says so ({@see wantsRepaint()}), and the next one goes on.
+     */
+    private static function linesFromTheEnd(Chat $chat): int
+    {
+        $needed = 3 * $chat->rows() + max(0, $chat->scrollOffset());
+        $last = self::$endPainted;
+        $goesOn = $last !== null && $last['cols'] === $chat->cols() && $last['first'] === ($chat->history[0] ?? null);
+        if ($goesOn && (self::$leftOut['stuck'] ?? false)) {
+            // Nobody else is going to lay these rows out.
+            return $needed;
+        }
+        $step = self::TAIL_STEP_SCREENS * $chat->rows();
+        $had = $goesOn ? $last['lines'] : 3 * $chat->rows();
+
+        return min($needed, max($had, min($had + $step, self::TAIL_MAX_LINES)));
+    }
+
+    /**
+     * Whether the published frame shows less far up than the chat is
+     * scrolled, and another one would do better by now.
+     */
+    public static function wantsRepaint(): bool
+    {
+        return self::publishedFrame()->scrolledShort()
+            && (self::$leftOut === null || self::$leftOut['stuck'] || (self::$endPainted['lines'] ?? 0) < self::TAIL_MAX_LINES);
     }
 
     /**
@@ -2101,7 +2167,7 @@ final class Renderer
                 $lines = $whole->images === [] ? self::publishedFrame()->selectableLines() : null;
                 // Scrolled back, the status bar does not know the ceiling yet.
                 $sameBody = $whole->body === $windowed->body || $chat->scrollOffset() > 0;
-                if (($lines !== null && ($lines !== $wholeFrame->selectableLines() || !$sameBody || $wholeZones != self::scanner()->all()))
+                if (!self::publishedFrame()->scrolledShort() && ($lines !== null && ($lines !== $wholeFrame->selectableLines() || !$sameBody || $wholeZones != self::scanner()->all()))
                     || $region !== $wholeFrame->selectableRegion() || self::maxScrollOffset() !== $wholeFrame->maxScrollOffset()) {
                     if ($attempt < 3) {
                         continue;
@@ -2195,7 +2261,7 @@ final class Renderer
         $draft = null;
         // Scrolled back, the end has to start that much further up.
         $pass = self::$rowsLeftTo !== null && $cache !== null
-            ? TranscriptPass::tail(3 * $chat->rows() + max(0, $chat->scrollOffset()))
+            ? TranscriptPass::tail(self::linesFromTheEnd($chat))
             : null;
         $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
@@ -2334,7 +2400,7 @@ final class Renderer
         $bodyFirstLine = $pieces === [] ? '' : explode("\n", $pieces[0], 2)[0];
         if ($pass !== null && $leftOut) {
             // The rows left out are counted as if they were like these ones,
-            // until somebody asks ({@see maxScrollOffset()}).
+            // until they are laid out.
             $skipped = (int) ceil($bodyLines / max(1, $pass->end - $pass->from) * $pass->from);
             $bodyLines += $skipped;
             $bodyFirstLine = $pass->firstBlock === null
@@ -2525,8 +2591,14 @@ final class Renderer
         // The window's rows stand $skipped rows lower in the whole content;
         // every figure below is the whole content's.
         $overflow = max(0, count($contentLines) + $skipped - $available);
-        $sliceStart = $overflow - max(0, min($chat->scrollOffset(), $overflow));
         $aboveRows = $above === '' ? 0 : substr_count($above, "\n");
+        $scrolled = max(0, min($chat->scrollOffset(), $overflow));
+        if ($leftOut) {
+            // As far up as there are rows ({@see linesFromTheEnd()}).
+            $scrolled = min($scrolled, max(0, $overflow - $skipped - $aboveRows));
+            $drawing->noteScrolledShort($scrolled < $chat->scrollOffset());
+        }
+        $sliceStart = $overflow - $scrolled;
         if ($skipped > 0 && $sliceStart - $skipped < $aboveRows) {
             // The slice reaches rows the window left out: paint the whole body.
             $skipped = 0;
@@ -2779,11 +2851,10 @@ final class Renderer
         // readers keep seeing the last COMPLETED one (today's statics would
         // have half-reset; see the lane report).
         self::$frame = $drawing;
-        self::noteLeftOut($leftOut && $pass !== null ? ['chat' => $chat, 'from' => $pass->from, 'above' => $skipped,
-            // A row left out has a line at least. The few that have none make
-            // this too high near the very top, where the next frame lays out
-            // everything and clamps the offset itself.
-            'reach' => max(0, $overflow - $skipped + $pass->from), 'stuck' => false] : null);
+        if ($leftOut) {
+            self::$endPainted = ['cols' => $chat->cols(), 'first' => $chat->history[0] ?? null, 'lines' => (int) $pass->rows];
+        }
+        self::noteLeftOut($leftOut ? ['chat' => $chat, 'from' => $pass->from, 'above' => $skipped, 'stuck' => false] : null);
 
         return new View($frame, images: $images->placements());
     }
@@ -4118,15 +4189,23 @@ final class Renderer
         // far back the window is — when the full "of how many" readout would
         // not fit. Losing the readout entirely on a narrow terminal would
         // leave no clue at all that the newest output is off-screen.
-        // A frame that only guessed how many there are names the offset alone,
-        // in the room the exact readout is going to take.
         $forms = [
             '↑ ' . Lang::t('tui.status.scrolled', ['offset' => $offset, 'max' => $max]) . ' · End ↓ · ',
             "↑ {$offset}/{$max} · End ↓ · ",
             "↑{$offset} ",
         ];
+        if (!$frame->maxScrollOffsetGuessed()) {
+            return $forms;
+        }
 
-        return $frame->maxScrollOffsetGuessed() ? ["↑ {$offset} · End ↓ · ", "↑ {$offset} · End ↓ · ", $forms[2]] : $forms;
+        // A frame that only guessed how many there are names the offset alone,
+        // and says so when it is still on its way there. It takes the room of
+        // the exact readout: a modal is centred on the widest row, often this
+        // one, and would move when the count is known.
+        $at = $frame->scrolledShort() ? "{$offset}…" : (string) $offset;
+        $guess = "↑ {$at} · End ↓ · ";
+
+        return [Width::padRight($guess, Width::string($forms[0])), Width::padRight($guess, Width::string($forms[1])), "↑{$at} "];
     }
 
     /**
@@ -6363,8 +6442,9 @@ final class Renderer
                     return array_sum(array_map(static fn(string $block): int => substr_count($block, "\n") + 2, $take()[0]));
                 })
                 : 0;
-            if ($pass->from <= $known) {
-                // The layout reaches as far: the usual walk paints no more.
+            if ($pass->from - $known <= self::$tailMinRows) {
+                // The layout reaches as far, or nearly (rows were added since
+                // it was asked to): the usual walk paints little more.
                 $pass->from = 0;
             } else {
                 $first = array_key_first($history);
@@ -6548,13 +6628,14 @@ final class Renderer
         self::$rowsLeftTo = $told;
         self::$tailMinRows = $minRows;
         self::$leftOut = null;
+        self::$endPainted = null;
         self::$filling = null;
     }
 
     /**
      * Keep what the frame just published left out, and have it filled.
      *
-     * @param array{chat: Chat, from: int, above: int, reach: int, stuck: bool}|null $leftOut
+     * @param array{chat: Chat, from: int, above: int, stuck: bool}|null $leftOut
      */
     private static function noteLeftOut(?array $leftOut): void
     {

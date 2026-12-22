@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Renderer;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\StreamSelectLoop;
 use ReflectionProperty;
@@ -185,28 +186,79 @@ final class TranscriptTailTest extends TestCase
         }
     }
 
-    public function testScrollingToTheTopLaysOutWhatIsMissing(): void
+    /**
+     * One jump far up, faster than frames are painted: neither the keys nor
+     * any single frame lay out what is between. The frames go up as far as
+     * each can and the last one is where the scroll was meant to end.
+     */
+    #[DataProvider('jumps')]
+    public function testAJumpIsLaidOutInSlices(int $keys): void
+    {
+        $most = [];
+        foreach ([3000, 6000] as $rows) {
+            self::dropBlockCache();
+            $chat = self::chat($rows);
+            Renderer::render($chat);
+            $guess = Renderer::publishedFrame()->maxScrollOffset();
+            $layout = self::laidOut();
+            for ($i = 0; $i < $keys; $i++) {
+                $chat = $chat->update(new KeyMsg(KeyType::PageUp, ''))[0];
+                self::assertInstanceOf(Chat::class, $chat);
+            }
+            self::assertSame(min(2 * $guess, $keys * 28), $chat->scrollOffset());
+            self::assertSame($layout, self::laidOut(), 'the keys laid rows out');
+
+            $most[$rows] = 0;
+            for ($frames = 1; ; $frames++) {
+                $body = Renderer::render($chat);
+                $stats = Renderer::transcriptWindowStats();
+                $most[$rows] = max($most[$rows], $stats['rendered'] + $stats['served']);
+                if (!Renderer::publishedFrame()->scrolledShort()) {
+                    break;
+                }
+                self::assertMatchesRegularExpression('/↑\d+… /u', $body, 'it is on its way');
+                self::assertLessThan(60, $frames, 'it does not get there');
+                do {
+                    $more = Renderer::fillTranscript(0);
+                } while ($more && !Renderer::wantsRepaint());
+                self::assertTrue(Renderer::wantsRepaint(), 'nobody asks for the next frame');
+            }
+            self::assertSame(self::rowsOf(self::whole($chat)[0]), self::rowsOf($body));
+        }
+        self::assertLessThan(4500, $most[6000], 'one frame laid out too much');
+        self::assertEqualsWithDelta($most[3000], $most[6000], 60, 'whatever the session holds');
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function jumps(): iterable
+    {
+        yield 'some screens' => [30];
+        yield 'the middle' => [150];
+        yield 'the top' => [2000];
+    }
+
+    /** The guess was too high: the next key counts from the true top. */
+    public function testAKeyAfterAScrollPastTheTopMovesTheScreen(): void
     {
         $chat = self::chat(800);
         [, $max] = self::whole($chat);
         Renderer::render($chat);
-        Renderer::fillTranscript(0);
-
-        // Faster than frames are painted.
-        for ($i = 0; $i < 200; $i++) {
-            $chat = $chat->update(new KeyMsg(KeyType::PageUp, ''))[0];
-            self::assertInstanceOf(Chat::class, $chat);
+        while (Renderer::fillTranscript(0)) {
         }
-        self::assertSame($max, $chat->scrollOffset());
-        self::assertFalse(self::filling(), 'nothing is left to do');
-        self::assertSame(self::whole($chat)[0], Renderer::render($chat));
+        $chat = $chat->withScrollOffset($max + 500);
+        self::assertSame(self::whole($chat->withScrollOffset($max))[0], Renderer::render($chat));
 
-        // A frame at the top at a new width has them painted at once.
-        self::dropBlockCache();
-        $this->told = 0;
-        $top = $chat->withSize(60, 30)->withScrollOffset(1_000_000);
-        self::assertSame(self::whole($top)[0], Renderer::render($top));
-        self::assertSame(0, $this->told);
+        $chat = $chat->update(new KeyMsg(KeyType::PageDown, ''))[0];
+        self::assertInstanceOf(Chat::class, $chat);
+        self::assertSame($max - 28, $chat->scrollOffset());
+    }
+
+    /** How many rows' blocks the layout holds. */
+    private static function laidOut(): int
+    {
+        $cache = (new ReflectionProperty(Renderer::class, 'blockCache'))->getValue();
+
+        return $cache instanceof TranscriptBlockCache ? $cache->layout()->count() : 0;
     }
 
     /** Whether rows are still left out. */
@@ -267,13 +319,17 @@ final class TranscriptTailTest extends TestCase
         $whole = self::whole($scrolled)[0];
         $filling = new ReflectionProperty(Renderer::class, 'filling');
         Renderer::render($chat);
-        for ($i = 0; ($filling->getValue()['pass']->writing ?? false) === false; $i++) {
+        while (($filling->getValue()['pass']->writing ?? false) === false) {
             self::assertTrue(Renderer::fillTranscript(0));
         }
         Renderer::fillTranscript(0);
         self::assertTrue($filling->getValue()['pass']->writing);
 
-        self::assertSame($whole, Renderer::render($scrolled));
+        // Each goes up some screens, the last one all the way.
+        do {
+            $body = Renderer::render($scrolled);
+        } while (Renderer::publishedFrame()->scrolledShort());
+        self::assertSame($whole, $body);
         self::assertGreaterThan(300, Renderer::transcriptWindowStats()['reused'], 'the chunk was finished and used');
         self::assertNull($filling->getValue());
         Renderer::setTranscriptWindowCheck(true);
@@ -296,6 +352,11 @@ final class TranscriptTailTest extends TestCase
         $told = $this->told;
         self::assertSame($body, Renderer::render($chat));
         self::assertSame($told, $this->told, 'and are not asked again for the same rows');
+        $deep = $chat->withScrollOffset(intdiv($max, 2));
+        $body = Renderer::render($deep);
+        self::assertFalse(Renderer::publishedFrame()->scrolledShort(), 'a scroll has nobody to wait for');
+        self::assertSame(self::rowsOf(self::whole($deep)[0]), self::rowsOf($body));
+        Renderer::render($chat);
         self::assertSame($max, Renderer::maxScrollOffset());
     }
 
@@ -316,17 +377,33 @@ final class TranscriptTailTest extends TestCase
     public function testTheLoopFillsTheLayout(): void
     {
         $loop = new StreamSelectLoop();
-        TranscriptFill::install($loop);
+        $asked = 0;
+        TranscriptFill::install($loop, static function () use (&$asked): void {
+            $asked++;
+        });
         try {
             $chat = self::chat(700);
             Renderer::render($chat);
             self::assertFalse(gc_enabled(), 'no collection between the slices');
             $loop->run();
             self::assertTrue(gc_enabled());
+            self::assertSame(0, $asked, 'nothing on the screen depended on it');
             self::assertFalse(Renderer::fillTranscript(0), 'all of it is laid out');
             $cache = (new ReflectionProperty(Renderer::class, 'blockCache'))->getValue();
             self::assertInstanceOf(TranscriptBlockCache::class, $cache);
             self::assertGreaterThan(400, $cache->layout()->count());
+
+            // Scrolled up at once, each frame that stops short gets another.
+            self::dropBlockCache();
+            $top = $chat->withScrollOffset(1_000_000);
+            Renderer::render($top);
+            for ($frames = 1; Renderer::publishedFrame()->scrolledShort(); $frames++) {
+                $asked = 0;
+                $loop->run();
+                self::assertSame(1, $asked, "after frame {$frames}");
+                Renderer::render($top);
+            }
+            self::assertSame(self::whole($top)[0], Renderer::render($top));
         } finally {
             TranscriptFill::uninstall();
             gc_enable();

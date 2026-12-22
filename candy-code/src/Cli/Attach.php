@@ -32,6 +32,7 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Tui\LoopHealth;
+use SugarCraft\Code\App\TranscriptLaidOutMsg;
 use SugarCraft\Code\Tui\Transcript\TranscriptFill;
 
 /**
@@ -341,7 +342,7 @@ final class Attach
             // The attached TUI paints the transcript itself, so its own loop
             // is the one `/doctor` and the slow-UI warning report.
             LoopHealth::attach(LoopHealth::probeOf($program), log: true);
-            TranscriptFill::install(Loop::get());
+            TranscriptFill::install(Loop::get(), static fn () => $program->send(new TranscriptLaidOutMsg()));
             $program->run();
             \fwrite(\STDOUT, Ansi::popKittyKeyboard());
         } finally {

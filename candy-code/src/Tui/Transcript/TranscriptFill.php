@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tui\Transcript;
 
 use React\EventLoop\LoopInterface;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\RenderFrame;
 
 /**
  * Lays out the rows a frame left out, between the frames of a live program.
@@ -13,10 +14,11 @@ use SugarCraft\Code\Renderer;
  * {@see Renderer} paints only the end of a long transcript the first time it
  * meets it at a width, when somebody has promised to lay out the rest: this
  * is that promise. Each slice is short enough that typing and the spinner
- * never wait for it. Nothing is repainted when it is done, because nothing
- * on the screen depends on it. Scrolling before then lays out the rows it
- * comes to, and only a scroll to about the top all that are still missing
- * ({@see Renderer::maxScrollOffset()}).
+ * never wait for it. Nothing on the screen depends on it, so nothing is
+ * repainted when it is done, with one exception: a scroll that went far up
+ * at once shows what a frame can paint without a pause, and this asks for the
+ * next frame as soon as that gets further
+ * ({@see Renderer::wantsRepaint()}).
  *
  * Only the interactive program installs it. Everybody else who renders a
  * frame has no loop to finish it on, and gets whole ones.
@@ -26,6 +28,9 @@ final class TranscriptFill
     /** How long one slice may take, in nanoseconds; it overruns by one row at most. */
     private const SLICE_NS = 5_000_000;
 
+    /** The same while somebody waits for the rows: a scroll further up than the frame shows. */
+    private const WAITED_FOR_SLICE_NS = 10_000_000;
+
     /** Seconds the loop has to itself between two slices. */
     private const GAP_SECONDS = 0.002;
 
@@ -34,14 +39,23 @@ final class TranscriptFill
     /** Whether this fill switched PHP's cycle collector off, and owes it back. */
     private bool $collectorOff = false;
 
-    private function __construct(private readonly LoopInterface $loop)
+    /** The frame a repaint was asked over, which is asked once. */
+    private ?RenderFrame $repainting = null;
+
+    /** @param \Closure(): void $repaint */
+    private function __construct(private readonly LoopInterface $loop, private readonly \Closure $repaint)
     {
     }
 
-    /** Fill what frames leave out on $loop, until {@see uninstall()}. */
-    public static function install(LoopInterface $loop): void
+    /**
+     * Fill what frames leave out on $loop, until {@see uninstall()}.
+     *
+     * @param \Closure(): void $repaint has the program paint another frame of
+     *        the state it is in
+     */
+    public static function install(LoopInterface $loop, \Closure $repaint): void
     {
-        Renderer::leaveRowsTo((new self($loop))->arm(...));
+        Renderer::leaveRowsTo((new self($loop, $repaint))->arm(...));
     }
 
     public static function uninstall(): void
@@ -63,14 +77,14 @@ final class TranscriptFill
             gc_disable();
             $this->collectorOff = true;
         }
-        $this->loop->addTimer(self::GAP_SECONDS, $this->slice(...));
+        $this->loop->addTimer(Renderer::publishedFrame()->scrolledShort() ? 0.0 : self::GAP_SECONDS, $this->slice(...));
     }
 
     private function slice(): void
     {
         $this->armed = false;
         try {
-            $more = Renderer::fillTranscript(self::SLICE_NS);
+            $more = Renderer::fillTranscript(Renderer::publishedFrame()->scrolledShort() ? self::WAITED_FOR_SLICE_NS : self::SLICE_NS);
         } catch (\Throwable) {
             // A row that cannot be rendered fails the frame that needs it,
             // where the program reports it. Without this, every later frame
@@ -78,9 +92,17 @@ final class TranscriptFill
             self::uninstall();
             $more = false;
         }
+        if ($this->repainting !== Renderer::publishedFrame() && Renderer::wantsRepaint()) {
+            $this->repainting = Renderer::publishedFrame();
+            ($this->repaint)();
+        }
         if ($more) {
             $this->arm();
-        } elseif ($this->collectorOff) {
+
+            return;
+        }
+        $this->repainting = null;
+        if ($this->collectorOff) {
             $this->collectorOff = false;
             gc_enable();
         }

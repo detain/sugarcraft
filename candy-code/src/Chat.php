@@ -6803,7 +6803,7 @@ final class Chat implements Model
      * top; this one counts from the bottom (see the constructor's
      * `$scrollOffset` docblock for why that end is the anchor).
      *
-     * The upper clamp comes from {@see Renderer::maxScrollOffset()}, the
+     * The upper clamp comes from {@see Renderer::scrolledBy()}, the
      * overflow of the frame currently on screen — the same "a mouse event
      * is reported against what is painted, not against the frame being
      * built" rule {@see zoneAt()} follows. A transcript that fits the
@@ -6857,8 +6857,7 @@ final class Chat implements Model
         // a wheel-down at the bottom would compute -3, differ from the
         // current 0, and hand back a fresh instance for a scroll that
         // cannot happen - a new frame diffed for nothing on every notch.
-        $offset = max(0, $this->scrollOffset + $delta);
-        $offset = min($offset, Renderer::maxScrollOffset($offset));
+        $offset = Renderer::scrolledBy($this->scrollOffset, $delta);
         if ($offset === $this->scrollOffset) {
             return [$this, null];
         }

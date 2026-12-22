@@ -715,7 +715,10 @@ foreach ((new InputReader())->parse(InputReader::typedAhead(Detect::takeStrayInp
 }
 // The first frame of a long session paints its end; the rest is laid out
 // between the frames that follow, on the program's own loop.
-\SugarCraft\Code\Tui\Transcript\TranscriptFill::install(\React\EventLoop\Loop::get());
+\SugarCraft\Code\Tui\Transcript\TranscriptFill::install(
+    \React\EventLoop\Loop::get(),
+    static fn () => $program->send(new \SugarCraft\Code\App\TranscriptLaidOutMsg()),
+);
 $unwound = false;
 try {
     $finalModel = $program->run();

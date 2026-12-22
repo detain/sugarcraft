@@ -248,6 +248,9 @@ final class RenderFrame
     /** Whether {@see $maxScrollOffset} counts rows nobody has laid out yet. */
     private bool $maxScrollOffsetGuessed = false;
 
+    /** Whether the chat is scrolled further up than this frame shows. */
+    private bool $scrolledShort = false;
+
     /**
      * How far this frame's keybinding reference overflowed its box, in lines;
      * 0 when it fits or was not painted. {@see Chat::withKeyHelp()} clamps
@@ -706,6 +709,16 @@ final class RenderFrame
     public function statusBarRow(): int
     {
         return $this->statusBarRow;
+    }
+
+    public function noteScrolledShort(bool $short): void
+    {
+        $this->scrolledShort = $short;
+    }
+
+    public function scrolledShort(): bool
+    {
+        return $this->scrolledShort;
     }
 
     public function maxScrollOffset(): int
