@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tools;
 
+use SugarCraft\Code\Tools\Catalog\ToolCatalog;
+use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
+
 /**
  * The up-front check {@see \SugarCraft\Code\Runtime} runs on a built-in
  * tool's arguments before the call is gated or executed: every parameter the
@@ -58,6 +61,9 @@ final class ArgumentCheck
 
     /** Required in the schema, but only ever read as an optional label. */
     private const LABEL_ONLY = ['description'];
+
+    /** Tools whose whole effect is a change to a file, which the result shows. */
+    private const FILE_EDITS = ['Edit', 'Write', 'NotebookEdit', 'ApplyPatch'];
 
     private const BUILT_IN_NAMESPACE = 'SugarCraft\\Code\\Tools\\BuiltIn\\';
 
@@ -164,15 +170,45 @@ final class ArgumentCheck
     }
 
     /**
-     * The required parameters of $tool that $args lacks, read off the schema
-     * of any tool, built in or not. For arguments whose end was missing: a
-     * server's own validation would name a parameter the model believes it
-     * sent, not the broken JSON that lost it.
+     * Why $args, which ended without their closing brace, may lack more than
+     * that, or null when $tool may run on them. Read off the schema of any
+     * tool, built in or not: a server's own validation would name a parameter
+     * the model believes it sent, not the broken JSON that lost it.
+     *
+     * Every required parameter counts here, the label too: one that is not
+     * there is the best sign of a cut between two arguments. A lost OPTIONAL
+     * one leaves no sign, so it is only accepted where the result shows it and
+     * nothing was started: reading, and editing files. A Workflow without the
+     * `dryRun` it was sent with would be the real, paid run.
+     *
+     * @param array<array-key, mixed> $args
+     */
+    public static function mayHaveLost(Tool $tool, array $args): ?string
+    {
+        $schema = $tool->inputSchema();
+        $required = array_values(array_filter(\is_array($schema['required'] ?? null) ? $schema['required'] : [], \is_string(...)));
+        $absent = static fn (string $name): bool => ($args[$name] ?? null) === null;
+
+        $missing = array_values(array_filter($required, $absent));
+        if ($missing !== []) {
+            return 'lack ' . self::quoted($missing);
+        }
+        if (\in_array($tool->name(), [...ToolCatalog::namesOf(ToolPermissionClass::Read), ...self::FILE_EDITS], true)) {
+            return null;
+        }
+        $optional = array_map('strval', array_keys(\is_array($schema['properties'] ?? null) ? $schema['properties'] : []));
+        $unsent = array_values(array_filter(array_diff($optional, $required), $absent));
+
+        return $unsent === [] ? null : 'may have lost an optional parameter (' . self::quoted($unsent) . ')';
+    }
+
+    /**
+     * The required parameters $args lacks, without the labels.
      *
      * @param array<array-key, mixed> $args
      * @return list<string>
      */
-    public static function missing(Tool $tool, array $args): array
+    private static function missing(Tool $tool, array $args): array
     {
         $required = $tool->inputSchema()['required'] ?? null;
 

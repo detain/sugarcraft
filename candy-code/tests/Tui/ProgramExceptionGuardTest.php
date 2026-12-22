@@ -190,13 +190,14 @@ final class ProgramExceptionGuardTest extends TestCase
         $failure = new \RuntimeException('no database');
         [$program, $guard] = $this->guarded(new GuardProbeModel(initFailure: $failure));
 
+        $escaped = null;
         try {
             $program->run();
-            self::fail('a session without its startup work must not open');
         } catch (\RuntimeException $e) {
-            self::assertSame($failure, $e);
-            self::assertSame($failure, $guard->fatal());
+            $escaped = $e;
         }
+        self::assertSame($failure, $escaped, 'a session without its startup work must not open');
+        self::assertSame($failure, $guard->fatal());
         self::assertSame([], RuntimeNoticeSink::drain());
     }
 

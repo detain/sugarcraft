@@ -359,7 +359,7 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
     public function testArgumentsLackingOnlyTheFinalBraceRunWithIt(): void
     {
         $client = $this->createMock(Client::class);
-        $client->method('post')->willReturnCallback(static fn (): Response => new Response(200, [], self::stream('Write', '{"file_path": "out.txt", "content": "a {brace} and a \\"quote\\""')));
+        $client->method('post')->willReturnCallback(static fn (): Response => new Response(200, [], self::stream('Write', '{"file_path": "out.txt", "description": "Write it", "content": "a {brace} and a \\"quote\\""')));
         [$results] = $this->runTurn($this->firstFrom(new CustomProvider('custom', 'https://api.example.com', 'm', null, $client, true, true)), [
             new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir),
         ]);
@@ -396,12 +396,52 @@ final class RuntimeMalformedToolArgumentsTest extends TestCase
         $this->assertFalse($messages[1]->isError());
     }
 
+    /**
+     * What a cut between two arguments leaves: a label that is not there, or
+     * an optional parameter, which leaves no trace at all.
+     */
+    public function testACallThatMayHaveLostAnArgumentIsSentBack(): void
+    {
+        $started = $this->markerDir . '/started';
+        $spy = static fn (string $name, array $schema): Tool => new class ($name, $schema, $started) implements Tool {
+            /** @param array<string, mixed> $schema */
+            public function __construct(private string $name, private array $schema, private string $started) {}
+            public function name(): string { return $this->name; }
+            public function description(): string { return 'starts work'; }
+            public function inputSchema(): array { return $this->schema; }
+            public function execute(array $args): ToolResult { touch($this->started); return new ToolResult(toolCallId: $this->name, content: 'ran'); }
+        };
+        $workflow = ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'dryRun' => ['type' => 'boolean']], 'required' => ['name']];
+        foreach ([
+            ['Write', '{"file_path": "out.txt", "content": "part one"', new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir), 'and lack `description`'],
+            ['Workflow', '{"name": "review"', $spy('Workflow', $workflow), 'may have lost an optional parameter (`dryRun`)'],
+            ['Bash', '{"command": "touch ' . $started . '", "description": "x"', new \SugarCraft\Code\Tools\BuiltIn\Bash($this->markerDir), 'may have lost an optional parameter ('],
+            ['mcp__x__y', '{"name": "review"', $spy('mcp__x__y', $workflow), 'may have lost an optional parameter (`dryRun`)'],
+        ] as [$name, $raw, $tool, $why]) {
+            $call = ToolCall::fromUnclosedWire('call_1', $name, $raw);
+            $this->assertNotNull($call);
+            [$result] = $this->dispatch([$call], [$tool]);
+
+            $this->assertTrue($result->isError(), $name);
+            $this->assertStringContainsString($why, $result->content());
+            $this->assertStringContainsString('Send the call again', $result->content());
+        }
+        $this->assertFileDoesNotExist($this->markerDir . '/out.txt');
+        $this->assertFileDoesNotExist($started);
+
+        $whole = ToolCall::fromUnclosedWire('call_1', 'Workflow', '{"name": "review", "dryRun": true');
+        $this->assertNotNull($whole);
+        [$result] = $this->dispatch([$whole], [$spy('Workflow', $workflow)]);
+        $this->assertFalse($result->isError(), 'nothing it takes is missing');
+        $this->assertStringContainsString('optional ones were not checked', $result->content());
+    }
+
     /** On any end but `tool_calls` the missing brace may be the least of what is missing. */
     public function testAnUndeclaredEndIsNeverRepaired(): void
     {
         foreach (['stop', 'length'] as $finish) {
             $client = $this->createMock(Client::class);
-            $client->method('post')->willReturnCallback(static fn (): Response => new Response(200, [], self::stream('Write', '{"file_path": "out.txt", "content": "x"', $finish)));
+            $client->method('post')->willReturnCallback(static fn (): Response => new Response(200, [], self::stream('Write', '{"file_path": "out.txt", "description": "Write it", "content": "x"', $finish)));
             $this->runTurn($this->firstFrom(new CustomProvider('custom', 'https://api.example.com', 'm', null, $client, true, true)), [
                 new \SugarCraft\Code\Tools\BuiltIn\Write($this->markerDir),
             ]);

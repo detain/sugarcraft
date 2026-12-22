@@ -341,7 +341,7 @@ final class Runtime
     private const NOT_FOUND_MAX_NAMES = 60;
 
     /** Joins the result of a call that ran with the final `}` its arguments lacked ({@see ToolCall::braceAdded()}). */
-    private const BRACE_ADDED_NOTE = '[Arguments: the closing `}` was missing and was added. Every required parameter was there; if you meant to send another one, it did not arrive.]';
+    private const BRACE_ADDED_NOTE = '[Arguments: the closing `}` was missing and was added. Every required parameter is there; optional ones were not checked, so one sent after the last of these is lost.]';
 
     /** The counted-not-dropped tail of the instruction deferral fence. */
     private const INSTRUCTION_DEFERRED_NOTE = '... [%d further instruction file(s) deferred: budget; not rendered in this prompt.]';
@@ -4887,9 +4887,9 @@ final class Runtime
         $error = $toolCall->argumentsError();
         if ($toolCall->braceAdded()) {
             // The added brace is safe only while nothing else is missing.
-            $missing = \SugarCraft\Code\Tools\ArgumentCheck::missing($tool, $toolCall->arguments());
-            if ($missing !== []) {
-                $error = 'arguments end without their closing `}` and lack ' . implode(', ', array_map(static fn (string $name): string => "`{$name}`", $missing));
+            $lost = \SugarCraft\Code\Tools\ArgumentCheck::mayHaveLost($tool, $toolCall->arguments());
+            if ($lost !== null) {
+                $error = 'arguments end without their closing `}` and ' . $lost;
             }
         }
         if ($error === null) {
