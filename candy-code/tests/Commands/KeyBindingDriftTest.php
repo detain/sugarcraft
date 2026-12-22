@@ -3497,10 +3497,6 @@ final class KeyBindingDriftTest extends TestCase
             ->withChat(new Chat(agentManager: $manager));
     }
 
-    /**
-     * An App over a chat whose turn runs three delegated runs (`run-1..3`
-     * under Task calls `call_1..3`), live on the agents strip (P-B3).
-     */
     /** The run list open on run $row of three. */
     private function runListAt(int $row, ?\SugarCraft\Async\CancellationSource $token = null, bool $finishedThird = false): App
     {
@@ -3513,6 +3509,10 @@ final class KeyBindingDriftTest extends TestCase
         return $app;
     }
 
+    /**
+     * An App over a chat whose turn runs three delegated runs (`run-1..3`
+     * under Task calls `call_1..3`), live on the agents strip (P-B3).
+     */
     private function stripApp(?\SugarCraft\Async\CancellationSource $token = null, bool $finishedThird = false): App
     {
         $manager = new AgentManager($this->provider, new SkillRegistry());
