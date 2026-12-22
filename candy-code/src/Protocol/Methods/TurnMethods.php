@@ -295,6 +295,7 @@ final class TurnMethods
      * attach a file. $attachments (WEB-5b, C-WEB-4.e) are images and
      * documents the sender pasted or picked alongside the text, already
      * decoded and sniffed by the handler; the other two callers carry none.
+     * $notice says the harness wrote the text ({@see SubmitOptions}).
      *
      * @param list<Attachment> $attachments
      *
@@ -302,9 +303,9 @@ final class TurnMethods
      *
      * @throws RpcError busy past the concurrent-turn cap; conflict / refused
      */
-    public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = []): array
+    public static function admit(CallContext $call, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false): array
     {
-        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments);
+        return self::admitOn($call->server, $host, $text, $delivery, $key, $resolveMentions, $attachments, $notice);
     }
 
     /**
@@ -318,7 +319,7 @@ final class TurnMethods
      *
      * @throws RpcError busy past the concurrent-turn cap; conflict / refused
      */
-    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = []): array
+    public static function admitOn(ServerContext $server, SessionHost $host, string $text, QueueMode $delivery, ?string $key = null, bool $resolveMentions = true, array $attachments = [], bool $notice = false): array
     {
         $limit = $server->config()->maxConcurrentTurns;
         if (!$host->isBusy() && $server->turnsRunning() >= $limit) {
@@ -330,7 +331,7 @@ final class TurnMethods
         // them (ccweb-parity-002), so a client that sent through this door and
         // a user who typed it in the terminal are indistinguishable on the
         // wire. All that is left here is to hand the ids back to the caller.
-        $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments));
+        $ticket = $host->submit($text, SubmitOptions::new()->withDelivery($delivery)->withIdempotencyKey($key)->withResolveMentions($resolveMentions)->withAttachments($attachments)->withNotice($notice));
 
         return match ($ticket->admitted) {
             TurnTicket::STARTED => \array_filter([

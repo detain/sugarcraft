@@ -294,7 +294,7 @@ final class ServerContext
                     stillRunning: $supervisor?->runningCountFor($sessionId),
                 ),
                 $sessions,
-            )), \SugarCraft\Code\Backend\QueueMode::Steer, null, false);
+            )), \SugarCraft\Code\Backend\QueueMode::Steer, null, false, notice: true);
         } catch (RpcError $e) {
             return $e->kind === 'too_many_turns' ? null : false;
         } catch (\Throwable $e) {

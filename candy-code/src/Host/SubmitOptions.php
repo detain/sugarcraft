@@ -43,6 +43,9 @@ use SugarCraft\Code\Permissions\PermissionMode;
  *   for the turn the submission starts and nothing else — like attachments,
  *   it rides only prompts that START a turn now, never a queued release
  *   (the queue holds strings) nor the next independent submission.
+ * - **notice** — the harness wrote the text to report something (a background
+ *   session's result), so a running turn it is steered into must not read it as
+ *   the user's words.
  *
  * Immutable and fluent like every value in this package.
  */
@@ -55,6 +58,7 @@ final class SubmitOptions
         /** @var list<\SugarCraft\Code\Attachment> */
         public readonly array $attachments = [],
         public readonly ?PermissionMode $modeCeiling = null,
+        public readonly bool $notice = false,
     ) {
     }
 
@@ -111,6 +115,12 @@ final class SubmitOptions
         return $this->mutate(['modeCeiling' => $ceiling]);
     }
 
+    /** A copy whose text is (true) or is not (false) a report the harness wrote. */
+    public function withNotice(bool $notice): self
+    {
+        return $this->mutate(['notice' => $notice]);
+    }
+
     /**
      * The delivery this submission gets while a turn is running: the one it
      * asked for, else {@see QueueMode::onEnter()}.
@@ -131,6 +141,7 @@ final class SubmitOptions
             'resolveMentions' => $this->resolveMentions,
             'attachments' => $this->attachments,
             'modeCeiling' => $this->modeCeiling,
+            'notice' => $this->notice,
         ], $changes));
     }
 }

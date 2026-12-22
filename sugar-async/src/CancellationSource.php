@@ -64,7 +64,7 @@ final class CancellationSource implements Cancellable
     /**
      * Mid-turn steering notes, queued in order, drained by takeSteers().
      *
-     * @var list<array{steerId: string, text: string, interrupt: bool}>
+     * @var list<array{steerId: string, text: string, interrupt: bool, notice?: true}>
      */
     private array $steers = [];
 
@@ -247,15 +247,18 @@ final class CancellationSource implements Cancellable
      * $interrupt asks the loop to stop starting more of the current unit of
      * work once the note is waiting (the loop decides what that means). A
      * plain note never does: it waits for the boundary and cuts nothing short.
+     *
+     * $notice says the program wrote the note, not a person: the record then
+     * carries `notice`, so the loop need not guess it from the text.
      */
-    public function steer(string $text, bool $interrupt = false): ?string
+    public function steer(string $text, bool $interrupt = false, bool $notice = false): ?string
     {
         if ($this->isSoftCancelled() || trim($text) === '') {
             return null;
         }
 
         $steerId = 'st_' . (++$this->nextSteer);
-        $this->steers[] = ['steerId' => $steerId, 'text' => $text, 'interrupt' => $interrupt];
+        $this->steers[] = ['steerId' => $steerId, 'text' => $text, 'interrupt' => $interrupt] + ($notice ? ['notice' => true] : []);
 
         return $steerId;
     }
@@ -264,7 +267,7 @@ final class CancellationSource implements Cancellable
      * The queued steering notes, in arrival order, and the queue empties:
      * each note is delivered to the loop exactly once.
      *
-     * @return list<array{steerId: string, text: string, interrupt: bool}>
+     * @return list<array{steerId: string, text: string, interrupt: bool, notice?: true}>
      */
     public function takeSteers(): array
     {

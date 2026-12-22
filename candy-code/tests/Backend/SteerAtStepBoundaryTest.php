@@ -155,6 +155,24 @@ final class SteerAtStepBoundaryTest extends TestCase
     }
 
     /**
+     * Two results in one steer, and a user who pastes one: the text of either
+     * proves nothing, so the sender says which it is.
+     */
+    public function testASteerIsTheUsersUnlessItsSenderSaysOtherwise(): void
+    {
+        [$parent, $inbox] = $this->socketInbox();
+        $result = \SugarCraft\Code\Tests\Support\HarnessRows::sessionEnd();
+
+        self::sendSteer($parent, ['steerId' => 'st_1', 'text' => $result . "\n\n" . $result, 'interrupt' => false, 'notice' => true]);
+        self::sendSteer($parent, ['steerId' => 'st_2', 'text' => $result, 'interrupt' => false]);
+
+        self::assertSame(
+            [\SugarCraft\Code\Context\RowOrigin::Notice, \SugarCraft\Code\Context\RowOrigin::Person],
+            array_map(static fn (TypedMessage $m): mixed => $m instanceof UserMessage ? $m->origin() : null, $inbox->drain(1)),
+        );
+    }
+
+    /**
      * The owner's report: a message typed while a step of `Task` launches and
      * writes runs must not turn the step's later calls into "Skipped to
      * process an incoming message." errors. Through the real socket inbox,

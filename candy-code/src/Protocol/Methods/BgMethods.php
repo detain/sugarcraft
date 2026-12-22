@@ -212,6 +212,7 @@ final class BgMethods
             $delivery,
             $key,
             false,
+            notice: true,
         );
         $events->recordDelivery($session->id, $host->sessionId());
 

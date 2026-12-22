@@ -28,13 +28,14 @@ final class SubmitOptionsTest extends TestCase
     public function testWithersReturnCopies(): void
     {
         $base = SubmitOptions::new();
-        $changed = $base->withDelivery(QueueMode::Followup)->withIdempotencyKey('k')->withResolveMentions(false);
+        $changed = $base->withDelivery(QueueMode::Followup)->withIdempotencyKey('k')->withResolveMentions(false)->withNotice(true);
 
         self::assertNotSame($base, $changed);
         self::assertNull($base->delivery, 'the original is untouched');
         self::assertSame(QueueMode::Followup, $changed->effectiveDelivery());
         self::assertSame('k', $changed->idempotencyKey);
         self::assertFalse($changed->resolveMentions);
+        self::assertSame([false, true], [$base->notice, $changed->notice]);
         self::assertNull($changed->withIdempotencyKey(null)->idempotencyKey);
     }
 

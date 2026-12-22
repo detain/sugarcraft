@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Backend;
 
-use SugarCraft\Code\Context\Pruning\BackgroundResultRow;
 use SugarCraft\Code\Context\RowOrigin;
 use SugarCraft\Code\Messages\UserMessage;
 
@@ -31,7 +30,7 @@ final class SocketSteerInbox implements TurnInbox
     /** The lead of a delivered steer's row, so the model can tell it from the turn's opening prompt. */
     public const PREFIX = '[steering] ';
 
-    /** @var list<array{steerId: string, text: string, interrupt: bool}> */
+    /** @var list<array{steerId: string, text: string, interrupt: bool, notice?: true}> */
     private array $held = [];
 
     private function __construct(private readonly ChildChannel $channel)
@@ -63,8 +62,9 @@ final class SocketSteerInbox implements TurnInbox
                 continue;
             }
             $this->channel->send(ChildChannel::STEER_ACK, ['steerId' => $steer['steerId'], 'step' => $step]);
-            // A served host steers its background results in through this door too.
-            $messages[] = BackgroundResultRow::isOne($steer['text'])
+            // A served host steers its background results in through this door
+            // too, and says so: their text alone proves nothing.
+            $messages[] = ($steer['notice'] ?? false)
                 ? UserMessage::notice(self::content($steer['text']))
                 : new UserMessage(self::content($steer['text']), [], RowOrigin::Person);
         }

@@ -138,7 +138,7 @@ loop that polls the source decides; the source only records what was asked.
   call id they were raised on, for reporting. `isToolCancelled($callId)` /
   `isAgentCancelled($agentId)` stay true after the drain, so a stop raised
   mid-step also covers the calls that step is about to launch.
-- Steer mailbox: `steer($text, $interrupt)` queues a mid-turn note and
+- Steer mailbox: `steer($text, $interrupt, $notice)` queues a mid-turn note and
   returns its fresh id (`st_1`, `st_2`, … never reused), or `null` when
   there is nothing to steer into — blank text, or a stop already asked for:
   a note a winding-down turn will never reach is dropped rather than

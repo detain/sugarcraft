@@ -102,6 +102,14 @@ final class CancellationSourcePatternTest extends TestCase
         self::assertSame([], $source->takeSteers(), 'each note is delivered once');
     }
 
+    public function testANoteTheProgramWroteSaysSo(): void
+    {
+        $source = new CancellationSource();
+        $id = $source->steer('the build finished', notice: true);
+
+        self::assertSame([['steerId' => $id, 'text' => 'the build finished', 'interrupt' => false, 'notice' => true]], $source->takeSteers());
+    }
+
     public function testSteerIsDroppedAfterAStopWasAskedFor(): void
     {
         $source = new CancellationSource();

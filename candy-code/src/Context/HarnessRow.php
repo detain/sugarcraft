@@ -139,9 +139,10 @@ final class HarnessRow
     private static function originByShape(string $content, bool $hidden): RowOrigin
     {
         if (str_starts_with($content, SocketSteerInbox::PREFIX)) {
-            $steered = substr($content, \strlen(SocketSteerInbox::PREFIX));
-
-            return BackgroundResultRow::isOne($steered) ? RowOrigin::Notice : RowOrigin::Person;
+            // A steer saved without a record. One that opens as a notice may be
+            // several results in one message, or a user's paste of one; taking
+            // a report for the user's words is the worse mistake.
+            return self::opensAsNotice(substr($content, \strlen(SocketSteerInbox::PREFIX))) ? RowOrigin::Notice : RowOrigin::Person;
         }
         if (str_starts_with($content, '<user-message via="')) {
             return RowOrigin::Person;

@@ -208,7 +208,7 @@ trait SessionAdmission
                     ->withResolveMentions($options->resolveMentions);
                 $turn = $this->turn;
                 $steerId = $this->workspace->backend instanceof InteractiveTurn
-                    ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT)
+                    ? $turn?->steer($text, $route === TurnController::ROUTE_INTERRUPT, $options->notice)
                     : null;
                 // NEVER LOST, as in the TUI: a steer is also held as a
                 // follow-up, and the settle drops it if the turn read it (by

@@ -306,6 +306,10 @@ final class BgReconnectAtBootTest extends TestCase
         self::assertCount(1, $queued, 'and held as a follow-up until the turn reads it');
         self::assertTrue(BackgroundSession::isAnnouncement($queued[0]));
         self::assertTrue($events->wasDelivered($id, $sessionId));
+        self::assertTrue($fixture->backend->cancellation()?->takeSteers()[0]['notice'] ?? false, 'the turn is told that nobody typed it');
+
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'and the docs', 'delivery' => 'steer']);
+        self::assertArrayNotHasKey('notice', $fixture->backend->cancellation()?->takeSteers()[0] ?? [], 'what the user sends is theirs');
 
         $fixture->backend->settle(Message::assistant('done'));
         $fixture->run(0.08);

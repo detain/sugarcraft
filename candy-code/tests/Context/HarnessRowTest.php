@@ -163,6 +163,10 @@ final class HarnessRowTest extends TestCase
         $this->assertSame('use the other branch', HarnessRow::promptText($hidden));
         $this->assertSame('use the other branch', HarnessRow::promptText(new UserMessage($steer)));
         $this->assertTrue(HarnessRow::isNotice(new UserMessage(SocketSteerInbox::PREFIX . HarnessRows::sessionEnd())), 'a served host steers its results in');
+        foreach ([HarnessRows::sessionEnd() . "\n\n" . HarnessRows::sessionEnd('other'), HarnessRows::sessionEnd() . "\n\nplease merge it"] as $unsure) {
+            $this->assertTrue(HarnessRow::isNotice(new UserMessage(SocketSteerInbox::PREFIX . $unsure)), 'saved without a record, a report is never read as the user\'s words');
+            $this->assertTrue(HarnessRow::isPrompt(new UserMessage(SocketSteerInbox::PREFIX . $unsure, [], RowOrigin::Person)));
+        }
     }
 
     public function testAPromptNamesWhatWasAttachedToIt(): void
