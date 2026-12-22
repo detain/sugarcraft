@@ -71,6 +71,7 @@ use SugarCraft\Code\Tui\AgentStatusBar;
 use SugarCraft\Code\Tui\AgentViewPane;
 use SugarCraft\Code\Tui\DiffGutter;
 use SugarCraft\Code\Tui\OverlayVeil;
+use SugarCraft\Code\Tui\PaletteRows;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Code\Tui\SessionPicker;
@@ -449,6 +450,9 @@ final class Renderer
      * click target worth aiming at.
      */
     private const PALETTE_MAX_INNER = 100;
+
+    /** Lines the palette's list needs before its key hint gets one. */
+    private const PALETTE_HINT_MIN_ROWS = 6;
 
     /**
      * Chrome {@see renderInput()}'s box spends on itself: `border()` is 1 cell
@@ -9405,67 +9409,13 @@ final class Renderer
     }
 
     /**
-     * Visible half-open slice [start, end) of the palette result list that
-     * fits `$budget` content lines and always contains `$selected`.
-     *
-     * @param array<int, mixed> $results
-     * @return array{0:int,1:int}
-     */
-    private static function paletteWindow(Chat $chat, array $results, int $selected, bool $grouped, int $budget): array
-    {
-        $n = \count($results);
-        $selected = max(0, min($selected, $n - 1));
-        $keys = array_keys($results);
-        $fill = static function (int $start) use ($chat, $results, $keys, $grouped, $budget, $n): int {
-            $used = 0;
-            $last = null;
-            for ($i = $start; $i < $n; $i++) {
-                $cost = 1;
-                if ($grouped) {
-                    $cat = $chat->paletteCategory($results[$keys[$i]]->haystack);
-                    if ($cat !== null && $cat !== $last) {
-                        $cost++;
-                        $last = $cat;
-                    }
-                }
-                if ($used + $cost > $budget && $i > $start) {
-                    return $i;
-                }
-                $used += $cost;
-            }
-
-            return $n;
-        };
-
-        $start = 0;
-        $end = $fill(0);
-        if ($selected >= $end) {
-            // Anchor the cursor near the middle of the window.
-            $start = max(0, $selected - intdiv(max(1, $end), 2));
-            $end = $fill($start);
-            while ($selected >= $end && $start < $selected) {
-                $start++;
-                $end = $fill($start);
-            }
-            // Pull back so a short tail does not leave dead space.
-            while ($start > 0 && $end === $n && $fill($start - 1) === $n) {
-                $start--;
-            }
-        }
-
-        return [$start, $end];
-    }
-
-    /**
      * The Ctrl+P command palette's content, composited over the whole frame
      * by {@see render()} via {@see Veil}. Returns '' (nothing composited)
      * when the palette is closed - see {@see Chat::palette()}.
      *
-     * Rows come from {@see Chat::paletteMatchResults()} rather than the bare
-     * label list so the matched characters can be highlighted through
-     * {@see Highlighter} (§4 E3). With no query typed, the root
-     * list arrives category-grouped and MRU-biased and gets a faint header
-     * per category (§4 E6/E7); a typed query stays a flat relevance-ranked
+     * Which rows fit and how each is laid out is {@see PaletteRows}. With no
+     * query typed, the root list arrives category-grouped and MRU-biased and
+     * gets a faint header per category; a typed query stays a flat ranked
      * list, headers omitted, so the best match is always the first row.
      */
     private static function renderPalette(Chat $chat, Theme $theme, RenderFrame $frame): string
@@ -9475,7 +9425,7 @@ final class Renderer
             return '';
         }
 
-        $results = $chat->paletteMatchResults();
+        $hits = $chat->paletteHits();
         $selected = $palette->selectedIndex;
         $grouped = $palette->query === '' && !$palette->isPicker();
 
@@ -9511,80 +9461,24 @@ final class Renderer
                 . ($palette->queryAtCap() ? '…' : ''),
             '',
         ];
-        /** @var array<int, string> $rows row index => the content line it produced */
-        $rows = [];
-        if ($results === []) {
-            $lines[] = Style::new()->foreground($theme->systemLabel)->faint()->render(Lang::t('palette.no_matches'));
-        } else {
-            $highlighter = new Highlighter();
-            // Underlined as well as recoloured: the selected row is already
-            // bold userLabel, so colour alone would make its matched run
-            // indistinguishable from the rest of the row.
-            $matchStyle = Style::new()->foreground($theme->userLabel)->bold()->underline();
-            $lastCategory = null;
-            // ISS-104: the themes picker carries a ● on the row naming the
-            // theme in use, so the active choice stays visible even after the
-            // ▸ cursor moves away. Null outside themes mode keeps the provider
-            // and model lists — and the root command list — byte-identical.
-            $activePickerRow = $palette->mode === 'themes' ? $chat->activeThemeName() : null;
-
-            // S-U01: the box is capped to the viewport. Derive-then-clamp (no
-            // stored offset): the window is re-derived from selectedIndex on
-            // every paint, so arrows, clicks and Enter all name a row that is
-            // on the canvas. Category headers spend budget too.
-            [$winStart, $winEnd] = self::paletteWindow(
-                $chat,
-                $results,
-                $selected,
-                $grouped,
-                max(3, $chat->rows() - 8 - \count($lines)),
-            );
-            foreach ($results as $index => $result) {
-                if ($index < $winStart || $index >= $winEnd) {
-                    continue;
-                }
-                if ($grouped) {
-                    $category = $chat->paletteCategory($result->haystack);
-                    if ($category !== null && $category !== $lastCategory) {
-                        $lines[] = Style::new()->foreground($theme->systemLabel)->faint()->render($category);
-                        $lastCategory = $category;
-                    }
-                }
-
-                $rowStyle = $index === $selected
-                    ? Style::new()->foreground($theme->userLabel)->bold()
-                    : Style::new()->foreground($theme->systemLabel);
-                $reopen = self::sgrOpen($rowStyle);
-                $body = $highlighter->highlight(
-                    $result,
-                    static fn(string $run): string => $matchStyle->render($run) . $reopen,
-                );
-
-                // C-TUI-6.j: under screen-reader mode the row is painted
-                // through ScreenReaderMode::menuRow() — '> ' marks the
-                // selection by TEXT (the reverse-video/▸ glyph carries no
-                // signal to a reader) and ' n/of' states the row's position.
-                // The active-theme dot stays on the label so it reads in
-                // both modes. With the mode OFF the branch below is the
-                // pre-6.j code, byte-for-byte: menuRow() is not consulted,
-                // because its plain-text marker would erase the '▸ ' glyph
-                // sighted users steer by.
-                $active = $result->haystack === $activePickerRow;
-                $row = ScreenReaderMode::enabled()
-                    ? $rowStyle->render(ScreenReaderMode::menuRow(
-                        $index + 1,
-                        \count($results),
-                        ($active ? '● ' : '') . $body,
-                        $index === $selected,
-                    ))
-                    : $rowStyle->render((match (true) {
-                        $index === $selected => '▸ ',
-                        $active => '● ',
-                        default => '  ',
-                    }) . $body);
-                $lines[] = $row;
-                $rows[$index] = $row;
-            }
+        // The box spends 4 lines on its frame and the screen 4 on what stays
+        // visible around it. The key hint goes first on a short screen: the
+        // rows are what the box is for.
+        $budget = $chat->rows() - 8 - \count($lines);
+        $hint = $budget >= self::PALETTE_HINT_MIN_ROWS ? Lang::t('palette.hints') : null;
+        $window = PaletteRows::window($hits, $selected, $grouped, max(3, $budget - ($hint === null ? 0 : 1)));
+        $inner = self::paletteInner($chat->cols(), max(
+            Width::of($lines[0]),
+            $window->natural(),
+            $hint === null ? 0 : Width::of($hint),
+        ));
+        ['lines' => $painted, 'rows' => $rows] = $window->paint($selected, $inner, $theme);
+        if ($hits === []) {
+            $painted[] = Style::new()->foreground($theme->systemLabel)->faint()->render(Lang::t('palette.no_matches'));
+        }
+        array_push($lines, ...$painted);
+        if ($hint !== null) {
+            $lines[] = Style::new()->foreground($theme->shellMuted)->render(self::clipToWidth($hint, $inner));
         }
 
         $title = match ($palette->mode) {
@@ -9596,16 +9490,11 @@ final class Renderer
             default => ' ' . Lang::t('palette.title.commands') . ' ',
         };
 
-        $natural = 0;
-        foreach ($lines as $line) {
-            $natural = max($natural, Width::of($line));
-        }
-
         $box = Style::new()
             ->border(ScreenReaderMode::border(Border::rounded()->withTitle($title)))
             ->borderForeground($theme->border)
             ->padding(1, 2)
-            ->width(self::paletteInner($chat->cols(), $natural))
+            ->width($inner)
             ->render(implode("\n", $lines));
 
         self::recordPaletteItemZones($box, $rows, $frame);

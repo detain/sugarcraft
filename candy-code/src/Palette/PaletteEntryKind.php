@@ -13,9 +13,12 @@ namespace SugarCraft\Code\Palette;
  *           (the survivors, file commands, MCP prompts). Selecting it writes
  *           the command into the draft; the catalog itself never dispatches —
  *           that behaviour belongs to the consumer (C-EXT-5.b).
+ * Choice  — a row of a second-level picker (provider, model, theme, mode):
+ *           a value of a setting, no command.
  */
 enum PaletteEntryKind
 {
     case Action;
     case Prefill;
+    case Choice;
 }

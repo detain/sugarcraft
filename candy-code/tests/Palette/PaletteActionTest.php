@@ -29,14 +29,10 @@ final class PaletteActionTest extends TestCase
         $this->assertNull(PaletteAction::byLabel('Not a real action'));
     }
 
-    public function testOnlyExitHasAShortcut(): void
+    public function testAnActionNamesTheKeyThatRunsItsCommand(): void
     {
-        foreach (PaletteAction::all() as $action) {
-            if ($action === PaletteAction::Exit) {
-                $this->assertNotNull($action->shortcut());
-            } else {
-                $this->assertNull($action->shortcut());
-            }
-        }
+        $this->assertSame('Ctrl+N', PaletteAction::NewSession->shortcut());
+        $this->assertSame('Ctrl+C', PaletteAction::Exit->shortcut());
+        $this->assertNull(PaletteAction::SwitchTheme->shortcut(), 'a command without a key names none');
     }
 }

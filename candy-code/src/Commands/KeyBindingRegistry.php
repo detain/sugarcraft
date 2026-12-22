@@ -480,6 +480,15 @@ final class KeyBindingRegistry
     }
 
     /**
+     * The chord that reaches binding $id now, or null when nothing does: an
+     * unknown id, a dormant row, or one the user unbound.
+     */
+    public static function boundChord(string $id): ?string
+    {
+        return isset(self::$suppressed[$id]) || self::byId($id)?->isLive() !== true ? null : self::chordFor($id);
+    }
+
+    /**
      * Every row with its effective chord: rows a registered override touches
      * come back relabelled, every other row passes through unchanged.
      *
@@ -1239,6 +1248,7 @@ final class KeyBindingRegistry
             // a promise the drift test cannot read back and therefore never
             // presses — the whole failure mode this table exists to close.
             KeyBinding::new('palette.erase', 'Backspace', Lang::t('keys.palette.erase'), $c),
+            KeyBinding::new('palette.clear', 'Ctrl+U', Lang::t('keys.palette.clear'), $c),
             KeyBinding::new('palette.close', 'Esc', Lang::t('keys.palette.close'), $c),
         ];
     }

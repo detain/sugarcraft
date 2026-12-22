@@ -34,6 +34,8 @@ use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Tools\ToolCall as EngineToolCall;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Palette\PaletteEntryKind;
+use SugarCraft\Code\Palette\PaletteState;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Role;
 use SugarCraft\Code\Theme;
@@ -4104,7 +4106,7 @@ final class ChatTest extends TestCase
     {
         $chat = $this->paletteWithQuery('them');
 
-        $results = $chat->paletteMatchResults();
+        $results = array_map(static fn($hit) => $hit->label, $chat->paletteHits());
         $this->assertSame('Switch theme', $results[0]->haystack);
         $this->assertNotSame([], $results[0]->matchedIndices);
         // Every typed character landed, and on the "theme" run specifically.
@@ -4112,13 +4114,13 @@ final class ChatTest extends TestCase
         $this->assertSame('t', mb_substr('Switch theme', $results[0]->matchedIndices[0], 1));
     }
 
-    /** The label list stays exactly the haystacks of the result list. */
-    public function testPaletteMatchesMirrorsPaletteMatchResults(): void
+    /** The label list stays exactly the labels of the hit list. */
+    public function testPaletteMatchesMirrorsPaletteHits(): void
     {
         $chat = $this->paletteWithQuery('s');
 
         $this->assertSame(
-            array_map(static fn($r) => $r->haystack, $chat->paletteMatchResults()),
+            array_map(static fn($hit) => $hit->label->haystack, $chat->paletteHits()),
             $chat->paletteMatches(),
         );
     }
@@ -4128,8 +4130,9 @@ final class ChatTest extends TestCase
     {
         [$opened] = (new Chat())->update(new KeyMsg(KeyType::Char, 'p', ctrl: true));
 
-        foreach ($opened->paletteMatchResults() as $result) {
-            $this->assertSame([], $result->matchedIndices);
+        foreach ($opened->paletteHits() as $hit) {
+            $this->assertSame([], $hit->label->indices());
+            $this->assertSame([], $hit->name?->indices() ?? []);
         }
     }
 
@@ -4144,8 +4147,9 @@ final class ChatTest extends TestCase
 
         $seen = [];
         $previous = null;
-        foreach ($opened->paletteMatches() as $label) {
-            $category = $opened->paletteCategory($label);
+        foreach ($opened->paletteHits() as $hit) {
+            // A prefill row stands under no heading.
+            $category = $hit->entry->kind === PaletteEntryKind::Action ? $hit->entry->category : null;
             if ($category !== $previous) {
                 $this->assertNotContains($category, $seen, "category {$category} is split across the list");
                 $seen[] = $category;
@@ -4160,8 +4164,12 @@ final class ChatTest extends TestCase
     /** Second-level lists (theme/provider names) have no category to group by. */
     public function testThemeRowsHaveNoPaletteCategory(): void
     {
-        $chat = new Chat();
-        $this->assertNull($chat->paletteCategory('dracula'));
+        $chat = new Chat(palette: new PaletteState('themes', '', 0));
+
+        $this->assertNotSame([], $chat->paletteHits());
+        foreach ($chat->paletteHits() as $hit) {
+            $this->assertSame('', $hit->entry->category);
+        }
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Palette;
 
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 
 /**
  * The palette row list as a pure function: action rows first, then one prefill
@@ -62,6 +63,9 @@ final class PaletteCatalog
                 $label,
                 $action->category(),
                 $action->shortcut(),
+                slashName: $action->spec()->slashVisible ? $action->spec()->name : null,
+                names: self::names($action->spec()),
+                description: $action->spec()->description,
             );
         }
 
@@ -83,10 +87,27 @@ final class PaletteCatalog
                 $spec->shortcut,
                 $spec->tierBadge(),
                 $spec->name,
+                slashName: $spec->name,
+                names: self::names($spec),
+                description: $spec->description,
             );
         }
 
         return $entries;
+    }
+
+    /**
+     * The command's name, then the aliases that dispatch to it. A file command
+     * that took a built-in's name answers only to that name: the aliases still
+     * run the built-in.
+     *
+     * @return list<string>
+     */
+    private static function names(CommandSpec $spec): array
+    {
+        $builtIn = $spec->isFileBased() ? null : BuiltInCommands::forSpelling($spec->name);
+
+        return [$spec->name, ...($builtIn->aliases ?? [])];
     }
 
     /**

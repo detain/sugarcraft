@@ -43,6 +43,7 @@ use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\SessionTabs;
 use SugarCraft\Code\Tui\TextSelection;
 use SugarCraft\Code\Tui\Components\PaneLabel;
+use SugarCraft\Code\Tui\Keys\KeyReference;
 use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\EnvBool;
 use SugarCraft\Code\Support\StartupSummary;
@@ -89,12 +90,14 @@ use SugarCraft\Code\Observability\EventSink;
 use SugarCraft\Code\Observability\NullEventSink;
 use SugarCraft\Code\Palette\PaletteAction;
 use SugarCraft\Code\Palette\PaletteCatalog;
+use SugarCraft\Code\Palette\PaletteChoices;
 use SugarCraft\Code\Palette\PaletteEntry;
 use SugarCraft\Code\Palette\PaletteEntryKind;
+use SugarCraft\Code\Palette\PaletteHit;
+use SugarCraft\Code\Palette\PaletteSearch;
 use SugarCraft\Code\Palette\PaletteState;
 use SugarCraft\Forms\TextArea\TextArea;
 use SugarCraft\Forms\Vim\VimState;
-use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
 use SugarCraft\Mouse\MouseEvent;
 use SugarCraft\Mouse\Sentinel;
 use SugarCraft\Mouse\Zone;
@@ -1028,7 +1031,7 @@ final class Chat implements Model
     /**
          * Most-recently-used Ctrl+P palette rows, most recent FIRST, capped
          * at {@see PALETTE_MRU_LIMIT} (§4 E7). Only consulted
-         * by the empty-query root list ({@see paletteMatchResults()}), which
+         * by the empty-query root list ({@see paletteHits()}), which
          * floats recent rows to the top of their category - a typed query
          * stays purely relevance-ranked so the matcher's score, not history,
          * decides what the user is pointing at.
@@ -6753,7 +6756,7 @@ final class Chat implements Model
      *
      * THIS GUARD'S THREE CONDITIONS OVERLAP, and the overlap is arithmetic
      * rather than defensive habit, so it is stated as such. `paletteMatches()`
-     * answers `[]` for a null palette ({@see paletteMatchResults()}'s first
+     * answers `[]` for a null palette ({@see paletteHits()}'s first
      * line), so `$row >= count(...)` is already true whenever the palette is
      * gone: the range test alone refuses every case the null test refuses.
      * Measured — dropping the null test reds nothing, and dropping the range
@@ -17173,7 +17176,7 @@ final class Chat implements Model
      * from this one inside {@see CommandRegistry::filter()}, so the two cannot
      * fall out of step.
      *
-     * Exists for the same reason {@see paletteMatchResults()} does
+     * Exists for the same reason {@see paletteHits()} does
      * (Phase 4 item 5): {@see Renderer::renderSlashMenu()} needs
      * the indices to highlight the run the user actually typed, and the popup
      * was the one of the two command surfaces that could not.
@@ -17626,122 +17629,35 @@ final class Chat implements Model
     }
 
     /**
-     * Fuzzy-filtered (or full, when the query is empty) item labels for the
-     * palette's current mode, ranked best-match-first via {@see
-     * SmithWatermanMatcher} - the same matcher `phlix-console-client`'s own
-     * Ctrl+P palette already uses for the same purpose - and holding only
-     * labels that contain EVERY query character in order (see
-     * {@see $paletteMatcher}). Returns [] when the palette is closed.
+     * The labels of {@see paletteHits()}, best match first; [] when closed.
      *
      * @return list<string>
      */
     public function paletteMatches(): array
     {
-        return array_map(
-            static fn(MatchResult $result): string => $result->haystack,
-            $this->paletteMatchResults(),
-        );
+        return array_map(static fn(PaletteHit $hit): string => $hit->entry->label, $this->paletteHits());
     }
 
     /**
-     * {@see paletteMatches()}'s rows with their matched-character indices
-     * kept, in the SAME order - the label list is just this list's haystacks
-     * (§4 E3: the indices used to be discarded here, so
-     * {@see Renderer::renderPalette()} had nothing to highlight with and
-     * could only bold whole rows).
+     * The rows the palette shows for its mode and query, in the order it shows
+     * them. A query ranks them ({@see PaletteSearch}); without one the root
+     * list is grouped by category with recently used rows first, and a picker
+     * keeps its own order.
      *
-     * An empty query yields index-less results (a {@see Highlighter} no-ops
-     * on those), MRU-biased and category-grouped per §4 E6/E7; a non-empty
-     * query yields the matcher's own relevance order, ungrouped.
-     *
-     * @return list<MatchResult>
+     * @return list<PaletteHit>
      */
-    public function paletteMatchResults(): array
+    public function paletteHits(): array
     {
         if ($this->palette === null) {
             return [];
         }
 
-        $items = $this->paletteItemLabels();
-        $query = $this->palette->query;
-        if ($query === '' || $items === []) {
-            if (!$this->palette->isPicker()) {
-                $items = $this->rankRootPaletteLabels($items);
-            }
-
-            return array_map(
-                static fn(string $label): MatchResult => new MatchResult($query, $label, 0, []),
-                $items,
-            );
+        $rows = $this->paletteEntries();
+        if ($this->palette->query === '' && !$this->palette->isPicker()) {
+            $rows = PaletteSearch::browse($rows, $this->paletteMru);
         }
 
-        return self::paletteFuzzyMatches($query, $items);
-    }
-
-    /**
-     * Most queries {@see paletteFuzzyMatches()} remembers per label set; past
-     * it the oldest is forgotten. Generous for a type-and-backspace session
-     * over one picker, yet bounded however long the palette stays open.
-     */
-    private const PALETTE_MATCH_MEMO_LIMIT = 64;
-
-    /**
-     * The palette's one matcher, built on first use. `requireFullQuery`
-     * (sugar-fuzzy #3): the matcher is a LOCAL alignment, so in plain mode
-     * any label sharing a single character with the query matched - "xq"
-     * listed "Exit" on its "x" alone - and the palette widened instead of
-     * narrowing as the user typed. Full-query mode keeps exactly the labels
-     * that contain every typed character in order, initials included ("swm"
-     * still finds "Switch model").
-     */
-    private static ?SmithWatermanMatcher $paletteMatcher = null;
-
-    /**
-     * Ranked results per query for the label set they were computed over
-     * (sugar-fuzzy #2). paletteMatchResults() is asked several times per
-     * keystroke - the key arm, the zone mapping, the renderer - and the
-     * labels do not change between keystrokes, so each (query, labels) pair
-     * is aligned once. A different label list (palette mode switch, a
-     * provider or theme appearing) discards the whole memo: results are only
-     * ever served for the exact list they were computed from.
-     *
-     * @var array{labels: list<string>, results: array<string, list<MatchResult>>}|null
-     */
-    private static ?array $paletteMatchMemo = null;
-
-    /**
-     * @param list<string> $labels
-     * @return list<MatchResult>
-     */
-    private static function paletteFuzzyMatches(string $query, array $labels): array
-    {
-        if (self::$paletteMatchMemo === null || self::$paletteMatchMemo['labels'] !== $labels) {
-            self::$paletteMatchMemo = ['labels' => $labels, 'results' => []];
-        }
-
-        // Keyed by the query string; a numeric query ("12") becomes an int
-        // key, which array_key_exists() and the lookup below normalise the
-        // same way, so it still round-trips.
-        if (array_key_exists($query, self::$paletteMatchMemo['results'])) {
-            return self::$paletteMatchMemo['results'][$query];
-        }
-
-        if (count(self::$paletteMatchMemo['results']) >= self::PALETTE_MATCH_MEMO_LIMIT) {
-            unset(self::$paletteMatchMemo['results'][array_key_first(self::$paletteMatchMemo['results'])]);
-        }
-
-        self::$paletteMatcher ??= SmithWatermanMatcher::new(requireFullQuery: true);
-
-        return self::$paletteMatchMemo['results'][$query] = array_values(self::$paletteMatcher->matchAll($query, $labels));
-    }
-
-    /**
-     * The grouping label ("Session", "Model", …) the palette renders above a
-     * root row, or null for a row that has none (provider/theme names).
-     */
-    public function paletteCategory(string $label): ?string
-    {
-        return PaletteAction::byLabel($label)?->category();
+        return PaletteSearch::hits($this->palette->query, $rows);
     }
 
     /**
@@ -17752,37 +17668,6 @@ final class Chat implements Model
     public function paletteMru(): array
     {
         return $this->paletteMru;
-    }
-
-    /**
-     * Order the root palette's full (unfiltered) row list: recently-used rows
-     * first, then declared registry order, and finally bucketed by category
-     * preserving that first-seen order so each category stays contiguous and
-     * {@see Renderer::renderPalette()} can emit one header per bucket without
-     * re-sorting - the renderer must not reorder rows, or `selectedIndex`
-     * would stop addressing the row the user sees highlighted.
-     *
-     * @param list<string> $labels
-     * @return list<string>
-     */
-    private function rankRootPaletteLabels(array $labels): array
-    {
-        $recency = array_flip($this->paletteMru);
-
-        // usort() is stable in PHP 8, so rows absent from the MRU keep their
-        // declared registry order behind the recent ones.
-        usort(
-            $labels,
-            static fn(string $a, string $b): int
-                => ($recency[$a] ?? PHP_INT_MAX) <=> ($recency[$b] ?? PHP_INT_MAX),
-        );
-
-        $buckets = [];
-        foreach ($labels as $label) {
-            $buckets[$this->paletteCategory($label) ?? ''][] = $label;
-        }
-
-        return $buckets === [] ? [] : array_merge(...array_values($buckets));
     }
 
     /**
@@ -17801,24 +17686,16 @@ final class Chat implements Model
         return $this->mutate(['paletteMru' => array_slice($mru, 0, self::paletteMruLimit())]);
     }
 
-    /**
-     * @return list<string>
-     */
-    private function paletteItemLabels(): array
+    /** @return list<PaletteEntry> the palette's rows for its mode, before any query */
+    private function paletteEntries(): array
     {
         return match ($this->palette?->mode) {
-            'providers' => array_keys(\SugarCraft\Code\Cli\Bootstrap::availableProviders()),
-            'models' => $this->paletteModelLabels((string) $this->palette->provider),
-            'themes' => Theme::names(),
-            // C-EXT-5.b: the root list is the catalog — every PaletteAction
-            // row in declared order, then a '/<name>' prefill row for every
-            // other slash-visible command the session can reach (registry,
-            // file commands and MCP prompts alike). The palette is the full
-            // superset of the slash surface now, not the action enum alone.
-            default => array_map(
-                static fn(PaletteEntry $entry): string => $entry->label,
-                PaletteCatalog::rows($this->slashCommandRows()),
-            ),
+            'providers' => PaletteChoices::of(array_keys(\SugarCraft\Code\Cli\Bootstrap::availableProviders())),
+            'models' => PaletteChoices::of($this->paletteModelLabels((string) $this->palette->provider)),
+            'themes' => PaletteChoices::of(Theme::names(), $this->activeThemeName()),
+            // Every PaletteAction row, then a '/<name>' prefill row for every
+            // other slash command this session can reach.
+            default => PaletteCatalog::rows($this->slashCommandRows()),
         };
     }
 
@@ -17903,13 +17780,15 @@ final class Chat implements Model
             // again on top of itself.
             $msg->type === KeyType::Char && $msg->ctrl && $msg->rune === 'p'
                 => [$this->mutate(['palette' => null]), null],
+            // readline's kill-line; without an arm it typed a literal `u`.
+            KeyReference::binds($msg, 'palette.clear')
+                => [$this->withPaletteQuery(''), null],
             // E3: the query buffer answers the caret like the draft does.
             // Typing inserts AT the caret and Backspace erases BEFORE it, so
             // the append-only pair these arms replaces (`query . rune`,
             // `dropLast(query)`) is gone - a caret parked at the end makes
-            // those two exactly the old behaviour. ctrl-flagged runes keep
-            // typing the LETTER (the draft's documented rule; the only ctrl
-            // chord with an arm above is the Ctrl+P toggle-close).
+            // those two exactly the old behaviour. ctrl-flagged runes
+            // with no arm above keep typing the LETTER (the draft's rule).
             $msg->type === KeyType::Char
                 => [$this->insertAtPaletteCaret($msg->rune), null],
             $msg->type === KeyType::Space

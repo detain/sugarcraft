@@ -1489,6 +1489,14 @@ final class KeyBindingDriftTest extends TestCase
                 [$erased] = $typed->update($k[0]);
                 $this->assertSame('', $erased->palette()?->query);
             },
+            'palette.clear' => function (array $k): void {
+                $typed = $this->chatWithPalette();
+                foreach (['x', 'y'] as $rune) {
+                    [$typed] = $typed->update(new KeyMsg(KeyType::Char, $rune));
+                }
+                [$cleared] = $typed->update($k[0]);
+                $this->assertSame('', $cleared->palette()?->query);
+            },
             'palette.close' => function (array $k): void {
                 [$closed] = $this->chatWithPalette()->update($k[0]);
                 $this->assertNull($closed->palette());

@@ -235,7 +235,7 @@ final class ModelCommandSelectsModelTest extends TestCase
         $this->assertInstanceOf(EngineBackend::class, $chat->backend(), 'the provider switch happened first');
         $this->assertSame('models', $chat->palette()?->mode, 'then the model list opened');
         $this->assertSame('custom', $chat->palette()?->provider);
-        $labels = array_map(static fn($m): string => $m->haystack, $chat->paletteMatchResults());
+        $labels = $chat->paletteMatches();
         $this->assertSame(['saved-model', 'gpt-4o'], $labels, 'running/saved model first, then the default');
 
         [$chat] = $chat->update(new KeyMsg(KeyType::Down));

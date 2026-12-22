@@ -22,6 +22,12 @@ final class PaletteEntry
      * @param ?string          $shortcut    optional keybind glyph, straight from the spec or action
      * @param ?string          $badge       provenance badge for Prefill rows (from {@see CommandSpec::tierBadge()}); null for built-in commands and for ALL Action rows
      * @param ?string          $commandName spec name for Prefill rows — the consumer writes '/'.$commandName.' ' into the draft; null for Action rows
+     * @param ?string          $slashName   the name typed after "/", or null for a row with no slash spelling
+     * @param list<string>     $names       what {@see PaletteSearch} takes as the row's name: the command's own, then its aliases
+     * @param string           $description the command's description, searched after labels and names
+     * @param ?string          $note        a word beside a picker choice ("current", "not set up")
+     * @param bool             $current     whether this picker choice is the one in use
+     * @param bool             $muted       whether this picker choice is painted faint
      */
     public function __construct(
         public readonly PaletteEntryKind $kind,
@@ -30,6 +36,12 @@ final class PaletteEntry
         public readonly ?string $shortcut = null,
         public readonly ?string $badge = null,
         public readonly ?string $commandName = null,
+        public readonly ?string $slashName = null,
+        public readonly array $names = [],
+        public readonly string $description = '',
+        public readonly ?string $note = null,
+        public readonly bool $current = false,
+        public readonly bool $muted = false,
     ) {
     }
 }

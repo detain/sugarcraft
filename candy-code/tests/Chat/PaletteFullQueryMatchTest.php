@@ -6,8 +6,8 @@ namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Palette\PaletteHit;
 use SugarCraft\Code\Palette\PaletteState;
-use SugarCraft\Fuzzy\MatchResult;
 
 /**
  * The Ctrl+P palette's filter on sugar-fuzzy's `requireFullQuery` mode, plus
@@ -40,11 +40,18 @@ final class PaletteFullQueryMatchTest extends TestCase
     public function testEveryRowHighlightsEveryQueryCharacter(): void
     {
         foreach (['s', 'se', 'swi', 'th', 'pane'] as $query) {
-            $results = self::palette('root', $query)->paletteMatchResults();
-            self::assertNotSame([], $results, $query);
+            $hits = self::palette('root', $query)->paletteHits();
+            self::assertNotSame([], $hits, $query);
 
-            foreach ($results as $result) {
-                self::assertCount(mb_strlen($query), $result->matchedIndices, "'{$query}' vs '{$result->haystack}'");
+            foreach ($hits as $hit) {
+                // In the label, in the `/name` beside it, or in both.
+                $marked = max(\count($hit->label->indices()), \count($hit->name?->indices() ?? []));
+                if ($marked === 0) {
+                    // The description, which the row does not show, has it.
+                    self::assertStringContainsStringIgnoringCase($query, $hit->entry->description, $hit->entry->label);
+                    continue;
+                }
+                self::assertSame(mb_strlen($query), $marked, "'{$query}' vs '{$hit->entry->label}'");
             }
         }
     }
@@ -53,15 +60,15 @@ final class PaletteFullQueryMatchTest extends TestCase
     {
         $chat = self::palette('root', 'sw');
 
-        $first = $chat->paletteMatchResults();
-        $again = $chat->paletteMatchResults();
+        $first = $chat->paletteHits();
+        $again = $chat->paletteHits();
 
         self::assertNotSame([], $first);
         foreach ($first as $i => $result) {
-            self::assertSame($result, $again[$i], 'the same MatchResult instance: aligned once per keystroke, not once per call');
+            self::assertSame($result, $again[$i], 'the same PaletteHit instance: ranked once per keystroke, not once per call');
         }
         self::assertSame(
-            array_map(static fn (MatchResult $r): string => $r->haystack, $first),
+            array_map(static fn (PaletteHit $hit): string => $hit->entry->label, $first),
             self::palette('root', 'sw')->paletteMatches(),
             'a fresh Chat over the same labels reads the same answer',
         );

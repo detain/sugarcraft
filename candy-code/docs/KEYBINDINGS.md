@@ -152,7 +152,13 @@ for another row's chord.
 | `palette.run` | `Enter` | Run the highlighted command |
 | `palette.filter` | `any text` | Filter the list as you type |
 | `palette.erase` | `Backspace` | Erase the last character of the filter |
+| `palette.clear` | `Ctrl+U` | Clear the filter |
 | `palette.close` | `Esc` | Close the palette (or Ctrl+P) |
+
+The filter matches a command's label, its `/name`, its aliases and the words of
+its description. A name typed whole, or from its start, comes first. Each row
+shows the name and the key of its command on the right; in a narrow box the key
+goes first, then the name.
 
 ### Session picker
 

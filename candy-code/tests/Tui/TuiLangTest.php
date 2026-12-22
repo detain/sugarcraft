@@ -10,6 +10,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Config\Settings\SettingsTier;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Renderer;
@@ -237,7 +238,9 @@ final class TuiLangTest extends TestCase
         foreach ($files as $path) {
             foreach (token_get_all((string) file_get_contents($path)) as $token) {
                 if (\is_array($token) && $token[0] === \T_CONSTANT_ENCAPSED_STRING
-                    && preg_match("/\\A'((?:tui|palette)\\.[a-z0-9_.]+)'\\z/", $token[1], $m) === 1) {
+                    && preg_match("/\\A'((?:tui|palette)\\.[a-z0-9_.]+)'\\z/", $token[1], $m) === 1
+                    // A key binding's id, whose text is `keys.<id>`.
+                    && KeyBindingRegistry::byId($m[1]) === null) {
                     $keys[$m[1]] ??= substr($path, \strlen($src) + 1);
                 }
             }

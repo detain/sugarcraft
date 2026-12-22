@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Palette;
 
+use SugarCraft\Code\Commands\CommandChords;
 use SugarCraft\Code\Commands\CommandRegistry;
 use SugarCraft\Code\Commands\CommandSpec;
 
@@ -153,10 +154,10 @@ enum PaletteAction: string
         return $this->spec()->category;
     }
 
-    /** The keybind that also triggers this action, if any. */
+    /** The key that does the same, as the key table binds it now, if any. */
     public function shortcut(): ?string
     {
-        return $this->spec()->shortcut;
+        return CommandChords::of($this->spec()->name);
     }
 
     /**

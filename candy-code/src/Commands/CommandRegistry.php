@@ -202,7 +202,7 @@ final class CommandRegistry
      *
      * DERIVED from {@see filterMatchResults()} rather than filtering in
      * parallel with it, for the reason {@see \SugarCraft\Code\Chat::paletteMatches()}
-     * is derived from `paletteMatchResults()`: two filters over the same rows
+     * is derived from `paletteHits()`: two filters over the same rows
      * are two rows-and-indices lists that can fall out of step, and the "/"
      * popup pairs a spec with its matched-character indices on every row it
      * paints.

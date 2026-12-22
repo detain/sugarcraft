@@ -258,6 +258,11 @@ final class KeyHelpTest extends TestCase
     public function testTheCommandAndTheShortcutOpenTheReferenceInExactlyTheSameStates(): void
     {
         foreach ($this->openRouteStates() as $label => $chat) {
+            if ($chat->palette() !== null) {
+                // `/keys` is not a command there but a search that finds the
+                // same row its label would; testThePaletteFindsTheReferenceByItsName().
+                continue;
+            }
             [$viaShortcut] = $chat->update(new KeyMsg(KeyType::Char, '?'));
 
             $typed = $chat;
@@ -938,6 +943,19 @@ final class KeyHelpTest extends TestCase
         return $states;
     }
 
+    public function testThePaletteFindsTheReferenceByItsName(): void
+    {
+        [$palette] = $this->chat()->update(new KeyMsg(KeyType::Char, 'p', ctrl: true));
+        [$asked] = $palette->update(new KeyMsg(KeyType::Char, '?'));
+        $this->assertNull($asked->keyHelp(), 'a question mark is part of the search');
+
+        foreach (['/', 'k', 'e', 'y', 's'] as $rune) {
+            [$palette] = $palette->update(new KeyMsg(KeyType::Char, $rune));
+        }
+        [$opened] = $palette->update(new KeyMsg(KeyType::Enter));
+        $this->assertNotNull($opened->keyHelp());
+    }
+
     public function testTheSlashPopupListsKeys(): void
     {
         $this->assertSame(['keys'], self::popup('keys'));
@@ -1195,8 +1213,9 @@ final class KeyHelpTest extends TestCase
         // declared `wizard.field-move`: 216 lines, 190 -> 191 at 100x30,
         // fitting at 100x221. Ctrl+J as a newline declared
         // `chat.newline-any-terminal`: 217 lines, 191 -> 192 at 100x30,
-        // fitting at 100x222.
-        foreach ([[100, 30, 192], [100, 222, 0]] as [$cols, $rows, $expectedOverflow]) {
+        // fitting at 100x222. `palette.clear`: 218 lines, 192 -> 193 at
+        // 100x30, fitting at 100x223.
+        foreach ([[100, 30, 193], [100, 223, 0]] as [$cols, $rows, $expectedOverflow]) {
             [$open] = $this->chat('', $cols, $rows)->update(new KeyMsg(KeyType::Char, '?'));
 
             $this->assertStringContainsString(
@@ -1260,8 +1279,8 @@ final class KeyHelpTest extends TestCase
                 "the scrolling footer spends 63 of the {$limit} columns available at cols={$cols} — one "
                 . 'column of margin, and it is this test that keeps it real',
             );
-            // 222 rows, not 80: the list is 217 content lines now (182 live
-            // rows, 18 headers, 17 separators; 216 before
+            // 223 rows, not 80: the list is 218 content lines now (183 live
+            // rows, 18 headers, 17 separators; 217 before `palette.clear`, 216 before
             // `chat.newline-any-terminal`, 215 before `wizard.field-move`,
             // 213 before `chat.newest` and
             // `chat.session-slot`, 212 before `permission.always_dir`,
@@ -1279,7 +1298,7 @@ final class KeyHelpTest extends TestCase
             // arithmetic spelled out.
             $this->assertSame(
                 35,
-                Width::of($this->footer($this->chat('', $cols, 222))),
+                Width::of($this->footer($this->chat('', $cols, 223))),
                 'and the non-scrolling form, which is what a box tall enough for the whole list paints',
             );
         }

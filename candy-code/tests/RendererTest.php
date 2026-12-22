@@ -1776,7 +1776,7 @@ final class RendererTest extends TestCase
         $this->assertContains('Appearance', $trimmed);
         // A header is a bare category name; the rows under it keep their
         // "▸ "/"  " markers, so the label and its header never collide.
-        $this->assertContains('▸ New session', $trimmed);
+        $this->assertNotSame([], preg_grep('~^▸ New session +/new +Ctrl\+N$~u', $trimmed));
     }
 
     /** A typed query is a flat relevance list — no headers to break the ranking. */
@@ -1786,7 +1786,7 @@ final class RendererTest extends TestCase
         $trimmed = array_map(self::stripBox(...), $lines);
 
         $this->assertNotContains('Appearance', $trimmed);
-        $this->assertContains('▸ Switch theme', $trimmed);
+        $this->assertNotSame([], preg_grep('~^▸ Switch theme +/theme$~u', $trimmed));
     }
 
     /** Theme/provider lists have no categories, so they render ungrouped. */
@@ -1824,7 +1824,7 @@ final class RendererTest extends TestCase
             }
         }
 
-        $this->assertSame('▸ Switch theme', $rows[0]);
+        $this->assertStringStartsWith('▸ Switch theme ', $rows[0]);
     }
 
     // =========================================================================

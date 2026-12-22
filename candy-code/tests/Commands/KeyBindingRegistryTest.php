@@ -418,12 +418,13 @@ final class KeyBindingRegistryTest extends TestCase
      * where `Ctrl+Tab` arrives as a bare Tab. The provider setup's forms: 180
      * -> 181 live (181 all), 18 groups, with `wizard.field-move`. Ctrl+J as a
      * newline: 181 -> 182 live (182 all), 18 groups, with
-     * `chat.newline-any-terminal`.
+     * `chat.newline-any-terminal`. Clearing the palette's filter: 182 -> 183
+     * live (183 all), 18 groups, with `palette.clear`.
      */
     public function testTheDeclaredShapeIsWhatTheDocblocksSayItIs(): void
     {
-        $this->assertCount(182, KeyBindingRegistry::all(), 'update the docblocks that state this count');
-        $this->assertCount(182, KeyBindingRegistry::live(), 'update the docblocks that state this count');
+        $this->assertCount(183, KeyBindingRegistry::all(), 'update the docblocks that state this count');
+        $this->assertCount(183, KeyBindingRegistry::live(), 'update the docblocks that state this count');
         $this->assertCount(0, KeyBindingRegistry::dormant(), 'update the docblocks that state this count');
         $this->assertCount(18, KeyBindingRegistry::grouped(), 'update the docblocks that state this count');
     }
