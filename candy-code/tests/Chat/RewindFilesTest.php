@@ -6,7 +6,9 @@ namespace SugarCraft\Code\Tests\Chat;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Support\CheckpointedRepoTrait;
 use SugarCraft\Code\Workspace\UnrecordedFiles;
 use SugarCraft\Code\Workspace\WorkspaceCheckpointer;
@@ -688,6 +690,24 @@ final class RewindFilesTest extends TestCase
 
         $this->turnCheckpoint([], 'next');
 
+        self::assertNull($this->store->keptFiles('undo-session'));
+    }
+
+    public function testInASessionANewerVersionSavedNoFileMovesEither(): void
+    {
+        $rewound = $this->send('/rewind --both', $this->oneTurn("edited\n"));
+        self::assertSame("base\n", $this->file('file.txt'));
+        self::assertCount(2, $this->store->redoStack('undo-session'));
+        $changed = $this->store->pdo()->exec("UPDATE checkpoints SET state_data = replace(replace(state_data, '\"__cpv\":2,', '\"__cpv\":9,'), '\"__cpv\":1,', '\"__cpv\":9,')");
+        self::assertGreaterThan(0, $changed);
+        $this->store = new EnhancedSessionStore($this->tmp . '/db/session.db');
+
+        self::assertStringContainsString(Lang::t('session.saved_by_newer'), self::reply($this->send('/redo', $rewound)));
+        self::assertSame("base\n", $this->file('file.txt'));
+
+        file_put_contents($this->repo . '/file.txt', "mine\n");
+        self::assertStringContainsString(Lang::t('session.saved_by_newer'), self::reply($this->send('/rewind --files', $rewound)));
+        self::assertSame("mine\n", $this->file('file.txt'));
         self::assertNull($this->store->keptFiles('undo-session'));
     }
 

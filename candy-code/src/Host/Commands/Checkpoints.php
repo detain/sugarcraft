@@ -213,6 +213,7 @@ final class Checkpoints
     {
         $store = self::store($context);
         $sessionId = (string) $context->sessionId;
+        $store->refuseNewerFormat($sessionId);
         $checkpointer = $store->workspaceCheckpointer($context->projectRoot());
         $changes = $checkpointer->changes($workspace);
         if (!\is_array($changes) || $changes === []) {

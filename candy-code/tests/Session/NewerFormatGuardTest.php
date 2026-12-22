@@ -62,6 +62,7 @@ final class NewerFormatGuardTest extends TestCase
             'a checkpoint' => static fn (EnhancedSessionStore $s): mixed => $s->saveCheckpoint('s', ['messages' => [Message::user('typed', 3)]]),
             'a rewind' => static fn (EnhancedSessionStore $s): mixed => $s->restoreCheckpoint('s', 0),
             'a redo' => static fn (EnhancedSessionStore $s): mixed => $s->redoCheckpoint('s'),
+            'the files a restore overwrites' => static fn (EnhancedSessionStore $s): mixed => $s->keepFiles('s', ['messages' => []], '/nowhere', []),
             'a branch' => static fn (EnhancedSessionStore $s): mixed => $s->forkSession('s'),
         ];
         foreach ($writes as $name => $write) {
@@ -150,6 +151,18 @@ final class NewerFormatGuardTest extends TestCase
         $before = $this->contents();
 
         $this->store->collectReplacedBodies('s');
+        self::assertSame($before, $this->contents());
+    }
+
+    /** Kept files are dropped again when the restore they were kept for does not happen, or once /redo put them back. */
+    public function testForgettingKeptFilesDeletesNoBodiesOfASessionANewerBuildSaved(): void
+    {
+        $this->store->saveTranscript('s', [Message::user('first', 3)]);
+        $other = new EnhancedSessionStore($this->dbPath);
+        $other->pdo()->exec("UPDATE session_transcripts SET state_data = replace(replace(replace(state_data, '\"__cpv\":2,', '\"__cpv\":3,'), '\"__cpv\":1,', '\"__cpv\":3,'), '\"__cpm\":', '\"__cpx\":')");
+        $before = $this->contents();
+
+        $this->store->dropKeptFiles('s', 99);
         self::assertSame($before, $this->contents());
     }
 

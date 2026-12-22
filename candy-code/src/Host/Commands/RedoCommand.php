@@ -39,6 +39,7 @@ final class RedoCommand implements HostCommand
         $sessionId = (string) $context->sessionId;
 
         try {
+            $store->refuseNewerFormat($sessionId);
             $stack = $store->redoStack($sessionId);
             $kept = $store->keptFiles($sessionId);
             $further = \count($stack) >= 2;

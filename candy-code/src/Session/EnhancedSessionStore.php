@@ -4649,6 +4649,17 @@ final class EnhancedSessionStore
     }
 
     /**
+     * For a command that moves files before it moves the conversation, so that
+     * one held back by the format has moved neither.
+     *
+     * @throws \RuntimeException when a newer build saved $sessionId
+     */
+    public function refuseNewerFormat(string $sessionId): void
+    {
+        $this->newerFormat->refuse($sessionId);
+    }
+
+    /**
      * Snapshot the files at $root before a restore overwrites them with
      * $restoreTo, for `/redo` to put back: {@see keptFiles()}. For a restore no
      * redo-stack row remembers the files before. Kept until the next
@@ -4661,11 +4672,15 @@ final class EnhancedSessionStore
      */
     public function keepFiles(string $sessionId, array $state, string $root, array $restoreTo): array
     {
-        $index = $this->writeTransaction(fn (): int => $this->insertCheckpointRow(
-            $sessionId,
-            [self::FILES_RESTORED_TO_KEY => $restoreTo] + $state,
-            self::CHECKPOINT_FILES_KEPT,
-        ));
+        $index = $this->writeTransaction(function () use ($sessionId, $restoreTo, $state): int {
+            $this->newerFormat->refuse($sessionId);
+
+            return $this->insertCheckpointRow(
+                $sessionId,
+                [self::FILES_RESTORED_TO_KEY => $restoreTo] + $state,
+                self::CHECKPOINT_FILES_KEPT,
+            );
+        });
         try {
             $workspace = $this->captureWorkspace($sessionId, $index, $root, $restoreTo);
         } catch (\Throwable $e) {
@@ -4712,7 +4727,11 @@ final class EnhancedSessionStore
                 $row = [$sessionId, $index, self::CHECKPOINT_FILES_KEPT];
                 $this->queueWorkspaceRefDrops('session_id = ? AND "index" = ? AND undone = ?', $row);
                 $this->pdo->prepare('DELETE FROM checkpoints WHERE session_id = ? AND "index" = ? AND undone = ?')->execute($row);
-                $this->collectCheckpointBlobs($sessionId);
+                // A newer build may have saved the session since, and names
+                // its messages in a way that would look like none.
+                if (!$this->newerFormat->holds($sessionId)) {
+                    $this->collectCheckpointBlobs($sessionId);
+                }
             });
         } catch (\Throwable $e) {
             $this->discardWorkspaceRefOps();

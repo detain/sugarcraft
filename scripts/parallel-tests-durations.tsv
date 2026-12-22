@@ -124,7 +124,7 @@ candy-code/tests/Tools/ShellSendTest.php	7.022	18
 candy-code/tests/App/MessagePickerWiringTest.php	7.001	11
 candy-code/tests/Config/StatusLineCommandTest.php	6.993	54
 candy-code/tests/Sessions/BackgroundSupervisorStopTest.php	6.914	8
-candy-code/tests/Chat/RewindFilesTest.php	6.912	11
+candy-code/tests/Chat/RewindFilesTest.php	6.912	12
 candy-code/tests/Chat/ResumeCostGuardTest.php	6.908	8
 candy-code/tests/LSP/LspConnectionTest.php	6.851	18
 candy-code/tests/Agents/EngineExecutorTest.php	6.823	17
@@ -401,7 +401,7 @@ candy-code/tests/Workflows/WorkflowPlanRunRecordTest.php	2.618	9
 candy-code/tests/Backend/ProviderErrorSurfacingTest.php	2.616	10
 candy-code/tests/Bundles/BundleUpdateTest.php	2.604	10
 candy-code/tests/Host/TurnRunnerEventLogTest.php	2.602	6
-candy-code/tests/Session/NewerFormatGuardTest.php	2.600	24
+candy-code/tests/Session/NewerFormatGuardTest.php	2.600	28
 candy-code/tests/Agents/AgentWorkerPoolRetryTest.php	2.597	14
 candy-code/tests/Workflows/WorkflowLoopUntilTest.php	2.578	14
 candy-code/tests/LSP/LspLauncherTest.php	2.550	11
