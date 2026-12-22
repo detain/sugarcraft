@@ -68,7 +68,7 @@ final class SupportValueCipherStoreWiringTest extends TestCase
         foreach (['greeting', 'payload'] as $key) {
             $stored = $this->forensicValue('default', $key);
             self::assertIsString($stored);
-            self::assertStringStartsWith(ValueCipher::PREFIX, $stored, "row '{$key}' must be sealed at rest");
+            self::assertStringStartsWith(ValueCipher::PREFIX2, $stored, "row '{$key}' must be sealed at rest");
             self::assertStringNotContainsString('hello world', $stored);
             self::assertStringNotContainsString('raw', $stored);
         }
@@ -181,14 +181,14 @@ final class SupportValueCipherStoreWiringTest extends TestCase
         self::assertSame(['sealed' => 2, 'skipped' => 0], $store->encryptDatabase('default'));
         $sealedAlpha = $this->forensicValue('default', 'alpha');
         self::assertIsString($sealedAlpha);
-        self::assertStringStartsWith(ValueCipher::PREFIX, $sealedAlpha);
+        self::assertStringStartsWith(ValueCipher::PREFIX2, $sealedAlpha);
 
         // Re-running is a no-op over already-sealed bytes.
         self::assertSame(['sealed' => 0, 'skipped' => 2], $store->encryptDatabase('default'));
 
         self::assertSame('one', $store->get('alpha'));
         self::assertNull($store->entry('beta'), 'expired rows stay expired after sealing');
-        self::assertStringStartsWith(ValueCipher::PREFIX, (string) $this->rawColumn('value', 'beta'));
+        self::assertStringStartsWith(ValueCipher::PREFIX2, (string) $this->rawColumn('value', 'beta'));
     }
 
     public function testEncryptDatabaseSkipsAlreadySealedRows(): void
@@ -239,6 +239,7 @@ final class SupportValueCipherStoreWiringTest extends TestCase
         $stored = $this->forensicValue('default', 'stays-clear');
         self::assertIsString($stored);
         self::assertStringStartsNotWith(ValueCipher::PREFIX, $stored);
+        self::assertStringStartsNotWith(ValueCipher::PREFIX2, $stored);
     }
 
     public function testCipherKeyEntryOverrideReachesTheResolver(): void
@@ -262,6 +263,130 @@ final class SupportValueCipherStoreWiringTest extends TestCase
         self::assertSame('value under the alternate entry', $store->get('tagged'));
         self::assertNotEmpty($seen);
         self::assertSame('alt-entry', $seen[0]);
+    }
+
+    // ─── candy-kv-STEP-55: Argon2id frame, per-value salt, dual-read ────────
+
+    public function testTwoStoresSharingAPassphraseSealWithDistinctFrameSalts(): void
+    {
+        $this->requireRealCrypto();
+        if (!ValueCipher::kdfAvailable()) {
+            $this->markTestSkipped('the Argon2id frame needs ext-sodium.');
+        }
+
+        // Per-value salt end-to-end: two stores sharing one passphrase seal
+        // the same value under the same (database, key) and the on-disk
+        // frames carry DIFFERENT salts — the Argon2id key behind each seal
+        // is therefore its own, and no two writes on the box share a key
+        // stream. (The salt rides the frame, so a hand-carried row still
+        // opens: row locality is the AAD binding's job, not the salt's.)
+        // Mutation: a constant or absent salt reddens the salt-inequality
+        // pin — which is the seat's "salt removal collapses stores".
+        $alphaDir = $this->dir . '/alpha';
+        $betaDir = $this->dir . '/beta';
+        \mkdir($alphaDir, 0o700, true);
+        \mkdir($betaDir, 0o700, true);
+        $alpha = new Store($alphaDir, 'default', 'auto', null, static fn(string $entry): ?string => 'shared-passphrase');
+        $beta = new Store($betaDir, 'default', 'auto', null, static fn(string $entry): ?string => 'shared-passphrase');
+        $alpha->set('token', 'same-value');
+        $beta->set('token', 'same-value');
+
+        $handle = new \SQLite3($alphaDir . '/default.db');
+        $envelopeAlpha = (string) $handle->querySingle("SELECT value FROM entries WHERE key = 'token'");
+        $handle->close();
+        $handle = new \SQLite3($betaDir . '/default.db');
+        $envelopeBeta = (string) $handle->querySingle("SELECT value FROM entries WHERE key = 'token'");
+        $handle->close();
+        self::assertTrue(ValueCipher::isEnvelope($envelopeAlpha));
+        self::assertTrue(ValueCipher::isEnvelope($envelopeBeta));
+        $saltAlpha = \substr(\base64_decode(\substr($envelopeAlpha, \strlen(ValueCipher::PREFIX2)), true), 0, 16);
+        $saltBeta = \substr(\base64_decode(\substr($envelopeBeta, \strlen(ValueCipher::PREFIX2)), true), 0, 16);
+        self::assertNotSame($saltAlpha, $saltBeta, 'two stores sharing a passphrase must not share the frame salt');
+
+        // Both stores still open their own row transparently.
+        self::assertSame('same-value', $alpha->get('token'));
+        self::assertSame('same-value', $beta->get('token'));
+    }
+
+    public function testLegacyKvenc1SealedRowReadsThroughAnEncryptedStore(): void
+    {
+        $this->requireRealCrypto();
+
+        // BC pin for existing sealed stores: a row written by the pre-STEP-55
+        // codec (raw sha256(secret) key, KVENC1: frame) reads back through a
+        // current Store with no migration. Built by hand so the pin does not
+        // depend on the old sealing path still existing in the class.
+        $secret = 's3cret';
+        $nonce = \random_bytes(12);
+        $tag = '';
+        $ciphertext = \openssl_encrypt(
+            '0classified-by-the-old-codec',
+            'aes-256-gcm',
+            \hash('sha256', $secret, true),
+            \OPENSSL_RAW_DATA,
+            $nonce,
+            $tag,
+            "default\0legacy",
+            16,
+        );
+        self::assertIsString($ciphertext);
+        $envelope = ValueCipher::PREFIX . \base64_encode($nonce . $ciphertext . $tag);
+
+        $plain = new Store($this->dir);
+        $plain->set('legacy', 'placeholder');
+        unset($plain);
+
+        $handle = new \SQLite3($this->dbPath('default'));
+        $stmt = $handle->prepare('UPDATE entries SET value = :e WHERE key = :k');
+        $stmt->bindValue(':e', $envelope, \SQLITE3_TEXT);
+        $stmt->bindValue(':k', 'legacy', \SQLITE3_TEXT);
+        self::assertNotFalse($stmt->execute());
+        $stmt->close();
+        $handle->close();
+
+        self::assertSame('classified-by-the-old-codec', $this->encryptedStore()->get('legacy'));
+    }
+
+    public function testEncryptVerbUpgradesLegacyKvenc1RowsToTheArgon2idFrame(): void
+    {
+        $this->requireRealCrypto();
+
+        // Forge one KVENC1: row beside a live KVENC2: row, then run the
+        // loud migration verb: the legacy frame re-seals through both codec
+        // arms, the current one skips, and a second run is a no-op.
+        $store = $this->encryptedStore();
+        $store->set('modern', 'written-now');
+
+        $secret = 's3cret';
+        $nonce = \random_bytes(12);
+        $tag = '';
+        $ciphertext = \openssl_encrypt(
+            '0legacy-value',
+            'aes-256-gcm',
+            \hash('sha256', $secret, true),
+            \OPENSSL_RAW_DATA,
+            $nonce,
+            $tag,
+            "default\0legacy",
+            16,
+        );
+        self::assertIsString($ciphertext);
+        $handle = new \SQLite3($this->dbPath('default'));
+        $stmt = $handle->prepare('INSERT INTO entries (key, value, binary, created, modified) VALUES (:k, :v, 0, :t, :t)');
+        $stmt->bindValue(':k', 'legacy', \SQLITE3_TEXT);
+        $stmt->bindValue(':v', ValueCipher::PREFIX . \base64_encode($nonce . $ciphertext . $tag), \SQLITE3_TEXT);
+        $stmt->bindValue(':t', '2026-12-21T00:00:00+00:00', \SQLITE3_TEXT);
+        self::assertNotFalse($stmt->execute());
+        $stmt->close();
+        $handle->close();
+
+        $store = $this->encryptedStore();
+        self::assertSame(['sealed' => 1, 'skipped' => 1], $store->encryptDatabase('default'));
+        self::assertStringStartsWith(ValueCipher::PREFIX2, (string) $this->forensicValue('default', 'legacy'));
+        self::assertSame('legacy-value', $store->get('legacy'));
+
+        // Idempotent: the upgraded row now carries the current envelope.
+        self::assertSame(['sealed' => 0, 'skipped' => 2], $store->encryptDatabase('default'));
     }
 
     // ------------------------------------------------------------------

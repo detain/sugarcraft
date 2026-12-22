@@ -725,8 +725,9 @@ function help(string $bin): void
       list accepts the database bare: {$bin} list '@notes' lists notes.db.
 
     Encryption:
-      encrypt --yes seals every plaintext value in place as a KVENC1:
-      envelope (AES-256-GCM); the key lives in the OS secret service under
+      encrypt --yes seals every plaintext value in place as a KVENC2:
+      envelope (Argon2id-keyed AES-256-GCM; retired KVENC1: envelopes are
+      upgraded in the same pass); the key lives in the OS secret service under
       the name candy-kv, never in a file candy-kv writes. Setting
       CANDY_KV_ENCRYPTION=auto seals every new write too. Losing the secret
       means losing sealed values — there is no recovery path around it.

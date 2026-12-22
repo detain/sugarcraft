@@ -560,7 +560,9 @@ you deliberately opt in. Two surfaces exist — write-time sealing (every new
 value lands sealed) and the `encrypt` verb (seals what is already stored).
 
 **The key lives in the OS key store, never in a file candy-kv writes.**
-Register one under service `candy-kv`, entry `values`:
+Both shapes are first-class: a 32-byte machine-issued secret (used nearly
+verbatim) or a human passphrase (stretched by Argon2id). Register one under
+service `candy-kv`, entry `values`:
 
 ```bash
 secret-tool store --label='candy-kv' service candy-kv account values   # Linux (libsecret)
@@ -570,12 +572,19 @@ security add-generic-password -s candy-kv -a values -w                 # macOS
 (The pair is the sugar-core `Util\SecretStore` lookup; `Store` accepts a
 `$cipherKeyEntry` override if you want a different entry name.)
 
-**Envelope.** A sealed value is `KVENC1:` + base64(`nonce ‖ ciphertext ‖ tag`)
-— AES-256-GCM with a fresh 12-byte random nonce per write. The data key is
-`SHA-256(secret)`; the additional-authenticated-data binds the database name
-AND the key name, so a row moved by raw SQL into another database or under
-another key fails authentication loudly instead of decrypting into a foreign
-slot. The binary flag rides inside the envelope while the row's column keeps
+**Envelope.** A sealed value is `KVENC2:` +
+base64(`salt ‖ nonce ‖ ciphertext ‖ tag`) — AES-256-GCM with a fresh 12-byte
+random nonce and a fresh 16-byte per-value salt per write. The data key is
+derived by **Argon2id** (`sodium_crypto_pwhash`, interactive limits) over the
+secret and that salt, so the same passphrase in two stores derives two
+different keys and a human passphrase gets a real memory-hard KDF. The
+unsalted `SHA-256(secret)` derivation survives **only** as the read arm for
+the retired `KVENC1:` frames and for 32-byte machine-issued secrets — long
+uniform bytes straight from a secret service, not a passphrase — which is
+the contract this codec was originally documented under. The
+additional-authenticated-data binds the database name AND the key name, so a
+row moved by raw SQL into another database or under another key fails
+authentication loudly instead of decrypting into a foreign slot. The binary flag rides inside the envelope while the row's column keeps
 the caller's flag; reads cross-check the two and refuse mismatched rows.
 
 **Write-time sealing.** `CANDY_KV_ENCRYPTION=auto candy-kv set ...` opts the
@@ -594,12 +603,17 @@ half-migrated database cannot happen by accident.
 **Migration.** `candy-kv encrypt` previews counts per database and writes
 nothing; `candy-kv encrypt --yes` seals in place. Idempotent: already-sealed
 rows are counted skipped, plaintext rows sealed — including stored-but-expired
-ones (the census counts bytes on disk, not visibility).
+ones (the census counts bytes on disk, not visibility). Stores sealed under
+the retired `KVENC1:` frame upgrade into the Argon2id `KVENC2:` frame with
+the same verb: each old envelope is opened through the read arm and
+re-sealed fresh (the auth tag still decides, so a tampered row aborts the
+pass loudly). Reads work either way, so upgrading is never urgent.
 
 **Envelope detection is unconditional.** A text value whose bytes match the
-exact `KVENC1:` + strict-base64 envelope shape is treated as sealed even in
-mode `off` — reading it fails loud (no secret configured) rather than echo
-back envelope bytes as content. Do not hand-author values in that shape.
+exact `KVENC2:` (or dual-read `KVENC1:`) + strict-base64 envelope shape is
+treated as sealed even in mode `off` — reading it fails loud (no secret
+configured) rather than echo back envelope bytes as content. Do not
+hand-author values in that shape.
 
 **Losing the key loses the values.** There is no recovery path, no backdoor
 reset. Export a plaintext backup (`candy-kv export json > backup.json`, or

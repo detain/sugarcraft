@@ -40,8 +40,9 @@ use SugarCraft\Kv\Support\ValueCipher;
  * tightening any pre-existing world/group-readable file in place.
  *
  * When a ValueCipher is attached the value column additionally rides the
- * KVENC1: envelope at rest (Support\ValueCipher): sealing happens at the
- * single set() writer, and on an encrypted store every row carrying the
+ * KVENC2: envelope at rest (Support\ValueCipher; the retired KVENC1: frame
+ * is dual-read): sealing happens at the single set() writer, and on an
+ * encrypted store every row carrying the
  * envelope shape on read is opened — or refused loudly on an authentication
  * failure — before callers ever see it. A store WITHOUT a cipher never
  * interprets the shape: envelope-shaped bytes are plaintext there and read
@@ -928,8 +929,9 @@ final class Database
      * Detection law (pinned in tests/SupportValueCipherStoreWiringTest.php):
      * the envelope question is asked only when a cipher is present. A
      * cipherless store never interprets bytes as an envelope: a value that
-     * merely LOOKS like `KVENC1:` + strict base64 (plantable through `set`
-     * or an untrusted `import`) is plaintext by law and passes through
+     * merely LOOKS like a `KVENC1:`/`KVENC2:` + strict base64 envelope
+     * (plantable through `set` or an untrusted `import`) is plaintext by law
+     * and passes through
      * byte-identical. The old shape-only refusal was a self-inflicted
      * read-DoS amplifier: one poisoned row aborted every
      * `list`/`export`/`get` walk forever, and the poisonous row could not
@@ -1005,10 +1007,15 @@ final class Database
      * One-shot loud migration: re-seal every plaintext row in this file.
      *
      * Walks the table unfiltered (expired rows included — their bytes stay
-     * on disk and must be sealed too). Rows already carrying the envelope
-     * are counted as skipped, so the verb is idempotent: a second run
-     * seals nothing. Each rewrite is a compare-and-set on the exact stored
-     * value (rewriteLegacyExpiryRow's discipline), so a concurrent writer
+     * on disk and must be sealed too). Rows already carrying the CURRENT
+     * (KVENC2) envelope are counted as skipped, so the verb is idempotent:
+     * a second run seals nothing. Rows carrying the retired KVENC1 frame
+     * are upgrade candidates (candy-kv-STEP-55): opened through the codec's
+     * dual-read arm — the auth tag still decides, so a foreign or tampered
+     * row aborts the verb loudly rather than laundering it — and re-sealed
+     * under Argon2id in the same compare-and-set pass. Each rewrite is a
+     * compare-and-set on the exact stored value
+     * (rewriteLegacyExpiryRow's discipline), so a concurrent writer
      * that moved the row first wins: our CAS matches zero changes and the
      * row is counted as skipped, never clobbered.
      *
@@ -1032,13 +1039,22 @@ final class Database
             $key = (string) $row['key'];
             $raw = (string) $row['value'];
             if (ValueCipher::isEnvelope($raw)) {
-                $skipped++;
-                continue;
+                if (\strncmp($raw, ValueCipher::PREFIX2, \strlen(ValueCipher::PREFIX2)) === 0) {
+                    $skipped++;
+                    continue;
+                }
+                // Retired KVENC1 frame: re-seal through both codec arms —
+                // the legacy read derives the old key, the fresh seal frames
+                // the Argon2id salt. The flag rides the opened envelope, so
+                // the row's column keeps matching it.
+                [$plainValue, $flag] = $this->cipher->open($this->name, $key, $raw);
+                $sealedValue = $this->cipher->seal($this->name, $key, $plainValue, $flag);
+            } else {
+                // Seal through the codec directly (no fail-soft here): the
+                // migration verb is loud — a missing secret must abort, not
+                // "skip" rows that are actually plaintext.
+                $sealedValue = $this->cipher->seal($this->name, $key, $raw, (bool) $row['binary']);
             }
-            // Seal through the codec directly (no fail-soft here): the
-            // migration verb is loud — a missing secret must abort, not
-            // "skip" rows that are actually plaintext.
-            $sealedValue = $this->cipher->seal($this->name, $key, $raw, (bool) $row['binary']);
             $stmt = $this->db->prepare('UPDATE entries SET value = :sealed WHERE key = :key AND value = :raw');
             $stmt->bindValue(':sealed', $sealedValue, \SQLITE3_TEXT);
             $stmt->bindValue(':key', $key, \SQLITE3_TEXT);

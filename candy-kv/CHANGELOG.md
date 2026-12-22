@@ -3,6 +3,31 @@
 All notable changes to candy-kv are documented here. Dates are the day the
 change landed in the monorepo.
 
+## 2026-12-21 — at-rest key derivation moves to Argon2id (`KVENC2:` frame)
+
+### Changed
+
+- **New seals write the `KVENC2:` envelope**:
+  `base64(salt(16) ‖ nonce(12) ‖ ciphertext ‖ tag(16))` with the data key
+  derived by Argon2id (`sodium_crypto_pwhash`, interactive limits) over the
+  secret and a fresh per-value salt, so two stores sharing one passphrase
+  derive different keys and human passphrases get a real KDF (owner ruling
+  2026-12-21, candy-kv-STEP-55). The retired single-unsalted
+  `SHA-256(secret)` derivation is kept ONLY as the read arm for existing
+  `KVENC1:` envelopes and the documented 32-byte machine-issued-secret fast
+  path — nothing new is sealed under it.
+- **Migration**: existing sealed stores stay readable (dual-read).
+  `candy-kv encrypt --yes` now also upgrades a store: each `KVENC1:` row is
+  opened through the read arm and re-sealed in the Argon2id frame (the auth
+  tag still decides), and the verb stays idempotent — current envelopes
+  skip.
+
+### Added
+
+- `ValueCipher::PREFIX2` (the current wire marker),
+  `ValueCipher::kdfAvailable()`, and a `$kdf` constructor seam so the
+  derivation stays testable without ext-sodium.
+
 ## 2026-12-20 — `setWithTtl()` zero no-op retired
 
 ### Changed

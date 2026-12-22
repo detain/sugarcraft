@@ -186,9 +186,10 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(\Closure $keyProvider, ?\Closure $encryptor = null, ?\Closure $decryptor = null)</code></td><td></td></tr>
+<tr><td><code>__construct(\Closure $keyProvider, ?\Closure $encryptor = null, ?\Closure $decryptor = null, ?\Closure $kdf = null)</code></td><td></td></tr>
 <tr><td><code>static cryptoAvailable(): bool</code></td><td>Whether this process can seal at all: ext-openssl must be loaded.</td></tr>
-<tr><td><code>static isEnvelope(string $value): bool</code></td><td>True when the stored text has the complete envelope shape: prefix + non-empty strict base64, nothing else. Unanchored fragments, padding placed wrong, or non-alphabet bytes all answer false — they are plaintext by law and stay untouched.</td></tr>
+<tr><td><code>static kdfAvailable(): bool</code></td><td>Whether this process can derive KVENC2: keys at all: ext-sodium must be loaded (sodium_crypto_pwhash ships inside it since PHP 7.2, so the extension flag is the whole question). Same check-at-seal law as self::cryptoAvailable().</td></tr>
+<tr><td><code>static isEnvelope(string $value): bool</code></td><td>True when the stored text has the complete envelope shape: a version marker + non-empty strict base64, nothing else. Unanchored fragments, padding placed wrong, or non-alphabet bytes all answer false — they are plaintext by law and stay untouched.</td></tr>
 <tr><td><code>seal(string $database, string $key, string $value, bool $binary): string</code></td><td>Seal one stored-form value for ($database, $key); $binary is the row&#039;s own binary flag, carried inside the envelope so open() can restore it.</td></tr>
 <tr><td><code>open(string $database, string $key, string $envelope): array</code></td><td>Open one envelope row for ($database, $key); returns [restoredValue, restoredBinaryFlag].</td></tr>
 </tbody>
