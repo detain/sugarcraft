@@ -1808,19 +1808,28 @@ final class BackgroundShellRegistry
      * the boundary documented on observe()), and accepting it would stop the
      * ladder early and strand exactly the members the confirmation exists
      * to catch.
+     *
+     * The leader counts too while it has not made its group yet: a shell
+     * stopped right after its start is no member of any group with its pid.
      */
     private function awaitGroupDeath(string $id, int $pid, float $budgetSeconds): bool
     {
         $deadline = \microtime(true) + $budgetSeconds;
         while (true) {
-            if (!isset($this->rows[$id]) || !$this::groupMemberAlive($pid)) {
-                return true;
-            }
-            if (\microtime(true) >= $deadline) {
-                return !self::groupMemberAlive($pid);
+            $alive = isset($this->rows[$id]) && (self::groupMemberAlive($pid) || $this->leaderRuns($id, $pid));
+            if (!$alive || \microtime(true) >= $deadline) {
+                return !$alive;
             }
             $this->sleep(self::STOP_POLL_SECONDS);
         }
+    }
+
+    private function leaderRuns(string $id, int $pid): bool
+    {
+        $handle = $this->handles[$id] ?? null;
+        $status = \is_resource($handle) ? @proc_get_status($handle) : false;
+
+        return \is_array($status) && $status['running'] && $status['pid'] === $pid;
     }
 
     /**
