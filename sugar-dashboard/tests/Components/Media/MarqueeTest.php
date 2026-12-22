@@ -165,6 +165,70 @@ final class MarqueeTest extends TestCase
         $this->assertSame('     ', $marquee->render(3));
     }
 
+    // ─── Straddle-skip law (finding sugar-dashboard-117; pin minted by the
+    //     STEP-48 exec MINOR-1: the shipped law had no guard) ─────────────
+
+    public function testStraddleSkipAdvancesBytesWhenOffsetLandsInsideWideCluster(): void
+    {
+        $marquee = Marquee::new('漢字漢字')->withTextColor(null);
+        $marquee = $marquee->setSize(6, 1);
+
+        // Offset 1 lands inside the first 2-cell 漢 — half a glyph cannot be
+        // shown, so window() skips the straddling cluster whole and the frame
+        // advances. Deleting that block left render(1) === render(0) with the
+        // whole filter green; this byte pin is what makes the deletion fail.
+        $this->assertSame('漢字漢', $marquee->render(0));
+        $this->assertSame('字漢字', $marquee->render(1));
+        $this->assertNotSame(
+            $marquee->render(0),
+            $marquee->render(1),
+            'the frame must advance bytes even when the offset straddles a wide cluster'
+        );
+    }
+
+    public function testClusterStartingExactlyAtOffsetIsNotSkipped(): void
+    {
+        $marquee = Marquee::new('漢字漢字')->withTextColor(null);
+        $marquee = $marquee->setSize(6, 1);
+
+        // Offset 2 sits on the boundary between the first and second cluster:
+        // the first is consumed whole, nothing straddles, so the boundary
+        // cluster leads the frame. Widening the straddle condition to <= would
+        // skip 字 here and emit '漢字  ' instead.
+        $this->assertSame('字漢字', $marquee->render(2));
+
+        $mixed = Marquee::new('a漢b漢')->withTextColor(null);
+        $mixed = $mixed->setSize(3, 1);
+
+        // Offset 1 is exactly the boundary after 'a' — 漢 leads, it is not straddled.
+        $this->assertSame('漢b', $mixed->render(1));
+    }
+
+    public function testMixedWidthStraddleSkipsWholeWideCluster(): void
+    {
+        $marquee = Marquee::new('a漢b漢')->withTextColor(null);
+        $marquee = $marquee->setSize(3, 1);
+
+        // Offset 2 lands inside 漢 (cells 1..3): the half-shown cluster is
+        // skipped whole and the frame starts at 'b'. Without the straddle skip
+        // this frame would re-emit '漢b' from the partial glyph.
+        $this->assertSame('b漢', $marquee->render(2));
+    }
+
+    public function testNextFrameTickAppliesTheStraddleLaw(): void
+    {
+        $marquee = Marquee::new('漢字漢字')->withTextColor(null);
+        $marquee = $marquee->setSize(6, 1);
+
+        // nextFrame() carries offset 1 into render() through the same window,
+        // so the tick path and the frame-index path cannot drift apart on the
+        // straddle arm. (nextFrame drops the size allocation — pre-existing
+        // wither shape, re-applied as the other tick tests do.)
+        $ticked = $marquee->nextFrame()->setSize(6, 1);
+        $this->assertSame('字漢字', $ticked->render());
+        $this->assertSame($marquee->render(1), $ticked->render());
+    }
+
     // ─── Fade default + hot-path scans (finding sugar-dashboard-037) ──────
 
     public function testFadeEdgesDefaultsOffBecauseTheFadeChangesNoBytes(): void
