@@ -918,10 +918,11 @@ final class SessionHost
         }
         if (!$this->turn->isSoftCancelled()) {
             $this->turn->cancelSoft();
-            // A `!command` holds the session without being a turn clients know.
+            // A workflow run holds the session without a turn id. So does a
+            // `!command`, which has no step to stop after.
             $turnId = $this->turnId();
-            if ($turnId !== null) {
-                $this->announce(SessionEvent::new(SessionEvent::TURN_STOPPING, ['turnId' => $turnId], $this->sessionId, $turnId));
+            if ($turnId !== null || $this->workflowTurn) {
+                $this->announce(SessionEvent::new(SessionEvent::TURN_STOPPING, $turnId === null ? [] : ['turnId' => $turnId], $this->sessionId, $turnId));
             }
         }
 

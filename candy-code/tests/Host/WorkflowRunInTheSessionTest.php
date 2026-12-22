@@ -25,6 +25,7 @@ use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Session\EnhancedSessionStore;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
@@ -282,6 +283,34 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertSame(['touched'], $this->touched());
     }
 
+    /** No turn.completed ends it, and the queue may hold the next run. */
+    public function testEveryClientHearsThatTheRunIsToStopAndThatItHas(): void
+    {
+        $this->save(self::ONE);
+        $host = $this->host('a', self::asking());
+        $heard = [];
+        $host->onEvent(static function (SessionEvent $event) use (&$heard): void {
+            if (\in_array($event->type, [SessionEvent::TURN_STOPPING, SessionEvent::SESSION_STATUS], true)) {
+                $heard[] = $event->payload()['status'] ?? $event->type;
+            }
+        });
+        $feed = SessionFeed::attach($host, Loop::get());
+        $host->submit('/workflow run --wait ship');
+        $host->submit('/workflow run --wait ship');
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+
+        $host->cancelSoft();
+        $host->cancelSoft();
+        self::assertTrue($feed->snapshot()['stopping'] ?? null);
+        $host->answer($host->pendingAsks()[0]->askId, PermissionReply::Reject, byUser: true);
+        $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
+        self::assertArrayNotHasKey('stopping', $feed->snapshot(), 'the next run was not asked');
+        $host->answer($host->pendingAsks()[0]->askId, PermissionReply::Reject, byUser: true);
+        $this->until($host, static fn (): bool => !$host->isBusy());
+
+        self::assertSame(['busy', 'waiting_permission', SessionEvent::TURN_STOPPING, 'busy', 'idle', 'busy', 'waiting_permission', 'busy', 'idle'], $heard);
+    }
+
     /** The engine is one for all sessions of a server. */
     public function testASecondSessionsRunIsRefusedAndTheFirstKeepsItsBackendAndItsQuestions(): void
     {
@@ -347,6 +376,7 @@ final class WorkflowRunInTheSessionTest extends TestCase
         [$chat, $done] = $this->askedInTheTerminal();
 
         [$chat] = $chat->update(new KeyMsg(KeyType::Char, 'x'));
+        self::assertStringContainsString('stopping · Esc to cancel now', Renderer::render($chat));
         $this->loop(static function () use (&$chat, $done): bool {
             [$chat] = $chat->update(new ToolEventPumpMsg());
             self::assertNull($chat->pendingPermission(), 'no later stage asks');

@@ -75,6 +75,13 @@ final class TurnInFlight
                 $this->stopping = true;
                 break;
 
+            case SessionEvent::SESSION_STATUS:
+                // A workflow run has no turn whose end is told.
+                if (($event->data['status'] ?? null) === SessionFeed::STATUS_IDLE) {
+                    $this->stopping = false;
+                }
+                break;
+
             case SessionEvent::TURN_STEP:
                 $context = \is_array($event->data['context'] ?? null) ? $event->data['context'] : [];
                 $this->step = \array_filter([
@@ -111,6 +118,7 @@ final class TurnInFlight
 
             case SessionEvent::TURN_COMPLETED:
                 $this->startedAt = null;
+                $this->stopping = false;
                 $this->step = [];
                 $this->steps = [];
                 $this->forgetText();
@@ -159,7 +167,8 @@ final class TurnInFlight
     }
 
     /**
-     * The snapshot fields of the turn in flight; none while no turn is.
+     * The snapshot fields of the turn in flight; none while no turn is, but
+     * for `stopping` while a workflow run was asked to stop.
      *
      * `live` is present once the reply has streamed anything, with an empty
      * text right after a tool call: its offset is what lets the next delta
@@ -171,7 +180,7 @@ final class TurnInFlight
     public function facts(): array
     {
         if ($this->startedAt === null) {
-            return [];
+            return $this->stopping ? ['stopping' => true] : [];
         }
         $facts = ['turnStartedAt' => $this->startedAt] + $this->step;
         if ($this->stopping) {

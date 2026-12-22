@@ -556,7 +556,7 @@ trait SessionCommands
         $generation = ++$this->generation;
         $this->announceSessionStatus('busy');
 
-        $land = function (string|Message $report, bool $error = false) use ($generation): void {
+        $land = function (string|Message $report, bool $error = false) use ($generation, $cancellation): void {
             // A Message report carries its own verdict (ISS-097); a bare
             // string is an ordinary local answer.
             $report instanceof Message
@@ -567,10 +567,16 @@ trait SessionCommands
                 // session it held was released by the cancel.
                 return;
             }
+            // What was asked to stop has, also for a client that hears next of
+            // another run out of the queue.
+            $stopped = $this->workflowTurn && $cancellation->isSoftCancelled();
             $this->turn = null;
             $this->workflowTurn = false;
+            if ($stopped) {
+                $this->announceSessionStatus('idle');
+            }
             $this->releaseQueue();
-            if (!$this->isBusy()) {
+            if (!$stopped && !$this->isBusy()) {
                 $this->announceSessionStatus('idle');
             }
         };

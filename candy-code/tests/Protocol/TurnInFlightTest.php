@@ -41,6 +41,22 @@ final class TurnInFlightTest extends TestCase
         self::assertSame('', $turn->tail(100)['text'], 'a cancelled reply is not handed out as live');
     }
 
+    /** A workflow run holds the session without a turn. */
+    public function testAStopOfARunIsToldUntilTheSessionIsFree(): void
+    {
+        $turn = TurnInFlight::new();
+        $status = static fn (string $status): SessionEvent => SessionEvent::new(SessionEvent::SESSION_STATUS, ['status' => $status], 's1');
+        $turn->hear($status('busy'));
+        self::assertSame([], $turn->facts());
+
+        $turn->hear(SessionEvent::new(SessionEvent::TURN_STOPPING, [], 's1'));
+        $turn->hear($status('waiting_permission'));
+        self::assertSame(['stopping' => true], $turn->facts());
+
+        $turn->hear($status('idle'));
+        self::assertSame([], $turn->facts());
+    }
+
     public function testEarlierStepsAreKeptWithinABoundThatDropsTheOldest(): void
     {
         $turn = TurnInFlight::new();

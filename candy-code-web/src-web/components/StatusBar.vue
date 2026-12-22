@@ -193,7 +193,8 @@ const elapsedLabel = computed(() => {
 /** What a turn asked to stop at the end of its step says, as in the TUI. */
 const stoppingText = computed(() => {
   if (!props.state.stopping) return null
-  return props.state.step > 0 ? t('web.chrome.status.stopping_after_step', { step: props.state.step }) : t('web.chrome.status.stopping')
+  // A workflow run has no turn; the step is still that of the turn before it.
+  return props.state.turnId !== null && props.state.step > 0 ? t('web.chrome.status.stopping_after_step', { step: props.state.step }) : t('web.chrome.status.stopping')
 })
 
 const statusText = computed(() => {
@@ -207,7 +208,7 @@ const statusText = computed(() => {
       return bits.join(' · ')
     }
     case 'waiting_permission':
-      return t('web.chrome.status.waiting')
+      return [t('web.chrome.status.waiting'), stoppingText.value].filter(Boolean).join(' · ')
     default:
       return t('web.chrome.status.idle')
   }

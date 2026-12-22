@@ -179,7 +179,7 @@ export interface SessionState {
    * nothing else follows from it.
    */
   turnStartedAt: number | null
-  /** This page asked the running turn to stop at the end of its step. */
+  /** The running turn, or the workflow run that holds the session, was asked to stop at the end of its step. */
   stopping: boolean
   /** The newest message handed to the running turn; live-only. */
   lastSteerId: string | null
@@ -856,6 +856,8 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     case 'session.status': {
       const { data } = envelope
       state.status = data.status
+      // A workflow run has no turn.completed that says it has stopped.
+      if (data.status === 'idle') state.stopping = false
       break
     }
 

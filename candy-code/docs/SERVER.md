@@ -724,7 +724,7 @@ TUI alone drains.
 | `turn.started` | session | durable | A turn began. |
 | `turn.steered` | session | durable | A steering message was handed to the running turn. |
 | `turn.step` | session | live | The running turn reached a step boundary. |
-| `turn.stopping` | session | durable | The running turn was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed says when it has. |
+| `turn.stopping` | session | durable | The running turn, or the workflow run that holds the session (then without a turnId), was asked to stop at its next step boundary (session.cancel with mode soft); turn.completed, or for a run session.status idle, says when it has. |
 | `usage.updated` | session | durable | Token and cost usage changed. |
 | `workflow.progress` | session | live | Steps of a workflow run moved: each changed step as workflow.steps lists it, and the run. Sent for the runs this server was last asked the steps of; live-only, so a client that missed one reads workflow.steps again. |
 <!-- protocol:events:end -->
@@ -797,7 +797,7 @@ so it stays billable for the session; a repository file is better mentioned as
 the way Esc Esc does; `mode: "soft"` at the next step boundary, letting the
 tool in flight finish, and of a workflow run that holds the session before its
 next stage, item, round or agent. Every client then hears `turn.stopping`, and until the
-turn ends its snapshot has `stopping: true`. `clearQueue: true` also drops the
+turn or run ends its snapshot has `stopping: true`. `clearQueue: true` also drops the
 queue. A workflow with `always: true` stages to come keeps the turn until these
 are done, five minutes at most; a second hard cancel ends them too.
 `session.status` follows the session: `idle`, `busy`, `waiting_permission`.

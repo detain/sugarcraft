@@ -193,7 +193,7 @@ final class Definitions
                 'step' => Schema::integer(0)->describe('Mid-turn only: the step the running turn is on.'),
                 'maxSteps' => Schema::integer(0)->describe('Mid-turn only: the running turn\'s step ceiling.'),
                 'turnStartedAt' => Schema::integer(0)->describe('Mid-turn only: when the running turn started, in epoch milliseconds.'),
-                'stopping' => Schema::boolean()->describe('Mid-turn only: true once the running turn was asked to stop at its next step boundary. Absent means false.'),
+                'stopping' => Schema::boolean()->describe('Mid-turn only: true once the running turn or workflow run was asked to stop at its next step boundary. Absent means false.'),
                 'live' => $streamed->describe('Mid-turn only: the reply streamed since the last row, and the byte offset in its part where that text starts. The next assistant.delta continues it. `truncated` when its start was too long to carry.'),
                 'reasoning' => $streamed->describe('Mid-turn only: the same for the reasoning; the next reasoning.delta continues it.'),
                 'steps' => Schema::arrayOf(Schema::object([

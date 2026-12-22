@@ -103,7 +103,7 @@ final class EventSchemas
                 'maxSteps' => Schema::integer(0),
                 'context' => Schema::map(Schema::any())->nullable(),
             ], ['step', 'maxSteps']),
-            E::TURN_STOPPING => Schema::object(['turnId' => Schema::string()], ['turnId']),
+            E::TURN_STOPPING => Schema::object(['turnId' => Schema::string()->describe('Absent when a workflow run holds the session.')]),
             E::TURN_STEERED => Schema::object(['turnId' => Schema::string(), 'steerId' => Schema::string()], ['steerId']),
             E::TURN_QUEUED => Schema::object([
                 'queueId' => Schema::string(32),

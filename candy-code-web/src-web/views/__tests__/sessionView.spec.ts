@@ -368,6 +368,30 @@ describe('stopping the running turn', () => {
     expect(state()).toContain('stopping after step 4')
   })
 
+  it('says it of a workflow run, which has no turn, until the session is free', async () => {
+    const wrapper = await running()
+    const state = (): string => wrapper.find('[data-testid="status-bar"] .state').text()
+    wire.event('s1', 'turn.completed', { stopReason: 'end_turn' })
+    wire.event('s1', 'session.status', { status: 'busy' })
+    await flushPromises()
+    await wrapper.find('[data-testid="composer-stop-step"]').trigger('click')
+    wire.event('s1', 'turn.stopping', {})
+    wire.answer('session.cancel', { cancelled: true, mode: 'soft', cleared: 0 })
+    await flushPromises()
+    expect(state()).toContain('stopping')
+    expect(state(), 'the step was one of the turn before').not.toContain('step 3')
+    expect(wrapper.find('[data-testid="composer-stop-step"]').attributes('disabled')).toBeDefined()
+    wire.event('s1', 'session.status', { status: 'waiting_permission' })
+    await flushPromises()
+    expect(state(), 'a closing stage asks').toMatch(/waiting.*stopping/)
+
+    wire.event('s1', 'session.status', { status: 'idle' })
+    wire.event('s1', 'session.status', { status: 'busy' })
+    await flushPromises()
+    expect(state(), 'the next one was not asked').not.toContain('stopping')
+    expect(wrapper.find('[data-testid="composer-stop-step"]').attributes('disabled')).toBeUndefined()
+  })
+
   it('offers to drop the queue too, only while something waits in it', async () => {
     const wrapper = await running()
     expect(wrapper.find('[data-testid="composer-stop-clear"]').exists()).toBe(false)

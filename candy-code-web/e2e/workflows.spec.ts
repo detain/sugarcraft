@@ -77,6 +77,23 @@ test.describe('/workflow run --wait', () => {
     await expect(page.getByTestId('transcript').getByText('The stub is done.')).toBeVisible()
   })
 
+  test('says at once that it stops after this step, and stops saying it once it has', async ({ page }) => {
+    await openApp(page, server)
+    await newSession(page)
+    await send(page, '/workflow run --wait twice')
+
+    const ask = page.getByTestId('permission-card')
+    await expect(ask).toContainText('echo built')
+    await page.getByTestId('composer-stop-step').click()
+    await expect(page.getByTestId('status-bar')).toContainText('stopping')
+    await expect(page.getByTestId('composer-stop-step')).toBeDisabled()
+    await press(ask, 'ask-once')
+
+    await expect(page.getByTestId('transcript').getByText(/You stopped it/)).toBeVisible()
+    await expect(page.getByTestId('status-bar')).not.toContainText('stopping')
+    expect(provider.prompts.filter((prompt) => prompt.includes('ASKS shipped'))).toHaveLength(0)
+  })
+
   test('is ended by Reject & stop before its next stage asks', async ({ page }) => {
     await openApp(page, server)
     await newSession(page)
