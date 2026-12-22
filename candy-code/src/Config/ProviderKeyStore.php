@@ -63,10 +63,13 @@ final class ProviderKeyStore
      * user runs is an address and a model, with or without a key.
      *
      * @param array<string, string> $settings keys of the provider's config block, at least one
+     * @param list<string> $droppedHeaders set to the names of the request headers a new server
+     *                                     address removed, so that the caller can say so
      * @return string|null as {@see store()}
      */
-    public static function storeSettings(string $type, #[\SensitiveParameter] array $settings): ?string
+    public static function storeSettings(string $type, #[\SensitiveParameter] array $settings, array &$droppedHeaders = []): ?string
     {
+        $droppedHeaders = [];
         $path = Bootstrap::userConfigPath();
 
         if (\preg_match('/[\x00-\x1F\x7F]/', \implode('', $settings)) === 1) {
@@ -92,7 +95,8 @@ final class ProviderKeyStore
         // the one cross-process lock: a base read before the lock lost a
         // concurrent login's key (two parallel `login` runs, one survived).
         $refusal = null;
-        Bootstrap::mutateUserConfig(static function (array $existing) use ($type, $settings, $path, &$refusal): ?array {
+        $dropped = [];
+        Bootstrap::mutateUserConfig(static function (array $existing) use ($type, $settings, $path, &$refusal, &$dropped): ?array {
             $providers = \is_array($existing['providers'] ?? null) ? $existing['providers'] : [];
             $block = $providers[$type] ?? null;
             if (\is_array($block) && \array_key_exists('type', $block) && $block['type'] !== $type) {
@@ -105,6 +109,7 @@ final class ProviderKeyStore
             $kept = \is_array($block) ? $block : [];
             if (self::movesServer($kept, $settings)) {
                 // They were given to the old server; the new one must not get them.
+                $dropped = \is_array($kept['headers'] ?? null) ? \array_keys($kept['headers']) : [];
                 unset($kept['apiKey'], $kept['headers']);
             }
 
@@ -124,6 +129,8 @@ final class ProviderKeyStore
         if (!\is_array($block) || \array_intersect_key($block, $settings) != $settings) {
             return Lang::t('cli.sub.login.stored_failed', ['path' => $path]);
         }
+        // A list has no names, and its entries could hold a value.
+        $droppedHeaders = \array_values(\array_filter($dropped, \is_string(...)));
 
         return null;
     }

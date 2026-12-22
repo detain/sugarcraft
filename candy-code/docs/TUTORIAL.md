@@ -65,7 +65,7 @@ prints for it; set `CANDY_CODE_MODEL` to override it.
 
 Exporting variables in every shell gets tedious. `candy-code login openai`
 stores the key in the `providers` block of `~/.candy-code/config.json` instead
-(`src/Config/ProviderKeyStore.php:95-113`). That file keeps the key as plain text,
+(`src/Config/ProviderKeyStore.php:99-118`). That file keeps the key as plain text,
 so read [SECURITY.md](SECURITY.md#credentials-on-disk) before you store one there.
 Pass `--keychain` to keep the secret in the operating system's keychain instead
 (`secret-tool` on Linux, `security` on macOS). The config then holds only a

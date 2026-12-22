@@ -2585,23 +2585,28 @@ final class App implements Model, RevisionCapable
         $provider = (string) $action->provider;
         $closed = $this->closeFirstRunWizard();
 
-        $refusal = $action->settings === [] ? null : ProviderKeyStore::storeSettings($provider, $action->settings);
+        $dropped = [];
+        $refusal = $action->settings === [] ? null : ProviderKeyStore::storeSettings($provider, $action->settings, $dropped);
         if ($refusal !== null) {
             return [$closed->withStatus($refusal), null];
         }
+        // Names only: a value may be a credential.
+        $note = $dropped === [] ? '' : Lang::t('keys.wizard.headers_dropped', ['names' => \SugarCraft\Core\Util\Sanitize::untrustedForMarkedFrames(implode(', ', $dropped))]);
 
         if ($this->chat === null) {
             // No hosted chat to switch (a bare shell): the next launch
             // picks the choice up — say exactly that.
             $refusal = ProviderKeyStore::select($provider);
 
-            return [$closed->withStatus($refusal ?? Lang::t('keys.wizard.stored', ['provider' => $provider])), null];
+            return [$closed->withStatus(trim($note . ' ' . ($refusal ?? Lang::t('keys.wizard.stored', ['provider' => $provider])))), null];
         }
 
         [$nextChat, $cmd] = $this->chat->switchProvider($provider);
         $closed = $closed->mutate(['chat' => $nextChat]);
         if ($nextChat->backend() === $this->chat->backend()) {
-            $closed = $closed->withStatus(ProviderKeyStore::select($provider) ?? Lang::t('keys.wizard.selected_incomplete', ['provider' => $provider]));
+            $closed = $closed->withStatus(trim($note . ' ' . (ProviderKeyStore::select($provider) ?? Lang::t('keys.wizard.selected_incomplete', ['provider' => $provider]))));
+        } elseif ($note !== '') {
+            $closed = $closed->withStatus($note);
         }
 
         return [$closed, $cmd];

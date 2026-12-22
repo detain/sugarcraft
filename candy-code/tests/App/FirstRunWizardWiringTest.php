@@ -172,6 +172,41 @@ final class FirstRunWizardWiringTest extends TestCase
         self::assertSame($block, Bootstrap::readUserConfig()['providers']['custom'] ?? null);
     }
 
+    public function testHeadersThatANewAddressDropsAreNamedWithoutTheirValues(): void
+    {
+        $this->seedConfig(['providers' => ['custom' => [
+            'type' => 'custom',
+            'baseUrl' => 'http://127.0.0.1:9',
+            'model' => 'my-model',
+            'headers' => ['X-Tenant' => 'blue-team', 'User-Agent' => 'my-agent'],
+        ]]]);
+        $finish = function (App $app, string $address): App {
+            [$app] = $app->update(new OpenFirstRunWizardMsg());
+            while ($app->firstRunWizard?->selectedProvider() !== 'custom') {
+                [$app] = $app->update(new KeyMsg(KeyType::Down));
+            }
+            [$app] = $app->update(new KeyMsg(KeyType::Enter));
+            [$app] = $app->update(new KeyMsg(KeyType::Char, 'u', ctrl: true));
+            [$app] = $app->update(new PasteMsg($address));
+            for ($i = 0; $i < 3; $i++) {
+                [$app] = $app->update(new KeyMsg(KeyType::Enter));
+            }
+            self::assertNull($app->firstRunWizard);
+
+            return $app;
+        };
+        $app = $this->app()->withChat($this->chat());
+
+        self::assertNull($finish($app, 'http://127.0.0.1:9/v1')->status, 'the same server keeps them');
+
+        $moved = $finish($app, 'http://127.0.0.1:10');
+        self::assertInstanceOf(EngineBackend::class, $moved->chat?->backend());
+        self::assertSame('New server address: the stored request headers were removed: X-Tenant, User-Agent', $moved->status);
+        self::assertArrayNotHasKey('headers', Bootstrap::readUserConfig()['providers']['custom']);
+
+        self::assertNull($finish($app, 'http://127.0.0.1:11')->status, 'nothing left to drop');
+    }
+
     public function testTheDraftBehindTheWizardSurvivesItsLastStep(): void
     {
         $app = $this->app()->withChat($this->chat());
