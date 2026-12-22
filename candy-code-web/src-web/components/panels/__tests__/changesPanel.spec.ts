@@ -187,6 +187,21 @@ describe('ChangesPanel (WEB-1b)', () => {
     expect(wrapper.find('[data-testid="changes-selected"]').text()).toBe('all files')
   })
 
+  it('opens a file by its path from the root when the root is below the top of its repository', async () => {
+    await wire.connect()
+    const wrapper = mount(ChangesPanel)
+    await flushPromises()
+    await wire.answer('files.changed', { items: [{ path: 'app/src/a.ts', rootPath: 'src/a.ts', status: 'M' }], truncated: false })
+    await wire.answer('files.diff', headDiff({ diff: DIFF.replaceAll('src/a.ts', 'app/src/a.ts') }))
+    await flushPromises()
+
+    await wrapper.find('[data-testid="changed-row-app/src/a.ts"]').trigger('click')
+    expect(wrapper.text()).toContain('new')
+    expect(wrapper.find('[data-testid="changes-untracked"]').exists()).toBe(false)
+    await wrapper.find('[data-testid="changed-view-app/src/a.ts"]').trigger('click')
+    expect(wire.sent('files.read').at(-1)?.params).toEqual({ path: 'src/a.ts', offset: 0, limit: 32_768 })
+  })
+
   it('opens the shared viewer for that path from a row\'s "view" (C-WEB-3.b)', async () => {
     await wire.connect()
     const wrapper = await openPanel()

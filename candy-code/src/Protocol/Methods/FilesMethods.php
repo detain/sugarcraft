@@ -194,6 +194,8 @@ final class FilesMethods
     {
         $captured = self::git($call)->capture(self::MAX_DIFF_BYTES, 'status', '--porcelain=v1', '-z', '--untracked-files=all', ...self::INSIDE_ROOT);
         self::refuseFailure($captured);
+        // Where the root is in its repository: '' at the top, else `sub/dir/`.
+        $prefix = \rtrim(self::git($call)->run('rev-parse', '--show-prefix')['stdout'], "\n");
 
         $items = [];
         $records = \explode("\0", $captured['stdout']);
@@ -204,6 +206,9 @@ final class FilesMethods
             }
             $status = \substr($record, 0, 2);
             $item = ['path' => \substr($record, 3), 'status' => \trim($status) === '' ? $status : \trim($status)];
+            if ($prefix !== '' && \str_starts_with($item['path'], $prefix)) {
+                $item['rootPath'] = \substr($item['path'], \strlen($prefix));
+            }
             if ($status[0] === 'R' || $status[0] === 'C') {
                 // -z puts a rename's source in the record after it.
                 $item['from'] = $records[++$i] ?? null;

@@ -106,7 +106,10 @@ final class FilesDiffCheckpointTest extends TestCase
         $diff = $client->call('files.diff')['diff'];
         self::assertStringContainsString('+two', $diff);
         self::assertStringNotContainsString('beside', $diff);
-        self::assertSame(['app/own.txt', 'app/new.txt'], \array_column($client->call('files.changed')['items'], 'path'));
+        $changed = $client->call('files.changed')['items'];
+        self::assertSame(['app/own.txt', 'app/new.txt'], \array_column($changed, 'path'));
+        self::assertSame(['own.txt', 'new.txt'], \array_column($changed, 'rootPath'));
+        self::assertSame("two\n", $client->call('files.read', ['path' => $changed[0]['rootPath']])['content']);
     }
 
     public function testACheckpointResolvesTheSameBaseTheTerminalCounts(): void

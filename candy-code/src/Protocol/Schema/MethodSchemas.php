@@ -834,7 +834,12 @@ final class MethodSchemas
                 ], ['ref', 'diff', 'truncated', 'checkpoints', 'omittedLines']),
             ],
             'files.changed' => [Schema::object($sid), Schema::object([
-                'items' => Schema::arrayOf(Schema::object(['path' => Schema::string(), 'status' => Schema::string(), 'from' => Schema::string()->nullable()], ['path', 'status'])),
+                'items' => Schema::arrayOf(Schema::object([
+                    'path' => Schema::string()->describe('From the top of the repository, as in `files.diff`.'),
+                    'rootPath' => Schema::string()->describe('From the project root, as `files.read` takes it; absent when that is `path`.'),
+                    'status' => Schema::string(),
+                    'from' => Schema::string()->nullable(),
+                ], ['path', 'status'])),
                 'truncated' => Schema::boolean(),
             ], ['items', 'truncated'])],
             'files.read' => [

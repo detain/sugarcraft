@@ -2878,7 +2878,12 @@
                             "type": "object",
                             "properties": {
                                 "path": {
-                                    "type": "string"
+                                    "type": "string",
+                                    "description": "From the top of the repository, as in `files.diff`."
+                                },
+                                "rootPath": {
+                                    "type": "string",
+                                    "description": "From the project root, as `files.read` takes it; absent when that is `path`."
                                 },
                                 "status": {
                                     "type": "string"

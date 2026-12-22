@@ -783,7 +783,10 @@ export interface Methods {
     }
     result: {
       items: ({
+        /** From the top of the repository, as in `files.diff`. */
         path: string
+        /** From the project root, as `files.read` takes it; absent when that is `path`. */
+        rootPath?: string
         status: string
         from?: string | null
       })[]

@@ -188,7 +188,7 @@ onMounted(() => void load())
             <span class="path">{{ item.path }}</span>
             <span v-if="item.from" class="from">{{ item.from }} →</span>
           </button>
-          <button type="button" class="view" :data-testid="`changed-view-${item.path}`" :title="t('web.panels.changes_view_title')" @click="viewerPath = item.path">{{ t('web.panels.changes_view') }}</button>
+          <button type="button" class="view" :data-testid="`changed-view-${item.path}`" :title="t('web.panels.changes_view_title')" @click="viewerPath = item.rootPath ?? item.path">{{ t('web.panels.changes_view') }}</button>
         </li>
       </ul>
       <FileViewer v-if="viewerPath !== null" :path="viewerPath" :session-id="panels.sessionId" @close="viewerPath = null" />
