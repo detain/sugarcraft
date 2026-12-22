@@ -188,7 +188,10 @@ again. Those carried rows are held to 16,000 characters, newest first. Older
 ones, and every condensed exchange no model wrote a record of, share one row: it
 counts them and shows the newest 20 that say anything, one clipped line each. So
 the summary part of the history stays bounded and each compaction frees about as
-much as the first one did. If the model call fails or answers something unusable, the
+much as the first one did. A state block a model wrote says when. The text of the
+step summary the turns last wrote is kept beside it, once, with its own time; it is
+called newer or older than the state block only when both times are known and differ,
+and the next compaction drops the word "newer". If the model call fails or answers something unusable, the
 heuristic fills the gaps and the transcript says which one did the work.
 
 **Your own messages are kept word for word.** A summary is the model's account,

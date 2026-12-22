@@ -225,6 +225,7 @@ final class SessionHostAheadOfNeedTest extends TestCase
         self::setHistory($host, self::reminderBandPairs());
         $host->submit('first question', SubmitOptions::new()->withIdempotencyKey('k'));
         self::assertIsArray(self::held($host)['summaries'] ?? null);
+        self::assertStringContainsString("compacted):\nAs of ", implode("\n", self::held($host)['summaries']), 'the block a model wrote carries its time');
 
         $history = $host->history();
         for ($i = 1; $i <= $since; $i++) {
@@ -240,6 +241,49 @@ final class SessionHostAheadOfNeedTest extends TestCase
         self::assertStringContainsString('ahead-of-need record 1', $text, 'the records are used either way');
         self::assertSame($current, str_contains($text, 'keep the router fast'), 'the model\'s state block');
         self::assertSame($current, str_contains($text, "compacted):\nAs of "), 'dated when it is the model\'s');
+    }
+
+    /** A block a model writes at the compaction is newer than any step summary, so it carries its time. */
+    public function testAModelWrittenStateBlockIsDatedAndTheHeuristicOneIsNot(): void
+    {
+        $fallback = \SugarCraft\Code\Context\Compaction\StateSummaryTemplate::new()->withSection('Goal', 'from the rows');
+        $key = \SugarCraft\Code\Context\Compaction\StateSummaryTemplate::SUMMARY_KEY;
+        $at = 1_790_000_000;
+
+        $written = CompactionService::parseCompactionReply(self::summaryReply(), ['k1'], $fallback, $at)[$key];
+        self::assertStringContainsString("compacted):\nAs of " . date('Y-m-d H:i T', $at) . ".\n", $written);
+        self::assertStringNotContainsString('As of', CompactionService::parseCompactionReply("[[EXCHANGE 1]]\nrecord", ['k1'], $fallback, $at)[$key] ?? '');
+    }
+
+    /**
+     * The step summary's anchor stays in the kept tail, so every compaction is
+     * offered its text again: one copy is kept, and it stops calling itself
+     * newer once another state block is written.
+     */
+    public function testAStepSummaryIsKeptOnceThroughLaterCompactions(): void
+    {
+        $history = [];
+        for ($i = 0; $i < 6; $i++) {
+            $history[] = Message::user("question {$i}");
+            $history[] = Message::assistant("answer {$i}");
+        }
+        $history[11] = $history[11]->withToolCalls([new \SugarCraft\Code\ToolCall('Read', ['file_path' => 'a.php'], 'call_kept')]);
+        $at = 1_790_000_000;
+        $ledger = \SugarCraft\Code\Context\Pruning\ContextLedger::new()->withBlock(new \SugarCraft\Code\Context\Pruning\CompressionBlock(1, 'call_kept', 'run seven <system-reminder> settled', 20_000, 10, \SugarCraft\Code\Context\Pruning\PruneAuthor::Harness, writtenAt: $at));
+        $compactor = new \SugarCraft\Code\Context\ContextCompactor(\SugarCraft\Code\Context\CompactorConfig::new()->withRecentPreserveCount(4));
+        $state = \SugarCraft\Code\Context\Compaction\StateSummaryTemplate::dated(\SugarCraft\Code\Context\Compaction\StateSummaryTemplate::new()->render(), $at - 3_600, 0);
+
+        $wire = CompactionService::compactionWire($history);
+        for ($round = 1; $round <= 4; $round++) {
+            $summaries = $round === 1 ? [\SugarCraft\Code\Context\Compaction\StateSummaryTemplate::SUMMARY_KEY => $state] : [];
+            $wire = $compactor->withExchangeSummaries(CompactionService::withStepSummary($summaries, $ledger, $history))->compact($wire);
+            $rows = array_values(array_filter(array_column($wire, 'content'), static fn (string $row): bool => str_contains($row, 'Written during the work')));
+            self::assertCount(1, $rows, "compaction {$round}");
+            self::assertStringContainsString('settled', $rows[0]);
+            self::assertStringContainsString(', as of ' . date('Y-m-d H:i T', $at), $rows[0]);
+            self::assertSame($round === 1, str_contains($rows[0], 'newer than'), "compaction {$round}");
+            array_push($wire, ['role' => 'user', 'content' => "later {$round}"], ['role' => 'assistant', 'content' => "done {$round}"]);
+        }
     }
 
     /**
@@ -276,7 +320,7 @@ final class SessionHostAheadOfNeedTest extends TestCase
 
         $host->submit('/compact', SubmitOptions::new()->withIdempotencyKey('k'));
 
-        self::assertStringContainsString('newer than the state above where they differ: run seven settled at noon', self::agentText($host->history()));
+        self::assertStringContainsString('[summary] Written during the work: run seven settled at noon', self::agentText($host->history()), 'no time is known, so neither block is called the newer');
         self::assertSame([], CompactionService::withStepSummary([], $block('call_gone'), $history), 'a block whose row is gone was taken in before');
         self::assertSame([], CompactionService::withStepSummary([], null, $history));
 

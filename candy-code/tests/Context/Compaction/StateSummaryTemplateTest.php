@@ -211,4 +211,34 @@ final class StateSummaryTemplateTest extends TestCase
 
         StateSummaryTemplate::new()->withSection('Mood', 'fine');
     }
+
+    public function testAStepSummaryIsCalledNewerOrOlderOnlyByItsTime(): void
+    {
+        $at = 1_790_000_000;
+        $time = static fn (int $t): string => date('Y-m-d H:i T', $t);
+        $state = StateSummaryTemplate::dated(StateSummaryTemplate::new()->render(), $at, 2);
+        $undated = StateSummaryTemplate::new()->render();
+
+        $newer = StateSummaryTemplate::stepSummary('it settled', $at + 3_600, $state);
+        $older = StateSummaryTemplate::stepSummary('it settled', $at - 3_600, $state);
+        $this->assertSame("Written during the work, as of {$time($at + 3_600)}, and newer than the session state as of {$time($at)} where they differ: it settled", $newer);
+        $this->assertSame("Written during the work, as of {$time($at - 3_600)}, and older than the session state as of {$time($at)} where they differ: it settled", $older);
+        $neutral = "Written during the work, as of {$time($at)}: it settled";
+        $this->assertSame($neutral, StateSummaryTemplate::stepSummary('it settled', $at, $state), 'the same time');
+        $this->assertSame($neutral, StateSummaryTemplate::stepSummary('it settled', $at, $undated));
+        $this->assertSame('Written during the work: it settled', StateSummaryTemplate::stepSummary('it settled', null, $state));
+        $this->assertSame('', StateSummaryTemplate::stepSummary("  \n", $at, $state));
+
+        foreach ([$newer, $older, $neutral, '[summary] Written during the work: it settled'] as $row) {
+            $this->assertSame('it settled', StateSummaryTemplate::stepSummaryText($row));
+        }
+        $this->assertNull(StateSummaryTemplate::stepSummaryText('[summary] it settled'));
+
+        // The next state block may be the newer one, so only that word goes.
+        $this->assertSame("[summary] Written during the work, as of {$time($at + 3_600)}: it settled", StateSummaryTemplate::carriedStepSummary('[summary] ' . $newer));
+        $this->assertSame('[summary] Written during the work: it settled', StateSummaryTemplate::carriedStepSummary('[summary] Written during the work, and newer than the state above where they differ: it settled'), 'a row stored without a time');
+        foreach (['[summary] ' . $older, '[summary] ' . $neutral, '[summary] a record, and newer than the state above where they differ: x'] as $row) {
+            $this->assertSame($row, StateSummaryTemplate::carriedStepSummary($row));
+        }
+    }
 }

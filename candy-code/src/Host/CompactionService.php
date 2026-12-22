@@ -1369,7 +1369,7 @@ final class CompactionService
                         return new HistoryCompactedMsg($compactionId, [], $rejection, $msg->usage, $parkedSubmission, fingerprint: $fingerprint, background: $background);
                     }
 
-                    [$summaries, $safeguard] = self::auditCompactionReply($msg->content, $keys, $stateFallback, $sourceText);
+                    [$summaries, $safeguard] = self::auditCompactionReply($msg->content, $keys, $stateFallback, $sourceText, $fingerprint->takenAt());
                     // CTX-4: the audit's only live consequence is collapse. A PASS
                     // or FILL lands exactly as it did before this call existed;
                     // a HOLD stamps its detail on the message and each landing
@@ -1523,9 +1523,12 @@ final class CompactionService
      *
      * A step summary lives on the context ledger and is anchored to a row of
      * the conversation. A host compaction condenses that row away, and the
-     * summary, often newer than the state block that replaces it, went with
-     * it. Nothing is added when there is none, or when its row is already gone
-     * (an earlier compaction took it in).
+     * summary went with it. The row says when it was written and, where the
+     * state block in $summaries is dated too, which is newer
+     * ({@see StateSummaryTemplate::stepSummary()}); the compactor leaves it out
+     * where a row it keeps already has the text. Nothing is added when there
+     * is none, or when its row is already gone (an earlier compaction took it
+     * in).
      *
      * @param array<string, string> $summaries
      * @param list<Message> $history the history being compacted
@@ -1540,7 +1543,11 @@ final class CompactionService
         foreach (Message::agentVisible($history) as $row) {
             foreach ($row->toolCalls as $call) {
                 if ($call->id === $block->keepFromToolCallId) {
-                    return $summaries + [StateSummaryTemplate::STEP_SUMMARY_KEY => $block->summary];
+                    return $summaries + [StateSummaryTemplate::STEP_SUMMARY_KEY => StateSummaryTemplate::stepSummary(
+                        $block->summary,
+                        $block->writtenAt,
+                        $summaries[StateSummaryTemplate::SUMMARY_KEY] ?? '',
+                    )];
                 }
             }
         }
@@ -1659,11 +1666,13 @@ final class CompactionService
      * carried no block. The block is cut out of the reply before the records are
      * parsed, where its lines would otherwise read as facet continuations. A
      * reply with neither a record nor a block maps to nothing, exactly as before.
+     * A block of the model's is dated $askedAt, when the conversation it read ended.
      *
      * @param list<string> $keys
+     * @param int|null $askedAt Unix time; null leaves the block undated
      * @return array<string, string>
      */
-    public static function parseCompactionReply(string $reply, array $keys, StateSummaryTemplate $fallback): array
+    public static function parseCompactionReply(string $reply, array $keys, StateSummaryTemplate $fallback, ?int $askedAt = null): array
     {
         [$block, $records] = StateSummaryTemplate::extractFromReply($reply);
         $summaries = self::parseExchangeSummaries($records, $keys);
@@ -1674,9 +1683,9 @@ final class CompactionService
             return [];
         }
 
-        $state = $block === null ? $fallback : StateSummaryTemplate::parse($block)->filledFrom($fallback);
+        $state = ($block === null ? $fallback : StateSummaryTemplate::parse($block)->filledFrom($fallback))->render();
 
-        return [...$summaries, StateSummaryTemplate::SUMMARY_KEY => $state->render()];
+        return [...$summaries, StateSummaryTemplate::SUMMARY_KEY => $block === null || $askedAt === null ? $state : StateSummaryTemplate::dated($state, $askedAt, 0)];
     }
 
     /**
@@ -1691,9 +1700,9 @@ final class CompactionService
      * @param list<string> $keys
      * @return array{0: array<string,string>, 1: ?SummarySafeguard}
      */
-    public static function auditCompactionReply(string $reply, array $keys, StateSummaryTemplate $fallback, string $sourceText): array
+    public static function auditCompactionReply(string $reply, array $keys, StateSummaryTemplate $fallback, string $sourceText, ?int $askedAt = null): array
     {
-        $summaries = self::parseCompactionReply($reply, $keys, $fallback);
+        $summaries = self::parseCompactionReply($reply, $keys, $fallback, $askedAt);
         if ($summaries === []) {
             return [$summaries, null];
         }

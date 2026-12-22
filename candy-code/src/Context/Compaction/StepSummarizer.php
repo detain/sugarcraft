@@ -158,6 +158,7 @@ final class StepSummarizer
             $onLiveness();
         };
 
+        $askedAt = time();
         try {
             $reply = self::summaryStep($runtime, $summaryApp, UserMessage::harness(self::INSTRUCTION), $onAssistant, null, $progress, $onHeartbeat);
         } catch (\Throwable) {
@@ -172,13 +173,13 @@ final class StepSummarizer
         // mostly prompt still leaves the summary something to free.
         $prompts = UserPrompts::fromRows($range, self::refLabels(array_values($app->messages), $ledger))
             ->within(min(UserPrompts::budgetFor($contextWindow), intdiv($compressed, 2)));
-        $block = new CompressionBlock($ledger->nextBlockId, $keepFrom, $summary, $compressed, 0, PruneAuthor::Harness, userPrompts: $prompts);
+        $block = new CompressionBlock($ledger->nextBlockId, $keepFrom, $summary, $compressed, 0, PruneAuthor::Harness, userPrompts: $prompts, writtenAt: $askedAt);
         $summaryTokens = ContextPressure::MESSAGE_OVERHEAD_TOKENS + TokenEstimate::ofText($block->summaryRow()->content());
         if ($summaryTokens >= $compressed) {
             return null;
         }
 
-        return new CompressionBlock($block->id, $keepFrom, $summary, $compressed, $summaryTokens, PruneAuthor::Harness, userPrompts: $prompts);
+        return new CompressionBlock($block->id, $keepFrom, $summary, $compressed, $summaryTokens, PruneAuthor::Harness, userPrompts: $prompts, writtenAt: $askedAt);
     }
 
     /**

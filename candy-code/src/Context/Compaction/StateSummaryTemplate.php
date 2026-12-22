@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Context\Compaction;
 
 use SugarCraft\Code\Context\HarnessRow;
+use SugarCraft\Code\Context\PromptFence;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 
@@ -66,11 +67,16 @@ final class StateSummaryTemplate
      */
     public const SUMMARY_KEY = '@session-state';
 
-    /** The same, for the text of a step summary the compaction must not lose. */
+    /** The same, for a step summary the compaction must not lose ({@see stepSummary()}). */
     public const STEP_SUMMARY_KEY = '@step-summary';
 
-    /** The row that text goes out in opens with this, after {@see ROW_PREFIX}. */
-    public const STEP_SUMMARY_LEAD = 'Written during the work, and newer than the state above where they differ: ';
+    /** That row opens with this, after {@see ROW_PREFIX}. */
+    private const STEP_SUMMARY_LEAD = 'Written during the work';
+
+    /** How a time is written, in a state block and in a step summary's row. */
+    private const TIME_FORMAT = 'Y-m-d H:i T';
+
+    private const TIME_PATTERN = '\d{4}-\d\d-\d\d \d\d:\d\d [^\s.,:]+';
 
     /** The most of it kept, in characters. */
     public const STEP_SUMMARY_MAX_CHARS = 12_000;
@@ -276,7 +282,7 @@ final class StateSummaryTemplate
      */
     public static function dated(string $rendered, int $at, int $exchangesSince): string
     {
-        $line = 'As of ' . date('Y-m-d H:i T', $at) . match ($exchangesSince) {
+        $line = 'As of ' . date(self::TIME_FORMAT, $at) . match ($exchangesSince) {
             0 => '.',
             1 => ', 1 exchange before the most recent ones below; it does not cover that one.',
             default => ", {$exchangesSince} exchanges before the most recent ones below; it does not cover those.",
@@ -285,6 +291,69 @@ final class StateSummaryTemplate
         return str_starts_with($rendered, self::HEADER)
             ? self::HEADER . "\n" . $line . substr($rendered, \strlen(self::HEADER))
             : $rendered;
+    }
+
+    /**
+     * The body of the row that keeps a step summary beside $state, the state
+     * block written in the same compaction.
+     *
+     * It says when it was written, and which of the two is newer only when both
+     * carry a time and the times differ: a step summary can be hours older than
+     * a state block a model has just written, and a row that called itself the
+     * newer one made the model believe the older account. The state's time is
+     * named rather than "the state above", since a later compaction puts another
+     * block there.
+     *
+     * @param int|null $writtenAt Unix time; null for a summary stored without one
+     */
+    public static function stepSummary(string $summary, ?int $writtenAt, string $state): string
+    {
+        $text = trim(PromptFence::escape($summary));
+        if ($text === '') {
+            return '';
+        }
+        if (mb_strlen($text) > self::STEP_SUMMARY_MAX_CHARS) {
+            $text = mb_substr($text, 0, self::STEP_SUMMARY_MAX_CHARS) . ' …[trimmed]';
+        }
+        if ($writtenAt === null) {
+            return self::STEP_SUMMARY_LEAD . ': ' . $text;
+        }
+        $at = date(self::TIME_FORMAT, $writtenAt);
+        $than = preg_match('/\A' . preg_quote(self::HEADER, '/') . '\nAs of (' . self::TIME_PATTERN . ')[.,]/', $state, $m) === 1 ? $m[1] : $at;
+        // Two times in one zone compare as text; in two zones (the clocks were
+        // changed in between) neither is called the newer.
+        $order = substr($at, 17) === substr($than, 17) ? $at <=> $than : 0;
+
+        return self::STEP_SUMMARY_LEAD . ', as of ' . $at . match ($order) {
+            1 => ", and newer than the session state as of {$than} where they differ",
+            -1 => ", and older than the session state as of {$than} where they differ",
+            default => '',
+        } . ': ' . $text;
+    }
+
+    /** The step summary a stored row or a {@see stepSummary()} body carries, or null when it is neither. */
+    public static function stepSummaryText(string $row): ?string
+    {
+        return preg_match(self::stepSummaryPattern(), $row, $m) === 1 ? substr($row, \strlen($m[0])) : null;
+    }
+
+    /**
+     * $row as a later compaction carries it: a step summary no longer calls
+     * itself newer, since another state block is written with it. Any other row
+     * comes back as it is.
+     */
+    public static function carriedStepSummary(string $row): string
+    {
+        return preg_match(self::stepSummaryPattern(), $row, $m) === 1 && str_starts_with($m['order'] ?? '', ', and newer')
+            ? $m['lead'] . ': ' . substr($row, \strlen($m[0]))
+            : $row;
+    }
+
+    /** The opening of a step summary's row, the undated one of earlier releases included. */
+    private static function stepSummaryPattern(): string
+    {
+        return '/\A(?<lead>(?:\[summary\] |\[\d+x\] )*' . self::STEP_SUMMARY_LEAD . '(?:, as of ' . self::TIME_PATTERN . ')?)'
+            . '(?<order>, and (?:newer|older) than the (?:session state as of ' . self::TIME_PATTERN . '|state above) where they differ)?: /';
     }
 
     /**

@@ -52,6 +52,9 @@ final class CompressionBlockProjectionTest extends TestCase
         $this->assertSame(ContextProjector::new()->project(self::rows(), ContextLedger::new()->withBlock($block))->messages[0]->content(), $row);
         $this->assertStringContainsString("did one and two\n\n" . UserPrompts::HEADING, $row);
         $this->assertStringContainsString("\nnever push\n", $row);
+        $dated = new CompressionBlock(1, 'c3', 's', 1_000, 10, PruneAuthor::Harness, writtenAt: 1_790_000_000);
+        $this->assertSame(1_790_000_000, CompressionBlock::fromArray($dated->toArray())?->writtenAt);
+        $this->assertNull(CompressionBlock::fromArray(self::block(1, 'c3', 's')->toArray())?->writtenAt);
         $this->assertArrayNotHasKey('userPrompts', self::block(1, 'c3', 's')->toArray());
         $this->assertNull(CompressionBlock::fromArray(self::block(1, 'c3', 's')->toArray())?->userPrompts, 'a ledger stored before the field reads as before');
     }

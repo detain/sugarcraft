@@ -48,7 +48,7 @@ final class StepLevelSummaryTest extends TestCase
         $provider = self::provider();
         $events = [];
 
-        $turn = $this->engine($provider)->withTools([$probe])->completeTranscript(
+        $turn = $this->engine($provider)->withTools([$probe])->withContextLedger(\SugarCraft\Code\Context\Pruning\ContextLedger::new())->completeTranscript(
             [new UserMessage('map the project')],
             onStep: static function (object $event) use (&$events): void {
                 $events[] = $event;
@@ -89,6 +89,7 @@ final class StepLevelSummaryTest extends TestCase
 
         $this->assertSame(['c1', 'c2', 'c3'], self::resultIds($turn->transcript), 'the turn\'s own rows are never rewritten');
         $this->assertSame('all mapped', $turn->reply->content);
+        $this->assertIsInt($turn->reply->contextLedger?->activeBlock()?->writtenAt, 'a later compaction can tell which account is newer');
     }
 
     /**

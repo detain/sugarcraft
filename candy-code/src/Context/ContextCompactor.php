@@ -714,14 +714,14 @@ final class ContextCompactor
 
         [$messages, $preservePairs, $toSummarizePairs] = $staged;
 
+        // Flatten preserved pairs back into individual messages
+        $preserved = $this->flattenPairs($preservePairs);
+
         // Stage 2: condense older pairs into summaries (one summary per pair)
-        $summarized = $this->summarizeExchanges($toSummarizePairs);
+        $summarized = $this->summarizeExchanges($toSummarizePairs, $preserved);
 
         // Stage 3: group similar consecutive exchanges
         $summarized = $this->groupSimilarExchanges($summarized);
-
-        // Flatten preserved pairs back into individual messages
-        $preserved = $this->flattenPairs($preservePairs);
 
         $this->lastSavingsPercentage = $this->calculateSavingsPercentage($messages, [...$summarized, ...$preserved]);
 
@@ -1595,9 +1595,10 @@ final class ContextCompactor
      * second, 120-character-clipped copy.
      *
      * @param array<array{user:string,assistant:?string,standalone?:bool,role?:string,interleaved?:list<array{role:string,content:string}>}> $pairs
+     * @param array<array{role:string,content:string}> $preserved the rows that follow the summaries unchanged
      * @return array<array{role:string,content:string}>
      */
-    private function summarizeExchanges(array $pairs): array
+    private function summarizeExchanges(array $pairs, array $preserved): array
     {
         if ($pairs === []) {
             return [];
@@ -1710,18 +1711,22 @@ final class ContextCompactor
 
         // The summary a turn wrote of its own steps, which would otherwise be
         // lost with the row it is anchored to. The next compaction carries it
-        // as it carries any earlier summary row.
-        $stepSummary = trim(PromptFence::escape($this->exchangeSummaries[Compaction\StateSummaryTemplate::STEP_SUMMARY_KEY] ?? ''));
-        if (mb_strlen($stepSummary) > Compaction\StateSummaryTemplate::STEP_SUMMARY_MAX_CHARS) {
-            $stepSummary = mb_substr($stepSummary, 0, Compaction\StateSummaryTemplate::STEP_SUMMARY_MAX_CHARS) . ' …[trimmed]';
-        }
-
+        // as it carries any earlier summary row, so while the row it is
+        // anchored to stands, the same text is offered again.
         [$summaries, $foldedNow] = self::boundPriorSummaries($summaries);
         $foldedEarlier += $foldedNow;
+        $stepSummary = $this->exchangeSummaries[Compaction\StateSummaryTemplate::STEP_SUMMARY_KEY] ?? '';
+        $stepText = Compaction\StateSummaryTemplate::stepSummaryText($stepSummary);
+        foreach ([...$summaries, ...$preserved] as $row) {
+            if ($stepText !== null && Compaction\StateSummaryTemplate::stepSummaryText((string) $row['content']) === $stepText) {
+                $stepSummary = '';
+                break;
+            }
+        }
 
         return [
             ['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $supplied],
-            ...($stepSummary === '' ? [] : [['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . Compaction\StateSummaryTemplate::STEP_SUMMARY_LEAD . $stepSummary]]),
+            ...($stepSummary === '' ? [] : [['role' => 'assistant', 'content' => Compaction\StateSummaryTemplate::ROW_PREFIX . $stepSummary]]),
             ...$userPrompts,
             ...($foldedEarlier > 0 ? [['role' => 'assistant', 'content' => self::foldedSummaryRow($foldedEarlier, $lines)]] : []),
             ...$summaries,
@@ -1772,7 +1777,7 @@ final class ContextCompactor
         }
         $count = preg_match('/\[\d+x\] /', $m[0], $c) === 1 ? $c[0] : '';
 
-        return Compaction\StateSummaryTemplate::ROW_PREFIX . $count . $body;
+        return Compaction\StateSummaryTemplate::carriedStepSummary(Compaction\StateSummaryTemplate::ROW_PREFIX . $count . $body);
     }
 
     /** How many rows a {@see foldedSummaryRow()} line counts, or null when $content is not one. */

@@ -65,6 +65,8 @@ final readonly class CompressionBlock
      * @param bool        $deactivatedByUser taken back by `/decompress`
      * @param UserPrompts|null $userPrompts what the user said in the rows a step
      *                                      summary replaces, word for word
+     * @param int|null    $writtenAt        Unix time a step summary's conversation was read;
+     *                                      null for a range block, or one stored before this was kept
      */
     public function __construct(
         public int $id,
@@ -82,6 +84,7 @@ final readonly class CompressionBlock
         public ?int $toRef = null,
         public bool $deactivatedByUser = false,
         public ?UserPrompts $userPrompts = null,
+        public ?int $writtenAt = null,
     ) {
     }
 
@@ -209,6 +212,7 @@ final readonly class CompressionBlock
                 'deactivatedByUser' => $this->deactivatedByUser,
             ] : []),
             ...($this->userPrompts === null || $this->userPrompts->isEmpty() ? [] : ['userPrompts' => $this->userPrompts->toArray()]),
+            ...($this->writtenAt === null ? [] : ['writtenAt' => $this->writtenAt]),
         ];
     }
 
@@ -246,6 +250,7 @@ final readonly class CompressionBlock
             $range ? $raw['toRef'] : null,
             $range && ($raw['deactivatedByUser'] ?? false) === true,
             isset($raw['userPrompts']) ? UserPrompts::fromArray($raw['userPrompts']) : null,
+            is_int($raw['writtenAt'] ?? null) ? $raw['writtenAt'] : null,
         );
     }
 
