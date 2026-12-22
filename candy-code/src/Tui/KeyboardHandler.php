@@ -257,12 +257,19 @@ final class KeyboardHandler
             return true;
         }
 
+        // A permission prompt or a question is modal for the whole screen, so
+        // a focused side pane has no key of its own while one is open: Escape
+        // answers it (or leaves its note), Enter sends the note, Space types
+        // into it, as the prompt's rows and the status bar say. Tab still
+        // moves the focus, and the shell's own Ctrl chords still work.
+        $prompted = $app->chat?->pendingPermission() !== null;
+
         // P-CTX.e: with the Context pane focused, Space joins Enter as the
         // box's expander and Left joins Escape as the back-out key — the
         // same pairing the Agents dashboard already claims at its own row
         // keys. Claimed only on the focused-and-docked predicate the handler
         // arm below matches; every other keystroke still belongs to the chat.
-        if ($app->pane === Pane::Context && $app->isDocked(Pane::Context)
+        if (!$prompted && $app->pane === Pane::Context && $app->isDocked(Pane::Context)
             && !$msg->ctrl && !$msg->alt && !$msg->shift) {
             if ($msg->type === KeyType::Space) {
                 return true;
@@ -281,7 +288,7 @@ final class KeyboardHandler
         // to Chat, so a NON-empty draft still submits from any pane exactly
         // as it did before the door existed.
         if ($msg->type === KeyType::Enter && !$msg->ctrl && !$msg->alt && !$msg->shift) {
-            return self::enterOpensPaletteDoor($app);
+            return !$prompted && self::enterOpensPaletteDoor($app);
         }
 
         // CL-2: the yield mirrors the Tab rule above — Escape with the hosted
@@ -290,7 +297,7 @@ final class KeyboardHandler
         // its Escape arm IS the matching arm (the canonical close). The
         // two-beat: first Esc closes the palette where it stands, the next
         // (palette now null) is claimed here and returns focus to Chat.
-        if ($msg->type === KeyType::Escape && $app->pane !== Pane::Chat
+        if (!$prompted && $msg->type === KeyType::Escape && $app->pane !== Pane::Chat
             && $app->chat?->palette() === null) {
             return true;
         }

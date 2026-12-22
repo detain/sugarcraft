@@ -8,7 +8,9 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\TurnClock;
 use SugarCraft\Code\Agents\Live\TurnWait;
+use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\DockPaneMsg;
 use SugarCraft\Code\App\PermissionReplyMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
@@ -22,12 +24,16 @@ use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\AskOrigin;
+use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Permissions\PermissionReply;
+use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Renderer;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 
 /**
@@ -209,6 +215,49 @@ final class TurnClockTest extends TestCase
         self::assertStringContainsString(Lang::t('tui.status.waiting_for_answer') . ' · ' . Lang::t('tui.status.esc_declines'), self::bar($question));
     }
 
+    /**
+     * The hint holds wherever the focus is: a docked pane has no key of its
+     * own while a prompt is open.
+     */
+    public function testEscapeReachesThePromptFromAFocusedSidePane(): void
+    {
+        foreach ([Pane::Tasks, Pane::Context] as $pane) {
+            $this->setUp();
+            [$app] = App::new($this->createMock(ProviderInterface::class), 'test-model')->withChat($this->ask($this->turn()))->update(new WindowSizeMsg(160, 60));
+            [$app] = $app->update(new DockPaneMsg('left', $pane->value));
+            $app = $app->withPane($pane);
+            $press = static function (KeyMsg $key) use (&$app): void {
+                [$app] = $app->update($key);
+            };
+
+            $press(new KeyMsg(KeyType::Char, 'r'));
+            self::assertSame(PermissionPromptStage::WritingNote, $app->chat?->permissionStage(), 'fixture: the note is open');
+            $press(new KeyMsg(KeyType::Char, 'a'));
+            $press(new KeyMsg(KeyType::Char, ' '));
+            $press(new KeyMsg(KeyType::Char, 'b'));
+            self::assertStringContainsString('a b', Ansi::strip($app->view()->body), 'a space is part of the note');
+            $press(new KeyMsg(KeyType::Escape));
+            self::assertSame(PermissionPromptStage::Armed, $app->chat->permissionStage(), 'back to the question');
+            self::assertSame($pane, $app->pane, 'and the focus stays');
+
+            $press(new KeyMsg(KeyType::Char, 'e'));
+            self::assertSame(PermissionPromptStage::EditingScope, $app->chat->permissionStage(), 'fixture: the scope is open');
+            $press(new KeyMsg(KeyType::Escape));
+            self::assertSame(PermissionPromptStage::Armed, $app->chat->permissionStage());
+
+            $press(new KeyMsg(KeyType::Char, 'z'));
+            self::assertSame(PermissionPromptStage::Disarmed, $app->chat->permissionStage(), 'fixture: a stray key disarmed it');
+            $press(new KeyMsg(KeyType::Enter));
+            self::assertSame(PermissionPromptStage::Armed, $app->chat->permissionStage(), 'Enter arms it again and opens no palette');
+            self::assertNull($app->chat->palette());
+            $press(new KeyMsg(KeyType::Escape));
+            self::assertNull($app->chat->pendingPermission(), 'rejected');
+
+            $press(new KeyMsg(KeyType::Escape));
+            self::assertSame(Pane::Chat, $app->pane, 'with no prompt, Escape goes back to the chat as before');
+        }
+    }
+
     private function turn(): Chat
     {
         $chat = (new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, liveToolEvents: $this->inbox))->withSize(160, 60);
@@ -243,7 +292,7 @@ final class TurnClockTest extends TestCase
             'needs approval',
             $tool === AskUserTool::NAME ? PendingAsk::TOOL_SOURCE_PREFIX . $tool : 'gate',
             'default',
-            [PermissionReply::Once->value, PermissionReply::Reject->value],
+            [PermissionReply::Once->value, PermissionReply::Always->value, PermissionReply::Reject->value],
             ['tool' => $tool],
             static function (): void {
             },
