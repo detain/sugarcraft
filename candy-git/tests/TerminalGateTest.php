@@ -9,12 +9,12 @@ use SugarCraft\Git\TerminalGate;
 
 /**
  * The launcher's terminal gate as a pure truth table (candy-git-055,
- * candy-git-124): mintty-class named-pipe std handles must be rescued
- * through the probe, while a deliberate POSIX pipe must be REFUSED without
- * ever consulting /dev/tty - probing there would hijack `candy-git | cat`
- * onto an unrelated screen (and hang a piped test runner on a controlling
- * terminal). STDOUT/STDIN constants are consumed as identity sentinels by
- * the boot shape; the test passes the real streams as unopened doubles.
+ * candy-git-124): a stdout that is no terminal must be REFUSED without ever
+ * asking the probe, on every OS - probing there would hijack
+ * `candy-git | cat` onto an unrelated screen (and hang a piped test runner
+ * that has a controlling terminal or a Windows console). STDOUT/STDIN
+ * constants are consumed as identity sentinels by the boot shape; the test
+ * passes the real streams as unopened doubles.
  *
  * @internal
  */
@@ -24,7 +24,7 @@ final class TerminalGateTest extends TestCase
     private static function explodingProbe(): callable
     {
         return static function (): ?array {
-            throw new \LogicException('the plain POSIX pipe must not touch /dev/tty');
+            throw new \LogicException('a stdout that is no terminal must not open one');
         };
     }
 
@@ -41,32 +41,33 @@ final class TerminalGateTest extends TestCase
         self::assertNull($gate['key']);
     }
 
-    public function testPosixPipedStdoutRefusesNamedlyWithoutProbing(): void
+    /** @return array<string, array{0: bool}> */
+    public static function stdinShapes(): array
     {
-        $gate = TerminalGate::decide(false, true, false, self::explodingProbe());
+        return ['stdin is the terminal' => [true], 'stdin is redirected too' => [false]];
+    }
+
+    /**
+     * The probe would answer on a Windows CI runner: it has a console nobody
+     * sits at. Asking it made the program start there and wait for a key.
+     *
+     * @dataProvider stdinShapes
+     */
+    public function testAPipedStdoutRefusesNamedlyWithoutProbing(bool $inTty): void
+    {
+        $gate = TerminalGate::decide(false, $inTty, false, self::explodingProbe());
         self::assertFalse($gate['boot']);
         self::assertSame('cli.piped_stdout', $gate['key']);
     }
 
-    public function testWindowsNamedPipeStdoutRescuedByConsole(): void
+    public function testMinttysOwnPipesAreRefusedWithoutBlamingAPipe(): void
     {
-        $in = fopen('php://memory', 'rb');
-        $out = fopen('php://memory', 'wb');
-        self::assertNotFalse($in);
-        self::assertNotFalse($out);
-        $gate = TerminalGate::decide(false, false, true, static fn(): ?array => [$in, $out]);
-        self::assertTrue($gate['boot']);
-        self::assertSame([$in, $out], $gate['streams']);
-    }
-
-    public function testWindowsWithoutAnyConsoleKeepsClassicRefusal(): void
-    {
-        $gate = TerminalGate::decide(false, false, true, self::nullProbe());
+        $gate = TerminalGate::decide(false, false, true, self::explodingProbe());
         self::assertFalse($gate['boot']);
         self::assertSame('cli.needs_tty', $gate['key']);
     }
 
-    public function testPosixRedirectedStdinRescuedWhenTtyReachable(): void
+    public function testARedirectedStdinIsRescuedWhenATerminalIsReachable(): void
     {
         $ttyIn = fopen('php://memory', 'rb');
         $ttyOut = fopen('php://memory', 'wb');
@@ -79,7 +80,7 @@ final class TerminalGateTest extends TestCase
         self::assertSame(STDOUT, $gate['streams'][1], 'a real tty stdout is kept, not swapped');
     }
 
-    public function testPosixRedirectedStdinNamesTheMissingEndWhenNoTty(): void
+    public function testARedirectedStdinNamesTheMissingEndWhenNoTerminalIs(): void
     {
         $gate = TerminalGate::decide(true, false, false, self::nullProbe());
         self::assertFalse($gate['boot']);

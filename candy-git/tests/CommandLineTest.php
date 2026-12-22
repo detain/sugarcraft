@@ -7,6 +7,7 @@ namespace SugarCraft\Git\Tests;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Git\Platform;
 use SugarCraft\Git\Support\GitRequirement;
+use SugarCraft\Git\Tests\Concerns\BoundedSpawn;
 use SugarCraft\Git\Tests\Concerns\RecursiveDirCleanup;
 
 /**
@@ -22,6 +23,7 @@ use SugarCraft\Git\Tests\Concerns\RecursiveDirCleanup;
  */
 final class CommandLineTest extends TestCase
 {
+    use BoundedSpawn;
     use RecursiveDirCleanup;
 
     /** @var list<string> */
@@ -191,25 +193,20 @@ final class CommandLineTest extends TestCase
         $this->requireGit();
         $repo = $this->makeRepo();
 
-        [$exit, $out, $err] = self::spawn([], $repo);
+        // Under mintty the refusal has its own wording (TerminalGateTest).
+        $env = array_diff_key(getenv(), ['MSYSTEM' => 1, 'MINTTY_SHORTCUT' => 1, 'TERM_PROGRAM' => 1]);
+
+        [$exit, $out, $err] = self::spawn([], $repo, $env);
 
         // stdout is a pipe for proc_open here — exactly the headless shape
         // the launcher must refuse before the alt-screen program starts.
         // The named refusal is cli.piped_stdout (candy-git-055): the pipe is
         // honored, not rescued onto /dev/tty, so the message says STDOUT was
         // piped — not the old generic needs-an-interactive-terminal line.
-        // That naming law is POSIX-side only: TerminalGate cannot distinguish
-        // a console-less child stdout from a tty behind a mintty-class rescue
-        // without the delegation, so on Windows the honest refusal after a
-        // failed Tty::openTty is the needs-tty line (ci-wave-3 L4). Exit and
-        // silence — the actual contract — stay unconditional.
+        // The same on Windows, where a CI runner's console would open.
         self::assertSame(1, $exit);
         self::assertStringContainsString('interactive terminal', $err);
-        if (DIRECTORY_SEPARATOR === '\\') {
-            self::assertStringContainsString('not a tty', $err);
-        } else {
-            self::assertStringContainsString('stdout was piped', $err);
-        }
+        self::assertStringContainsString('stdout was piped', $err);
         self::assertSame('', $out, 'no escape sequences may reach a piped stdout');
     }
 
@@ -262,6 +259,21 @@ final class CommandLineTest extends TestCase
         );
     }
 
+    /** A launcher that waits for a key must cost seconds and leave a name. */
+    public function testAChildThatNeverEndsIsKilledAndNamed(): void
+    {
+        $argv = [PHP_BINARY, '-r', 'echo "drawn"; sleep(120);'];
+
+        try {
+            self::spawnBounded($argv, ['file', Platform::new()->nullDevice(), 'r'], seconds: 1.0);
+        } catch (\PHPUnit\Framework\AssertionFailedError $e) {
+            self::assertStringContainsString(implode(' ', $argv), $e->getMessage());
+
+            return;
+        }
+        self::fail('the bound did not end the child');
+    }
+
     // ------------------------------------------------------------- plumbing
 
     /**
@@ -276,15 +288,9 @@ final class CommandLineTest extends TestCase
         // The child starts at an immediate EOF on any host: /dev/null is
         // meaningless to cmd.exe, so the seam speaks the host's own device
         // (the same contract src/Process.php keeps via Platform::nullDevice).
-        $spec    = [0 => ['file', Platform::new()->nullDevice(), 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
-        $proc    = proc_open(array_merge([PHP_BINARY, $bin], $args), $spec, $pipes, $cwd, $env);
-        self::assertIsResource($proc);
-        $out     = (string) stream_get_contents($pipes[1]);
-        $err     = (string) stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
+        $stdin = ['file', Platform::new()->nullDevice(), 'r'];
 
-        return [proc_close($proc), $out, $err];
+        return self::spawnBounded([PHP_BINARY, $bin, ...$args], $stdin, $cwd, $env);
     }
 
     private function tempDir(): string

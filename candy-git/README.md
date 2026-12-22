@@ -56,7 +56,8 @@ itself never "exits" — the launcher does).
   with one readable sentence, exit code 1.
 - An interactive terminal: the UI is a full-screen program (alt buffer on
   styling terminals, inline under `TERM=dumb`), so a piped stdout is refused
-  instead of rendering escape-sequence soup.
+  instead of rendering escape-sequence soup, on every OS. A redirected stdin is
+  fine: the keys then come from the terminal itself.
 - A checked-out work tree — bare repositories have no status pane to show and
   are refused at launch.
 

@@ -133,15 +133,13 @@ if ($bare) {
     exit(1);
 }
 // The UI is a full-screen alt-buffer program; piping its output would emit
-// unlabelled escape-sequence soup. But stream_isatty() only describes the
-// STREAM, so mintty-class consoles (whose std handles are named pipes with a
-// real console behind them) and one-sided redirects (< file, EOF stdin) get
-// their answer from sugar-core's terminal probe, not the raw flag: refuse
-// only when NO terminal is reachable (candy-git-055, candy-git-124).
+// unlabelled escape-sequence soup, so that is refused on every OS. A
+// redirected stdin (< file, EOF stdin) only lacks the keys, and those come
+// from the terminal sugar-core's probe opens (candy-git-124).
 $gate = TerminalGate::decide(
     stream_isatty(STDOUT),
     stream_isatty(STDIN),
-    PHP_OS_FAMILY === 'Windows',
+    PHP_OS_FAMILY === 'Windows' && \SugarCraft\Core\Util\Tty\EnvDetect::isMintty(),
     static fn(): ?array => \SugarCraft\Core\Util\Tty::openTty(),
 );
 if (!$gate['boot']) {
