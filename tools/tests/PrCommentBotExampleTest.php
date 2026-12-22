@@ -38,9 +38,10 @@ use PHPUnit\Framework\TestCase;
  *      `pull-requests: write` line in the file, below the second job's key,
  *      with the read scopes above it in the run job. Count alone would pass
  *      a file that put the write scope in the job that touches model text.
- *   5. The run leg is `plan` mode with a `max-cost` ceiling — the example is
- *      the recommended shape for other people's repos, and an unbounded
- *      write-capable review bot is not a thing to be teaching.
+ *   5. The run leg is `plan` mode in a job with a `timeout-minutes`, and no
+ *      line of it sets a spending limit: a limit is the owner's of the repo to
+ *      name (owner ruling 2026-12-22), so the example says where it goes and
+ *      sets none.
  *   6. The no-loop premise: both GH_TOKEN bindings are secrets.GITHUB_TOKEN
  *      (a PAT re-triggers the bot on its own replies, with MEMBER standing),
  *      and the post leg checks the review job's RESULT before its output —
@@ -412,15 +413,17 @@ final class PrCommentBotExampleTest extends TestCase
     }
 
     /**
-     * Pin 5: the documented leg runs the action in plan mode under a cost
-     * ceiling, and the review value crosses through `env:` — the relocations
-     * the negative arms presuppose.
+     * Pin 5: the documented leg runs the action in plan mode, sets no spending
+     * limit nobody named, and the review value crosses through `env:` — the
+     * relocations the negative arms presuppose.
      */
-    public function testTheRunLegIsPlanModeWithACeilingAndTheValuesArriveThroughEnv(): void
+    public function testTheRunLegIsPlanModeWithoutALimitAndTheValuesArriveThroughEnv(): void
     {
         $raw = self::read();
         self::assertStringContainsString('permission-mode: plan', $raw, 'the example bot no longer runs in plan mode');
-        self::assertMatchesRegularExpression('/max-cost:\s*["\'][0-9.]+["\']/', $raw, 'the example bot lost its cost ceiling');
+        self::assertDoesNotMatchRegularExpression('/^\s*max-cost:/m', $raw, 'the example bot sets a spending limit, which is for whoever copies it to name');
+        self::assertStringContainsString('`max-cost`', $raw, 'the example bot no longer says where a spending limit goes');
+        self::assertMatchesRegularExpression('/^    timeout-minutes: \d+$/m', $raw, 'the paid job lost the timeout that ends it');
         self::assertMatchesRegularExpression(
             '/REVIEW:\s*\$\{\{\s*needs\.review\.outputs\.result\s*\}\}/',
             $raw,

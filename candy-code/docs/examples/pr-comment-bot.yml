@@ -28,6 +28,9 @@
 # bind secrets.GITHUB_TOKEN as GH_TOKEN. Swap in a personal access token
 # and every reply re-triggers the bot against itself, with MEMBER standing.
 # Pin the action ref to a full commit SHA, as everywhere else in these docs.
+#
+# The run has no spending limit. The action's `max-cost` input sets one
+# (docs/CI.md, "Inputs"); the job's timeout-minutes ends the run in any case.
 name: pr-comment-bot
 
 on:
@@ -61,7 +64,7 @@ jobs:
           PR_URL: ${{ github.event.issue.html_url }}
         run: gh pr diff "$PR_URL" > pr.diff
 
-      - name: Plan-mode review with a cost ceiling
+      - name: Plan-mode review
         id: bot
         uses: sugarcraft/candy-code@<full-commit-sha>
         env:
@@ -69,7 +72,6 @@ jobs:
         with:
           prompt: "Review the diff in ./pr.diff at the working root. List problems by severity; cite file and line. Recommend only — change nothing."
           permission-mode: plan
-          max-cost: "1.00"
 
   # The only job in the file that can write, and the only thing it writes is
   # a comment. The review text arrives via a job output bound into `env:`,

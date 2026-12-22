@@ -43,9 +43,9 @@ inputs:
     required: false
     default: 'plan'
   max-cost:
-    description: 'Spend ceiling in USD passed as --max-cost. Empty string omits the flag and inherits settings/env.'
+    description: 'Optional spend limit in USD, passed as --max-cost. Empty, the default, passes no flag: the run has no limit unless CANDY_CODE_MAX_COST or the maxCostUsd setting names one.'
     required: false
-    default: '1.00'
+    default: ''
   model:
     description: 'Model override passed as --model. Empty string inherits the configured default.'
     required: false

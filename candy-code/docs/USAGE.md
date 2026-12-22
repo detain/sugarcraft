@@ -112,7 +112,8 @@ no file landed.
 - **Which model is expensive?** `/insights` (its spend-by-model section) or
   `usage ... --output-format json` for a script.
 - **Set a hard limit for an unattended run:** `--max-cost` at launch. See
-  [CI.md](CI.md) for the GitHub Action's own `max-cost` input.
+  [CI.md](CI.md) for the GitHub Action's own `max-cost` input, which is empty (no
+  limit) unless you set it.
 
 ## See also
 

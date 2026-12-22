@@ -193,6 +193,58 @@ final class ActionYmlInstallTest extends TestCase
     }
 
     /**
+     * A run of the action has no spending limit unless the workflow sets one:
+     * the input is empty by default, and an empty one passes no flag, so that
+     * a limit from the environment or the settings is still inherited.
+     */
+    public function testASpendingLimitIsPassedOnlyWhenTheWorkflowSetsOne(): void
+    {
+        $raw = (string) \file_get_contents(\dirname(__DIR__, 2) . '/' . self::ACTION_FILE);
+        self::assertSame(1, \preg_match('/^  max-cost:\n(?:    .*\n)*?    default: (.*)$/m', $raw, $default));
+        self::assertSame("''", $default[1], 'the action sets a spending limit nobody named');
+
+        self::assertNotContains('--max-cost', self::argumentsFor(''));
+        $given = self::argumentsFor('2.50');
+        $at = \array_search('--max-cost', $given, true);
+        self::assertIsInt($at, 'a limit the workflow sets is not passed on');
+        self::assertSame('2.50', $given[$at + 1]);
+        self::assertContains('plan', $given);
+    }
+
+    /**
+     * What the run step hands to candy-code, by running its script with a
+     * stand-in of that name first in PATH.
+     *
+     * @return list<string>
+     */
+    private static function argumentsFor(string $maxCost): array
+    {
+        $script = \array_values(\array_filter(self::runBodies(), static fn (string $body): bool => \str_contains($body, 'CC_MAX_COST')));
+        self::assertCount(1, $script);
+        $dir = \sys_get_temp_dir() . '/action-yml-' . \bin2hex(\random_bytes(6));
+        \mkdir($dir, 0o700);
+        try {
+            \file_put_contents($dir . '/candy-code', "#!/bin/sh\nprintf '%s\\n' \"\$@\"\n");
+            \chmod($dir . '/candy-code', 0o700);
+            $env = ['PATH' => $dir . ':' . \getenv('PATH'), 'RUNNER_TEMP' => $dir, 'GITHUB_WORKSPACE' => $dir, 'CC_PROMPT' => 'hello', 'CC_MODE' => 'plan', 'CC_MAX_COST' => $maxCost];
+            // PHP leaves an empty value out of the environment, where GitHub sets it.
+            $unset = ': "${CC_MAX_COST=}" "${CC_MODEL=}" "${CC_EXTRA_ARGS=}"' . "\n";
+            $process = \proc_open(['bash', '-c', $unset . $script[0]], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, $dir, $env);
+            self::assertIsResource($process);
+            self::assertSame(0, \proc_close($process));
+
+            return \explode("\n", \trim((string) \file_get_contents($dir . '/candy-code-envelope.json')));
+        } finally {
+            foreach (['candy-code', 'candy-code-envelope.json', 'candy-code-exit-code'] as $file) {
+                if (\is_file($dir . '/' . $file)) {
+                    \unlink($dir . '/' . $file);
+                }
+            }
+            \rmdir($dir);
+        }
+    }
+
+    /**
      * Pins the `i` modifier on the arm above: every case spelling GitHub
      * resolves must trip the pattern, and ordinary shell text must not (so
      * the pattern is accused of exactly the forgery class, not of being

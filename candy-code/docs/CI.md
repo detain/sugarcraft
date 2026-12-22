@@ -39,7 +39,7 @@ code should hold no token that can write to the pull request that supplied it. T
 |---|---|---|
 | `prompt` | — (required) | The prompt text. Crosses into the shell only via the environment, never interpolated into a script. |
 | `permission-mode` | `plan` | Headless permission mode. **`plan` is the default on purpose**: a review must never edit. |
-| `max-cost` | `1.00` | `--max-cost` ceiling in USD. A runaway or prompt-injected turn is stopped by the bill. |
+| `max-cost` | *(empty)* | `--max-cost` in USD. **There is no limit unless you set it**; empty passes no flag, and a `CANDY_CODE_MAX_COST` or `maxCostUsd` of your own still applies. It is there for runs that text from strangers can reach, such as the text of a pull request. |
 | `model` | *(empty)* | `--model` override; empty inherits the configured default. |
 | `args` | *(empty)* | Extra space-separated `candy-code` flags. Caller-owned text — never build it from PR content. |
 | `candy-code-version` | `dev-master` | Composer constraint for the `create-project` install. Pin a released version in anything you care about. The only real pin today is `dev-master#<split-repo-commit-sha>`, and it pins candy-code only — its `sugarcraft/*` siblings still resolve their own `dev-master` independently. |
@@ -86,7 +86,8 @@ environment variables on the step, from your repo secrets:
 `CANDY_CODE_PROVIDER`, `CANDY_CODE_MODEL`, `CANDY_CODE_PERMISSION_MODE` and
 `CANDY_CODE_MAX_COST` are honoured exactly as documented in
 [ENVIRONMENT.md](ENVIRONMENT.md); the explicit `with:` values above them win because the action
-passes them as flags.
+passes them as flags. An input left empty passes no flag, so with no `max-cost` a
+`CANDY_CODE_MAX_COST` in the step's `env:` is the limit of the run.
 
 ### Posting the review back — the caller's one step
 
@@ -188,7 +189,11 @@ is the threat model — so the containment is what the agent can *do*, not what 
 
 - **`permission-mode: plan`** (the action default) refuses every mutating tool before it runs; the
   refusals surface in `refusals`/`refusal-count` instead of silently vanishing.
-- **`max-cost`** caps the money a hijacked turn can burn.
+- **No write token and no checkout**: the action asks for neither, so a hijacked turn has nothing to
+  push, merge or comment with.
+- **Spending is not limited** unless you set `max-cost` (or `CANDY_CODE_MAX_COST`). Without it a
+  hijacked turn ends when the model is done or when the job's `timeout-minutes` is over. With it no
+  further model call starts once the reported spend has reached the number.
 - **Never auto-act on the output.** No auto-merge, no auto-approve, no "if the review says LGTM,
   close the issue" — that hands the attacker an oracle and an API. A human reads the summary.
 - Treat the posted comment as untrusted rendering: GitHub parses model output as Markdown in step
@@ -214,7 +219,7 @@ Everything the action does is two commands:
 ```sh
 composer create-project --no-dev --prefer-dist sugarcraft/candy-code /tmp/candy-code
 PATH="/tmp/candy-code/bin:$PATH" candy-code -p "summarize this repo" --output-format json \
-  --permission-mode plan --max-cost 1.00 --root "$PWD"
+  --permission-mode plan --root "$PWD"
 ```
 
 Exit codes and error envelopes are documented in [TROUBLESHOOTING.md](TROUBLESHOOTING.md); the
@@ -304,15 +309,15 @@ candy-code-review:
       '
     - sha256sum -c candy-code.phar.sha256
     - php candy-code.phar -p "Review the diff in ./mr.diff, list problems by severity."
-        --output-format json --permission-mode plan --max-cost 1.00 --root "$PWD" > review.json
+        --output-format json --permission-mode plan --root "$PWD" > review.json
     - jq -e '.schema == 1 and .error == null' review.json
     - jq -r '.result' review.json > review.md
     - jq '.refusals | length' review.json   # every tool call plan mode refused — read the number
 ```
 
 The legs are the doctrine above in a different shell: the agent receives attacker-written TEXT and a
-verified binary it trusts, `plan` and `--max-cost` contain what a hijacked turn can do, and the
-exit codes and envelope shapes mean exactly what [the outputs table](#outputs) and
+verified binary it trusts, `plan` mode and the missing write token contain what a hijacked turn can
+do (its spending has no limit unless you add `--max-cost`), and the exit codes and envelope shapes mean exactly what [the outputs table](#outputs) and
 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) say they mean — a non-zero run fails the job before any
 `jq` leg reads its document.
 

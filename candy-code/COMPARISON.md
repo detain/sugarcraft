@@ -4119,7 +4119,7 @@ Every cell of the matrix in §3 is expanded below with its full detail and evide
 </details>
 <details><summary><b>GIT-11</b> CI integration (GitHub Actions / GitLab)</summary>
 
-- **candy-code** ✅ — The composite action `candy-code/action.yml` takes inputs prompt, permission-mode (default `plan`), max-cost (1.00), model and a version pin. It runs `-p --output-format json` and parses the envelope into the step summary. PR posting is left to the caller. `docs/CI.md` carries the CI/container recipe and the fork-PR/injection doctrine. — _Evidence:_ `action.yml:41-64,112-118`; `docs/CI.md`
+- **candy-code** ✅ — The composite action `candy-code/action.yml` takes inputs prompt, permission-mode (default `plan`), max-cost (empty: no limit), model and a version pin. It runs `-p --output-format json` and parses the envelope into the step summary. PR posting is left to the caller. `docs/CI.md` carries the CI/container recipe and the fork-PR/injection doctrine. — _Evidence:_ `action.yml:41-64,112-118`; `docs/CI.md`
 - **candy-code-web** ➖ — —
 - **Claude Code 2.1.311** ✅ — `claude ultrareview` CLI for CI; `-p` with exit codes. — _Evidence:_ cc:github-actions; cc:gitlab-ci-cd; help (`ultrareview`)
 - **OpenCode 1.19.4** ✅ — Events: issue_comment, PR review comments, issues, pull_request, schedule, workflow_dispatch. Options: model, agent, share, prompt, mentions, variant, OIDC/GITHUB_TOKEN. — _Evidence:_ DOCS/github; DOCS/gitlab
