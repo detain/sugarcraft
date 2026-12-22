@@ -253,8 +253,12 @@ final class PermissionModalLayout
 
         if ($bottom === [] && \in_array($chat->permissionStage(), [PermissionPromptStage::EditingScope, PermissionPromptStage::WritingNote], true)) {
             // Whoever is typing sees the row they type on, whatever else has
-            // to scroll for it.
-            $bottom = \array_slice($state, -1);
+            // to scroll for it: the rows above it and why Enter refused the
+            // last scope lead the scrolled body.
+            $typed = self::typedRows($chat, $theme, $inner, $question);
+            $bottom = \array_slice($typed, -1);
+            $state = [...\array_slice($typed, 0, -1), ...self::scopeErrorRows($chat, $theme, $inner)];
+        } elseif ($bottom !== []) {
             $state = [];
         }
 
@@ -265,7 +269,7 @@ final class PermissionModalLayout
 
         return PermissionModalFrame::compose(
             $top,
-            [...($bottom === [] ? $state : []), ...PermissionModalFrame::flatten($sections), '', ...$list],
+            [...$state, ...PermissionModalFrame::flatten($sections), '', ...$list],
             $bottom,
             $budget,
             $chat->permissionScroll(),
@@ -433,33 +437,52 @@ final class PermissionModalLayout
      */
     public static function interactionRows(Chat $chat, Theme $theme, int $inner, ?string $question, int $draftRows = PermissionText::PROMPT_MAX_ROWS): array
     {
-        $lead = Style::new()->foreground($theme->userLabel)->bold();
-
         return match ($chat->permissionStage()) {
             PermissionPromptStage::EditingScope => [
                 '',
-                ...self::paint($lead, PermissionText::wrapTail(
-                    Lang::t('tui.permission.scope_lead', ['tool' => PermissionText::visibleOneLine((string) $chat->pendingPermission()?->toolCall->name)])
-                        . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_scope')),
-                    $inner,
-                    $draftRows,
-                )),
-                ...self::paint(Style::new()->foreground($theme->systemLabel)->bold(), PermissionText::wrap((string) $chat->permissionScopeError(), $inner)),
+                ...self::typedRows($chat, $theme, $inner, $question, $draftRows),
+                ...self::scopeErrorRows($chat, $theme, $inner),
             ],
-            PermissionPromptStage::WritingNote => [
-                '',
-                ...self::paint($lead, PermissionText::wrapTail(match ($question) {
-                    AskUserTool::NAME => Lang::t('tui.permission.lead_answer'),
-                    PlanExitTool::NAME => Lang::t('tui.permission.lead_feedback'),
-                    default => Lang::t('tui.permission.lead_refusal'),
-                } . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_note')), $inner, $draftRows)),
-            ],
+            PermissionPromptStage::WritingNote => ['', ...self::typedRows($chat, $theme, $inner, $question, $draftRows)],
             PermissionPromptStage::Disarmed => [
                 '',
                 ...self::paint(Style::new()->foreground($theme->systemLabel)->bold(), PermissionText::wrap(Lang::t(PermissionAnswers::DISARMED_NOTICE), $inner)),
             ],
             PermissionPromptStage::Armed => [],
         };
+    }
+
+    /**
+     * The scope or the note being typed, behind the words that say what it is
+     * for: whole, or at most its last $draftRows rows under a count of the
+     * others. Nothing when nothing is being typed.
+     *
+     * @return list<string>
+     */
+    public static function typedRows(Chat $chat, Theme $theme, int $inner, ?string $question, int $draftRows = \PHP_INT_MAX): array
+    {
+        $typed = match ($chat->permissionStage()) {
+            PermissionPromptStage::EditingScope => Lang::t('tui.permission.scope_lead', ['tool' => PermissionText::visibleOneLine((string) $chat->pendingPermission()?->toolCall->name)])
+                . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_scope')),
+            PermissionPromptStage::WritingNote => match ($question) {
+                AskUserTool::NAME => Lang::t('tui.permission.lead_answer'),
+                PlanExitTool::NAME => Lang::t('tui.permission.lead_feedback'),
+                default => Lang::t('tui.permission.lead_refusal'),
+            } . ' ' . self::draft($chat, Lang::t('tui.permission.type_a_note')),
+            default => '',
+        };
+
+        return $typed === '' ? [] : self::paint(Style::new()->foreground($theme->userLabel)->bold(), PermissionText::wrapTail($typed, $inner, $draftRows));
+    }
+
+    /**
+     * Why Enter refused the scope last typed.
+     *
+     * @return list<string>
+     */
+    private static function scopeErrorRows(Chat $chat, Theme $theme, int $inner): array
+    {
+        return self::paint(Style::new()->foreground($theme->systemLabel)->bold(), PermissionText::wrap((string) $chat->permissionScopeError(), $inner));
     }
 
     /**

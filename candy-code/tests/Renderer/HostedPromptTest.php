@@ -155,6 +155,49 @@ final class HostedPromptTest extends TestCase
         }
     }
 
+    /** What Enter would grant is on screen while it is typed, also under the refusal of the scope before it. */
+    public function testTheScopeBeingTypedStaysInViewAfterARefusedOne(): void
+    {
+        foreach ([40, 44, 80] as $cols) {
+            foreach (range(10, 15) as $rows) {
+                $where = "{$cols}x{$rows}";
+                $app = self::type($this->hosted($cols, $rows, 'Bash', ['command' => 'git status']), 'e');
+                [$app] = $app->update(new KeyMsg(KeyType::Char, 'u', ctrl: true));
+                [$app] = self::type($app, 'rm -rf *')->update(new KeyMsg(KeyType::Enter));
+                self::assertNotNull($app->chat?->permissionScopeError(), "{$where}: fixture: the scope is refused");
+                [$app] = $app->update(new KeyMsg(KeyType::Char, 'u', ctrl: true));
+                $app = self::type($app, 'git *');
+
+                self::assertSame(PermissionPromptStage::EditingScope, $app->chat?->permissionStage(), $where);
+                self::assertStringContainsString('git *', self::box($app), $where);
+                self::assertStringContainsString(self::squash((string) $app->chat->permissionScopeError()), self::walk($app), "{$where}: why the first one was refused");
+            }
+        }
+    }
+
+    /** A scope or a note longer than its row on a short pane is counted or scrolled to, never just cut. */
+    public function testTheStartOfALongTypedLineIsCountedOrReachable(): void
+    {
+        $long = 'first ' . str_repeat('word ', 30) . 'last';
+        foreach (['Bash' => 'e', 'Task' => 'r', AskUserTool::NAME => 'r'] as $tool => $key) {
+            foreach ([40, 80] as $cols) {
+                foreach ([10, 13, 16] as $rows) {
+                    $arguments = $this->calls()[$tool] ?? ['question' => str_repeat('Which one is it? ', 12), 'options' => ['The old one', 'The new one']];
+                    $app = self::type($this->hosted($cols, $rows, $tool, $tool === 'Bash' ? ['command' => 'git status'] : $arguments), $key);
+                    [$app] = $app->update(new KeyMsg(KeyType::Char, 'u', ctrl: true));
+                    $app = self::type($app, $long);
+                    $where = "{$tool} at {$cols}x{$rows}";
+                    self::assertStringContainsString('last', self::box($app), $where);
+                    $seen = self::walk($app);
+                    if (preg_match('/…\d+earlier/u', $seen) !== 1) {
+                        self::assertStringContainsString('first', $seen, $where);
+                        self::assertSame(30, substr_count($seen, 'word'), $where);
+                    }
+                }
+            }
+        }
+    }
+
     public function testTheQuestionKeepsItsRowsBeforeAnyRowIsBlank(): void
     {
         $question = "First line of it.\nSecond line of it.\nThird line of it.\nFourth line of it.\nFifth line of it.";
@@ -251,6 +294,15 @@ final class HostedPromptTest extends TestCase
         }
         self::assertNotNull($app->chat?->pendingPermission(), 'fixture: the prompt is open');
         $app->view();
+
+        return $app;
+    }
+
+    private static function type(App $app, string $text): App
+    {
+        foreach (str_split($text) as $char) {
+            [$app] = $app->update($char === ' ' ? new KeyMsg(KeyType::Space, ' ') : new KeyMsg(KeyType::Char, $char));
+        }
 
         return $app;
     }

@@ -6,7 +6,6 @@ namespace SugarCraft\Code\Tui\PermissionModal;
 
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Lang;
-use SugarCraft\Code\Permissions\PermissionPromptStage;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tools\BuiltIn\AskUserTool;
 use SugarCraft\Code\Tui\ScreenReaderMode;
@@ -128,10 +127,12 @@ final class QuestionFormLayout
             $pinned = [...$state, ...$footer];
         }
         if ($body !== [] && \count($pinned) + 3 > $budget) {
-            // Whoever is typing sees the row they type on.
-            $typed = $chat->permissionStage() === PermissionPromptStage::WritingNote ? \array_slice($state, -1) : [];
-            $body = [...($typed === [] ? $state : []), ...$body, ...\array_slice($pinned, \count($state))];
-            $pinned = $typed;
+            // Whoever is typing sees the row they type on; the rows above it
+            // lead the scrolled body.
+            $answers = \array_slice($pinned, \count($state));
+            $typed = PermissionModalLayout::typedRows($chat, $theme, $inner, AskUserTool::NAME);
+            $pinned = \array_slice($typed, -1);
+            $body = [...($typed === [] ? $state : \array_slice($typed, 0, -1)), ...$body, ...$answers];
         }
 
         return PermissionModalFrame::compose([], $body, $pinned, $budget, $chat->permissionScroll(), $theme, $inner, false);

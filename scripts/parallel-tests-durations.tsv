@@ -12,7 +12,7 @@ candy-code/tests/Cli/WorkflowSubcommandTest.php	24.660	39
 candy-code/tests/TreeWideGuardRosterTest.php	24.059	17
 candy-code/tests/Chat/BackgroundStopPollWakeTest.php	22.009	4
 candy-code/tests/Cli/BootstrapLaunchNoticeRoutingTest.php	21.591	23
-candy-code/tests/Renderer/HostedPromptTest.php	21.537	10
+candy-code/tests/Renderer/HostedPromptTest.php	21.537	12
 candy-code/tests/Tools/BuiltIn/LsTest.php	20.246	20
 candy-code/tests/LSP/LspConnectionFrameCapTest.php	20.197	7
 candy-code/tests/Chat/BackgroundSpawnPollWakeTest.php	20.047	1
