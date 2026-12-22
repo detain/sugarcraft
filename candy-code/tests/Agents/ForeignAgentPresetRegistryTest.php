@@ -691,6 +691,19 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $this->assertStringContainsString('"lead": tools names SlashCommand', $registry->warnings()[0]);
     }
 
+    /** opencode does not offer a disabled agent, and the project's word on it stands over the user's file. */
+    public function testADisabledOpencodeAgentIsNotImported(): void
+    {
+        $root = $this->tempDir . '/disabled';
+        $this->writeAgent($_SERVER['HOME'] . '/.config/opencode/agents', 'retired', 'description: d');
+        $this->writeAgent($root . '/.opencode/agents', 'kept', "description: d\ndisable: false");
+        $names = static fn (): array => array_keys((new ForeignAgentPresetRegistry())->discoverOpencode($root));
+        $this->assertSame(['retired', 'kept'], $names());
+
+        $this->writeAgent($root . '/.opencode/agents', 'retired', "description: d\ndisable: true");
+        $this->assertSame(['kept'], $names());
+    }
+
     /** `mode: subagent` is read back from the file, so an import has to say which file it is. */
     public function testImportedPresetsCarryTheirFile(): void
     {

@@ -59,8 +59,17 @@ final class OpencodeToolRules
         'lsp' => ['Lsp'],
     ];
 
+    /**
+     * Names above that opencode files under another permission (`write` under
+     * `edit`). A wildcard that allows does not reach them there: `"w*": allow`
+     * is about webfetch and websearch, not about writing.
+     */
+    private const FILED_UNDER_ANOTHER = ['shell', 'write', 'multiedit', 'patch', 'apply_patch', 'subagent', 'todoread'];
+
     /** Permissions of opencode's own that govern no tool here. */
-    private const NOT_TOOLS = ['external_directory', 'doom_loop'];
+    private const NOT_TOOLS = [self::OUTSIDE_THE_PROJECT, 'doom_loop'];
+
+    private const OUTSIDE_THE_PROJECT = 'external_directory';
 
     /**
      * Tools that run commands of their own, left out of the roster of an agent
@@ -87,6 +96,15 @@ final class OpencodeToolRules
 
     /** @var array<string, string> tool here => its strictest decision */
     private array $decisions = [];
+
+    /**
+     * Allowed wildcards that match no tool of opencode's own: they name MCP
+     * tools as opencode spells them, and read as patterns here they could
+     * reach something else (`mcp_*` is `mcp_call`, every server at once).
+     *
+     * @var array<string, true>
+     */
+    private array $foreignWildcards = [];
 
     /** The catch-all decision, or null when the file writes none. */
     private ?string $base = null;
@@ -138,6 +156,14 @@ final class OpencodeToolRules
         // `permission: deny` is opencode's shorthand for `{"*": deny}`.
         foreach (is_array($permissions) ? $permissions : ['*' => $permissions] as $tool => $rule) {
             $tool = (string) $tool;
+            if (strtolower($tool) === self::OUTSIDE_THE_PROJECT && self::decisionOf($rule) !== 'allow') {
+                $this->warn(sprintf(
+                    'permission.%s (%s) has no equivalent here — the session\'s own rules decide about files outside the project',
+                    $tool,
+                    is_array($rule) ? self::quoted($rule) : (is_scalar($rule) ? var_export($rule, true) : get_debug_type($rule)),
+                ));
+                continue;
+            }
             if (is_array($rule)) {
                 in_array(strtolower($tool), ['bash', 'shell'], true) ? $this->readShellRules($tool, $rule) : $this->readPathRules($tool, $rule);
                 continue;
@@ -276,12 +302,19 @@ final class OpencodeToolRules
             if ($decision === 'deny') {
                 $this->decisions = array_filter($this->decisions, static fn (string $d): bool => $d === 'deny');
                 $this->shell = $this->shell === null ? null : [...$this->shell, 'allow' => [], 'exclusive' => true];
+                $this->foreignWildcards = [];
             }
             $this->base = $this->base === null || self::RANK[$decision] > self::RANK[$this->base] ? $decision : $this->base;
 
             return;
         }
-        foreach (self::toolsNamed($tool, $decision) as $name) {
+        $names = self::toolsNamed($tool, $decision);
+        if ($decision === 'allow' && $names === [$tool] && strpbrk($tool, '*?[') !== false && !str_starts_with($tool, 'mcp__')) {
+            $this->foreignWildcards[$tool] = true;
+
+            return;
+        }
+        foreach ($names as $name) {
             $current = $this->decisions[$name] ?? null;
             if ($current === null || self::RANK[$decision] > self::RANK[$current]) {
                 $this->decisions[$name] = $decision;
@@ -301,10 +334,14 @@ final class OpencodeToolRules
             return [];
         }
         $names = [];
+        $exact = isset(self::TOOL_NAMES[$lower]);
         foreach (self::TOOL_NAMES as $theirs => $ours) {
-            if (fnmatch($lower, $theirs)) {
-                $names = [...$names, ...$ours];
+            if (!fnmatch($lower, $theirs) || ($decision === 'allow' && !$exact && in_array($theirs, self::FILED_UNDER_ANOTHER, true))) {
+                continue;
             }
+            // `list` reads one directory: refusing it takes Glob too, allowing
+            // it does not hand out a search.
+            $names = [...$names, ...($theirs === 'list' && $decision === 'allow' ? ['Ls'] : $ours)];
         }
         // An MCP tool is `<server>_<tool>` there and `mcp__<server>__<tool>`
         // here, and where the server name ends is not in the key. A denial may
@@ -350,6 +387,7 @@ final class OpencodeToolRules
         }
 
         [$this->tools, $unknown] = self::withoutUnknown($names);
+        $unknown = [...$unknown, ...array_map(strval(...), array_keys($this->foreignWildcards))];
         if ($unknown !== []) {
             $this->warn(sprintf('allows %s, which is no tool here — left out', implode(', ', $unknown)));
         }

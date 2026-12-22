@@ -517,6 +517,11 @@ final class ForeignAgentPresetRegistry
                     [$data, $body] = $this->frontmatter($file);
                     $name = basename($file, '.md');
                     $before = \count($this->warnings);
+                    if ($source === SkillSource::Opencode && $this->strictFlag($data['disable'] ?? null, 'opencode', $name, 'disable')) {
+                        // It also takes away the file of the same name below it.
+                        unset($presets[$name]);
+                        continue;
+                    }
                     $presets[$name] = match ($source) {
                         SkillSource::Claude, SkillSource::Bundle => $this->claudePreset($data, $name, $body, $source, $file),
                         SkillSource::Opencode => $this->opencodePreset($data, $name, $body, $file),

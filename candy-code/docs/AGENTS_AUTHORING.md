@@ -45,6 +45,10 @@ this (`src/Agents/OpencodeToolRules.php`):
 - Shell patterns become `Bash(pattern)` grants and denials:
   `bash: {"*": deny, "git log*": allow}` grants `Bash(git log*)`, and
   `bash: {"rm *": deny}` denies `Bash(rm *)`.
+- A file with `disable: true` is not imported, and in a project it also hides
+  the user's file of the same name.
+- `external_directory` has no equivalent: the session's own rules decide about
+  files outside the project, and a restriction there is reported.
 - Everything that has no exact translation takes the stricter reading and is
   reported at launch and in `/notices`: a path map such as
   `edit: {"src/*": allow, "*": deny}` denies the tool, and a denied shell

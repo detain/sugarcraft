@@ -34,7 +34,9 @@ final class OpencodeToolRulesTest extends TestCase
         yield 'the shorthand' => ['permission: deny', [], ['*'], 0];
         yield 'the shorthand, open' => ['permission: allow', [], [], 0];
         yield 'the 2.x spelling' => ["permissions:\n  shell: deny", [], ['Bash'], 0];
-        yield 'an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  list: allow", ['Read', 'Ls', 'Glob'], [], 0];
+        yield 'an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  list: allow", ['Read', 'Ls'], [], 0];
+        yield 'a denied listing takes the search too' => ["permission:\n  list: deny", [], ['Ls', 'Glob'], 0];
+        yield 'an allowed wildcard is not about writing' => ["permission:\n  \"*\": deny\n  \"w*\": allow\n  \"s*\": allow", ['WebFetch', 'WebSearch', 'Skill'], [], 0];
         yield 'a tools map as an allow list' => ["tools:\n  \"*\": false\n  read: true", ['Read'], [], 0];
         yield 'a comma list' => ['tools: read, bash', ['Read', 'Bash'], [], 0];
         yield 'allows before the catch-all are dead' => ["permission:\n  read: allow\n  \"*\": deny", [], ['*'], 0];
@@ -45,7 +47,10 @@ final class OpencodeToolRulesTest extends TestCase
         yield 'a wildcard denial reaches MCP tools too' => ["permission:\n  web*: deny", [], ['WebFetch', 'WebSearch', 'web*', 'mcp__web*'], 0];
         yield 'a list is not widened by an allow' => ["tools: [read]\npermission:\n  edit: allow\n  bash:\n    \"*\": deny\n    \"git *\": allow", ['Read'], [], 0];
         yield 'a path map takes its strictest rule' => ["permission:\n  edit:\n    \"*\": deny\n    \"docs/*\": allow", [], self::WRITERS, 1];
-        yield 'no tool of ours' => ["permission:\n  external_directory: deny\n  doom_loop: ask", [], [], 0];
+        yield 'an allowed wildcard that is about MCP tools there' => ["permission:\n  \"*\": deny\n  read: allow\n  mcp_*: allow", ['Read'], [], 1];
+        yield 'no tool of ours' => ["permission:\n  external_directory: allow\n  doom_loop: ask", [], [], 0];
+        yield 'the border of the project' => ["permission:\n  external_directory: deny", [], [], 1];
+        yield 'the border of the project, by pattern' => ["permission:\n  external_directory:\n    \"*\": ask\n    \"/tmp/*\": allow", [], [], 1];
         yield 'shell denials' => [
             "permission:\n  bash:\n    \"*\": allow\n    \"rm *\": deny\n    \"git push*\": deny",
             [], ['Bash(rm *)', 'Bash(rm)', 'Bash(git push*)'], 0,
