@@ -20,6 +20,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\WindowsShell;
 use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\Sandbox\SandboxFactory;
 
 /**
@@ -53,7 +54,7 @@ final class CommandStageRunner
      * @param Bash $shell the session's Bash tool, whose containment the command runs under
      * @param ?PermissionGate $gate the launch's gate, or null for an ungated engine
      * @param ?HookDispatcher $hooks the session's hook chain, or null when it has none
-     * @param ?string $root the session's project root: the command's working directory
+     * @param ?string $root the session's project root: the command's working directory, unless it names one inside it
      * @param (\Closure(): void)|null $beat called once per wait, so a turn that is
      *        only waiting on this command is not taken for a stalled one
      */
@@ -90,14 +91,39 @@ final class CommandStageRunner
      * agent record when a child ran and none when it was refused or never
      * started.
      *
+     * A COMMAND RUNS ONCE unless $retries says otherwise. Then a command that
+     * ran and failed runs again: a non-zero exit, a signal, or its own $timeout.
+     * A refusal, a command that cannot start, a cancelled run and a spent
+     * $budget end it at once, because the next attempt would meet the same
+     * answer. The guards judge the command once: every attempt is that same
+     * command.
+     *
      * @param list<string> $argv already interpolated
      * @param ?float $budget seconds the command may take, null for no bound
      * @param ?int $declared the declared timeout $budget is what is left of, for the overrun sentence
+     * @param ?int $timeout the command's own seconds per attempt, within $budget
+     * @param ?string $cwd the directory to run in, already interpolated; null for the root
+     * @param (\Closure(string): void)|null $onRetry told why the command runs again
      */
-    public function run(string $name, array $argv, ?float $budget = null, ?int $declared = null, ?CancellationToken $cancellation = null, ?\DateTimeImmutable $startedAt = null): StageResult
+    public function run(string $name, array $argv, ?float $budget = null, ?int $declared = null, ?CancellationToken $cancellation = null, ?\DateTimeImmutable $startedAt = null, ?int $timeout = null, ?string $cwd = null, int $retries = 0, ?\Closure $onRetry = null): StageResult
     {
         $startedAt ??= new \DateTimeImmutable();
+        $clock = hrtime(true);
         $line = self::commandLine($argv);
+        $root = $this->root ?? (getcwd() ?: null);
+        $directory = $root;
+        if ($cwd !== null) {
+            $inside = $root === null ? null : self::directoryInside($root, $cwd);
+            if ($inside === null) {
+                return self::failed($name, "\"cwd\" must name an existing directory inside the project root, got \"{$cwd}\"", $startedAt);
+            }
+            [$directory, $relative] = $inside;
+            // The guards read a line as run from the root. Elsewhere the same
+            // words touch other files, so the line has to say where.
+            if ($relative !== '') {
+                $line = self::commandLine(['cd', './' . $relative]) . ' && ' . $line;
+            }
+        }
 
         $verdict = $this->judge($line);
         if ($verdict['refusal'] !== null) {
@@ -105,14 +131,43 @@ final class CommandStageRunner
         }
         if ($verdict['rewritten'] !== null) {
             $argv = [WindowsShell::isWindows() ? WindowsShell::bash() : 'bash', '-c', $verdict['rewritten']];
+            // The hook saw the whole line and answered with a whole line: a
+            // `cd` it kept runs from the root, as the guards read it.
+            $directory = $root;
         }
 
-        $cwd = $this->root ?? (getcwd() ?: null);
-        if (!self::startable($argv[0] ?? '', $cwd)) {
+        if (!self::startable($argv[0] ?? '', $directory)) {
             return self::failed($name, "command could not start: {$line}", $startedAt);
         }
-        $overrun = 'command exceeded ' . ($declared ?? $budget) . 's wall-clock';
-        if ($budget !== null && $budget <= 0.0) {
+
+        for ($attempt = 1; ; $attempt++) {
+            $left = $budget === null ? null : $budget - (hrtime(true) - $clock) / 1_000_000_000;
+            $settled = $this->attempt($name, $argv, $line, $directory, $left, $declared ?? $budget, $timeout, $cancellation, $startedAt);
+            $left = $budget === null ? null : $budget - (hrtime(true) - $clock) / 1_000_000_000;
+            if ($settled->status === WorkflowStatus::Completed || $settled->agents === [] || $attempt > $retries
+                || ($left !== null && $left <= 0.0) || $cancellation?->isCancelled() === true) {
+                return $settled;
+            }
+            if ($onRetry !== null) {
+                $onRetry("Command '{$name}' failed ({$settled->error}); running it again, retry {$attempt} of {$retries}");
+            }
+        }
+    }
+
+    /**
+     * One run of a command the guards have passed. Without an agent record
+     * nothing ran, and trying again would not change that.
+     *
+     * @param list<string> $argv
+     * @param ?float $left seconds left of the stage's budget
+     * @param int|float|null $declared what the overrun sentence calls that budget
+     */
+    private function attempt(string $name, array $argv, string $line, ?string $directory, ?float $left, int|float|null $declared, ?int $timeout, ?CancellationToken $cancellation, \DateTimeImmutable $startedAt): StageResult
+    {
+        $own = $timeout !== null && ($left === null || $timeout < $left);
+        $seconds = $own ? (float) $timeout : $left;
+        $overrun = 'command exceeded ' . ($own ? $timeout : $declared) . 's wall-clock';
+        if ($seconds !== null && $seconds <= 0.0) {
             return self::failed($name, $overrun, $startedAt);
         }
 
@@ -120,9 +175,9 @@ final class CommandStageRunner
         try {
             $ran = $this->shell->runArgv(
                 $argv,
-                $cwd,
+                $directory,
                 self::MAX_OUTPUT_BYTES,
-                $budget,
+                $seconds,
                 $cancellation,
                 $this->beat,
                 // The capture keeps the head of a long stderr; the reason a
@@ -179,6 +234,26 @@ final class CommandStageRunner
             startedAt: $startedAt,
             completedAt: $completedAt,
         );
+    }
+
+    /**
+     * The real path of $cwd and its path below $root ('' for the root itself),
+     * or null when it is no directory or its symlinks lead out of the root.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    private static function directoryInside(string $root, string $cwd): ?array
+    {
+        // An earlier step may have replaced a directory by a link since PHP
+        // last looked.
+        clearstatcache(true);
+        $directory = PathJail::resolveDir($root, $cwd);
+        $rootReal = realpath($root);
+        if ($directory === null || $rootReal === false || !is_dir($directory)) {
+            return null;
+        }
+
+        return [$directory, strtr(ltrim(substr($directory, \strlen($rootReal)), '\\/'), '\\', WindowsShell::isWindows() ? '/' : '\\')];
     }
 
     /** Whether $output is a JSON object or array, which makes it the stage's typed row. */

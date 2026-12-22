@@ -1623,12 +1623,29 @@ plan they belong to.
   interpolated like a prompt (`{{variable}}`, `{{item.*}}` in a map step).
   Nothing passes through a shell, so quoting is never the author's problem and
   no element can smuggle a second command. A command stage may carry nothing
-  else but `name`, `when:` and `announce:`: `capture:`, `cache:`, `loop:`,
-  `minSuccess:`, `from:` and every task-body key (`tasks`, `agents`, `task`,
-  `verifier`, `stages`, `steps`) are refused, as is a stray `command:` beside
-  any other shape. A command step may carry only `name`, `type`, `command:`
-  and `when:`.
-- **The row it publishes.** The child runs in the session's project root. On
+  else but `name`, `when:`, `announce:` and the three keys below: `capture:`,
+  `cache:`, `loop:`, `minSuccess:`, `from:`, every task-body key (`tasks`,
+  `agents`, `task`, `verifier`, `stages`, `steps`) and every other task key
+  (`prompt`, `tools`, `resource`, …) are refused, as is a stray `command:` or
+  `cwd:` beside any other shape. A command step may carry only `name`, `type`,
+  `command:`, `when:` and the same three.
+- **`timeout:`** — whole seconds, 1 or more, that one run of the command may
+  take. The smaller of it and what is left of the stage's budget wins.
+- **`cwd:`** — the directory to run in instead of the session's project root:
+  relative to that root, or an absolute path inside it, interpolated like the
+  command (`cwd: "libs/{{item.id}}"`). Symlinks are resolved first; a path that
+  leads out of the root, or names no existing directory, fails the stage before
+  anything runs. The permission gate and the hooks judge the line `cd ./<dir> &&
+  <command>` with the resolved directory, so `Bash(make *)` alone does not allow
+  it: write `Bash(cd ./libs/core && make *)`.
+- **`retries:`** — a whole number, 0 or more: how often the command runs again
+  after a non-zero exit, a signal or its own `timeout:`. Off unless written,
+  because a command may already have pushed or sent something when it failed;
+  write it only for one that is safe to run twice. A refused command, one that
+  cannot start, a cancelled run and a spent stage budget are never retried.
+  Every retry [announces](#announce-and-the-runs-announcements) why.
+- **The row it publishes.** The child runs in the session's project root, or in
+  its `cwd:`. On
   success its stdout becomes the stage's row: when stdout parses as a JSON
   object or array that document IS the row, so `{{<stage>.<pointer>}}` reads
   its fields downstream; plain text is the stage's output verbatim, so
@@ -1696,11 +1713,12 @@ Beside the author's lines, the engine makes five **mandatory** announcements
 | budget | a run budget refused a dispatch or a retry (once per run) | `Stage 'c': budget exhausted (spent 800 of 700 tokens); the run is paused before this dispatch` / `…; a retry was not started and the run is paused` |
 | ceiling | `config.maxAgents` refused a dispatch (once per run) | `Stage 'b': agent ceiling reached (1): 1 agent dispatched and a stage needed 2 more` |
 | messages | a stage is over (or the run, for a stage an edited plan dropped) and nobody took over a message to an agent whose work was lost, or one came after its agent's last step | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` / `Stage 'fix': messages sent to fix came after the agent's last step, so nobody acted on them; its transcript names them` |
+| command-retry | a `type: command` with `retries:` failed and runs again | `Command 'clone' failed (command exited with code 128: …); running it again, retry 1 of 2` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or
 failed result) in the order made. A host can stream them as they happen:
 `WorkflowEngine::setAnnouncementSink(\Closure)` is called with `($line,
-['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages',
+['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'command-retry'|'review-round',
 'stage' => ?string, 'workflowId' => string])`; a sink that throws is ignored, and with
 no sink the run is unchanged apart from the result field. Announcements are
 not hook events — the [lifecycle events](#stage-lifecycle-events) stay
@@ -1748,6 +1766,8 @@ of these rather than loading a workflow that quietly does less:
 - `restarts:` not a whole number of at least 0 (`restarts: -1`,
   `restarts: lots`).
 - `retries:` not a whole number of at least 0 (`retries: -1`, `retries: lots`).
+- `cwd:` not a non-empty string, or on anything but a `type: command` stage or
+  step.
 - `when:` outside the closed grammar: `when:` not a map, an unknown key in a
   condition (`gt:`), a leaf missing `stage:` or carrying more than one of
   `equals`/`contains`/`matches`/`empty`, a combinator other than
@@ -2264,7 +2284,8 @@ interrupted re-runs only the agents with no completed result, and those whose
 prompt, tools, model or other declared input changed (raising a `timeout:` or
 `retries:` re-runs only the agents that need it). A resumed map keeps items
 that already settled: completed items carry without re-dispatch, and an
-unfinished item continues at its first step whose declaration is unchanged;
+unfinished item continues at its first step that did not complete or whose
+declaration changed;
 changing what the map stage's `from:` selects discards the credit, the same cache
 law the stage-level resume already honors. The run's context,
 with every finished stage's `{{name.results}}` entries, is in the pause file,

@@ -47,7 +47,7 @@ final class WorkflowRegistry
      * {@see self::YAML_TASK_KEYS}, because a single-task stage legitimately
      * carries its task keys at stage level.
      */
-    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
+    private const YAML_STAGE_KEYS = ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks', 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from', 'loop', 'minSuccess', 'steps', 'announce', 'command', 'cwd', 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
 
     /** The keys only a `type: review-fix` stage or step reads. */
     private const REVIEW_FIX_ONLY_KEYS = ['reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'];
@@ -1553,6 +1553,11 @@ final class WorkflowRegistry
                         "{$where} carries \"command\", which only a \"type: command\" stage runs"
                     );
                 }
+                if ($stageType !== 'command' && array_key_exists('cwd', $stage)) {
+                    throw new WorkflowLoadException(
+                        "{$where} carries \"cwd\", which only a \"type: command\" stage reads (an agent works in the session's root, or in its own tree with \"isolation: worktree\")"
+                    );
+                }
                 // P1-3: partial-failure tolerance is a fan-out affordance —
                 // v1 reads it on parallel stages only (and never beside
                 // `uses:`, whose body is another workflow's stages).
@@ -1656,7 +1661,17 @@ final class WorkflowRegistry
                             "{$where} carries \"cache\", which a type: command stage cannot (a command re-runs every time it is reached)"
                         );
                     }
-                    $builder = $builder->commandStage($stageName, $this->requireCommandArgv($stage['command'] ?? null, $where));
+                    // `timeout` and `retries` are task keys too; every other
+                    // task key would be dropped here without a word.
+                    foreach (array_diff(self::YAML_TASK_KEYS, ['name'], CommandOptions::KEYS) as $taskKey) {
+                        if (array_key_exists($taskKey, $stage)) {
+                            throw new WorkflowLoadException(
+                                "{$where} carries \"{$taskKey}\", which a type: command stage cannot (no agent runs in it; beside \"command\" it reads " . implode(', ', CommandOptions::KEYS) . ', when and announce)'
+                            );
+                        }
+                    }
+                    $options = $this->requireCommandOptions($stage, $where);
+                    $builder = $builder->commandStage($stageName, $this->requireCommandArgv($stage['command'] ?? null, $where), $options->timeout, $options->cwd, $options->retries);
                 } elseif ($stageType === 'map') {
                     $builder = $this->parseMapStage($builder, $stage, $stageName, $where, array_keys(array_filter(
                         $seenStageNames,
@@ -2937,12 +2952,16 @@ final class WorkflowRegistry
             }
 
             if ($type === 'command') {
-                $this->requireNoUnknownTaskKeys($step, $at, ['name', 'type', 'command', 'when']);
+                $this->requireNoUnknownTaskKeys($step, $at, ['name', 'type', 'command', ...CommandOptions::KEYS, 'when']);
                 $name = $this->requireString($step, 'name', '', $at);
+                $options = $this->requireCommandOptions($step, $at);
                 $built[] = WorkflowBuilder::mapCommand(
                     $name,
                     $this->requireCommandArgv($step['command'] ?? null, $at),
                     $when,
+                    $options->timeout,
+                    $options->cwd,
+                    $options->retries,
                 );
 
                 continue;
@@ -3527,6 +3546,19 @@ final class WorkflowRegistry
         }
 
         return $argv;
+    }
+
+    /**
+     * @param array<array-key, mixed> $map
+     * @throws WorkflowLoadException naming the key and what it accepts
+     */
+    private function requireCommandOptions(array $map, string $where): CommandOptions
+    {
+        try {
+            return CommandOptions::fromDeclaration($map);
+        } catch (\InvalidArgumentException $e) {
+            throw new WorkflowLoadException("{$where} {$e->getMessage()}", 0, $e);
+        }
     }
 
     /**

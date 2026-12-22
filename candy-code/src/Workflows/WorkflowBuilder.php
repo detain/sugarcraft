@@ -142,8 +142,11 @@ final class WorkflowBuilder
      *
      * @param string        $name    Stage name, also the row key.
      * @param list<string>  $command The argv list; the first element is the binary.
+     * @param ?int          $timeout Seconds one attempt may take; the stage's own budget still bounds it.
+     * @param ?string       $cwd     A directory inside the project root to run in; interpolated like $command.
+     * @param int           $retries How often a failed command runs again; only for one that is safe to run twice.
      */
-    public function commandStage(string $name, array $command): self
+    public function commandStage(string $name, array $command, ?int $timeout = null, ?string $cwd = null, int $retries = 0): self
     {
         if (trim($name) === '') {
             throw new \InvalidArgumentException('commandStage() needs a non-empty stage name');
@@ -157,7 +160,7 @@ final class WorkflowBuilder
             'name' => $name,
             'type' => 'command',
             'command' => array_values(array_map('strval', $command)),
-        ];
+        ] + self::commandOptions($timeout, $cwd, $retries);
 
         return $this;
     }
@@ -703,7 +706,8 @@ final class WorkflowBuilder
                 $node = ['name' => $stepName, 'type' => 'verification', 'task' => $step['task']->build(), 'verifier' => $step['verifier']->build()];
             } elseif ($step['type'] === 'command') {
                 $stepName = (string) ($step['name'] ?? '');
-                $node = ['name' => $stepName, 'type' => 'command', 'command' => $step['command']];
+                $node = ['name' => $stepName, 'type' => 'command', 'command' => $step['command']]
+                    + CommandOptions::fromDeclaration($step)->toDeclaration();
             } elseif ($step['type'] === 'review-fix') {
                 $stepName = (string) ($step['name'] ?? '');
                 $node = array_diff_key($step, ['when' => true]);
@@ -786,12 +790,23 @@ final class WorkflowBuilder
      * deterministic work; booking a model to press Enter on them was the
      * defect. Elements interpolate like prompts, so `{{item.path}}` binds.
      *
+     * $timeout, $cwd and $retries are {@see commandStage()}'s, per item.
+     *
      * @param list<string> $command
      */
-    public static function mapCommand(string $name, array $command, ?array $when = null): array
+    public static function mapCommand(string $name, array $command, ?array $when = null, ?int $timeout = null, ?string $cwd = null, int $retries = 0): array
     {
         return ['type' => 'command', 'name' => $name, 'command' => array_values(array_map('strval', $command))]
+            + self::commandOptions($timeout, $cwd, $retries)
             + ($when !== null ? ['when' => $when] : []);
+    }
+
+    /** @return array{timeout?: int, cwd?: string, retries?: int} */
+    private static function commandOptions(?int $timeout, ?string $cwd, int $retries): array
+    {
+        return CommandOptions::fromDeclaration(
+            ($timeout !== null ? ['timeout' => $timeout] : []) + ($cwd !== null ? ['cwd' => $cwd] : []) + ['retries' => $retries],
+        )->toDeclaration();
     }
 
     /**

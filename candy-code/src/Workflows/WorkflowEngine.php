@@ -2138,7 +2138,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * P2-2: stream every announcement as it is made — `$sink($line, $meta)`
-     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages,
+     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round,
      * 'stage' => ?string, 'workflowId' => string]`. Called synchronously on
      * the run's own path; a sink that throws is the caller's bug and is
      * swallowed so it can never break the run. Null (the default) streams
@@ -4896,6 +4896,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         if ($stageType === 'command') {
             $material['command'] = array_values(array_map('strval', $stage['command'] ?? []));
+            // Appended only when set, so every hash recorded before the key
+            // existed still matches its stage.
+            if (isset($stage['cwd'])) {
+                $material['cwd'] = $stage['cwd'];
+            }
         }
 
         $push = static function (mixed $task) use (&$material): void {
@@ -7033,6 +7038,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             array_map('strval', is_array($stage['command'] ?? null) ? $stage['command'] : []),
         ));
 
+        try {
+            $options = CommandOptions::fromDeclaration($stage);
+        } catch (\InvalidArgumentException $e) {
+            return new StageResult(stageName: $name, status: WorkflowStatus::Failed, error: "Command '{$name}': {$e->getMessage()}", startedAt: $stageStartedAt ?? new \DateTimeImmutable(), completedAt: new \DateTimeImmutable());
+        }
+
         $engine = $this->stageEngine();
         $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
         $result = (new CommandStageRunner(
@@ -7051,6 +7062,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $timeout,
             $this->runCancellation?->token(),
             $stageStartedAt,
+            $options->timeout,
+            $options->cwd === null ? null : $this->interpolateContext($options->cwd, $context),
+            $options->retries,
+            fn (string $line) => $this->announce($line, 'command-retry', $name),
         );
 
         foreach ($result->agents as $agent) {

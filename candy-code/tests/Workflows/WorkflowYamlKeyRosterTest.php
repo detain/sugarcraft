@@ -478,7 +478,7 @@ final class WorkflowYamlKeyRosterTest extends TestCase
         self::assertSame(
             ['name', 'parallel', 'capture', 'cache', 'type', 'agents', 'tasks',
                 'task', 'verifier', 'stages', 'when', 'uses', 'with', 'from',
-                'loop', 'minSuccess', 'steps', 'announce', 'command',
+                'loop', 'minSuccess', 'steps', 'announce', 'command', 'cwd',
                 'reviewers', 'judge', 'fixer', 'max', 'stall', 'blocking', 'onExhausted', 'budget'],
             $registry->getConstant('YAML_STAGE_KEYS'),
             'the stage-shape vocabulary is one pinned list'

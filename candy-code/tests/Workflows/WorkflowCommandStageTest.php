@@ -18,16 +18,21 @@ use SugarCraft\Code\Hooks\HookInterface;
 use SugarCraft\Code\Hooks\HookManager;
 use SugarCraft\Code\Hooks\HookRegistry;
 use SugarCraft\Code\Hooks\HookResult;
+use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\PosixShellQuote;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\Sandbox\SandboxBackend;
+use SugarCraft\Code\Workflows\CommandOptions;
 use SugarCraft\Code\Workflows\CommandStageRunner;
 use SugarCraft\Code\Workflows\StageResult;
+use SugarCraft\Code\Workflows\WorkflowBuilder;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
@@ -594,6 +599,224 @@ final class WorkflowCommandStageTest extends TestCase
         self::assertSame(WorkflowStatus::Completed, $run->status, 'Allow reaches proc_open');
     }
 
+    /** A command may have pushed or sent something before it failed. */
+    public function testAFailedCommandRunsOnceUnlessRetriesIsWritten(): void
+    {
+        $count = ['/bin/sh', '-c', 'echo run >> "$0/runs"; exit 3', $this->tempDir];
+
+        $run = $this->runOneCommand($count);
+        self::assertSame('command exited with code 3', $run->stageResults[0]->error);
+        self::assertSame(1, $this->runs());
+
+        $said = [];
+        $run = $this->runOneCommand($count, options: ['retries' => 2], sink: static function (string $line, array $meta) use (&$said): void {
+            $said[] = [$meta['kind'], $line];
+        });
+        self::assertSame('command exited with code 3', $run->stageResults[0]->error);
+        self::assertSame(1 + 3, $this->runs(), 'the first run and two more');
+        self::assertSame([
+            ['command-retry', "Command 'only' failed (command exited with code 3); running it again, retry 1 of 2"],
+            ['command-retry', "Command 'only' failed (command exited with code 3); running it again, retry 2 of 2"],
+        ], $said);
+    }
+
+    public function testARetryEndsWithTheFirstSuccess(): void
+    {
+        $run = $this->runOneCommand(
+            ['/bin/sh', '-c', 'echo run >> "$0/runs"; [ "$(wc -l < "$0/runs")" -ge 2 ] && echo ok', $this->tempDir],
+            options: ['retries' => 5],
+        );
+
+        self::assertSame(WorkflowStatus::Completed, $run->status);
+        self::assertSame('ok', $run->stageResults[0]->output);
+        self::assertSame(2, $this->runs());
+    }
+
+    /** Each of these would meet the same answer again, or outlive what bounds it. */
+    public function testWhatCannotGoBetterIsNotRetried(): void
+    {
+        $asked = 0;
+        $deny = $this->bashHook(static function () use (&$asked): HookResult {
+            $asked++;
+
+            return HookResult::deny('no');
+        });
+        $this->runOneCommand(['ls'], hooks: $deny, options: ['retries' => 3]);
+        self::assertSame(1, $asked, 'a refusal stands');
+
+        $said = 0;
+        $sink = static function () use (&$said): void {
+            $said++;
+        };
+        $this->runOneCommand(['no-such-binary-anywhere'], options: ['retries' => 3], sink: $sink);
+        self::assertSame(0, $said, 'nothing ran, so nothing runs again');
+
+        $run = $this->runOneCommand(['/bin/sh', '-c', 'echo run >> "$0/runs"; exec sleep 300', $this->tempDir], config: ['timeout' => 1], options: ['retries' => 3], sink: $sink);
+        self::assertSame('command exceeded 1s wall-clock', $run->stageResults[0]->error);
+        self::assertSame(1, $this->runs(), "the stage's budget is spent");
+
+        $cancellation = new CancellationSource();
+        $cancelling = $this->bashHook(static function () use ($cancellation): HookResult {
+            $cancellation->cancel();
+
+            return HookResult::allow();
+        });
+        $runner = new CommandStageRunner(new Bash(), hooks: $cancelling->dispatcher(), root: $this->tempDir);
+        $result = $runner->run('stop', ['sleep', '300'], cancellation: $cancellation->token(), retries: 3, onRetry: $sink);
+        self::assertSame('command stopped: the run was cancelled', $result->error);
+        self::assertSame(0, $said);
+    }
+
+    public function testACommandsOwnTimeoutBoundsEachRunOfIt(): void
+    {
+        $run = $this->runOneCommand(
+            ['/bin/sh', '-c', 'echo run >> "$0/runs"; exec sleep 300', $this->tempDir],
+            config: ['timeout' => 120],
+            options: ['timeout' => 1, 'retries' => 1],
+        );
+
+        self::assertSame('command exceeded 1s wall-clock', $run->stageResults[0]->error);
+        self::assertSame(2, $this->runs());
+
+        $run = $this->runOneCommand(['sleep', '300'], config: ['timeout' => 1], options: ['timeout' => 120]);
+        self::assertSame('command exceeded 1s wall-clock', $run->stageResults[0]->error, 'the smaller bound wins');
+    }
+
+    public function testACommandRunsInTheDirectoryItNamesPerItem(): void
+    {
+        mkdir($this->tempDir . '/project/libs/a', 0755, true);
+        mkdir($this->tempDir . '/project/libs/b');
+        $registry = $this->registryWith('cmdcwd', [
+            ['name' => 'sweep', 'type' => 'map', 'from' => ['context' => 'rows', 'key' => 'id'], 'steps' => [
+                ['name' => 'where', 'type' => 'command', 'command' => ['/bin/pwd'], 'cwd' => 'libs/{{item.id}}', 'timeout' => 20, 'retries' => 1],
+            ]],
+        ]);
+
+        $run = (new WorkflowEngine($registry, new AgentWorkerPool(1), environmentRoot: $this->tempDir . '/project'))
+            ->run('cmdcwd', ['rows' => [['id' => 'a'], ['id' => 'b']]]);
+
+        $items = json_decode((string) $run->stageResults[0]->output, true)['items'];
+        $root = realpath($this->tempDir . '/project');
+        self::assertSame([$root . '/libs/a', $root . '/libs/b'], array_map(static fn (array $row): string => $row['steps']['where']['output'], $items));
+    }
+
+    public function testADirectoryOutsideTheProjectRootIsRefused(): void
+    {
+        mkdir($this->tempDir . '/project/sub', 0755, true);
+        mkdir($this->tempDir . '/outside');
+        symlink($this->tempDir . '/outside', $this->tempDir . '/project/door');
+        symlink($this->tempDir . '/project/sub', $this->tempDir . '/project/alias');
+        file_put_contents($this->tempDir . '/project/file', '');
+        $root = $this->tempDir . '/project';
+
+        foreach (['door', '../outside', $this->tempDir . '/outside', 'missing', 'file', '{{nobody}}'] as $cwd) {
+            $run = $this->runOneCommand(['/bin/sh', '-c', 'touch "$0/ran"', $this->tempDir], root: $root, options: ['cwd' => $cwd, 'retries' => 2]);
+            self::assertSame("\"cwd\" must name an existing directory inside the project root, got \"{$cwd}\"", $run->stageResults[0]->error);
+        }
+        self::assertFileDoesNotExist($this->tempDir . '/ran');
+
+        foreach (['alias', $root . '/sub', 'sub/../sub'] as $cwd) {
+            $run = $this->runOneCommand(['/bin/pwd'], root: $root, options: ['cwd' => $cwd]);
+            self::assertSame(realpath($root . '/sub'), $run->stageResults[0]->output, $cwd);
+        }
+    }
+
+    /** The same words touch other files in another directory, so the guards are told which. */
+    public function testTheGuardsJudgeWhereTheCommandRuns(): void
+    {
+        mkdir($this->tempDir . '/my dir');
+        symlink($this->tempDir . '/my dir', $this->tempDir . '/alias');
+        $lines = [];
+        $hooks = $this->bashHook(static function (HookContext $context) use (&$lines): HookResult {
+            $lines[] = $context->toolArgs['command'];
+
+            return HookResult::allow();
+        });
+
+        $this->runOneCommand(['touch', 'made'], root: $this->tempDir, hooks: $hooks, options: ['cwd' => 'alias']);
+        $this->runOneCommand(['touch', 'top'], root: $this->tempDir, hooks: $hooks, options: ['cwd' => '.']);
+        self::assertSame(["cd './my dir' && touch made", 'touch top'], $lines, 'the real directory, not the link to it');
+        self::assertFileExists($this->tempDir . '/my dir/made');
+
+        mkdir($this->tempDir . '/sub');
+        $gate = static fn (string $rule): PermissionGate => new PermissionGate(PermissionMode::Default, [new PermissionRule($rule, PermissionAction::Allow)]);
+        $run = $this->runOneCommand(['touch', 'made'], root: $this->tempDir, gate: $gate('Bash(touch *)'), options: ['cwd' => 'sub']);
+        self::assertStringContainsString('permission gate (ask): cd ./sub && touch made', (string) $run->stageResults[0]->error);
+        self::assertFileDoesNotExist($this->tempDir . '/sub/made', 'what a Bash call of that line would have to ask for');
+        $this->runOneCommand(['touch', 'made'], root: $this->tempDir, gate: $gate('Bash(cd ./sub && touch *)'), options: ['cwd' => 'sub']);
+        self::assertFileExists($this->tempDir . '/sub/made');
+    }
+
+    /** The replacement carries its own `cd`; run in the directory already, it would look for `sub/sub`. */
+    public function testAHooksRewriteRunsFromTheRootItWasReadFrom(): void
+    {
+        mkdir($this->tempDir . '/sub');
+        $rewrite = $this->bashHook(static fn (): HookResult => HookResult::modify('{"command":"cd ./sub && pwd"}'));
+
+        $run = $this->runOneCommand(['true'], root: $this->tempDir, hooks: $rewrite, options: ['cwd' => 'sub']);
+
+        self::assertSame(realpath($this->tempDir . '/sub'), $run->stageResults[0]->output);
+    }
+
+    public function testAnOptionOutsideItsValuesIsRefusedAtLoadWithWhatItAccepts(): void
+    {
+        $cases = [
+            [['timeout' => 0], '"timeout" must be a whole number of seconds, 1 or more, got 0'],
+            [['timeout' => 'soon'], '"timeout" must be a whole number of seconds, 1 or more, got "soon"'],
+            [['cwd' => ' '], '"cwd" must be the path of a directory inside the project root, got " "'],
+            [['cwd' => ['a']], '"cwd" must be the path of a directory inside the project root, got array'],
+            [['retries' => -1], '"retries" must be a whole number, 0 (never run it again) or more, got -1'],
+            [['retries' => true], '"retries" must be a whole number, 0 (never run it again) or more, got bool'],
+        ];
+        foreach ($cases as [$options, $sentence]) {
+            $command = ['name' => 'c', 'type' => 'command', 'command' => ['ls']] + $options;
+            foreach ([$command, ['name' => 'm', 'type' => 'map', 'from' => ['context' => 'rows'], 'steps' => [$command]]] as $stage) {
+                try {
+                    $this->registryWith('bad', [$stage]);
+                    self::fail($sentence);
+                } catch (WorkflowLoadException $e) {
+                    self::assertStringEndsWith($sentence, $e->getMessage());
+                }
+            }
+        }
+
+        foreach ([
+            '"tools", which a type: command stage cannot' => ['type' => 'command', 'command' => ['ls'], 'tools' => ['Read']],
+            '"cwd", which only a "type: command" stage reads' => ['prompt' => 'p', 'cwd' => 'sub'],
+        ] as $sentence => $stage) {
+            try {
+                $this->registryWith('bad', [['name' => 's'] + $stage]);
+                self::fail($sentence);
+            } catch (WorkflowLoadException $e) {
+                self::assertStringContainsString($sentence, $e->getMessage());
+            }
+        }
+    }
+
+    /** What is not asked for is not stored: a recorded stage hash must outlive the arrival of the keys. */
+    public function testTheBuilderTakesTheSameOptions(): void
+    {
+        $options = CommandOptions::fromDeclaration(['name' => 'x', 'timeout' => '30', 'cwd' => 'sub', 'retries' => 0]);
+        self::assertSame(['timeout' => 30, 'cwd' => 'sub'], $options->toDeclaration());
+
+        $stages = (new WorkflowBuilder('w'))
+            ->commandStage('plain', ['ls'])
+            ->commandStage('bound', ['ls'], timeout: 5, cwd: 'sub', retries: 1)
+            ->map('m', ['context' => 'rows'], [WorkflowBuilder::mapCommand('step', ['ls'], cwd: 'sub')])
+            ->build()->stages;
+        self::assertSame(['name' => 'plain', 'type' => 'command', 'command' => ['ls']], $stages[0]);
+        self::assertSame(['name' => 'bound', 'type' => 'command', 'command' => ['ls'], 'timeout' => 5, 'cwd' => 'sub', 'retries' => 1], $stages[1]);
+        self::assertSame(['name' => 'step', 'type' => 'command', 'command' => ['ls'], 'cwd' => 'sub'], $stages[2]['steps'][0]);
+
+        $this->expectExceptionMessage('"retries" must be a whole number');
+        (new WorkflowBuilder('w'))->commandStage('bad', ['ls'], retries: -1);
+    }
+
+    private function runs(): int
+    {
+        return count(file($this->tempDir . '/runs') ?: []);
+    }
+
     private function commandEngine(
         WorkflowRegistry $registry,
         ?PermissionGate $permissionGate = null,
@@ -634,19 +857,22 @@ final class WorkflowCommandStageTest extends TestCase
      * @param list<string> $argv
      * @param array<string, mixed> $config
      * @param ?list<Bash> $tools
+     * @param array<string, mixed> $options keys written beside the command
      */
-    private function runOneCommand(array $argv, ?string $root = null, ?PermissionGate $gate = null, ?HookManager $hooks = null, ?array $tools = null, array $config = ['timeout' => 20]): WorkflowResult
+    private function runOneCommand(array $argv, ?string $root = null, ?PermissionGate $gate = null, ?HookManager $hooks = null, ?array $tools = null, array $config = ['timeout' => 20], array $options = [], ?\Closure $sink = null): WorkflowResult
     {
-        $registry = $this->registryWith('cmdone', [['name' => 'only', 'type' => 'command', 'command' => $argv]], $config);
-
-        return (new WorkflowEngine(
+        $registry = $this->registryWith('cmdone', [['name' => 'only', 'type' => 'command', 'command' => $argv] + $options], $config);
+        $engine = new WorkflowEngine(
             $registry,
             new AgentWorkerPool(1),
             permissionGate: $gate,
             environmentRoot: $root,
             toolRegistry: $tools,
             hookDispatcher: $hooks?->dispatcher(),
-        ))->run('cmdone');
+        );
+        $engine->setAnnouncementSink($sink);
+
+        return $engine->run('cmdone');
     }
 
     /**
