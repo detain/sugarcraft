@@ -232,6 +232,7 @@ export const WEB_STRINGS_EN: Record<string, string> = {
     "web.chrome.connection.signed_out": "signed out",
     "web.chrome.connection.stopped": "disconnected",
     "web.chrome.connection.unknown": "The connection broke before the server answered, so this may or may not have been done. Before you do it again, look here: {where}",
+    "web.chrome.connection.unknown_message": "The connection broke before the server answered, so this may or may not have been done. Look at the conversation first: the text is back in the box, and Enter sends it.",
     "web.chrome.connection.waits": "The server already has the message “{text}”. It waits for its turn, and was not sent again.",
     "web.chrome.help.action_help": "This help",
     "web.chrome.help.action_palette": "Command palette",
