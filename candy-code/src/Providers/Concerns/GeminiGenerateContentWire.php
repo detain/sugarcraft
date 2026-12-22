@@ -12,6 +12,7 @@ use SugarCraft\Code\Providers\AttachmentEncoding;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\EffortBudget;
+use SugarCraft\Code\Providers\ProviderFailure;
 use SugarCraft\Code\Providers\ThinkingCapability;
 use SugarCraft\Code\Providers\TransientFailure;
 use SugarCraft\Code\Usage;
@@ -158,12 +159,7 @@ trait GeminiGenerateContentWire
                 yield $pendingUsage;
             }
         } catch (\Throwable $e) {
-            yield new CompleteResponse(
-                content: '',
-                isError: true,
-                errorMessage: $e->getMessage(),
-                errorTransient: TransientFailure::isTransient($e),
-            );
+            yield ProviderFailure::of($e)->toResponse();
         }
     }
 

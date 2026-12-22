@@ -7,8 +7,10 @@ namespace SugarCraft\Code\Tests\Providers;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Handler\MockHandler as GuzzleMockHandler;
 use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\NoSeekStream;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Messages\AssistantMessage;
 use SugarCraft\Code\Messages\UserMessage;
@@ -17,6 +19,7 @@ use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Providers\EmbeddingsRequest;
 use SugarCraft\Code\Providers\GeminiProvider;
 use SugarCraft\Code\Providers\ProviderException;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Providers\VertexProvider;
 
 /**
@@ -359,6 +362,33 @@ final class GeminiProviderTest extends TestCase
 
         $this->assertCount(1, $chunks);
         $this->assertSame('Gemini streamGenerateContent: the prompt was blocked before generation (BLOCK).', $chunks[0]->errorMessage);
+    }
+
+    public function testARefusedStreamCarriesTheServersMessageAndItsKind(): void
+    {
+        $refuse = static function (int $status, string $message): CompleteResponse {
+            $provider = new GeminiProvider('local-test-credential', 'https://x.invalid', 'gemini-2.5-flash', httpStream: static function () use ($status, $message): iterable {
+                // The body of a streamed request can be read once.
+                throw RequestException::create(
+                    new Request('POST', 'https://x.invalid', ['x-goog-api-key' => 'local-test-credential']),
+                    new Response($status, [], new NoSeekStream(Utils::streamFor((string) json_encode(['error' => ['message' => $message]])))),
+                );
+                yield [];
+            });
+            $chunks = iterator_to_array($provider->completeStream(new CompleteRequest(model: 'gemini-2.5-flash', messages: [new UserMessage('hi')])), false);
+            self::assertCount(1, $chunks);
+
+            return $chunks[0];
+        };
+
+        $access = $refuse(403, 'local-test-credential is not valid.');
+        $this->assertSame('HTTP 403: [REDACTED] is not valid.', $access->errorMessage);
+        $this->assertSame(ProviderFailureKind::Access, $access->errorKind);
+        $this->assertFalse($access->errorTransient);
+
+        $overflow = $refuse(413, 'Too many tokens.');
+        $this->assertTrue($overflow->errorContextOverflow);
+        $this->assertSame(ProviderFailureKind::Overflow, $overflow->errorKind);
     }
 
     // -------------------------------------------------------------------------
