@@ -276,6 +276,7 @@ final class ApprovalGateTest extends TestCase
         // recovery admits only in the explicitly opted-in open posture.
         $this->bootRouter(['approvals' => ['open' => true]]);
         $this->inboundDm('bind me', false, 'm-1');
+        $this->serve->pendingItems = [['askId' => 'ask_restart', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'source' => 'gate']];
 
         $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
         self::runFor($this->loop, 300);

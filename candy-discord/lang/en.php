@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => 'Queued behind the running turn.',
     'channels.discord.ack.stop' => 'Interrupting the running turn…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" needs a configured approver (approvals.approvers). Answer once or deny, or ask an approver.',
+    'channels.discord.approval.is_question' => '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.',
     'channels.discord.approval.asked' => '`{tool}` wants to run — allow it?',
     'channels.discord.approval.closed' => '⛔ Approvals are closed: this bot has no approver roster, so answers are refused. Configure approvals.approvers, or opt in to same-conversation answers with approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Approval expired.',

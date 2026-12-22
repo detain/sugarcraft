@@ -85,6 +85,9 @@ final class FakeServe implements HostServices
 
     public int $execSeen = 0;
 
+    /** @var list<array<string, mixed>> the open asks `permission.pending` lists */
+    public array $pendingItems = [];
+
     public ?string $lastReply = null;
 
     public ?string $lastNote = null;
@@ -292,7 +295,7 @@ final class FakeServe implements HostServices
 
     public function pendingPermissions(): PromiseInterface
     {
-        return resolve(['pending' => []]);
+        return resolve(['items' => $this->pendingItems]);
     }
 
     public function subscribeEvents(\Closure $listener): PromiseInterface

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always" には承認者の設定が必要です（channels.msteams approvals.approvers）。一度だけ許可するか拒否するか、承認者に確認してください。',
+    'channels.msteams.approval.is_question' => '⛔ これはエージェントからの質問なので、承認しても回答になりません。質問はまだ開いています。candy-code で回答するか、拒否して辞退してください。',
     'channels.msteams.approval.ask' => "candy-code が **{tool}** の実行を求めています。\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ 承認の期限が切れました。質問がまだ開いている間に /approve <askId> once|always|deny で回答してください。',
     'channels.msteams.approval.not_yours' => '⛔ この承認に回答する権限がありません。',

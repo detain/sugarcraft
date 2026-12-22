@@ -56,6 +56,9 @@ abstract class ConversationRouterCore
         'deny' => 'reject',
     ];
 
+    /** The host's tool that puts a question of the agent's to the user. */
+    private const QUESTION_TOOL = 'AskUser';
+
     /** @var array<string, PlatformFace> "<platform>:<account>" (plus a bare "<platform>" fallback alias) → face */
     protected array $channels = [];
 
@@ -70,6 +73,9 @@ abstract class ConversationRouterCore
 
     /** @var array<string, string> askId → sessionId (an answer names only the ask) */
     protected array $askSession = [];
+
+    /** @var array<string,bool> askId → whether it is a question the agent put to the user, which an approval does not answer */
+    private array $askIsQuestion = [];
 
     /** @var array<string, string> askId → per-ask answer nonce minted at presentation (C-1) */
     protected array $askNonce = [];
@@ -394,7 +400,7 @@ abstract class ConversationRouterCore
             case 'permission.resolved':
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
-                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
+                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channelFaces() as $candidate) {
                         $candidate->retireApproval($askId, $this->resolvedLine($verdict, $data));
@@ -480,6 +486,7 @@ abstract class ConversationRouterCore
         $nonce = \bin2hex(\random_bytes(8));
         $this->presentedAsks[$askId] = true;
         $this->askSession[$askId] = $sessionId;
+        $this->askIsQuestion[$askId] = self::isQuestion($ask);
         $this->askNonce[$askId] = $nonce;
         $this->askConversation[$askId] = $conversationKey;
         $this->askRef[$askId] = (array) $conversation['ref'];
@@ -503,6 +510,12 @@ abstract class ConversationRouterCore
      * conversation; the text face must answer inside the ask's
      * conversation. A refused answer leaves the ask pending for a
      * legitimate approver and is surfaced as a deny line.
+     *
+     * A question the agent put to the user (`AskUser`) takes words for an
+     * answer, and an approval carries none: passed on, it reached the agent
+     * as the approver's name in the user's mouth, or as a yes nobody said. It
+     * is refused with a line that says so, and the question stays open.
+     * Denying one declines it.
      *
      * @param array<string,mixed> $actor
      * @param string              $nonce           custom_id / card-data nonce ('' = text face)
@@ -531,6 +544,27 @@ abstract class ConversationRouterCore
         }
         if (!$this->answerIsBound($sessionId, $askId, $nonce, $conversationKey, $face)) {
             $this->refuseUnbound($askId, $userId, $face);
+
+            return;
+        }
+        if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
+            // Never presented here (`/approve` after a restart): what it is
+            // comes first, and an ask the host does not know is not approved.
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
+                if ($ask === null) {
+                    $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
+                    $this->sayWhereAsked($askId, 'approval.refused');
+
+                    return;
+                }
+                $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+            });
+
+            return;
+        }
+        if ($verdict !== 'reject' && $this->askIsQuestion[$askId]) {
+            $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
+            $this->sayWhereAsked($askId, 'approval.is_question');
 
             return;
         }
@@ -575,23 +609,55 @@ abstract class ConversationRouterCore
 
             return;
         }
-        $this->serve->call('permission.pending', [])->then(
-            function (array $r) use ($askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
-                foreach ((array) ($r['pending'] ?? $r['asks'] ?? []) as $entry) {
-                    if (\is_array($entry) && (string) ($entry['askId'] ?? '') === $askId) {
-                        $sid = (string) ($entry['sessionId'] ?? '');
-                        if ($sid !== '') {
-                            $this->askSession[$askId] = $sid;
-                            $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
+            $sid = (string) ($ask['sessionId'] ?? '');
+            if ($sid === '') {
+                $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
 
-                            return;
-                        }
+                return;
+            }
+            $this->askSession[$askId] = $sid;
+            $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+        });
+    }
+
+    /**
+     * The open ask $askId as the host lists it, null when it lists none; what
+     * kind of ask it is is kept for {@see answerApproval()}.
+     *
+     * @return PromiseInterface<?array<string,mixed>>
+     */
+    private function pendingAsk(string $askId): PromiseInterface
+    {
+        return $this->serve->call('permission.pending', [])->then(
+            function (array $r) use ($askId): ?array {
+                foreach ((array) ($r['items'] ?? $r['pending'] ?? $r['asks'] ?? []) as $entry) {
+                    if (\is_array($entry) && (string) ($entry['askId'] ?? '') === $askId) {
+                        $this->askIsQuestion[$askId] = self::isQuestion($entry);
+
+                        return $entry;
                     }
                 }
-                $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
+
+                return null;
             },
-            fn (\Throwable $e) => $this->log->warn('permission_pending_failed', ['error' => $e->getMessage()]),
+            function (\Throwable $e): null {
+                $this->log->warn('permission_pending_failed', ['error' => $e->getMessage()]);
+
+                return null;
+            },
         );
+    }
+
+    /**
+     * Whether $ask is the agent's own question to the user. A hook that asks
+     * about the call puts an ordinary approval, and says so in `source`.
+     *
+     * @param array<string,mixed> $ask
+     */
+    private static function isQuestion(array $ask): bool
+    {
+        return ($ask['tool'] ?? null) === self::QUESTION_TOOL && \str_starts_with((string) ($ask['source'] ?? 'tool:'), 'tool:');
     }
 
     /**
@@ -638,15 +704,7 @@ abstract class ConversationRouterCore
      */
     private function refuseAlways(string $askId): void
     {
-        $key = $this->askConversation[$askId] ?? null;
-        $ref = $this->askRef[$askId] ?? null;
-        if ($key === null || !\is_array($ref)) {
-            return;
-        }
-        $channel = $this->channelFor($key);
-        if ($channel !== null) {
-            $this->deliver($channel, $ref, $this->t('approval.always_needs_approver'));
-        }
+        $this->sayWhereAsked($askId, 'approval.always_needs_approver');
     }
 
     /**
@@ -658,14 +716,17 @@ abstract class ConversationRouterCore
     private function refuseUnbound(string $askId, string $userId, string $face): void
     {
         $this->log->warn('approval_answer_unbound', ['ask' => $askId, 'actor' => $userId, 'face' => $face]);
+        $this->sayWhereAsked($askId, 'approval.refused');
+    }
+
+    /** Say $line in the conversation the ask was presented in. */
+    private function sayWhereAsked(string $askId, string $line): void
+    {
         $key = $this->askConversation[$askId] ?? null;
         $ref = $this->askRef[$askId] ?? null;
-        if ($key === null || !\is_array($ref)) {
-            return;
-        }
-        $channel = $this->channelFor($key);
+        $channel = $key === null || !\is_array($ref) ? null : $this->channelFor($key);
         if ($channel !== null) {
-            $this->deliver($channel, $ref, $this->t('approval.refused'));
+            $this->deliver($channel, $ref, $this->t($line));
         }
     }
 

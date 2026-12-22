@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => '已排在正在執行的輪次之後。',
     'channels.discord.ack.stop' => '正在中斷正在執行的輪次…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" 需要已設定的核准者（approvals.approvers）。請單次允許或拒絕，或請核准者處理。',
+    'channels.discord.approval.is_question' => '⛔ 這是代理提出的問題，核准並不算回答。問題仍未關閉：請在 candy-code 中回答，或拒絕以表示不回答。',
     'channels.discord.approval.asked' => '`{tool}` 想要執行——允許嗎？',
     'channels.discord.approval.closed' => '⛔ 審批已關閉：此機器人未設定核准者，因此回答被拒絕。請設定 approvals.approvers，或用 approvals.open: true 明確允許在此對話中回答。',
     'channels.discord.approval.expired' => '⌛ 審批已過期。',

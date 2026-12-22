@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always" 需要已設定的核准者（channels.msteams approvals.approvers）。請單次允許或拒絕，或請核准者處理。',
+    'channels.msteams.approval.is_question' => '⛔ 這是代理提出的問題，核准並不算回答。問題仍未關閉：請在 candy-code 中回答，或拒絕以表示不回答。',
     'channels.msteams.approval.ask' => "candy-code 請求執行 **{tool}**。\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ 審批已過期；請在該請求仍未關閉時使用 /approve <askId> once|always|deny 回覆。',
     'channels.msteams.approval.not_yours' => '⛔ 此審批輪不到您答覆。',

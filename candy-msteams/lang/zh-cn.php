@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always" 需要已配置的审批人（channels.msteams approvals.approvers）。请单次允许或拒绝，或请审批人处理。',
+    'channels.msteams.approval.is_question' => '⛔ 这是智能体提出的问题，批准并不算回答。问题仍未关闭：请在 candy-code 中回答，或拒绝以表示不回答。',
     'channels.msteams.approval.ask' => "candy-code 请求运行 **{tool}**。\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ 审批已过期；请在该请求仍未关闭时使用 /approve <askId> once|always|deny 回复。',
     'channels.msteams.approval.not_yours' => '⛔ 此审批轮不到您答复。',

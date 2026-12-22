@@ -46,6 +46,9 @@ final class Bridge
     /** @var array<string, string> askId → sessionId (an answer names only the ask). INVARIANT: holds only live asks — the close seam prunes a gone session's rows. */
     private array $askSession = [];
 
+    /** @var array<string, bool> askId → whether it is a question of the agent's, which an approval does not answer */
+    private array $askIsQuestion = [];
+
     public function __construct(
         private readonly ServeBridge $serve,
         private readonly SessionMap $map,
@@ -236,7 +239,7 @@ final class Bridge
             case 'permission.resolved':
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
-                    unset($this->presentedAsks[$askId], $this->askSession[$askId]);
+                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId]);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channels as $candidate) {
                         $candidate->retireApproval($askId, self::resolvedLine($verdict, $data));
@@ -283,7 +286,7 @@ final class Bridge
             }
         }
         foreach ($orphaned as $askId) {
-            unset($this->askSession[$askId], $this->presentedAsks[$askId]);
+            unset($this->askSession[$askId], $this->presentedAsks[$askId], $this->askIsQuestion[$askId]);
         }
         foreach ($this->channels as $channel) {
             foreach ($orphaned as $askId) {
@@ -324,6 +327,7 @@ final class Bridge
         }
         $this->presentedAsks[$askId] = true;
         $this->askSession[$askId] = $sessionId;
+        $this->askIsQuestion[$askId] = self::isQuestion($ask);
         $channel->promptApproval($conversation['ref'], $sessionId, $ask);
     }
 
@@ -340,6 +344,35 @@ final class Bridge
             $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
             $this->serve->respondPermission($sessionId, $askId, 'reject', "refused: {$userId} is not an approver")
                 ->then(null, fn (\Throwable $e) => $this->log->warn('approval_refuse_failed', ['error' => $e->getMessage()]));
+
+            return;
+        }
+        // A question the agent put to the user takes words for an answer, and
+        // an approval carries none: passed on, it would reach the agent as the
+        // approver's name in the user's mouth. It stays open.
+        if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor): void {
+                if ($ask === null) {
+                    $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
+
+                    return;
+                }
+                $this->answerApproval($sessionId, $askId, $verdict, $actor);
+            });
+
+            return;
+        }
+        if ($verdict !== 'reject' && $this->askIsQuestion[$askId]) {
+            $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
+            $conversation = $this->map->lastConversation($sessionId);
+            $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
+            if ($conversation !== null && $channel !== null) {
+                $this->deliver(
+                    $channel,
+                    $conversation['ref'],
+                    '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.',
+                );
+            }
 
             return;
         }
@@ -376,23 +409,54 @@ final class Bridge
 
             return;
         }
-        $this->serve->call('permission.pending', [])->then(
-            function (array $r) use ($askId, $verdict, $actor): void {
-                foreach ((array) ($r['pending'] ?? $r['asks'] ?? []) as $entry) {
-                    if (\is_array($entry) && (string) ($entry['askId'] ?? '') === $askId) {
-                        $sid = (string) ($entry['sessionId'] ?? '');
-                        if ($sid !== '') {
-                            $this->askSession[$askId] = $sid;
-                            $this->answerApproval($sid, $askId, $verdict, $actor);
+        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor): void {
+            $sid = (string) ($ask['sessionId'] ?? '');
+            if ($sid === '') {
+                $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
 
-                            return;
-                        }
+                return;
+            }
+            $this->askSession[$askId] = $sid;
+            $this->answerApproval($sid, $askId, $verdict, $actor);
+        });
+    }
+
+    /**
+     * The open ask $askId as the serve lists it, null when it lists none.
+     *
+     * @return PromiseInterface<?array<string,mixed>>
+     */
+    private function pendingAsk(string $askId): PromiseInterface
+    {
+        return $this->serve->call('permission.pending', [])->then(
+            function (array $r) use ($askId): ?array {
+                foreach ((array) ($r['items'] ?? $r['pending'] ?? $r['asks'] ?? []) as $entry) {
+                    if (\is_array($entry) && (string) ($entry['askId'] ?? '') === $askId) {
+                        $this->askIsQuestion[$askId] = self::isQuestion($entry);
+
+                        return $entry;
                     }
                 }
-                $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
+
+                return null;
             },
-            fn (\Throwable $e) => $this->log->warn('permission_pending_failed', ['error' => $e->getMessage()]),
+            function (\Throwable $e): null {
+                $this->log->warn('permission_pending_failed', ['error' => $e->getMessage()]);
+
+                return null;
+            },
         );
+    }
+
+    /**
+     * Whether $ask is the agent's own question to the user, not a hook's
+     * question about the call (which says so in `source`).
+     *
+     * @param array<string,mixed> $ask
+     */
+    private static function isQuestion(array $ask): bool
+    {
+        return ($ask['tool'] ?? null) === 'AskUser' && \str_starts_with((string) ($ask['source'] ?? 'tool:'), 'tool:');
     }
 
     // ── plumbing ────────────────────────────────────────────────────────

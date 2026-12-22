@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always" precisa de um aprovador configurado (channels.msteams approvals.approvers). Responda uma vez ou negue, ou peça a um aprovador.',
+    'channels.msteams.approval.is_question' => '⛔ Esta é uma pergunta do agente, por isso aprová-la não lhe responde. Continua aberta: responda no candy-code ou negue para recusar.',
     'channels.msteams.approval.ask' => "O candy-code pretende executar **{tool}**.\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ A aprovação expirou; responda com /approve <askId> once|always|deny enquanto o pedido estiver aberto.',
     'channels.msteams.approval.not_yours' => '⛔ Esta aprovação não é sua para responder.',

@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => '已排在正在运行的轮次之后。',
     'channels.discord.ack.stop' => '正在中断正在运行的轮次…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" 需要已配置的审批人（approvals.approvers）。请单次允许或拒绝，或请审批人处理。',
+    'channels.discord.approval.is_question' => '⛔ 这是智能体提出的问题，批准并不算回答。问题仍未关闭：请在 candy-code 中回答，或拒绝以表示不回答。',
     'channels.discord.approval.asked' => '`{tool}` 想要运行——允许吗？',
     'channels.discord.approval.closed' => '⛔ 审批已关闭：此机器人未配置审批人，因此回答被拒绝。请配置 approvals.approvers，或用 approvals.open: true 明确允许在此会话中回答。',
     'channels.discord.approval.expired' => '⌛ 审批已过期。',

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always"에는 설정된 승인자가 필요합니다 (channels.msteams approvals.approvers). 한 번만 답하거나 거부하거나 승인자에게 문의하세요.',
+    'channels.msteams.approval.is_question' => '⛔ 이것은 에이전트의 질문이므로 승인해도 답변이 되지 않습니다. 질문은 아직 열려 있습니다. candy-code에서 답하거나 거부하여 사양하세요.',
     'channels.msteams.approval.ask' => "candy-code가 **{tool}** 실행을 요청하고 있습니다.\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ 승인 시간이 만료되었습니다. 요청이 열려 있는 동안 /approve <askId> once|always|deny 로 답해 주세요.',
     'channels.msteams.approval.not_yours' => '⛔ 이 승인에 답변할 수 없습니다.',

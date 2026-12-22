@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always" braucht einen konfigurierten Freigebenden (channels.msteams approvals.approvers). Antworte einmal oder lehne ab, oder frage einen Freigebenden.',
+    'channels.msteams.approval.is_question' => '⛔ Das ist eine Frage des Agenten, eine Freigabe beantwortet sie nicht. Sie ist noch offen: Beantworte sie in candy-code oder lehne sie ab.',
     'channels.msteams.approval.ask' => "candy-code möchte **{tool}** ausführen.\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ Die Freigabe ist abgelaufen; antworte mit /approve <askId> once|always|deny, solange die Anfrage noch offen ist.',
     'channels.msteams.approval.not_yours' => '⛔ Du darfst diese Freigabe nicht beantworten.',

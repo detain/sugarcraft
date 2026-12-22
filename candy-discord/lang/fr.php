@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => 'Mis en file d\'attente après le tour en cours.',
     'channels.discord.ack.stop' => 'Interruption du tour en cours…',
     'channels.discord.approval.always_needs_approver' => '⛔ « always » nécessite un approbateur configuré (approvals.approvers). Répondez une fois ou refusez, ou demandez à un approbateur.',
+    'channels.discord.approval.is_question' => '⛔ C\'est une question de l\'agent : l\'approuver n\'y répond pas. Elle reste ouverte : répondez-y dans candy-code, ou refusez-la.',
     'channels.discord.approval.asked' => '`{tool}` veut s\'exécuter — autoriser ?',
     'channels.discord.approval.closed' => '⛔ Les approbations sont fermées : ce bot n\'a aucun approbateur configuré, les réponses sont donc refusées. Configurez approvals.approvers, ou autorisez explicitement les réponses dans la conversation avec approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Approbation expirée.',

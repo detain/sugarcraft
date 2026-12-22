@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => 'Поставлено в очередь после текущего хода.',
     'channels.discord.ack.stop' => 'Прерываю текущий ход…',
     'channels.discord.approval.always_needs_approver' => '⛔ «always» требует настроенного утверждающего (approvals.approvers). Ответьте один раз или отклоните, либо обратитесь к утверждающему.',
+    'channels.discord.approval.is_question' => '⛔ Это вопрос агента, и одобрение на него не отвечает. Он всё ещё открыт: ответьте в candy-code или отклоните его.',
     'channels.discord.approval.asked' => 'Разрешить выполнить `{tool}`?',
     'channels.discord.approval.closed' => '⛔ Утверждения закрыты: у этого бота нет настроенных утверждающих, поэтому ответы отклоняются. Настройте approvals.approvers или явно разрешите ответы в разговоре через approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Одобрение просрочено.',

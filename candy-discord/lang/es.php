@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => 'En cola detrás del turno en curso.',
     'channels.discord.ack.stop' => 'Interrumpiendo el turno en curso…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" necesita un aprobador configurado (approvals.approvers). Responde una vez o deniega, o pide a un aprobador.',
+    'channels.discord.approval.is_question' => '⛔ Esto es una pregunta del agente, así que aprobarla no la responde. Sigue abierta: respóndela en candy-code o deniégala para rechazarla.',
     'channels.discord.approval.asked' => '¿Permitir que `{tool}` se ejecute?',
     'channels.discord.approval.closed' => '⛔ Las aprobaciones están cerradas: este bot no tiene aprobadores configurados, así que las respuestas se rechazan. Configura approvals.approvers o admite explícitamente respuestas en la conversación con approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Aprobación caducada.',

@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ "always" needs a configured approver (channels.msteams approvals.approvers). Answer once or deny, or ask an approver.',
+    'channels.msteams.approval.is_question' => '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.',
     'channels.msteams.approval.ask' => "candy-code is asking to run **{tool}**.\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ Approval expired; answer with /approve <askId> once|always|deny while the ask is still open.',
     'channels.msteams.approval.not_yours' => '⛔ This approval is not yours to answer.',

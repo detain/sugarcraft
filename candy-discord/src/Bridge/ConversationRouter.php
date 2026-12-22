@@ -224,6 +224,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approve.resolved_default' => 'channels.discord.approve.resolved_default',
             'approve.hint' => 'channels.discord.approve.hint',
             'approval.always_needs_approver' => 'channels.discord.approval.always_needs_approver',
+            'approval.is_question' => 'channels.discord.approval.is_question',
             'approval.closed' => 'channels.discord.approval.closed',
             'approval.refused' => 'channels.discord.approval.refused',
             'approval.not_yours' => 'channels.discord.approval.not_yours',

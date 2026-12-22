@@ -10,6 +10,7 @@ declare(strict_types=1);
 
 return [
     'channels.msteams.approval.always_needs_approver' => '⛔ «always» требует настроенного утверждающего (channels.msteams approvals.approvers). Ответьте один раз или отклоните, либо обратитесь к утверждающему.',
+    'channels.msteams.approval.is_question' => '⛔ Это вопрос агента, и одобрение на него не отвечает. Он всё ещё открыт: ответьте в candy-code или отклоните его.',
     'channels.msteams.approval.ask' => "candy-code запрашивает разрешение на выполнение **{tool}**.\n{reason}\n```\n{rendered}\n```",
     'channels.msteams.approval.expired' => '⌛ Время подтверждения истекло; ответьте командой /approve <askId> once|always|deny, пока запрос ещё открыт.',
     'channels.msteams.approval.not_yours' => '⛔ Отвечать на это одобрение — не вам.',

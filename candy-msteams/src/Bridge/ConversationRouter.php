@@ -520,6 +520,7 @@ final class ConversationRouter extends ConversationRouterCore
             'approve.resolved_default' => 'channels.msteams.approve.resolved_default',
             'approve.hint' => 'channels.msteams.approve.hint',
             'approval.always_needs_approver' => 'channels.msteams.approval.always_needs_approver',
+            'approval.is_question' => 'channels.msteams.approval.is_question',
             'approval.refused' => 'channels.msteams.approval.refused',
             'approval.not_yours' => 'channels.msteams.approval.not_yours',
             'replay.gap' => 'channels.msteams.replay.gap',

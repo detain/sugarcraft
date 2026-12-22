@@ -16,6 +16,7 @@ return [
     'channels.discord.ack.queue' => 'In der Warteschlange hinter dem laufenden Durchgang.',
     'channels.discord.ack.stop' => 'Laufender Durchgang wird unterbrochen…',
     'channels.discord.approval.always_needs_approver' => '⛔ "always" braucht einen konfigurierten Freigebenden (approvals.approvers). Antworte einmal oder lehne ab, oder frage einen Freigebenden.',
+    'channels.discord.approval.is_question' => '⛔ Das ist eine Frage des Agenten, eine Freigabe beantwortet sie nicht. Sie ist noch offen: Beantworte sie in candy-code oder lehne sie ab.',
     'channels.discord.approval.asked' => '`{tool}` möchte ausgeführt werden – erlauben?',
     'channels.discord.approval.closed' => '⛔ Freigaben sind geschlossen: Dieser Bot hat keine Freigebenden konfiguriert, Antworten werden daher abgelehnt. Konfiguriere approvals.approvers oder erlaube Antworten im Gespräch ausdrücklich mit approvals.open: true.',
     'channels.discord.approval.expired' => '⌛ Genehmigung abgelaufen.',

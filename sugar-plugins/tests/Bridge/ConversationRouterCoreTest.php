@@ -447,6 +447,53 @@ final class ConversationRouterCoreTest extends TestCase
         $this->assertContains('[approval.always_needs_approver]', $this->face->delivered);
     }
 
+    /** Passed on, the approver's name (or a plain yes) would reach the agent as what the user answered. */
+    public function testApprovingAQuestionOfTheAgentsAnswersNothingAndLeavesItOpen(): void
+    {
+        foreach (['once', 'always'] as $verdict) {
+            $this->build(1000, ['approvals' => ['approvers' => ['u1']]]);
+            $this->bindWithPrompt();
+            $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'AskUser', 'source' => 'tool:AskUser', 'arguments' => ['question' => 'Which store?', 'options' => ['SQLite', 'Postgres']]]);
+            $nonce = $this->face->approvals[0]['nonce'];
+
+            $this->router->answerApproval('s1', 'a1', $verdict, ['userId' => 'u1', 'name' => 'Bob'], $nonce, self::KEY, 'button');
+            $this->assertSame([], $this->serve->permissionAnswers, $verdict);
+            $this->assertContains('[approval.is_question]', $this->face->delivered);
+
+            $this->router->answerApproval('s1', 'a1', 'reject', ['userId' => 'u1', 'name' => 'Bob'], $nonce, self::KEY, 'button');
+            $this->assertSame([['sessionId' => 's1', 'askId' => 'a1', 'reply' => 'reject', 'note' => 'refused by Bob']], $this->serve->permissionAnswers);
+        }
+    }
+
+    /** A hook that asks about the call puts an approval like any other. */
+    public function testAHooksQuestionAboutAnAskUserCallIsApproved(): void
+    {
+        $this->build();
+        $this->bindWithPrompt();
+        $this->emitDurable('permission.requested', 2, ['askId' => 'a1', 'tool' => 'AskUser', 'source' => 'hook:confirm']);
+
+        $this->router->answerApproval('s1', 'a1', 'once', ['userId' => 'u1'], $this->face->approvals[0]['nonce'], self::KEY, 'button');
+
+        $this->assertSame('once', $this->serve->permissionAnswers[0]['reply'] ?? null);
+    }
+
+    /** `/approve` after a restart: what the ask is comes from the host, and an ask it does not list is not approved. */
+    public function testATextApprovalOfAnAskNeverPresentedHereLooksUpWhatItIs(): void
+    {
+        foreach ([[['tool' => 'Bash', 'source' => 'gate'], 1, null], [['tool' => 'AskUser', 'source' => 'tool:AskUser'], 0, '[approval.is_question]'], [null, 0, '[approval.refused]']] as [$ask, $answers, $said]) {
+            $this->build();
+            $this->bindWithPrompt();
+            $this->serve->callReplies['permission.pending'] = ['items' => $ask === null ? [] : [['askId' => 'a9', 'sessionId' => 's1', ...$ask]]];
+
+            $this->router->runCommand('fake', self::KEY, [...self::REF, '__actor' => ['userId' => 'u1']], ['name' => 'approve', 'args' => ['a9', 'once']]);
+
+            $this->assertCount($answers, $this->serve->permissionAnswers);
+            if ($said !== null) {
+                $this->assertContains($said, $this->face->delivered);
+            }
+        }
+    }
+
     public function testAResolvedApprovalIsRetiredOnEveryFace(): void
     {
         $this->build();

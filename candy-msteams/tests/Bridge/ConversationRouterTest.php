@@ -323,6 +323,7 @@ final class ConversationRouterTest extends TestCase
     {
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
+        $this->serve->pendingItems = [['askId' => 'ask_9', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'source' => 'gate']];
 
         $this->router->answerApproval('sess_fixture_1', 'ask_9', 'once', ['userId' => 'rando', 'name' => 'R'], '', self::DM_KEY, 'text');
         self::runFor($this->loop, 300);
