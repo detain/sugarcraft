@@ -72,6 +72,8 @@ a directory in the browser, and the runs a session started.
   - Schedules are listed and changed as rows (`5251d61895`).
   - A background run started in the browser belongs to its session, whose agent
     gets the result unless that is switched off (`c072ee475e`).
+  - The model of one conversation is no longer told of the background runs that
+    another conversation of the same server started (`4abd465b02`).
   - The status bar names the workflow that is working, with its stage
     (`ec5749f189`).
 - A command stopped by a signal in the moment it starts no longer leaves its
