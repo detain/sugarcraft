@@ -381,11 +381,11 @@
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-terminalgate"><code>TerminalGate</code> <small>final class</small></h4>
-<p>The launcher&#039;s terminal-access decision, as one pure truth table.</p>
+<p>The launcher&#039;s terminal-access decision, as one pure truth table, the same on every OS.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>static decide(bool $outTty, bool $inTty, bool $isWindows, callable $openTty): array</code></td><td></td></tr>
+<tr><td><code>static decide(bool $outTty, bool $inTty, bool $minttyPipes, callable $openTty): array</code></td><td></td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-git-worktreeentry"><code>WorktreeEntry</code> <small>final readonly class</small></h4>

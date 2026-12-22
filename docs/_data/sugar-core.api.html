@@ -1556,7 +1556,7 @@
 <tbody>
 <tr><td><code>__construct($stream = null, ?Termios $termios = null)</code></td><td></td></tr>
 <tr><td><code>isTty(): bool</code></td><td></td></tr>
-<tr><td><code>static openTty(): ?array</code></td><td></td></tr>
+<tr><td><code>static openTty(): ?array</code></td><td>Open the terminal itself, whatever stdin and stdout were redirected to: <code>/dev/tty</code> on POSIX, <code>CONIN$</code> and <code>CONOUT$</code> on Windows.</td></tr>
 <tr><td><code>size(): array</code></td><td></td></tr>
 <tr><td><code>enableRawMode(): void</code></td><td></td></tr>
 <tr><td><code>restore(): void</code></td><td></td></tr>
@@ -1813,12 +1813,13 @@
 <tr><td><code>__construct($stream = null, ?Kernel32Interface $kernel32 = null)</code></td><td></td></tr>
 <tr><td><code>isTty(): bool</code></td><td>True when this backend&#039;s OWN stream is a terminal AND the process is attached to a console.</td></tr>
 <tr><td><code>static openTty(): ?array</code></td><td>Open the system console TTY directly, bypassing any redirected stdin.</td></tr>
+<tr><td><code>static consoleAttached($stream = null): bool</code></td><td>Whether $stream or one of the std streams is a Windows console (conhost or ConPTY); false off Windows. PHP&#039;s Windows stream_isatty() asks GetConsoleMode, so a mintty pipe answers false here and a Windows Terminal / VS Code console answers true.</td></tr>
 <tr><td><code>size(): array</code></td><td></td></tr>
 <tr><td><code>enableRawMode(): void</code></td><td></td></tr>
 <tr><td><code>static onResize(\Closure $onResize): bool</code></td><td>Register a callback to be invoked whenever the terminal is resized.</td></tr>
 <tr><td><code>static drainSignals(): int|false</code></td><td>Drain any pending resize or interrupt signals.</td></tr>
-<tr><td><code>static consoleInput(): ?WindowsConsoleInput</code></td><td>The record reader bound to the CONIN$ handle openTty() acquired; null when openTty() never succeeded in this process. A Program that reads its keyboard from the opened console polls this instead of the stream, whose fread() would block the loop on a non-key record.</td></tr>
-<tr><td><code>static takePendingKeyBytes(): string</code></td><td></td></tr>
+<tr><td><code>static consoleInputFor($stream): ?WindowsConsoleInput</code></td><td>The record reader of the console behind $stream, when $stream is the input side of a pair openTty() handed out; null for any other stream, so always null off Windows. A Program that reads its keyboard from the opened console polls this instead of the stream, whose fread() would block the loop on a non-key record.</td></tr>
+<tr><td><code>static takePendingKeyBytes(): string</code></td><td>Take the keystroke bytes a signal drain forwarded, leaving &#039;&#039; behind.</td></tr>
 <tr><td><code>static restoreLast(): void</code></td><td>Save-then-restore of the console modes, for panic handlers that hold no Tty instance.</td></tr>
 <tr><td><code>restore(): void</code></td><td>Destroy the shared interrupt-memory segment.</td></tr>
 <tr><td><code>__destruct()</code></td><td></td></tr>
