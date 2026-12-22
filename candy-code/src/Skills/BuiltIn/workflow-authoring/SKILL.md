@@ -65,7 +65,7 @@ Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
   the user names it ("+500k"). The tighter of it and `config.maxTokens` wins, and a dispatch at or
   past it pauses the run (resume with a larger `budget`).
 - The result is a headline, any lint warnings, one line per failed stage, then a JSON block
-  `{status, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?|output?, capture?, dispatch?}]}`.
+  `{status, optionalFailed, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?|output?, capture?, dispatch?}]}`.
   - `data` is a schema'd stage's decoded answer, present when every task of the stage has an
     `outputSchema`. It replaces `output` and is never clipped.
   - `output` is prose, its middle elided past 8 KiB. **Every stage's full output is written to
@@ -114,6 +114,7 @@ config:                       # optional
   maxAgents: 300              # run-wide dispatch ceiling (default 1000); retries, rounds, votes count
                               # maxTokens / maxCost: hard token / USD ceilings, none by default; only when
                               # the user names one. A dispatch at or past one PAUSES the run
+                              # finalTokens: part of such a ceiling kept for `always:` stages (default a fifth)
   stopOnFirstFailure: false   # true: a parallel/map stage stops at its first casualty (minSuccess stages exempt)
 schemas:                      # optional; named JSON Schemas, used as outputSchema: {$ref: findings}
   findings:
@@ -146,7 +147,7 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
   every offending key, what it probably meant and the supported keys, and nothing is spent. A typo such as `config: {maxToken: …}`
   is a load error, not a silent "no ceiling". The top level takes only `name`, `description`,
   `config`, `schemas`, `stages`, `result`; `config:` only `timeout`, `maxConcurrent`, `maxAgents`,
-  `maxTokens`, `maxCost`, `stopOnFirstFailure` (a real boolean: `'yes'` or `1` is refused).
+  `maxTokens`, `maxCost`, `finalTokens`, `stopOnFirstFailure` (a real boolean: `'yes'` or `1` is refused).
 
 ## 4. Stage shapes
 
@@ -175,10 +176,12 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
   warning (the run goes ahead on the session's model; map the name under `modelAliases`).
 - In a parallel `agents:` entry the label is spelled `type:`; `agent:` there is refused.
 - A **map step** is a task map (task keys plus `when:`), `type: verification` with
-  `task:`/`verifier:`, `type: command` with a `command:` list run per item, or `type: review-fix`
-  (one loop per item, each converging at its own round). Parallel, map,
-  pipeline and `uses:` steps are refused, as are `loop`,
-  `minSuccess`, `capture`, `from` and the like on a step. Every step needs a unique `name`.
+  `task:`/`verifier:`, `type: command` with a `command:` list run per item, `type: review-fix`
+  (one loop per item, each converging at its own round), or `type: parallel` with `agents:`: several
+  agents on one item at once. The next step waits for all of them and reads each by its name
+  (`{{r1.results}}`, `{{r1.ok}}`, `when: {step: r1, …}`); `minSuccess:` lets some fail. Map,
+  pipeline and `uses:` steps are refused, as are `loop`, `capture`, `from` and the like on a step.
+  Every step, and every agent of a parallel one, needs a unique `name`.
 - A command's `cwd:` is a directory inside the project root (`cwd: "libs/{{item.id}}"`); the
   permission gate then judges `cd ./libs/<id> && <command>`. A failed command runs again only if
   you write `retries:`. Write it for a clone, a download or a test run; never for a push, a
@@ -232,7 +235,7 @@ verification `task:`/`verifier:`.
 |---|---|
 | `name` | Unique; `{{name.output}}` |
 | `parallel` / `type` | Shape (§4). Don't spell both |
-| `from` | Fan-out source for `parallel` or `map`, exactly one of: `glob: "src/**/*.php"` (relative to the project root; `{{path}}`); `stage: find` + `pointer: /items` (an array in a prior stage's typed row) + optional `key: /id` (dedup, and names each item `<stage>_<key>`); `context: files` (a run-context list); `queue: plan/board.tsv` (**map only**: a plan board's ready rows, claimed at stage entry and settled done/blocked per item, §11). Plus `chunk: N` (width ceiling) and `max: N` (keep the first N, **record** the dropped rest). Over 4096 items is refused. An empty data list or ready set completes with no agents; an empty glob fails |
+| `from` | Fan-out source for `parallel` or `map`, exactly one of: `glob: "src/**/*.php"` (relative to the project root; `{{path}}`); `stage: find` + `pointer: /items` (an array in a prior stage's typed row) + optional `key: /id` (dedup, and names each item `<stage>_<key>`); `context: files` (a run-context list); `queue: plan/board.tsv` (**map only**: a plan board's ready rows, claimed at stage entry and settled done/blocked per item, §11). Plus `chunk: N` (width ceiling), `batch: N` (each agent gets a list of up to N entries as `{{item}}`; not with `queue`) and `max: N` (keep the first N, **record** the dropped rest). Over 4096 items is refused. An empty data list or ready set completes with no agents; an empty glob fails |
 | `steps` | `map` only: the per-item chain |
 | `minSuccess` | `parallel`/`map` only: `N` or `"NN%"` of agents (map: items) must succeed; default all. A percentage rounds **up** (80% of 4 is 4). Never 0. When met the stage completes and lists its casualties as `{{stage.failed}}` |
 | `when` | Skip the stage unless the clause holds (§8) |
@@ -241,11 +244,15 @@ verification `task:`/`verifier:`.
 | `cache` | On a saved run's resume, carry a successful recorded row whose declaration hash is unchanged |
 | `announce` | A template emitted when the stage settles, e.g. `"{{find.rounds}} rounds"`. Truncations, `minSuccess` casualties, budget stops and the agent ceiling always announce on their own |
 | `uses` / `with` | Include another workflow |
+| `optional` | `true`: the run goes on when the stage (or this map step) fails. It stays `failed` in the report, which says `completed, 1 optional stage failed`; what it would have said reads as empty |
+| `always` | `true`: also runs when the run ended before it: a failed stage, a cancel (five minutes for all such stages together) or a spent ceiling. `{{run.status}}` and `{{run.error}}` say how. Put it last; a resume runs it again, so it must be safe to repeat |
 
 `from: {stage: X}` reads the typed row stored under `X`'s **stage name**, which exists for a
 single-task schema'd stage, an `accumulate` loop (`/items`) or a map (`/items`). A plain parallel
 stage keeps its rows per agent (`X_1`, …), so fanning out from it fails loudly; give it
-`loop.accumulate` or put a schema'd collector stage in between.
+`loop.accumulate` or put a schema'd collector stage in between. In a `from:` or `result:` pointer a
+segment `*` stands for every entry, and the lists it finds are joined:
+`from: {stage: each, pointer: /items/*/steps/look/data/*/findings}`.
 
 ## 7. Verification: a verdict, a panel, or a question
 
@@ -386,6 +393,8 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
 | `{{round}}`, `{{previous}}`, `{{seen}}`, `{{fresh}}` | Inside `loop:` |
 | `{{lens}}` | Inside a panel vote |
 | `{{stage.failed}}`, `{{stage.votes}}` | A `minSuccess` stage's casualties; a panel's last-round votes (JSON) |
+| `{{stage.capture}}` | The path of the file with a stage's whole output, also of an `optional:` stage that failed; needs no `capture:` key |
+| `{{run.status}}`, `{{run.error}}`, `{{run.id}}`, `{{run.name}}`, `{{run.dir}}` | The run itself. The status is `running` while ordinary stages follow, then `completed`, `failed`, `cancelled` or `paused`; `{{run.dir}}` is a directory of its own for files |
 | `{{budget.remaining}}` | Tokens left under the run's token ceiling (verbatim without one) |
 
 - An **unresolved token is left verbatim**, not blanked. Lint warns; read the warnings.
@@ -408,7 +417,8 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
   retry) that would start at or past a ceiling doesn't start: the run **pauses**, and resuming
   under a raised ceiling (or a bigger tool `budget`) continues it. One in-flight wave can
   overshoot by its own cost.
-- **Fail-fast across stages.** The run stops at the first stage that fails. Inside a fan-out or
+- **Fail-fast across stages.** The run stops at the first stage that fails, unless it is
+  `optional: true`; stages with `always: true` still run. Inside a fan-out or
   map, `minSuccess` tolerates casualties instead of losing 199 good results to one timeout.
 - **Writers.** Parallel writers need disjoint files (a `from:` with `key:` dedups the list) *or*
   `isolation: worktree`. Isolated trees are never merged automatically: plan a report that names
@@ -481,6 +491,40 @@ stages:
     input: {from: [verify], as: results}
     prompt: "Items with status completed carry an upheld verdict in steps.check.data. Table the confirmed bugs (holds=true), most severe first: file:line, claim, scenario. {{input}}"
     tools: [Read]
+```
+
+**Several reviewers per item, and a report in any case** (`parallel` step, `optional`, `*`, `always`, `result`):
+
+```yaml
+name: review-files
+schemas:
+  findings:
+    type: object
+    properties: {findings: {type: array, items: {type: object}}}
+    required: [findings]
+stages:
+  - {name: tests, type: command, command: [vendor/bin/phpunit], optional: true}
+  - name: each
+    type: map
+    from: {glob: "src/**/*.php"}
+    minSuccess: 80%
+    steps:
+      - name: look
+        type: parallel
+        agents:
+          - {name: bugs, prompt: "List the bugs in {{path}}.", tools: [Read, Grep], outputSchema: {$ref: findings}}
+          - {name: security, prompt: "List the security problems in {{path}}.", tools: [Read, Grep], outputSchema: {$ref: findings}}
+  - name: check
+    type: parallel
+    from: {stage: each, pointer: "/items/*/steps/look/data/*/findings", batch: 10}
+    prompt: "Check these findings in the code and list those that hold: {{item}}"
+    tools: [Read, Grep]
+    outputSchema: {$ref: findings}
+  - name: report
+    always: true
+    prompt: "The run {{run.status}} {{run.error}}. Report the findings: {{check.output}}. The test log is {{tests.capture}}."
+    tools: [Read]
+result: {stage: report}
 ```
 
 **Judge panel** (wide solution space). Designers get *distinct angles*; judges each see all the
