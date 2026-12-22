@@ -298,5 +298,12 @@ export const usePushStore = defineStore('push', () => {
     if (on && consent.value && !active.value) void reconcile()
   })
 
+  // The server drops what a sign-in subscribed when that sign-in ends.
+  watch(() => connection.signIns, async () => {
+    if (!active.value || !(await connection.whenConnected())) return
+    active.value = false
+    await reconcile()
+  })
+
   return { consent, problem, active, visible, serverOffersPush, setConsent, reconcile, disable }
 })

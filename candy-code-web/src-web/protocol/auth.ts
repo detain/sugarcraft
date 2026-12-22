@@ -111,7 +111,8 @@ async function post(fetchImpl: Fetch, path: string, body: unknown): Promise<Reco
     // drop the secret so the retry path is a clean sign-in, not a stale header.
     // A refused sign-in says nothing about that pair: a sign-in link opened a
     // second time must not sign the browser out that the first one signed in.
-    if (response.status === 401 && path !== 'login') clearLoginSecret()
+    // Nor does a request that still carried the secret before the stored one.
+    if (response.status === 401 && path !== 'login' && storedLoginSecret() === secret) clearLoginSecret()
     const error = (json.error ?? {}) as { kind?: string; message?: string }
     throw new AuthError(response.status, error.kind ?? 'http_error', error.message ?? `HTTP ${response.status}`)
   }

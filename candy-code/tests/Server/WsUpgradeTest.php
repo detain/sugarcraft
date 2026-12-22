@@ -247,6 +247,46 @@ final class WsUpgradeTest extends TestCase
         self::assertStringContainsString('401', $refused->getMessage());
     }
 
+    public function testSigningInAgainEndsTheFormerSignInOfThatBrowserAlone(): void
+    {
+        [$cookie, $secret] = $this->signIn();
+        [$other, $otherSecret] = $this->signIn();
+        $sockets = $closed = [];
+        foreach (['this' => [$cookie, $secret], 'other' => [$other, $otherSecret]] as $which => [$name, $key]) {
+            $ticket = \json_decode((string) $this->post('/api/ticket', [], ['Cookie' => $name, AuthMiddleware::SECRET_HEADER => $key])->getBody(), true)['ticket'];
+            $sockets[$which] = $this->connect('/ws?ticket=' . $ticket);
+            self::assertInstanceOf(WebSocket::class, $sockets[$which]);
+        }
+        $gone = new Deferred();
+        $sockets['this']->on('close', static fn (int $code, string $reason): mixed => $gone->resolve([$code, $reason]));
+
+        self::assertSame(401, $this->post('/api/login', ['code' => 'wrong'], ['Cookie' => $cookie])->getStatusCode());
+        self::assertSame(2, $this->server->connectionCount(), 'a refused sign-in ends nothing');
+
+        [$again, $againSecret] = $this->signIn(['Cookie' => $cookie]);
+        self::assertSame([Server::CLOSE_SIGNED_OUT, 'this browser signed in again'], $this->settle($gone->promise()));
+        self::assertSame(1, $this->server->connectionCount());
+        self::assertSame(401, $this->post('/api/ticket', [], ['Cookie' => $cookie, AuthMiddleware::SECRET_HEADER => $secret])->getStatusCode(), 'a copy of the former cookie opens nothing');
+        self::assertSame(200, $this->post('/api/ticket', [], ['Cookie' => $again, AuthMiddleware::SECRET_HEADER => $againSecret])->getStatusCode());
+        self::assertSame(200, $this->post('/api/ticket', [], ['Cookie' => $other, AuthMiddleware::SECRET_HEADER => $otherSecret])->getStatusCode(), 'another browser stays in');
+        $sockets['other']->close();
+    }
+
+    /**
+     * @param array<string, string> $headers
+     *
+     * @return array{0: string, 1: string} the cookie and the login secret
+     */
+    private function signIn(array $headers = []): array
+    {
+        self::assertSame(1, \preg_match('/#code=([0-9a-f]{32})$/', $this->server->loginUrl(), $m));
+        $login = $this->post('/api/login', ['code' => $m[1]], $headers);
+        self::assertSame(200, $login->getStatusCode());
+        self::assertSame(1, \preg_match('/' . CookieSessions::COOKIE . '_' . $this->port . '=([0-9a-f]+);/', $login->getHeaderLine('Set-Cookie'), $c));
+
+        return [CookieSessions::COOKIE . '_' . $this->port . '=' . $c[1], (string) (\json_decode((string) $login->getBody(), true)['loginSecret'] ?? '')];
+    }
+
     public function testATokenClientUsesTheBearerHeaderOrTheTokenSubprotocol(): void
     {
         $bearer = $this->connect('/ws', ['Authorization' => 'Bearer ' . self::SERVER_TOKEN]);

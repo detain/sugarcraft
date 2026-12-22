@@ -98,6 +98,10 @@ export const useConnectionStore = defineStore('connection', () => {
   let account: string | null = null
   /** The browser's cache scope while this page was connected: gone once another tab signs out. */
   let scope: string | null = null
+  /** The login secret the server last let this page in with. */
+  let secret: string | null = null
+  /** Rises whenever the server lets this page in with another sign-in than before: the former one's push row is gone. */
+  const signIns = ref(0)
   /** The process that answered last (`server.boot`). */
   let boot: string | null = null
   const statusLabel = computed(() => t(LABELS[status.value]))
@@ -144,11 +148,19 @@ export const useConnectionStore = defineStore('connection', () => {
       takeovers.value++
     }
     account = next
+    const now = storedLoginSecret()
+    if (now !== secret) {
+      secret = now
+      signIns.value++
+    }
   }
 
   /** The server's answer to a page it had let in: signed out here means signed out in the other tab, or a lapse. */
   function lapsed(): void {
-    if (scope !== null && cacheScope() === null) forget()
+    if (scope !== null && cacheScope() === null) return forget()
+    // Another tab has signed in again, which ends the sign-in this one came with.
+    const now = storedLoginSecret()
+    if (now !== null && now !== secret) queueMicrotask(() => ensureClient().start())
     else signInAgain.value = true
   }
 
@@ -509,6 +521,7 @@ export const useConnectionStore = defineStore('connection', () => {
     shutdown,
     signInAgain,
     takeovers,
+    signIns,
     configure,
     start,
     stop,

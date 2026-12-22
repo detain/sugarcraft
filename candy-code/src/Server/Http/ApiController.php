@@ -43,7 +43,7 @@ use SugarCraft\Code\Server\ServerConfig;
 final class ApiController
 {
     /**
-     * @param \Closure(string): void|null $onSessionRevoked the server's hook to close the sockets a revoked session opened
+     * @param \Closure(string, string): void|null $onSessionRevoked the server's hook to close the sockets a revoked session opened, and what they are told
      * @param HookWebhooks|null           $webhooks         AUT-6 delivery handler; null when no hooks are configured — `/api/hooks/…` then falls through to the ordinary 404, which is the default-off mount
      * @param StaticFiles|null            $static           the file server whose UI presence `/api/health` reports; null answers `web: false` (D-2)
      */
@@ -118,6 +118,12 @@ final class ApiController
         // on every request that wants the cookie's authority.
         $secret = \bin2hex(\random_bytes(32));
         $session = $this->auth->sessions->open($secret);
+        // The browser has one sign-in. The one it came with would otherwise
+        // outlive "Sign out" in any copy of its cookie, over every restart.
+        $former = AuthMiddleware::cookie($request, $this->config->trustedProxies);
+        if ($former !== null) {
+            $this->end($former, 'this browser signed in again');
+        }
 
         return Responses::json(200, ['ok' => true, 'loginSecret' => $secret, 'account' => $this->auth->tokens->account()], ['Set-Cookie' => $this->cookieHeader($request, $session, CookieSessions::LIFETIME_SECONDS)]);
     }
@@ -141,15 +147,20 @@ final class ApiController
     {
         $session = $request->getAttribute(AuthMiddleware::ATTR_SESSION);
         if (\is_string($session)) {
-            $this->auth->sessions->revoke($session);
-            // ISS-009: revoking the session must also end what it opened —
-            // the sockets keep their principal for life unless someone closes them.
-            if ($this->onSessionRevoked !== null) {
-                ($this->onSessionRevoked)($session);
-            }
+            $this->end($session, 'you have signed out');
         }
 
         return Responses::json(200, ['ok' => true], ['Set-Cookie' => $this->cookieHeader($request, '', 0)]);
+    }
+
+    private function end(string $session, string $reason): void
+    {
+        $this->auth->sessions->revoke($session);
+        // ISS-009: revoking the session must also end what it opened —
+        // the sockets keep their principal for life unless someone closes them.
+        if ($this->onSessionRevoked !== null) {
+            ($this->onSessionRevoked)($session, $reason);
+        }
     }
 
     private function cookieHeader(ServerRequestInterface $request, string $value, int $maxAge): string

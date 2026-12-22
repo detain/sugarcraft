@@ -215,10 +215,10 @@ final class Server
         $credentials = new AuthMiddleware($this->auth, $this->config, $this->log, function (string $session): void {
             $this->sessionLastUsed[$session] = ($this->clock)();
         });
-        $api = new ApiController($this->auth, $this->config, $credentials, function (string $session): void {
+        $api = new ApiController($this->auth, $this->config, $credentials, function (string $session, string $reason): void {
             unset($this->sessionLastUsed[$session]);
             $this->pruneCredentialPush($session);
-            $this->closeSessionSockets($session, 'you have signed out');
+            $this->closeSessionSockets($session, $reason);
         }, $this->webhooks, $this->static);
         $upgrade = new Upgrade(
             $this->handler,

@@ -32,4 +32,23 @@ test.describe('signing in', () => {
     await expect(second.getByTestId('login')).toBeVisible()
     await other.close()
   })
+
+  test('a second sign-in link in the same browser ends the first sign-in, and the first tab goes on with the new one', async ({ page, server }) => {
+    await page.goto(server.freshSignInUrl())
+    await expect(page.getByTestId('connection-status')).toContainText('connected')
+    const former = (await page.context().cookies()).map((cookie) => `${cookie.name}=${cookie.value}`).join('; ')
+    const secret = await page.evaluate(() => localStorage.getItem('candy-code-web:login-secret'))
+    const copied = () => fetch(`${server.baseURL}/api/ticket`, { method: 'POST', headers: { Cookie: former, Origin: server.baseURL, 'X-Candy-Code-Auth': secret ?? '' } })
+    expect((await copied()).status).toBe(200)
+
+    const second = await page.context().newPage()
+    await second.goto(server.freshSignInUrl())
+    await expect(second.getByTestId('connection-status')).toContainText('connected')
+    expect((await copied()).status).toBe(401)
+    await expect(page.getByTestId('connection-status')).toContainText('connected')
+    await expect(page.getByTestId('sign-in-again')).toBeHidden()
+
+    await second.reload()
+    await expect(second.getByTestId('connection-status')).toContainText('connected')
+  })
 })

@@ -1,7 +1,9 @@
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SettingsView from '../../components/settings/SettingsView.vue'
+import { useConnectionStore } from '../connection'
 import { usePushStore } from '../push'
 
 /**
@@ -80,7 +82,13 @@ const recorder = vi.hoisted(() => {
 
 vi.mock('../connection', async () => {
   const actual = await vi.importActual<Record<string, unknown>>('../connection')
-  const connection = {
+  const { reactive } = await vi.importActual<typeof import('vue')>('vue')
+  // One for each page, as the store itself is.
+  const { getActivePinia } = await vi.importActual<typeof import('pinia')>('pinia')
+  const pages = new WeakMap<object, object>()
+  const connection = () => reactive({
+    signIns: 1,
+    whenConnected: async () => true,
     scopes: [] as string[],
     connected: false,
     onHello: () => (): void => {},
@@ -96,8 +104,13 @@ vi.mock('../connection', async () => {
       if (method === 'push.unsubscribe') return { unsubscribed: true }
       throw new Error('push.spec saw an unexpected RPC: ' + method)
     },
+  })
+  const useConnectionStore = () => {
+    const page = getActivePinia() as object
+    if (!pages.has(page)) pages.set(page, connection())
+    return pages.get(page)
   }
-  return { ...actual, useConnectionStore: () => connection }
+  return { ...actual, useConnectionStore }
 })
 
 /** Browser-side half of the push runtime (service worker + PushManager).
@@ -454,6 +467,20 @@ describe('boot-time consent re-validation (CW-DBA-8)', () => {
     recorder.calls = []
     await push.reconcile()
     expect(recorder.calls).toEqual([])
+  })
+
+  it('subscribes again after another sign-in of this browser, which ended the row of the one before', async () => {
+    installPushRuntime()
+    const push = usePushStore()
+    useConnectionStore().signIns++
+    await nextTick()
+    expect(recorder.calls).toEqual([])
+
+    expect(await push.setConsent(true)).toBe(true)
+    recorder.calls = []
+    useConnectionStore().signIns++
+    await vi.waitFor(() => expect(recorder.calls).toEqual(['push.vapidKey', 'push.subscribe']))
+    await vi.waitFor(() => expect(push.active).toBe(true))
   })
 
   it('rolls consent back when the server refuses the row', async () => {

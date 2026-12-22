@@ -220,6 +220,46 @@ describe('another tab of the browser', () => {
     expect(useDraftsStore().texts.note).toBe('half a note')
   })
 
+  it('that signed in while this page was connected ends its sign-in, and takes it along whichever word comes first', async () => {
+    for (const socketFirst of [true, false]) {
+      const connection = page()
+      await connection.signIn({ code: 'good' })
+      await shakeHands()
+      const before = connection.signIns
+      useDraftsStore().put('note', 'half a note')
+
+      server.secret = 'from the other tab'
+      if (socketFirst) sockets[0]?.drop(4001, 'this browser signed in again')
+      localStorage.setItem(SECRET_KEY, 'from the other tab')
+      changed(SECRET_KEY)
+      if (!socketFirst) sockets[0]?.drop(4001, 'this browser signed in again')
+      await shakeHands()
+
+      expect(sockets).toHaveLength(2)
+      expect(connection.status).toBe('connected')
+      expect(connection.signInAgain).toBe(false)
+      expect(connection.signIns).toBe(before + 1)
+      expect(useDraftsStore().texts.note).toBe('half a note')
+    }
+  })
+
+  it('that signs in while this page asks for a ticket does not lose its new sign-in to the refusal', async () => {
+    const connection = page()
+    await connection.signIn({ code: 'good' })
+    await shakeHands()
+    server.secret = 'from the other tab'
+    const asked = server.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const answer = await asked(url, init)
+      localStorage.setItem(SECRET_KEY, 'from the other tab')
+      return answer
+    }))
+    await restart()
+    await shakeHands()
+    expect(storedLoginSecret()).toBe('from the other tab')
+    expect(connection.status).toBe('connected')
+  })
+
   it('that signed out leaves nothing here, whichever word of it comes first', async () => {
     for (const socketFirst of [true, false]) {
       const connection = page()
