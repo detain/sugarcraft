@@ -259,6 +259,12 @@ final class SessionHost
      */
     private ?Backend $sessionBackend = null;
 
+    /** The backend the session's turns run on: what `/model`, `/effort` or `/fast` left, else the workspace's. */
+    public function activeBackend(): ?Backend
+    {
+        return $this->sessionBackend ?? $this->workspace->backend;
+    }
+
     /**
      * C-WEB-1.a: the `{provider, model}` pair a served `/model` switched to,
      * recorded beside the {@see self::$sessionBackend} it built. Null while
@@ -664,7 +670,7 @@ final class SessionHost
             // A snapshot never fails on its log; a client resyncs from 0.
         }
 
-        $backend = $this->sessionBackend ?? $this->workspace->backend;
+        $backend = $this->activeBackend();
 
         return SessionSnapshot::new(
             $this->sessionId,

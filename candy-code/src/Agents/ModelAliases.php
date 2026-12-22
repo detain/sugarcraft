@@ -127,6 +127,16 @@ final class ModelAliases
         return null;
     }
 
+    /**
+     * The names the map gives $model, for a picker to find it under.
+     *
+     * @return list<string>
+     */
+    public function namesOf(string $model): array
+    {
+        return $model === '' ? [] : array_map('strval', array_keys($this->map, $model, true));
+    }
+
     /** The target the map gives this name (`inherit` included), or null when it does not map it. */
     public function resolve(string $asked): ?string
     {

@@ -181,6 +181,7 @@ final class MethodSchemas
                 'commands' => Schema::arrayOf(Schema::string()),
                 'permissionModes' => Schema::arrayOf(Schema::ref(D::PERMISSION_MODE)),
                 'defaultPermissionMode' => Schema::ref(D::PERMISSION_MODE),
+                'effortLevels' => Schema::arrayOf(Schema::string())->describe('What `/effort` takes, least first after `auto`.'),
                 'limits' => Schema::map(Schema::number(0)),
             ], ['version', 'protocol', 'permissionModes', 'defaultPermissionMode'])],
             'server.strings' => [
@@ -454,6 +455,15 @@ final class MethodSchemas
                     ], ['rows', 'effects'], open: false)->describe('A built-in run on the server: the rows it appended and the kinds of the effects it applied.'),
                 ),
             ],
+
+            'models.list' => [$sessionOnly, Schema::object([
+                'items' => Schema::arrayOf(Schema::object([
+                    'provider' => Schema::string(),
+                    'model' => Schema::string()->describe('What `/model <provider> <model>` takes; empty for a provider that names no model, where `/model <provider>` alone switches to it.'),
+                    'current' => Schema::boolean(),
+                    'aliases' => Schema::arrayOf(Schema::string())->describe('Names of yours for it (`modelAliases`).'),
+                ], ['provider', 'model', 'current']))->describe('By provider; within one, the running, saved and configured models first.'),
+            ], ['items'])],
 
             'mcp.resources' => [
                 $sessionOnly,

@@ -13,6 +13,7 @@ use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Session\EnhancedSessionStore;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
@@ -45,7 +46,7 @@ final class CommandWebActionsTest extends TestCase
     protected function tearDown(): void
     {
         $this->restoreHomeSandbox();
-        \exec('rm -rf ' . \escapeshellarg($this->sandbox) . ' 2>&1');
+        ProtocolFixture::removeTree($this->sandbox);
     }
 
     public function testARowSaysWhatThePageDoes(): void

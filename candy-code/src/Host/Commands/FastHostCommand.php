@@ -127,7 +127,7 @@ final class FastHostCommand implements HostCommand
      */
     private static function switchEffect(EngineBackend $engine, EngineBackend $next): CommandEffect
     {
-        return CommandEffect::setModel($engine->provider()->name(), $engine->model(), $next);
+        return CommandEffect::setModel($engine->providerName(), $engine->model(), $next);
     }
 
     /** The wrapper is named for the leg it lacks, exactly as the launch door names it. */

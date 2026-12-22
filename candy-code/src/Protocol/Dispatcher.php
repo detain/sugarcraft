@@ -19,6 +19,7 @@ use SugarCraft\Code\Protocol\Methods\FilesMethods;
 use SugarCraft\Code\Protocol\Methods\FsMethods;
 use SugarCraft\Code\Protocol\Methods\McpMethods;
 use SugarCraft\Code\Protocol\Methods\MemoryMethods;
+use SugarCraft\Code\Protocol\Methods\ModelMethods;
 use SugarCraft\Code\Protocol\Methods\PermissionMethods;
 use SugarCraft\Code\Protocol\Methods\PushMethods;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
@@ -171,6 +172,7 @@ final class Dispatcher implements MessageHandler
         TurnMethods::register($registry);
         PermissionMethods::register($registry);
         CommandMethods::register($registry);
+        ModelMethods::register($registry);
         McpMethods::register($registry);
         SettingsMethods::register($registry);
         MemoryMethods::register($registry);

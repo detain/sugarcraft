@@ -63,7 +63,7 @@ final class EffortHostCommand implements HostCommand
         // The pair's names ride unchanged; only the backend underneath moves -
         // the FastHostCommand shape for a dial that is not a switch.
         return CommandResult::reply($text, $reply)->withEffect(
-            CommandEffect::setModel($engine->provider()->name(), $engine->model(), $next),
+            CommandEffect::setModel($engine->providerName(), $engine->model(), $next),
         );
     }
 

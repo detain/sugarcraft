@@ -160,4 +160,13 @@ final class ModelAliasesTest extends TestCase
             self::assertNull(ModelAliases::problem(['haiku' => $spelling]), $spelling);
         }
     }
+
+    public function testTheNamesOfAModelAreTheOnesThatMapToIt(): void
+    {
+        $aliases = ModelAliases::fromConfig(['modelAliases' => ['big' => 'served/other', 'opus' => 'served/other', 'small' => 'served/tiny']]);
+
+        self::assertSame(['big', 'opus'], $aliases->namesOf('served/other'));
+        self::assertSame([], $aliases->namesOf('unmapped'));
+        self::assertSame([], $aliases->namesOf(''));
+    }
 }

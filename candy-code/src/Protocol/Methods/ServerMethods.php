@@ -24,6 +24,7 @@ use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\SessionFeed;
 use SugarCraft\Code\Protocol\WebStrings;
+use SugarCraft\Code\Providers\EffortBudget;
 use SugarCraft\Code\Server\LogTail;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Outbox;
@@ -244,6 +245,7 @@ final class ServerMethods
                 \array_filter(PermissionMode::cases(), $config->admitsPermissionMode(...)),
             )),
             'defaultPermissionMode' => $config->permissionMode->value,
+            'effortLevels' => ['auto', ...EffortBudget::levels()],
             'limits' => [
                 'maxOpenSessions' => $config->maxOpenSessions,
                 'maxConcurrentTurns' => $config->maxConcurrentTurns,

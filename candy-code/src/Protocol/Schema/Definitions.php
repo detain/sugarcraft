@@ -61,6 +61,8 @@ final class Definitions
                 'name' => Schema::string()->nullable(),
                 'provider' => Schema::string()->nullable(),
                 'model' => Schema::string()->nullable(),
+                'effort' => Schema::string()->nullable()->describe('The reasoning effort `/effort` turns, `auto` when none is set; null when the model has no such dial or the session is closed.'),
+                'fast' => Schema::boolean()->nullable()->describe('Whether `/fast` is on; null when the model has no fast lane or the session is closed.'),
                 // C-AGT-4.c: the session's chosen primary agent — the live
                 // host's /agent use override, null when none is set. Like the
                 // model override it is host-lifetime state: a closed host
