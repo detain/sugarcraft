@@ -59,6 +59,7 @@ function reason(failure: unknown): string {
     case 'instruction_changed': return t('web.panels.ctx_edit_changed')
     case 'instruction_too_large': return t('web.panels.ctx_edit_too_large', { limit: LIMIT.toLocaleString() })
     case 'instruction_symlink': return t('web.panels.ctx_edit_link')
+    case 'instruction_read_only': return t('web.panels.ctx_edit_read_only')
     case 'instruction_not_text': return t('web.panels.ctx_edit_not_text')
     case 'instruction_not_listed': return t('web.panels.ctx_edit_not_listed')
     default: return describe(failure)

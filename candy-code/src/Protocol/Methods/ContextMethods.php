@@ -13,6 +13,7 @@ use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\EventEnvelope;
 use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\InstructionDocument;
+use SugarCraft\Code\Protocol\InstructionFile;
 use SugarCraft\Code\Protocol\MethodRegistry;
 use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Params;
@@ -183,7 +184,6 @@ final class ContextMethods
         $home = HomeDirectory::owned();
         $document = self::writtenDocument($root, $params);
         $target = $document === null ? self::personalWriteTarget($home) : $document->path;
-        $isPersonal = $document === null || $document->tier === 'personal';
 
         // Round-1 fix (MAJOR-1): the sentinel resolves WITHOUT creating (see
         // personalWriteTarget). The latch below therefore still measures an
@@ -192,9 +192,11 @@ final class ContextMethods
         // an eager 0-byte create before this point made that save refuse AND
         // mask the stand-in (loadPersonal takes the primary whenever it
         // exists), evicting the operator's personal instructions while landing
-        // nothing. The empty-file create rides the success path below, whose
-        // $isPersonal ? 0o600 mode arm mints the first write.
-        $currentBytes = is_file($target) ? (int) filesize($target) : 0;
+        // nothing. Only the success path below creates it, with 0600; a
+        // listed document was verified to exist, so nothing else is created.
+        \clearstatcache(true, $target);
+        $exists = is_file($target);
+        $currentBytes = $exists ? (int) filesize($target) : 0;
         if ($params->has('expectBytes') && $params->int('expectBytes', 0, 0) !== $currentBytes) {
             throw RpcError::of(ErrorCode::Conflict, 'the file on disk now holds a different byte count than the panel measured', 'instruction_changed');
         }
@@ -203,21 +205,19 @@ final class ContextMethods
         }
         $resulting = $hasAppend ? $currentBytes + strlen($payload) : strlen($payload);
         if ($resulting > InstructionFileLoader::MAX_DOCUMENT_BYTES) {
-            throw RpcError::invalidParams('an instruction document may not grow past ' . InstructionFileLoader::MAX_DOCUMENT_BYTES . ' bytes', 'instruction_too_large');
+            throw InstructionFile::tooLarge();
         }
 
         try {
-            if ($hasAppend && $currentBytes > 0) {
-                // Mode-preserving append under a lock — the Chat.php twin's shape.
-                if (file_put_contents($target, $payload, FILE_APPEND | LOCK_EX) === false) {
-                    throw new \RuntimeException('append failed');
-                }
+            if (!$exists && $document === null) {
+                AtomicFileWriter::write($target, $payload, 0o600);
+            } elseif ($hasAppend) {
+                InstructionFile::append($target, $payload, $document);
             } else {
-                $mode = $currentBytes > 0
-                    ? ((int) (fileperms($target) & 0o777))
-                    : ($isPersonal ? 0o600 : null);
-                AtomicFileWriter::write($target, $payload, $mode);
+                InstructionFile::replace($target, $payload);
             }
+        } catch (RpcError $refused) {
+            throw $refused;
         } catch (\Throwable) {
             throw RpcError::of(ErrorCode::Conflict, 'the instruction document could not be written', 'instruction_write_failed');
         }
@@ -238,8 +238,7 @@ final class ContextMethods
      * itself is deliberately NOT created here — a resolve that mints would
      * leave a refused write an empty primary masking the {@see
      * InstructionFileLoader::loadPersonal()} stand-in (MAJOR-1). The
-     * 0600 first-write happens in the success path below, where the absent
-     * file latches zero and the $isPersonal mode arm mints it.
+     * first write creates it, with 0600.
      */
     private static function personalWriteTarget(?string $home): string
     {

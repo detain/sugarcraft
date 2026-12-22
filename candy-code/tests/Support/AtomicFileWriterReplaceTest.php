@@ -57,6 +57,34 @@ final class AtomicFileWriterReplaceTest extends TestCase
         self::assertSame('through', file_get_contents($this->dir . '/made.txt'));
     }
 
+    public function testAPathJudgedToBeNoLinkIsNeverWrittenThroughOne(): void
+    {
+        $victim = $this->dir . '/victim';
+        file_put_contents($victim, 'theirs');
+        $path = $this->dir . '/f.txt';
+        HostFs::symlinkOrSkip($victim, $path);
+        try {
+            AtomicFileWriter::replace($path, 'ours', throughLinks: false);
+            self::fail('the link was written through');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString($path, $e->getMessage());
+        }
+
+        // And when it becomes one while the new text is being written.
+        unlink($path);
+        file_put_contents($path, 'old');
+        AtomicFileWriter::replace($path, 'ours', static function ($handle, string $contents) use ($path, $victim): void {
+            unlink($path);
+            symlink($victim, $path);
+            fwrite($handle, $contents);
+        }, throughLinks: false);
+
+        clearstatcache();
+        self::assertSame('theirs', file_get_contents($victim));
+        self::assertFalse(is_link($path));
+        self::assertSame('ours', file_get_contents($path));
+    }
+
     /**
      * The hard-link fallback writes over the old bytes before it truncates, so
      * a failure part-way leaves the new prefix over the old tail. That is

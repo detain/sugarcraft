@@ -1172,7 +1172,9 @@ every writer. The served Context panel's Edit opens a row's text with
 file changed in the meantime is refused instead of overwritten. Both name the
 row by the `entry` its listing carries, never by a path; both need the write
 scope, so a viewer never gets the text. A file that has become a link, one
-over the 61,440-byte ceiling and one that is not UTF-8 text are refused. The
+over the 61,440-byte ceiling, one that is not UTF-8 text and one that is
+write-protected are refused. A save keeps the file's mode, owner, group and
+other hard links. The
 personal file also answers under the reserved `personal` path, as it does to
 `open`, for a note added before the file exists; that is the one value a write takes
 as a path.

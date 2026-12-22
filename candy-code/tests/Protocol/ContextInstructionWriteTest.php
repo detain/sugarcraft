@@ -8,6 +8,8 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Context\InstructionFileLoader;
 use SugarCraft\Code\Memory\MemoryStore;
 use SugarCraft\Code\Protocol\Dispatcher;
+use SugarCraft\Code\Protocol\InstructionFile;
+use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\TrustAsks;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
@@ -281,6 +283,82 @@ final class ContextInstructionWriteTest extends TestCase
         self::assertSame(-32602, $reply['error']['code']);
         self::assertSame('instruction_too_large', $reply['error']['data']['kind'], 'the cap is the result\'s, not the payload\'s alone — a document past it would only be read back truncated');
         self::assertSame(\strlen($near), (int) \filesize($projectFile), 'the refused append costs the file nothing');
+    }
+
+    public function testAWriteProtectedFileIsRefusedAndStaysAsItIs(): void
+    {
+        HostFs::requireModeBits();
+        if (\function_exists('posix_geteuid') && \posix_geteuid() === 0) {
+            self::markTestSkipped('nothing is write-protected for root');
+        }
+        $file = $this->fixture->root . '/AGENTS.md';
+        \file_put_contents($file, "before\n");
+        \chmod($file, 0o444);
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $entry = $this->listedRow($client, $sessionId, $file)['entry'];
+
+        foreach (['content', 'append'] as $how) {
+            $reply = $client->request('context.instructionWrite', ['sessionId' => $sessionId, 'entry' => $entry, $how => "over\n"]);
+            self::assertSame([-32003, 'instruction_read_only'], [$reply['error']['code'] ?? null, $reply['error']['data']['kind'] ?? null], $how);
+        }
+        self::assertSame("before\n", \file_get_contents($file));
+        HostFs::assertModeBits(0o444, $file);
+    }
+
+    public function testASaveKeepsTheModeTheGroupAndTheOtherNamesOfTheFile(): void
+    {
+        HostFs::requireModeBits();
+        $file = $this->fixture->root . '/AGENTS.md';
+        \file_put_contents($file, "before\n");
+        \chmod($file, 0o664);
+        $groups = \function_exists('posix_getgroups') ? \array_diff(\posix_getgroups() ?: [], [\filegroup($file)]) : [];
+        foreach ($groups as $group) {
+            if (@\chgrp($file, $group)) {
+                break;
+            }
+        }
+        \clearstatcache();
+        $group = \filegroup($file);
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $save = ['sessionId' => $sessionId, 'entry' => $this->listedRow($client, $sessionId, $file)['entry']];
+
+        $client->call('context.instructionWrite', [...$save, 'content' => "saved\n"]);
+        $client->call('context.instructionWrite', [...$save, 'append' => "more\n"]);
+        \clearstatcache();
+        self::assertSame("saved\nmore\n", \file_get_contents($file));
+        self::assertSame($group, \filegroup($file));
+        HostFs::assertModeBits(0o664, $file);
+
+        $other = $this->fixture->dir . '/other-name.md';
+        self::assertTrue(\link($file, $other));
+        $client->call('context.instructionWrite', [...$save, 'content' => "both\n"]);
+        self::assertSame("both\n", \file_get_contents($other), 'the other name is still the same file');
+        $client->call('context.instructionWrite', [...$save, 'append' => "names\n"]);
+        self::assertSame("both\nnames\n", \file_get_contents($other));
+    }
+
+    public function testAFileThatBecameALinkAfterItWasJudgedIsNotWrittenThrough(): void
+    {
+        $victim = $this->fixture->dir . '/victim.md';
+        \file_put_contents($victim, "victim\n");
+        $file = $this->fixture->root . '/AGENTS.md';
+        HostFs::symlinkOrSkip($victim, $file);
+
+        foreach ([
+            static fn () => InstructionFile::append($file, "escaped\n"),
+            static fn () => InstructionFile::replace($file, "escaped\n"),
+        ] as $write) {
+            try {
+                $write();
+                self::fail('it was written');
+            } catch (RpcError $e) {
+                self::assertSame('instruction_symlink', $e->refusalKind());
+            }
+        }
+        self::assertSame("victim\n", \file_get_contents($victim));
+        self::assertTrue(\is_link($file));
     }
 
     public function testAPersonalDirectoryThatIsASymlinkIsRefused(): void

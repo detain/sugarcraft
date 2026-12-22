@@ -210,6 +210,17 @@ describe('ContextPanel instruction editing', () => {
     expect(wire.sent('context.instructionWrite')).toHaveLength(0)
   })
 
+  it('says that a file is write-protected when the save is refused, and keeps the text', async () => {
+    const wrapper = await openPanel()
+    await openEditor(wrapper)
+    await wrapper.find(TEXT).setValue('mine')
+    await wrapper.find(SAVE).trigger('click')
+    await wire.fail('context.instructionWrite', -32003, 'instruction_read_only', 'raw')
+    await flushPromises()
+    expect(wrapper.find(ERROR).text()).toContain('write-protected')
+    expect(value(wrapper)).toBe('mine')
+  })
+
   it('an edit stays with the session it was opened in when the page shows another', async () => {
     const wrapper = await openPanel()
     await openEditor(wrapper)

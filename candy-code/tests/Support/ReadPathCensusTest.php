@@ -1050,6 +1050,10 @@ final class ReadPathCensusTest extends TestCase
                 . 'row, never a path), judged by PathJail::within() against the directory it was listed from '
                 . 'before and after it is opened, never a link, size-capped',
         ],
+        'Protocol/InstructionFile.php|fopen' => [
+            'CALLER_SUPPLIED — `context.instructionWrite` appending: the listed or personal file, judged before and '
+                . 'after it is opened, never a link, and written only when it is the inode that was judged; not read',
+        ],
         'Protocol/Methods/FilesMethods.php|file_get_contents' => [
             'PATH_JAIL — `files.read` (roadmap O-3b): a path a server client named, resolved through '
                 . 'PathJail::resolve() against the served project root before it is read, size-capped',

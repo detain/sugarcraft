@@ -182,6 +182,10 @@ final class AtomicFileWriter
      *        null is the production fwrite(). A seam that throws part-way
      *        through is how the tests prove a failed write leaves the
      *        original bytes intact.
+     * @param bool $throughLinks False for a caller that judged $path to be no
+     *        link and must not write anywhere else when it has become one
+     *        since: a link is then refused, and the in-place fallback writes
+     *        only to the inode that was looked at.
      *
      * @throws \RuntimeException When the file cannot be replaced — the message
      *                           names $path, the original bytes are untouched
@@ -190,12 +194,15 @@ final class AtomicFileWriter
      *                           is left behind by any failure this process
      *                           survives to see.
      */
-    public static function replace(string $path, string $contents, ?\Closure $writer = null): void
+    public static function replace(string $path, string $contents, ?\Closure $writer = null, bool $throughLinks = true): void
     {
         clearstatcache(true, $path);
 
         $target = $path;
         if (is_link($path)) {
+            if (!$throughLinks) {
+                throw new \RuntimeException(sprintf('Failed to write "%s": it is a symbolic link.', $path));
+            }
             $real = realpath($path);
             if ($real === false) {
                 // A dangling link: there is no target to rename beside, and
@@ -209,14 +216,15 @@ final class AtomicFileWriter
             $target = $real;
         }
 
-        $stat = @stat($target);
+        $stat = $throughLinks ? @stat($target) : @lstat($target);
+        $only = $throughLinks || $stat === false ? null : $stat;
         $metadata = null;
         if ($stat !== false) {
             if (!is_writable($target)) {
                 throw new \RuntimeException(sprintf('Failed to write "%s": file is not writable.', $path));
             }
             if ($stat['nlink'] > 1) {
-                self::writeInPlace($target, $contents, $writer);
+                self::writeInPlace($target, $contents, $writer, $only);
 
                 return;
             }
@@ -224,7 +232,7 @@ final class AtomicFileWriter
         }
 
         if (!self::publish($target, $contents, $metadata['mode'] ?? null, $metadata, true, $writer, true)) {
-            self::writeInPlace($target, $contents, $writer);
+            self::writeInPlace($target, $contents, $writer, $only);
         }
     }
 
@@ -418,15 +426,23 @@ final class AtomicFileWriter
      * never an empty file and never fewer bytes than were already written.
      *
      * @param \Closure(resource, string): void|null $writer See {@see replace()}.
+     * @param array<int|string, int>|null $only The stat of the one inode that
+     *        may be written; the file is then opened without creating it.
      */
-    private static function writeInPlace(string $path, string $contents, ?\Closure $writer): void
+    private static function writeInPlace(string $path, string $contents, ?\Closure $writer, ?array $only = null): void
     {
-        $handle = @fopen($path, 'cb');
+        $handle = @fopen($path, $only === null ? 'cb' : 'r+b');
         if ($handle === false) {
             throw new \RuntimeException(sprintf('Failed to open "%s" for write.', $path));
         }
 
         try {
+            if ($only !== null) {
+                $open = fstat($handle);
+                if ($open === false || $open['dev'] !== $only['dev'] || $open['ino'] !== $only['ino']) {
+                    throw new \RuntimeException(sprintf('Failed to write "%s": it is another file now.', $path));
+                }
+            }
             if ($writer !== null) {
                 $writer($handle, $contents);
             } else {
