@@ -248,7 +248,7 @@ final class WorkflowStepFeedTest extends TestCase
         $root = $this->h->dir . '/subagents';
         $told = [];
         $provider = new ScriptedProvider([function (CompleteRequest $request) use (&$told, &$runId, $root): CompleteResponse {
-            $said = implode("\n", array_map(static fn ($m): string => $m->content(), $request->messages));
+            $said = self::said($request);
             $told[] = $said;
             if (\count($told) === 2) {
                 $steps = WorkflowStepFeed::forRun($this->h->dir . '/workflows/.running', $runId)->drain()->steps();
@@ -489,7 +489,7 @@ final class WorkflowStepFeedTest extends TestCase
         $result = WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $engine->resumePlan($runId), null, $root);
 
         self::assertTrue($result->isSuccess());
-        $sent = array_map(static fn (CompleteRequest $request): string => implode("\n", array_map(static fn ($m): string => $m->content(), $request->messages)), $provider->requests);
+        $sent = array_map(self::said(...), $provider->requests);
         self::assertStringContainsString('skip the docs', $sent[0]);
         self::assertStringContainsString("<user-message via=\"agent-view\">\nleave the lock file\n</user-message>", $sent[0]);
         self::assertSame(1, substr_count($sent[1], 'leave the lock file'), 'once');
@@ -604,11 +604,11 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertStringEndsWith(': "leave the lock file"', $note['error']);
     }
 
-    /** @return iterable<string, array{string}> */
+    /** @return iterable<string, array{string, string}> the fan-out, and what its agents are called */
     public static function fanOutsWithOneNameTwice(): iterable
     {
-        yield 'a map' => ["type: map\n    from: {context: xs}\n    steps: [{name: impl, prompt: 'fix {{item.file}} {{item.line}}'}]"];
-        yield 'a parallel stage' => ["type: parallel\n    from: {context: xs}\n    prompt: 'fix {{item.file}} {{item.line}}'"];
+        yield 'a map' => ["type: map\n    from: {context: xs}\n    steps: [{name: impl, prompt: 'fix {{item.file}} {{item.line}}'}]", 'impl'];
+        yield 'a parallel stage' => ["type: parallel\n    from: {context: xs}\n    prompt: 'fix {{item.file}} {{item.line}}'", 'fix'];
     }
 
     /**
@@ -617,7 +617,7 @@ final class WorkflowStepFeedTest extends TestCase
      *
      * @dataProvider fanOutsWithOneNameTwice
      */
-    public function testAMessageForOneItemStaysWithItWhenALaterOneHasItsName(string $fanOut): void
+    public function testAMessageForOneItemStaysWithItWhenALaterOneHasItsName(string $fanOut, string $agent): void
     {
         $result = null;
         [$told] = $this->toldAfterResume(
@@ -636,7 +636,7 @@ final class WorkflowStepFeedTest extends TestCase
         );
 
         self::assertSame(['fix b.php 5' => ['only for fix b.php 5'], 'fix a.php 90' => []], $told);
-        self::assertSame(["Stage 'fix': messages sent to impl (a.php) came after the agent's last step, so nobody acted on them; its transcript names them"], $result?->announcements);
+        self::assertSame(["Stage 'fix': messages sent to {$agent} (a.php) came after the agent's last step, so nobody acted on them; its transcript names them"], $result?->announcements);
     }
 
     /** The agent was writing its answer already: the message is not acted on, and that is said. */
@@ -1258,6 +1258,12 @@ final class WorkflowStepFeedTest extends TestCase
         }
 
         return [$told, $feed];
+    }
+
+    /** What $request says, less the state of the working tree: that quotes the diff of this file. */
+    private static function said(CompleteRequest $request): string
+    {
+        return implode("\n", preg_grep('~^<(env|turn-context)>~', array_map(static fn ($m): string => $m->content(), $request->messages), \PREG_GREP_INVERT) ?: []);
     }
 
     /** @param array<string, mixed> $context */

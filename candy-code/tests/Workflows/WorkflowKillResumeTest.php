@@ -1151,7 +1151,8 @@ final class WorkflowKillResumeTest extends TestCase
     private function withFeed(\Closure $drive): WorkflowResult
     {
         $provider = new ScriptedProvider([function (CompleteRequest $request): CompleteResponse {
-            $said = array_map(static fn ($message): string => $message->content(), $request->messages);
+            // Not the environment: it quotes the diff of the working tree, this file's too.
+            $said = array_map(static fn ($message): string => preg_match('~^<(env|turn-context)>~', $message->content()) === 1 ? '' : $message->content(), $request->messages);
             $prompt = array_values(preg_grep('/^(work|check|review|fix|after) /', $said) ?: [''])[0];
             $this->told[$prompt] = ($this->told[$prompt] ?? '') . implode("\n", $said);
 
