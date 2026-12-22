@@ -6,6 +6,15 @@ namespace SugarCraft\Code\Tests\App;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\DetachForegroundAgents;
+use SugarCraft\Code\App\RuntimeNoticePumpMsg;
+use SugarCraft\Code\App\Tabs\CloseOtherTabsMsg;
+use SugarCraft\Code\App\Tabs\TabScopedMsg;
+use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Code\App\TranscriptFlushMsg;
+use SugarCraft\Code\Message;
+use SugarCraft\Code\Tui\Window\WindowAttention;
 use SugarCraft\Code\App\StatusMsg;
 use SugarCraft\Code\App\Tabs\CloseTabMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
@@ -394,5 +403,54 @@ final class TabCloseAndQuitTest extends TestCase
         }
         self::assertNull($lapsed->pendingTabClose, 'fixture: the lapse disarmed');
         self::assertSame('plain notice', $lapsed->status, 'the passive lapse clears only its own row');
+    }
+
+    /**
+     * Every real launch streams replies, so the setting is on for a tab that
+     * does nothing. It must not read as work: not in the strip, not to the
+     * bulk close, not to the close or quit warnings.
+     */
+    public function testAnIdleTabWithRepliesStreamedIsNotBusy(): void
+    {
+        $chat = static fn (): Chat => (new Chat(backend: new EchoBackend()))->withStreaming(true);
+        [$app] = App::new($this->provider, 'test-model')
+            ->withChat($chat())
+            ->withTabFactory(static fn (?string $sessionId): Chat => $chat())
+            ->update(new WindowSizeMsg(100, 30));
+        [$opened] = $app->update(new OpenTabMsg());
+        self::assertTrue($opened->deck?->model('tab-1')?->streamingEnabled(), 'fixture: the setting is on');
+        self::assertSame(WindowAttention::Idle, $opened->windowList()?->find('tab-1')?->attention);
+
+        // Housekeeping routed to the parked tab does not make it look busy.
+        [$opened] = $opened->update(new TabScopedMsg('tab-1', new TranscriptFlushMsg()));
+        self::assertSame(WindowAttention::Idle, $opened->windowList()?->find('tab-1')?->attention);
+
+        [$quit] = $opened->update(new QuitMsg());
+        self::assertFalse($quit->tabQuitWarned, 'nothing runs, so quitting warns about nothing');
+
+        [$closed] = $opened->update(new CloseTabMsg('tab-1'));
+        self::assertFalse($closed->deck?->has('tab-1'), 'one press closes an idle tab');
+
+        [$others] = $opened->update(new CloseOtherTabsMsg());
+        self::assertSame(Lang::t('tabs.close_others_done', ['count' => 1]), $others->status);
+
+        self::assertSame(Lang::t('tui.app.detach_idle'), DetachForegroundAgents::answer($chat()));
+    }
+
+    /** A finished turn stays marked unseen while later housekeeping passes through the parked tab. */
+    public function testAnUnseenFinishSurvivesHousekeepingUntilTheTabIsVisited(): void
+    {
+        $app = $this->closingApp(foregroundBusy: true);
+        [$opened] = $app->update(new OpenTabMsg());
+        [$done] = $opened->update(new TabScopedMsg('tab-1', new AssistantMsg(Message::assistant('done'), 1)));
+        self::assertSame(WindowAttention::Unseen, $done->windowList()?->find('tab-1')?->attention, 'fixture: the reply landed');
+
+        foreach ([new TranscriptFlushMsg(), new RuntimeNoticePumpMsg(), new ToolEventPumpMsg()] as $msg) {
+            [$done] = $done->update(new TabScopedMsg('tab-1', $msg));
+        }
+        self::assertSame(WindowAttention::Unseen, $done->windowList()?->find('tab-1')?->attention);
+
+        [$visited] = $done->update(new KeyMsg(KeyType::Tab, ctrl: true));
+        self::assertSame(WindowAttention::Idle, $visited->windowList()?->find('tab-1')?->attention);
     }
 }

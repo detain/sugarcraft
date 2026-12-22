@@ -9026,7 +9026,8 @@ final class Chat implements Model
         return false;
     }
 
-    public function isStreaming(): bool
+    /** The "stream replies" setting, on for an idle chat too; {@see $inFlight} says whether a turn runs. */
+    public function streamingEnabled(): bool
     {
         return $this->streaming;
     }

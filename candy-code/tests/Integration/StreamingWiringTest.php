@@ -720,7 +720,7 @@ final class StreamingWiringTest extends TestCase
 
         try {
             $this->assertTrue(
-                Bootstrap::chat($repo)->isStreaming(),
+                Bootstrap::chat($repo)->streamingEnabled(),
                 'a real run must ask the backend to stream, or the SSE parsing is paid for nothing',
             );
         } finally {

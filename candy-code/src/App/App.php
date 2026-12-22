@@ -34,6 +34,7 @@ use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\App\Tabs\SessionDeck;
 use SugarCraft\Code\App\Tabs\TabScopedMsg;
 use SugarCraft\Code\App\Tabs\TabScope;
+use SugarCraft\Code\App\Tabs\TabStatus;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Commands\CommandRegistry;
@@ -3841,6 +3842,11 @@ final class App implements Model, RevisionCapable
         if ($inner instanceof BackgroundTickMsg) {
             $next->projectBackgroundRuns();
         }
+        // The foreground tab started, stopped or began waiting: the terminal
+        // title says so on the same message the strip and the status bar do.
+        if ($next->deck !== null && TabStatus::of($next->chat) !== TabStatus::of($this->chat)) {
+            [$next, $cmd] = $this->withDeckEffects($next, $cmd);
+        }
 
         // An App returned unchanged can still have moved something a frame
         // reads (see INERT_MSGS), so only a message verified as inert keeps
@@ -4134,7 +4140,7 @@ final class App implements Model, RevisionCapable
         $model = $deck === null || !$deck->has($key) ? null
             : ($key === $deck->activeKey() ? $this->chat : $deck->model($key));
 
-        return $model instanceof Chat && ($model->inFlight || $model->isStreaming())
+        return TabStatus::busy($model)
             ? $this
             : $this->mutate(['pendingTabClose' => null])->clearArmedNotice(self::ARM_CLOSE_OWNER);
     }
@@ -6979,7 +6985,7 @@ final class App implements Model, RevisionCapable
             // parked tab's pump tick can tell whether it moved any of it. A turn
             // in progress draws its spinner and elapsed figures off that clock
             // whether or not an agent is running.
-            AgentLiveRegistry::beginPaint($this->chat !== null && ($this->chat->inFlight || $this->chat->isStreaming()));
+            AgentLiveRegistry::beginPaint(TabStatus::busy($this->chat));
             $painting = true;
 
             return TuiRenderer::renderView($this, $this->cols, $this->rows);
@@ -7433,7 +7439,7 @@ final class App implements Model, RevisionCapable
 
             $list = $list->add(WindowEntry::session(
                 WindowRef::session($key, $tab === null ? $key : $tab->sessionName),
-                WindowAttention::tryFrom($tab === null ? SessionDeck::ATTENTION_IDLE : $tab->attention) ?? WindowAttention::Idle,
+                TabStatus::of($model, $tab === null || $key === $active ? SessionDeck::ATTENTION_IDLE : $tab->attention),
                 $live,
                 $agents,
             ));
@@ -7601,12 +7607,8 @@ final class App implements Model, RevisionCapable
             $target = $sized;
         }
 
-        $deck = $deck->attention(
-            $toKey,
-            $target->inFlight || $target->pendingPermission() !== null
-                ? ($target->pendingPermission() !== null ? SessionDeck::ATTENTION_WAITING : SessionDeck::ATTENTION_WORKING)
-                : SessionDeck::ATTENTION_IDLE,
-        );
+        // Arriving is seeing: nothing noted while the tab was away stands.
+        $deck = $deck->attention($toKey, TabStatus::of($target)->value);
 
         // P-TABS.g: mutate the deck BEFORE autoEnablePanes so the Sessions
         // auto-dock arm sees the count this very route produced, and hand the
@@ -7693,10 +7695,11 @@ final class App implements Model, RevisionCapable
         // Returning this App keeps the foreground's view revision, so a
         // parked tab's inert tick does not re-render the foreground frame.
         // Whether this App's revision still has to move is decided in update().
-        $attention = $this->attentionFor($next, $inner);
+        $noted = self::tabAttention($deck, $msg->tabKey()) ?? SessionDeck::ATTENTION_IDLE;
+        $attention = TabStatus::after($model, $next, $inner, $noted);
         $session = $next->currentSessionId();
         if ($next === $model
-            && $attention === self::tabAttention($deck, $msg->tabKey())
+            && $attention === $noted
             && ($session === null || $deck->sessionOf($msg->tabKey()) === $session)) {
             return [$this, TabScope::cmd($msg->tabKey(), $cmd)];
         }
@@ -7719,26 +7722,6 @@ final class App implements Model, RevisionCapable
         }
 
         return null;
-    }
-
-    /** The attention state a parked tab deserves after one routed message. */
-    private function attentionFor(Chat $chat, CoreMsg $settled): string
-    {
-        if ($chat->pendingPermission() !== null) {
-            return SessionDeck::ATTENTION_WAITING;
-        }
-
-        if ($settled instanceof ErrorMsg) {
-            return SessionDeck::ATTENTION_FAILED;
-        }
-
-        if ($settled instanceof \SugarCraft\Code\App\AssistantMsg && !$chat->inFlight) {
-            return SessionDeck::ATTENTION_UNSEEN;
-        }
-
-        return $chat->inFlight || $chat->isStreaming()
-            ? SessionDeck::ATTENTION_WORKING
-            : SessionDeck::ATTENTION_IDLE;
     }
 
     /**
@@ -7808,7 +7791,7 @@ final class App implements Model, RevisionCapable
             $model = $app->deck?->model($key);
             // A running tab keeps its own two-press close; the bulk close
             // never stops work on the user's behalf.
-            if ($model instanceof Chat && ($model->inFlight || $model->isStreaming())) {
+            if (TabStatus::busy($model)) {
                 $kept++;
 
                 continue;
@@ -7856,7 +7839,7 @@ final class App implements Model, RevisionCapable
 
         $isForeground = $key === $deck->activeKey();
         $model = $isForeground ? $this->chat : $deck->model($key);
-        $busy = $model instanceof Chat && ($model->inFlight || $model->isStreaming());
+        $busy = TabStatus::busy($model);
 
         if ($busy && $this->pendingTabClose !== $key) {
             return $this->withDeckEffects(
@@ -7910,7 +7893,7 @@ final class App implements Model, RevisionCapable
                 // the process exits. The Cmd chain runs against the dying
                 // model only to fire its side effects; its bookkeeping
                 // returns are uninteresting a step before the tab is gone.
-                for ($guard = 0; $guard < 4 && ($model->inFlight || $model->isStreaming()); $guard++) {
+                for ($guard = 0; $guard < 4 && TabStatus::busy($model); $guard++) {
                     $result = $model->update(new KeyMsg(KeyType::Escape));
                     $model = $result[0] instanceof Chat ? $result[0] : $model;
                     if ($result[1] !== null) {
@@ -7989,8 +7972,7 @@ final class App implements Model, RevisionCapable
                 continue;
             }
 
-            $model = $this->deck->model($key);
-            if ($model instanceof Chat && ($model->inFlight || $model->isStreaming())) {
+            if (TabStatus::busy($this->deck->model($key))) {
                 return true;
             }
         }

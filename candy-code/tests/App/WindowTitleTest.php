@@ -14,12 +14,18 @@ use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\Tabs\CloseTabMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
 use SugarCraft\Code\App\AssistantMsg;
+use SugarCraft\Code\App\PermissionReplyMsg;
+use SugarCraft\Code\App\PermissionRequestMsg;
 use SugarCraft\Code\App\Tabs\TabScopedMsg;
 use SugarCraft\Code\Backend\EchoBackend;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tui\Window\WindowAttention;
 
 /**
  * P-TABS.g (GAP-UI-N6): while a deck is up the shell owns the terminal
@@ -123,17 +129,55 @@ final class WindowTitleTest extends TestCase
         self::assertNull(self::titleSequence($closeCmd));
     }
 
-    public function testAWorkingForegroundWindowReadsAsRunning(): void
+    public function testAWorkingWindowReadsAsRunningWhetherOrNotItIsInFront(): void
     {
         $app = $this->titledDeck(foregroundBusy: true);
-
-        // Ctrl+Tab back to tab-1 re-derives its attention from the unparked
-        // chat — its turn never stopped — and the switch route retitles.
-        [$back, $cmd] = $app->update(new KeyMsg(KeyType::Tab, ctrl: true));
         $expect = Lang::t('tui.window.title.attention', ['waiting' => 0, 'running' => 1]);
 
+        // Parked with its turn still running: the state is read off the tab's
+        // own chat, so it counts before any message of that turn arrives.
+        self::assertSame($expect, $app->deckTitle);
+
+        [$back, $cmd] = $app->update(new KeyMsg(KeyType::Tab, ctrl: true));
         self::assertSame($expect, $back->deckTitle);
-        self::assertStringContainsString($expect, (string) self::titleSequence($cmd));
+        self::assertNull(self::titleSequence($cmd), 'coming back to it changes no count');
+    }
+
+    /**
+     * The strip, the pane and the title are all drawn from the window list,
+     * and the chat's own rows ask the same question: one turn that starts,
+     * waits for the user and resumes moves every one of them together.
+     */
+    public function testTheTitleFollowsTheForegroundThroughWaitingAndBack(): void
+    {
+        $ask = new PendingAsk(
+            PendingAsk::askId('call_Bash', 'Bash', []),
+            'call_Bash',
+            'Bash',
+            [],
+            'needs approval',
+            'gate',
+            'default',
+            [PermissionReply::Once->value, PermissionReply::Reject->value],
+            ['tool' => 'Bash'],
+            static function (): void {
+            },
+        );
+        $chat = new Chat(backend: new EchoBackend(), inFlight: true, generation: 1);
+        [$app] = App::new($this->createMock(ProviderInterface::class), 'test-model')
+            ->withChat($chat)
+            ->withTabFactory(static fn (?string $sessionId): Chat => new Chat(backend: new EchoBackend()))
+            ->update(new WindowSizeMsg(100, 30));
+        self::assertSame(WindowAttention::Working, $app->windowList()?->focused()?->attention);
+
+        [$asked, $cmd] = $app->update(new PermissionRequestMsg(Message::assistant(''), new ToolCall('Bash', []), 'needs approval', 1, $ask));
+        self::assertSame(WindowAttention::Waiting, $asked->windowList()?->focused()?->attention);
+        $waiting = Lang::t('tui.window.title.attention', ['waiting' => 1, 'running' => 0]);
+        self::assertStringContainsString($waiting, (string) self::titleSequence($cmd), 'the title moved on the same message');
+
+        [$answered, $cmd] = $asked->update(new PermissionReplyMsg(PermissionReply::Once));
+        self::assertSame(WindowAttention::Working, $answered->windowList()?->focused()?->attention);
+        self::assertStringContainsString(Lang::t('tui.window.title.attention', ['waiting' => 0, 'running' => 1]), (string) self::titleSequence($cmd));
     }
 
     public function testNoDeckNeverTouchesTheTitle(): void

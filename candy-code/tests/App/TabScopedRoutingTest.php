@@ -24,6 +24,7 @@ use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tui\Components\MenuSelectedMsg;
 use SugarCraft\Code\Tui\MessagePicker\OpenMessagePickerMsg;
 use SugarCraft\Code\Tui\Settings\OpenSettingsMsg;
+use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
@@ -265,10 +266,17 @@ final class TabScopedRoutingTest extends TestCase
         [, $cmd] = $app->update(new ToolEventPumpMsg());
 
         self::assertNotNull($cmd, 'a non-empty queue after the fold must re-arm the pump');
+        // The modal coming down also turns the tab from waiting to working,
+        // so the title write rides in the same batch.
         $produced = $cmd();
-        self::assertInstanceOf(TabScopedMsg::class, $produced);
-        self::assertSame('tab-1', $produced->tabKey);
-        self::assertInstanceOf(ToolEventPumpMsg::class, $produced->inner);
+        self::assertInstanceOf(BatchMsg::class, $produced);
+        $scoped = array_values(array_filter(
+            array_map(static fn (\Closure $inner): mixed => $inner(), $produced->cmds),
+            static fn (mixed $msg): bool => $msg instanceof TabScopedMsg,
+        ));
+        self::assertCount(1, $scoped);
+        self::assertSame('tab-1', $scoped[0]->tabKey);
+        self::assertInstanceOf(ToolEventPumpMsg::class, $scoped[0]->inner);
     }
 
     /**

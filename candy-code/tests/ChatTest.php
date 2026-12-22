@@ -679,10 +679,10 @@ final class ChatTest extends TestCase
     public function testWithStreamingEnablesFlag(): void
     {
         $chat = new Chat();
-        $this->assertFalse($chat->isStreaming());
+        $this->assertFalse($chat->streamingEnabled());
         $chat2 = $chat->withStreaming(true);
         $this->assertNotSame($chat, $chat2);
-        $this->assertTrue($chat2->isStreaming());
+        $this->assertTrue($chat2->streamingEnabled());
     }
 
     public function testWithStreamingCanDisable(): void
@@ -690,7 +690,7 @@ final class ChatTest extends TestCase
         $chat = new Chat();
         $chat2 = $chat->withStreaming(true);
         $chat3 = $chat2->withStreaming(false);
-        $this->assertFalse($chat3->isStreaming());
+        $this->assertFalse($chat3->streamingEnabled());
     }
 
     public function testOnTokenSetsCallback(): void
@@ -707,7 +707,7 @@ final class ChatTest extends TestCase
     {
         $chat = new Chat(inputBuf: '', streaming: true, onToken: static fn() => null);
         [$next] = $chat->update(new KeyMsg(KeyType::Char, 'a'));
-        $this->assertTrue($next->isStreaming());
+        $this->assertTrue($next->streamingEnabled());
     }
 
     public function testStreamingStatePreservedOnAssistantMsg(): void
@@ -720,7 +720,7 @@ final class ChatTest extends TestCase
         );
         $reply = Message::assistant('hello!');
         [$next] = $chat->update(new AssistantMsg($reply));
-        $this->assertTrue($next->isStreaming());
+        $this->assertTrue($next->streamingEnabled());
     }
 
     public function testStreamingCallbackPassedToBackend(): void

@@ -44,7 +44,7 @@ final class DetachForegroundAgents
      */
     public static function answer(?Chat $chat): string
     {
-        if ($chat === null || !($chat->inFlight || $chat->isStreaming())) {
+        if ($chat === null || !$chat->inFlight) {
             return Lang::t('tui.app.detach_idle');
         }
 

@@ -97,7 +97,7 @@ final class SettingsPane
             [Lang::t('tui.settings_pane.session'), $a->sessionId ?? $chat?->currentSessionId() ?? $unknown],
             [Lang::t('tui.settings_pane.mouse'), Chat::mouseMode()->value],
             [Lang::t('tui.settings_pane.mouse_clicks'), Chat::mouseClicksEnabled() ? $on : $off],
-            [Lang::t('tui.settings_pane.streaming'), $chat === null ? $unknown : ($chat->isStreaming() ? $on : $off)],
+            [Lang::t('tui.settings_pane.streaming'), $chat === null ? $unknown : ($chat->streamingEnabled() ? $on : $off)],
         ];
     }
 
