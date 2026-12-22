@@ -1207,13 +1207,13 @@
         "candy-code": {
             "readme": {
                 "needles": [
-                    "Terminal AI coding agent (TUI) — 9 provider engines, 39 built-in tools behind permission modes, sub-agents, teams, workflows, MCP, hooks and skills, plus an offline echo backend."
+                    "Terminal AI coding agent (TUI) — 9 provider engines, 36 built-in tools behind permission modes, sub-agents, teams, workflows, MCP, hooks and skills, plus an offline echo backend."
                 ],
                 "dead": []
             },
             "matchups": {
                 "needles": [
-                    "TUI AI coding agent — 11 provider type keys over 9 engines, 39 built-in tools per launch, skills, hooks, agents, MCP, SQLite sessions."
+                    "TUI AI coding agent — 11 provider type keys over 9 engines, 36 built-in tools per launch, skills, hooks, agents, MCP, SQLite sessions."
                 ],
                 "dead": []
             },
