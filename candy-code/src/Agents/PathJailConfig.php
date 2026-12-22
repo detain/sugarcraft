@@ -444,6 +444,9 @@ final class PathJailConfig
         } catch (\InvalidArgumentException) {
             return false;
         }
+        // PHP remembers what a path resolved to for two minutes, and a command
+        // that puts a link there does not tell it.
+        clearstatcache(true);
         foreach ([self::anchorOf($pattern), self::baseOf($pattern)] as $base) {
             while (!file_exists($base) && !is_link($base) && $base !== \dirname($base)) {
                 $base = \dirname($base);

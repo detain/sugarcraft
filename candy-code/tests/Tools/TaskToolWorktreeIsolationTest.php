@@ -247,11 +247,12 @@ final class TaskToolWorktreeIsolationTest extends TestCase
         mkdir($this->repo . '/reviews/deep', 0o700, true);
         $deep = $this->repo . '/reviews/deep';
         $this->runGranted(
-            [['path' => './reviews/**', 'mode' => 'rw'], ['path' => './reviews/deep/**', 'mode' => 'rw']],
+            [['path' => './reviews/deep/**', 'mode' => 'rw']],
             false,
             Isolation::Worktree,
             [self::bash(sprintf('echo x > %1$s/before && php -r \'rename("%1$s", "%1$s-old"); symlink("%2$s", "%1$s");\'', $deep, $this->root . '/private'))],
             null,
+            [self::bash('echo x > ' . $deep . '/after')],
             [self::bash('echo x > ' . $this->root . '/private/after')],
         );
 
