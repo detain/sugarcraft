@@ -217,7 +217,8 @@ final class ReadOnlySedAndLoopsTest extends TestCase
         try {
             $result = (new Bash($this->root, registry: $registry))->execute(['command' => 'compgen -e > names.part && mv names.part names'] + $shape);
             self::assertFalse($result->isError(), $result->content());
-            for ($i = 0; $i < 3000 && !is_file($file); $i++) {
+            $deadline = hrtime(true) + 30_000_000_000;
+            while (!is_file($file) && hrtime(true) < $deadline) {
                 usleep(10_000);
             }
             $names = file($file, FILE_IGNORE_NEW_LINES);

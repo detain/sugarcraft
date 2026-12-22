@@ -108,9 +108,14 @@ final class GitRepositoriesTest extends TestCase
             ARRAY_FILTER_USE_KEY,
         );
         $isRepository = static function (string $directory) use ($environment): bool {
-            $process = proc_open(['git', 'rev-parse', '--git-dir'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, $directory, $environment);
+            $process = proc_open(['git', 'rev-parse', '--git-dir'], [['file', '/dev/null', 'r'], ['pipe', 'w'], ['redirect', 1]], $pipes, $directory, $environment);
+            if (!\is_resource($process)) {
+                return false;
+            }
+            stream_get_contents($pipes[1]);
+            fclose($pipes[1]);
 
-            return \is_resource($process) && proc_close($process) === 0;
+            return proc_close($process) === 0;
         };
         if (!$isRepository($this->root . '/vendor/shipped')) {
             self::markTestSkipped('needs git');
