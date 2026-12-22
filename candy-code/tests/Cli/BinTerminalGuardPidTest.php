@@ -67,7 +67,7 @@ final class BinTerminalGuardPidTest extends TestCase
         $bin = $this->entrypointSource();
         $order = [
             '$program = new Program(',
-            '$program = $guard->protect($program);',
+            '$program = $guard->protect($program, ',
             '$program->armTerminalRelease();',
             '$finalModel = $program->run();',
             '$finalModel = $guard->escaped($escaped);',

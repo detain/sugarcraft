@@ -328,6 +328,22 @@ final class ProgramExceptionGuardTest extends TestCase
         self::assertSame($ended, $again, 'no longer waited for');
     }
 
+    /** The one log is shared by every session of a launch, so each switch is said there. */
+    public function testTheLogNamesEverySessionThatComesOnScreen(): void
+    {
+        $prefix = bin2hex(random_bytes(4));
+        [$program, $guard] = $this->guarded($this->chat($prefix . '-first', []));
+        $program = $guard->protect($program, namesSessions: true);
+        $watch = $guard->watch(new ProgramOptions())->filter;
+        self::assertNotNull($watch);
+        foreach (['-first', '-second', '-second', '-first'] as $session) {
+            $watch($this->chat($prefix . $session, []), new KeyMsg(KeyType::Char, 'a'));
+        }
+
+        preg_match_all("/shows session {$prefix}(\\S+)/", (string) file_get_contents($this->dir . '/log'), $named);
+        self::assertSame(['-first', '-second', '-first'], $named[1]);
+    }
+
     public function testAnUnusablePermissionPolicyIsNeverAbsorbed(): void
     {
         [$program, $guard] = $this->guarded();

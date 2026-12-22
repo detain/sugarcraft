@@ -1531,6 +1531,11 @@ final class ReadPathCensusTest extends TestCase
         'Support/ForkedChild.php|scandir' => [
             'PROCESS_DERIVED — closeInheritedServerFds() lists /proc/self/fd, this process\'s own descriptor table',
         ],
+        'Support/GitHead.php|file_get_contents' => [
+            'SELF_LOCATED — the HEAD of the checkout this package runs from, in the git directory JailPaths::gitDirs() accepted; only an object id or a branch name is taken from it',
+            'SELF_LOCATED — the branch HEAD names, bound to `refs/` without `..` inside the same git directories; only an object id is taken from it',
+            'SELF_LOCATED — `packed-refs` in the same git directory, bounded in size, for the line of that branch',
+        ],
         'Support/JsonSchemaArgument.php|file_get_contents' => [
             'CALLER_SUPPLIED — `--json-schema` operand (AUT-4): the operator\'s own argv names the '
                 . 'file; an inline `{` document never reaches this sink, a miss is refused before '

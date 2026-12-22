@@ -97,6 +97,9 @@ final class TuiErrorLog
      */
     private const STDERR_DEVICES = ['/dev/stderr', '/dev/fd/2', '/proc/self/fd/2'];
 
+    /** The session {@see nameSession()} last named in this process. */
+    private static ?string $named = null;
+
     /**
      * Redirect `error_log` away from the tty: into `<$home>/{@see RELATIVE_PATH}`,
      * else the private temp-dir fallback, else the null device
@@ -291,12 +294,15 @@ final class TuiErrorLog
 
     /**
      * Tie this launch's pid, which every entry can be traced to, to the
-     * session it opened, so an entry can be matched to a stored conversation.
+     * session on screen, so an entry can be matched to a stored conversation.
+     * Said again only when that session changes; a caller may ask on every
+     * message.
      */
     public static function nameSession(?string $sessionId): void
     {
-        if ($sessionId !== null && $sessionId !== '') {
-            \SugarCraft\Code\Support\Log::channel(\SugarCraft\Code\Support\Log::APP, sprintf('pid %d opened session %s', getmypid(), $sessionId));
+        if ($sessionId !== null && $sessionId !== '' && $sessionId !== self::$named) {
+            self::$named = $sessionId;
+            \SugarCraft\Code\Support\Log::channel(\SugarCraft\Code\Support\Log::APP, sprintf('pid %d shows session %s', getmypid(), $sessionId));
         }
     }
 

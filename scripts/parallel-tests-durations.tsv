@@ -1320,6 +1320,7 @@ candy-code/tests/Chat/ContextSnapshotScheduleTest.php	0.051	5
 candy-code/tests/RepoMap/RepoMapRendererBudgetTest.php	0.051	9
 candy-code/tests/Agents/AgentPresetHomeRootTest.php	0.051	16
 candy-code/tests/Tui/Settings/SettingsTabStripBytesTest.php	0.050	5
+candy-code/tests/Support/GitHeadTest.php	0.050	3
 candy-code/tests/Permissions/ReadOnlyAwkTest.php	0.050	41
 candy-code/tests/Tui/Transcript/ActivityRunsTest.php	0.050	12
 candy-code/tests/Tui/Transcript/StepNarrationTest.php	0.050	16

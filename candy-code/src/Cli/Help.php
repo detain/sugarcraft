@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Cli;
 
 use Composer\InstalledVersions;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Support\GitHead;
 use SugarCraft\Code\Support\Version;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Cli\HelpText;
@@ -243,8 +244,9 @@ final class Help
      * stamp is `dev-build`) falls through to every arm below unchanged,
      * which is the honest report for a build that was never named.
      *
-     * @param bool $askGit false skips the two git processes and settles for
-     *                     Composer's reference: for a caller on the UI thread
+     * @param bool $askGit false starts no git process, for a caller on the UI
+     *                     thread: a checkout's commit is then read from git's
+     *                     files, and `+dirty` is left out
      */
     public static function versionString(bool $askGit = true): string
     {
@@ -270,8 +272,8 @@ final class Help
             return 'unknown';
         }
 
-        if ($askGit && $pretty !== null && \str_contains($pretty, 'dev')) {
-            $checkout = self::checkoutReference();
+        if ($pretty !== null && \str_contains($pretty, 'dev')) {
+            $checkout = $askGit ? self::checkoutReference() : self::checkoutHead();
             if ($checkout !== null) {
                 return self::versionStringFor($pretty, $checkout['sha'], $checkout['dirty']);
             }
@@ -351,13 +353,8 @@ final class Help
      */
     private static function checkoutReference(): ?array
     {
-        $installPath = InstalledVersions::getInstallPath(self::PACKAGE);
-        if (!\is_string($installPath)) {
-            return null;
-        }
-
-        $real = \realpath($installPath);
-        if ($real === false || \preg_match('#(?:^|/)vendor/#', $real) === 1 || !GitRunner::available()) {
+        $real = self::checkoutPath();
+        if ($real === null || !GitRunner::available()) {
             return null;
         }
 
@@ -375,6 +372,28 @@ final class Help
             'sha' => $sha,
             'dirty' => $status['exitCode'] === 0 && !$status['timedOut'] && \trim($status['stdout']) !== '',
         ];
+    }
+
+    /**
+     * {@see checkoutReference()} without a process. The package's own `.git`
+     * is a checkout of the split repository; one directory up is the monorepo.
+     *
+     * @return ?array{sha: string, dirty: bool}
+     */
+    private static function checkoutHead(): ?array
+    {
+        $path = self::checkoutPath();
+        $sha = $path === null ? null : (GitHead::of($path) ?? GitHead::of(\dirname($path)));
+
+        return $sha === null ? null : ['sha' => $sha, 'dirty' => false];
+    }
+
+    /** Where this package runs from, or null for a copy under some `vendor/` or without a path. */
+    private static function checkoutPath(): ?string
+    {
+        $real = \realpath((string) (InstalledVersions::getInstallPath(self::PACKAGE) ?? "\0"));
+
+        return $real === false || \preg_match('#(?:^|/)vendor/#', $real) === 1 ? null : $real;
     }
 
     /** Wall-clock bound on each of the two ISS-082 probes. */

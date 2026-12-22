@@ -622,6 +622,9 @@ if ($resumeError !== null) {
     ));
 }
 
+// Up here because nothing may be built between the redirect below and Program.
+$guard = new ProgramExceptionGuard();
+
 // Audit C2a: from here on fd 2 is the tty the renderer owns, so error_log()
 // goes to a private file instead — set BEFORE Bootstrap::app() builds the
 // Chat and arms the notice sink, so the forked turn child inherits it. TUI
@@ -690,16 +693,12 @@ if ($tuiErrorLog !== null) {
 // Audit CLI-2(b): the words left on the command line ride Bootstrap::app()'s
 // arguments — no Bootstrap call of their own may sit between the TUI log
 // redirect above and Program — and the hosted Chat submits them from init().
-$guard = new ProgramExceptionGuard();
 $program = new Program(Bootstrap::app($args->root, tuiErrorLog: $tuiErrorLog, initialPrompt: $args->initialPrompt), $guard->watch(Chat::programOptions()));
-if ($tuiErrorLog !== null) {
-    TuiErrorLog::nameSession(FatalExit::chatOf($program->model())?->currentSessionId());
-}
 // One faulty handler must not cost the session: the guard keeps the previous
 // model, logs the trace and says so in the transcript, and ends the program
 // only when failures repeat. It hands back a clone, so it comes before
 // everything below that holds on to the Program.
-$program = $guard->protect($program);
+$program = $guard->protect($program, namesSessions: $tuiErrorLog !== null);
 $program->armTerminalRelease();
 // `/doctor` and the status bar's slow-UI warning read the loop through this
 // probe; the models never hold their Program.

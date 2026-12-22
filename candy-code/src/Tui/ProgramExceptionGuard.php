@@ -79,6 +79,8 @@ final class ProgramExceptionGuard
     /** @var \WeakMap<\Throwable, true> rejections already reported */
     private \WeakMap $rejections;
 
+    private bool $namesSessions = false;
+
     private readonly int $pid;
 
     /** @var \Closure(): float seconds on a monotonic clock */
@@ -106,6 +108,7 @@ final class ProgramExceptionGuard
         return new ProgramOptions(...['filter' => function (Model $model, Msg $msg) use ($filter): ?Msg {
             $msg = $filter === null ? $msg : $filter($model, $msg);
             [$this->message, $this->before] = [$msg, $model];
+            $this->nameSession($model);
             $inner = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
             if ($inner instanceof ExceptionMsg) {
                 $this->handle($inner->exception, asyncRejection: true);
@@ -115,10 +118,26 @@ final class ProgramExceptionGuard
         }] + get_object_vars($options));
     }
 
-    /** $program with this guard as its exception handler; run the returned instance. */
-    public function protect(Program $program): Program
+    /**
+     * $program with this guard as its exception handler; run the returned instance.
+     *
+     * @param bool $namesSessions say in the log which session is on screen, now
+     *                            and after every switch. Only for a log that is
+     *                            not the terminal.
+     */
+    public function protect(Program $program, bool $namesSessions = false): Program
     {
+        $this->namesSessions = $namesSessions;
+        $this->nameSession($program->model());
+
         return $this->program = $program->withExceptionHandler($this->handle(...));
+    }
+
+    private function nameSession(Model $model): void
+    {
+        if ($this->namesSessions) {
+            TuiErrorLog::nameSession(FatalExit::chatOf($model)?->currentSessionId());
+        }
     }
 
     /**
