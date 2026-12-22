@@ -214,6 +214,44 @@ describe('WorkflowPanel and a run of the background', () => {
     expect(wire.sent('workflow.runs')).toHaveLength(2)
   })
 
+  it('tells a run that completed without an optional stage from a clean one and from a failed one', async () => {
+    const wrapper = await openPanel([
+      { ...SETTLED, status: 'failed' },
+      { ...SETTLED, workflowId: 'wf2', optionalFailed: 1 },
+      { ...SETTLED, workflowId: 'wf3', optionalFailed: 2 },
+      { ...SETTLED, workflowId: 'wf4' },
+    ])
+    const rows = wrapper.findAll('[data-testid="workflow-runitem"]')
+    expect(rows.map((row) => row.find('[data-testid="workflow-without"]').exists() ? row.find('[data-testid="workflow-without"]').text() : null))
+      .toEqual([null, '2 optional stages failed', '1 optional stage failed', null])
+    expect(rows.map((row) => row.find('.status').classes().join(' '))).toEqual(['status completed', 'status completed without', 'status completed without', 'status failed'])
+  })
+
+  it('says of a stage and a step that failed that the run went on without them', async () => {
+    const stage = (name: string, status: string, extra = {}) => ({ name, status, round: 1, error: status === 'failed' ? 'it broke' : null, ...extra })
+    const step = (stepId: string, top: string, status: string, extra = {}) => ({
+      stepId, kind: 'agent', stage: top, topStage: top, topRound: 1, item: null, step: null, role: '', label: top, round: 1, attempt: 1, agent: 'coder', model: '', status,
+      tokens: 0, cost: 0, startedAt: 1, endedAt: 2, error: status === 'failed' ? 'it broke' : null, hasTranscript: false, acceptsMessages: false, refusal: 'finished', ...extra,
+    })
+    const wrapper = await openPanel([{ ...BG, status: 'completed', running: false, pausable: undefined }])
+    await wrapper.find('[data-testid="workflow-steps"]').trigger('click')
+    await flushPromises()
+    await wire.answer('workflow.steps', {
+      run: { runId: 'plan-1', name: 'survey', status: 'completed', optionalFailed: 1, stages: [stage('lint', 'failed', { optional: true }), stage('try', 'failed'), stage('work', 'completed')] },
+      items: [step('a', 'lint', 'failed', { optional: true }), step('b', 'try', 'failed')], cursor: 2, more: false, messagesAs: 'user',
+    })
+    expect(wrapper.find('[data-testid="workflow-run-state"]').text()).toBe('completed, 1 optional stage failed')
+    const stages = wrapper.findAll('[data-testid="workflow-stage"]')
+    expect(stages.map((one) => one.find('.stage .figures').text())).toEqual(['failed · optional', 'failed', 'completed'])
+    expect(stages.map((one) => one.find('.stage .icon').classes('optional'))).toEqual([true, false, false])
+    expect(stages.slice(0, 2).map((one) => one.find('.stage + .error').classes('optional'))).toEqual([true, false])
+    const steps = wrapper.findAll('[data-testid="workflow-step"]')
+    expect(steps.map((one) => one.find('.figures').text())).toEqual(['failed · optional', 'failed'])
+    await steps[0]?.trigger('click')
+    expect(wrapper.find('[data-testid="workflow-step-view"] .figures').text()).toContain('failed · optional')
+    expect(wrapper.find('[data-testid="workflow-step-view"] .error').classes('optional')).toBe(true)
+  })
+
   it('offers no pause for a run it cannot reach', async () => {
     const wrapper = await openPanel([{ ...BG, pausable: undefined }])
     expect(wrapper.find('[data-testid="workflow-pause"]').exists()).toBe(false)

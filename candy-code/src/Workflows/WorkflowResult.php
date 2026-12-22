@@ -156,6 +156,12 @@ final readonly class WorkflowResult
         return preg_match("/^Workflow '[^']*' ([a-z]+)(?:, \\d+ optional stages? failed)?:/", $report, $said) === 1 ? WorkflowStatus::tryFrom($said[1]) : null;
     }
 
+    /** How many optional stages the head of a completed run's report says failed: that of the tool, or of `/workflow`. */
+    public static function optionalFailedOf(string $report): int
+    {
+        return preg_match("/^(?:\\*\\*)?Workflow '[^']*' (?:resumed and )?completed, (\\d+) optional stages? failed(?::|\\*\\*)/", $report, $said) === 1 ? (int) $said[1] : 0;
+    }
+
     /** How many stages did what they were for: `3 of 4 stages succeeded`. */
     public function tally(int $declared): string
     {

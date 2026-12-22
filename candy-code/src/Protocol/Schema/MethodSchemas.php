@@ -913,6 +913,7 @@ final class MethodSchemas
                 'toolCallId' => Schema::string(),
                 'bgId' => Schema::string()->describe('The background session working on it, or that last did.'),
                 'pausable' => Schema::boolean()->describe('Whether `workflow.pause` can reach it now.'),
+                'optionalFailed' => Schema::integer(1)->describe('How many optional stages a completed run went on without; absent when none failed.'),
                 'report' => Schema::string(),
             ], ['source', 'name', 'status', 'running']))],
 

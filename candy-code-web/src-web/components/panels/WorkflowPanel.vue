@@ -8,6 +8,7 @@ import { useDraft, useDraftsStore } from '../../stores/drafts'
 import { describe, useSessionStore } from '../../stores/session'
 import MessageMarkdown from '../MessageMarkdown.vue'
 import WorkflowRunView from '../agents/WorkflowRunView.vue'
+import { withoutText } from '../agents/withoutText'
 import WorkflowProgressLine from './WorkflowProgressLine.vue'
 
 /**
@@ -159,9 +160,10 @@ function label(run: WorkflowRun): string {
     <ul class="runs">
       <li v-for="(run, i) in runs" :key="rowKey(run, i)" :data-status="run.status" :data-source="run.source" data-testid="workflow-runitem">
         <button type="button" class="head" :aria-expanded="opened === rowKey(run, i)" @click="opened = opened === rowKey(run, i) ? null : rowKey(run, i)">
-          <span class="status" :class="run.status">{{ stateName(run.status) }}</span>
+          <span class="status" :class="[run.status, { without: run.optionalFailed }]">{{ stateName(run.status) }}</span>
           <span class="name">{{ label(run) }}</span>
           <span class="source">{{ run.source === 'tool' ? t('web.panels.wf_source_tool') : t('web.panels.wf_source_command') }}</span>
+          <span v-if="withoutText(run.optionalFailed)" class="missing" data-testid="workflow-without">{{ withoutText(run.optionalFailed) }}</span>
         </button>
         <WorkflowProgressLine v-if="run.running && run.workflowId" :session-id="sessionId" :run-id="run.workflowId" />
         <div v-if="opened === rowKey(run, i)" class="body">
@@ -236,6 +238,15 @@ input {
 }
 .status.completed {
   color: var(--ok);
+}
+/* It completed, but not all of it. */
+.status.without,
+.missing {
+  color: var(--warn);
+}
+.missing {
+  grid-column: 1 / -1;
+  font-size: 0.8125rem;
 }
 .status.failed,
 .status.cancelled {

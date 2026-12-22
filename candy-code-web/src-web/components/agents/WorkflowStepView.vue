@@ -35,9 +35,9 @@ function send(text: string, mode?: MessageMode) {
       <button type="button" class="link back" data-testid="workflow-step-back" @click="emit('close')">← {{ t('web.agents.steps_back') }}</button>
       <h3>{{ step.label || step.agent }}</h3>
       <p class="figures">
-        {{ stateName(step.status) }}<template v-if="step.model"> · {{ step.model }}</template> · {{ tokens(step.tokens) }} tok<template v-if="step.cost > 0"> · {{ money(step.cost) }}</template>
+        {{ stateName(step.status) }}<template v-if="step.optional"> · {{ t('web.agents.optional') }}</template><template v-if="step.model"> · {{ step.model }}</template> · {{ tokens(step.tokens) }} tok<template v-if="step.cost > 0"> · {{ money(step.cost) }}</template>
       </p>
-      <p v-if="step.error" class="error">{{ step.error }}</p>
+      <p v-if="step.error" class="error" :class="{ optional: step.optional }">{{ step.error }}</p>
     </header>
     <template v-if="step.hasTranscript">
       <p v-if="view.error" class="error" role="alert">{{ view.error }}</p>
@@ -87,5 +87,9 @@ h3 {
   color: var(--error);
   font-size: 0.875rem;
   overflow-wrap: anywhere;
+}
+/* The run went on without it. */
+.error.optional {
+  color: var(--warn);
 }
 </style>

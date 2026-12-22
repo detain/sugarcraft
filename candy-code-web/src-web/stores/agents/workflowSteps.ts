@@ -38,6 +38,8 @@ export interface RunProgress {
   stage: string
   index: number
   total: number
+  /** Optional stages of the whole run that failed, which it went on without. */
+  optionalFailed: number
   running: number
   done: number
   failed: number
@@ -63,6 +65,7 @@ export function progressOf(followed: FollowedRun): RunProgress | null {
     stage: stage.name,
     index: index + 1,
     total: stages.length,
+    optionalFailed: followed.run?.optionalFailed ?? 0,
     running: steps.filter((step) => step.status === RUNNING).length,
     done: steps.filter((step) => step.status === DONE).length,
     failed: steps.filter((step) => ![RUNNING, DONE, INTERRUPTED].includes(step.status)).length,

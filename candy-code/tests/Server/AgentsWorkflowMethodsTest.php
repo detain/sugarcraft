@@ -330,6 +330,20 @@ final class AgentsWorkflowMethodsTest extends TestCase
         self::assertSame('completed', $runs[0]['status']);
         self::assertFalse($runs[0]['running']);
         self::assertStringContainsString('Stage 1: look', $runs[0]['report']);
+        self::assertArrayNotHasKey('optionalFailed', $runs[0]);
+    }
+
+    public function testARunSaysHowManyOptionalStagesItWentOnWithout(): void
+    {
+        [$client, $sessionId] = $this->turn();
+        $this->fixture->backend->emit(new ToolStarted('w1', 'Workflow', ['plan' => "name: survey\nstages:\n  - name: look\n    prompt: look"]));
+        $this->fixture->backend->emit(new ToolFinished('w1', 'Workflow', new EngineToolResult('w1', "Workflow 'survey' completed, 2 optional stages failed: 1 of 3 stages succeeded, 10 tokens, \$0.0000.")));
+        $this->fixture->run(0.08);
+        $this->fixture->backend->settle(Message::assistant('surveyed'));
+        $this->fixture->run();
+
+        $runs = $client->call('workflow.runs', ['sessionId' => $sessionId])['items'];
+        self::assertSame([['completed', 2]], \array_map(static fn (array $run): array => [$run['status'], $run['optionalFailed']], $runs));
     }
 
     public function testAWorkspaceWithoutAWorkflowEngineSaysSo(): void

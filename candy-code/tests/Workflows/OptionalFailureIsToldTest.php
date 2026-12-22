@@ -71,6 +71,10 @@ final class OptionalFailureIsToldTest extends TestCase
             ['completed'],
             array_column(WorkflowMethods::transcriptRuns([Message::assistant(WorkflowCommand::describeWorkflowResult('plan', $result))]), 'status'),
         );
+        foreach ([$tool, WorkflowCommand::describeWorkflowResult('plan', $result), WorkflowCommand::describeWorkflowResult('plan', $result, resumed: true)] as $report) {
+            self::assertSame($failed, WorkflowResult::optionalFailedOf($report));
+        }
+        self::assertSame(0, WorkflowResult::optionalFailedOf("Workflow 'plan' completed: 1 of 1 stage succeeded.\n\nWorkflow 'x' completed, 3 optional stages failed: quoted"));
     }
 
     /** Killed after the included workflow had settled: its record still counts what failed in it. */

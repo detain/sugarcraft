@@ -51,7 +51,7 @@ describe('workflow steps store', () => {
 
   it('says what stage a run is in and what its agents do', () => {
     const followed = { run: run(), steps: [step('a', 'completed'), step('b'), step('c'), step('d', 'failed'), step('late', 'timed_out'), step('cut', 'interrupted'), step('old', 'completed', { topRound: 2 })], messagesAs: null, loading: false, error: null }
-    expect(progressOf(followed)).toEqual({ stage: 'build', index: 2, total: 3, running: 2, done: 1, failed: 2 })
+    expect(progressOf(followed)).toEqual({ stage: 'build', index: 2, total: 3, optionalFailed: 0, running: 2, done: 1, failed: 2 })
     expect(progressOf({ run: run('paused', 'pending'), steps: [], messagesAs: null, loading: false, error: null })).toMatchObject({ stage: 'plan', index: 1 })
     // A second round of a review-fix loop, and a step of a workflow the stage includes, count to the stage all the same.
     const inner = [step('fix', 'running', { round: 2 }), step('cut', 'running', { stage: 'cut' })]

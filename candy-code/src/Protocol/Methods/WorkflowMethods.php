@@ -211,7 +211,14 @@ final class WorkflowMethods
         }
 
         return ['items' => \array_map(
-            static fn (array $row): array => isset($row['report']) ? [...$row, 'report' => self::clip($row['report'])] : $row,
+            static function (array $row): array {
+                if (!isset($row['report'])) {
+                    return $row;
+                }
+                $without = WorkflowResult::optionalFailedOf($row['report']);
+
+                return [...$row, 'report' => self::clip($row['report'])] + ($without > 0 ? ['optionalFailed' => $without] : []);
+            },
             $call->server->runs()->workflows($host->sessionId())->current($rows, self::REPORT_MAX_BYTES),
         )];
     }
