@@ -400,6 +400,10 @@ final class WorkspaceCheckpointer
             default => $workspace['kind'] === 'shadow' ? $target : null,
         };
         if ($index !== null && $index !== '') {
+            $unwatched = self::unwatched($git);
+            if (\is_string($unwatched)) {
+                return self::restoreFailure($unwatched);
+            }
             // Below the top, only the root's own entries: what is staged
             // beside it stays staged.
             $reset = $scope === ''
@@ -407,6 +411,11 @@ final class WorkspaceCheckpointer
                 : $git->run('reset', '-q', $index, ...self::pathspec($scope));
             if (!$reset['ok']) {
                 return self::restoreFailure('putting the checkpoint index back failed: ' . self::why($reset));
+            }
+            // A new index watches every file again, and the next commit would
+            // take what the owner had told git to keep out of it.
+            if (!self::unwatch($git, $unwatched)) {
+                return self::restoreFailure('git is no longer told not to watch ' . UnrecordedFiles::named(array_map(strval(...), array_keys($unwatched))));
             }
             $git->run('update-index', '-q', '--refresh');
         }
@@ -719,29 +728,80 @@ final class WorkspaceCheckpointer
 
     /**
      * Why $paths cannot be replaced safely: git was told not to look at some of
-     * them (assume-unchanged, skip-worktree), so no snapshot shows what they
-     * hold. Null when it looks at all of them that are there.
+     * them, so nothing it reports shows what they hold. Null when it looks at
+     * all of them that are there.
      *
      * @param list<string> $paths
      */
-    private static function unseenByGit(GitRunner $git, string $workTree, array $paths): ?string
+    public static function unseenByGit(GitRunner $git, string $workTree, array $paths): ?string
+    {
+        $unwatched = self::unwatched($git);
+        if (\is_string($unwatched)) {
+            return $unwatched;
+        }
+        $unseen = array_values(array_filter($paths, static fn (string $path): bool => isset($unwatched[$path])
+            && (is_link($workTree . '/' . $path) || file_exists($workTree . '/' . $path))));
+
+        return $unseen === []
+            ? null
+            : 'git is told not to look for changes in these, so they cannot be saved first: ' . UnrecordedFiles::named($unseen);
+    }
+
+    /**
+     * The files in the index git was told not to watch, each with the options of
+     * `git update-index` that say so; or why git could not list them.
+     *
+     * @return array<string, list<string>>|string
+     */
+    private static function unwatched(GitRunner $git): array|string
     {
         $listed = $git->run('ls-files', '-v', '-z');
         if (!$listed['ok']) {
             return 'git ls-files failed: ' . self::why($listed);
         }
-        $touched = array_fill_keys($paths, true);
-        $unseen = [];
+        $unwatched = [];
         foreach (explode("\0", $listed['stdout']) as $entry) {
-            $path = substr($entry, 2);
-            if (isset($touched[$path]) && ($entry[0] === 'S' || ctype_lower($entry[0])) && file_exists($workTree . '/' . $path)) {
-                $unseen[] = $path;
+            // `S` is skip-worktree, a small letter assume-unchanged.
+            $options = $entry === '' ? [] : [
+                ...(strtoupper($entry[0]) === 'S' ? ['--skip-worktree'] : []),
+                ...(ctype_lower($entry[0]) ? ['--assume-unchanged'] : []),
+            ];
+            if ($options !== []) {
+                $unwatched[substr($entry, 2)] = $options;
             }
         }
 
-        return $unseen === []
-            ? null
-            : 'git is told not to look for changes in these, so they cannot be saved first: ' . UnrecordedFiles::named($unseen);
+        return $unwatched;
+    }
+
+    /**
+     * Tell git again not to watch the files {@see unwatched()} named, those the
+     * index has now.
+     *
+     * @param array<string, list<string>> $unwatched
+     */
+    private static function unwatch(GitRunner $git, array $unwatched): bool
+    {
+        if ($unwatched === []) {
+            return true;
+        }
+        $listed = $git->run('ls-files', '-z');
+        if (!$listed['ok']) {
+            return false;
+        }
+        $byOption = [];
+        foreach (explode("\0", $listed['stdout']) as $path) {
+            foreach ($unwatched[$path] ?? [] as $option) {
+                $byOption[$option][] = $path;
+            }
+        }
+        foreach ($byOption as $option => $paths) {
+            if (!$git->runWithInput(implode("\0", $paths) . "\0", 'update-index', $option, '-z', '--stdin')['ok']) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

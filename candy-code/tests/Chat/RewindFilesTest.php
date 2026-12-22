@@ -330,6 +330,35 @@ final class RewindFilesTest extends TestCase
         self::assertSame(['first', 'one'], self::conversation($refused));
     }
 
+    /**
+     * @dataProvider fileRestores
+     */
+    public function testFilesGitIsToldNotToWatchStaySoAndRedoStillWorks(string $command): void
+    {
+        foreach (['skipped.php', 'assumed.php', 'both.php'] as $name) {
+            file_put_contents($this->repo . '/' . $name, "shared\n");
+        }
+        $this->gitAt('add', '.');
+        $this->gitAt('commit', '-q', '-m', 'settings');
+        $this->gitAt('update-index', '--skip-worktree', 'skipped.php', 'both.php');
+        $this->gitAt('update-index', '--assume-unchanged', 'assumed.php', 'both.php');
+        foreach (['skipped.php', 'assumed.php', 'both.php'] as $name) {
+            file_put_contents($this->repo . '/' . $name, "my password\n");
+        }
+        $flags = $this->gitAt('ls-files', '-v');
+        self::assertSame("h assumed.php\ns both.php\nH file.txt\nS skipped.php", $flags);
+
+        $restored = $this->send($command, $this->oneTurn("edited\n"));
+        self::assertSame("base\n", $this->file('file.txt'), self::reply($restored));
+        self::assertSame($flags, $this->gitAt('ls-files', '-v'));
+        self::assertSame('', $this->gitAt('status', '--porcelain'), 'nothing a commit would pick up');
+
+        $this->send('/redo', $restored);
+        self::assertSame("edited\n", $this->file('file.txt'));
+        self::assertSame($flags, $this->gitAt('ls-files', '-v'));
+        self::assertSame("my password\n", $this->file('both.php'));
+    }
+
     public function testRedoLeavesWhatIsInItsWay(): void
     {
         file_put_contents($this->repo . '/notes', "old\n");
@@ -415,7 +444,7 @@ final class RewindFilesTest extends TestCase
         }
 
         $rewound = $this->send($command, $chat);
-        self::assertSame([], self::conversation($rewound));
+        self::assertSame([], self::conversation($rewound), self::reply($rewound));
         self::assertSame("mine\n", $this->file('local.cfg'));
 
         $redone = $this->send('/redo', $rewound);
