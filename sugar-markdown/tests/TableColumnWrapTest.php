@@ -7,9 +7,11 @@ namespace SugarCraft\Markdown\Tests;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Color;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Markdown\Renderer;
 use SugarCraft\Markdown\Theme;
+use SugarCraft\Style\Style;
 
 /**
  * `withTableColumnWrap()` fits a table into the wrap width by folding each
@@ -113,7 +115,7 @@ final class TableColumnWrapTest extends TestCase
             . "│ k │ v          │\n"
             . "│───┼────────────│\n"
             . "│ a │ \x1b[1m日本 cafe\u{301}\x1b[0m  │\n"
-            . "│   │ \x1b[0;1mx\x1b[0m          │\n"
+            . "│   │ \x1b[1mx\x1b[0m          │\n"
             . "╰────────────────╯",
             self::renderer(18, 'ansi')->render("| k | v |\n|---|---|\n| a | **日本 cafe\u{301} x** |\n"),
         );
@@ -123,6 +125,25 @@ final class TableColumnWrapTest extends TestCase
             $this->assertSame(0, substr_count($row, "\x1b]8;") % 2, 'every row closes the link it opens');
         }
         $this->assertSame(2, substr_count(implode('', $rows), "\x1b]8;;http://e.x\x1b\\"), 'one link over two rows');
+    }
+
+    /** The theme's cell style colors every line of a cell, and its box parts take no room. */
+    public function testTheCellStyleStaysOnEveryLineOfAStyledRun(): void
+    {
+        $cell = Style::new()->foreground(Color::ansi(1));
+        foreach ([$cell, $cell->padding(1, 2)] as $style) {
+            $theme = new Theme(...['tableCell' => $style] + get_object_vars(Theme::ansi()));
+
+            $this->assertSame(
+                "╭────────────────╮\n"
+                . "│ k │ v          │\n"
+                . "│───┼────────────│\n"
+                . "│ \x1b[31ma\x1b[0m │ \x1b[31m\x1b[1mbold words\x1b[0m\x1b[0m │\n"
+                . "│   │ \x1b[31m\x1b[1mthat wrap\x1b[0m\x1b[0m  │\n"
+                . "╰────────────────╯",
+                (new Renderer($theme, 18))->withTableColumnWrap()->render("| k | v |\n|---|---|\n| a | **bold words that wrap** |\n"),
+            );
+        }
     }
 
     public function testAWideCharacterThatDoesNotFitMovesDownWhole(): void
@@ -191,18 +212,62 @@ final class TableColumnWrapTest extends TestCase
         }
     }
 
-    /** The work half of the above: a finished cell is wrapped once, not once per chunk. */
-    public function testAGrowingTableWrapsOnlyTheCellThatChanged(): void
+    /** The work half of the above: each chunk costs the cell and the row it changed, however long the table is. */
+    public function testAGrowingTableRedrawsOnlyTheRowThatChanged(): void
     {
-        $renderer = self::renderer(52);
-        $memo = new \ReflectionProperty(Renderer::class, 'cellMemo');
-        $renderer->render(self::TABLE);
-        $before = $memo->getValue($renderer);
-        $renderer->render(self::TABLE . "| new | growing cell | 5 |\n");
+        $long = str_repeat('Shared **behavior** with `code` and [a link](http://e.x), ', 20);
+        $work = [];
+        foreach ([5, 40] as $count) {
+            $renderer = self::renderer(52, 'dracula');
+            $table = "| Option | When to use it | Cost |\n|---|---|---:|\n";
+            for ($i = 0; $i < $count; $i++) {
+                $table .= "| **row $i** | $i $long | `$i` |\n";
+            }
+            $renderer->render($table);
+            $tables = (new \ReflectionProperty(Renderer::class, 'wrappedTable'))->getValue($renderer);
 
-        $added = array_diff_key($memo->getValue($renderer), $before);
-        $this->assertCount(3, $added, 'one entry per cell of the new row');
-        $this->assertSame($before, array_intersect_key($memo->getValue($renderer), $before));
+            $before = $tables->computed();
+            $renderer->render($table);
+            $this->assertSame($before, $tables->computed(), 'nothing changed, nothing drawn');
+
+            foreach (['| **new** | gro', '| **new** | growing', '| **new** | growing `cell` |'] as $row) {
+                $before = $tables->computed();
+                $renderer->render($table . $row);
+                $work[$count][] = $tables->computed() - $before;
+            }
+        }
+
+        $this->assertSame($work[5], $work[40], 'the finished rows cost nothing');
+        // The row, and of its cells only the changed ones: measured, then wrapped.
+        $this->assertLessThanOrEqual(8, max($work[40]));
+    }
+
+    /**
+     * Whenever one cell per column (more where a wide character needs it)
+     * fits, the table fits; and it uses the whole pane if the text would.
+     */
+    public function testATableIsWiderThanThePaneOnlyIfNoLayoutFits(): void
+    {
+        // Text, and the narrowest column it can be wrapped into.
+        $kinds = [['plain words here', 1], ['日本 語', 2], ['✓', 1], ['é', 1], ["e\u{301}t\u{e9}", 1], ['x', 1], ['**日** b', 2], ['👍🏽 ok', 2]];
+        for ($columns = 1; $columns <= 14; $columns++) {
+            foreach ([0, 5] as $shift) {
+                $cells = $floors = $naturals = [];
+                for ($i = 0; $i < $columns; $i++) {
+                    [$cells[], $floors[]] = $kinds[($i * 3 + $shift) % \count($kinds)];
+                    $naturals[] = Width::string(str_replace('**', '', end($cells)));
+                }
+                $row = '| ' . implode(' | ', $cells) . " |\n";
+                $markdown = $row . str_repeat('|---', $columns) . "|\n" . $row;
+                $frame = 3 * $columns + 1;
+                $least = $frame + array_sum($floors);
+                $most = $frame + array_sum($naturals);
+                foreach ([...range(max(1, $least - 3), $least + 15), $most - 1, $most, $most + 1] as $width) {
+                    $widths = array_unique(array_map(Width::string(...), explode("\n", self::renderer($width)->render($markdown))));
+                    $this->assertSame([max($least, min($most, $width))], $widths, "$columns columns at $width: $row");
+                }
+            }
+        }
     }
 
     public function testMoreColumnsThanThePaneCanHoldKeepOneCellEach(): void

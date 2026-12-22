@@ -12,7 +12,6 @@ use SugarCraft\Markdown\Render\ParagraphBatch;
 use SugarCraft\Markdown\Render\SectionStream;
 use SugarCraft\Markdown\Style\StyleCascade;
 use SugarCraft\Markdown\Style\StyleSheet;
-use SugarCraft\Core\SgrState;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
@@ -218,21 +217,8 @@ final class Renderer
     /** The sheet {@see $cascadeMemo} was built against, null before the first. */
     private ?StyleSheet $cascadeMemoSheet = null;
 
-    /** Ceiling on {@see $cellMemo}; a fuller memo starts over. */
-    private const CELL_MEMO_LIMIT = 2048;
-
-    /** Longest cell source {@see $cellMemo} keeps, so its size stays bounded in bytes too. */
-    private const CELL_MEMO_MAX_BYTES = 2048;
-
-    /**
-     * Cells {@see wrapCell()} has wrapped, keyed by everything the result
-     * depends on besides the theme, which is fixed for this instance. A table
-     * that is still arriving is rendered again for every chunk; its finished
-     * cells are answered from here, so a chunk pays for the cell it changed.
-     *
-     * @var array<string, string>
-     */
-    private array $cellMemo = [];
+    /** Draws {@see withTableColumnWrap()} tables and keeps their finished parts; null before the first. */
+    private ?Render\WrappedTable $wrappedTable = null;
 
     /** Caller cascade supplied by {@see withStyleSheet()}; null = fresh base per render (unset or cleared). */
     private readonly ?StyleSheet $styleSheetOverride;
@@ -927,9 +913,9 @@ final class Renderer
      * still while it streams in: once a column has reached its share, more
      * text in it adds lines below and moves nothing beside or above it.
      *
-     * The borders and one cell per column (two where a column holds wide
-     * characters) are a floor. A table with so many columns that the floor
-     * alone is wider than the pane still renders wider than the pane.
+     * The borders and one cell per column (two where a column holds a wide
+     * character) are a floor. Only a table with so many columns that the
+     * floor alone is wider than the pane renders wider than the pane.
      */
     public function withTableColumnWrap(bool $on = true): self
     {
@@ -1192,8 +1178,8 @@ final class Renderer
      * lazily-filled memo: the parser bundle ($bundle) is shared across the
      * whole `with*()` family and re-seated by hand after construction, and
      * the render-mutable state ($blockStack, $styleSheet, $sourceLines,
-     * $textCase, $inTableCell, $textIsPlain, $cascadeMemo, $cascadeMemoSheet)
-     * is not constructor input, so the trait's get_object_vars() splat would
+     * $textCase, $inTableCell, $textIsPlain, $cascadeMemo, $cascadeMemoSheet,
+     * $wrappedTable) is not constructor input, so the trait's get_object_vars() splat would
      * pass every one of those as
      * a named argument and fatal on the unknown parameter. Every with*() on
      * this class already routes through this one mutate(), which is what
@@ -2400,13 +2386,15 @@ final class Renderer
             }
         }
 
-        $wrapInColumns = $this->tableColumnWrap && $this->wrapWidth !== null && $sections !== [];
-        $budgets = match (true) {
-            $wrapInColumns => $this->tableColumnShares($sections),
-            $this->tableColumnBudget && $this->wrapWidth !== null && $sections !== []
-                => $this->tableColumnBudgets($sections),
-            default => null,
-        };
+        if ($this->tableColumnWrap && $this->wrapWidth !== null && $sections !== []) {
+            $this->wrappedTable ??= new Render\WrappedTable($this->theme, $this->buildTableBorder());
+
+            return $this->wrappedTable->render($sections, $aligns, $this->blockStack->availableWidth($this->wrapWidth)) . "\n\n";
+        }
+
+        $budgets = ($this->tableColumnBudget && $this->wrapWidth !== null && $sections !== [])
+            ? $this->tableColumnBudgets($sections)
+            : null;
 
         $headers = [];
         $rows    = [];
@@ -2416,10 +2404,6 @@ final class Renderer
                 ? $this->theme->tableHeader
                 : $this->theme->tableCell;
             foreach ($cells as $i => $body) {
-                if ($wrapInColumns) {
-                    $cells[$i] = $this->wrapCell($body, $budgets[$i], $isHeader, $aligns[$i] ?? null);
-                    continue;
-                }
                 if ($budgets !== null) {
                     // Budget clips at the column width — a wrapped cell
                     // would inflate the table's column metrics past any
@@ -2450,9 +2434,8 @@ final class Renderer
         // geometry is untouched and styled runs keep their bytes: the
         // spaces land outside the SGR sequence, never inside a cell.
         // A document with no alignment markers never enters this branch.
-        // Wrapped cells are aligned already: each was fitted to a known width.
-        if (!$wrapInColumns && (in_array(TableCell::ALIGN_RIGHT, $aligns, true)
-            || in_array(TableCell::ALIGN_CENTER, $aligns, true))
+        if (in_array(TableCell::ALIGN_RIGHT, $aligns, true)
+            || in_array(TableCell::ALIGN_CENTER, $aligns, true)
         ) {
             $widths = [];
             foreach ([...$rows, $headers] as $cells) {
@@ -2500,94 +2483,6 @@ final class Renderer
             return $body;
         }
         return implode("\n", array_map($pad, explode("\n", $body)));
-    }
-
-    /**
-     * One cell wrapped inside its column: at most $width cells per line, all
-     * text kept, every line self-contained, and aligned as the column asks.
-     * The first line is padded to the full width, which holds the column at
-     * its share whatever the wrapped lines happen to measure.
-     */
-    private function wrapCell(string $body, int $width, bool $isHeader, ?string $align): string
-    {
-        $key = $width . ($isHeader ? 'h' : 'b') . $align . ':' . $body;
-        if (isset($this->cellMemo[$key])) {
-            return $this->cellMemo[$key];
-        }
-
-        $style = $isHeader ? $this->theme->tableHeader : $this->theme->tableCell;
-        $lines = SgrState::balanceRows(explode("\n", Render\TokenWrap::wrap($body, $width)));
-        if ($style !== null) {
-            $lines = array_map(static fn (string $line): string => Render\LinePainter::paint($style, $line), $lines);
-        }
-        $lines[0] = match ($align) {
-            TableCell::ALIGN_RIGHT, TableCell::ALIGN_CENTER => $lines[0],
-            default => Width::padRight($lines[0], $width),
-        };
-
-        $cell = $this->padAlignedCell(implode("\n", $lines), $width, $align);
-        if (strlen($body) <= self::CELL_MEMO_MAX_BYTES) {
-            if (count($this->cellMemo) >= self::CELL_MEMO_LIMIT) {
-                $this->cellMemo = [];
-            }
-            $this->cellMemo[$key] = $cell;
-        }
-
-        return $cell;
-    }
-
-    /**
-     * Content widths for {@see withTableColumnWrap()}. A column whose natural
-     * width is at most an equal share of the room keeps it; the others split
-     * the rest evenly, the first of them taking the odd cells. Narrowest
-     * first, so that what a narrow column leaves over reaches the wide ones.
-     *
-     * Not proportional like {@see tableColumnBudgets()}: there, one long cell
-     * squeezes a two-character column to nothing, and every character that
-     * streams into any cell moves every column.
-     *
-     * @param list<array{0: list<string>, 1: bool}> $sections raw cell text per row
-     * @return array<int, int> one width per column
-     */
-    private function tableColumnShares(array $sections): array
-    {
-        $natural = [];
-        $floor = [];
-        foreach ($sections as [$cells]) {
-            foreach ($cells as $i => $cell) {
-                foreach (explode("\n", $cell) as $line) {
-                    $natural[$i] = max($natural[$i] ?? 0, Width::string($line));
-                }
-                // One cell cannot hold a wide character, so a column that may
-                // carry one never goes below two.
-                $floor[$i] = max($floor[$i] ?? 1, preg_match('/[^\x00-\x7f]/', $cell) === 1 ? 2 : 1);
-            }
-        }
-        $columns = count($natural);
-        // The same frame tableColumnBudgets() charges, against the room this
-        // block really has inside a quote or a list.
-        $room = $this->blockStack->availableWidth($this->wrapWidth) - (3 * $columns + 1);
-
-        asort($natural);
-        $shares = [];
-        $left = $columns;
-        foreach ($natural as $i => $width) {
-            $share = intdiv(max(0, $room), $left);
-            if ($width > $share) {
-                break;
-            }
-            $shares[$i] = $width;
-            $room -= $width;
-            $left--;
-        }
-        $odd = $left > 0 ? max(0, $room) % $left : 0;
-        for ($i = 0; $i < $columns; $i++) {
-            if (!isset($shares[$i])) {
-                $shares[$i] = max($floor[$i], intdiv(max(0, $room), $left) + ($odd-- > 0 ? 1 : 0));
-            }
-        }
-
-        return $shares;
     }
 
     /**

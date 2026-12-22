@@ -312,8 +312,17 @@ final class SgrStateTest extends TestCase
     public function testBalanceRowsClosesAndReopensStylingPerRow(): void
     {
         $this->assertSame(
-            ["\x1b[1mone\x1b[0m", "\x1b[0;1mtwo\x1b[0m", 'three'],
+            ["\x1b[1mone\x1b[0m", "\x1b[1mtwo\x1b[0m", 'three'],
             SgrState::balanceRows(["\x1b[1mone", "two\x1b[0m", 'three']),
+        );
+    }
+
+    /** The caller may paint a style around each row, and a reset would end it. */
+    public function testBalanceRowsOpensARowWithoutAReset(): void
+    {
+        $this->assertSame(
+            ["\x1b[31;4ma\x1b[0m", "\x1b[4m\x1b[31mb\x1b[0m", "\x1b[4m\x1b[31m\x1b[24mc\x1b[0m", "\x1b[31md\x1b[0m"],
+            SgrState::balanceRows(["\x1b[31;4ma", 'b', "\x1b[24mc", 'd']),
         );
     }
 

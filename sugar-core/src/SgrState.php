@@ -402,6 +402,9 @@ final class SgrState
      * place but does not balance them, so a caller that puts something beside
      * a row (a table border, a neighbor cell) needs this first.
      *
+     * What a row inherits is opened without a reset in front, so a style the
+     * caller paints around the rows stays in force on all of them.
+     *
      * Rows that inherit nothing and leave nothing open come back unchanged.
      * Unlike {@see apply()} on a single state, a reset inside a row does not
      * end the link here: a terminal keeps it open until its closing OSC 8, so
@@ -421,7 +424,7 @@ final class SgrState
         $parser = new Parser();
         $out = [];
         foreach ($rows as $row) {
-            $open = $sgr->toPrefix() . ($link->hasOpenLink() ? self::osc8($link->linkUri) : '');
+            $open = $sgr->reopen() . ($link->hasOpenLink() ? self::osc8($link->linkUri) : '');
             foreach ($parser->parse($row) as $token) {
                 $sgr->applyCsi($token);
                 $link->applyOsc($token);
@@ -432,6 +435,18 @@ final class SgrState
         }
 
         return $out;
+    }
+
+    /** {@see toPrefix()} without its leading reset. */
+    private function reopen(): string
+    {
+        $prefix = $this->toPrefix();
+
+        return match (true) {
+            str_starts_with($prefix, "\x1b[0m") => substr($prefix, 4),
+            str_starts_with($prefix, "\x1b[0;") => "\x1b[" . substr($prefix, 4),
+            default => $prefix,
+        };
     }
 
     /**

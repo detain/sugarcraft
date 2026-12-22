@@ -316,9 +316,25 @@ final class TableTest extends TestCase
         $this->assertSame(
             "┌────┬───┐\n"
             . "│ \x1b[31mab\x1b[0m │ x │\n"
-            . "│ \x1b[0m\x1b[31mc\x1b[0m  │   │\n"
+            . "│ \x1b[31mc\x1b[0m  │   │\n"
             . "└────┴───┘",
             Table::new()->row("\x1b[31mab\nc\x1b[0m", 'x')->border(Border::normal())->render(),
+        );
+    }
+
+    /** The run is bold on both lines, and both keep the style around the cell. */
+    public function testTheCellStyleHoldsOnEveryLineOfAStyledRun(): void
+    {
+        $this->assertSame(
+            "┌──────┐\n"
+            . "│ \x1b[31m\x1b[1mbold\x1b[0m\x1b[0m │\n"
+            . "│ \x1b[31m\x1b[1mrun\x1b[0m \x1b[0m │\n"
+            . "└──────┘",
+            Table::new()
+                ->row("\x1b[1mbold\nrun\x1b[0m")
+                ->styleFunc(static fn (int $row, int $column): Style => Style::new()->foreground(Color::ansi(1)))
+                ->border(Border::normal())
+                ->render(),
         );
     }
 }
