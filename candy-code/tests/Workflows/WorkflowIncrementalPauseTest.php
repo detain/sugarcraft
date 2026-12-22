@@ -275,7 +275,7 @@ final class WorkflowIncrementalPauseTest extends TestCase
         );
     }
 
-    public function testAFailedRunWithdrawsTheRecordItWasKeeping(): void
+    public function testAFailedRunKeepsItsRecordMarkedFailed(): void
     {
         $test = $this;
         $seenDuringB = null;
@@ -299,9 +299,8 @@ final class WorkflowIncrementalPauseTest extends TestCase
         $this->assertIsArray($seenDuringB, 'the failing stage must still have seen its prefix counted');
         $this->assertSame(1, $seenDuringB['stagesCompleted']);
 
-        // The precedence pin: a leftover file would make status() report the
-        // failed run as PAUSED — withdrawal keeps Failed readable.
-        $this->assertFileDoesNotExist($this->pauseFile());
+        $record = json_decode((string) file_get_contents($this->pauseFile()), true);
+        $this->assertSame(['failed', 1], [$record['status'], $record['stagesCompleted']], 'what a resume goes on from');
         $this->assertSame(WorkflowStatus::Failed, $this->engine->status('three'));
     }
 

@@ -16,7 +16,7 @@ namespace SugarCraft\Code\Workflows;
  */
 final class WorkflowRecordFacts
 {
-    private const FIELDS = ['workflowId' => 1, 'workflowPath' => 1, 'planRun' => 1, 'startedAt' => 1, 'status' => 1, 'pausedCleanly' => 1, 'pid' => 1, 'pidStartedAt' => 1, 'session' => 1];
+    private const FIELDS = ['workflowId' => 1, 'workflowPath' => 1, 'planRun' => 1, 'startedAt' => 1, 'stagesCompleted' => 1, 'status' => 1, 'pausedCleanly' => 1, 'pid' => 1, 'pidStartedAt' => 1, 'session' => 1];
 
     /** @var array<string, array{0: list<int>, 1: array<string, mixed>}> by path: the file's identity and its facts */
     private static array $known = [];

@@ -24,7 +24,8 @@ use SugarCraft\Code\Support\LineAppends;
  *
  *  - `run`    a leg of the run began: `run` (its id), `name` (the workflow's),
  *             `stages` (their names in order), `session` (the session that
- *             started the run; absent when none is known). A resume writes
+ *             started the run; absent when none is known), `dir` (the project
+ *             directory of the leg; absent in older journals). A resume writes
  *             another one. `carried: true` marks the copy a rotation puts at
  *             the top of the fresh file, which is not a new leg.
  *  - `stage`  a stage started or settled: `stage`, `status` (`started` or its
@@ -133,10 +134,11 @@ final class WorkflowProgressJournal
      *
      * @param list<string> $stages
      * @param ?string $session the session that started the run, not the one that resumed it; null when it is not known
+     * @param ?string $directory the project directory this leg runs in; null when it is not known
      */
-    public function runStarted(string $runId, string $name, array $stages, ?string $session = null): bool
+    public function runStarted(string $runId, string $name, array $stages, ?string $session = null, ?string $directory = null): bool
     {
-        return $this->append(self::E_RUN, ['run' => $runId, 'name' => $name, 'stages' => array_values($stages)] + ($session === null ? [] : ['session' => $session]));
+        return $this->append(self::E_RUN, ['run' => $runId, 'name' => $name, 'stages' => array_values($stages)] + ($session === null ? [] : ['session' => $session]) + ($directory === null ? [] : ['dir' => $directory]));
     }
 
     /** @param list<array{stage: string, round: int}> $within the `uses:` stages around it */

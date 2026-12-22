@@ -780,7 +780,7 @@ final class WorkflowResumptionTest extends TestCase
     public function testResumeMissingPauseFileThrows(): void
     {
         $this->expectException(\SugarCraft\Code\Workflows\WorkflowNotRunningException::class);
-        $this->expectExceptionMessageMatches('/No paused workflow found/i');
+        $this->expectExceptionMessageMatches('/No workflow run to resume was found/');
 
         $this->engine->resume('nonexistent-pause-file');
     }

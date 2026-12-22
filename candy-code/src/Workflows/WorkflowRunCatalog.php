@@ -12,8 +12,8 @@ namespace SugarCraft\Code\Workflows;
  *
  * A plan run is known by its stored plan, which it has from its claim on, by
  * its record or by its journal. A saved workflow's run is known by its journal
- * alone, since its record may be named for the workflow and goes when the run is
- * over; one from before runs had journals is not listed. What a run is doing
+ * alone, since its record may be named for the workflow and goes when the run
+ * has done all it had to; one from before runs had journals is not listed. What a run is doing
  * is not read here; {@see WorkflowStepFeed::at()} on
  * {@see WorkflowRunEntry::$journal} says it.
  */
@@ -133,6 +133,9 @@ final class WorkflowRunCatalog
             journal: $journal,
             activeAt: $activeAt,
             sessionKnown: $known || $session !== null,
+            startedAt: is_numeric($head['t'] ?? null) ? (float) $head['t'] : 0.0,
+            directory: is_string($head['dir'] ?? null) && $head['dir'] !== '' ? $head['dir'] : null,
+            stages: is_array($head['stages'] ?? null) ? \count($head['stages']) : 0,
         );
     }
 

@@ -258,7 +258,7 @@ final class WorkflowPauseResumeTest extends TestCase
         }
     }
 
-    public function testAResumeThatFailsAgainAlsoConsumesTheFileAndCanBePausedAgain(): void
+    public function testAResumeThatFailsAgainKeepsTheRecordAndCanBePausedAgain(): void
     {
         $id = $this->failedThenPaused();
         $this->failB();
@@ -267,7 +267,7 @@ final class WorkflowPauseResumeTest extends TestCase
 
         $this->assertSame(WorkflowStatus::Failed, $again->status);
         $this->assertSame(['a', 'b'], self::stageNames($again));
-        $this->assertFileDoesNotExist($this->pauseFile());
+        $this->assertSame('failed', $this->pauseData()['status']);
         $this->assertSame(WorkflowStatus::Failed, $this->engine->status($id));
 
         // Pause → fix → resume, a second time round.
@@ -688,7 +688,6 @@ final class WorkflowPauseResumeTest extends TestCase
         $this->assertSame('sweep', $resumed->firstFailure()?->stageName);
         $this->assertStringContainsString('cannot replay', (string) $resumed->firstFailure()?->error);
         $this->assertSame([], $this->prompts, 'a corrupt record is refused — the engine must not silently re-glob over it');
-        $this->assertFileDoesNotExist($this->tempDir . '/workflows/.running/fan.json');
     }
 
     private function registerFanOut(): void

@@ -182,7 +182,7 @@ final class WorkflowStageResourceLockTest extends TestCase
 
     // ------------------------------------------------------------------ engine
 
-    public function testAContendedResourceFailsTheStageLoudlyAndWithdrawsTheRecord(): void
+    public function testAContendedResourceFailsTheStageLoudly(): void
     {
         $registry = new WorkflowRegistry($this->tempDir . '/workflows');
         $registry->register(
@@ -215,8 +215,6 @@ final class WorkflowStageResourceLockTest extends TestCase
         self::assertStringContainsString('1.0s', $error, 'and the bound it waited');
         self::assertSame([], $this->prompts, 'a stage that never got the lock never dispatches');
 
-        // The failed run withdrew its O1 record and status stays Failed.
-        self::assertFileDoesNotExist($this->tempDir . '/workflows/.running/locked.json');
         self::assertSame(WorkflowStatus::Failed, $engine->status('locked'));
 
         // Once the hold is gone, the same workflow runs — and its output is

@@ -13,8 +13,8 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
-use SugarCraft\Code\Workflows\WorkflowRunRecords;
 use SugarCraft\Code\Workflows\WorkflowStep;
 
 /**
@@ -156,9 +156,9 @@ final class RunMessenger
         return match (true) {
             // Resumed, the run does the step's work over and reads what waits
             // for it, but only a message of this launch is known to be the user's then.
-            // A run cancelled in its turn leaves no record to resume.
+            // A run that was refused before it started leaves no record to resume.
             $refusal === RunAddress::FINISHED && \in_array($step->status, [WorkflowStep::INTERRUPTED, 'stopped'], true)
-                && WorkflowRunRecords::find($recordDirectory, $runId) !== null => RunOutlook::refused(Lang::t('host.runs.step_stopped')),
+                && ResumableRuns::isUnfinished($recordDirectory, $runId) => RunOutlook::refused(Lang::t('host.runs.step_stopped')),
             $refusal !== null => RunOutlook::refused((string) RunAddress::refused($refusal)->reason()),
             default => RunOutlook::read($this->stepKey($recordDirectory, $runId) !== null),
         };

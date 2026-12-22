@@ -95,7 +95,7 @@ final class WorkflowFeedAttachment
         }
         $journal = $this->journal = WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $runId);
         $unfinished = UnfinishedSteps::of($journal->path());
-        $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session);
+        $journal->runStarted($runId, $workflow->name, self::stageNames($workflow), $session, ResumableRuns::place($this->engine->surroundings()->root));
         if (!WorkflowRunId::isValid($runId)) {
             // After the first line, which makes the directory on the first run.
             // Its record is first written as its first stage starts; until then

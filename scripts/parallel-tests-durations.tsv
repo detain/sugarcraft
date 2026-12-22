@@ -704,6 +704,7 @@ candy-code/tests/Runtime/ParallelBoardNoticeTest.php	0.966	7
 candy-code/tests/Tui/MediaForm/MediaFormPopupSizeTest.php	0.961	8
 candy-code/tests/Agents/AgentManagerProjectRootTest.php	0.960	9
 candy-code/tests/Host/CancelNoticeTest.php	0.960	4
+candy-code/tests/Workflows/SavedRunResumeTest.php	0.960	21
 candy-code/tests/Cli/HeadlessPermissionPromptTest.php	0.956	19
 candy-code/tests/Server/SchedulesMethodsTest.php	0.950	8
 candy-code/tests/Context/StandingIntentTest.php	0.947	23

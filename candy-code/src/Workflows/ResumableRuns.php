@@ -1,0 +1,305 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Workflows;
+
+/**
+ * Which run somebody means who asks to resume one, and whether a run can be
+ * resumed at all. The command line, the slash command and the engine ask here,
+ * so all of them take the same runs.
+ *
+ * A run ID means that run, however it ended. A workflow's name means, in this
+ * order:
+ *
+ *  1. the newest run of it that was stopped before its end: paused, or its
+ *     process died. One that is running counts too, and is refused by whoever
+ *     would go on with it.
+ *  2. of its runs that ended, the last one started in this directory, and only
+ *     when no other run of it was started here since. An old failure whose
+ *     workflow has long run again must not start over for its name.
+ *
+ * Else the runs to choose from are listed. The runs of a workflow are the ones
+ * filed under its name and the ones handed to the daemon as a plan. Where a run
+ * was started is in its journal; one that does not say may be from here.
+ */
+final class ResumableRuns
+{
+    /** Runs a message lists. */
+    private const LISTED = 10;
+
+    /** @param string $directory where a run meant by its workflow's name was started */
+    private function __construct(private readonly string $recordDirectory, private readonly string $directory)
+    {
+    }
+
+    /**
+     * @param string $recordDirectory {@see WorkflowEngine::runRecordDirectory()}
+     * @param ?string $directory the project's; null is the working directory
+     */
+    public static function in(string $recordDirectory, ?string $directory = null): self
+    {
+        return new self(rtrim($recordDirectory, '/'), self::place($directory));
+    }
+
+    /** $directory, or the working directory, as a run's journal names where it was started. */
+    public static function place(?string $directory): string
+    {
+        $directory = $directory === null || $directory === '' ? (string) getcwd() : $directory;
+
+        return realpath($directory) ?: $directory;
+    }
+
+    /**
+     * The ID of the run $identifier names; $identifier itself for a record
+     * that does not say whose it is.
+     *
+     * @throws WorkflowNotRunningException when it names no run to go on with, saying why
+     */
+    public function named(string $identifier): string
+    {
+        if ($this->hasRecord($identifier) || $this->hasPlan($identifier)) {
+            return $identifier;
+        }
+        $runs = $this->runsOf($identifier);
+        $standing = array_filter($runs, static fn (array $run): bool => $run['ended'] === null);
+        if ($standing !== []) {
+            usort($standing, static fn (array $a, array $b): int => $b['age'] <=> $a['age']);
+
+            return $standing[0]['id'];
+        }
+        if ($runs === []) {
+            throw new WorkflowNotRunningException($this->withoutRecord($identifier));
+        }
+        $here = array_values(array_filter($runs, fn (array $run): bool => $this->isHere($run['directory'])));
+        $later = $here === [] ? null : $this->laterThan($here[0]);
+        if ($here !== [] && $later === null) {
+            return $here[0]['id'];
+        }
+
+        throw new WorkflowNotRunningException($this->choice($identifier, $runs, $later));
+    }
+
+    /**
+     * Whether a resume of run $runId would do something as things stand: it
+     * is unfinished, and nobody works on it.
+     *
+     * @param string $workflow a saved workflow's name; '' for a plan run
+     */
+    public static function canResume(string $recordDirectory, string $runId, string $workflow = ''): bool
+    {
+        return self::isUnfinished($recordDirectory, $runId) && !WorkflowEngine::isDriven($recordDirectory, $runId, $workflow);
+    }
+
+    /**
+     * Whether run $runId has a record to go on from, and has not completed.
+     * One that has goes on only when its workflow is edited.
+     */
+    public static function isUnfinished(string $recordDirectory, string $runId): bool
+    {
+        $record = WorkflowRunId::isRun($runId) ? WorkflowRunRecords::find($recordDirectory, $runId) : null;
+        $facts = $record === null ? null : WorkflowRecordFacts::of($record);
+        if (($facts['workflowId'] ?? null) !== $runId || ($facts['status'] ?? null) === WorkflowStatus::Completed->value) {
+            return false;
+        }
+
+        return ($facts['planRun'] ?? null) !== true || is_file(rtrim($recordDirectory, '/') . '/' . $runId . '.plan');
+    }
+
+    /**
+     * How the newest run of workflow $name, or the run with that ID, ended,
+     * for one that left no record; null when it has not, or there is none.
+     */
+    public function endOf(string $identifier): ?WorkflowStatus
+    {
+        $run = $this->entry($identifier);
+
+        return $run === null ? null : WorkflowStatus::tryFrom(WorkflowStepFeed::at($run->journal)->drain()->ended());
+    }
+
+    /**
+     * Whether a run of its workflow was started after the one record $file is
+     * of, wherever that was: the record then says nothing of the last run.
+     */
+    public function isOutdated(string $file): bool
+    {
+        $run = $this->describe($file, WorkflowRecordFacts::of($file) ?? []);
+
+        return $run['ended'] !== null && $this->laterThan($run, anywhere: true) !== null;
+    }
+
+    private function hasRecord(string $runId): bool
+    {
+        $record = WorkflowRunRecords::find($this->recordDirectory, $runId);
+
+        return $record !== null && (WorkflowRecordFacts::of($record)['workflowId'] ?? null) === $runId;
+    }
+
+    private function hasPlan(string $runId): bool
+    {
+        return WorkflowRunId::isValid($runId) && is_file($this->recordDirectory . '/' . $runId . '.plan');
+    }
+
+    /**
+     * The runs of workflow $name that have a record, the last started first.
+     *
+     * @return list<array{id: string, name: string, ended: ?WorkflowStatus, startedAt: float, directory: ?string, done: int, stages: int, age: list<int>}>
+     */
+    private function runsOf(string $name): array
+    {
+        $runs = [];
+        foreach (glob($this->recordDirectory . '/*.json') ?: [] as $file) {
+            $facts = WorkflowRecordFacts::of($file);
+            if ($facts === null || (($facts['planRun'] ?? null) === true && !$this->isSavedPlan(basename($file, '.json')))) {
+                continue;
+            }
+            $run = $this->describe($file, $facts);
+            if ($run['name'] === $name || (($facts['planRun'] ?? null) !== true && (basename($file, '.json') === $name || ($facts['workflowPath'] ?? null) === $name))) {
+                $runs[] = $run;
+            }
+        }
+        usort($runs, static fn (array $a, array $b): int => [$b['startedAt'], $b['age']] <=> [$a['startedAt'], $a['age']]);
+
+        return $runs;
+    }
+
+    /** Whether plan run $runId runs a workflow the user saved, as `/workflow run` hands it to the daemon. */
+    private function isSavedPlan(string $runId): bool
+    {
+        $stored = json_decode((string) @file_get_contents($this->recordDirectory . '/' . $runId . '.plan'), true);
+
+        return is_array($stored) && ($stored['saved'] ?? null) === true;
+    }
+
+    /**
+     * @param array<string, mixed> $facts
+     * @return array{id: string, name: string, ended: ?WorkflowStatus, startedAt: float, directory: ?string, done: int, stages: int, age: list<int>}
+     */
+    private function describe(string $file, array $facts): array
+    {
+        $id = is_string($facts['workflowId'] ?? null) ? $facts['workflowId'] : basename($file, '.json');
+        $entry = WorkflowRunId::isRun($id) ? WorkflowRunCatalog::in($this->recordDirectory)->run($id) : null;
+        $status = is_string($facts['status'] ?? null) ? WorkflowStatus::tryFrom($facts['status']) : null;
+        $began = is_string($facts['startedAt'] ?? null) ? (int) strtotime($facts['startedAt']) : 0;
+        // The journal has the fractions of the second, but once it was rotated
+        // the time of a later leg.
+        $told = $entry->startedAt ?? 0.0;
+
+        return [
+            'id' => $id,
+            'name' => ($entry->name ?? '') !== '' ? $entry->name : (is_string($facts['workflowPath'] ?? null) ? $facts['workflowPath'] : ''),
+            'ended' => $status?->isTerminal() === true ? $status : null,
+            'startedAt' => $told > 0.0 && ($began === 0 || $told < $began + 1.0) ? $told : (float) $began,
+            'directory' => $entry?->directory,
+            'done' => is_int($facts['stagesCompleted'] ?? null) ? $facts['stagesCompleted'] : 0,
+            'stages' => $entry->stages ?? 0,
+            // As WorkflowRunRecords tells the newest record of a workflow.
+            'age' => [(int) @filemtime($file), $began, basename($file, '.json') === $id ? 1 : 0],
+        ];
+    }
+
+    /**
+     * The last run of $run's workflow that was started after it, here or
+     * maybe here; null when it is the last.
+     *
+     * @param array{id: string, name: string, startedAt: float} $run
+     */
+    private function laterThan(array $run, bool $anywhere = false): ?WorkflowRunEntry
+    {
+        $later = null;
+        foreach (WorkflowRunCatalog::in($this->recordDirectory)->runs() as $entry) {
+            if ($entry->id !== $run['id'] && $entry->name === $run['name'] && $entry->startedAt > $run['startedAt']
+                && ($anywhere || $this->isHere($entry->directory)) && $entry->startedAt > ($later->startedAt ?? 0.0)
+            ) {
+                $later = $entry;
+            }
+        }
+
+        return $later;
+    }
+
+    private function isHere(?string $directory): bool
+    {
+        return $directory === null || $directory === $this->directory;
+    }
+
+    /** The run with ID $identifier, or else the last of the workflow with that name, as the journals have them. */
+    private function entry(string $identifier): ?WorkflowRunEntry
+    {
+        $catalog = WorkflowRunCatalog::in($this->recordDirectory);
+        if (WorkflowRunId::isRun($identifier) && is_file(WorkflowProgressJournal::pathFor($this->recordDirectory, $identifier))) {
+            return $catalog->run($identifier);
+        }
+        $last = null;
+        foreach ($catalog->runs() as $entry) {
+            if ($entry->name === $identifier && $entry->startedAt > ($last->startedAt ?? 0.0)) {
+                $last = $entry;
+            }
+        }
+
+        return $last;
+    }
+
+    /** Why there is nothing to resume of $identifier, of which no record is left. */
+    private function withoutRecord(string $identifier): string
+    {
+        $run = $this->entry($identifier);
+        if ($run === null) {
+            return "No workflow run to resume was found with the ID or name '{$identifier}'";
+        }
+        $which = $run->id === $identifier ? "Workflow run {$run->id}" : "The last run of '{$identifier}', {$run->id},";
+
+        return match ($end = $this->wordFor($run)) {
+            WorkflowStatus::Completed->value => "{$which} completed, so there is nothing left to do",
+            WorkflowStatus::Running->value => "{$which} is running",
+            default => "{$which} {$end} and left no record to go on from, so start the workflow again",
+        };
+    }
+
+    /** What became of $run, as the end of "the run …". */
+    private function wordFor(WorkflowRunEntry $run): string
+    {
+        $end = WorkflowStepFeed::at($run->journal)->drain()->ended();
+
+        return match (true) {
+            WorkflowEngine::isDriven($this->recordDirectory, $run->id, $run->isPlanRun() ? '' : $run->name) => WorkflowStatus::Running->value,
+            $end === WorkflowStatus::Cancelled->value, $end === WorkflowStatus::Paused->value => "was {$end}",
+            $end === '' => 'was interrupted',
+            default => $end,
+        };
+    }
+
+    /**
+     * Why the name $name alone takes up none of $runs, and which there are.
+     *
+     * @param non-empty-list<array{id: string, name: string, ended: ?WorkflowStatus, startedAt: float, directory: ?string, done: int, stages: int, age: list<int>}> $runs
+     */
+    private function choice(string $name, array $runs, ?WorkflowRunEntry $later): string
+    {
+        $why = $later === null
+            ? "'{$name}' was not resumed: none of its runs that can be was started in this directory"
+            : "'{$name}' was not resumed: the last run of it here, {$later->id}, " . match ($end = $this->wordFor($later)) {
+                WorkflowStatus::Running->value => 'is running',
+                WorkflowStatus::Failed->value => 'failed and left no record to go on from',
+                default => $end,
+            };
+        $runs = array_values(array_filter($runs, static fn (array $run): bool => $run['ended'] !== WorkflowStatus::Completed));
+        if ($runs === []) {
+            return $why;
+        }
+        $lines = [];
+        foreach (\array_slice($runs, 0, self::LISTED) as $run) {
+            $lines[] = sprintf(
+                '- %s, started %s, %s%s%s',
+                $run['id'],
+                date('Y-m-d H:i', (int) $run['startedAt']),
+                $run['ended']->value ?? '',
+                $run['stages'] > 0 ? " after {$run['done']} of {$run['stages']} stages" : '',
+                $run['directory'] === null || $run['directory'] === $this->directory ? '' : ", in {$run['directory']}",
+            );
+        }
+        $more = \count($runs) - self::LISTED;
+
+        return $why . ". Name the run to go on with by its ID:\n" . implode("\n", $lines) . ($more > 0 ? "\n- and {$more} older" : '');
+    }
+}

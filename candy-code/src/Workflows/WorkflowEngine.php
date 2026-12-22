@@ -2101,9 +2101,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $pauseRequested = true;
             $this->writePauseFile($interruptId, $cancelled, $loadPath, true);
         } elseif ($loadPath !== null) {
-            // O1: a cancelled run with no pause standing leaves no file
-            // today; the resilience record must not either (P1-8: a plan
-            // run's is kept, marked cancelled).
             $this->settleRecord($interruptId, $cancelled, $loadPath);
         }
 
@@ -2318,22 +2315,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             [$carry, $prior, $changed] = $data === null ? [0, [], []] : $this->resumeCredit($workflow, $data, self::contextRecord($context));
             $prior['spentBefore'] = self::recordedSpend($data ?? []);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
-                ? [...array_diff_key(self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), array_flip($changed ?? [])), ...$context]
+                ? [...array_diff_key(self::recordedContext($workflow, $data, $carry), array_flip($changed ?? [])), ...$context]
                 : $context;
 
             $this->startedBy[$runId] = is_string($stored['session'] ?? null) ? $stored['session'] : null;
-            $waves = is_array($data['dynamicWaves'] ?? null) ? $data['dynamicWaves'] : [];
-            if ($waves !== []) {
-                // Judged by the plan and the context the rows were taken under.
-                $takenUnder = $this->planStages($stored['plan']) ?? $workflow->stages;
-                QueueWave::handBack(
-                    $waves,
-                    is_array($prior['dynamicWaves'] ?? null) ? $prior['dynamicWaves'] : [],
-                    $takenUnder,
-                    $this->environmentRoot,
-                    $this->finishedQueueItem($data['mapProgress'] ?? null, $takenUnder, self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : [])),
-                );
-            }
+            // Judged by the plan and the context the rows were taken under.
+            $this->handBackClaims($data ?? [], $prior, fn (): array => $this->planStages($stored['plan']) ?? $workflow->stages);
 
             $this->storePlan($runId, $planYaml, $context, $saved);
             $this->checkpoint('plan-stored');
@@ -2347,6 +2334,67 @@ final class WorkflowEngine implements WorkflowEngineInterface
         } finally {
             WorkflowRunLease::release(\dirname($planFile), $runId);
         }
+    }
+
+    /**
+     * Let go of the plan board rows the record $data still holds and a resume
+     * that is seeded with $prior takes up no more.
+     *
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $prior
+     * @param \Closure(): array<array-key, mixed> $stages the declarations the rows were taken under
+     */
+    private function handBackClaims(array $data, array $prior, \Closure $stages): void
+    {
+        $waves = is_array($data['dynamicWaves'] ?? null) ? $data['dynamicWaves'] : [];
+        if ($waves === []) {
+            return;
+        }
+        $takenUnder = $stages();
+        QueueWave::handBack(
+            $waves,
+            is_array($prior['dynamicWaves'] ?? null) ? $prior['dynamicWaves'] : [],
+            $takenUnder,
+            $this->environmentRoot,
+            $this->finishedQueueItem($data['mapProgress'] ?? null, $takenUnder, self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : [])),
+        );
+    }
+
+    /**
+     * The context the record $data holds, for a resume with $workflow that
+     * carries its first $carry stages. What the finished stages after them had
+     * answered is not in it: they run again, and one that is skipped this time
+     * must not leave its old answer for a later stage to read.
+     *
+     * @param array<string, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private static function recordedContext(Workflow $workflow, array $data, int $carry): array
+    {
+        $context = self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []);
+        $again = [];
+        foreach (is_array($data['stageResults'] ?? null) ? \array_slice(array_values($data['stageResults']), $carry) : [] as $row) {
+            if (is_array($row) && is_string($row['stageName'] ?? null)) {
+                $again[$row['stageName']] = true;
+            }
+        }
+        if ($again === []) {
+            return $context;
+        }
+        $context = array_filter($context, static fn (int|string $key): bool => !isset($again[strstr((string) $key, '.', true) ?: '']), ARRAY_FILTER_USE_KEY);
+        $names = $again;
+        foreach ($workflow->stages as $stage) {
+            if (is_array($stage) && isset($again[$stage['name'] ?? ''])) {
+                $names += array_fill_keys(StageNames::of($stage), true);
+            }
+        }
+        foreach ([self::RESULTS_CONTEXT_KEY, self::TYPED_RESULTS_CONTEXT_KEY, self::ABSENT_CONTEXT_KEY] as $key) {
+            if (is_array($context[$key] ?? null)) {
+                $context[$key] = array_diff_key($context[$key], $names);
+            }
+        }
+
+        return $context;
     }
 
     /**
@@ -2494,7 +2542,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return [
             $carry,
             $prior,
-            [...array_diff_key(self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), array_flip($changed ?? [])), ...$start],
+            [...array_diff_key(self::recordedContext($inner, $data, $carry), array_flip($changed ?? [])), ...$start],
             is_string($included['workflowId'] ?? null) && WorkflowRunId::isValid($included['workflowId']) ? $included['workflowId'] : null,
         ];
     }
@@ -3179,14 +3227,53 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // Another run has taken the name since this one ended.
             $key = $result->workflowId;
         }
-        $this->writePauseFile($key, $result, $loadPath, true);
+        if (!$this->markPaused($key, $result->workflowId)) {
+            $this->writePauseFile($key, $result, $loadPath, true);
+        }
     }
 
     /**
-     * Reload a paused workflow from its persisted state and continue execution.
+     * Make a pause of the record that the ended run $runId of a saved workflow
+     * left: what it knows of the finished stages and items is more than the
+     * remembered result does. False when there is no such record.
+     */
+    private function markPaused(string $key, string $runId): bool
+    {
+        $file = $this->getPauseFilePath($key);
+        $data = isset($this->planRuns[$key]) ? null : self::readOwnJson($file);
+        if ($data === null || ($data['workflowId'] ?? null) !== $runId || !is_array($data['planStageHashes'] ?? null)) {
+            return false;
+        }
+        // The rows of a plan board that a stage took which then failed are
+        // settled or free again; under a pause they would read as still held.
+        $finished = array_flip(array_column(is_array($data['stageResults'] ?? null) ? $data['stageResults'] : [], 'stageName'));
+        $data['dynamicWaves'] = array_filter(
+            is_array($data['dynamicWaves'] ?? null) ? $data['dynamicWaves'] : [],
+            static fn (mixed $wave, int|string $name): bool => isset($finished[is_array($wave) && is_string($wave['included'] ?? null) ? $wave['included'] : $name]),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        AtomicJsonFile::new($file)->withPermissions(0600)->write([
+            ...$data,
+            'status' => WorkflowStatus::Paused->value,
+            'pausedCleanly' => true,
+            'pausedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Go on with a run that was paused, killed or cancelled, or that failed,
+     * from its record.
      *
      * Accepts either identifier, for the reason {@see pause()} does — the run ID
-     * the transcript printed, or the workflow name.
+     * the transcript printed, or the workflow name; {@see ResumableRuns} says
+     * which run a name means.
+     *
+     * WHAT IS CARRIED is decided by the rule of a Workflow-tool run
+     * ({@see resumePlan()}): the longest prefix of finished stages whose
+     * declaration in the workflow file is still the one they ran under. The
+     * stage in flight goes on where it stopped, unless it was edited.
      *
      * THE RESUMED RESULT IS ABSOLUTE, not resume-relative. The paused run's
      * successful stage results are deserialized and seed the resumed run, and
@@ -3199,15 +3286,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * of the resumed run answers for the resumed run rather than for the one
      * it was resumed from.
      *
-     * THE PAUSE FILE IS CONSUMED once the resumed run finishes — completed or
-     * failed. It used to be left behind, so `/workflow status` said `paused`
-     * forever and every further resume re-ran the tail. A resumed run that is
-     * itself paused leaves the fresh file its pause wrote; a second resume of
-     * a run that has finished throws {@see WorkflowNotRunningException} (pause
-     * the remembered result again to retry a failure). A resume that throws
-     * before finishing leaves the file untouched.
+     * THE RECORD GOES when the run has done all it had to
+     * ({@see settleRecord()}). One that failed again keeps it, so it can be
+     * resumed again; so does one that was refused before anything ran.
      *
-     * How many stages to skip: the file's `stagesCompleted`, capped at the
+     * An older record does not say how its stages were declared. Then the
+     * stages to skip are the file's `stagesCompleted`, capped at the
      * successful prefix of its recorded `stageResults` when it records any —
      * a file written before WF-2 counted the failed stage too, and re-running
      * a stage is recoverable where skipping it is not. A file that records no
@@ -3217,7 +3301,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param string $workflowId The run ID or the workflow name.
      * @return WorkflowResult The final result after the resumed run completes, fails, or is paused again.
-     * @throws WorkflowNotRunningException When no pause file exists for this workflow, or when the
+     * @throws WorkflowNotRunningException When there is no run to go on with ({@see runToResume()}), or the
      *                                      only file found is a crash record whose writer process
      *                                      is still live elsewhere, or another process is resuming
      *                                      it (refused so two processes never drive one run; an
@@ -3226,14 +3310,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     public function resume(string $workflowId, ?CancellationSource $cancellation = null, ?int $budgetTokens = null): WorkflowResult
     {
-        $pauseFile = $this->pauseFileFor($workflowId);
-
-        if ($pauseFile === null) {
-            $this->refusePruned($workflowId);
-            throw new WorkflowNotRunningException(
-                "No paused workflow found with ID '{$workflowId}'"
-            );
+        $workflowId = $this->runToResume($workflowId);
+        if (WorkflowRunId::isValid($workflowId) && is_file($this->planFilePath($workflowId))) {
+            return $this->resumePlan($workflowId, cancellation: $cancellation, budgetTokens: $budgetTokens);
         }
+        $pauseFile = $this->pauseFileFor($workflowId)
+            ?? throw new WorkflowNotRunningException("No workflow run to resume was found with the ID or name '{$workflowId}'");
 
         $data = json_decode((string) file_get_contents($pauseFile), true);
         $data = is_array($data) ? $data : [];
@@ -3261,6 +3343,65 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
     }
 
+    /**
+     * The ID of the run that {@see resume()} goes on with for $identifier, a
+     * run ID or a workflow's name; $identifier itself for a damaged or an old
+     * record that does not say whose it is. Nothing is started or claimed.
+     *
+     * @throws WorkflowNotRunningException when there is none, or it has nothing left to do; the message says why
+     */
+    public function runToResume(string $identifier): string
+    {
+        $directory = \dirname($this->getPauseFilePath($identifier));
+        $live = $this->liveRunFor($identifier);
+        if ($live !== null) {
+            return $this->liveRuns[$live]['workflowId'];
+        }
+        try {
+            $runId = ResumableRuns::in($directory, $this->environmentRoot)->named($identifier);
+        } catch (WorkflowNotRunningException $e) {
+            if (isset($this->runKeysById[$identifier]) && $this->pauseFileFor($identifier) !== null) {
+                // A damaged record of a run of this process.
+                return $identifier;
+            }
+            $this->refusePruned($identifier);
+            $last = $this->resultsByName[$this->runKeyFor($identifier) ?? ''] ?? null;
+            if ($last !== null && self::isWhollyDone($last)) {
+                throw new WorkflowNotRunningException("Workflow run {$last->workflowId} completed, so there is nothing left to do");
+            }
+
+            throw $e;
+        }
+        $this->refuseNothingLeft($runId);
+
+        return $runId;
+    }
+
+    /** @throws WorkflowNotRunningException when run $runId completed and its workflow asks for nothing it has not done */
+    private function refuseNothingLeft(string $runId): void
+    {
+        $file = $this->pauseFileFor($runId);
+        $data = $file === null || (WorkflowRecordFacts::of($file)['status'] ?? null) !== WorkflowStatus::Completed->value ? null : self::readOwnJson($file);
+        if ($data === null) {
+            return;
+        }
+        if (($data['planRun'] ?? null) === true) {
+            $preview = $this->resumePreview($runId);
+            $left = $preview === null || $preview->carried < $preview->stages;
+        } else {
+            $workflow = $this->registry->load((string) ($data['workflowPath'] ?? ''));
+            $left = $this->planPrefix($workflow, $data)[0] < count($workflow->stages);
+        }
+        if ($left) {
+            return;
+        }
+        $failed = array_column(array_filter(is_array($data['stageResults'] ?? null) ? $data['stageResults'] : [], static fn (mixed $row): bool => is_array($row) && (($row['tolerated'] ?? false) === true || ($row['optionalFailed'] ?? 0) > 0)), 'stageName');
+
+        throw new WorkflowNotRunningException("Workflow run {$runId} completed, so there is nothing left to do" . ($failed === []
+            ? ''
+            : ': what failed in ' . implode(', ', array_map(static fn (mixed $name): string => "'{$name}'", $failed)) . ' was optional and is not tried again unless you edit the stage'));
+    }
+
     /** The body of {@see resume()} for a saved workflow's run, under its lease. */
     private function resumeSaved(string $workflowId, string $pauseFile, ?CancellationSource $cancellation, ?int $budgetTokens): WorkflowResult
     {
@@ -3268,7 +3409,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // and consumed its record, or left a newer one.
         $data = self::readOwnJson($pauseFile);
         if ($data === null && !is_file($pauseFile)) {
-            throw new WorkflowNotRunningException("No paused workflow found with ID '{$workflowId}'");
+            throw new WorkflowNotRunningException("Workflow run '{$workflowId}' has been finished by another process meanwhile, so there is nothing left to do");
         }
         $data = ItemJournal::fold($pauseFile, $data ?? []);
 
@@ -3293,13 +3434,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         $workflow = $this->registry->load($workflowPath);
-        $context = self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []);
-        [$stagesCompleted, $prior] = $this->priorProgress($data, $workflow, $context);
-        // C9L: a settled join is a decision already paid for. If the workflow
-        // file was edited mid-pause so any recorded join stage's declaration
-        // no longer matches the ledger the pause wrote, resuming would
-        // re-decide it against the new shape — refuse the resume, loudly.
-        $this->refuseEditedInputJoins($workflowId, $workflow, $prior);
+        [$stagesCompleted, $prior, $context] = $this->savedCredit($workflowId, $data, $workflow);
+        $this->handBackClaims($data, $prior, fn (): array => $this->stagesAsRun($workflow));
 
         // The pause file's OWN name is the pause identity, not the string the
         // user typed: a second interrupt during this resumed run must land on the
@@ -3331,11 +3467,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $result = $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->underCancellation($cancellation, $resumeRun));
         $this->rememberResult($pauseKey, $result, $workflowPath);
 
-        // A pause requested during this resume rewrote (or withdrew) the file
-        // itself, and that file is the newer truth. Otherwise the file is the
-        // one this call consumed, unless an older version beside this one, whose
-        // runs of a workflow share one record, has written it since.
-        $consumed = !$pauseRequested && !self::isRecordOfAnotherRun($pauseFile, $result->workflowId);
+        // Withdrawn as the run ended ({@see settleRecord()}), or it could not
+        // be: the run would read as still to be finished. An older version
+        // beside this one, whose runs of a workflow share one record, may have
+        // written its own since.
+        $consumed = !$pauseRequested && self::isWhollyDone($result) && !self::isRecordOfAnotherRun($pauseFile, $result->workflowId);
         if ($consumed && is_file($pauseFile) && !@unlink($pauseFile) && is_file($pauseFile)) {
             throw new \RuntimeException(
                 "Workflow '{$workflowId}' finished ({$result->status->value}) but its pause file "
@@ -3347,6 +3483,55 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         return $result;
+    }
+
+    /**
+     * What a resume of a saved workflow's run goes on from: by the rule of a
+     * plan ({@see planPrefix()}), with the totals of the whole run, which a
+     * plan's are not. A stage with `cache: true` that is not in the prefix
+     * keeps its recorded answer to reuse ({@see cachedStageResult()}).
+     *
+     * A record from before saved runs kept their stages' declarations goes by
+     * the positions of its stages ({@see priorProgress()}).
+     *
+     * @param array<string, mixed> $data the folded record
+     * @return array{0: int, 1: array<string, mixed>, 2: array<array-key, mixed>} the stages carried, the seed, the context
+     * @throws WorkflowNotRunningException when such an older record has a join whose declaration was edited
+     */
+    private function savedCredit(string $workflowId, array $data, Workflow $workflow): array
+    {
+        $context = self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []);
+        [$skipped, $whole] = $this->priorProgress($data, $workflow, $context);
+        $hashes = $data['planStageHashes'] ?? null;
+        if (is_array($hashes) && array_diff_key($whole['recordedResults'], $hashes) === []) {
+            [$carry, $prior] = $this->planPrefix($workflow, $data);
+            $next = array_values($workflow->stages)[$carry]['name'] ?? '';
+            $list = $data['dynamicWaves'][$next] ?? null;
+            if ($list !== null && !isset($list['queueRun']) && !isset($whole['recordedResults'][$next])
+                && in_array($data['status'] ?? null, [WorkflowStatus::Paused->value, WorkflowStatus::Running->value], true)
+            ) {
+                // The fan-out it stopped in walks the list it was walking. One
+                // that failed reads its source again, as a plan's does.
+                $prior['dynamicWaves'][$next] = $list;
+            }
+
+            return [
+                $carry,
+                [...$prior, ...array_diff_key($whole, ['stageResults' => 1, 'dynamicWaves' => 1, 'inputJoins' => 1, 'loopRound' => 1, 'mapProgress' => 1, 'included' => 1])],
+                self::recordedContext($workflow, $data, $carry),
+            ];
+        }
+        // C9L: a settled join is a decision already paid for. If the workflow
+        // file was edited mid-pause so any recorded join stage's declaration
+        // no longer matches the ledger the pause wrote, resuming would
+        // re-decide it against the new shape — refuse the resume, loudly.
+        $this->refuseEditedInputJoins($workflowId, $workflow, $whole);
+        // The stages skipped are taken as the file has them, for the next resume too.
+        foreach (\array_slice($this->stagesAsRun($workflow), 0, $skipped) as $stage) {
+            $whole['planStageHashes'][(string) ($stage['name'] ?? 'unknown')] = self::planStageHash($stage);
+        }
+
+        return [$skipped, $whole, $context];
     }
 
     /**
@@ -3487,6 +3672,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *  3. a finished run this engine remembers — its final status, so a run
      *     that completed, failed, or finished a resume is no longer reported
      *     as whatever it last was on disk.
+     *  4. the progress journal of a run that left no record: how it ended.
      *
      * AUDIT WF-2: this used to read only the pause file, so a live run, and a
      * finished one never paused, were "not found", while a resumed run that
@@ -3511,6 +3697,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $key = $this->runKeyFor($workflowId);
             if ($key !== null) {
                 return $this->resultsByName[$key]->status;
+            }
+            $ended = ResumableRuns::in($this->runRecordDirectory(), $this->environmentRoot)->endOf($workflowId);
+            if ($ended !== null) {
+                return $ended;
             }
             $this->refusePruned($workflowId);
 
@@ -3672,6 +3862,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function pauseFileFor(string $identifier): ?string
     {
         $file = WorkflowRunRecords::find(\dirname($this->getPauseFilePath($identifier)), $identifier);
+        if ($file !== null && $this->isOutdatedFor($file, $identifier)) {
+            return null;
+        }
         $key = $this->runKeysById[$identifier] ?? null;
         if ($file !== null || $key === null) {
             return $file;
@@ -3679,6 +3872,25 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $byKey = $this->getPauseFilePath($key);
 
         return is_file($byKey) && !self::isRecordOfAnotherRun($byKey, $identifier) ? $byKey : null;
+    }
+
+    /**
+     * Whether $file, the newest record of the workflow named $identifier, is
+     * of a run that ended before the workflow was run again: the later run
+     * completed and left no record, so this one is no answer for the name.
+     */
+    private function isOutdatedFor(string $file, string $identifier): bool
+    {
+        $facts = WorkflowRecordFacts::of($file) ?? [];
+        $status = is_string($facts['status'] ?? null) ? WorkflowStatus::tryFrom($facts['status']) : null;
+        if (($facts['workflowId'] ?? $identifier) === $identifier || $status?->isTerminal() !== true) {
+            return false;
+        }
+        $key = $this->latestKeyByPath[$identifier] ?? null;
+        $last = $key === null ? null : $this->resultsByName[$key] ?? null;
+
+        return ($last !== null && $last->workflowId !== $facts['workflowId'] && $last->startedAt->getTimestamp() >= (int) strtotime((string) ($facts['startedAt'] ?? '')))
+            || ResumableRuns::in(\dirname($file), $this->environmentRoot)->isOutdated($file);
     }
 
     /**
@@ -3922,10 +4134,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($joins !== []) {
             $data['inputJoins'] = $joins;
         }
-        // P1-8: a plan run's whole-declaration hashes, the resume prefix rule's
-        // evidence ({@see resumePlan()}).
+        // The stages' whole-declaration hashes, the resume prefix rule's evidence
+        // ({@see planPrefix()}). A saved workflow's record says that it has
+        // them also while no stage is finished: older ones have none.
         $planHashes = $slotToken === null ? [] : ($this->liveRuns[$slotToken]['planHashes'] ?? []);
-        if ($planHashes !== []) {
+        if ($planHashes !== [] || ($slotToken !== null && !isset($this->planRuns[$key]))) {
             $data['planStageHashes'] = $planHashes;
         }
         // #26: an accumulate loop's settled rounds, while the loop is in flight.
@@ -4022,16 +4235,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * P1-8: a clean terminal's record handling — withdrawn for a registry
-     * run (O1), KEPT for a Workflow-tool plan run, rewritten as a clean record
-     * stamped with how the run ended, so `/workflow status <runId>` reads the
-     * truth and a resume with an edited plan has the settled prefix to carry.
+     * The record of a run that ended without a pause standing: rewritten as a
+     * clean one that says how the run ended, so `/workflow status <runId>`
+     * reads the truth and a resume has the finished stages to carry. A saved
+     * workflow's that has done all it had to is withdrawn instead
+     * ({@see isWhollyDone()}).
      * Best-effort for the same reason the O1 refresh is: a record write that
      * fails must not turn a finished run into a crash.
      */
     private function settleRecord(string $key, WorkflowResult $result, ?string $loadPath): void
     {
-        if (!isset($this->planRuns[$key])) {
+        if (!isset($this->planRuns[$key]) && self::isWhollyDone($result)) {
             $this->withdrawPauseRecord($key, $result->workflowId);
 
             return;
@@ -4044,9 +4258,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
     }
 
+    /** Whether nothing of the run is left: it completed, with no optional failure an edit could have done again. */
+    private static function isWhollyDone(WorkflowResult $result): bool
+    {
+        return $result->isSuccess() && $result->optionalFailed() === 0;
+    }
+
     /**
-     * Withdraw the O1 per-stage resilience record at a clean terminal state
-     * (completed / failed / cancelled with no pause standing). A vanished
+     * Withdraw the O1 per-stage resilience record of a saved workflow's run
+     * that completed. A vanished
      * file is success: an explicit resume() may have consumed it in the
      * meantime, and the run's remembered result then carries the truth. So is
      * one that by now is another run's of the same workflow, as a version
@@ -4624,7 +4844,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if ($skipped !== null) {
                     $stageResults[] = $skipped;
                     // P1-8: a skip is a settled fact a plan resume may carry.
-                    if ($within !== null || isset($this->planRuns[$interruptId])) {
+                    if ($within !== null || $loadPath !== null) {
                         $this->liveRuns[$liveToken]['planHashes'][$skipped->stageName] = self::planStageHash($stage);
                     }
                     // C6 adjudication: a skipped stage never reached a
@@ -5033,7 +5253,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // (incremental, explicit, signal) carries the same map.
                 if ($stageResult->isSuccess()) {
                     $this->liveRuns[$liveToken]['inputHashes'][$stageResult->stageName] = self::stageInputHash($stage, $stageType);
-                    if ($within !== null || isset($this->planRuns[$interruptId])) {
+                    if ($within !== null || $loadPath !== null) {
                         $this->liveRuns[$liveToken]['planHashes'][$stageResult->stageName] = self::planStageHash($stage);
                     }
                     $joinRows = $this->stageJoinDeclarations($stage, $stageType);
@@ -5105,12 +5325,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         $pauseRequested = true;
                         $this->writePauseFile($interruptId, $failed, $loadPath, true);
                     } elseif ($loadPath !== null) {
-                        // O1: a failed run with no pause standing leaves no
-                        // file today, and the resilience record must not
-                        // either — status() reads a file BEFORE the
-                        // remembered result, so a leftover would report the
-                        // Failed run as Paused with nothing new to resume.
-                        // P1-8: a plan run keeps it, marked failed.
                         $this->settleRecord($interruptId, $failed, $loadPath);
                     }
 
@@ -5128,16 +5342,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // A pause requested during the LAST stage has nothing left to stop:
             // the run completed. The file pause() wrote at request time is
             // withdrawn, or status would report a paused run with nothing to
-            // resume and stages missing from it. A clean completion likewise
-            // withdraws the O1 resilience record (3); an interrupted one keeps
-            // it for resume().
+            // resume and stages missing from it. A plan run keeps its record,
+            // marked completed, so that an edited plan can resume it.
             $completed = $snapshot(WorkflowStatus::Completed);
             if ($this->liveRuns[$liveToken]['pauseRequested']) {
                 $pauseRequested = true;
                 $this->settleRecord($interruptId, $completed, $loadPath);
             } elseif ($loadPath !== null) {
-                // P1-8: a plan run keeps its record, marked completed, so
-                // an edited plan can resume it.
                 $this->settleRecord($interruptId, $completed, $loadPath);
             }
 
@@ -11571,7 +11782,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function generateWorkflowId(Workflow $workflow): string
     {
-        return $workflow->name . '-' . substr(md5((string) mt_rand()), 0, 8);
+        return $workflow->name . '-' . bin2hex(random_bytes(4));
     }
 
     /**

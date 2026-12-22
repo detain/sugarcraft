@@ -924,7 +924,7 @@ final class WorkflowEngineTest extends TestCase
 
         try {
             $this->expectException(\SugarCraft\Code\Workflows\WorkflowNotRunningException::class);
-            $this->expectExceptionMessageMatches('/No paused workflow found/i');
+            $this->expectExceptionMessageMatches('/No workflow run to resume was found/');
 
             $this->engine->resume('nonexistent-pause-file');
         } finally {

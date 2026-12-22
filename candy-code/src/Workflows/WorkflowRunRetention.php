@@ -20,8 +20,8 @@ use SugarCraft\Code\Tools\ToolLimits;
  *    of several days goes on naming the runs of its first one;
  *  - the session that started it is open, or is the one now starting a run;
  *  - a live process drives it;
- *  - its record is a pause somebody may resume: any record a saved workflow
- *    left, and a plan run's that says it was paused;
+ *  - its record is a pause somebody may resume. What a failed or killed run
+ *    left can be resumed too, but only as long as the limits let it stay;
  *  - something about it cannot be read, so none of this can be told.
  *
  * Of the others the latest stay, as long as the directory holds no more than
@@ -397,7 +397,7 @@ final class WorkflowRunRetention
 
     /**
      * The lock files of runs that are gone, or whose record is: a saved
-     * workflow's run takes its record along when it ends, not the lock.
+     * workflow's run takes its record along when it completes, not the lock.
      *
      * @return array<string, string> lock file name => run id
      */

@@ -168,9 +168,8 @@ final class WorkflowResumeReportingTest extends TestCase
         $this->assertStringContainsString('Total tokens: 30', $response);
 
         $this->assertStringContainsString(
-            'No paused workflow found',
+            "Workflow run {$id} completed, so there is nothing left to do",
             $this->reply("/workflow resume {$id}"),
-            'the pause file is consumed, so a second resume is refused',
         );
     }
 

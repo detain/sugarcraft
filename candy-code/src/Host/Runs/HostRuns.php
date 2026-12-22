@@ -15,6 +15,7 @@ use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\WorkspaceContext;
+use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\StepLabel;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
@@ -345,7 +346,7 @@ final class HostRuns
             // A step that has done its work reads nothing more, however long the run goes on.
             WorkflowStep::RUNNING => $feed->step($step->id)?->status === WorkflowStep::COMPLETED ? RunEnd::Over : RunEnd::Going,
             WorkflowStep::COMPLETED => RunEnd::Over,
-            default => RunEnd::Resumable,
+            default => $feed->ended() === '' || ResumableRuns::isUnfinished(\dirname($feed->path()), $runId) ? RunEnd::Resumable : RunEnd::Over,
         };
 
         return $messenger->addressOfStep(
