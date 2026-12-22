@@ -245,6 +245,64 @@ final class HostRunsMethodsTest extends TestCase
         self::assertSame('completed', $this->progress()[1]['data']['run']['status']);
     }
 
+    /** What one client reads between two polls is still news to the others, and to that client's own step list. */
+    public function testAReadBetweenTwoPollsTakesNoChangeAwayFromTheEvent(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->fixture->run();
+        $second = $this->fixture->client('c2');
+        $this->startRun();
+        $this->agent('step-open', 'docs');
+        $runs = $this->fixture->context->runs();
+        $open = ['sessionId' => $this->session, 'runId' => $this->run, 'stepId' => $this->steps()['items'][0]['stepId']];
+        $reads = [
+            'workflow.steps' => ['sessionId' => $this->session, 'runId' => $this->run],
+            'workflow.transcript' => $open,
+            'workflow.message' => [...$open, 'text' => 'only the docs'],
+        ];
+
+        foreach (array_keys($reads) as $n => $method) {
+            foreach ([$this->client, $second] as $who => $reader) {
+                $id = "step-{$n}-{$who}";
+                $this->agent($id, $id);
+                $reader->call($method, $reads[$method]);
+                $before = \count($this->progress());
+                $runs->poll();
+                $runs->poll();
+                $events = \array_slice($this->progress(), $before);
+                self::assertSame([$id], array_column(array_merge(...array_column(array_column($events, 'data'), 'steps')), 'item'), $method);
+            }
+        }
+
+        $this->journal->runEnded('completed', 7, 0.0);
+        $second->call('workflow.steps', $reads['workflow.steps']);
+        $runs->poll();
+        $events = $this->progress();
+        self::assertSame('completed', end($events)['data']['run']['status'], 'the first client hears that the run is over');
+    }
+
+    /** Looking at other runs, however many, does not cost a run that still works its end. */
+    public function testARunThatStillWorksIsFollowedToItsEndWhateverElseIsAskedFor(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->startRun();
+        $this->agent('step-a', 'docs');
+        $this->steps();
+        $directory = $this->engine->runRecordDirectory();
+        $stem = 'plan-' . bin2hex(random_bytes(4)) . '-';
+        for ($n = 1; $n <= HostRuns::MAX_FOLLOWED + 2; $n++) {
+            $journal = WorkflowProgressJournal::forRun($directory, $stem . $n);
+            $journal->runStarted($stem . $n, 'old', ['port'], $this->session);
+            $journal->runEnded('completed', 1, 0.0);
+            $this->steps(['runId' => $stem . $n]);
+        }
+
+        $this->journal->runEnded('completed', 7, 0.0);
+        $this->fixture->context->runs()->poll();
+
+        self::assertSame([[$this->run, 'completed']], array_map(static fn (array $e): array => [$e['data']['run']['runId'], $e['data']['run']['status']], $this->progress()));
+    }
+
     /** @param list<string> $tags */
     private function background(string $id, array $tags, ?string $session = null, bool $startedHere = false, BackgroundSessionStatus $status = BackgroundSessionStatus::Running): void
     {

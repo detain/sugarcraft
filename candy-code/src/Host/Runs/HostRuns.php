@@ -30,9 +30,10 @@ use SugarCraft\Code\Workflows\WorkflowStepFeed;
  *
  * STEPS ARE FOLLOWED ONCE ASKED FOR. {@see steps()} opens a run's journal and
  * keeps it open: each {@see poll()} then reports the steps that changed since,
- * through the closure the host gave. The {@see MAX_FOLLOWED} runs asked for
- * last are followed, at one `stat` each per poll, for as long as their session
- * is open.
+ * through the closure the host gave. Only a poll moves what counts as reported:
+ * what one client reads in between is still news to the others. A run is
+ * followed until its end was reported; of those that are over, the
+ * {@see MAX_FOLLOWED} asked for last stay, since a run can be resumed.
  *
  * DELIBERATELY MUTABLE, like the registry it feeds: the live record of one host.
  */
@@ -44,7 +45,7 @@ final class HostRuns
     public const KIND_SESSION = 'session';
     public const KINDS = [self::KIND_AGENT, self::KIND_WORKFLOW, self::KIND_SESSION];
 
-    /** Runs whose steps are followed at the same time. */
+    /** Runs followed at the same time, but for those that still run: each of them has an end to report. */
     public const MAX_FOLLOWED = 8;
 
     /** Steps in one page, and in one progress event. */
@@ -191,9 +192,15 @@ final class HostRuns
             return null;
         }
         $followed = $this->followed[$runId] ?? null;
-        unset($this->followed[$runId]);
-        $feed = $followed !== null && $followed['session'] === $sessionId ? $followed['feed'] : WorkflowStepFeed::forRun($directory, $runId);
-        $feed->drain();
+        if ($followed !== null && $followed['session'] === $sessionId) {
+            // What this reads is reported by the next poll all the same.
+            $followed['feed']->drain();
+            unset($this->followed[$runId]);
+            $this->followed[$runId] = $followed;
+
+            return $followed['feed'];
+        }
+        $feed = WorkflowStepFeed::forRun($directory, $runId)->drain();
         // What is reported from here on is what changes after this answer.
         $this->followed[$runId] = [
             'feed' => $feed,
@@ -201,11 +208,24 @@ final class HostRuns
             'run' => $this->runRow($runId, $feed),
             'steps' => $this->stepRows($runId, $feed),
         ];
-        if (\count($this->followed) > self::MAX_FOLLOWED) {
-            unset($this->followed[array_key_first($this->followed)]);
-        }
+        $this->forgetOne($runId);
 
         return $feed;
+    }
+
+    /** Make room for run $newest: the one that is over, and was asked for longest ago, is followed no more. */
+    private function forgetOne(string $newest): void
+    {
+        if (\count($this->followed) <= self::MAX_FOLLOWED) {
+            return;
+        }
+        foreach ($this->followed as $runId => $followed) {
+            if ((string) $runId !== $newest && $followed['run']['status'] !== WorkflowStep::RUNNING) {
+                unset($this->followed[$runId]);
+
+                return;
+            }
+        }
     }
 
     /** Where a message to $step of run $runId goes. */
