@@ -137,9 +137,16 @@ const EXPORT_EXTENSIONS: Record<'markdown' | 'json' | 'text', string> = { markdo
  * the store's debounced `search()`, so matches in sessions that never made
  * the cached page are findable and body-only matches are not silently lost
  * the way the old client-side str filter dropped them.
+ *
+ * A hit is a row as it was when the search ran; what the index has heard of
+ * the session since (its status, a new name) goes over it.
  */
-const shown = computed(() => (filter.value.trim() === '' ? sessions.items : sessions.searchResults ?? []))
-watch([filter, () => tree.showNested], ([term, nested]) => sessions.search(term, nested))
+const shown = computed(() => (filter.value.trim() === '' ? sessions.items : (sessions.searchResults ?? []).map((hit) => ({ ...hit, ...sessions.byId[hit.id], snippet: hit.snippet }))))
+watch([filter, () => tree.showNested, () => sessions.showArchived], ([term, nested]) => sessions.search(term, nested))
+// A search the lost connection refused is put again by the one that follows.
+watch(() => connection.connected, (on) => {
+  if (on && sessions.searchError !== null) sessions.search(filter.value, tree.showNested)
+})
 
 /**
  * "Show sub-agents": the list becomes a tree (WAI-ARIA tree pattern) with one
@@ -622,17 +629,18 @@ function onKey(event: KeyboardEvent): void {
     <!-- C-SES-7.e: the tray toggle drives the store's re-read of the server. -->
     <label class="tray"><input v-model="trayShown" type="checkbox" data-testid="show-archived"> {{ t('web.chrome.sidebar.show_archived') }}</label>
     <label class="tray"><input v-model="tree.showNested" type="checkbox" data-testid="show-nested"> {{ t('web.chrome.sidebar.show_nested') }}</label>
-    <!-- One error line, both sources: an action refusal (local `error`) or the
+    <!-- One error line, three sources: an action refusal (local `error`), the
          store's listing failure (sessions.error) — a refused cold load must
-         never leave the list area silent. Raw server message, house precedent. -->
-    <p v-if="error || sessions.error" class="error" role="alert" data-testid="sidebar-error">{{ error ?? sessions.error }}</p>
+         never leave the list area silent — or a search that failed, which is
+         not "no matches". Raw server message, house precedent. -->
+    <p v-if="error || sessions.error || sessions.searchError" class="error" role="alert" data-testid="sidebar-error">{{ error ?? sessions.error ?? sessions.searchError }}</p>
     <!-- M-21: a cold index must never read as an empty one — until the
          first list has landed (and unless the store itself reported a
          load failure) this row carries role=status. The "no sessions
          yet" claim below stays gated on sessions.loaded. -->
     <p v-if="!sessions.loaded && sessions.error === null" class="empty" role="status" data-testid="sidebar-loading">{{ t('web.chrome.sidebar.loading') }}</p>
     <p v-else-if="sessions.loaded && sessions.items.length === 0" class="empty">{{ t('web.chrome.sidebar.empty') }}</p>
-    <p v-else-if="filter.trim() !== '' && !sessions.searching && shown.length === 0" class="empty" data-testid="search-empty">{{ t('web.chrome.sidebar.search_empty', { query: filter.trim() }) }}</p>
+    <p v-else-if="filter.trim() !== '' && !sessions.searching && sessions.searchError === null && shown.length === 0" class="empty" data-testid="search-empty">{{ t('web.chrome.sidebar.search_empty', { query: filter.trim() }) }}</p>
     <!-- B-81 (CW-UX-A NIT-5): the list region itself carries the busy mark.
          Cold branch mirrors the m21 row's predicate byte-exactly (one state
          machine rules both surfaces); the searching branch marks stale rows

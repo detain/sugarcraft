@@ -138,6 +138,64 @@ describe('sidebar server search (C-SES-2.c)', () => {
   })
 })
 
+describe('what a search says and covers', () => {
+  const hit = (id: string, over: Record<string, unknown> = {}) => ({ id, name: `session ${id}`, status: 'closed', open: false, snippet: `the [${id}]`, createdAt: '', updatedAt: '2026-10-17 00:00:02', ...over })
+  const listed = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('[data-testid="session-link"]').map((row) => row.attributes('data-session-id'))
+
+  async function searching(showArchived = false) {
+    const wire = await Wire.connect()
+    const sessions = useSessionsStore()
+    sessions.byId = { live: { ...hit('live'), status: 'busy', open: true, snippet: undefined, name: 'renamed since' } as unknown as (typeof sessions.byId)[string] }
+    sessions.showArchived = showArchived
+    router = createAppRouter(createMemoryHistory())
+    const wrapper = mount(SessionSidebar, { props: { activeId: null }, global: { plugins: [router] } })
+    await wrapper.find('input[type="search"]').setValue('octopus')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    const queries = () => wire.sent('session.list').filter((frame) => (frame.params as { query?: string }).query === 'octopus')
+    return { wire, wrapper, sessions, queries }
+  }
+
+  it('shows why a search failed, and does not call it "no matches"', async () => {
+    const { wire, wrapper, queries } = await searching()
+    wire.socket.fail(-32000, 'internal_error', 'the index is locked', queries()[0]!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.find('[data-testid="sidebar-error"]').text()).toBe('the index is locked')
+    expect(wrapper.find('[data-testid="search-empty"]').exists()).toBe(false)
+  })
+
+  it('asks for the archived ones as well while they are shown, and lists them after the others', async () => {
+    const { wire, wrapper, queries, sessions } = await searching(true)
+    expect(queries().map((frame) => (frame.params as { archived?: boolean }).archived)).toEqual([undefined, true])
+    wire.socket.answer({ items: [hit('old', { archived: true })], nextCursor: null }, queries()[1]!.id)
+    wire.socket.answer({ items: [hit('live')], nextCursor: null }, queries()[0]!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(listed(wrapper)).toEqual(['live', 'old'])
+
+    // Hiding them again asks again, for the live ones alone.
+    sessions.showArchived = false
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    expect(queries().slice(2).map((frame) => (frame.params as { archived?: boolean }).archived)).toEqual([undefined])
+  })
+
+  it('paints what is known of a hit by now, and drops one that was deleted', async () => {
+    const { wire, wrapper, queries } = await searching()
+    wire.socket.answer({ items: [hit('live'), hit('other')], nextCursor: null }, queries()[0]!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-session-id="live"]').text()).toContain('renamed since')
+    expect(wrapper.find('[data-session-id="live"] .dot').classes()).toContain('busy')
+    expect(wrapper.find('[data-session-id="live"] [data-testid="session-snippet"]').text()).toBe('the [live]')
+
+    wire.serverEvent('session.deleted', { id: 'other' })
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(listed(wrapper)).toEqual(['live'])
+  })
+})
+
 describe('sidebar list-cap notice (M-20)', () => {
   // The store walks at most PAGE x listCap rows and raises `capped` when a
   // page budget runs out mid-walk. The index itself hides the truncation —

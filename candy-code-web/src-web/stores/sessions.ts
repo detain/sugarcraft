@@ -392,6 +392,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     const next = { ...byId.value }
     delete next[sessionId]
     byId.value = next
+    if (searchResults.value !== null) searchResults.value = searchResults.value.filter((hit) => hit.id !== sessionId)
     forgetSessionRecords(sessionId)
   }
 
@@ -405,7 +406,10 @@ export const useSessionsStore = defineStore('sessions', () => {
    *
    * `searchResults` is null while no query is active — the sidebar lists the
    * full index then; while one is active it lists exactly what the server
-   * ranked. A failed query drops that contract's stale half: the previous
+   * ranked. The server's own listing covers every directory, so one query
+   * finds the sessions of every open project; the archived ones are a listing
+   * of their own and are asked for beside it while the tray is shown, after
+   * the live ones. A failed query drops that contract's stale half: the previous
    * ranking is cleared and the refusal lands in `searchError` (m37).
    */
   const searchResults = ref<SessionSummary[] | null>(null)
@@ -441,12 +445,13 @@ export const useSessionsStore = defineStore('sessions', () => {
       searchTimer = null
       void (async () => {
         try {
-          const result: { items: SessionSummary[]; nextCursor: string | null } = await connection.request(
-            'session.list',
-            { limit: PAGE, query: term, ...(nested ? { nested, runs: nested } : {}) },
-          )
+          const asked = { limit: PAGE, query: term, ...(nested ? { nested, runs: nested } : {}) }
+          const found = await Promise.all([
+            connection.request('session.list', asked),
+            ...(showArchived.value ? [connection.request('session.list', { ...asked, archived: true })] : []),
+          ])
           if (seq !== searchSeq) return
-          searchResults.value = result.items
+          searchResults.value = found.flatMap((result) => result.items)
         } catch (failure) {
           if (seq !== searchSeq) return
           // m37: a failed query must not keep the PREVIOUS query's ranking
