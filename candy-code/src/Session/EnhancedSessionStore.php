@@ -511,7 +511,7 @@ final class EnhancedSessionStore
         $decoded = json_decode($stateData, false);
         if (
             !$decoded instanceof \stdClass
-            || ($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null) !== 1
+            || !self::isEnvelopeVersion($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null)
             || !\is_array($decoded->{self::CHECKPOINT_ENVELOPE_MESSAGES} ?? null)
         ) {
             return $stateData;
@@ -541,8 +541,7 @@ final class EnhancedSessionStore
         try {
             return $this->sessionStore->immediateTransaction($work);
         } catch (\Throwable $e) {
-            $this->blobIds = [];
-            $this->lastSaves = [];
+            $this->forgetAllInternedBlobs();
             // The save's index sync may have run before the rollback; its
             // memo must not outlive the rows it describes.
             $this->searchIndex->forgetSyncState();
@@ -699,8 +698,7 @@ final class EnhancedSessionStore
         if ($pruned > 0) {
             // Same cascade as deleteSession(), for a set of ids the caller
             // never named.
-            $this->blobIds = [];
-            $this->lastSaves = [];
+            $this->forgetAllInternedBlobs();
             $this->adoptOwnBlobEpoch();
             // The same goes for the refs pinning the pruned sessions'
             // workspace snapshots: whichever sessions are gone now drop theirs.
@@ -1400,6 +1398,11 @@ final class EnhancedSessionStore
      * rather than a full inline snapshot. Its presence is what distinguishes
      * the two on read; rows written before this existed have no such key and
      * are still decoded verbatim.
+     *
+     * Version 1 names the stored bodies and nothing else: each body is the
+     * whole row. Version 2 adds {@see CHECKPOINT_ENVELOPE_FLAGS}. Both are
+     * read, always; version 1 is still what a list with no flag to record is
+     * written as, since the two then say the same thing.
      */
     private const CHECKPOINT_ENVELOPE_VERSION = '__cpv';
 
@@ -1408,6 +1411,9 @@ final class EnhancedSessionStore
 
     /** Envelope key holding the rest of the chat state, `messages` nulled. */
     private const CHECKPOINT_ENVELOPE_STATE = '__cps';
+
+    /** Version 2's envelope key: what {@see RowFlags} keeps beside the bodies. */
+    private const CHECKPOINT_ENVELOPE_FLAGS = '__cpf';
 
     /**
      * Interned message bodies, `sessionId => [sha256 => checkpoint_blobs.id]`.
@@ -1427,6 +1433,29 @@ final class EnhancedSessionStore
      * @var array<string, array<string, int>>
      */
     private array $blobIds = [];
+
+    /**
+     * The blob id each live {@see Message} is stored under, per session:
+     * {@see $blobIds} without the hash in between. A session just opened has
+     * no hashes yet but knows every row's blob from the transcript it read,
+     * so its first prompt can checkpoint the history without encoding it
+     * again (over a second at 31,000 rows).
+     *
+     * Dropped with {@see $blobIds} in every case, since both name rows of the
+     * same table. An instance is a sound key for the reason
+     * {@see $messageHashes} gives.
+     *
+     * @var array<string, \WeakMap<Message, int>>
+     */
+    private array $rowBlobIds = [];
+
+    /**
+     * What {@see checkpointFlags()} last worked out. It follows from the rows
+     * alone, so nothing that happens to the database can make it wrong.
+     *
+     * @var array{session: string, messages: list<mixed>, plain: bool, flags: RowFlags}|null
+     */
+    private ?array $lastCheckpointFlags = null;
 
     /**
      * Value of `PRAGMA data_version` when {@see $blobIds} was last known to
@@ -1903,15 +1932,66 @@ final class EnhancedSessionStore
         // here is what made every turn cost a full pass over the history; see
         // {@see $messageHashes} for the measurement and for why an
         // identity-keyed memo is sound.
-        $interned = $this->internMessages($sessionId, array_values($messages));
+        $messages = array_values($messages);
+        $interned = $this->internMessages($sessionId, $messages);
+        $flags = $this->checkpointFlags($sessionId, $messages);
 
         $chatState['messages'] = null;
 
+        return self::encodeEnvelope($interned, $flags, $chatState);
+    }
+
+    /**
+     * The {@see RowFlags} of $messages, worked out only for the rows that
+     * differ from the session's last checkpoint: a turn adds a few rows to a
+     * history that can hold tens of thousands.
+     *
+     * They are not the flags the transcript save keeps ({@see $lastSaves}):
+     * a transcript holds the identities it gave its rows in a map of its
+     * own, while a checkpoint has nowhere else to put the ones they carry.
+     *
+     * @param list<mixed> $messages
+     */
+    private function checkpointFlags(string $sessionId, array $messages): RowFlags
+    {
+        $last = $this->lastCheckpointFlags;
+        $shared = $last !== null && $last['session'] === $sessionId ? self::sharedPrefix($last, $messages) : 0;
+        $flags = $shared > 0 ? $last['flags'] : RowFlags::new();
+        $flags->truncate($shared);
+        $plain = true;
+        for ($i = $shared, $count = \count($messages); $i < $count; $i++) {
+            $flags->append($messages[$i]);
+            $plain = $plain && ($messages[$i] instanceof Message || \is_array($messages[$i]));
+        }
+        $this->lastCheckpointFlags = ['session' => $sessionId, 'messages' => $messages, 'plain' => $plain, 'flags' => $flags];
+
+        return $flags;
+    }
+
+    /**
+     * The `state_data` payload naming $blobIds as the message list of $state.
+     *
+     * @param list<int> $blobIds
+     * @param array<string, mixed> $state with `messages` nulled
+     *
+     * @throws \JsonException
+     */
+    private static function encodeEnvelope(array $blobIds, RowFlags $flags, array $state): string
+    {
+        $encoded = $flags->encoded();
+
         return self::encodeJson([
-            self::CHECKPOINT_ENVELOPE_VERSION  => 1,
-            self::CHECKPOINT_ENVELOPE_MESSAGES => $interned,
-            self::CHECKPOINT_ENVELOPE_STATE    => $chatState,
+            self::CHECKPOINT_ENVELOPE_VERSION  => $encoded === null ? 1 : 2,
+            self::CHECKPOINT_ENVELOPE_MESSAGES => $blobIds,
+            ...($encoded === null ? [] : [self::CHECKPOINT_ENVELOPE_FLAGS => $encoded]),
+            self::CHECKPOINT_ENVELOPE_STATE    => $state,
         ]);
+    }
+
+    /** Whether $version, as decoded from a payload, marks an envelope this store reads. */
+    private static function isEnvelopeVersion(mixed $version): bool
+    {
+        return $version === 1 || $version === 2;
     }
 
     /**
@@ -1945,8 +2025,13 @@ final class EnhancedSessionStore
             return [$memo, null];
         }
 
-        $payload = self::encodeJson($message);
+        // Without the row's flags, which the envelope keeps, so a row whose
+        // flags change is still the same stored body.
+        $payload = self::encodeJson(RowFlags::bodyOf($message));
         $hash = hash('sha256', $payload);
+        if (self::$fingerprintObserver !== null) {
+            (self::$fingerprintObserver)();
+        }
 
         if ($message instanceof Message) {
             $this->messageHashes[$message] = $hash;
@@ -1998,16 +2083,19 @@ final class EnhancedSessionStore
      * silently returning a history with a hole punched in it would not be.
      *
      * $ids is set to the envelope's blob ids, in row order, when $stateData
-     * is an envelope that decoded; it stays null otherwise.
+     * is an envelope that decoded; it stays null otherwise. $flags is set to
+     * those rows' {@see RowFlags} under the same rule.
      *
      * @param list<int>|null $ids
      * @param-out list<int>|null $ids
+     * @param-out RowFlags|null $flags
      *
      * @return array<string, mixed>|null
      */
-    private function decodeCheckpoint(string $stateData, ?array &$ids = null): ?array
+    private function decodeCheckpoint(string $stateData, ?array &$ids = null, ?RowFlags &$flags = null): ?array
     {
         $ids = null;
+        $flags = null;
         $decoded = json_decode($stateData, true);
         if (!is_array($decoded)) {
             return null;
@@ -2015,7 +2103,7 @@ final class EnhancedSessionStore
 
         // Pre-envelope rows stored the whole state inline; they still read
         // back byte-for-byte as what they were written from.
-        if (($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) !== 1) {
+        if (!\array_key_exists(self::CHECKPOINT_ENVELOPE_VERSION, $decoded)) {
             return $decoded;
         }
 
@@ -2026,15 +2114,34 @@ final class EnhancedSessionStore
         }
 
         $envelopeIds = array_values(array_map('intval', $envelopeIds));
-        $payloads = $this->loadBlobs($envelopeIds);
+        $rowFlags = self::flagsOf($decoded, \count($envelopeIds));
+        $payloads = $rowFlags === null ? null : $this->loadBlobs($envelopeIds);
         if ($payloads === null) {
             return null;
         }
 
-        $state['messages'] = $payloads;
+        $state['messages'] = $rowFlags->apply($payloads);
         $ids = $envelopeIds;
+        $flags = $rowFlags;
 
         return $state;
+    }
+
+    /**
+     * The flags of the $count rows a decoded envelope names, or null when the
+     * envelope is of a version, or carries flags, this store cannot read.
+     *
+     * @param array<array-key, mixed> $envelope
+     */
+    private static function flagsOf(array $envelope, int $count): ?RowFlags
+    {
+        $flags = $envelope[self::CHECKPOINT_ENVELOPE_FLAGS] ?? null;
+
+        return match ($envelope[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) {
+            1 => RowFlags::rawRows($count),
+            2 => \is_array($flags) ? RowFlags::fromEncoded($flags, $count) : null,
+            default => null,
+        };
     }
 
     /**
@@ -2061,15 +2168,24 @@ final class EnhancedSessionStore
         $this->forgetInternedBlobsIfStale();
 
         $known = $this->blobIds[$sessionId] ?? [];
+        $rowIds = $this->rowBlobIds[$sessionId] ??= new \WeakMap();
 
+        $ids = [];
+        /** @var array<int, string> $hashes position => hash, for the rows with no known blob id */
         $hashes = [];
         /** @var array<string, mixed> $missing hash => the message it came from */
         $missing = [];
         /** @var array<string, string> $fresh hash => payload, for the ones encoded this call */
         $fresh = [];
-        foreach ($messages as $message) {
+        foreach ($messages as $i => $message) {
+            $id = $message instanceof Message ? ($rowIds[$message] ?? null) : null;
+            if ($id !== null) {
+                $ids[$i] = $id;
+                continue;
+            }
+            $ids[$i] = 0;
             [$hash, $payload] = $this->messageFingerprint($message);
-            $hashes[] = $hash;
+            $hashes[$i] = $hash;
             if ($payload !== null) {
                 $fresh[$hash] = $payload;
             }
@@ -2099,7 +2215,7 @@ final class EnhancedSessionStore
                 // has to be regenerated. Encoding is deterministic for an
                 // immutable message, so the bytes match the hash by
                 // construction.
-                $insert->execute([$sessionId, $hash, $fresh[$hash] ?? self::encodeJson($message)]);
+                $insert->execute([$sessionId, $hash, $fresh[$hash] ?? self::encodeJson(RowFlags::bodyOf($message))]);
             }
             // Re-read rather than trusting lastInsertId(): OR IGNORE leaves it
             // stale on a row that lost a race with another connection.
@@ -2113,12 +2229,15 @@ final class EnhancedSessionStore
         unset($this->blobIds[$sessionId]);
         $this->blobIds[$sessionId] = $known;
         while (count($this->blobIds) > self::MAX_CACHED_SESSIONS) {
-            array_shift($this->blobIds);
+            $evicted = array_key_first($this->blobIds);
+            unset($this->blobIds[$evicted], $this->rowBlobIds[$evicted]);
         }
 
-        $ids = [];
-        foreach ($hashes as $hash) {
-            $ids[] = $known[$hash] ?? 0;
+        foreach ($hashes as $i => $hash) {
+            $ids[$i] = $known[$hash] ?? 0;
+            if ($ids[$i] !== 0 && $messages[$i] instanceof Message) {
+                $rowIds[$messages[$i]] = $ids[$i];
+            }
         }
 
         return $ids;
@@ -2184,8 +2303,7 @@ final class EnhancedSessionStore
             return false;
         }
         $this->blobEpoch = $epoch;
-        $this->blobIds = [];
-        $this->lastSaves = [];
+        $this->forgetAllInternedBlobs();
 
         return true;
     }
@@ -2223,8 +2341,16 @@ final class EnhancedSessionStore
     /** Forget one session's interned ids, e.g. after its blobs were deleted. */
     private function forgetInternedBlobs(string $sessionId): void
     {
-        unset($this->blobIds[$sessionId]);
+        unset($this->blobIds[$sessionId], $this->rowBlobIds[$sessionId]);
         unset($this->lastSaves[$sessionId]);
+    }
+
+    /** Forget every session's interned ids and saved records. */
+    private function forgetAllInternedBlobs(): void
+    {
+        $this->blobIds = [];
+        $this->rowBlobIds = [];
+        $this->lastSaves = [];
     }
 
     /**
@@ -2356,6 +2482,13 @@ final class EnhancedSessionStore
      * @var (callable(int, bool): void)|null
      */
     private static $saveObserver = null;
+
+    /**
+     * Test seam, see {@see observeFingerprintsForTesting()}.
+     *
+     * @var (callable(): void)|null
+     */
+    private static $fingerprintObserver = null;
 
     /**
      * Store $messages as the session's current transcript, replacing the last
@@ -2529,6 +2662,7 @@ final class EnhancedSessionStore
         $untouched = false;
         /** @var list<int> $blobIds */
         $blobIds = [];
+        $flags = RowFlags::new();
         /** @var array<int, array{0: string, 1: int}> $identities */
         $identities = [];
         /** @var array<int, int> $seenRows spl_object_id(rowKey) => first position */
@@ -2546,6 +2680,7 @@ final class EnhancedSessionStore
         if ($base !== null) {
             $old = $base['messages'];
             $blobIds = $base['ids'];
+            $flags = $base['flags'];
             $identities = $base['identities'];
             $seenRows = $base['seen'];
             $searchPositions = $base['searchPositions'];
@@ -2574,6 +2709,7 @@ final class EnhancedSessionStore
             unset($old);
             if ($start < \count($blobIds)) {
                 $blobIds = \array_slice($blobIds, 0, $start);
+                $flags->truncate($start);
             }
         }
 
@@ -2600,6 +2736,7 @@ final class EnhancedSessionStore
         foreach ($tail as $offset => $message) {
             $i = $start + $offset;
             [$id, $ref] = self::carriedIdentity($message);
+            $flags->append($message);
             $plain = $plain && ($message instanceof Message || \is_array($message));
             if ($id === null || $ref === null) {
                 if ($message instanceof Message) {
@@ -2639,15 +2776,11 @@ final class EnhancedSessionStore
         // Byte-for-byte the envelope {@see encodeCheckpoint()} writes for the
         // same state, built from ids kept and ids interned rather than by
         // interning the whole list again.
-        $envelope = self::encodeJson([
-            self::CHECKPOINT_ENVELOPE_VERSION  => 1,
-            self::CHECKPOINT_ENVELOPE_MESSAGES => $blobIds,
-            self::CHECKPOINT_ENVELOPE_STATE    => [
-                'v' => self::TRANSCRIPT_SCHEMA_VERSION,
-                'nextRef' => $allocator->nextRef(),
-                'identities' => $identities,
-                'messages' => null,
-            ],
+        $envelope = self::encodeEnvelope($blobIds, $flags, [
+            'v' => self::TRANSCRIPT_SCHEMA_VERSION,
+            'nextRef' => $allocator->nextRef(),
+            'identities' => $identities,
+            'messages' => null,
         ]);
         $stmt = $this->pdo->prepare('
             INSERT OR REPLACE INTO session_transcripts (session_id, state_data, updated_at)
@@ -2664,6 +2797,7 @@ final class EnhancedSessionStore
         return [
             'messages' => $messages,
             'ids' => $blobIds,
+            'flags' => $flags,
             'identities' => $identities,
             'seen' => $seenRows,
             'searchPositions' => $searchPositions,
@@ -2851,6 +2985,19 @@ final class EnhancedSessionStore
     public static function observeTranscriptSavesForTesting(?callable $observer): void
     {
         self::$saveObserver = $observer;
+    }
+
+    /**
+     * Test seam: arm (or disarm with null) an observer fired once per row
+     * that had to be encoded and hashed to find its stored body — the cost
+     * that must follow the rows a turn added, not the length of the history.
+     * Tests only.
+     *
+     * @param (callable(): void)|null $observer
+     */
+    public static function observeFingerprintsForTesting(?callable $observer): void
+    {
+        self::$fingerprintObserver = $observer;
     }
 
     /**
@@ -3111,7 +3258,7 @@ final class EnhancedSessionStore
      * search index adopt the session's indexed rows the same way.
      *
      * @param list<Message> $messages
-     * @param array{ids: list<int>, identities: array<int, array{0: string, 1: int}>, nextRef: int, digest: string} $stored
+     * @param array{ids: list<int>, flags: RowFlags, identities: array<int, array{0: string, 1: int}>, nextRef: int, digest: string} $stored
      */
     private function adoptLoadedTranscript(string $sessionId, array $messages, array $stored, string $version, int $changes): void
     {
@@ -3134,9 +3281,17 @@ final class EnhancedSessionStore
             }
         }
 
+        // Read under the version the epoch check of loadTranscriptMessages()
+        // vouched for, so these ids stand exactly as long as interned ones do.
+        $rowIds = $this->rowBlobIds[$sessionId] ??= new \WeakMap();
+        foreach ($messages as $i => $message) {
+            $rowIds[$message] = $stored['ids'][$i];
+        }
+
         $this->rememberSave($sessionId, [
             'messages' => $messages,
             'ids' => $stored['ids'],
+            'flags' => $stored['flags'],
             'identities' => $stored['identities'],
             'seen' => [],
             'searchPositions' => $searchPositions,
@@ -3161,7 +3316,7 @@ final class EnhancedSessionStore
      * them when it describes every row exactly ({@see loadTranscriptMessages()}),
      * else null.
      *
-     * @return array{0: list<array<string, mixed>>|null, 1: array{ids: list<int>, identities: array<int, array{0: string, 1: int}>, nextRef: int, digest: string}|null}
+     * @return array{0: list<array<string, mixed>>|null, 1: array{ids: list<int>, flags: RowFlags, identities: array<int, array{0: string, 1: int}>, nextRef: int, digest: string}|null}
      */
     private function readTranscript(string $sessionId): array
     {
@@ -3171,9 +3326,10 @@ final class EnhancedSessionStore
         $stmt->closeCursor();
 
         $ids = null;
-        $state = \is_string($stateData) ? $this->decodeCheckpoint($stateData, $ids) : null;
+        $flags = null;
+        $state = \is_string($stateData) ? $this->decodeCheckpoint($stateData, $ids, $flags) : null;
         if ($state === null) {
-            $ids = null;
+            $ids = $flags = null;
             $newest = $this->listCheckpoints($sessionId, 1)[0]['state_data'] ?? null;
             $state = \is_array($newest) ? $newest : null;
         }
@@ -3230,7 +3386,7 @@ final class EnhancedSessionStore
         }
 
         $stored = null;
-        if ($exact && $ids !== null && \is_string($stateData) && \count($ids) === \count($rows)) {
+        if ($exact && $ids !== null && $flags !== null && \is_string($stateData) && \count($ids) === \count($rows)) {
             /** @var array<int, array{0: string, 1: int}> $kept */
             $kept = [];
             foreach ($identities as $position => $identity) {
@@ -3240,6 +3396,7 @@ final class EnhancedSessionStore
             }
             $stored = [
                 'ids' => $ids,
+                'flags' => $flags,
                 'identities' => $kept,
                 'nextRef' => (int) $state['nextRef'],
                 'digest' => hash('xxh128', $stateData),
@@ -4046,6 +4203,23 @@ final class EnhancedSessionStore
             return false;
         }
 
+        if (($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null) === 2) {
+            // The `uiOnly` marks are beside the bodies, not in them. A list
+            // that does not decode answers "not empty", as below.
+            $rows = $this->decodeCheckpoint($stateData)['messages'] ?? null;
+
+            if (!\is_array($rows)) {
+                return false;
+            }
+            foreach ($rows as $row) {
+                if (!\is_array($row) || ($row['uiOnly'] ?? null) !== true) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         $envelope = ($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null) === 1
             && \is_array($decoded->{self::CHECKPOINT_ENVELOPE_MESSAGES} ?? null);
 
@@ -4608,6 +4782,15 @@ final class EnhancedSessionStore
                 static fn (int $id): bool => isset($live[$id]),
             );
         }
+        if (isset($this->rowBlobIds[$sessionId])) {
+            $kept = new \WeakMap();
+            foreach ($this->rowBlobIds[$sessionId] as $message => $id) {
+                if (isset($live[$id])) {
+                    $kept[$message] = $id;
+                }
+            }
+            $this->rowBlobIds[$sessionId] = $kept;
+        }
         $this->adoptOwnBlobEpoch();
     }
 
@@ -4720,7 +4903,7 @@ final class EnhancedSessionStore
     private static function ownState(string $stateData): array
     {
         $decoded = json_decode($stateData, true);
-        $state = \is_array($decoded) && ($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) === 1
+        $state = \is_array($decoded) && self::isEnvelopeVersion($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null)
             ? ($decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null)
             : $decoded;
 
@@ -4748,7 +4931,7 @@ final class EnhancedSessionStore
         if (!$decoded instanceof \stdClass) {
             return $stateData;
         }
-        $envelope = ($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null) === 1;
+        $envelope = self::isEnvelopeVersion($decoded->{self::CHECKPOINT_ENVELOPE_VERSION} ?? null);
         $state = $envelope ? ($decoded->{self::CHECKPOINT_ENVELOPE_STATE} ?? null) : $decoded;
         if (!$state instanceof \stdClass) {
             return $stateData;

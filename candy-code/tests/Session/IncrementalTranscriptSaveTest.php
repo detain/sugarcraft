@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Session;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Session\EnhancedSessionStore;
@@ -42,6 +43,7 @@ final class IncrementalTranscriptSaveTest extends TestCase
     protected function tearDown(): void
     {
         EnhancedSessionStore::observeTranscriptSavesForTesting(null);
+        EnhancedSessionStore::observeFingerprintsForTesting(null);
         SessionSearchIndex::observeHashesForTesting(null);
         // Known names only, no directory walker.
         foreach (['s.db', 's.db-wal', 's.db-shm', 's.db-journal'] as $name) {
@@ -574,6 +576,103 @@ final class IncrementalTranscriptSaveTest extends TestCase
         self::assertSame([1, true], $this->lastSave(), 'the transcript itself still saves as a delta');
         self::assertGreaterThan(1, $hashes, 'but the index syncs the whole set');
         self::assertCount(31, $this->indexedRows($store), 'and holds every row again');
+    }
+
+    /**
+     * The first prompt after a resume checkpoints the whole history, whose
+     * bodies the open just read from the very rows a checkpoint names. It
+     * used to encode and hash every one of them again: over a second at
+     * 31,000 rows, between Enter and the request.
+     */
+    public function testTheFirstCheckpointAfterOpeningEncodesOnlyTheNewRow(): void
+    {
+        $writer = new EnhancedSessionStore($this->dbPath);
+        $writer->createSession('s1', 'p', 'm');
+        $writer->saveTranscript('s1', $this->history(1000));
+
+        $store = new EnhancedSessionStore($this->dbPath);
+        $opened = $store->loadTranscriptMessages('s1', TranscriptStore::reviveRow(...));
+        $encoded = 0;
+        EnhancedSessionStore::observeFingerprintsForTesting(static function () use (&$encoded): void {
+            $encoded++;
+        });
+        $history = [...$opened, Message::user('the first prompt', 1)];
+        $index = $store->saveCheckpoint('s1', ['messages' => $history, 'inputBuffer' => '']);
+
+        self::assertSame(1, $encoded, 'only the new row is encoded');
+        self::assertSame(1001, (int) $store->pdo()->query('SELECT COUNT(*) FROM checkpoint_blobs')->fetchColumn(), 'and only it is stored');
+        $rows = (new EnhancedSessionStore($this->dbPath))->checkpoint('s1', $index)['messages'] ?? [];
+        self::assertEquals(json_decode((string) json_encode($history), true), $rows, 'every row comes back as it was, identity included');
+    }
+
+    /**
+     * The ids the open kept stand only while the bodies do: another process
+     * deleting one of them between the open and the prompt sends the
+     * checkpoint back to encoding, and it still reads back whole.
+     */
+    public function testACheckpointAfterOpeningSurvivesABodyDeletedElsewhere(): void
+    {
+        $writer = new EnhancedSessionStore($this->dbPath);
+        $writer->createSession('s1', 'p', 'm');
+        $writer->saveTranscript('s1', $this->history(20));
+
+        $store = new EnhancedSessionStore($this->dbPath);
+        $opened = $store->loadTranscriptMessages('s1', TranscriptStore::reviveRow(...));
+        $other = new \PDO('sqlite:' . $this->dbPath);
+        $other->exec('DELETE FROM checkpoint_blobs WHERE id = (SELECT MIN(id) + 4 FROM checkpoint_blobs)');
+        unset($other);
+        $index = $store->saveCheckpoint('s1', ['messages' => $opened]);
+
+        $rows = (new EnhancedSessionStore($this->dbPath))->checkpoint('s1', $index)['messages'] ?? null;
+        self::assertIsArray($rows, 'the checkpoint is readable');
+        self::assertSame(array_map(static fn (Message $m): string => $m->content, $opened), array_column($rows, 'content'));
+    }
+
+    /**
+     * A save that rolled back took the bodies it inserted with it, so the
+     * ids it remembered for its rows must go too.
+     */
+    public function testARolledBackSaveForgetsTheIdsItGaveItsRows(): void
+    {
+        $store = new EnhancedSessionStore($this->dbPath);
+        $store->createSession('s1', 'p', 'm');
+        $messages = $this->history(5);
+        $this->interruptNextWrite();
+        try {
+            $store->saveTranscript('s1', $messages);
+            self::fail('the interrupted save must throw');
+        } catch (\RuntimeException) {
+        }
+        EnhancedSessionStore::observeTranscriptSavesForTesting(null);
+        $index = $store->saveCheckpoint('s1', ['messages' => $messages]);
+
+        self::assertCount(5, $store->checkpoint('s1', $index)['messages'] ?? []);
+    }
+
+    /**
+     * A resumed session whose first row counts an earlier launch's warnings:
+     * this launch adds its own row at the end, so the first save works on
+     * that row alone. Raising the old count rewrote row 0 and sent the save
+     * through the whole history.
+     */
+    public function testTheFirstSaveAfterAResumeWithWarningsWorksOnOneRow(): void
+    {
+        $writer = new EnhancedSessionStore($this->dbPath);
+        $writer->createSession('s1', 'p', 'm');
+        $writer->saveTranscript('s1', (new Chat(history: []))->withLaunchNotices(['a', 'b'])->withLaunchNotices(['c'])->history);
+        $first = $writer->loadTranscriptMessages('s1', TranscriptStore::reviveRow(...));
+        $writer->saveTranscript('s1', [...$first, ...$this->history(500)]);
+        $this->saves->exchangeArray([]);
+
+        $store = new EnhancedSessionStore($this->dbPath);
+        $opened = $store->loadTranscriptMessages('s1', TranscriptStore::reviveRow(...));
+        $chat = (new Chat(history: $opened))->withLaunchNotices(['a', 'b'])->withLaunchNotices(['c']);
+        $store->saveTranscript('s1', $chat->history);
+
+        self::assertSame([1, true], $this->lastSave());
+        self::assertCount(502, $chat->history);
+        self::assertSame($opened[0], $chat->history[0], 'the stored row is left alone');
+        self::assertSame($opened[0]->content, $chat->history[501]->content, 'the count is this launch\'s own');
     }
 
     private function interruptNextWrite(): void

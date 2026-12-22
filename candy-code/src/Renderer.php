@@ -5186,6 +5186,14 @@ final class Renderer
                 }
             }
             $reuse = self::firstBlockFrom($layout->keys, $from);
+            // A new row can take an older one off the screen
+            // ({@see StepNarration::paintedRows()}), however far above it.
+            for ($i = 0; $i < $reuse; $i++) {
+                if (!isset($plan['positions'][$layout->keys[$i]])) {
+                    $reuse = $i;
+                    break;
+                }
+            }
         }
         $reuse = min($reuse, $layout->firstLive);
         // A row's blocks are painted together: start at its first one.

@@ -72,6 +72,42 @@ final class LaunchNoticesTest extends TestCase
         );
     }
 
+    /**
+     * A resumed session holds the row of the launch before. It is left as it
+     * was stored and this launch adds its own, counting its own warnings; the
+     * transcript shows the newest one only.
+     */
+    public function testAResumedSessionsOldSummaryIsNeitherRaisedNorShown(): void
+    {
+        $stored = Message::notice('9 startup warnings — /notices for details')->withIdentity('m_s1_1', 1);
+        $chat = (new Chat(history: [$stored, Message::user('hello')->withIdentity('m_s1_2', 2)]))
+            ->withLaunchNotices(['first'])
+            ->withLaunchNotices(['second', 'third']);
+
+        self::assertSame($stored, $chat->history[0]);
+        self::assertSame(
+            ['9 startup warnings — /notices for details', 'hello', '3 startup warnings — /notices for details'],
+            array_map(static fn ($m): string => $m->content, $chat->history),
+        );
+        $view = Renderer::renderView($chat)->body;
+        self::assertStringContainsString('3 startup warnings', $view);
+        self::assertStringNotContainsString('9 startup warnings', $view);
+    }
+
+    /**
+     * A summary row can arrive while the older one is already on screen: the
+     * blocks kept from the frame before must give it up, as a full repaint
+     * would.
+     */
+    public function testANewSummaryTakesThePaintedOlderOneOffTheScreen(): void
+    {
+        $stored = Message::notice('9 startup warnings — /notices for details')->withIdentity('m_s1_1', 1);
+        $before = new Chat(history: [$stored, Message::user('hello'), Message::assistant('hi')]);
+        self::assertStringContainsString('9 startup warnings', Renderer::renderView($before)->body);
+
+        self::assertStringNotContainsString('9 startup warnings', Renderer::renderView($before->withLaunchNotices(['first', 'second']))->body);
+    }
+
     /** The shelf's "and N more" row stands for N warnings in the count. */
     public function testTheOverflowRowCountsAsTheWarningsItStandsFor(): void
     {

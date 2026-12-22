@@ -29,7 +29,15 @@ use SugarCraft\Code\Role;
  * TWO PASSES, ONE ROW. The launch seeds the transcript twice: once when the
  * Chat is built and once with the delta its second scan raised. A second pass
  * finds the first pass's summary row by its wording and raises its count in
- * place, so the transcript never carries two of them.
+ * place, so one launch never adds two of them.
+ *
+ * ONE ROW PER LAUNCH, THE NEWEST ONE SHOWN. A resumed session holds the row of
+ * an earlier launch too. Raising that one counted the old warnings again, at
+ * the top of the transcript where nobody saw it, and rewrote the first row of
+ * the history, which made the next save work through all of it. So a stored
+ * row is left as it is, this launch adds its own at the end, and the transcript
+ * paints only the newest ({@see isSummary()},
+ * {@see \SugarCraft\Code\Tui\Transcript\StepNarration::paintedRows()}).
  */
 final class LaunchWarningSummary
 {
@@ -46,8 +54,8 @@ final class LaunchWarningSummary
 
     /**
      * $history with $notices folded in: blocking ones appended whole, the
-     * rest counted into the summary row — raised in place when $history
-     * already holds one, appended otherwise. Returns $history itself when
+     * rest counted into the summary row — raised in place when this launch
+     * already added one to $history, appended otherwise. Returns $history itself when
      * there is nothing to add.
      *
      * @param list<Message> $history
@@ -103,8 +111,19 @@ final class LaunchWarningSummary
         return Lang::t($count === 1 ? self::KEY_ONE : self::KEY_OTHER, ['count' => $count]);
     }
 
+    /** Whether $row is a summary row, of this launch or an earlier one. */
+    public static function isSummary(Message $row): bool
+    {
+        return $row->role === Role::System
+            && $row->uiOnly
+            && self::countIn($row->content, [self::KEY_ONE, self::KEY_OTHER]) !== null;
+    }
+
     /**
-     * The index and count of the newest summary row in $history, or null.
+     * The index and count of the summary row this launch added to $history,
+     * or null. A row that carries an id was read from the session store, so
+     * another launch wrote it; a row added in memory has none
+     * ({@see Message::$id}).
      *
      * @param list<Message> $history
      *
@@ -114,7 +133,7 @@ final class LaunchWarningSummary
     {
         for ($i = \count($history) - 1; $i >= 0; $i--) {
             $row = $history[$i];
-            if ($row->role !== Role::System || !$row->uiOnly) {
+            if ($row->role !== Role::System || !$row->uiOnly || $row->id !== null) {
                 continue;
             }
             $count = self::countIn($row->content, [self::KEY_ONE, self::KEY_OTHER]);

@@ -791,6 +791,7 @@ candy-code/tests/ClaudeCodeMcpClientArgumentsShapeTest.php	0.604	3
 candy-code/tests/Tools/BuiltIn/GenerateImageTest.php	0.601	21
 candy-code/tests/Tools/BuiltIn/WriteTest.php	0.600	24
 candy-code/tests/Permissions/ReadOnlyAutoAllowTest.php	0.600	355
+candy-code/tests/Session/RowFlagsTest.php	0.600	8
 candy-code/tests/Chat/FastCommandTest.php	0.598	18
 candy-code/tests/Background/ScheduleFactoryTest.php	0.593	14
 candy-code/tests/Chat/RenameInlineTest.php	0.587	23

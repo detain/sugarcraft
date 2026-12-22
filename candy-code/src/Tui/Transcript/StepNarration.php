@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tui\Transcript;
 
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
+use SugarCraft\Code\Support\LaunchWarningSummary;
 
 /**
  * The one law for the model's prose between tool calls (a turn's step
@@ -125,7 +126,10 @@ final class StepNarration
      * another painted row already holds. Those are a step whose narration
      * the next reader-visible row repeats as the stopped turn's reply, and
      * the context-overflow rescue's shortened copy of a narration, which
-     * sits after the full original it was cut from.
+     * sits after the full original it was cut from. Of the startup-warning
+     * rows a session has collected, one per launch, only the newest is kept:
+     * the older ones count warnings that launch had and `/notices` no longer
+     * lists.
      *
      * @param array<int, mixed> $history
      *
@@ -136,9 +140,16 @@ final class StepNarration
         $out = [];
         $narrated = [];
         $open = null;
+        $launchRow = null;
         foreach ($history as $index => $msg) {
             if (!$msg instanceof Message || !self::painted($msg)) {
                 continue;
+            }
+            if ($msg->role === Role::System && LaunchWarningSummary::isSummary($msg)) {
+                if ($launchRow !== null) {
+                    unset($out[$launchRow]);
+                }
+                $launchRow = $index;
             }
             $narration = self::isSettled($msg);
             if ($narration && isset($narrated[$msg->stepId])) {
