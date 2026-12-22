@@ -62,6 +62,22 @@ final class SessionListBodySearchTest extends TestCase
         self::assertFalse((bool) $result['items'][0]['open']);
     }
 
+    public function testWhatIsTypedToFindASessionLooksInNamesAndBodies(): void
+    {
+        $fixture = $this->fixture = ProtocolFixture::new();
+        $this->saveChat($fixture->store, 'said', ['the walrus arrived', 'closing thoughts for now']);
+        $this->saveChat($fixture->store, 'named', ['nothing remarkable here at all']);
+        $fixture->store->renameSession('named', 'quarterly walrus');
+
+        $client = $fixture->client();
+        $result = $client->call('session.list', ['find' => 'walrus']);
+        self::assertSame(['named', 'said'], array_column($result['items'], 'id'));
+        self::assertStringContainsString('[walrus]', (string) $result['items'][1]['snippet']);
+
+        $both = $client->request('session.list', ['find' => 'walrus', 'query' => 'walrus']);
+        self::assertSame(-32602, $both['error']['code'] ?? null, 'the two ways of asking do not mix');
+    }
+
     public function testTheSearchArmResolvesNamePreviewAndIdWhereTheBodyQueryIsBlind(): void
     {
         $fixture = $this->fixture = ProtocolFixture::new();

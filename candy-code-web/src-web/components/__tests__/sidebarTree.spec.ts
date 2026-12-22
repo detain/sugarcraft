@@ -84,7 +84,7 @@ describe('the switch', () => {
     const { wrapper } = await open([session('s1')])
     await wrapper.find('input[type="search"]').setValue('token')
     await vi.advanceTimersByTimeAsync(300)
-    expect(wire.sent('session.list').at(-1)?.params).toMatchObject({ query: 'token', nested: true })
+    expect(wire.sent('session.list').at(-1)?.params).toMatchObject({ find: 'token', nested: true })
     await wire.answer('session.list', { items: [session('c1', { kind: 'subagent', parentId: 's1', parentName: 'name s1' })], nextCursor: null })
     expect(wrapper.find('[data-testid="session-parent"]').text()).toContain('name s1')
 

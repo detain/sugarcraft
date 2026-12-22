@@ -229,12 +229,16 @@ final class SessionHub
      * Cursor paging keeps the same law on both paths: the cursor is the last
      * id this page handed out, and the next page continues where it stopped.
      *
-     * With $nested a search ($query or $search) also finds sub-agent sessions;
-     * the listing of everything never does.
+     * $find is what a person types to find a session: those whose name, preview
+     * or id has it come first, then those that said it. ($query and $search
+     * look in one place each, and narrow when both are given.)
+     *
+     * With $nested a search ($query, $search or $find) also finds sub-agent
+     * sessions; the listing of everything never does.
      *
      * @return array{sessions: list<array<string, mixed>>, nextCursor: ?string}
      */
-    public function list(int $limit = 20, ?string $cursor = null, ?string $query = null, ?bool $archived = null, ?string $search = null, bool $nested = false): array
+    public function list(int $limit = 20, ?string $cursor = null, ?string $query = null, ?bool $archived = null, ?string $search = null, bool $nested = false, ?string $find = null): array
     {
         $store = $this->workspace->sessionStore;
         if (!$store instanceof EnhancedSessionStore || $limit < 1) {
@@ -251,7 +255,7 @@ final class SessionHub
         //
         // One row beyond the page tells whether another page exists.
         $filter = $this->listQuery($archived);
-        if ($query !== null || $search !== null) {
+        if ($query !== null || $search !== null || $find !== null) {
             $filter = $nested ? $filter->withKinds(...[...SessionKind::visibleByDefault(), SessionKind::Subagent]) : $filter;
             // The searched path returns SessionRow OBJECTS (rank order,
             // snippet attached); it is converted through toArray() here, at
@@ -262,7 +266,9 @@ final class SessionHub
             // to it, because a rank has no key to continue from.
             $rows = array_map(
                 static fn (SessionRow $row): array => [...$row->toArray(), 'bodySnippet' => $row->bodySnippet],
-                $store->listSessionsFiltered($filter->withBodySearch($query)->withSearch($search)->withLimit(PHP_INT_MAX)),
+                $find !== null
+                    ? self::found($store, $filter->withLimit(PHP_INT_MAX), $find)
+                    : $store->listSessionsFiltered($filter->withBodySearch($query)->withSearch($search)->withLimit(PHP_INT_MAX)),
             );
             if ($cursor !== null) {
                 $ids = array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $rows);
@@ -284,6 +290,25 @@ final class SessionHub
             'sessions' => array_values($sessions),
             'nextCursor' => $more && $page !== [] ? (string) ($page[\count($page) - 1]['id'] ?? '') : null,
         ];
+    }
+
+    /**
+     * The sessions $filter lets through that have $words in their name, preview
+     * or id, then those that have them in their messages, each session once.
+     *
+     * @return list<SessionRow>
+     */
+    private static function found(EnhancedSessionStore $store, SessionQuery $filter, string $words): array
+    {
+        $found = [];
+        foreach ($store->listSessionsFiltered($filter->withSearch($words)) as $row) {
+            $found[$row->id] = $row;
+        }
+        foreach ($store->listSessionsFiltered($filter->withBodySearch($words)) as $row) {
+            $found[$row->id] = isset($found[$row->id]) ? $found[$row->id]->withBodySnippet($row->bodySnippet) : $row;
+        }
+
+        return array_values($found);
     }
 
     /**

@@ -140,7 +140,7 @@ const EXPORT_EXTENSIONS: Record<'markdown' | 'json' | 'text', string> = { markdo
 
 /**
  * C-SES-2.c: a non-empty filter lists what the SERVER ranked — typing routes
- * through `session.list {query}` (FTS body search with the LIKE degrade) via
+ * through `session.list {find}` (names, then what was said) via
  * the store's debounced `search()`, so matches in sessions that never made
  * the cached page are findable and body-only matches are not silently lost
  * the way the old client-side str filter dropped them.

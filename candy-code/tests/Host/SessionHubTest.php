@@ -306,6 +306,34 @@ final class SessionHubTest extends TestCase
         $hub->closeAll();
     }
 
+    public function testWhatAPersonTypesFindsNamesFirstThenWhatWasSaidEachSessionOnce(): void
+    {
+        foreach (['said' => 'talk', 'both' => 'Octopus notes', 'named' => 'quarterly octopus', 'none' => 'walrus'] as $id => $name) {
+            $this->store->createSession($id, 'p', 'm', name: $name);
+            $this->store->saveTranscript($id, [['role' => 'user', 'content' => \in_array($id, ['said', 'both'], true) ? 'the octopus arrived' : 'a plain discussion']]);
+        }
+        $hub = SessionHub::new(WorkspaceContext::new(sessionStore: $this->store));
+
+        $rows = $hub->list(20, find: 'octopus')['sessions'];
+        $ids = array_column($rows, 'id');
+        self::assertCount(3, $ids);
+        self::assertSame('said', $ids[2], 'a session of that name comes before one that only said it');
+        self::assertEqualsCanonicalizing(['named', 'both'], \array_slice($ids, 0, 2));
+        $snippets = array_column($rows, 'bodySnippet', 'id');
+        self::assertStringContainsString('[octopus]', (string) $snippets['both'], 'a name hit still shows what was said');
+        self::assertNull($snippets['named']);
+
+        $seen = [];
+        $cursor = null;
+        do {
+            $page = $hub->list(1, $cursor, find: 'octopus');
+            array_push($seen, ...array_column($page['sessions'], 'id'));
+            $cursor = $page['nextCursor'];
+        } while ($cursor !== null);
+        self::assertSame($ids, $seen);
+        self::assertSame(['named'], array_column($hub->list(20, find: 'quarterly octopus')['sessions'], 'id'));
+    }
+
     public function testACapBelowOneIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

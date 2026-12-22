@@ -405,8 +405,8 @@ export const useSessionsStore = defineStore('sessions', () => {
   /**
    * C-SES-2.c: the sidebar's filter is a SERVER search, not a client-side
    * sweep over whatever the last full page cached — typing routes through
-   * `session.list {query}`, which ranks by FTS5 body match (with the
-   * name/preview/id LIKE degrade) and carries each hit's snippet. Keystrokes
+   * `session.list {find}`: the sessions with the words in their name, then the
+   * ones that said them, each with the snippet. Keystrokes
    * inside SEARCH_DEBOUNCE_MS collapse to one round trip, and a result that
    * loses the race to a newer query (or a clear) is dropped.
    *
@@ -451,7 +451,7 @@ export const useSessionsStore = defineStore('sessions', () => {
       searchTimer = null
       void (async () => {
         try {
-          const asked = { limit: PAGE, query: term, ...(nested ? { nested, runs: nested } : {}) }
+          const asked = { limit: PAGE, find: term, ...(nested ? { nested, runs: nested } : {}) }
           const found = await Promise.all([
             connection.request('session.list', asked),
             ...(showArchived.value ? [connection.request('session.list', { ...asked, archived: true })] : []),

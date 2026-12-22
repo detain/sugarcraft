@@ -1422,8 +1422,12 @@ lists, the MCP clients started once per launch). So a second root runs in a
   runs in the server's own.
 - **Listing.** `session.list` without a `root` covers every directory;
   `session.list {root}` for a hosted root answers that root's sessions alone.
+  `find` is what a person types to look for a session: those with the words in
+  their name, last preview or id come first, then those with them in their
+  messages. `search` looks only in the first place and `query` only in the
+  second; the two together narrow, and neither goes with `find`.
   With `runs: true` each row says how many runs the session started,
-  `children: {total, running}`; with `nested: true` a search (`query` or `search`) also finds
+  `children: {total, running}`; with `nested: true` a search also finds
   sub-agent sessions, which name theirs as `parentName`.
 - **What a session started.** `session.children {sessionId, parentRunId?,
   limit?, cursor?}` pages its sub-agents, background runs and workflows,

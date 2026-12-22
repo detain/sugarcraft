@@ -412,6 +412,9 @@ final class ClientSightWalkTest extends TestCase
         $child = $this->fixture->store->createChildSession($foreign['session'], SessionKind::Subagent, 'explore', null, 'p', 'm', self::SPOKEN);
         $params['session.list'][] = ['search' => 'explore', 'nested' => true];
         $params['session.list'][] = ['search' => self::SPOKEN, 'nested' => true];
+        $this->fixture->store->createSession('shelved', 'p', 'm', name: self::FOREIGN);
+        $this->fixture->store->archive('shelved');
+        array_push($params['session.list'], ['find' => self::FOREIGN, 'nested' => true], ['find' => self::FOREIGN, 'archived' => true], ['archived' => true]);
         $pins = [$this->sessionId, $child];
         $asking = [];
         $viewer = function (string $method, bool $greets = true) use (&$asking, $pins): WireClient {

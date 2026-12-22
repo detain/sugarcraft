@@ -108,7 +108,7 @@ describe('sidebar server search (C-SES-2.c)', () => {
     // Real timers: the store debounces the request by 250ms, so the frame
     // only leaves the socket after that window.
     await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(wire.sent('session.list').at(-1)?.params).toMatchObject({ query: 'octopus', limit: 200 })
+    expect(wire.sent('session.list').at(-1)?.params).toEqual({ find: 'octopus', limit: 200 })
 
     wire.answer('session.list', {
       items: [{
@@ -134,7 +134,7 @@ describe('sidebar server search (C-SES-2.c)', () => {
     await wrapper.find('input[type="search"]').setValue('')
     await wrapper.vm.$nextTick()
     expect(wrapper.findAll('[data-testid="session-link"]')).toHaveLength(2)
-    expect(wire.sent('session.list').filter((frame) => (frame.params as { query?: string } | undefined)?.query === 'octopus')).toHaveLength(1)
+    expect(wire.sent('session.list').filter((frame) => (frame.params as { find?: string } | undefined)?.find === 'octopus')).toHaveLength(1)
   })
 })
 
@@ -151,7 +151,7 @@ describe('what a search says and covers', () => {
     const wrapper = mount(SessionSidebar, { props: { activeId: null }, global: { plugins: [router] } })
     await wrapper.find('input[type="search"]').setValue('octopus')
     await new Promise((resolve) => setTimeout(resolve, 400))
-    const queries = () => wire.sent('session.list').filter((frame) => (frame.params as { query?: string }).query === 'octopus')
+    const queries = () => wire.sent('session.list').filter((frame) => (frame.params as { find?: string }).find === 'octopus')
     return { wire, wrapper, sessions, queries }
   }
 

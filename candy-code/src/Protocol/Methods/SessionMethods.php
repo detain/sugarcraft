@@ -185,11 +185,15 @@ final class SessionMethods
         // body index is healthy; `query` stays body-ranked search. Both
         // together narrow conjunctively, mirroring the store's law.
         $search = $params->optionalString('search', 256);
+        $find = $params->optionalString('find', 256);
+        if ($find !== null && ($query !== null || $search !== null)) {
+            throw RpcError::invalidParams('find looks in names and messages both; give it without query and search');
+        }
         $nested = $params->bool('nested');
         $sight = $call->sight($params);
         $page = $sight->isPinned()
-            ? ['sessions' => self::pinned($call, $sight, $query, $archived, $search, $nested), 'nextCursor' => null]
-            : $call->server->hub()->list($limit, $cursor, $query, $archived, $search, $nested);
+            ? ['sessions' => self::pinned($call, $sight, $query, $archived, $search, $nested, $find), 'nextCursor' => null]
+            : $call->server->hub()->list($limit, $cursor, $query, $archived, $search, $nested, $find);
 
         return [
             'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']), $params->bool('runs'), $sight),
@@ -203,12 +207,12 @@ final class SessionMethods
      *
      * @return list<array<string, mixed>>
      */
-    private static function pinned(CallContext $call, ClientSight $sight, ?string $query, ?bool $archived, ?string $search, bool $nested): array
+    private static function pinned(CallContext $call, ClientSight $sight, ?string $query, ?bool $archived, ?string $search, bool $nested, ?string $find): array
     {
         $rows = [];
         $cursor = null;
         do {
-            $page = $call->server->hub()->list(200, $cursor, $query, $archived, $search, $nested);
+            $page = $call->server->hub()->list(200, $cursor, $query, $archived, $search, $nested, $find);
             foreach ($page['sessions'] as $row) {
                 if ($sight->covers((string) $row['id'])) {
                     $rows[] = $row;
