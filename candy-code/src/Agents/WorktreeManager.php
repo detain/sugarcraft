@@ -215,6 +215,8 @@ final class WorktreeManager
         $base = $this->expandPath($this->config->basePath);
         $this->expandedBasePath = rtrim($base, '/') === '' ? $base : rtrim($base, '/');
         $this->registryPath = $this->expandedBasePath . '/.registry.json';
+        // Now, in the process that will fork the runs.
+        ScratchSessions::current();
         $this->loadRegistry();
     }
 
@@ -1605,6 +1607,42 @@ final class WorktreeManager
     }
 
     /**
+     * {@see scratchPath()} for a run this session starts or goes on with: its
+     * files stay for as long as the session is open.
+     *
+     * @throws \InvalidArgumentException on an id that is not one plain name
+     * @throws \RuntimeException when the directory cannot be created
+     */
+    public function scratchForRun(string $agentId): string
+    {
+        $scratch = $this->scratchPath($agentId);
+        ScratchSessions::note($this->scratchSessionsPath($agentId));
+
+        return $scratch;
+    }
+
+    private function scratchSessionsPath(string $agentId): string
+    {
+        return $this->scratchBasePath() . '/' . ScratchSessions::DIRECTORY . '/' . $agentId;
+    }
+
+    /**
+     * What is in $agentId's scratch directory, and when the sweep may delete
+     * it: the cleanup period after the newest of them.
+     *
+     * @return array{files: list<string>, expires: \DateTimeImmutable}
+     */
+    public function scratchLeft(string $agentId): array
+    {
+        $left = self::scratchContents($this->scratchBasePath() . '/' . $agentId);
+
+        return [
+            'files' => $left['files'],
+            'expires' => (new \DateTimeImmutable())->setTimestamp($left['newest'])->modify("+{$this->config->worktreeCleanupPeriodDays} days"),
+        ];
+    }
+
+    /**
      * Remove $agentId's scratch directory when it holds nothing, and answer
      * whether it is gone. A directory with files in it is kept: those are
      * the run's notes or verdict, and the result names where they are.
@@ -1622,6 +1660,7 @@ final class WorktreeManager
         if ($entries === false || array_diff($entries, ['.', '..']) !== []) {
             return false;
         }
+        @unlink($this->scratchSessionsPath($agentId));
 
         return @rmdir($dir);
     }
@@ -1645,9 +1684,11 @@ final class WorktreeManager
      * {@see cleanupStaleWorktrees()}. A scratch whose agent still holds a
      * registered worktree (a kept tree a resume will continue in, or a run
      * still going) is never swept, whatever its age, so a resumed run finds
-     * its notes. One that holds files set aside from a removed worktree
-     * ({@see SetAsideFiles}) is never swept either: they are the only copy.
-     * Files inside the others are deleted with their directory.
+     * its notes. Neither is one whose session is still open
+     * ({@see ScratchSessions}), nor one that holds files set aside from a
+     * removed worktree ({@see SetAsideFiles}): they are the only copy.
+     * Files inside the others are deleted with their directory, as the run
+     * and whoever read its result were told.
      */
     private function sweepStaleScratch(\DateTimeImmutable $cutoff): void
     {
@@ -1657,26 +1698,54 @@ final class WorktreeManager
             if (!self::isScratchName($entry) || isset($this->registry[$entry]) || is_link($dir) || !is_dir($dir) || SetAsideFiles::holds($dir)) {
                 continue;
             }
-            $newest = (int) @filemtime($dir);
-            $files = new \RecursiveIteratorIterator(
-                new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
-                \RecursiveIteratorIterator::CHILD_FIRST,
-            );
-            $paths = [];
-            foreach ($files as $file) {
-                /** @var \SplFileInfo $file */
-                // lstat: a link whose target is gone has no getMTime().
-                $newest = max($newest, (int) (@lstat($file->getPathname())['mtime'] ?? 0));
-                $paths[] = $file;
-            }
-            if ($newest >= $cutoff->getTimestamp()) {
+            $contents = self::scratchContents($dir);
+            if (!$contents['complete'] || $contents['newest'] >= $cutoff->getTimestamp() || ScratchSessions::open($this->scratchSessionsPath($entry)) !== []) {
                 continue;
             }
-            foreach ($paths as $file) {
+            foreach ($contents['entries'] as $file) {
                 $file->isDir() && !$file->isLink() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
             }
             @rmdir($dir);
         }
+        foreach (@scandir($base . '/' . ScratchSessions::DIRECTORY) ?: [] as $entry) {
+            if (self::isScratchName($entry) && !is_dir($base . '/' . $entry)) {
+                @unlink($this->scratchSessionsPath($entry));
+            }
+        }
+    }
+
+    /**
+     * Everything below $dir, deepest first, with the names of the files and
+     * the time of the newest entry; `complete` is false when a directory
+     * could not be read.
+     *
+     * @return array{entries: list<\SplFileInfo>, files: list<string>, newest: int, complete: bool}
+     */
+    private static function scratchContents(string $dir): array
+    {
+        $found = ['entries' => [], 'files' => [], 'newest' => (int) @filemtime($dir), 'complete' => is_readable($dir)];
+        if (!$found['complete']) {
+            return $found;
+        }
+        $entries = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+            \RecursiveIteratorIterator::CATCH_GET_CHILD,
+        );
+        foreach ($entries as $entry) {
+            /** @var \SplFileInfo $entry */
+            $isDir = $entry->isDir() && !$entry->isLink();
+            $found['entries'][] = $entry;
+            // lstat: a link whose target is gone has no getMTime().
+            $found['newest'] = max($found['newest'], (int) (@lstat($entry->getPathname())['mtime'] ?? 0));
+            $found['complete'] = $found['complete'] && (!$isDir || $entry->isReadable());
+            if (!$isDir || !$entry->isReadable()) {
+                $found['files'][] = substr($entry->getPathname(), \strlen($dir) + 1);
+            }
+        }
+        sort($found['files']);
+
+        return $found;
     }
 
     /**

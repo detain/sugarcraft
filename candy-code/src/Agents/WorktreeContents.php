@@ -34,7 +34,7 @@ final readonly class WorktreeContents
     ];
 
     /** This package's own files under a tree's worktree base; see {@see WorktreeManager}. */
-    private const BOOKKEEPING = '#^\.candy-code/worktrees/(?:\.gitignore|\.registry\.json(?:\.lock)?|\.last-sweep|\.locks/[^/]+)$#';
+    private const BOOKKEEPING = '#^\.candy-code/worktrees/(?:\.gitignore|\.registry\.json(?:\.lock)?|\.last-sweep|\.locks/[^/]+|\.scratch/\.sessions/[^/]+)$#';
 
     /** Entries looked at under one rebuildable directory, and under all other ignored ones. */
     private const MAX_ENTRIES = 300_000;

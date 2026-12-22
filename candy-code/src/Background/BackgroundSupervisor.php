@@ -1563,6 +1563,8 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             'workingDirectory' => $workingDirectory,
             'provider' => $provider,
             'model' => $model,
+            // A run in the daemon still belongs to this session.
+            'sessions' => \SugarCraft\Code\Agents\ScratchSessions::current(),
         ];
         // Absent is no bound: a background session carries no default
         // timeout, so the daemon arms a deadline only when one was set.

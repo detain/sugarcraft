@@ -421,7 +421,7 @@ final readonly class Bash implements Tool, AcceptsWorktreeJail, PromptGuidance, 
 
             return 'Every call starts in your worktree\'s root, so never begin a command with a `cd` to it.'
                 . ($scratch === null ? '' : ' $TMPDIR is your private scratch directory ' . $scratch
-                    . ', outside the worktree: write notes, reports and temporary files there, not in /tmp; they outlive the worktree.');
+                    . ', outside the worktree: write notes and temporary files there, not in /tmp. ' . \SugarCraft\Code\Tools\FileToolConfinement::SCRATCH_EXPIRES);
         }
         if ($this->root !== null) {
             return 'Every call starts in the project root, so never begin a command with `cd <project root> &&`.';

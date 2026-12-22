@@ -57,6 +57,8 @@ final class WorktreeConfig
     /** The settings file this factory reads, relative to {@see defaultConfigDir()}. */
     private const CONFIG_PATH = '.candy-code/config.json';
 
+    public const DEFAULT_CLEANUP_PERIOD_DAYS = 7;
+
     /**
      * Base directory where agent worktrees are created.
      * Expandable via FileSystem::expandPath().
@@ -203,7 +205,7 @@ final class WorktreeConfig
         string $basePath = '.candy-code/worktrees/',
         bool $autoCleanup = true,
         WorktreeIsolationMode $isolationMode = WorktreeIsolationMode::Worktree,
-        int $worktreeCleanupPeriodDays = 7,
+        int $worktreeCleanupPeriodDays = self::DEFAULT_CLEANUP_PERIOD_DAYS,
         string $worktreeIncludeFile = '.worktreeinclude',
     ) {
         self::assertIsolationModeImplemented($isolationMode);

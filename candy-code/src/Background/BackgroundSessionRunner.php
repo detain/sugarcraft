@@ -399,6 +399,7 @@ final class BackgroundSessionRunner
     public static function main(?array $config): int
     {
         OpcacheFlags::hold();
+        \SugarCraft\Code\Agents\ScratchSessions::inherit($config['sessions'] ?? null);
         if ($config === null || !isset($config['bufferPath'], $config['socketPath'])) {
             return 1;
         }

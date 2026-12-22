@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Agents;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\ScratchSessions;
 use SugarCraft\Code\Agents\SetAsideFiles;
+use SugarCraft\Code\Agents\WorktreeConfig;
 use SugarCraft\Code\Agents\WorktreeFootprint;
 use SugarCraft\Code\Agents\WorktreeIsolation;
 use SugarCraft\Code\Agents\WorktreeManager;
@@ -712,6 +714,61 @@ final class WorktreeManagerReleaseTest extends TestCase
         fclose($lock);
     }
 
+    public function testScratchFilesStayWhileTheirSessionIsOpenAndExpireByTheNewest(): void
+    {
+        $manager = WorktreeManager::new($this->repo, new WorktreeConfig(worktreeCleanupPeriodDays: 3));
+        $scratch = $manager->scratchForRun('done');
+        mkdir($scratch . '/sub');
+        file_put_contents($scratch . '/sub/new.md', 'n');
+        file_put_contents($scratch . '/old.md', 'o');
+        $age = static function (int $newestDays) use ($scratch): void {
+            touch($scratch . '/old.md', time() - 90 * 86_400);
+            touch($scratch . '/sub/new.md', time() - $newestDays * 86_400);
+            touch($scratch . '/sub', time() - 90 * 86_400);
+            touch($scratch, time() - 90 * 86_400);
+        };
+
+        $age(60);
+        $manager->cleanupStaleWorktrees();
+        $this->assertFileExists($scratch . '/old.md', 'this session is still open');
+
+        $record = $manager->scratchBasePath() . '/' . ScratchSessions::DIRECTORY . '/done';
+        $closed = json_encode([['pid' => getmypid(), 'start' => 1]], \JSON_THROW_ON_ERROR);
+        file_put_contents($record, $closed);
+        $age(2);
+        $this->assertSame(['old.md', 'sub/new.md'], $manager->scratchLeft('done')['files']);
+        $this->assertSame((new \DateTimeImmutable('+1 day'))->format('Y-m-d'), $manager->scratchLeft('done')['expires']->format('Y-m-d'));
+        $manager->cleanupStaleWorktrees();
+        $this->assertFileExists($scratch . '/old.md', 'the newest file is not old enough');
+
+        $age(4);
+        $manager->cleanupStaleWorktrees();
+        $this->assertDirectoryDoesNotExist($scratch);
+        $this->assertFileDoesNotExist($record);
+    }
+
+    /** A daemon runs what a session handed it, and is gone long before that session. */
+    public function testScratchFilesOfADaemonBelongToTheSessionThatStartedIt(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $sessions = ScratchSessions::current();
+        $handed = json_encode($sessions, \JSON_THROW_ON_ERROR);
+        $this->assertStringContainsString('"sessions":' . $handed, (new \SugarCraft\Code\Background\BackgroundSupervisor())->buildSessionDaemonCode('/s', '/b', '/t', 'id', 'task', '/w', 'p', 'm', 5));
+        $process = proc_open(
+            [\PHP_BINARY, '-r', sprintf(
+                'require %s; SugarCraft\Code\Background\BackgroundSessionRunner::main(["sessions" => json_decode($argv[1], true)]); SugarCraft\Code\Agents\WorktreeManager::new($argv[2])->scratchForRun("daemon");',
+                var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true),
+            ), $handed, $this->repo],
+            [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['pipe', 'w']],
+            $pipes,
+        );
+        self::assertIsResource($process);
+        $errors = stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($process), (string) $errors);
+
+        $this->assertSame($sessions, ScratchSessions::open($manager->scratchBasePath() . '/' . ScratchSessions::DIRECTORY . '/daemon'), 'the daemon itself is gone');
+    }
+
     /** Whoever holds a tree's lock decides alone: a sweep passes it by and a resume waits, then says why it could not start. */
     public function testReleaseAndResumeOfOneTreeTakeTurns(): void
     {
@@ -972,7 +1029,8 @@ final class WorktreeManagerReleaseTest extends TestCase
 
         $this->assertDirectoryDoesNotExist($worktree['path'], 'a tree with no work is still removed');
         $this->assertFileExists($scratch . '/verdict.md', 'the verdict survives the tree');
-        $this->assertStringContainsString($scratch, $note);
+        $this->assertStringContainsString($scratch . ': verdict.md.', $note);
+        $this->assertStringContainsString('deleted after ' . (new \DateTimeImmutable('+7 days'))->format('Y-m-d') . ' (unless', $note);
     }
 
     public function testAnEmptyScratchDirectoryLeavesWithItsTree(): void

@@ -224,13 +224,17 @@ point at files there (other runs' worktrees and scratch directories excepted). A
 `.scratch/<run id>` under the worktrees directory, exported to its `Bash` as
 `TMPDIR`: the run may write there with `Write`, `Edit` or `Bash`, and the
 directory outlives the tree, so a reviewer's verdict file is not removed
-with an unused worktree. When a stale tree is swept, its untracked and ignored files are
+with an unused worktree. It is a **temporary** place all the same: the agent
+is told that what has to last belongs in its worktree or in its answer. When a stale tree is swept, its untracked and ignored files are
 moved to its `worktree-files/`, which never expires; a resume puts them back. An empty scratch directory is removed when the run
-ends; one with files is kept, and the result names it. Your own `Read`,
+ends; one with files is kept, and the result names the files and the day
+after which they may be deleted. Your own `Read`,
 `Grep`, `Glob` and `Ls` reach scratch directories even when
 `CANDY_CODE_WORKTREES_DIR` puts them outside the project, and with the
 sandbox on the scratch directory is bound writable. Other scratch directories
-are swept with stale worktrees after `worktreeCleanupPeriodDays`. The Task
+are deleted with everything in them `worktreeCleanupPeriodDays` after the
+newest file in them changed, but never while the run's worktree is kept or the
+session that started (or resumed) the run is open. The Task
 `agent` parameter lists each roster agent's isolation, write access, step
 cap and model, and a background Task result for an isolated agent repeats
 where it can read and write, so the delegating model can brief it with

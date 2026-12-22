@@ -260,7 +260,7 @@ reaches a live path:
 | `memory` | Live: selects the agent's own note store — that tier's index is appended to the delegated prompt, and the `Memory` tool in the run writes that store (granted automatically when declared). Without the key the agent has no store at all. |
 | `background` | Live: runs the delegation as a background session; the call's own `background` wins (see [What you can actually do with a preset today](#what-you-can-actually-do-with-a-preset-today)). |
 | `isolation` | Live: `worktree` runs the delegation (and a `/bg` session run as this agent) in a git worktree of its own; see [Teams and worktrees](#teams-and-worktrees). |
-| `jailAllow` | Live: named path patterns a run may reach outside its worktree — {path, mode} items; `r` answers reads that match the pattern, `rw` also permits creating and editing files that match; hidden roots still win; relative patterns anchor at the checkout the run was launched from. `Grep`, `Glob` and `Ls` walk a directory only when a pattern ending in `**` covers all of it. A run without a worktree gets the same patterns, added to the workspace root. With a worktree or without, all patterns are honored when the preset is one of your own (`~/.candy-code/agents`) or the project is listed in `trustedProjectSettings`; from any other preset only a pattern that stays inside the project is, with links followed, and the run's result names the ones that were ignored. A run without a worktree of its own that a worktree run launched works in that run's worktree and gets its patterns only as far as that run's own `jailAllow` reaches. A pattern grants reach, not approval. |
+| `jailAllow` | Live: named path patterns a run may reach outside its worktree — {path, mode} items; `r` answers reads that match the pattern, `rw` also permits creating and editing files that match; hidden roots still win; relative patterns anchor at the checkout the run was launched from. `Grep`, `Glob` and `Ls` walk a directory only when a pattern ending in `**` covers all of it. A run without a worktree gets the same patterns, added to the workspace root. With a worktree or without, all patterns are honored when the preset is one of your own (`~/.candy-code/agents`) or the project is listed in `trustedProjectSettings`; from any other preset only a pattern that stays inside the project is, with links followed, and the run's result names the ones that were ignored. A run that a worktree run launched gets its patterns only as far as that run's own `jailAllow` reaches, whether it works in that run's worktree or in one of its own. A pattern grants reach, not approval. |
 | `color` | Live: the agents strip, the Agent View header and activity line, and the dashboard row paint a run whose preset declared a colour this theme renders legibly. |
 | `mode` | Live): which presets the primary-agent cycle offers — `primary`, `subagent`, or `all` (default when absent). Validated at read (`AgentPresetRegistry::parseAgentMode` refuses a value it cannot spell); Alt+A cycles only the presets whose mode faces it, and the web roster and badge honour the declared value. |
 
@@ -649,8 +649,15 @@ always counts.
 Any other tree is **kept**, however the run ended: the result names its path
 and branch and what is in it, so the delegating model (or you) can review and
 merge it, and the run's resume id continues in the same tree. Another worktree
-inside it, a lock (`git worktree lock`), submodules, another live process
-working in it, or any question git could not answer keeps a tree too.
+inside it, a lock (`git worktree lock`), submodules, a git operation that is not
+finished (a stopped rebase, `am`, merge, cherry-pick, revert or bisect), refs
+under `refs/worktree/`, another live process working in it, or any question git
+could not answer keeps a tree too.
+
+A tree on its way out is first moved to `.leaving/` under the worktrees
+directory and looked at once more there, so a file written in the last moment
+is found and the tree goes back. One that a killed process left there is put
+back by the next resume or sweep.
 
 After `worktreeCleanupPeriodDays`, counted from the end of its last run, the
 sweep removes a kept tree when nothing was made in it, or when its run
@@ -659,7 +666,9 @@ default branch, every file they touch is identical there, or each is there as
 an equal patch. Untracked and ignored files move to `worktree-files/` in the
 run's scratch directory first. That directory never expires, and a resume makes
 the tree again and puts the files back. More than 1 MiB in one file or 10 MiB
-together keeps the tree, and so does a run that was stopped or failed. When git
+together keeps the tree, and so does a run that was stopped or failed. What the
+run itself wrote to its scratch directory is temporary and does expire, see
+[`AGENTS.md`](AGENTS.md). When git
 refuses to remove a tree, the tree stays.
 
 A branch is deleted with its tree only when another branch or a tag holds its

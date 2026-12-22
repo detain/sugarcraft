@@ -893,9 +893,10 @@ final readonly class EnvironmentBlock implements PromptSection
                 . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.' . PromptFence::escape($this->extraPlaces) . ' Bash is not confined.',
             self::CONFINEMENT_BASH_JAILED => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
                 . ', and your scratch directory ($TMPDIR); reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted).'
-                . ' A Bash command that names a path outside the worktree or the scratch directory is refused.',
+                . ' A Bash command that names a path outside the worktree or the scratch directory is refused. ' . \SugarCraft\Code\Tools\FileToolConfinement::SCRATCH_EXPIRES,
             self::CONFINEMENT_WORKTREE_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
-                . ', and your scratch directory; reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted).',
+                . ', and your scratch directory; reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted). '
+                . \SugarCraft\Code\Tools\FileToolConfinement::SCRATCH_EXPIRES,
             self::CONFINEMENT_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
                 . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.' . PromptFence::escape($this->extraPlaces),
             default => null,

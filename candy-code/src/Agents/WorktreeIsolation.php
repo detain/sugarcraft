@@ -108,10 +108,11 @@ final class WorktreeIsolation
         if ($worktree === null || $manager === null) {
             return ['', null];
         }
-        $scratchNote = self::scratchNote($manager, $worktree, $agentName);
         try {
             $release = $manager->release($worktree['id']);
         } catch (\RuntimeException $failure) {
+            $scratchNote = self::scratchNote($manager, $worktree, $agentName, treeStays: true);
+
             return [sprintf(
                 "\n\n[sub-agent \"%s\" worked in its own git worktree at %s, which could not be checked or removed: %s]",
                 $agentName,
@@ -119,6 +120,7 @@ final class WorktreeIsolation
                 $failure->getMessage(),
             ) . $scratchNote, $worktree['id']];
         }
+        $scratchNote = self::scratchNote($manager, $worktree, $agentName, treeStays: !$release['released']);
         if ($release['released']) {
             return [($release['rebuildable'] === [] ? '' : sprintf(
                 "\n\n[sub-agent \"%s\" worked in its own git worktree, which was removed; nothing was in it but what a command can build again: %s]",
@@ -150,26 +152,38 @@ final class WorktreeIsolation
     private static function scratch(WorktreeManager $manager, string $agentId): ?string
     {
         try {
-            return $manager->scratchPath($agentId);
+            return $manager->scratchForRun($agentId);
         } catch (\RuntimeException|\InvalidArgumentException) {
             return null;
         }
     }
 
     /**
+     * What the run left in its scratch directory and when it goes, for a
+     * reader who may take it for a place that keeps things.
+     *
      * @param array{id: string, path: string, scratch?: ?string} $worktree
      */
-    private static function scratchNote(WorktreeManager $manager, array $worktree, string $agentName): string
+    private static function scratchNote(WorktreeManager $manager, array $worktree, string $agentName, bool $treeStays): string
     {
         $scratch = $worktree['scratch'] ?? null;
         if ($scratch === null || $manager->releaseScratchIfEmpty($worktree['id'])) {
             return '';
         }
+        $left = $manager->scratchLeft($worktree['id']);
+        if ($left['files'] === []) {
+            return '';
+        }
 
         return sprintf(
-            "\n\n[sub-agent \"%s\" left files in its scratch directory %s; Read them there.]",
+            "\n\n[sub-agent \"%s\" left %s in its scratch directory %s: %s. Read what you need there now and copy what has to last:"
+            . ' that directory is temporary and is deleted after %s (%sunless a file in it changes), though not while this session is open.]',
             $agentName,
+            \count($left['files']) === 1 ? 'a file' : \count($left['files']) . ' files',
             $scratch,
+            WorktreeContents::names($left['files']),
+            $left['expires']->format('Y-m-d'),
+            $treeStays ? 'once its worktree is gone, and ' : '',
         );
     }
 }

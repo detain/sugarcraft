@@ -94,7 +94,11 @@ final class EngineExecutor implements ForksAskFreeAgents
         private ?\Closure $heartbeat = null,
         private ?WorktreeManager $worktreeManager = null,
         private readonly bool $forkAskFree = false,
-    ) {}
+    ) {
+        // The stages run in forks of this process, where a manager may be
+        // built first.
+        ScratchSessions::current();
+    }
 
     /**
      * How each agent of a pool that consulted {@see forkRefusal()} was

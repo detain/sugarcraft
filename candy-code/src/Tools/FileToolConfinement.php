@@ -72,6 +72,10 @@ final class FileToolConfinement
         ]));
     }
 
+    /** What an agent is told wherever it learns of its scratch directory: it is not a place to leave a result. */
+    public const SCRATCH_EXPIRES = 'Files there are temporary, deleted after the cleanup period (`worktreeCleanupPeriodDays`, '
+        . \SugarCraft\Code\Agents\WorktreeConfig::DEFAULT_CLEANUP_PERIOD_DAYS . ' days unless set): anything that has to last belongs in the worktree or in your answer.';
+
     /**
      * The path-taking tools the workspace jail holds, as the refusals and the
      * `<env>` confinement line name them — one spelling, so the two cannot

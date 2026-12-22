@@ -86,8 +86,9 @@ final class AgentRunProfile
         return sprintf(
             'Sub-agent "%s" runs isolated in a git worktree of its own: its Read, Grep, Glob and Ls also reach %s'
             . ' read-only (other runs\' worktrees excepted), and it writes only in the worktree and a private scratch'
-            . ' directory%s that outlives the worktree%s%s. Brief it with paths it can reach, and ask for its'
-            . ' findings in its final report or in a file in its scratch directory (the report names that directory).',
+            . ' directory%s that outlives the worktree for a while%s%s. Brief it with paths it can reach, and ask for its'
+            . ' findings in its final report, or in a file in its scratch directory when you read it in this session'
+            . ' (the report names that directory, which is temporary).',
             SkillPromptLine::field($agent->name),
             $parentRoot === null ? 'this checkout' : 'this checkout ' . $parentRoot,
             $bash ? ' ($TMPDIR)' : '',

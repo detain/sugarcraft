@@ -1936,7 +1936,13 @@ and 2) are read; the name `config.json` is a layer only under your home (layer
 (`worktreeCleanupPeriodDays`, `worktreeIncludeFile`), which only
 `SugarCraft\Code\Agents\WorktreeConfig` reads, for the worktree manager every
 launch that offers `Task` builds (an `isolation: worktree` agent's tree, see
-[`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#teams-and-worktrees)). A
+[`AGENTS_AUTHORING.md`](AGENTS_AUTHORING.md#teams-and-worktrees)).
+`worktreeCleanupPeriodDays` (default 7) counts for two things. A kept worktree
+is looked at that long after its last run and removed only when no work is lost.
+The files a run left in its scratch directory are **deleted** that long after
+the newest of them changed, once the run's worktree is gone and the session
+that started the run is closed; the run's result named them and the day. Raise
+the number to keep them longer, and copy what has to last. A
 `trustedProjectMcp` written there grants nothing: MCP trust is read from
 `~/.candy-code/config.json` only (see [`MCP.md`](MCP.md)). The settings view's
 **Files** tab lists the file as "not a layer". SugarCraft's own repository root

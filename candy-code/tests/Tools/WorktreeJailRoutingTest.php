@@ -693,6 +693,7 @@ final class WorktreeJailRoutingTest extends TestCase
         $this->assertFalse($result->isError(), $result->content());
         $this->assertSame($scratch, $result->content());
         $this->assertStringContainsString('$TMPDIR is your private scratch directory ' . $scratch, $bash->description());
+        $this->assertStringContainsString('deleted after the cleanup period', $bash->description(), 'nobody may take it for a place that keeps a result');
         $this->assertTrue($bash->isWorktreeJailed());
     }
 

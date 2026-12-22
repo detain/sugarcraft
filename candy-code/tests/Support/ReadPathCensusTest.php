@@ -272,6 +272,9 @@ final class ReadPathCensusTest extends TestCase
         'Agents/SuspendedDelegations.php|glob' => [
             'SELF_LOCATED — sweeps its own `*.run` files in the owner-only directory HookContextFiles::verifiedDirectory() accepted',
         ],
+        'Agents/ScratchSessions.php|file_get_contents' => [
+            'SELF_LOCATED — open(): the record this class wrote under the `.scratch/.sessions/` directory',
+        ],
         'Agents/SetAsideFiles.php|file_get_contents' => [
             'SELF_LOCATED — the note this class wrote beside the files it set aside, in a run\'s own scratch directory',
         ],
@@ -319,6 +322,7 @@ final class ReadPathCensusTest extends TestCase
                 . 'manager created, named by a separator-free agent id',
             'SELF_LOCATED — the stale-scratch sweep, listing the `.scratch` directory this manager creates '
                 . 'under its own base path (symlinked entries skipped)',
+            'SELF_LOCATED — the same sweep, listing the records in `.scratch/.sessions/` whose directory is gone',
         ],
         'Agents/WorktreeManager.php|file_get_contents' => [
             'SELF_LOCATED — the sweep marker this manager writes',
