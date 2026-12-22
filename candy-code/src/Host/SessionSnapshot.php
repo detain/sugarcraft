@@ -60,6 +60,8 @@ final class SessionSnapshot
         /** The size of the request the history would send; null when there is none to size. */
         public readonly ?int $contextTokens = null,
         public readonly ?WindowSize $contextWindow = null,
+        /** What the session may spend before a turn is refused; null without a cap. */
+        public readonly ?float $spendCapUsd = null,
     ) {
     }
 
@@ -80,8 +82,9 @@ final class SessionSnapshot
         array $rewindable = [],
         ?int $contextTokens = null,
         ?WindowSize $contextWindow = null,
+        ?float $spendCapUsd = null,
     ): self {
-        return new self($sessionId, array_values($history), array_values($queued), $busy, $turnId, $spentUsd, $lastSeq, $spendUnpriced, array_values($rewindable), $contextTokens, $contextWindow);
+        return new self($sessionId, array_values($history), array_values($queued), $busy, $turnId, $spentUsd, $lastSeq, $spendUnpriced, array_values($rewindable), $contextTokens, $contextWindow, $spendCapUsd);
     }
 
     /** The session's status word (Appendix O §6.5 `session.status`): busy or idle. */
@@ -156,6 +159,7 @@ final class SessionSnapshot
             // a priced snapshot serialises byte-for-byte as before, and a
             // client reads `payload['spendUnpriced'] ?? false` tolerantly.
             ...($this->spendUnpriced ? ['spendUnpriced' => true] : []),
+            'spendCapUsd' => $this->spendCapUsd,
             'contextTokens' => $this->contextTokens,
             'contextWindow' => $this->contextWindow?->tokens,
             ...($this->contextWindow?->assumed === true ? ['contextWindowAssumed' => true] : []),

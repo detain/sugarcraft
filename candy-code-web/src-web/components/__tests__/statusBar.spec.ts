@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { reactive } from 'vue'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import StatusBar from '../StatusBar.vue'
 import { summary as sessionSummary, Wire } from '../grid/__tests__/harness'
 import type { SessionSummary } from '../../protocol/generated'
@@ -425,6 +425,21 @@ describe('StatusBar context meter and cache (P-CTX.g)', () => {
     expect(meter.text()).toContain('tok')
   })
 
+  it('says when the window is a guess', () => {
+    const state = createState('s1')
+    expect(mountWith(state, 41).find('[data-testid="window-assumed"]').exists()).toBe(false)
+    state.contextWindowAssumed = true
+    expect(mountWith(state, 41).find('[data-testid="window-assumed"]').text()).toBe('assumed window')
+    expect(mountWith(state, null).find('[data-testid="window-assumed"]').exists(), 'no percentage, nothing to qualify').toBe(false)
+  })
+
+  it('shows what the session may spend beside what it spent', () => {
+    const state = createState('s1')
+    state.spentUsd = 1.5
+    state.spendCapUsd = 5
+    expect(mountWith(state, null).find('[data-testid="spend"]').text()).toBe('$1.50 of $5.00')
+  })
+
   describe('cache read-out', () => {
     function mountUsage(usage: Record<string, unknown> | null) {
       const state = createState('s1')
@@ -466,6 +481,23 @@ describe('StatusBar context meter and cache (P-CTX.g)', () => {
     it('renders a measured zero cache hit as 0%', () => {
       const wrapper = mountUsage({ totalTokens: 100, inputTokens: 100, cacheReadTokens: 0, cacheCreationTokens: null })
       expect(wrapper.find('[data-testid="status-cache"]').text()).toBe('cache 0%')
+    })
+
+    it('keeps the last share after the turn and tells its age', async () => {
+      vi.useFakeTimers({ now: Date.UTC(2026, 0, 1, 12) })
+      try {
+        const state = reactive(createState('s1'))
+        state.cache = { share: 90, at: Date.UTC(2026, 0, 1, 11, 57) }
+        const wrapper = mountWith(state, null)
+        const cache = wrapper.find('[data-testid="status-cache"]')
+        expect(cache.text()).toBe('cache 90% · 3m ago')
+        await vi.advanceTimersByTimeAsync(120_000)
+        expect(cache.text()).toBe('cache 90% · 5m ago')
+        wrapper.unmount()
+        expect(vi.getTimerCount()).toBe(0)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('tracks the live turn through usage frames', async () => {

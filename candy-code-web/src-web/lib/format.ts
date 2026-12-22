@@ -1,6 +1,6 @@
 /** Small display helpers shared by the cards and the status bar. */
 
-import type { SessionSummary } from '../protocol/generated'
+import type { SessionSummary, Usage } from '../protocol/generated'
 
 /** The one argument that says what a tool call does, for its card header. */
 export function keyArgument(args: Record<string, unknown>): string {
@@ -49,6 +49,20 @@ export function money(usd: number | null | undefined): string {
  */
 export function spendLabel(usd: number | null | undefined, unpriced: boolean): string {
   return unpriced ? `≥${money(usd)}` : money(usd)
+}
+
+/**
+ * The share of a prompt the provider read from its cache, as the TUI's status
+ * line has it: `read / prompt`, where prompt is all three buckets, or `read +
+ * input` when the provider reports no cache writes at all. A bucket nobody
+ * reported is not a zero, so there is no share then.
+ */
+export function cacheShare(usage: Usage | null | undefined): number | null {
+  const read = usage?.cacheReadTokens ?? null
+  const input = usage?.inputTokens ?? null
+  if (read === null || input === null) return null
+  const prompt = read + input + (usage?.cacheCreationTokens ?? 0)
+  return prompt <= 0 ? null : Math.round((read / prompt) * 100)
 }
 
 export function tokens(count: number | null | undefined): string {

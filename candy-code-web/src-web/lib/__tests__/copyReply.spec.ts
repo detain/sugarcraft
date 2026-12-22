@@ -15,7 +15,7 @@ describe('replyToCopy', () => {
     const items = [reply('```\none\n```\ntext\n```js\ntwo\n```')]
     expect(replyToCopy(items, '1')).toBe('two')
     expect(replyToCopy(items, '2')).toBe('one')
-    for (const which of ['0', '3', 'x']) expect(() => replyToCopy(items, which)).toThrow('it has 2')
+    for (const which of ['0', '3', 'x']) expect(() => replyToCopy(items, which)).toThrow('has 2 code blocks')
   })
 })
 

@@ -1,4 +1,5 @@
 import type { Events, MediaRef, PendingAsk, PermissionMode, ProtocolEvent, QueueEntry, SessionSnapshot, Usage } from '../protocol/generated'
+import { cacheShare } from '../lib/format'
 import { utf8Length } from '../protocol/jsonrpc'
 import { keepStarted } from './agents/tree'
 import { isPainted, isSettledNarration, leadContext, paintedIndexes } from './stepNarration'
@@ -123,6 +124,10 @@ export interface SessionState {
   contextWindow: number | null
   /** The provider reports no window and `contextWindow` is a guess. */
   contextWindowAssumed: boolean
+  /** The newest prompt-cache share a reply reported, and when (epoch milliseconds). */
+  cache: { share: number; at: number } | null
+  /** What the session may spend before the server refuses a turn. */
+  spendCapUsd: number | null
   turnUsage: Usage | null
   spentUsd: number
   /**
@@ -192,7 +197,9 @@ export function createState(sessionId: string): SessionState {
     contextWindow: null,
     contextWindowAssumed: false,
     turnUsage: null,
+    cache: null,
     spentUsd: 0,
+    spendCapUsd: null,
     unpriced: false,
     permissionMode: null,
     queue: [],
@@ -372,6 +379,9 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // that survived the RESET boundary let a replayed turn.completed fold the
   // same cost a second time onto the snapshot's figure.
   state.turnUsage = null
+  state.cache = null
+  for (const row of snapshot.messages) noteCache(state, row.usage as Usage | undefined, Number(row.createdAt) * 1000)
+  state.spendCapUsd = snapshot.spendCapUsd ?? null
   // candy-code-web-011: a RESET declares client knowledge untrustworthy, so a
   // field the snapshot leaves out returns to its createState default: no turn
   // is running, or an older server did not say. A step counter describing a
@@ -394,6 +404,11 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   // CW-COVER-B F4: the trim counter rides the snapshot alone. Absent means the
   // server trimmed nothing, so a RESET over an older dropped count clears it.
   state.subagentsDropped = snapshot.subagentsDropped ?? 0
+}
+
+function noteCache(state: SessionState, usage: Usage | null | undefined, at: number): void {
+  const share = cacheShare(usage)
+  if (share !== null) state.cache = { share, at }
 }
 
 /** What streamed so far, as a snapshot has it: the next delta starts at the byte it ends on. */
@@ -736,7 +751,10 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
         state.live.gap = false
       }
       if (state.reasoning) state.reasoning.text = ''
-      if (data.usage) state.turnUsage = data.usage
+      if (data.usage) {
+        state.turnUsage = data.usage
+        noteCache(state, data.usage, envelope.ts)
+      }
       break
     }
 
@@ -874,6 +892,7 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
       const { data } = envelope
       if (data.turnUsage) {
         state.turnUsage = data.turnUsage
+        noteCache(state, data.turnUsage, envelope.ts)
         // C-SES-2.c: the per-call Usage frame carries `unpricedModel` — the
         // model it was billed against when no price is on file, null when
         // priced. Flipping the badge HERE (not only at the next snapshot)

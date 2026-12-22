@@ -176,6 +176,7 @@ final class Definitions
                 // weld while the schema never named it — a typed client could
                 // not see the bit. Present only when true.
                 'spendUnpriced' => Schema::boolean()->describe('True only when the session billed a model with no price on file; spentUsd is then a lower bound. Absent means priced.'),
+                'spendCapUsd' => Schema::number(0)->describe('What the session may spend before the server refuses a turn. Absent means no cap.'),
                 'lastSeq' => Schema::integer(0),
                 'permissionMode' => Schema::ref(self::PERMISSION_MODE)->nullable(),
                 'pendingAsks' => Schema::arrayOf(Schema::ref(self::PENDING_ASK)),

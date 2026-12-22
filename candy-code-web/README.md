@@ -181,7 +181,8 @@ documents the protocol and the UI).
   The mic button on it is dictation — see [Voice input](#voice-input).
 - **Status bar**: activity and step — with a live elapsed turn timer while a
   turn runs (`working · 0:42 · step 3/20`; hidden on a mid-turn reload, where
-  no start was ever observed) — context used, spend, the model (its button
+  no start was ever observed) — context used (and whether its window is a
+  guess), the prompt cache's share and age, spend and its cap, the model (its button
   lists the others by provider, from `models.list`), the reasoning effort and
   the fast lane where the model has them, and the permission mode
   (changeable); plus the branch chip, whose PR dot and CI

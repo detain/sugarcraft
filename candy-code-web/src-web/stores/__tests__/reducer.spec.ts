@@ -350,6 +350,25 @@ describe('reducer: snapshot', () => {
 
   // C-SES-2.c: the ≥ badge must not wait for the next snapshot — the
   // per-call usage frame names its unpriced model, and the reducer reads it.
+  it('takes the cap and the newest cache share from the snapshot, and the share from each reply after', () => {
+    const state = createState('s1')
+    applySnapshot(state, {
+      sessionId: 's1', status: 'idle', lastSeq: 0, pendingAsks: [], queue: [], spendCapUsd: 5,
+      messages: [
+        { role: 'assistant', content: 'a', createdAt: 100, usage: { totalTokens: 100, inputTokens: 10, cacheReadTokens: 90 } },
+        { role: 'assistant', content: 'b', createdAt: 200, usage: { totalTokens: 100, inputTokens: 50, cacheReadTokens: 50 } },
+        { role: 'assistant', content: 'c', createdAt: 300, usage: { totalTokens: 100 } },
+      ],
+    })
+    expect(state).toMatchObject({ spendCapUsd: 5, cache: { share: 50, at: 200_000 } })
+
+    run(state, [
+      ev('usage.updated', { step: 1, turnUsage: { totalTokens: 10, inputTokens: 1, cacheReadTokens: 3 } }, { ts: 400_000 }),
+      ev('turn.completed', { stopReason: 'end_turn' }),
+    ])
+    expect(state.cache).toEqual({ share: 75, at: 400_000 })
+  })
+
   it('latches the unpriced badge from a mid-turn usage frame', () => {
     const priced = run(createState('s1'), [
       ev('usage.updated', { step: 1, turnUsage: { totalTokens: 10, costUsd: 0.25, unpricedModel: null } }),

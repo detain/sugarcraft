@@ -686,6 +686,7 @@ final class SessionHost
             CheckpointPrompts::rewindable($this->transcripts, $this->sessionId, $this->history),
             $this->history === [] ? null : $this->estimate($this->history),
             $backend === null ? null : \SugarCraft\Code\Context\ContextWindow::describeBackend($backend),
+            $this->workspace->maxCostUsd,
         );
     }
 

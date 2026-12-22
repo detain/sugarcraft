@@ -30,8 +30,8 @@ use SugarCraft\Code\Tests\Support\BackendSelectionEnvSandboxTrait;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
 /**
- * A client's model picker: the rows `models.list` answers, and the effort and
- * fast-lane dials a session summary carries.
+ * A client's model picker and status bar: the rows `models.list` answers, the
+ * effort and fast-lane dials a session summary carries, and the spend cap.
  */
 final class ModelMethodsTest extends TestCase
 {
@@ -126,6 +126,11 @@ final class ModelMethodsTest extends TestCase
         self::assertTrue(\end($told)['data']['fast'], 'every window hears of it');
     }
 
+    public function testASnapshotCarriesTheSpendCapOfTheServer(): void
+    {
+        self::assertSame(2.5, $this->client($this->anthropic(), 2.5)->call('session.get', ['sessionId' => 's'])['spendCapUsd']);
+    }
+
     public function testAModelWithoutADialSaysSo(): void
     {
         $client = $this->client(EngineBackend::new(new OpenAIProvider($this->createStub(ClientContract::class), 'gpt-4o'), 'gpt-4o'));
@@ -157,12 +162,12 @@ final class ModelMethodsTest extends TestCase
         return \str_replace('tcp://', 'http://', (string) $this->endpoint->getAddress()) . '/v1';
     }
 
-    private function client(Backend $backend): WireClient
+    private function client(Backend $backend, ?float $maxCostUsd = null): WireClient
     {
         $store = new EnhancedSessionStore($this->sandbox . '/session.db');
         $store->createSession('s', 'p', 'm');
         $root = $this->sandbox . '/project';
-        $workspace = WorkspaceContext::new(root: $root, sessionStore: $store, backend: $backend)->withService(
+        $workspace = WorkspaceContext::new(root: $root, sessionStore: $store, backend: $backend, maxCostUsd: $maxCostUsd)->withService(
             SettingsWriter::class,
             SettingsWriter::new(Bootstrap::userConfigPath(), static fn (array $set, array $unset) => Bootstrap::writeUserConfig($set, $unset)),
         );

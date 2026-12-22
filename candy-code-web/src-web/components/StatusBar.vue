@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
-import { spendLabel, tokens } from '../lib/format'
+import { ago, cacheShare, money, spendLabel, tokens } from '../lib/format'
 import { provideClientAction } from '../lib/clientActions'
 import { t } from '../lib/i18n'
 import type { MethodResult, PermissionMode, SessionSummary } from '../protocol/generated'
@@ -237,23 +237,26 @@ const model = computed(() => {
   return [provider, name].filter((part) => part !== '').join(' · ') || t('web.chrome.status.model_default')
 })
 
-/**
- * P-CTX.g (GAP-MOD-15w): the cache read-out, spelled exactly as the TUI
- * status line computes it (Renderer.php) — `read / prompt`, where prompt is
- * the three-bucket identity `cacheRead + cacheCreation + input`, or the
- * OpenAI-shaped `read + input` alone when the provider reports no
- * cache-write bucket at all. An unreported bucket is never a zero: any leg
- * null, the span vanishes rather than advertising 0%.
- */
-const cachePct = computed<number | null>(() => {
-  const usage = props.state.turnUsage
-  const read = usage?.cacheReadTokens ?? null
-  const input = usage?.inputTokens ?? null
-  if (read === null || input === null) return null
-  const creation = usage?.cacheCreationTokens ?? null
-  const prompt = creation === null ? read + input : read + input + creation
-  if (prompt <= 0) return null
-  return Math.round((read / prompt) * 100)
+/** The running turn's cache share, else the newest one a reply reported, with its age. */
+const cacheText = computed<string | null>(() => {
+  const live = cacheShare(props.state.turnUsage)
+  if (live !== null) return t('web.chrome.status.cache', { n: live })
+  const cache = props.state.cache
+  if (cache === null) return null
+  const age = Number.isFinite(cache.at) ? ago(new Date(cache.at).toISOString(), minuteNow.value) : ''
+  return age === '' ? t('web.chrome.status.cache', { n: cache.share }) : t('web.chrome.status.cache_age', { n: cache.share, age })
+})
+/** An age is told in minutes, so once a minute is often enough to look at the clock. */
+const minuteNow = ref(Date.now())
+const minuteTimer = setInterval(() => {
+  minuteNow.value = Date.now()
+}, 60_000)
+onScopeDispose(() => clearInterval(minuteTimer))
+
+const spendText = computed(() => {
+  const spentText = spendLabel(spent.value, props.state.unpriced)
+  const cap = props.state.spendCapUsd
+  return cap === null ? spentText : t('web.chrome.status.spend_of', { spent: spentText, cap: money(cap) })
 })
 
 /**
@@ -273,9 +276,10 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
     <button type="button" class="item action numbers" data-testid="context-meter" :title="t('web.chrome.status.context_title')" @click="panels.show('context')">
       {{ t('web.chrome.status.tokens', { tok: tokens(state.contextTokens) }) }}<template v-if="contextPct !== null"> · {{ contextPct }}%</template>
       <span v-if="contextPct !== null" class="meter" aria-hidden="true"><span :style="{ width: `${contextPct}%` }" /></span>
-      <span v-if="cachePct !== null" class="cache" data-testid="status-cache">{{ t('web.chrome.status.cache', { n: cachePct }) }}</span>
+      <span v-if="contextPct !== null && state.contextWindowAssumed" data-testid="window-assumed" :title="t('web.chrome.status.window_assumed_title')">{{ t('web.chrome.status.window_assumed') }}</span>
+      <span v-if="cacheText !== null" class="cache" data-testid="status-cache">{{ cacheText }}</span>
     </button>
-    <span class="item numbers" :title="state.unpriced ? t('web.chrome.status.spend_unpriced') : t('web.chrome.status.spend')" :data-unpriced="state.unpriced ? 'true' : 'false'" data-testid="spend">{{ spendLabel(spent, state.unpriced) }}</span>
+    <span class="item numbers" :title="state.unpriced ? t('web.chrome.status.spend_unpriced') : t('web.chrome.status.spend')" :data-unpriced="state.unpriced ? 'true' : 'false'" data-testid="spend">{{ spendText }}</span>
     <button v-if="canDial" type="button" class="item action model" data-testid="model-button" aria-haspopup="dialog" :title="t('web.models.title')" @click="picking = true">
       <span class="sr-only">{{ t('web.chrome.status.model') }}</span>{{ model }}
     </button>
