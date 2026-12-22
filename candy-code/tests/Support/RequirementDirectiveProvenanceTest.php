@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Support;
 
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 use PHPUnit\Metadata\Metadata;
 use PHPUnit\Metadata\Parser\Registry;
@@ -124,7 +126,13 @@ final class RequirementDirectiveProvenanceTest extends TestCase
      * resolve is REPORTED, not skipped: an unresolvable file is one this guard
      * is not covering, which is indistinguishable from a clean one unless it
      * says so.
+     *
+     * In a process of its own: it loads every test class there is, and their
+     * compiled code would stay in the worker to its end, 246 MB of the 1 GiB
+     * a worker has.
      */
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testNoCollectedTestCarriesARequirementDirective(): void
     {
         $predicates = self::requirementPredicates();
