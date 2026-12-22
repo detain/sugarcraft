@@ -156,7 +156,7 @@ final class UiOnlyNoticeStyleTest extends TestCase
     /** @return iterable<string, array{ProviderFailureKind, string}> */
     public static function failureHints(): iterable
     {
-        yield 'access' => [ProviderFailureKind::Access, 'no access: Ctrl+P → Set up a provider, or candy-code login <provider>'];
+        yield 'access' => [ProviderFailureKind::Access, 'no access: Ctrl+P → Set up a provider, or candy-code login'];
         yield 'overflow' => [ProviderFailureKind::Overflow, 'too long for the model: /compact, then ↑ and Enter'];
         yield 'busy' => [ProviderFailureKind::Busy, 'wait a moment, then retry: ↑ then Enter'];
         yield 'request' => [ProviderFailureKind::Request, 'the provider refused this request: check the model with /model'];
