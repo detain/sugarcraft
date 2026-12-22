@@ -6657,6 +6657,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // any of it forks — a wave that would cross the ceiling forks none.
         if ($pending !== []) {
             $this->reserveAgents(count($pending));
+            if ($dynamic) {
+                $this->agentObserver?->fanningOut($this->stepScope->within(), $stageName, array_map(static fn (int $i, WorkflowTask $task): ?string => StepLabel::itemName($itemValues[$i] ?? null, $task->name), array_keys($tasks), $tasks));
+            }
             $this->agentObserver?->dispatching($pending);
         }
 

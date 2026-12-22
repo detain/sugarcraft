@@ -8,18 +8,27 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Agents\EngineExecutor;
 use SugarCraft\Code\Agents\ExecutorInterface;
+use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
 use SugarCraft\Code\Workflows\ItemJournal;
 use SugarCraft\Code\Workflows\Queue\QueueWave;
+use SugarCraft\Code\Workflows\WorkflowAgentObserver;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowStep;
+use SugarCraft\Code\Workflows\WorkflowStepFeed;
 
 /**
  * A run killed with SIGKILL at each point between two durable writes, and what
@@ -52,6 +61,9 @@ final class WorkflowKillResumeTest extends TestCase
 
     /** @var array<string, int> prompt => how many of its next runs fail */
     private array $failures = [];
+
+    /** @var array<string, string> prompt => all that the agents given it by this process were sent ({@see withFeed()}) */
+    private array $told = [];
 
     /** @var ?\Closure(string): void told every point first, to change the world at one */
     private ?\Closure $interfere = null;
@@ -898,15 +910,123 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
     }
 
+    public function testAKilledQueueRunsFinishedRowsAreInItsFeedAndInTheResumedRun(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run check D', feed: true);
+
+        self::assertSame(
+            ['B work completed', 'B check completed', 'D work completed', 'D check interrupted'],
+            $this->feed($runId),
+        );
+
+        $resumed = $this->withFeed(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId));
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['B' => 'completed', 'D' => 'completed', 'F' => 'completed'], self::itemStatuses($resumed));
+        self::assertSame(
+            ['B work completed', 'B check completed', 'D work completed', 'D check interrupted', 'D check completed', 'F work completed', 'F check completed'],
+            $this->feed($runId),
+            'one story: what the resume carried is not told twice',
+        );
+    }
+
+    /** @return iterable<string, array{string, string, list<string>, \Closure(self): void}> plan, the prompt the kill lands in, the steps of both legs from there on, and what changes before the resume */
+    public static function interruptedAgents(): iterable
+    {
+        $nothing = static function (): void {};
+        yield "a queue map's row" => [self::QUEUE_PLAN, 'work D', ['D work interrupted', 'D work completed'], $nothing];
+        yield 'a row of a later round of a looped map' => [self::CHAIN_PLAN, 'work B in 2', ['B work 2 interrupted', 'B work 2 completed'], $nothing];
+        yield 'an item that has moved' => [self::SWEEP_PLAN, 'work files/c.txt', ['files/c.txt work interrupted', 'files/a.txt work completed', 'files/c.txt work completed'], static fn (self $test) => $test->files('a')];
+        $loop = ['name' => 'loop', 'type' => 'review-fix', 'max' => 5,
+            'reviewers' => [['prompt' => 'review r{{round}}']], 'fixer' => ['prompt' => 'fix r{{round}}']];
+        $map = ['name' => 'rows', 'type' => 'map', 'from' => ['queue' => 'board.tsv', 'take' => 1], 'steps' => [$loop]];
+        foreach (['at top level' => [$loop, ' loop'], 'in a map' => [$map, 'B loop']] as $where => [$stage, $name]) {
+            yield "a later round's reviewer {$where}" => [(string) json_encode(['name' => 'rf', 'stages' => [$stage]]), 'review r2', [
+                "{$name} reviewer 1 2 interrupted", "{$name} reviewer 1 2 completed",
+            ], $nothing];
+        }
+    }
+
+    /**
+     * The agent that does the interrupted work again reads what the killed one
+     * was told, and nobody else does.
+     *
+     * @dataProvider interruptedAgents
+     * @param list<string> $steps
+     * @param \Closure(self): void $meanwhile
+     */
+    public function testWhatAKilledAgentWasToldReachesTheOneThatDoesItsWorkAgain(string $plan, string $prompt, array $steps, \Closure $meanwhile): void
+    {
+        $this->files('b', 'c');
+        $plan === self::CHAIN_PLAN && $this->boardLines(self::CHAIN);
+        $this->answers = ['review r1' => ReviewFixHarness::verdict([['major', 'x']]), 'review r2' => ReviewFixHarness::verdict([])];
+        $this->interfere = function (string $reached) use ($prompt): void {
+            if ($reached !== 'run ' . $prompt) {
+                return;
+            }
+            [$record] = glob($this->root . '/workflows/.running/*.plan') ?: [''];
+            $runId = basename($record, '.plan');
+            foreach (WorkflowStepFeed::forRun(\dirname($record), $runId)->drain()->steps() as $step) {
+                if ($step->isRunning()) {
+                    WorkflowAgentObserver::mailboxes($runId, $this->root . '/subagents')?->send($step->id, AgentMessage::new(AgentMessage::FROM_PARENT, 'leave the lock file'));
+                }
+            }
+        };
+        $runId = $this->runKilledAt($plan, 'run ' . $prompt, feed: true);
+        $this->interfere = null;
+        $meanwhile($this);
+
+        $resumed = $this->withFeed(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId));
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        $feed = $this->feed($runId);
+        self::assertSame($steps, \array_slice($feed, (int) array_search($steps[0], $feed, true), \count($steps)));
+        self::assertSame([$prompt], array_keys(array_filter($this->told, static fn (string $said): bool => str_contains($said, 'leave the lock file'))));
+        self::assertSame(1, substr_count($this->told[$prompt], 'leave the lock file'));
+    }
+
+    /** @return list<string> the run's agents in the order they started: item, step, part, round past the first, status */
+    private function feed(string $runId): array
+    {
+        return array_map(
+            static fn (WorkflowStep $step): string => preg_replace('/(?<=.) {2,}/', ' ', implode(' ', [
+                $step->label->item, $step->label->step ?? $step->label->stage, $step->label->role, $step->label->round > 1 ? $step->label->round : '', $step->status,
+            ])) ?? '',
+            WorkflowStepFeed::forRun($this->root . '/workflows/.running', $runId)->drain()->steps(),
+        );
+    }
+
+    /**
+     * Drive a run whose agents run in the real executor and that has a feed.
+     *
+     * @param \Closure(WorkflowEngine): WorkflowResult $drive
+     */
+    private function withFeed(\Closure $drive): WorkflowResult
+    {
+        $provider = new ScriptedProvider([function (CompleteRequest $request): CompleteResponse {
+            $said = array_map(static fn ($message): string => $message->content(), $request->messages);
+            $prompt = array_values(preg_grep('/^(work|check|review|fix|after) /', $said) ?: [''])[0];
+            $this->told[$prompt] = ($this->told[$prompt] ?? '') . implode("\n", $said);
+
+            return new CompleteResponse(content: (string) $this->reply($prompt));
+        }]);
+        $engine = $this->engine(executor: new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([])));
+        $engine->setCheckpointObserver($this->observer);
+
+        return WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $drive($engine), null, $this->root . '/subagents');
+    }
+
     /**
      * Run $plan in a child that kills itself the $pass-th time it reaches
      * $point; returns the run's id.
      *
      * @param array<string, mixed> $context the plan's context
+     * @param bool $feed whether it is run {@see withFeed()}
      */
-    private function runKilledAt(string $plan, string $point, int $pass = 1, array $context = []): string
+    private function runKilledAt(string $plan, string $point, int $pass = 1, array $context = [], bool $feed = false): string
     {
-        $this->killedAt(fn (WorkflowEngine $engine): WorkflowResult => $engine->runPlan($this->plans()->fromYamlString($plan), $plan, $context), $point, $pass);
+        $run = fn (WorkflowEngine $engine): WorkflowResult => $engine->runPlan($this->plans()->fromYamlString($plan), $plan, $context);
+        $this->killedAt($feed ? fn (): WorkflowResult => $this->withFeed($run) : $run, $point, $pass);
 
         return 'plan-' . substr(hash('sha256', $plan), 0, 8) . '-1';
     }
@@ -1025,22 +1145,31 @@ final class WorkflowKillResumeTest extends TestCase
     /** @internal the executor's body */
     public function answer(SubAgent $agent): AgentResult
     {
-        file_put_contents($this->root . '/prompts', $agent->task . "\n", \FILE_APPEND);
-        if ($this->observer !== null) {
-            ($this->observer)('run ' . $agent->task);
-        }
-        $failed = ($this->failures[$agent->task] ?? 0) > 0;
-        if ($failed) {
-            --$this->failures[$agent->task];
-        }
+        $output = $this->reply($agent->task);
 
         return new AgentResult(
             agentId: $agent->id,
-            status: $failed ? AgentStatus::Failed : AgentStatus::Completed,
-            output: $failed ? null : ($this->answers[$agent->task] ?? 'ok'),
-            error: $failed ? new \RuntimeException('provider error') : null,
+            status: $output === null ? AgentStatus::Failed : AgentStatus::Completed,
+            output: $output,
+            error: $output === null ? new \RuntimeException('provider error') : null,
             tokensUsed: 1,
         );
+    }
+
+    /** What $prompt is answered with; null when this run of it fails. */
+    private function reply(string $prompt): ?string
+    {
+        file_put_contents($this->root . '/prompts', $prompt . "\n", \FILE_APPEND);
+        if ($this->observer !== null) {
+            ($this->observer)('run ' . $prompt);
+        }
+        if (($this->failures[$prompt] ?? 0) > 0) {
+            --$this->failures[$prompt];
+
+            return null;
+        }
+
+        return $this->answers[$prompt] ?? 'ok';
     }
 
     private function plans(): WorkflowRegistry
@@ -1049,9 +1178,9 @@ final class WorkflowKillResumeTest extends TestCase
     }
 
     /** @param bool $interfering whether {@see $interfere} watches this engine's run */
-    private function engine(bool $interfering = false): WorkflowEngine
+    private function engine(bool $interfering = false, ?ExecutorInterface $executor = null): WorkflowEngine
     {
-        $executor = new class ($this) implements ExecutorInterface {
+        $executor ??= new class ($this) implements ExecutorInterface {
             public function __construct(private readonly WorkflowKillResumeTest $test) {}
 
             public function execute(SubAgent $subAgent, CompleteRequest $request): AgentResult

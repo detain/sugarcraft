@@ -212,6 +212,71 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertSame(0, $feed->progress()->running + $feed->progress()->ok + $feed->progress()->failed, 'a command is not an agent');
     }
 
+    /** The reviewer asked a second time in the same round is a new agent for the same work. */
+    public function testAReviewerAskedAgainKeepsItsPlaceAndReadsWhatTheFirstWasTold(): void
+    {
+        $runId = '';
+        $root = $this->h->dir . '/subagents';
+        $told = [];
+        $provider = new ScriptedProvider([function (CompleteRequest $request) use (&$told, &$runId, $root): CompleteResponse {
+            $said = implode("\n", array_map(static fn ($m): string => $m->content(), $request->messages));
+            $told[] = $said;
+            if (\count($told) === 2) {
+                $steps = WorkflowStepFeed::forRun($this->h->dir . '/workflows/.running', $runId)->drain()->steps();
+                WorkflowAgentObserver::mailboxes($runId, $root)?->send(end($steps)->id, AgentMessage::new(AgentMessage::FROM_USER, 'leave the lock file'));
+
+                throw new \LogicException('the provider broke');
+            }
+
+            return new CompleteResponse(content: ReviewFixHarness::verdict([]));
+        }]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed(<<<'YAML'
+            name: loop
+            stages:
+              - {name: loop, type: review-fix, max: 2, reviewers: [{prompt: look}, {prompt: look closely}], fixer: {prompt: fix}}
+            YAML, engine: $engine, runId: $runId);
+
+        self::assertTrue($this->result?->isSuccess(), $feed->progress()->lastError);
+        self::assertSame(
+            [['reviewer 1', 'completed'], ['reviewer 2', 'failed'], ['reviewer 2', 'completed']],
+            array_map(static fn (WorkflowStep $step): array => [$step->label->role, $step->status], $feed->steps()),
+        );
+        self::assertCount(3, $told);
+        self::assertStringNotContainsString('leave the lock file', $told[0] . $told[1]);
+        self::assertSame(1, substr_count($told[2], "<user-message via=\"agent-view\">\nleave the lock file"));
+    }
+
+    /** Who takes over from whom when an item's name does not settle it, and when it moved more than once. */
+    public function testAnUnfinishedItemIsFoundByItsNameUnlessTheNameIsShared(): void
+    {
+        $journal = $this->journal();
+        $at = static fn (string $item, int $index): StepLabel => new StepLabel(stage: 'rows', item: $item, index: $index);
+        $long = str_repeat('x', StepLabel::ITEM_MAX - 1) . '…';
+        foreach ([
+            [['moved-1', 'moved', 3], ['done-1', 'done', 4], ['twin-1', 'twin', 5], ['twin-2', 'twin', 6], ['long-1', $long, 7]],
+            [['moved-2', 'moved', 1], ['done-2', 'done', 2]],
+        ] as $leg) {
+            $journal->runStarted('plan-00000001-1', 'x', ['rows']);
+            foreach ($leg as [$id, $item, $index]) {
+                $journal->agentStarted($id, 'work', "/t/{$id}.jsonl", $at($item, $index));
+            }
+        }
+        $journal->agentSettled('done-2', 'work', 'completed', 0, 0.0, null, '/t/done-2.jsonl', $at('done', 2));
+
+        $unfinished = UnfinishedSteps::of($journal->path());
+
+        self::assertSame(['moved-1', 'moved-2'], $unfinished->before($at('moved', 0), 'work'), 'the oldest first');
+        self::assertSame(['done-1', 'done-2'], $unfinished->before($at('done', 0), 'work'), 'who does it over is told, though it had completed');
+        self::assertSame([], $unfinished->before($at('moved', 0), 'check'), 'another task');
+        self::assertSame([['twin-1'], ['twin-2'], []], array_map(static fn (int $index): array => $unfinished->before($at('twin', $index), 'work'), [5, 6, 0]));
+        self::assertSame([['long-1'], []], array_map(static fn (int $index): array => $unfinished->before($at($long, $index), 'work'), [7, 0]));
+        $unfinished->begun($at('moved', 0), 'work');
+        $unfinished->begun($at('moved', 1), 'work');
+        self::assertSame(['moved-2'], $unfinished->before($at('moved', 1), 'work'), 'two items of this leg have the name');
+    }
+
     public function testAnAgentWhoseProcessIsKilledStillEnds(): void
     {
         if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
@@ -451,11 +516,8 @@ final class WorkflowStepFeedTest extends TestCase
     {
         $tries = 0;
         [$told] = $this->toldAfterResume(
-            "name: pair\nstages:\n  - {name: pair, type: parallel, agents: [{type: coder, prompt: do a}, {type: coder, prompt: do b, retries: 1}, {type: coder, prompt: do c}]}\n",
+            "name: pair\nstages:\n  - {name: pair, type: pipeline, stages: [{name: a, prompt: do a}, {name: b, prompt: do b, retries: 1}, {name: c, prompt: do c}]}\n",
             static function (string $prompt, \Closure $send): CompleteResponse {
-                if ($prompt === 'do c') {
-                    return new CompleteResponse(content: 'done');
-                }
                 $send($prompt . ' and leave the lock file');
                 if ($prompt === 'do b') {
                     throw new \LogicException('the provider broke');
@@ -513,12 +575,24 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertStringEndsWith(': "leave the lock file"', $note['error']);
     }
 
-    /** Two findings in one file, and the run ends before the second one's agent has started. */
-    public function testAMessageForOneItemStaysWithItWhenALaterOneHasItsName(): void
+    /** @return iterable<string, array{string}> */
+    public static function fanOutsWithOneNameTwice(): iterable
+    {
+        yield 'a map' => ["type: map\n    from: {context: xs}\n    steps: [{name: impl, prompt: 'fix {{item.file}} {{item.line}}'}]"];
+        yield 'a parallel stage' => ["type: parallel\n    from: {context: xs}\n    prompt: 'fix {{item.file}} {{item.line}}'"];
+    }
+
+    /**
+     * Two findings in one file, and the run ends before the second one's agent
+     * has started. The first one's work is carried, so its name comes up once.
+     *
+     * @dataProvider fanOutsWithOneNameTwice
+     */
+    public function testAMessageForOneItemStaysWithItWhenALaterOneHasItsName(string $fanOut): void
     {
         $result = null;
         [$told] = $this->toldAfterResume(
-            "name: findings\nconfig: {maxConcurrent: 1, stopOnFirstFailure: true}\nstages:\n  - name: fix\n    type: map\n    from: {context: xs}\n    steps: [{name: impl, prompt: 'fix {{item.file}} {{item.line}}'}]\n",
+            "name: findings\nconfig: {maxConcurrent: 1, stopOnFirstFailure: true}\nstages:\n  - name: fix\n    {$fanOut}\n",
             static function (string $prompt, \Closure $send): CompleteResponse {
                 $send('only for ' . $prompt);
                 if ($prompt === 'fix a.php 3') {

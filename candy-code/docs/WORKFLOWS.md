@@ -2688,8 +2688,9 @@ and an optional `resumeFrom` run ID:
   with an empty conversation, so it is given the messages of its earlier
   attempts again, from the same senders and with the same authority. So is the
   agent that does a step over: after a resume every agent of the unfinished
-  stage is told what the agent before it at the same place in the plan was,
-  also when that one had completed. A message goes to one agent at a time and
+  stage that runs again is told what the agent before it at the same place in
+  the plan was, also when that one had completed. An item is known by its name,
+  so it may have moved in a list that changed. A message goes to one agent at a time and
   never to another step, item or round; of two items with one name, each keeps
   its own by its position. When the stage ends without anybody doing the step
   over (a loop that now needs fewer rounds), or the run completes under an
