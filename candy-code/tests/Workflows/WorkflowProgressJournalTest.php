@@ -147,7 +147,7 @@ final class WorkflowProgressJournalTest extends TestCase
         $path = WorkflowResumeRequest::pathFor($this->dir, 'plan-00000004-1');
         self::assertSame(0o600, fileperms($path) & 0o777);
 
-        self::assertSame(['plan' => "stages: []\n", 'context' => ['k' => 'v']], WorkflowResumeRequest::take($this->dir, 'plan-00000004-1', $token));
+        self::assertSame(['plan' => "stages: []\n", 'saved' => false, 'context' => ['k' => 'v']], WorkflowResumeRequest::take($this->dir, 'plan-00000004-1', $token));
         self::assertNull(WorkflowResumeRequest::take($this->dir, 'plan-00000004-1', $token), 'taken once');
     }
 

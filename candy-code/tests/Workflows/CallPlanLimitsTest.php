@@ -69,7 +69,7 @@ final class CallPlanLimitsTest extends TestCase
         yield 'a verifier' => ["stages:\n  - name: a\n    type: verification\n    task: {prompt: go, tools: [Bash]}\n    verifier: {prompt: judge, tools: [Bash]}\n"];
         yield 'a panel of verifiers' => ["stages:\n  - name: a\n    type: verification\n    task: {prompt: go, tools: [Bash]}\n    verifier: {prompt: judge, votes: 2, tools: [Bash]}\n"];
         yield 'a loop' => ["stages:\n  - name: a\n    prompt: go\n    tools: [Bash]\n    loop: {max: 2, until: {stage: a, contains: NEVER}}\n"];
-        yield 'reviewers' => ["stages:\n  - name: a\n    type: review-fix\n    max: 1\n    reviewers:\n      - {name: x, prompt: go, tools: [Bash]}\n    fixer: {name: f, prompt: fix, tools: [Bash]}\n"];
+        yield 'reviewers, a judge and a fixer' => ["stages:\n  - name: a\n    type: review-fix\n    max: 1\n    reviewers:\n      - {name: x, prompt: go, tools: [Bash]}\n    judge: {name: j, prompt: judge, tools: [Bash]}\n    fixer: {name: f, prompt: fix, tools: [Bash]}\n"];
         yield 'a preset with tools written beside it' => ["stages:\n  - name: a\n    prompt: go\n    preset: mine\n    tools: [Bash]\n"];
     }
 
