@@ -147,7 +147,7 @@ describe('WorkflowPanel and a run of the background', () => {
     const wrapper = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
     await flushPromises()
     await wire.answer('workflow.runs', { items: [BG] })
-    await wire.answer('workflow.steps', { run: { runId: 'plan-1', name: 'survey', status: 'running', stages: [{ name: 'look', status: 'running', round: 1, error: null }] }, items: [], cursor: 0, more: false })
+    await wire.answer('workflow.steps', { run: { runId: 'plan-1', name: 'survey', status: 'running', stages: [{ name: 'look', status: 'started', round: 1, error: null }] }, items: [], cursor: 0, more: false })
     expect(wrapper.find('[data-testid="workflow-progress"]').text()).toBe('look, stage 1 of 1')
     expect(wrapper.find('[data-testid="workflow-resume"]').exists()).toBe(false)
 

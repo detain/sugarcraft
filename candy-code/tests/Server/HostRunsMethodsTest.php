@@ -258,8 +258,9 @@ final class HostRunsMethodsTest extends TestCase
         $answer = $this->steps();
 
         self::assertSame([$this->run, 'release', 'running'], [$answer['run']['runId'], $answer['run']['name'], $answer['run']['status']]);
-        self::assertSame([['port', 'running'], ['check', 'pending']], array_map(static fn (array $s): array => [$s['name'], $s['status']], $answer['run']['stages']));
+        self::assertSame([['port', 'started'], ['check', 'pending']], array_map(static fn (array $s): array => [$s['name'], $s['status']], $answer['run']['stages']));
         self::assertSame([[true, RunAddress::FINISHED], [true, null], [false, RunAddress::COMMAND]], array_map(static fn (array $s): array => [$s['hasTranscript'], $s['refusal']], $answer['items']));
+        self::assertSame(['port', 1], [$answer['items'][0]['topStage'], $answer['items'][0]['topRound']]);
         self::assertSame(['port · docs', 120, 'completed'], [$answer['items'][0]['label'], $answer['items'][0]['tokens'], $answer['items'][0]['status']]);
         self::assertSame([3, false, 'user'], [$answer['cursor'], $answer['more'], $answer['messagesAs']]);
         self::assertSame(['tests', null], [$this->steps(['cursor' => 1])['items'][0]['item'], $this->steps(['cursor' => 3])['items'][0] ?? null]);
@@ -409,6 +410,7 @@ final class HostRunsMethodsTest extends TestCase
         self::assertSame(40, $runs->rowsBuilt() - $made);
         $last = array_column($this->progress(), 'data')[1];
         self::assertSame(['interrupted', 39], [$last['run']['status'], \count(array_filter($last['steps'], static fn (array $s): bool => $s['status'] === WorkflowStep::INTERRUPTED))]);
+        self::assertSame('interrupted', $last['run']['stages'][0]['status'], 'nobody works on the stage either');
     }
 
     /** Looking at other runs, however many, does not cost a run that still works its end. */
@@ -458,7 +460,7 @@ final class HostRunsMethodsTest extends TestCase
     {
         WorkflowRunLease::acquire($this->engine->runRecordDirectory(), $this->run);
         $this->journal->runStarted($this->run, 'release', ['port', 'check'], $this->session);
-        $this->journal->stage('port', 'running');
+        $this->journal->stage('port', 'started');
     }
 
     private function agent(string $id, string $item): void

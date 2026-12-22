@@ -2,6 +2,7 @@
 export function stepIcon(status: string): string {
   switch (status) {
     case 'running':
+    case 'started':
       return '●'
     case 'completed':
       return '✔'

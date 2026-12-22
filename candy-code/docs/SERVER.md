@@ -1250,7 +1250,9 @@ stopped, and `workflow.resume` takes it up again.
 
 **A workflow's steps.** `workflow.steps` (`{sessionId, runId, cursor?}`) lists
 the agents and commands a run started, in order, up to 200 at a time: the
-stage and fan-out item each works on, its attempt, model, status, tokens, cost
+stage and fan-out item each works on, the stage of the run it counts to
+(`topStage`: for a step of an included workflow the stage that includes it)
+and that stage's round (`topRound`; `round` is the innermost loop's), its attempt, model, status, tokens, cost
 and times, whether it keeps a transcript and whether it takes a message.
 `runId` is a row's `workflowRunId`; `messagesAs` says as whose a message to
 one of its steps counts; a run some other session started is

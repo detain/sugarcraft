@@ -192,6 +192,28 @@ final class WorkflowStepFeedTest extends TestCase
         ], self::labels($feed));
     }
 
+    /** What a status line counts by: not the label, whose stage may be an included one's and whose round an inner loop's. */
+    public function testAStepNamesTheRunsOwnStageItCountsToAndThatStagesRound(): void
+    {
+        $this->h->rules = ['review' => ReviewFixHarness::sequence(ReviewFixHarness::verdict([['major', 'x']]), ReviewFixHarness::verdict([]))];
+        $this->h->registry->register($this->h->registry->fromYamlString("name: inner\nstages:\n  - {name: cut, prompt: go}\n"));
+
+        $feed = $this->runFeed(<<<'YAML'
+            name: outer
+            stages:
+              - {name: polish, type: review-fix, max: 3, reviewers: [{prompt: review}], fixer: {prompt: fix}}
+              - {name: twice, prompt: go, loop: {max: 2, until: {stage: twice, equals: never}}}
+              - {name: all, uses: inner}
+            YAML);
+
+        self::assertSame('completed', $feed->ended(), $feed->progress()->lastError);
+        self::assertSame(
+            [['polish', 1, 'polish', 1], ['polish', 1, 'polish', 1], ['polish', 2, 'polish', 1], ['twice', 1, 'twice', 1], ['twice', 2, 'twice', 2], ['cut', 1, 'all', 1]],
+            array_map(static fn (WorkflowStep $s): array => [$s->label->stage, $s->label->round, $s->topStage, $s->topRound], $feed->steps()),
+        );
+        self::assertSame(['polish' => 1, 'twice' => 2, 'all' => 1], array_map(static fn (string $stage): int => $feed->stageStates()[$stage]['round'], array_combine($feed->stages(), $feed->stages())), 'what the run says of the stages');
+    }
+
     public function testACommandStageIsAStepWithItsCommandAndOutput(): void
     {
         $feed = $this->runFeed(<<<'YAML'

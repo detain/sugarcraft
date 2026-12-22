@@ -18,9 +18,9 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
   messagesAs: 'user', controls: ['cancel', 'pause', 'resume'], workflowRunId: null, ...extra,
 })
 const workflow = row('sess_wf', { name: 'workflow', kind: 'workflow', workflowRunId: 'plan-1', acceptsMessages: false, refusal: 'workflow', messagesAs: null, controls: ['cancel'] })
-const RUN = { runId: 'plan-1', name: 'release', status: 'running', stages: [{ name: 'port', status: 'running', round: 1, error: null }, { name: 'check', status: 'pending', round: 1, error: null }] }
+const RUN = { runId: 'plan-1', name: 'release', status: 'running', stages: [{ name: 'port', status: 'started', round: 1, error: null }, { name: 'check', status: 'pending', round: 1, error: null }] }
 const step = (stepId: string, extra: Record<string, unknown> = {}) => ({
-  stepId, kind: 'agent', stage: 'port', item: stepId, step: null, role: '', label: `port · ${stepId}`, round: 1, attempt: 1, agent: 'coder', model: 'm',
+  stepId, kind: 'agent', stage: 'port', topStage: 'port', topRound: 1, item: stepId, step: null, role: '', label: `port · ${stepId}`, round: 1, attempt: 1, agent: 'coder', model: 'm',
   status: 'running', tokens: 0, cost: 0, startedAt: 1, endedAt: null, error: null, hasTranscript: true, acceptsMessages: true, refusal: null, ...extra,
 })
 
@@ -126,9 +126,11 @@ describe('a workflow row', () => {
     await flushPromises()
     await wire.answer('workflow.steps', {
       run: RUN, cursor: 3, more: false, messagesAs: 'user',
-      items: [step('docs', { status: 'completed', refusal: 'finished', acceptsMessages: false }), step('tests'), step('make', { kind: 'command', agent: 'make', hasTranscript: false, refusal: 'command', acceptsMessages: false })],
+      items: [step('docs', { status: 'completed', refusal: 'finished', acceptsMessages: false }), step('tests'), step('make', { stage: 'build', kind: 'command', agent: 'make', hasTranscript: false, refusal: 'command', acceptsMessages: false })],
     })
     expect(wrapper.findAll('[data-testid="workflow-stage"]').map((stage) => [stage.attributes('data-stage'), stage.findAll('[data-testid="workflow-step"]').length])).toEqual([['port', 3], ['check', 0]])
+    expect(wrapper.find('[data-stage="port"] .stage').text(), 'a stage that works looks it').toBe('● port started')
+    expect(wrapper.find('[data-step-id="make"] .name').text(), 'a step of an included workflow says which').toBe('build · make')
 
     await wrapper.find('[data-step-id="tests"]').trigger('click')
     await flushPromises()

@@ -56,7 +56,7 @@ final class WorkflowJournalFold
     /**
      * @var array<string, array{label: StepLabel, name: string, kind: string, status: string, attempt: int, model: string,
      *     spend: array<int, array{0: int, 1: float}>, total: ?array{0: int, 1: float}, error: ?string, transcript: ?string,
-     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int}>
+     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int, top: array{0: string, 1: int}}>
      */
     private array $agents = [];
 
@@ -224,6 +224,8 @@ final class WorkflowJournalFold
                 startedAt: $agent['startedAt'],
                 settledAt: $agent['settledAt'],
                 leg: $agent['leg'],
+                topStage: $agent['top'][0],
+                topRound: $agent['top'][1],
             );
         }
 
@@ -289,12 +291,13 @@ final class WorkflowJournalFold
             ? max(1, $event['attempt'])
             : ($known['attempt'] ?? 1) + ($running && $settled ? 1 : 0);
 
+        $label = StepLabel::fromArray($event);
         $agent = $known ?? [
             'label' => new StepLabel(), 'name' => '', 'kind' => WorkflowStep::KIND_AGENT, 'status' => WorkflowStep::RUNNING, 'attempt' => $attempt,
             'model' => '', 'spend' => [], 'total' => null, 'error' => null, 'transcript' => null,
             'startedAt' => $running ? self::time($event) : null, 'settledAt' => null, 'wave' => $this->wave, 'leg' => $this->leg,
+            'top' => $this->place($label),
         ];
-        $label = StepLabel::fromArray($event);
         $agent['label'] = $label->isEmpty() ? $agent['label'] : $label;
         $agent['name'] = self::text($event, 'name') ?? $agent['name'];
         $agent['kind'] = self::text($event, 'kind') ?? $agent['kind'];
@@ -342,6 +345,20 @@ final class WorkflowJournalFold
         return true;
     }
 
+    /**
+     * The stage of the run a step first seen now counts to, and its round: what
+     * the label says of an including stage, else the stage's own line; where that
+     * is no longer kept, the label's round, unless a loop inside the stage counts there.
+     *
+     * @return array{0: string, 1: int}
+     */
+    private function place(StepLabel $label): array
+    {
+        $stage = $label->topStage() !== '' ? $label->topStage() : $this->stage;
+
+        return [$stage, max(1, $label->within[0]['round'] ?? $this->stageStates[$stage]['round'] ?? max($label->round, $label->stageRound))];
+    }
+
     /** @param array<string, mixed> $event */
     private function announceLine(array $event): bool
     {
@@ -376,7 +393,7 @@ final class WorkflowJournalFold
     /**
      * @param array{label: StepLabel, name: string, kind: string, status: string, attempt: int, model: string,
      *     spend: array<int, array{0: int, 1: float}>, total: ?array{0: int, 1: float}, error: ?string, transcript: ?string,
-     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int} $agent
+     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int, top: array{0: string, 1: int}} $agent
      */
     private function keep(string $id, array $agent): void
     {

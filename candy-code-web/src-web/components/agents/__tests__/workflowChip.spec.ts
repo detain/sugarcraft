@@ -14,7 +14,7 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
   messagesAs: null, controls: ['cancel'], workflowRunId: `run-${id}`, ...extra,
 })
 const stage = (name: string, status: string) => ({ name, status, round: 1, error: null })
-const RUN = { runId: 'run-w1', name: 'release', status: 'running', stages: [stage('port', 'running'), stage('check', 'pending')] }
+const RUN = { runId: 'run-w1', name: 'release', status: 'running', stages: [stage('port', 'started'), stage('check', 'pending')] }
 
 let pinia: ReturnType<typeof createPinia>
 let wire: Wire
@@ -41,7 +41,7 @@ describe('WorkflowChip', () => {
     await wire.answer('workflow.steps', { run: RUN, items: [], cursor: 0, more: false, messagesAs: 'user' })
     const button = wrapper.find('[data-testid="workflow-chip"]')
     expect(button.text()).toBe('⚙ wf release: port, stage 1 of 2')
-    wire.event('s1', 'workflow.progress', { runId: 'run-w1', run: { ...RUN, stages: [stage('port', 'completed'), stage('check', 'running')] }, steps: [] }, false)
+    wire.event('s1', 'workflow.progress', { runId: 'run-w1', run: { ...RUN, stages: [stage('port', 'completed'), stage('check', 'started')] }, steps: [] }, false)
     await flushPromises()
     expect(button.text()).toBe('⚙ wf release: check, stage 2 of 2')
     await button.trigger('click')

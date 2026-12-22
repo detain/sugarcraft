@@ -61,6 +61,9 @@ final class HostRuns
     /** Characters of a step's or a stage's error a client gets. */
     private const MAX_ERROR = 2_000;
 
+    /** What the journal calls a stage that works. */
+    private const STAGE_STARTED = 'started';
+
     /** A run nobody drives any more that never said how it ended. */
     private const INTERRUPTED = 'interrupted';
 
@@ -357,15 +360,21 @@ final class HostRuns
     public function runRow(string $runId, WorkflowStepFeed $feed): array
     {
         $states = $feed->stageStates();
+        $status = self::status($runId, $feed);
 
         return [
             'runId' => $runId,
             'name' => TranscriptPage::scrub($feed->name()),
-            'status' => self::status($runId, $feed),
+            'status' => $status,
             'stages' => array_map(static fn (string $stage): array => [
                 'name' => TranscriptPage::scrub($stage),
-                'status' => $states[$stage]['status'] ?? 'pending',
-                'round' => $states[$stage]['round'] ?? 1,
+                'status' => match ($states[$stage]['status'] ?? null) {
+                    null => 'pending',
+                    // Its run ended before it could say how it did.
+                    self::STAGE_STARTED => $status === WorkflowStep::RUNNING ? self::STAGE_STARTED : self::INTERRUPTED,
+                    default => $states[$stage]['status'],
+                },
+                'round' => max(1, $states[$stage]['round'] ?? 1),
                 'error' => self::error($states[$stage]['error'] ?? null),
             ], $feed->stages()),
         ];
@@ -403,6 +412,8 @@ final class HostRuns
                 'stepId' => $step->id,
                 'kind' => $step->kind,
                 'stage' => TranscriptPage::scrub($step->label->stage),
+                'topStage' => TranscriptPage::scrub($step->topStage),
+                'topRound' => $step->topRound,
                 'item' => TranscriptPage::scrub($step->label->item),
                 'step' => TranscriptPage::scrub($step->label->step),
                 'role' => TranscriptPage::scrub($step->label->role),

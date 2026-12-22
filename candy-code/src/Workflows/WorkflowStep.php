@@ -27,6 +27,10 @@ namespace SugarCraft\Code\Workflows;
  *                 null when unknown or not yet.
  *  - `leg`        which start or resume of the run it belongs to, counted in
  *                 what the journal still holds.
+ *  - `topStage`, `topRound` the stage of the run's own list it counts to, which
+ *                 for a step of an included workflow is the one that includes
+ *                 it, and the round that stage was in: a label's round is that
+ *                 of the innermost loop.
  */
 final readonly class WorkflowStep
 {
@@ -53,6 +57,8 @@ final readonly class WorkflowStep
         public ?float $startedAt = null,
         public ?float $settledAt = null,
         public int $leg = 0,
+        public string $topStage = '',
+        public int $topRound = 1,
     ) {
     }
 

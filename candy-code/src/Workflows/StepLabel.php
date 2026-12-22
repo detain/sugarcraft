@@ -68,6 +68,12 @@ final readonly class StepLabel
     ) {
     }
 
+    /** The stage of the run's own list the step counts to: its own, or the outermost one that includes it. */
+    public function topStage(): string
+    {
+        return $this->within[0]['stage'] ?? $this->stage;
+    }
+
     /** The step's own name: the nested step's, or the stage's when the stage is the step. */
     public function stepName(): string
     {

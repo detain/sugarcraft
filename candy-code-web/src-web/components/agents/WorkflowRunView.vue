@@ -40,7 +40,7 @@ const canWrite = computed(() => connection.scopes.includes('write'))
 /** Each stage with the steps it started; steps of a stage the plan does not name come last. */
 const stages = computed(() => {
   const byStage = new Map<string, WorkflowStep[]>()
-  for (const one of followed.value.steps) byStage.set(one.stage, [...(byStage.get(one.stage) ?? []), one])
+  for (const one of followed.value.steps) byStage.set(one.topStage, [...(byStage.get(one.topStage) ?? []), one])
   const planned = (run.value?.stages ?? []).map((stage) => ({ ...stage, steps: byStage.get(stage.name) ?? [] }))
   const known = new Set(planned.map((stage) => stage.name))
   return [
@@ -50,7 +50,7 @@ const stages = computed(() => {
 })
 
 function label(one: WorkflowStep): string {
-  return [one.item, one.step, one.role].filter((part) => part !== null && part !== '').join(' · ') || one.agent
+  return [one.stage === one.topStage ? null : one.stage, one.item, one.step, one.role].filter((part) => part !== null && part !== '').join(' · ') || one.agent
 }
 
 async function pause(): Promise<void> {

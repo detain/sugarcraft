@@ -5,10 +5,10 @@ import { Wire } from './harness'
 
 /** A run's steps are read once and then follow the server's events, while somebody looks at them. */
 const step = (stepId: string, status = 'running', extra: Partial<WorkflowStep> = {}): WorkflowStep => ({
-  stepId, kind: 'agent', stage: 'build', item: stepId, step: '', role: '', label: `build · ${stepId}`, round: 1, attempt: 1, agent: 'coder', model: 'm',
+  stepId, kind: 'agent', stage: 'build', topStage: 'build', topRound: 1, item: stepId, step: '', role: '', label: `build · ${stepId}`, round: 1, attempt: 1, agent: 'coder', model: 'm',
   status, tokens: 0, cost: 0, startedAt: 1, endedAt: null, error: null, hasTranscript: true, acceptsMessages: status === 'running', refusal: status === 'running' ? null : 'finished', ...extra,
 })
-const run = (status = 'running', stage = 'running') => ({ runId: 'r1', name: 'release', status, stages: [{ name: 'plan', status: 'completed', round: 1, error: null }, { name: 'build', status: stage, round: 1, error: null }, { name: 'ship', status: 'pending', round: 1, error: null }] })
+const run = (status = 'running', stage = 'started') => ({ runId: 'r1', name: 'release', status, stages: [{ name: 'plan', status: 'completed', round: 1, error: null }, { name: 'build', status: stage, round: 1, error: null }, { name: 'ship', status: 'pending', round: 1, error: null }] })
 
 let wire: Wire
 beforeEach(() => {
@@ -50,9 +50,12 @@ describe('workflow steps store', () => {
   })
 
   it('says what stage a run is in and what its agents do', () => {
-    const followed = { run: run(), steps: [step('a', 'completed'), step('b'), step('c'), step('d', 'failed'), step('old', 'running', { round: 2 })], messagesAs: null, loading: false, error: null }
-    expect(progressOf(followed)).toEqual({ stage: 'build', index: 2, total: 3, running: 2, done: 1, failed: 1 })
+    const followed = { run: run(), steps: [step('a', 'completed'), step('b'), step('c'), step('d', 'failed'), step('late', 'timed_out'), step('cut', 'interrupted'), step('old', 'completed', { topRound: 2 })], messagesAs: null, loading: false, error: null }
+    expect(progressOf(followed)).toEqual({ stage: 'build', index: 2, total: 3, running: 2, done: 1, failed: 2 })
     expect(progressOf({ run: run('paused', 'pending'), steps: [], messagesAs: null, loading: false, error: null })).toMatchObject({ stage: 'plan', index: 1 })
+    // A second round of a review-fix loop, and a step of a workflow the stage includes, count to the stage all the same.
+    const inner = [step('fix', 'running', { round: 2 }), step('cut', 'running', { stage: 'cut' })]
+    expect(progressOf({ ...followed, steps: inner })).toMatchObject({ stage: 'build', running: 2 })
     expect(progressOf({ run: null, steps: [], messagesAs: null, loading: true, error: null })).toBeNull()
   })
 })

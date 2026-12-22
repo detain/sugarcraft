@@ -43,20 +43,29 @@ export interface RunProgress {
   failed: number
 }
 
+/** What the server says of a stage that works. */
+export const STAGE_WORKS = 'started'
+
+const RUNNING = 'running'
+const DONE = 'completed'
+/** Its process ended, not its work: neither done nor failed. */
+const INTERRUPTED = 'interrupted'
+
+/** Counted by the stage of the run itself and its round: a step's own may be those of an included workflow or an inner loop. */
 export function progressOf(followed: FollowedRun): RunProgress | null {
   const stages = followed.run?.stages ?? []
-  const at = stages.findIndex((stage) => stage.status === 'running')
+  const at = stages.findIndex((stage) => stage.status === STAGE_WORKS)
   const index = at !== -1 ? at : stages.filter((stage) => stage.status !== 'pending').length - 1
   const stage = stages[index]
   if (stage === undefined) return null
-  const steps = followed.steps.filter((step) => step.stage === stage.name && step.round === stage.round)
+  const steps = followed.steps.filter((step) => step.topStage === stage.name && step.topRound === stage.round)
   return {
     stage: stage.name,
     index: index + 1,
     total: stages.length,
-    running: steps.filter((step) => step.status === 'running').length,
-    done: steps.filter((step) => step.status === 'completed').length,
-    failed: steps.filter((step) => step.status === 'failed').length,
+    running: steps.filter((step) => step.status === RUNNING).length,
+    done: steps.filter((step) => step.status === DONE).length,
+    failed: steps.filter((step) => ![RUNNING, DONE, INTERRUPTED].includes(step.status)).length,
   }
 }
 

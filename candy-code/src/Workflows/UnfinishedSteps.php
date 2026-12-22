@@ -196,7 +196,7 @@ final class UnfinishedSteps
             }
         }
         foreach ($within === [] ? $this->done : [] as $id => ['label' => $label, 'name' => $name]) {
-            if (self::topStage($label) === $stage) {
+            if ($label->topStage() === $stage) {
                 $left[$id] = ['label' => $label, 'name' => $name, 'discarded' => false];
                 unset($this->done[$id]);
             }
@@ -217,7 +217,7 @@ final class UnfinishedSteps
     public function left(array $stages): array
     {
         $left = array_map(
-            static fn (array $step): array => ['label' => $step['label'], 'name' => $step['name'], 'discarded' => !$step['completed'] || !\in_array(self::topStage($step['label']), $stages, true)],
+            static fn (array $step): array => ['label' => $step['label'], 'name' => $step['name'], 'discarded' => !$step['completed'] || !\in_array($step['label']->topStage(), $stages, true)],
             array_replace([], ...array_values($this->steps)),
         );
         $this->steps = [];
@@ -257,12 +257,6 @@ final class UnfinishedSteps
     private static function stageKey(StepLabel $label): string
     {
         return (string) json_encode([$label->within, $label->stage], JSON_INVALID_UTF8_SUBSTITUTE);
-    }
-
-    /** The stage of the run itself that $label is in. */
-    private static function topStage(StepLabel $label): string
-    {
-        return $label->within[0]['stage'] ?? $label->stage;
     }
 
     /** The round of the stage's outermost loop as far as the label tells. */
