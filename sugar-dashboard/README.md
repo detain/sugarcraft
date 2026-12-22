@@ -949,8 +949,9 @@ in the same namespace are its value parts.
 > `Components\Feedback\Spinner`, whose `render()` picks its animation frame
 > from wall time against the `withInterval()` speed it was given,
 > `Components\Media\Marquee`, whose `render($frame)` scrolls text by a frame
-> offset the host advances (`nextFrame()`, `withSpeed()` characters per frame,
-> `withDirection()`, optional `withFadeEdges()`), and
+> offset the host advances in cells (`nextFrame()`, `withSpeed()` cells per
+> frame under the sugar-dashboard-117 cell law, optional `withFadeEdges()`;
+> `withDirection()` is stored but inert — no shipped door consumes it), and
 > `Components\StatusBar\StatusIndicator`, whose `render($now)` alternates the
 > dot between the configured color and its 50%-toward-black blend on a 500 ms
 > half-cycle from the timestamp the host supplies (a bare `render()` is the
