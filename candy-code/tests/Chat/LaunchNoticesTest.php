@@ -10,6 +10,7 @@ use SugarCraft\Code\Cli\LaunchNotices;
 use SugarCraft\Code\Commands\NoticesCommand;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Renderer;
+use SugarCraft\Code\Support\LaunchWarningSummary;
 use SugarCraft\Code\Role;
 
 /**
@@ -109,6 +110,22 @@ final class LaunchNoticesTest extends TestCase
     }
 
     /** The shelf's "and N more" row stands for N warnings in the count. */
+    /** The sentences are looked up at the first notice of a pass, not at each of thousands. */
+    public function testOnePassOverAHistoryLooksTheSentencesUpOnce(): void
+    {
+        $isSummary = LaunchWarningSummary::recognizer();
+        self::assertFalse($isSummary(Message::user('3 startup warnings — /notices for details')));
+        self::assertFalse($isSummary(Message::notice('3 startup warnings — /notices for details, and more')));
+
+        $answers = \SugarCraft\Code\Lang::inLocale('de', static fn (): array => [
+            $isSummary(Message::notice('3 startup warnings — /notices for details')),
+            LaunchWarningSummary::recognizer()(Message::notice('3 startup warnings — /notices for details')),
+            LaunchWarningSummary::recognizer()(Message::notice(LaunchWarningSummary::summaryText(1))),
+            LaunchWarningSummary::recognizer()(Message::notice(LaunchWarningSummary::summaryText(12))),
+        ]);
+        self::assertSame([true, false, true, true], $answers);
+    }
+
     public function testTheOverflowRowCountsAsTheWarningsItStandsFor(): void
     {
         $chat = (new Chat())->withLaunchNotices([

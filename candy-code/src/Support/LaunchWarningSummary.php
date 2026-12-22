@@ -36,7 +36,7 @@ use SugarCraft\Code\Role;
  * the top of the transcript where nobody saw it, and rewrote the first row of
  * the history, which made the next save work through all of it. So a stored
  * row is left as it is, this launch adds its own at the end, and the transcript
- * paints only the newest ({@see isSummary()},
+ * paints only the newest ({@see recognizer()},
  * {@see \SugarCraft\Code\Tui\Transcript\StepNarration::paintedRows()}).
  */
 final class LaunchWarningSummary
@@ -111,12 +111,25 @@ final class LaunchWarningSummary
         return Lang::t($count === 1 ? self::KEY_ONE : self::KEY_OTHER, ['count' => $count]);
     }
 
-    /** Whether $row is a summary row, of this launch or an earlier one. */
-    public static function isSummary(Message $row): bool
+    /**
+     * Answers whether a row is a summary row, of this launch or an earlier
+     * one. For one pass over a history, which may hold thousands of notices:
+     * the sentences are looked up once, at the first of them.
+     *
+     * @return \Closure(Message): bool
+     */
+    public static function recognizer(): \Closure
     {
-        return $row->role === Role::System
-            && $row->uiOnly
-            && self::countIn($row->content, [self::KEY_ONE, self::KEY_OTHER]) !== null;
+        $pattern = null;
+
+        return static function (Message $row) use (&$pattern): bool {
+            if ($row->role !== Role::System || !$row->uiOnly) {
+                return false;
+            }
+            $pattern ??= self::pattern([self::KEY_ONE, self::KEY_OTHER]);
+
+            return self::countBy($row->content, $pattern) !== null;
+        };
     }
 
     /**
@@ -131,12 +144,13 @@ final class LaunchWarningSummary
      */
     private static function summaryIndex(array $history): ?array
     {
+        $pattern = self::pattern([self::KEY_ONE, self::KEY_OTHER]);
         for ($i = \count($history) - 1; $i >= 0; $i--) {
             $row = $history[$i];
             if ($row->role !== Role::System || !$row->uiOnly || $row->id !== null) {
                 continue;
             }
-            $count = self::countIn($row->content, [self::KEY_ONE, self::KEY_OTHER]);
+            $count = self::countBy($row->content, $pattern);
             if ($count !== null) {
                 return [$i, $count];
             }
@@ -153,21 +167,38 @@ final class LaunchWarningSummary
      */
     private static function countIn(string $text, array $keys): ?int
     {
+        return self::countBy($text, self::pattern($keys));
+    }
+
+    /** @param string $pattern {@see pattern()} */
+    private static function countBy(string $text, string $pattern): ?int
+    {
+        return preg_match($pattern, $text, $m) === 1 ? (int) $m[1] : null;
+    }
+
+    /**
+     * Matches the sentences of $keys in the active locale, their `{count}`
+     * captured. By bytes: the sentences are literal, and validating a long
+     * notice as UTF-8 costs more than the match.
+     *
+     * @param list<string> $keys
+     */
+    private static function pattern(array $keys): string
+    {
         $marker = "\0count\0";
+        $sentences = [];
         foreach ($keys as $key) {
             $template = Lang::t($key, ['count' => $marker]);
             if ($template === $key || !str_contains($template, $marker)) {
                 continue;
             }
-            $pattern = '/\A' . implode('(\d+)', array_map(
+            $sentences[] = implode('(\d+)', array_map(
                 static fn (string $part): string => preg_quote($part, '/'),
                 explode($marker, $template),
-            )) . '\z/u';
-            if (preg_match($pattern, $text, $m) === 1) {
-                return (int) $m[1];
-            }
+            ));
         }
 
-        return null;
+        // `(*FAIL)` where the catalog has none of them.
+        return '/\A(?|' . ($sentences === [] ? '(*FAIL)' : implode('|', $sentences)) . ')\z/';
     }
 }

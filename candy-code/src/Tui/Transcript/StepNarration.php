@@ -141,11 +141,12 @@ final class StepNarration
         $narrated = [];
         $open = null;
         $launchRow = null;
+        $isSummary = LaunchWarningSummary::recognizer();
         foreach ($history as $index => $msg) {
             if (!$msg instanceof Message || !self::painted($msg)) {
                 continue;
             }
-            if ($msg->role === Role::System && LaunchWarningSummary::isSummary($msg)) {
+            if ($msg->role === Role::System && $isSummary($msg)) {
                 if ($launchRow !== null) {
                     unset($out[$launchRow]);
                 }

@@ -2051,7 +2051,7 @@ candy-code/tests/Workflows/TasksTest.php	0.003	7
 candy-code/tests/Providers/ToolCallParser/EnvelopeHoldBackTest.php	0.003	16
 candy-code/tests/Agents/Live/ToolSummaryTest.php	0.003	16
 candy-code/tests/Providers/EchoProviderScriptedToolCallTest.php	0.003	11
-candy-code/tests/Chat/LaunchNoticesTest.php	0.003	5
+candy-code/tests/Chat/LaunchNoticesTest.php	0.003	14
 candy-code/tests/MCP/StdioMcpServerClosedPipeGuardTest.php	0.003	1
 candy-code/tests/Memory/MemoryEntryTest.php	0.003	11
 candy-code/tests/Tui/Settings/SettingsSourcesLaunchDefaultsTest.php	0.003	4
