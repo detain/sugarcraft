@@ -1563,14 +1563,11 @@ final class Renderer
 
     /**
      * Content width the keybinding reference aims for, before its own border
-     * and padding — see {@see renderKeyHelp()}. Chosen to hold the widest
-     * declared row ({@see KeyBindingRegistry}'s key column plus its longest
-     * description) without truncation on any terminal wide enough for it:
-     * measured at 58 columns (a 14-column key field for `Ctrl+Shift+Tab`, one
-     * space, and `Send, or accept the highlighted "/" command`).
-     * `KeyHelpTest::testScrollingThroughItShowsEveryLiveBinding()` is what
-     * keeps that headroom honest — it asserts every description is painted in
-     * FULL, so a row grown past this width fails rather than being clipped.
+     * and padding — see {@see renderKeyHelp()}. All but a few declared rows
+     * ({@see KeyBindingRegistry}'s key column plus the description) fit it on
+     * one line; the rest continue on a second.
+     * `KeyHelpTest::testScrollingThroughItShowsEveryLiveBindingInFull()`
+     * asserts that every description is painted whole.
      *
      * It is the FLOOR of the overlay ladder ({@see \SugarCraft\Code\Tui\OverlayWidth}):
      * a longer row (a translated description, a user's command binding)

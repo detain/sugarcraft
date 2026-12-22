@@ -145,7 +145,7 @@ final class SidePaneRowClickTest extends TestCase
         $this->frame($app);
         $chat = $app->chat;
         $this->assertNotNull($chat);
-        $helped = $app->withChat((new \ReflectionMethod($chat, 'mutate'))->invoke($chat, ['keyHelp' => 0]));
+        $helped = $app->withChat((new \ReflectionMethod($chat, 'mutate'))->invoke($chat, ['keyHelp' => new \SugarCraft\Code\Tui\Keys\KeyReferenceView()]));
 
         $after = (new \ReflectionMethod(App::class, 'dispatchChromeClick'))
             ->invoke($helped, LiveRenderer::SIDE_ROW_ZONE_PREFIX . 'agents:run-1')[0];

@@ -90,7 +90,8 @@ final class SlashMenuTierBadgeTest extends TestCase
     {
         // '/he' can only match the popup's /help row — the input echoes '/he'.
         $row = $this->rowContaining($this->frame([], '/he'), '/help');
-        self::assertStringNotContainsString('[', $row, 'a row with no file behind it must not claim one');
+        // Its argument hint is all that stands between the name and the text.
+        self::assertStringContainsString('/help [command] — ', $row, 'a row with no file behind it must not claim one');
     }
 
     public function testWidthPressureCutsTheDescriptionNotTheBadge(): void

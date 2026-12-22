@@ -19,8 +19,8 @@ use SugarCraft\Code\Lang;
  * joins for C-PRV-1.a: the /effort verdict's shape phrases emit their own
  * `chat.effort.shape.*` rows from `src/Providers/`. Widened for W27-m2 over the
  * full stranded-key census (wave review MAJOR-2, option (a)): the dial rows
- * `src/Commands/EffortDial.php` asks, the incognito band `src/Renderer.php`
- * paints, and the ask-home of every remaining stranded row — `src/Theme.php`,
+ * `src/Commands/EffortDial.php` asks, the `/help <name>` card of
+ * `src/Commands/CommandHelp.php`, the incognito band `src/Renderer.php` paints, and the ask-home of every remaining stranded row — `src/Theme.php`,
  * `src/Diagnostics/RuntimeNoticeSink.php`, `src/Support/StartupSummary.php`,
  * `src/Attachments/FileMentions.php`, `src/Permissions/SavedRules.php`,
  * `src/Cli/LaunchContext.php`.
@@ -176,7 +176,7 @@ final class ChatHostLangCatalogueTest extends TestCase
         // are named by Agents/ModelChoice.php, the one ladder every door shares.
         // The background-shell end rows (chat.background.shell.*) are asked
         // for by Chat/ShellEndNotice.php, the line HandlesShellEnds writes.
-        $files = [self::SRC . '/Agents/ModelChoice.php', self::SRC . '/Chat.php', self::SRC . '/Support/LaunchWarningSummary.php', self::SRC . '/Chat/ScheduleVerdicts.php', self::SRC . '/Chat/ShellEndNotice.php', self::SRC . '/Permissions/SessionPermissionMemo.php', self::SRC . '/Permissions/PermissionPrompt.php', self::SRC . '/Backend/PendingAsk.php', self::SRC . '/Backend/EngineBackend.php', self::SRC . '/Runtime.php', self::SRC . '/Goal/GoalLoop.php', self::SRC . '/Providers/EffortGate.php', self::SRC . '/Context/InstructionFileLoader.php', self::SRC . '/Context/InstructionDiffTracker.php', self::SRC . '/Commands/EffortDial.php', self::SRC . '/Renderer.php', self::SRC . '/Theme.php', self::SRC . '/Diagnostics/RuntimeNoticeSink.php', self::SRC . '/Support/StartupSummary.php', self::SRC . '/Attachments/FileMentions.php', self::SRC . '/Permissions/SavedRules.php', self::SRC . '/Cli/LaunchContext.php', self::SRC . '/Cli/Bootstrap.php', self::SRC . '/Context/CompactionSource.php', self::SRC . '/Commands/TasksCommand.php', self::SRC . '/Tui/Components/TasksPane.php', self::SRC . '/Skills/SkillFrontmatter.php', self::SRC . '/Skills/SkillLoader.php'];
+        $files = [self::SRC . '/Agents/ModelChoice.php', self::SRC . '/Chat.php', self::SRC . '/Support/LaunchWarningSummary.php', self::SRC . '/Chat/ScheduleVerdicts.php', self::SRC . '/Chat/ShellEndNotice.php', self::SRC . '/Permissions/SessionPermissionMemo.php', self::SRC . '/Permissions/PermissionPrompt.php', self::SRC . '/Backend/PendingAsk.php', self::SRC . '/Backend/EngineBackend.php', self::SRC . '/Runtime.php', self::SRC . '/Goal/GoalLoop.php', self::SRC . '/Providers/EffortGate.php', self::SRC . '/Context/InstructionFileLoader.php', self::SRC . '/Context/InstructionDiffTracker.php', self::SRC . '/Commands/EffortDial.php', self::SRC . '/Commands/CommandHelp.php', self::SRC . '/Renderer.php', self::SRC . '/Theme.php', self::SRC . '/Diagnostics/RuntimeNoticeSink.php', self::SRC . '/Support/StartupSummary.php', self::SRC . '/Attachments/FileMentions.php', self::SRC . '/Permissions/SavedRules.php', self::SRC . '/Cli/LaunchContext.php', self::SRC . '/Cli/Bootstrap.php', self::SRC . '/Context/CompactionSource.php', self::SRC . '/Commands/TasksCommand.php', self::SRC . '/Tui/Components/TasksPane.php', self::SRC . '/Skills/SkillFrontmatter.php', self::SRC . '/Skills/SkillLoader.php'];
         foreach (new \RecursiveDirectoryIterator(self::SRC . '/Chat/Handlers', \FilesystemIterator::SKIP_DOTS | \FilesystemIterator::UNIX_PATHS) as $handlerFile) {
             if ($handlerFile->isFile() && $handlerFile->getExtension() === 'php') {
                 $files[] = $handlerFile->getPathname();
