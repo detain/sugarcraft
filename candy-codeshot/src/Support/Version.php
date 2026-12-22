@@ -60,9 +60,9 @@ final class Version
     /**
      * Read and normalize the version stamp inside an archive, or null when the
      * path is empty, is not a file, is not a readable phar, or its stamp does
-     * not parse as a comparable release or a dev-<sha> build stamp. Every
-     * failure mode falls back to null rather than throwing — a corrupt archive
-     * must not crash --version.
+     * not parse as a comparable release or a dev identity ('dev-<sha>' or
+     * 'dev-build'). Every failure mode falls back to null rather than
+     * throwing — a corrupt archive must not crash --version.
      */
     public static function fromPharMetadata(string $archivePath): ?string
     {
