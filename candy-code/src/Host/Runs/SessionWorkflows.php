@@ -9,6 +9,7 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRun;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
 use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowResult;
@@ -95,7 +96,7 @@ final class SessionWorkflows
         $current = $this->withSettled(array_values($current), $live + $byRun, $reportBytes);
 
         return array_map(
-            static fn (array $row): array => array_diff_key($row, ['at' => 1]),
+            fn (array $row): array => $this->toldResumable(array_diff_key($row, ['at' => 1])),
             [...$current, ...array_values(array_diff_key($live, $byRun))],
         );
     }
@@ -149,6 +150,23 @@ final class SessionWorkflows
     private function isSaved(string $runId): bool
     {
         return $this->engine instanceof WorkflowEngine && $this->engine->storedPlanIsSaved($runId);
+    }
+
+    /**
+     * $row, saying that `workflow.resume` can go on with its run when it can.
+     *
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function toldResumable(array $row): array
+    {
+        $runId = $row['workflowId'] ?? null;
+        $directory = $this->directory();
+
+        return $row['running'] === false && \is_string($runId) && $directory !== null && ResumableRuns::canResume($directory, $runId, WorkflowRunId::isValid($runId) ? '' : $this->name($runId))
+            ? [...$row, 'resumable' => true]
+            : $row;
     }
 
     /** The daemon session working on run $runId of this session, or null when none does. */

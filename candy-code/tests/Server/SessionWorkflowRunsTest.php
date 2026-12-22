@@ -111,6 +111,23 @@ final class SessionWorkflowRunsTest extends TestCase
         self::assertSame(['failed', false, 'no backend'], [$row['status'], $row['running'], $row['report']]);
     }
 
+    /** Whether a run can go on is its record's to say, not how it ended. */
+    public function testAFailedRunIsSaidToBeResumableOnlyWithARecordToGoOnFrom(): void
+    {
+        $this->daemonSettled('failed', 'no backend');
+        $this->toolCall($this->launch());
+        self::assertArrayNotHasKey('resumable', $this->runs()[0]);
+
+        $directory = $this->engine->runRecordDirectory();
+        file_put_contents("{$directory}/{$this->run}.json", json_encode(['workflowId' => $this->run, 'planRun' => true, 'status' => 'failed']));
+        self::assertArrayNotHasKey('resumable', $this->runs()[0], 'its plan is gone');
+        file_put_contents("{$directory}/{$this->run}.plan", json_encode(['plan' => self::SURVEY]));
+        self::assertTrue($this->runs()[0]['resumable'] ?? null);
+
+        file_put_contents("{$directory}/{$this->run}.json", json_encode(['workflowId' => $this->run, 'planRun' => true, 'status' => 'completed']));
+        self::assertArrayNotHasKey('resumable', $this->runs()[0]);
+    }
+
     public function testPauseReachesARunOfTheDaemon(): void
     {
         $this->daemonWorks();

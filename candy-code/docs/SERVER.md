@@ -636,7 +636,7 @@ it and the two tables below are generated from the code
 | `workflow.list` | read |  | — | The workflows /workflow run can start. |
 | `workflow.message` | write | yes | `sessionId`, `runId`, `stepId`, `text` | Message the running agent of one step of a workflow run. |
 | `workflow.pause` | write | yes | `workflowId` | Pause a workflow run before its next stage; with a sessionId, also one the daemon runs for that session. |
-| `workflow.resume` | write | yes | `sessionId`, `workflowId` | Resume a paused workflow run in a session. |
+| `workflow.resume` | write | yes | `sessionId`, `workflowId` | Go on with a workflow run of a session that was stopped or failed. |
 | `workflow.run` | write | yes | `sessionId`, `name` | Run a workflow in a session, as /workflow run does: it occupies the session's turn. |
 | `workflow.runs` | read |  | `sessionId` | The workflow runs of a session as they stand now: /workflow runs and Workflow tool calls, in the background too. |
 | `workflow.status` | read |  | `workflowId` | A workflow run's status; with a sessionId, also of one the daemon runs for that session. |
@@ -1290,12 +1290,17 @@ long as their record is kept ([`workflow.keepRuns`](SETTINGS.md)): a workflow
 whatever language the report is in. The model's workflows go on in the background after
 their call returned: such a row is `running` until the daemon says otherwise,
 names its background session (`bgId`), and then carries the report the run
-left. `workflowId` is the run id the other methods take, and `pausable` says
-that `workflow.pause` can reach the run now. Name the session (`sessionId`) in
+left. `workflowId` is the run id the other methods take, `pausable` says that
+`workflow.pause` can reach the run now, and `resumable` that `workflow.resume`
+can go on with it: it was stopped or failed, left a record, and nobody works on
+it. Name the session (`sessionId`) in
 `workflow.pause` and `workflow.status` to reach a background run: only the
 session that started it can, and any other is told `workflow_not_running` or
 `workflow_not_found`. The pause of one is answered once its process has
 stopped, a run that is paused already is answered `paused` again, and `workflow.resume` takes it up again.
+What `workflow.resume` goes on with, and what it refuses and why, is the same as for
+`/workflow resume` ([WORKFLOWS.md](WORKFLOWS.md#pause-resume-status)); the
+refusal is the turn's reply.
 
 **A workflow's steps.** `workflow.steps` (`{sessionId, runId, cursor?}`) lists
 the agents and commands a run started, in order, up to 200 at a time: the

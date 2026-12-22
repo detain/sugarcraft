@@ -77,7 +77,7 @@ final class WorkflowMethods
         $registry->add(MethodSpec::new('workflow.list', Scope::Read, 'The workflows /workflow run can start.', self::list(...)));
         $registry->add(MethodSpec::new('workflow.run', Scope::Write, 'Run a workflow in a session, as /workflow run does: it occupies the session\'s turn.', self::run(...), true));
         $registry->add(MethodSpec::new('workflow.pause', Scope::Write, 'Pause a workflow run before its next stage; with a sessionId, also one the daemon runs for that session.', self::pause(...), true));
-        $registry->add(MethodSpec::new('workflow.resume', Scope::Write, 'Resume a paused workflow run in a session.', self::resume(...), true));
+        $registry->add(MethodSpec::new('workflow.resume', Scope::Write, 'Go on with a workflow run of a session that was stopped or failed.', self::resume(...), true));
         $registry->add(MethodSpec::new('workflow.status', Scope::Read, 'A workflow run\'s status; with a sessionId, also of one the daemon runs for that session.', self::status(...)));
         $registry->add(MethodSpec::new('workflow.steps', Scope::Read, 'The steps of a workflow run this session started, in the order they began; workflow.progress then says which changed.', self::steps(...)));
         $registry->add(MethodSpec::new('workflow.transcript', Scope::Read, 'The transcript of one step of a workflow run, read from a byte offset.', self::transcript(...)));

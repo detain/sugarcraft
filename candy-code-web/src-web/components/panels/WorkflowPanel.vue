@@ -132,12 +132,6 @@ function rowKey(run: WorkflowRun, index: number): string {
   return run.toolCallId ?? run.workflowId ?? `#${runs.value.length - index}`
 }
 
-/** Whether `/workflow resume` can take the run up again: one that stopped, or a background one that failed. */
-function resumable(run: WorkflowRun): boolean {
-  if (run.running || !run.workflowId) return false
-  return run.status === 'paused' || run.status === 'orphaned' || (run.status === 'failed' && run.bgId !== undefined)
-}
-
 function label(run: WorkflowRun): string {
   return run.name || t(run.source === 'tool' ? 'web.panels.wf_unnamed_plan' : 'web.panels.wf_unnamed')
 }
@@ -169,7 +163,7 @@ function label(run: WorkflowRun): string {
         <div v-if="opened === rowKey(run, i)" class="body">
           <MessageMarkdown v-if="run.report" :text="run.report" />
           <p v-else-if="run.running" class="empty">{{ t('web.panels.wf_running') }}</p>
-          <div v-if="canWrite && resumable(run)" class="actions">
+          <div v-if="canWrite && run.resumable && !run.running" class="actions">
             <button type="button" data-testid="workflow-resume" :disabled="busy || acting" @click="act(() => workflows.resume(sessionId, run.workflowId!))">{{ t('web.panels.wf_resume') }}</button>
           </div>
         </div>
