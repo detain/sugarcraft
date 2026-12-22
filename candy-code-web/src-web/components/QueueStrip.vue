@@ -4,8 +4,7 @@ import { t } from '../lib/i18n'
 import type { QueueEntry } from '../protocol/generated'
 
 /**
- * CW-EN-EU02: `flashKey` is the newest steer-notice key SessionView has
- * seen. Each change remounts the flash node (:key below), restarting the
+ * CW-EN-EU02: `flashKey` is the newest message handed to the running turn. Each change remounts the flash node (:key below), restarting the
  * one-shot fade; it rides beside the queue strip, not inside its v-if, so an
  * already-drained queue still shows the steer landing.
  */
@@ -34,7 +33,7 @@ function hiddenChars(text: string): number {
 </script>
 
 <template>
-  <p v-if="flashKey" :key="flashKey" class="steer-flash" data-testid="steer-flash" aria-hidden="true">⇥</p>
+  <p v-if="flashKey" :key="flashKey" class="steer-flash" data-testid="steer-flash" role="status">⇥ {{ t('web.transcript.steered') }}</p>
   <section v-if="queue.length > 0" class="strip">
     <div class="head">
       <span class="count">{{ t('web.composer.queue_count', { n: queue.length }) }}</span>

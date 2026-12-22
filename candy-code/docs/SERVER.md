@@ -706,7 +706,8 @@ decides what a new prompt does:
 - `steer` hands the text to the running turn at its next step —
   `admitted: "steered"` with a `steerId`, and a `turn.steered` event. It is
   also held in the queue, so it is never lost: if the turn ends before reading
-  it, it goes out as the next turn; if the turn read it, it leaves the queue;
+  it, it goes out as the next turn; if the turn read it, it leaves the queue
+  there and then, and a UI-only `message.created` row says so with its text;
 - `interrupt` steers too, but the running step's tool calls that have not
   started are skipped so the turn reads it first; nothing running is
   cancelled.

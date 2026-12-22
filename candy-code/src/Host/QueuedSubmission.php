@@ -7,6 +7,8 @@ namespace SugarCraft\Code\Host;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Attachment;
 use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Lang;
+use SugarCraft\Code\Message;
 
 /**
  * One entry of {@see SessionHost}'s queue: a submission that arrived while a
@@ -41,6 +43,8 @@ final class QueuedSubmission
         public readonly ?string $queueId = null,
         /** Whether the harness wrote the text ({@see SubmitOptions}). */
         public readonly bool $notice = false,
+        /** Whether the transcript already says that the turn read this entry ({@see noteDeliveries()}). */
+        private readonly bool $noted = false,
     ) {
     }
 
@@ -95,6 +99,44 @@ final class QueuedSubmission
     }
 
     /**
+     * $queue without the entries the turn has read since the last look, and the
+     * rows that say it did, in the TUI's words: the user's whole message where
+     * it landed, or that a background result did. One that still has its
+     * attachments to send stays queued, marked, so it is said once.
+     *
+     * UI-only rows: the model already has the text. Without them the message
+     * would leave the queue and appear nowhere, live or after a reload.
+     *
+     * @param list<self> $queue
+     * @return array{0: list<self>, 1: list<Message>}
+     */
+    public static function noteDeliveries(array $queue): array
+    {
+        $kept = [];
+        $rows = [];
+        foreach ($queue as $entry) {
+            $step = $entry->noted ? null : $entry->deliveredAtStep();
+            if (!$entry->isSpent()) {
+                $kept[] = $step === null ? $entry : $entry->mutate(['noted' => true]);
+            }
+            if ($step === null) {
+                continue;
+            }
+            $rows[] = Message::user($entry->isAnnouncement()
+                ? Lang::t('chat.background.delivered', ['step' => $step])
+                : Lang::t('host.turn.steered', ['step' => $step, 'text' => $entry->text]))->withUiOnly();
+        }
+
+        return [$kept, $rows];
+    }
+
+    /** Whether the server wrote this entry itself, to hand over a settled background result. */
+    private function isAnnouncement(): bool
+    {
+        return !$this->resolveMentions && BackgroundSession::isAnnouncement($this->text);
+    }
+
+    /**
      * Whether nothing of this entry is left to send: the turn read its text
      * and it carried no attachments.
      */
@@ -145,9 +187,7 @@ final class QueuedSubmission
         $texts = [];
         $kept = [];
         foreach ($queue as $entry) {
-            if ($entry->attachments !== [] || $entry->resolveMentions || $entry->deliveredAtStep() !== null
-                || !BackgroundSession::isAnnouncement($entry->text)
-            ) {
+            if ($entry->attachments !== [] || $entry->deliveredAtStep() !== null || !$entry->isAnnouncement()) {
                 $kept[] = $entry;
                 continue;
             }
@@ -174,6 +214,7 @@ final class QueuedSubmission
             'steeredInto' => $this->steeredInto,
             'queueId' => $this->queueId,
             'notice' => $this->notice,
+            'noted' => $this->noted,
             ...$changes,
         ];
 
@@ -185,6 +226,7 @@ final class QueuedSubmission
             $state['steeredInto'],
             $state['queueId'] === null ? null : (string) $state['queueId'],
             (bool) $state['notice'],
+            (bool) $state['noted'],
         );
     }
 }

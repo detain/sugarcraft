@@ -1,7 +1,7 @@
 /**
  * CW-EN-EU02 (paint half): a steered prompt must flash where the user watches
  * steering happen — the queue strip. QueueStrip gains an optional `flashKey`:
- * when SessionView sees a new steer-notice key, a one-shot fade plays.
+ * when a new message is handed to the running turn, a one-shot fade plays.
  * The strip itself keeps its queue-driven v-if; the flash is its own node so
  * an empty queue shows the flash without empty-queue chrome.
  *
@@ -29,9 +29,9 @@ function openStrip(props: Record<string, unknown>) {
 
 describe('QueueStrip steer flash (CW-EN-EU02)', () => {
   it('shows the flash with an empty queue and no strip chrome', () => {
-    const wrapper = openStrip({ flashKey: 'steered:st1' })
+    const wrapper = openStrip({ flashKey: 'st1' })
     expect(wrapper.find('[data-testid="steer-flash"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="steer-flash"]').text()).toBe('⇥')
+    expect(wrapper.find('[data-testid="steer-flash"]').text()).toBe('⇥ Steered into the running turn')
     expect(wrapper.find('.strip').exists()).toBe(false)
   })
 
@@ -42,7 +42,7 @@ describe('QueueStrip steer flash (CW-EN-EU02)', () => {
   })
 
   it('flashes alongside a live queue', () => {
-    const wrapper = openStrip({ queue: [entry], flashKey: 'steered:st1' })
+    const wrapper = openStrip({ queue: [entry], flashKey: 'st1' })
     expect(wrapper.find('.strip').exists()).toBe(true)
     expect(wrapper.find('[data-testid="steer-flash"]').exists()).toBe(true)
   })
@@ -78,18 +78,11 @@ describe('queue row honest truncation (candy-code-web-STEP-30)', () => {
 
 describe('steer flash mechanism (source scan)', () => {
   const stripSrc = readFileSync(resolve(process.cwd(), 'src-web/components/QueueStrip.vue'), 'utf8')
-  const viewSrc = readFileSync(resolve(process.cwd(), 'src-web/views/SessionView.vue'), 'utf8')
 
   it('the flash node is keyed by flashKey so a new steer remounts and restarts the fade', () => {
     expect(/<p[^>]*v-if="flashKey"[^>]*:key="flashKey"/.test(stripSrc) || /:key="flashKey"[^>]*v-if="flashKey"/.test(stripSrc)).toBe(true)
     expect(/animation:\s*steer-fade/.test(stripSrc)).toBe(true)
     expect(/@keyframes steer-fade \{[^}]*\n\s*from \{ opacity: 1; \}[^}]*\n\s*to \{ opacity: 0; \}/s.test(stripSrc)).toBe(true)
-  })
-
-  it('SessionView derives the newest steer-notice key and feeds it as flash-key', () => {
-    expect(/const lastSteerKey = computed<string \| null>\(\(\) => \{/.test(viewSrc)).toBe(true)
-    expect(/kind === 'notice' && item\.key\.startsWith\('steered:'\)/.test(viewSrc)).toBe(true)
-    expect(/<QueueStrip[^>]*:flash-key="lastSteerKey"/.test(viewSrc)).toBe(true)
   })
 })
 
@@ -120,6 +113,5 @@ describe('steer flash end to end (Wire)', () => {
     wire.event('s1', 'turn.steered', { steerId: 'st1' })
     await flushPromises()
     expect(wrapper.find('[data-testid="steer-flash"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="transcript-empty"]').exists()).toBe(false)
   })
 })

@@ -42,17 +42,12 @@ async function copyText(text: string): Promise<void> {
 }
 
 /**
- * CW-EN-EU02 / LANG REQUEST web.transcript.steered (G5-C): the reducer keeps
- * the steer row's content a locale-free glyph marker — prose is resolved at
- * presentation so a locale switch repaints rows already on screen, and the
- * replayed state never freezes whichever language the fold happened in.
- * m25 (CW-COVER-B F3): the dequeued-removal row follows the same split — the
- * key names the outcome, content carries the server's queue text verbatim
- * (never client-translated), and the prose below is chosen here so switching
- * language repaints removals already on screen.
+ * m25 (CW-COVER-B F3): a notice whose prose is the page's own keeps only its
+ * outcome in the key and the server's text, verbatim (never client-translated),
+ * in the content; the prose is chosen here, so switching language repaints the
+ * rows already on screen.
  */
 function noticeText(item: NoticeItem): string {
-  if (item.key.startsWith('steered:')) return t('web.transcript.steered')
   // m24: the askResolutionOutcome class rides the key prefix; the stored
   // content is the server's note verbatim (never client-translated).
   if (item.key.startsWith('ask-resolved:unanswered:'))

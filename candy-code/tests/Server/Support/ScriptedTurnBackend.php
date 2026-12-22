@@ -11,6 +11,8 @@ use SugarCraft\Code\Backend\InteractiveTurn;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\PermissionResolved;
+use SugarCraft\Code\Events\StepStarted;
+use SugarCraft\Code\Events\UsageUpdated;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
 
@@ -37,6 +39,8 @@ final class ScriptedTurnBackend implements InteractiveTurn
 
     private ?\Closure $onToken = null;
 
+    private ?\Closure $onStep = null;
+
     private ?CancellationSource $cancellation = null;
 
     public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
@@ -62,6 +66,7 @@ final class ScriptedTurnBackend implements InteractiveTurn
         $this->deferred = $deferred;
         $this->onEvent = $onEvent === null ? null : \Closure::fromCallable($onEvent);
         $this->onToken = $onToken === null ? null : \Closure::fromCallable($onToken);
+        $this->onStep = $onStep === null ? null : \Closure::fromCallable($onStep);
         $this->cancellation = $cancellation;
         $cancellation?->onCancel(static function () use ($deferred): void {
             $deferred->reject(new \RuntimeException('cancelled'));
@@ -85,6 +90,14 @@ final class ScriptedTurnBackend implements InteractiveTurn
     {
         if ($this->onEvent !== null) {
             ($this->onEvent)($event);
+        }
+    }
+
+    /** Report a step's start, or what its request cost, as the turn child's own frames do. */
+    public function step(StepStarted|UsageUpdated $event): void
+    {
+        if ($this->onStep !== null) {
+            ($this->onStep)($event);
         }
     }
 

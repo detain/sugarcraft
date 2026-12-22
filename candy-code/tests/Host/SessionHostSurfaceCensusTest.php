@@ -78,7 +78,8 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * round 1 added `queueIndexOf` the same way (the RAW-offset half of that id
      * pairing: the index `removeQueued()` consumes, which the null-filtered
      * `queueIds()` list is not), taking it to 110 methods and 44 public
-     * signatures.
+     * signatures. `noteDeliveredSteers` (the transcript rows for the messages
+     * a running turn has read) was added the same way, taking it to 111.
      *
      * `answer()` took a trailing `$byUser` (whether a person refused), so its
      * two rows differ from the pre-split ones by that parameter.
@@ -236,7 +237,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "CONSTANTS 2\n",
             "  private CONTEXT_CHANGING_COMMANDS = [\"rules\",\"memory\",\"init\"]\n",
             "  private RESOLUTIONS_KEPT = 64\n",
-            "METHODS 110\n",
+            "METHODS 111\n",
             "  private __construct(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, SugarCraft\\Code\\Host\\TranscriptStore \$transcripts, ?SugarCraft\\Code\\Session\\SessionLock \$lease, array \$history, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig, ?array \$customCommands, ?Closure \$mcpProvider, bool \$ephemeral = false, ?string \$ephemeralName = null) hidden\n",
             "  private admit(string \$text, SugarCraft\\Code\\Host\\SubmitOptions \$options): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
             "  private admitExpanded(string \$typed, ?string \$expanded, ?SugarCraft\\Code\\Commands\\CommandSpec \$spec = null): SugarCraft\\Code\\Host\\TurnTicket hidden\n",
@@ -296,6 +297,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private meter(): SugarCraft\\Code\\Host\\ContextMeter hidden\n",
             "  public modelOverride(): ?array public\n",
             "  public static new(string \$sessionId, SugarCraft\\Code\\Host\\WorkspaceContext \$workspace, array \$history = [], ?SugarCraft\\Code\\Host\\TranscriptStore \$transcripts = null, ?SugarCraft\\Code\\Session\\SessionLock \$lease = null, ?SugarCraft\\Code\\Context\\CompactorConfig \$compactorConfig = null, ?array \$customCommands = null, ?Closure \$mcpProvider = null, bool \$ephemeral = false, ?string \$ephemeralName = null): self public\n",
+            "  private noteDeliveredSteers(): void hidden\n",
             "  private occupancy(array \$history): SugarCraft\\Code\\Context\\ContextOccupancy hidden\n",
             "  private occupy(SugarCraft\\Code\\Host\\Commands\\CommandEffect \$effect): void hidden\n",
             "  public onClientCall(?Closure \$hook): void public\n",

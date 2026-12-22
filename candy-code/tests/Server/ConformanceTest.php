@@ -225,6 +225,42 @@ final class ConformanceTest extends TestCase
         self::assertContains($queued['queueId'], \array_column(\array_column($client->events('turn.dequeued'), 'data'), 'queueId'));
     }
 
+    public function testASteeredMessageShowsInTheTranscriptWhereTheTurnReadIt(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $client->call('session.subscribe', ['sessionId' => $sessionId]);
+        $this->fixture->run();
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'first']);
+        $read = $client->call('session.send', ['sessionId' => $sessionId, 'text' => "look at\ntests too", 'delivery' => 'steer']);
+        $unread = $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'and the docs', 'delivery' => 'steer']);
+        // How the server hands over a settled background result.
+        $result = $this->fixture->hub->get($sessionId)?->submit("[Background session sess_1 ('lint') completed]\nall clean", \SugarCraft\Code\Host\SubmitOptions::new()->withDelivery(\SugarCraft\Code\Backend\QueueMode::Steer)->withResolveMentions(false));
+
+        $turn = $this->fixture->backend->cancellation();
+        $turn?->acknowledgeSteer($read['steerId'], 2);
+        $turn?->acknowledgeSteer((string) $result?->steerId, 2);
+        $this->fixture->backend->step(new \SugarCraft\Code\Events\StepStarted(2, 10));
+        $this->fixture->run(0.08);
+        $this->fixture->backend->step(new \SugarCraft\Code\Events\StepStarted(3, 10));
+        $this->fixture->run(0.08);
+
+        $said = ["↪ steered at step 2 · look at\ntests too", '↪ background result delivered at step 2'];
+        $rows = static fn (array $messages): array => \array_column(\array_filter($messages, static fn (array $row): bool => ($row['uiOnly'] ?? false) === true), 'content');
+        self::assertSame($said, $rows(\array_column($client->events('message.created'), 'data')), 'said once, while the turn still runs');
+        self::assertSame($said, $rows($client->call('session.get', ['sessionId' => $sessionId])['messages']), 'and still there for a client that loads the session now');
+        self::assertSame(['and the docs'], \array_column($client->call('session.queue', ['sessionId' => $sessionId])['items'], 'text'), 'what was read no longer waits');
+        self::assertContains($read['queueId'], \array_column(\array_column($client->events('turn.dequeued'), 'data'), 'queueId'));
+
+        // Read after the last step event: said before the reply that read it.
+        $turn?->acknowledgeSteer($unread['steerId'], 4);
+        $this->fixture->backend->settle(Message::assistant('done'));
+        $this->fixture->run();
+        $messages = $client->call('session.get', ['sessionId' => $sessionId])['messages'];
+        self::assertSame(['↪ steered at step 4 · and the docs', 'done'], \array_column(\array_slice($messages, -2), 'content'));
+        self::assertSame(['first'], $this->fixture->backend->sent, 'nothing the turn read goes out again');
+    }
+
     /**
      * ccweb-parity-002: two identically-worded queued prompts are two entries,
      * and `turn.dequeued` pairs them by queue id. Both orders are pinned:

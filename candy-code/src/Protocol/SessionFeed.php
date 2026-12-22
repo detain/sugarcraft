@@ -559,6 +559,14 @@ final class SessionFeed
                 }
                 break;
 
+            case SessionEvent::MESSAGE_CREATED:
+                // The row that says the running turn has read a steered
+                // message: it stops waiting now, not when the turn ends.
+                if (($event->data['uiOnly'] ?? false) === true) {
+                    $this->reconcileQueue();
+                }
+                break;
+
             case SessionEvent::TURN_STARTED:
                 $this->offsets = [];
                 $this->narrationTail = '';

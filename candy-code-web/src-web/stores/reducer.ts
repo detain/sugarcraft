@@ -162,6 +162,8 @@ export interface SessionState {
    * nothing else follows from it.
    */
   turnStartedAt: number | null
+  /** The newest message handed to the running turn; live-only. */
+  lastSteerId: string | null
 }
 
 export function createState(sessionId: string): SessionState {
@@ -190,6 +192,7 @@ export function createState(sessionId: string): SessionState {
     leadRows: [],
     suggestedPrompt: null,
     turnStartedAt: null,
+    lastSteerId: null,
   }
 }
 
@@ -343,6 +346,7 @@ export function applySnapshot(state: SessionState, snapshot: SessionSnapshot): v
   state.reasoning = null
   // C-CTX-2.d: the suggestion is live-only — a snapshot never carries one.
   state.suggestedPrompt = null
+  state.lastSteerId = null
   // CW-QUAL-A MINOR1 (m28): the turn-cost carrier is live-turn state on the
   // same law — the snapshot already bills its spend into spentUsd. A carrier
   // that survived the RESET boundary let a replayed turn.completed fold the
@@ -800,14 +804,10 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     }
 
     case 'turn.steered': {
-      // CW-EN-EU02: a mid-turn steer arrives as a durable frame whose payload
-      // carries only {steerId, turnId} — the steered text never crosses the
-      // wire. Until the web i18n chain opens a key for prose (filed as
-      // LANG REQUEST web.transcript.steered), the fold is the tab-arrow glyph
-      // alone: presence without untranslated English, idempotent by steerId
-      // so a replay replaces its own row instead of stacking copies.
-      const { data } = envelope
-      upsert(state, { kind: 'notice', key: `steered:${data.steerId}`, level: 'info', content: '⇥' })
+      // The message itself shows in the queue until the turn reads it, then
+      // as the row the server writes where it landed. This frame only says it
+      // was handed over: the dock's one-shot cue keys on it.
+      state.lastSteerId = envelope.data.steerId
       break
     }
 

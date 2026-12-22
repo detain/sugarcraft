@@ -138,10 +138,6 @@ describe('TranscriptItem: dequeued-removal rows paint localized prose (m25)', ()
     expect(notice('dequeued:removed:q2', '').find('.notice').text()).toBe('Queued prompt removed')
   })
 
-  it('still paints the steer row from its key alone, glyph content ignored', () => {
-    expect(notice('steered:s1', '⇥').find('.notice').text()).toBe('Steered into the running turn')
-  })
-
   it('leaves every other notice row rendering its content unchanged', () => {
     expect(notice('plain-echo', 'some echo').find('.notice').text()).toBe('some echo')
   })

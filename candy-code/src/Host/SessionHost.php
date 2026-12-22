@@ -1617,6 +1617,8 @@ final class SessionHost
             $this->foldLeftoverAnswers($generation);
             $this->inbox->exchangeArray([]);
             $this->settleOpenAsks('the turn ended');
+            // A receipt no step event followed: before the reply that read it.
+            $this->noteDeliveredSteers();
             $this->history[] = $reply;
             $this->turn = null;
             $this->applyApprovedPlanExit();
@@ -1858,6 +1860,20 @@ final class SessionHost
         }
 
         $runner->recordEvent($turn, $event);
+        // The child reads its steers at the top of a step, ahead of that
+        // step's event on the same socket, so what it read is known by now.
+        if ($event instanceof \SugarCraft\Code\Events\StepStarted) {
+            $this->noteDeliveredSteers();
+        }
+    }
+
+    /** Say in the transcript which held messages the running turn has read, where it read them. */
+    private function noteDeliveredSteers(): void
+    {
+        [$this->queue, $rows] = QueuedSubmission::noteDeliveries($this->queue);
+        foreach ($rows as $row) {
+            $this->appendMessageRow($row);
+        }
     }
 
     /**
