@@ -103,7 +103,9 @@ async function create(): Promise<void> {
 
 provideClientAction('close-tab', ({ sessionId }) => close(sessionId))
 provideClientAction('close-other-tabs', ({ sessionId }) => {
-  for (const id of layout.tabs.filter((tab) => tab !== sessionId)) layout.closeTab(id)
+  // One still at work, or waiting for an answer, stays in view, as in the terminal.
+  const working = (id: string) => ['busy', 'waiting_permission'].includes(status(id))
+  for (const id of layout.tabs.filter((tab) => tab !== sessionId && !working(tab))) layout.closeTab(id)
   layout.focus(sessionId)
 })
 

@@ -192,7 +192,10 @@ function onPushNavigate(event: MessageEvent): void {
 // What the page does itself for a command (`command.list` says which).
 provideClientAction('show-keys', () => { helpOpen.value = true })
 provideClientAction('open-docs', () => { window.open(DOCS_URL, '_blank', 'noopener') })
-provideClientAction('open-settings', async ({ args }) => { await router.push({ name: 'settings', query: args === '' ? {} : { q: args } }) })
+provideClientAction('open-settings', async ({ args }) => {
+  // The page reads the files anew each time it opens, so `reload` is just that.
+  await router.push({ name: 'settings', query: args === '' || args === 'reload' ? {} : { q: args } })
+})
 provideClientAction('generate', () => panels.show('generate'))
 provideClientAction('change-theme', ({ args }) => {
   if (args === '') settings.cycleTheme()

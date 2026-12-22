@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView, type Router } from 'vue-router'
+import { runClientAction } from '../../../lib/clientActions'
 import { useLayoutStore } from '../../../stores/layout'
 import SessionTabs from '../SessionTabs.vue'
 import { ask, summary, Wire } from './harness'
@@ -99,6 +100,20 @@ describe('session tabs: the + button (P-TABS.h)', () => {
 
     expect(wrapper.find('[data-testid="new-session-error"]').exists()).toBe(false)
     expect(tabIds(wrapper)).toEqual(['a', 'd'])
+  })
+})
+
+describe('session tabs: close the others', () => {
+  it('keeps the tabs that are at work', async () => {
+    const { wire, wrapper } = await setUp()
+    for (const [id, status] of [['b', 'idle'], ['c', 'busy'], ['d', 'waiting_permission']] as const) {
+      wire.serverEvent('session.created', summary(id, { status }))
+      useLayoutStore().openTab(id)
+    }
+    await flushPromises()
+    await runClientAction('close-other-tabs', { args: '', sessionId: 'a' })
+    await flushPromises()
+    expect(tabIds(wrapper)).toEqual(['a', 'c', 'd'])
   })
 })
 
