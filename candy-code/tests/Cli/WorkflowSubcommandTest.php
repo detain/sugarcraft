@@ -971,8 +971,11 @@ PHP;
         if ($signalAfterMarker !== null) {
             $deadline = \microtime(true) + self::STAGE_START_WAIT_SECONDS;
             while (!\file_exists($signalAfterMarker)) {
-                if (\microtime(true) >= $deadline || !\proc_get_status($process)['running']) {
-                    self::fail('the backend stub never started the stage before the signal window closed');
+                $status = \proc_get_status($process);
+                if (\microtime(true) >= $deadline || !$status['running']) {
+                    $said = \stream_get_contents($pipes[1]) . \stream_get_contents($pipes[2]);
+                    \proc_terminate($process, 9);
+                    self::fail('the backend stub never started the stage: ' . ($status['running'] ? 'the run was still going after ' . self::STAGE_START_WAIT_SECONDS . ' s' : "the run ended with {$status['exitcode']}") . "; it said: {$said}");
                 }
                 \usleep(20_000);
             }

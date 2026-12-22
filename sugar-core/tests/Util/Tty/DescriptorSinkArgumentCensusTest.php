@@ -467,6 +467,16 @@ final class DescriptorSinkArgumentCensusTest extends TestCase
             . 'goodbye. The lone string literal is classify()\'s single-token fallthrough -- the exact '
             . 'shape its control fixture pins as UNCLASSIFIED, and a descriptor is never spelled as a word.',
         ],
+        'candy-code/src/Chat.php::->close($this->sessionLock->sessionId())' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, the chat leaving a session: the transcript store\'s close(string $sessionId) '
+            . 'writes what is still pending and lets go of it. The argument is a session id.',
+        ],
+        'candy-code/src/Host/SessionHost.php::->close($this->sessionId)' => [
+            DescriptorSinkScanner::VARIABLE,
+            'NOT A LIBC CALL, the same close(string $sessionId) of the transcript store when a hosted '
+            . 'session is closed. The argument is a session id.',
+        ],
         'candy-code/src/Host/SessionHub.php::->close((string)$sessionId)' => [
             DescriptorSinkScanner::UNCLASSIFIED,
             'NOT A LIBC CALL, closeAll() releasing one hub session: $this->close((string) $sessionId, '
