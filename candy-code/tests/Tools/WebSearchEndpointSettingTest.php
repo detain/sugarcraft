@@ -5,14 +5,20 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Config\Settings\ApplyMode;
 use SugarCraft\Code\Config\Settings\RiskClass;
 use SugarCraft\Code\Config\Settings\SettingsSchema;
 use SugarCraft\Code\Media\Sd\Client;
+use SugarCraft\Code\Providers\AnthropicProvider;
+use SugarCraft\Code\Providers\EchoProvider;
+use SugarCraft\Code\Providers\FallbackProvider;
+use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tools\BuiltIn\WebSearch;
+use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolLimits;
 
 /**
@@ -87,6 +93,28 @@ final class WebSearchEndpointSettingTest extends TestCase
             $this->configure($settings);
             self::assertTrue($offered(), (string) json_encode($settings));
         }
+    }
+
+    /** `anthropic` searches only inside a reply of the Anthropic provider, and a session can change its provider. */
+    public function testTheAnthropicSearchIsOfferedOnlyWhileThatProviderAnswers(): void
+    {
+        $offered = static fn (ProviderInterface $provider, WebSearch $built): bool => \in_array(
+            'WebSearch',
+            array_map(static fn (Tool $tool): string => $tool->name(), EngineBackend::new($provider, 'm')->withTools([$built])->promptTools()),
+            true,
+        );
+        $anthropic = new AnthropicProvider('sk-test', 'https://api.anthropic.com', 'claude-sonnet-4-6');
+        $fallback = static fn (ProviderInterface $primary): FallbackProvider => FallbackProvider::new($primary, 'm', ['n' => static fn (): ProviderInterface => $primary]);
+
+        $this->configure(['webSearchBackend' => 'anthropic']);
+        $built = new WebSearch();
+        self::assertTrue($offered($anthropic, $built));
+        self::assertFalse($offered(new EchoProvider(), $built), 'the same tool after a switch to another provider');
+        self::assertTrue($offered($fallback($anthropic), $built));
+        self::assertFalse($offered($fallback(new EchoProvider()), $built));
+
+        $this->configure(['webSearchEndpoint' => 'https://search.example.test/search']);
+        self::assertTrue($offered(new EchoProvider(), new WebSearch()), 'an HTTP backend serves every provider');
     }
 
     public function testTheModelIsOfferedTheMediaToolsOnlyOnceAMediaHostIsConfigured(): void

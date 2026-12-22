@@ -3914,6 +3914,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         $tools = [];
         foreach ($this->tools as $tool) {
             $tool = $limits->applyTo($tool);
+            if ($tool instanceof \SugarCraft\Code\Tools\BuiltIn\WebSearch && !$tool->isServedBy($this->primaryProvider())) {
+                continue;
+            }
             if ($tool instanceof \SugarCraft\Code\Tools\AcceptsShellOwner) {
                 // A served launch shares this tool set across its
                 // sessions, so the registry needs this turn's session id to

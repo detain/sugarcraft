@@ -156,13 +156,26 @@ class WebSearch implements Tool, ParallelSafe, BuildsFromCatalog
      * search the web when it cannot. The `anthropic` backend counts as
      * configured although no client search exists for it, because the
      * provider's own search tool takes THIS declaration's place in the
-     * request, so without it there would be no search at all.
+     * request, so without it there would be no search at all. Whether the
+     * provider can do that is asked per turn ({@see isServedBy()}), because a
+     * session can change its provider after the tools were built.
      */
     public static function fromCatalog(ToolBuildContext $context): ?self
     {
         $tool = new self();
 
         return $tool->backend->isConfigured() || $tool->backend->name() === SearchBackends::BACKEND_ANTHROPIC ? $tool : null;
+    }
+
+    /**
+     * Whether a call to this tool, offered on a request to $provider, can
+     * search at all. An HTTP backend dials for itself; `anthropic` exists only
+     * inside a reply of the provider that runs it.
+     */
+    public function isServedBy(\SugarCraft\Code\Providers\ProviderInterface $provider): bool
+    {
+        return $this->backend->name() !== SearchBackends::BACKEND_ANTHROPIC
+            || ($provider instanceof \SugarCraft\Code\Providers\AnthropicProvider && $provider->supportsServerWebSearch());
     }
 
     public function name(): string

@@ -51,7 +51,7 @@ final class ToolDocGenerator
         'mcp_list' => 'joins the set only when a frozen launch shape actually deferred an MCP server',
         'mcp_call' => 'joins the set under the same condition as `mcp_list`, its dispatch half',
         'Advisor' => 'joins the set only when the launch resolved an `advisorModel`',
-        'WebSearch' => 'joins the set only when a search backend is configured (`webSearchEndpoint`, or a hosted `webSearchBackend` with its key)',
+        'WebSearch' => 'joins the set only when a search backend is configured (`webSearchEndpoint`, a hosted `webSearchBackend` with its key, or `anthropic` while the Anthropic provider answers, which then runs the search itself)',
         'GenerateImage' => 'joins the set only when `sd.baseUrl` or `mediaBaseUrl` names a media host',
         'GenerateVideo' => 'joins the set under the same condition as `GenerateImage`',
     ];
