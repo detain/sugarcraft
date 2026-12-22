@@ -796,6 +796,21 @@ final class HelpTest extends TestCase
     }
 
     /**
+     * Without a git process it is the same commit, where Composer's reference
+     * stays at the last install. The error log's header relies on it.
+     */
+    public function testTheVersionReadWithoutGitNamesTheCommitThatRuns(): void
+    {
+        $package = (string) (new \ReflectionClass(Help::class))->getConstant('PACKAGE');
+        [$sha] = $this->probeCheckoutReference();
+
+        $this->assertSame(
+            Help::versionStringFor(InstalledVersions::getPrettyVersion($package), $sha ?? InstalledVersions::getReference($package)),
+            Help::versionString(askGit: false),
+        );
+    }
+
+    /**
      * The independent oracle for {@see Help::checkoutReference()}: walk the
      * same install path, run the same two git reads, and answer what the
      * decoration SHOULD be — or [null, false] when this install is not a
