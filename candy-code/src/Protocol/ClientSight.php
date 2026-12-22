@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Protocol;
 
 use SugarCraft\Code\Host\BackgroundEvents;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
 use SugarCraft\Code\Server\Ws\Connection;
@@ -80,15 +81,19 @@ final class ClientSight
     /** What is left of a question whose content is withheld. */
     private const WITHHELD_KEEPS = ['sessionId', 'bgId', 'askId', 'askToken', 'toolCallId', 'tool', 'askedAt', 'expiresAt'];
 
+    /** @param list<string>|null $sessions the sessions it is pinned to; null is every session */
     private function __construct(
         private readonly bool $readsQuestions,
         private readonly bool $readsDirectories,
+        private readonly ?array $sessions = null,
     ) {
     }
 
     public static function of(Client $client): self
     {
-        return new self($client->hasScope(Scope::Approve), $client->principal() !== 'viewer');
+        $viewer = $client->principal() === 'viewer';
+
+        return new self($client->hasScope(Scope::Approve), !$viewer, $viewer ? $client->viewerSessions() : null);
     }
 
     /**
@@ -103,6 +108,7 @@ final class ClientSight
         return new self(
             \in_array(Scope::Approve->value, $connection->scopes() ?? ($viewer ? [] : [Scope::Approve->value]), true),
             !$viewer,
+            $viewer ? $connection->viewerSessions() : null,
         );
     }
 
@@ -126,6 +132,20 @@ final class ClientSight
     public function readsDirectories(): bool
     {
         return $this->readsDirectories;
+    }
+
+    /** Whether what belongs to $sessionId is this client's; null is what belongs to no session. */
+    public function covers(?string $sessionId): bool
+    {
+        return $this->sessions === null || ($sessionId !== null && \in_array($sessionId, $this->sessions, true));
+    }
+
+    /** @throws RpcError when what belongs to $sessionId (null: to the project) is not this client's */
+    public function assertCovers(?string $sessionId): void
+    {
+        if (!$this->covers($sessionId)) {
+            throw RpcError::of(ErrorCode::Forbidden, Lang::t('cli.serve.tokens.session_denied'), 'viewer_session_denied');
+        }
     }
 
     /** Two clients of the same key read the same, so what is made for one serves the other. */

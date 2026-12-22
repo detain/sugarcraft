@@ -127,6 +127,33 @@ final class ClientSightTest extends TestCase
         self::assertStringNotContainsString('use the vault', (string) \json_encode($this->viewer->received()));
     }
 
+    /** `resume` names sessions by the keys of a map: a pinned client gets no other than its own there either. */
+    public function testAPinnedViewerResumesItsOwnSessionOnly(): void
+    {
+        $other = $this->fixture->session($this->owner);
+        $this->owner->call('session.subscribe', ['sessionId' => $other]);
+        $this->owner->call('session.send', ['sessionId' => $other, 'text' => 'told before']);
+        $this->fixture->run();
+        $denied = ['error' => 'viewer_session_denied'];
+
+        $all = WireClient::open($this->fixture->dispatcher, 'all', 'viewer', ['read'], 'tok-all');
+        self::assertArrayHasKey('throughSeq', $all->hello(['resume' => [$other => 0]])['resumed'][$other], 'a viewer of every session does');
+
+        foreach ([0, 1, \PHP_INT_MAX] as $n => $after) {
+            $pinned = WireClient::open($this->fixture->dispatcher, "pinned-{$n}", 'viewer', ['read'], 'tok-p', [$this->sessionId]);
+            $resumed = $pinned->hello(['resume' => [$other => $after, $this->sessionId => 0, 'sess_never_was' => $after], 'snapshotLimit' => 5])['resumed'];
+
+            self::assertSame($denied, $resumed[$other]);
+            self::assertSame($denied, $resumed['sess_never_was'], 'and is not told which others there are');
+            self::assertArrayHasKey('throughSeq', $resumed[$this->sessionId]);
+            $this->fixture->run(0.05);
+            self::assertNotSame([], $pinned->events('message.created'), 'its own arrives');
+            $this->owner->call('session.send', ['sessionId' => $other, 'text' => 'told later']);
+            $this->fixture->run(0.05);
+            self::assertDoesNotMatchRegularExpression('/told (before|later)/', (string) \json_encode($pinned->received()));
+        }
+    }
+
     /** The scope decides, whatever door the client came through. */
     public function testAClientWithoutTheApproveScopeReadsNoQuestionEither(): void
     {

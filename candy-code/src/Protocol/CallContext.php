@@ -23,11 +23,15 @@ final class CallContext
 
     /**
      * The open host of $sessionId (opened on demand), with its feed attached.
+     * A client pinned to sessions gets no other one here, whichever way it
+     * named it: not every id comes as the `sessionId` the dispatcher looks at
+     * (`server.hello` resumes sessions by the keys of a map).
      *
-     * @throws RpcError not_found / session_root_missing / session_elsewhere / session_locked
+     * @throws RpcError viewer_session_denied / not_found / session_root_missing / session_elsewhere / session_locked
      */
     public function host(string $sessionId): SessionHost
     {
+        ClientSight::of($this->client)->assertCovers($sessionId);
         $host = $this->server->host($sessionId);
         $this->server->feedFor($host);
 
