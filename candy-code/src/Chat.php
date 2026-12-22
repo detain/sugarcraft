@@ -9324,11 +9324,7 @@ final class Chat implements Model
         // The follow-up's beats go where a turn's go: the dashboard's mirror
         // (which also stores the finished run as a child session) and the
         // live registry — both services this model deliberately mutates.
-        $registry = $this->agentLive();
-        $manager = $this->agentManager;
-        $onActivity = static function (SubAgentActivity $activity) use ($registry, $manager): void {
-            $registry->apply($manager?->projectRemoteSubAgent($activity) ?? $activity);
-        };
+        [$onActivity, $onEnd] = Agents\Live\OrphanedRuns::followUp($this->agentLive(), $this->agentManager);
         $description = $state->description;
 
         return [
@@ -9337,8 +9333,9 @@ final class Chat implements Model
                 static fn (): AgentMessageSentMsg => new AgentMessageSentMsg($id, $name, $text, AgentMessageSentMsg::RESUMING),
                 Cmd::promise(static fn (): PromiseInterface => $resume
                     ->run($name, $resumeId, $text, $description, $onActivity)
-                    ->then(static function (\SugarCraft\Code\Tools\ToolResult $result) use ($id, $name, $text): AgentMessageSentMsg {
+                    ->then(static function (\SugarCraft\Code\Tools\ToolResult $result) use ($id, $name, $text, $onEnd): AgentMessageSentMsg {
                         $why = trim(strtok($result->content(), "\n") ?: '');
+                        $onEnd($why === '' ? Lang::t('chat.agents.followup.failed') : $why);
 
                         return $result->isError()
                             ? new AgentMessageSentMsg($id, $name, $text, AgentMessageSentMsg::FAILED, null, $why === '' ? Lang::t('chat.agents.followup.failed') : $why)
@@ -19365,6 +19362,7 @@ final class Chat implements Model
         $subscriptions = null;
 
         if (!$parked && ($this->hasUnannouncedShells() || ($this->backgroundSupervisor !== null && $this->backgroundSupervisor->hasActiveSessions())
+            || Agents\Live\BackgroundRunProjection::followsAny($this->agentLive()) // the poll is what ends them
             || ($this->scheduleRegistry !== null && $this->scheduleRegistry->hasEnabled()))
         ) {
             // AUT-1: a live schedule keeps the SAME tick running even with no

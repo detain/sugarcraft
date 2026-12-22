@@ -119,6 +119,12 @@ final readonly class AgentLiveState
          * @var array<string, float>
          */
         public array $phases = [],
+        /**
+         * Whether the background process this run lives in has stopped giving
+         * signs of life ({@see AgentLiveRegistry::noteStalled()}). It may come
+         * back, so the run is not over; until then nothing about it moves.
+         */
+        public bool $stalled = false,
     ) {
     }
 
@@ -272,6 +278,18 @@ final readonly class AgentLiveState
             'transcriptLog' => $finished->transcriptLog ?? $this->transcriptLog,
             'childSessionId' => $finished->childSessionId ?? $this->childSessionId,
         ]);
+    }
+
+    /** This run marked as stalled or not. */
+    public function withStalled(bool $stalled): self
+    {
+        return $stalled === $this->stalled ? $this : $this->mutate(['stalled' => $stalled]);
+    }
+
+    /** Whether the run is still under way and shows signs of life: what keeps the animation clock going. */
+    public function isGoing(): bool
+    {
+        return !$this->isFinished() && !$this->stalled;
     }
 
     public function isQueued(): bool

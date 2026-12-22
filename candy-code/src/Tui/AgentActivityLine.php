@@ -241,12 +241,13 @@ final class AgentActivityLine
 
     /**
      * A run's elapsed figure: one that counts on by itself
-     * ({@see AnimatedCells}) while the run goes, a fixed one once it ended.
+     * ({@see AnimatedCells}) while the run goes, a fixed one once it ended
+     * or stopped giving signs of life.
      * $elapsed is {@see AgentLiveState::elapsed()} at $now.
      */
     public static function elapsed(AgentLiveState $state, float $elapsed, float $now): string
     {
-        return $state->isFinished() || $state->startedAt === null
+        return !$state->isGoing() || $state->startedAt === null
             ? self::clock($elapsed)
             : AnimatedCells::since($state->startedAt, $now, self::clock(...));
     }

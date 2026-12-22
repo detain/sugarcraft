@@ -12,16 +12,20 @@ use SugarCraft\Code\App\AgentControlMsg;
 use SugarCraft\Code\App\App;
 use SugarCraft\Code\App\BackgroundSessionStoppedMsg;
 use SugarCraft\Code\App\BackgroundTickMsg;
+use SugarCraft\Code\App\DockPaneMsg;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Chat\AnimationClock;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Tui\AgentStrip;
 use SugarCraft\Code\Tui\KeyboardHandler;
+use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\Renderer;
+use SugarCraft\Core\Msg\WindowSizeMsg;
 use SugarCraft\Core\Util\Ansi;
 
 /**
@@ -109,6 +113,39 @@ final class BackgroundAgentRunsTest extends TestCase
         $state = $app->chat->agentLive()->get($this->id);
         self::assertTrue($state?->isFinished());
         self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $state?->outcome);
+    }
+
+    /** `/bg stop` settles the session between two polls, and the poll is what ends its run. */
+    public function testAStopBetweenTwoPollsStillEndsTheRunAndTheClock(): void
+    {
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+        self::assertNotNull(self::producer($app->subscriptions(), AnimationClock::SUBSCRIPTION), 'fixture: the run drives the clock');
+
+        $this->supervisor->addSession($this->session(BackgroundSessionStatus::Stopped));
+        self::assertFalse($this->supervisor->hasActiveSessions(), 'fixture: no session is left to poll for');
+        $poll = self::producer($app->subscriptions(), 'code.background-poll');
+        self::assertNotNull($poll, 'one more poll is due for the run');
+
+        [$app] = $app->update($poll());
+        self::assertTrue($app->chat->agentLive()->get($this->id)?->isFinished());
+        self::assertNull(self::producer($app->subscriptions(), 'code.background-poll'));
+        self::assertNull(self::producer($app->subscriptions(), AnimationClock::SUBSCRIPTION));
+    }
+
+    /** Nothing on screen counts for a stalled session, so nothing ticks for it. */
+    public function testAStalledSessionLeavesTheScreenStill(): void
+    {
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+        $silent = $this->supervisor->session($this->id);
+        (new \ReflectionProperty($silent, 'lastHeartbeat'))->setValue($silent, time() - 2 * BackgroundSupervisor::HEARTBEAT_TIMEOUT_SECS);
+        [$app] = $app->update(new BackgroundTickMsg());
+        self::assertSame(BackgroundSessionStatus::Stalled, $this->supervisor->session($this->id)?->status, 'fixture: no sign of life');
+        [$app] = $app->update(new WindowSizeMsg(500, 50));
+        foreach ([Pane::Agents, Pane::Tasks] as $pane) {
+            [$app] = $app->update(new DockPaneMsg('left', $pane->value));
+            $app->view();
+            self::assertNull(self::producer($app->subscriptions(), AnimationClock::SUBSCRIPTION), $pane->value);
+        }
     }
 
     public function testTheAgentViewOpensOnTheRunsOwnLog(): void

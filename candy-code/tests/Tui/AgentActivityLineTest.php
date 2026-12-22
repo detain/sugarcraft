@@ -11,6 +11,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Agents\Live\ActivityItem;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Theme;
 use SugarCraft\Code\Tui\AgentActivityLine;
@@ -42,6 +43,20 @@ final class AgentActivityLineTest extends TestCase
 
         self::assertStringStartsWith('  └ ⠙ thinking…', self::plain(AgentActivityLine::render($state, 80, Theme::dark(), 1, self::NOW)));
         self::assertStringStartsWith('  └ ⠏ thinking…', self::plain(AgentActivityLine::render($state, 80, Theme::dark(), 9, self::NOW)));
+    }
+
+    /** The figure of a run that shows no signs of life is plain text, so it does not keep the clock going. */
+    public function testOnlyAGoingRunsTimeCountsOnByItself(): void
+    {
+        $going = self::running([ActivityItem::thinking()], ['startedAt' => self::NOW - 12]);
+        $live = AgentLiveRegistry::new(static fn (): float => self::NOW);
+        AnimatedCells::beginPaint($live);
+        try {
+            self::assertNotSame('0:12', AgentActivityLine::elapsed($going, 12.0, self::NOW), 'a cell the clock fills in');
+            self::assertSame('0:12', AgentActivityLine::elapsed($going->withStalled(true), 12.0, self::NOW));
+        } finally {
+            AnimatedCells::reset();
+        }
     }
 
     /**

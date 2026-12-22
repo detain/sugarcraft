@@ -813,7 +813,7 @@ final class AgentDashboardPane
                 status: self::sessionStatus($session->status),
                 operation: self::safe($session->task),
                 elapsedSeconds: $session->elapsedSeconds(),
-                counting: !$session->isSettled(),
+                counting: !$session->isSettled() && $session->status !== BackgroundSessionStatus::Stalled,
                 tokensUsed: $session->tokensUsed,
                 costUsd: $session->costUsd,
             ),

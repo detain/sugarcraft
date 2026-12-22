@@ -129,6 +129,34 @@ final class BackgroundRunProjectionTest extends TestCase
         self::assertFalse(BackgroundRunProjection::of($registry)->follows($id));
     }
 
+    /** A process that stopped giving signs of life must not keep the screen ticking for good. */
+    public function testAStalledRunStopsDrivingTheClockUntilItComesBack(): void
+    {
+        $task = self::sessionId();
+        $workflow = self::sessionId();
+        $supervisor = $this->supervisorWith($task);
+        $supervisor->addSession(self::session($workflow, tags: ['workflow', 'workflow-run:wf-9', 'parent:' . self::PARENT]));
+        $registry = $this->registry();
+        $poll = function () use ($registry, $supervisor): void {
+            $this->sync($registry, $supervisor);
+            WorkflowRunProjection::of($registry)->sync($registry, $supervisor);
+        };
+        $poll();
+        self::assertTrue($registry->hasRunGoing());
+
+        $supervisor->addSession($supervisor->session($task)->withStatus(BackgroundSessionStatus::Stalled));
+        $poll();
+        self::assertTrue($registry->hasRunGoing(), 'the workflow still works');
+        $supervisor->addSession($supervisor->session($workflow)->withStatus(BackgroundSessionStatus::Stalled));
+        $poll();
+        self::assertFalse($registry->hasRunGoing());
+        self::assertFalse($registry->get($task)?->isFinished(), 'it is not over either');
+
+        $supervisor->addSession($supervisor->session($task)->withStatus(BackgroundSessionStatus::Running));
+        $poll();
+        self::assertTrue($registry->hasRunGoing(), 'a sign of life starts it again');
+    }
+
     public function testAStoppedSessionWithNoLogStatusEndsCancelled(): void
     {
         $id = self::sessionId();

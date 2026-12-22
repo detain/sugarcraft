@@ -133,6 +133,7 @@ final class BackgroundRunProjection
         foreach (array_keys($this->runs) as $id) {
             $session = $supervisor->session($id);
             $settled = $session === null || !$session->isActive() || $session->isSettled();
+            $registry->noteStalled($id, $session?->status === BackgroundSessionStatus::Stalled);
             $items = $this->read($id, $logRoot, $cardRoot, $scopes);
             $run = $this->runs[$id];
             $parent = $run['scope'] ?? $fallback;
@@ -164,6 +165,17 @@ final class BackgroundRunProjection
     public function follows(string $runId): bool
     {
         return isset($this->runs[$runId]);
+    }
+
+    /**
+     * Whether $registry holds a run only a further {@see sync()} can end: one
+     * followed here or by {@see WorkflowRunProjection}. A session can settle
+     * between two polls (a stop does), and a poll that then went away would
+     * leave its run going, and the animation clock with it, for good.
+     */
+    public static function followsAny(AgentLiveRegistry $registry): bool
+    {
+        return self::of($registry)->runs !== [] || WorkflowRunProjection::of($registry)->followsAny();
     }
 
     /**

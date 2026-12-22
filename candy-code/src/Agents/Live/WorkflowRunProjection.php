@@ -124,6 +124,7 @@ final class WorkflowRunProjection
         foreach (array_keys($this->runs) as $id) {
             $session = $supervisor->session($id);
             $settled = $session === null || !$session->isActive() || $session->isSettled();
+            $registry->noteStalled($id, $session?->status === BackgroundSessionStatus::Stalled);
             if ($this->runs[$id]['seq'] === 0) {
                 $registry->apply($this->frame($id, SubAgentActivity::OP_STARTED, $session));
                 $folded = true;
@@ -187,6 +188,12 @@ final class WorkflowRunProjection
         }
 
         return null;
+    }
+
+    /** Whether any run is followed: one whose end only a further {@see sync()} brings. */
+    public function followsAny(): bool
+    {
+        return $this->runs !== [];
     }
 
     /** Whether $runId names a workflow run this projection is following. */

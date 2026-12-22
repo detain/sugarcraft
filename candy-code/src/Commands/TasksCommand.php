@@ -9,6 +9,7 @@ use SugarCraft\Code\Agents\Live\AgentLiveState;
 use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
@@ -173,7 +174,11 @@ final class TasksCommand implements HostCommand
                     'id' => $state->id,
                     'name' => Chat::reportField($state->name),
                     'state' => $state->status,
-                    'age' => $state->startedAt === null ? self::age(0) : AnimatedCells::age(max(0.0, $now - $state->startedAt), self::age(...)),
+                    'age' => match (true) {
+                        $state->startedAt === null => self::age(0),
+                        $state->isGoing() => AnimatedCells::age(max(0.0, $now - $state->startedAt), self::age(...)),
+                        default => self::age(max(0.0, $now - $state->startedAt)),
+                    },
                 ]);
             }
         }
@@ -223,10 +228,10 @@ final class TasksCommand implements HostCommand
         return CommandResult::reply($text, Lang::t('host.shells.stopped', ['id' => $id, 'exit' => $exit]));
     }
 
-    /** How long $session has run: counting on in the pane while it works, fixed once it settled. */
+    /** How long $session has run: counting on in the pane while it works, fixed once it settled or stalled. */
     private static function sessionAge(BackgroundSession $session): string
     {
-        return $session->isSettled()
+        return $session->isSettled() || $session->status === BackgroundSessionStatus::Stalled
             ? $session->elapsedDisplay()
             : AnimatedCells::age($session->elapsedSeconds(), static fn (float $seconds): string => BackgroundSession::elapsedText((int) $seconds));
     }

@@ -32,6 +32,9 @@ use SugarCraft\Code\Lang;
  * registry's clock, so it then lingers like any other ended run
  * ({@see AgentLinger}); its agent-manager mirror row is stopped with it.
  *
+ * A FOLLOW-UP RUN has no turn. Its process ending is its end, so its frames
+ * go through {@see followUp()}, which closes what they left open then.
+ *
  * THE TRUE END STILL WINS. A real `finished` frame that arrives after its turn
  * ended ({@see lateFinishes()}) replaces the synthesized end, so a run that
  * really completed just after Esc reads as completed, not cancelled.
@@ -119,16 +122,9 @@ final class OrphanedRuns
             if ($state === null || $state->isFinished()) {
                 continue;
             }
-            $live->apply(self::closingFrame($state));
+            self::end($live, $manager, $state, SubAgentActivity::OUTCOME_CANCELLED, Lang::t(self::REASON));
             $this->closed[(string) $id] = true;
             $closed++;
-
-            $row = $manager?->subAgent((string) $id);
-            if ($row !== null && $manager !== null && $manager->isProjected((string) $id) && !$row->isComplete() && !$row->isStopped()) {
-                $row->status = SubAgent::STATUS_STOPPED;
-                $row->error = Lang::t(self::REASON);
-                $row->completedAt = new \DateTimeImmutable();
-            }
         }
 
         // A closed run the registry has since forgotten can no longer be corrected.
@@ -181,8 +177,50 @@ final class OrphanedRuns
         }
     }
 
-    /** The `finished` frame that closes $state's run as cancelled by its turn's end. */
-    private static function closingFrame(AgentLiveState $state): SubAgentActivity
+    /**
+     * The two ends of a follow-up run's feed: one takes its frames, the other
+     * says its process is gone and why, and ends every run the frames opened
+     * and did not finish. Without that a follow-up that was killed stayed
+     * "running", with the animation clock, for the life of the session.
+     *
+     * @return array{0: \Closure(SubAgentActivity): void, 1: \Closure(string): void}
+     */
+    public static function followUp(AgentLiveRegistry $live, ?AgentManager $manager): array
+    {
+        $open = [];
+
+        return [
+            static function (SubAgentActivity $activity) use ($live, $manager, &$open): void {
+                $live->apply($manager?->projectRemoteSubAgent($activity) ?? $activity);
+                $open[$activity->id] = true;
+            },
+            static function (string $why) use ($live, $manager, &$open): void {
+                $live->advance();
+                foreach (array_keys($open) as $id) {
+                    $state = $live->get((string) $id);
+                    if ($state !== null && !$state->isFinished()) {
+                        self::end($live, $manager, $state, SubAgentActivity::OUTCOME_FAILED, $why);
+                    }
+                }
+                $open = [];
+            },
+        ];
+    }
+
+    /** End $state's run in $live as $outcome, and stop its mirror row. */
+    private static function end(AgentLiveRegistry $live, ?AgentManager $manager, AgentLiveState $state, string $outcome, string $why): void
+    {
+        $live->apply(self::closingFrame($state, $outcome, $why));
+        $row = $manager?->subAgent($state->id);
+        if ($row !== null && $manager !== null && $manager->isProjected($state->id) && !$row->isComplete() && !$row->isStopped()) {
+            $row->status = SubAgent::STATUS_STOPPED;
+            $row->error = $why;
+            $row->completedAt = new \DateTimeImmutable();
+        }
+    }
+
+    /** The `finished` frame that closes $state's run, whose own never came. */
+    private static function closingFrame(AgentLiveState $state, string $outcome, string $why): SubAgentActivity
     {
         return new SubAgentActivity(
             SubAgentActivity::OP_FINISHED,
@@ -194,8 +232,8 @@ final class OrphanedRuns
             parentCallId: $state->parentCallId,
             parentAgentId: $state->parentAgentId,
             description: $state->description,
-            outcome: SubAgentActivity::OUTCOME_CANCELLED,
-            error: Lang::t(self::REASON),
+            outcome: $outcome,
+            error: $why,
             parentSessionId: $state->parentSessionId === '' ? null : $state->parentSessionId,
         );
     }

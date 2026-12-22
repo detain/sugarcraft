@@ -294,6 +294,21 @@ final class AgentLiveRegistry
     }
 
     /**
+     * Note whether the process behind background run $id has stopped giving
+     * signs of life. Only the poll that reads its session knows, and a run
+     * nobody can vouch for must not keep the animation clock going for good.
+     */
+    public function noteStalled(string $id, bool $stalled): void
+    {
+        $current = $this->states[$id] ?? null;
+        $next = $current?->withStalled($stalled);
+        if ($next !== $current && $next !== null) {
+            $this->states[$id] = $next;
+            $this->version++;
+        }
+    }
+
+    /**
      * Fold a run of frames — what one pump tick drained — in order.
      *
      * @param iterable<SubAgentActivity> $activities
@@ -515,7 +530,7 @@ final class AgentLiveRegistry
     /**
      * The braille "dots" cycle, in order. S-U09 (R15): the frame vocabulary is
      * defined once, by sugar-forms' default {@see Spinner} style; only the
-     * ASCII fallback and the 80 ms cadence are this app's own.
+     * ASCII fallback and the cadence ({@see SPINNER_FRAME_MS}) are this app's own.
      *
      * @return list<string>
      */
@@ -587,11 +602,11 @@ final class AgentLiveRegistry
         return $this->paintedNow !== null && (int) $this->paintedNow !== (int) $this->now;
     }
 
-    /** Whether any run is queued or running. */
+    /** Whether any run is queued or running, and shows signs of life. */
     public function hasRunGoing(): bool
     {
         foreach ($this->states as $state) {
-            if (!$state->isFinished()) {
+            if ($state->isGoing()) {
                 return true;
             }
         }

@@ -114,6 +114,29 @@ final class OrphanedRunsTest extends TestCase
         self::assertSame(140.0, $live->get('run')?->finishedAt);
     }
 
+    /** A follow-up that is killed sends no end; its process going away is one. */
+    public function testAFollowUpRunEndsWithItsProcess(): void
+    {
+        $live = $this->registry();
+        $manager = $this->manager();
+        $live->apply(self::beat(SubAgentActivity::OP_STARTED, 'other', 1));
+        [$onActivity, $onEnd] = OrphanedRuns::followUp($live, $manager);
+        $onActivity(self::beat(SubAgentActivity::OP_STARTED, 'follow-up', 1));
+        $onActivity(self::beat(SubAgentActivity::OP_STARTED, 'nested', 1));
+        $onActivity(self::beat(SubAgentActivity::OP_FINISHED, 'nested', 2));
+
+        $this->now = 150.0;
+        $onEnd('killed by signal 9');
+
+        $state = $live->get('follow-up');
+        self::assertSame(SubAgentActivity::OUTCOME_FAILED, $state?->outcome);
+        self::assertSame('killed by signal 9', $state->error);
+        self::assertSame(150.0, $state->finishedAt);
+        self::assertSame(SubAgent::STATUS_STOPPED, $manager->subAgent('follow-up')?->status);
+        self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $live->get('nested')?->outcome, 'its own end stands');
+        self::assertFalse($live->get('other')?->isFinished(), 'only what this follow-up opened');
+    }
+
     private function registry(): AgentLiveRegistry
     {
         return AgentLiveRegistry::new(fn (): float => $this->now);
