@@ -530,8 +530,9 @@ trait HandlesSessionSurface
     }
 
     /**
-     * The bridge's bookkeeping. The TUI has exactly one Chat, so a static is
-     * the honest single seat, and it must not ride {@see flow}: the relay's
+     * The bridge's bookkeeping. One Chat is in front at a time and only that
+     * one polls ({@see leavingTheFront()} hands its question back), so a static
+     * is the honest single seat, and it must not ride {@see flow}: the relay's
      * memos are display plumbing for another process's questions, not
      * foreground state, and the carry census would have to widen for them.
      * Tests clear the seat through reflection.
@@ -598,13 +599,7 @@ trait HandlesSessionSurface
             // Take the seat down only while it still holds THIS question —
             // the busy-leash never clears somebody else's modal.
             if (($chat->flow->pendingPermission->pendingAsk ?? null) === (self::$relayShown[$key] ?? null)) {
-                $chat = $chat->mutate([
-                    'pendingPermission' => null,
-                    'permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,
-                    'permissionDeferred' => null,
-                    'permissionPolicyDirArmed' => null,
-                    'pendingPermissionJobs' => [],
-                ]);
+                $chat = $chat->withoutPrompt();
                 $label = self::$relayLabels[$key] ?? ['run' => $dismissed['bgId'], 'item' => 0];
                 $notices[] = \SugarCraft\Code\Message::notice(\SugarCraft\Code\Lang::t(
                     'chat.permission.relay_withdrawn',
@@ -781,6 +776,35 @@ trait HandlesSessionSurface
         [$bgId, $askId] = \explode(':', $key, 2);
         self::$relayBridge->requeueShown($bgId, $askId);
         unset(self::$relayShown[$key], self::$relayLabels[$key]);
+    }
+
+    /**
+     * This Chat as its tab leaves the front. The tab in front reads the
+     * runtime notices and polls the background runs, so a question of such a
+     * run goes back in line for it: left here, no later question could be
+     * shown, and one its run withdrew would stay up.
+     */
+    public function leavingTheFront(): self
+    {
+        $chat = $this->withNoticeDrain(false);
+        if ($this->relayedSeatKey() === null) {
+            return $chat;
+        }
+        $this->parkRelayedSeat();
+
+        return $chat->withoutPrompt();
+    }
+
+    /** The prompt down and a draft its scope editor held back in the box; whoever calls settles the question. */
+    private function withoutPrompt(): self
+    {
+        return $this->closingScopeEditor()->mutate([
+            'pendingPermission' => null,
+            'permissionStage' => \SugarCraft\Code\Permissions\PermissionPromptStage::Armed,
+            'permissionDeferred' => null,
+            'permissionPolicyDirArmed' => null,
+            'pendingPermissionJobs' => [],
+        ]);
     }
 
     /** The "bgId:askId" of the relayed question on the seat, or null. */

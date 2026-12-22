@@ -28,6 +28,9 @@ use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Code\App\Tabs\CycleTabMsg;
+use SugarCraft\Code\Events\ToolStarted;
+use SugarCraft\Core\Util\Ansi;
 
 /**
  * P-TABS.e routing law: a wrapped message reaches the tab that owns it and
@@ -129,6 +132,42 @@ final class TabScopedRoutingTest extends TestCase
         self::assertSame(80, $reparked->cols());
         self::assertSame(20, $reparked->rows());
         self::assertSame(100, $foreground->cols());
+    }
+
+    /** A question of another tab's turn takes no key typed here, and is there, unanswered, when the user goes to it. */
+    public function testAPromptOfAParkedTabWaitsThereUntilTheUserComesToIt(): void
+    {
+        $inbox = new \ArrayObject();
+        $asking = new Chat(backend: new EchoBackend(), inFlight: true, generation: 1, liveToolEvents: $inbox);
+        $app = App::new($this->provider, 'test-model')
+            ->withChat($asking)
+            ->withTabFactory(fn (?string $sessionId): Chat => $this->idleRoutingChat());
+        [$app] = $app->update(new WindowSizeMsg(100, 30));
+        [$app] = $app->update(new OpenTabMsg());
+
+        $arguments = ['command' => 'make install'];
+        $ask = new PendingAsk('abcdefabcdefabcd', 'c1', 'Bash', $arguments, 'needs approval', 'gate', 'default', ['once', 'always', 'reject'], ['tool' => 'Bash'], static function (): void {
+        });
+        $inbox[] = [1, new ToolStarted('c1', 'Bash', $arguments)];
+        $inbox[] = [1, new PermissionAsked($ask)];
+        for ($i = 0; $i < 3; ++$i) {
+            [$app] = $app->update(new TabScopedMsg('tab-1', new ToolEventPumpMsg()));
+        }
+        self::assertSame(SessionDeck::ATTENTION_WAITING, self::tabAttention($app, 'tab-1'));
+        self::assertNull($app->chat?->pendingPermission(), 'it is not asked in the tab in front');
+        self::assertStringNotContainsString('make install', Ansi::strip($app->view()->body));
+
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertSame('y', $app->chat?->inputBuf);
+        self::assertFalse($ask->isSettled());
+
+        [$app] = $app->update(new CycleTabMsg(1));
+        self::assertSame('tab-1', $app->deck?->activeKey());
+        self::assertSame($ask, $app->chat?->pendingPermission()?->pendingAsk);
+        self::assertStringContainsString('make install', Ansi::strip($app->view()->body));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertSame(PermissionReply::Once, $ask->resolution()?->reply);
+        self::assertNull($app->chat?->pendingPermission());
     }
 
     public function testShellModalFromAParkedTabIsDroppedWithAnAttentionRaise(): void

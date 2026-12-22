@@ -7815,7 +7815,7 @@ final class App implements Model, RevisionCapable
             }
         }
 
-        $deck = $deck->park($from, $outgoing->withNoticeDrain(false));
+        $deck = $deck->park($from, $outgoing->leavingTheFront());
         [$deck, $model] = $deck->unpark($toKey);
 
         $target = $model instanceof Chat
@@ -7839,7 +7839,9 @@ final class App implements Model, RevisionCapable
         // R4-B: the switch is also the quit warning's death path — the user
         // left the tab the warning was about, so the spent flag retires with
         // it and a later busy-background story is asked about afresh.
-        $app = $leaving->withChat($target)->mutate([
+        // The chat goes out before the other comes in: a draft in the tab just
+        // left is no reason to hold back the answers to this one's prompt.
+        $app = $leaving->withChat(null)->withChat($target)->mutate([
             'deck' => $deck,
             'pendingTabClose' => null,
             'pendingChipCancel' => null,
@@ -7993,7 +7995,7 @@ final class App implements Model, RevisionCapable
 
         $from = $deck->activeKey();
         if ($from !== null) {
-            $deck = $deck->park($from, $this->chat->withNoticeDrain(false));
+            $deck = $deck->park($from, $this->chat->leavingTheFront());
         }
 
         // P-TABS.f note: `''` is the not-yet-minted sentinel — two id-less fresh tabs briefly share it until their first persist rekeys them.

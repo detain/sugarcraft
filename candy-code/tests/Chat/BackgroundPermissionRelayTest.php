@@ -7,6 +7,11 @@ namespace SugarCraft\Code\Tests\Chat;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Code\App\App;
+use SugarCraft\Code\App\Tabs\CycleTabMsg;
+use SugarCraft\Code\App\Tabs\OpenTabMsg;
+use SugarCraft\Code\Providers\ProviderInterface;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\App\BackgroundTickMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
@@ -361,6 +366,65 @@ final class BackgroundPermissionRelayTest extends TestCase
         $this->assertNull($cleared->pendingPermission());
         [$back] = $cleared->update(new BackgroundTickMsg());
         $this->assertSame('a1b2c3d4e5f60715', $back->pendingPermission()?->pendingAsk?->askId);
+    }
+
+    /**
+     * The question belongs to a background run, not to the tab it came up in:
+     * it is asked in the tab in front, and a tab left behind keeps none.
+     */
+    public function testARelayedQuestionGoesWithTheUserToAnotherTab(): void
+    {
+        [$chat, $supervisor, $askFile] = $this->relayChat('a1b2c3d4e5f60718', 'rotate the logs');
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model')
+            ->withChat($chat)
+            ->withTabFactory(static fn (?string $sessionId): Chat => new Chat(backend: new \SugarCraft\Code\Backend\EchoBackend(), backgroundSupervisor: $supervisor));
+        [$app] = $app->update(new WindowSizeMsg(100, 30));
+        $first = (string) $app->deck?->activeKey();
+        self::assertNotNull($app->chat?->pendingPermission(), 'fixture');
+
+        [$app] = $app->update(new OpenTabMsg());
+        self::assertNotSame($first, $app->deck?->activeKey());
+        $left = $app->deck?->model($first);
+        \assert($left instanceof Chat);
+        self::assertNull($left->pendingPermission(), 'the tab left behind shows no question it cannot follow');
+        self::assertSame([], $supervisor->permissionAnswers(self::RELAY_SESSION_ID), 'and it was not answered by leaving');
+
+        [$app] = $app->update(new BackgroundTickMsg());
+        self::assertSame('a1b2c3d4e5f60718', $app->chat?->pendingPermission()?->pendingAsk?->askId);
+
+        [$back] = $app->update(new CycleTabMsg(1));
+        self::assertSame($first, $back->deck?->activeKey());
+        [$back] = $back->update(new BackgroundTickMsg());
+        self::assertSame('a1b2c3d4e5f60718', $back->chat?->pendingPermission()?->pendingAsk?->askId, 'it comes along the way back too');
+
+        file_put_contents($askFile, json_encode(['askId' => 'a1b2c3d4e5f60718', 'settled' => 'timeout']) . "\n", FILE_APPEND);
+        [$after] = $back->update(new BackgroundTickMsg());
+        self::assertNull($after->chat?->pendingPermission(), 'withdrawn by the run, it is gone from every tab');
+        foreach ($after->deck?->keys() ?? [] as $key) {
+            $model = $after->deck?->model($key);
+            self::assertNull($model instanceof Chat ? $model->pendingPermission() : null);
+        }
+    }
+
+    /** A letter typed into a draft as the question of a background run comes up answers nothing. */
+    public function testARelayedQuestionThatComesUpOverADraftWaitsForEnter(): void
+    {
+        [$chat, $supervisor] = $this->relayChat('a1b2c3d4e5f60719', 'rotate the logs');
+        $app = App::new($this->createMock(ProviderInterface::class), 'test-model')
+            ->withChat(new Chat(backend: new \SugarCraft\Code\Backend\EchoBackend(), backgroundSupervisor: $supervisor));
+        $this->resetRelayStatics();
+        [$app] = $app->update(new WindowSizeMsg(100, 30));
+        [$app] = $app->update(new KeyMsg(KeyType::Char, 'h'));
+        [$app] = $app->update(new BackgroundTickMsg());
+        self::assertNotNull($app->chat?->pendingPermission(), 'fixture');
+
+        [$typed] = $app->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertNotNull($typed->chat?->pendingPermission());
+        [$armed] = $typed->update(new KeyMsg(KeyType::Enter));
+        [$answered] = $armed->update(new KeyMsg(KeyType::Char, 'y'));
+        self::assertNull($answered->chat?->pendingPermission());
+        self::assertSame('once', $supervisor->permissionAnswers(self::RELAY_SESSION_ID)[0]['reply'] ?? null);
+        self::assertSame('h', $answered->chat?->inputBuf);
     }
 
     public function testATokenlessLateAnswerDoesNotSilenceTheNextAsking(): void

@@ -1021,7 +1021,8 @@ situations, not two:
     ahead of the refusal, so the turn ends at the step boundary after the
     refused call instead of the model trying something else. On a question
     relayed from a background run, `x` stops that background run instead and
-    never touches the foreground turn;
+    never touches the foreground turn. Such a question belongs to no tab: it is
+    asked in the tab in front, and moves along when you switch tabs;
   - a question the turn ends underneath (the child or its stream gone) is
     `Permission required:`, because nobody answered it;
   - `y` allows **this call only**: the same command later asks again.

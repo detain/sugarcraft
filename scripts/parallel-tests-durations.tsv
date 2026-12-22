@@ -918,7 +918,7 @@ candy-code/tests/Context/ContextCategoriesTest.php	0.362	9
 candy-code/tests/Diagnostics/TuiErrorLogTest.php	0.361	40
 candy-code/tests/Tui/OverlayWidthTest.php	0.360	7
 candy-code/tests/App/MessagePickerMouseTest.php	0.353	9
-candy-code/tests/Chat/BackgroundPermissionRelayTest.php	0.351	21
+candy-code/tests/Chat/BackgroundPermissionRelayTest.php	0.351	23
 candy-code/tests/Cli/SubcommandsMcpImportWriteTest.php	0.345	10
 candy-code/tests/Automation/WebhookDispatcherTest.php	0.345	15
 candy-code/tests/Renderer/AskUserModalLayoutTest.php	0.341	17
@@ -1479,7 +1479,7 @@ candy-code/tests/RuntimeToolResultUtf8Test.php	0.026	6
 candy-code/tests/Tools/BuiltIn/LspToolTest.php	0.025	38
 candy-code/tests/Observability/ObservabilityWiringTest.php	0.025	7
 candy-code/tests/Tools/ProcessOutputCaptureTest.php	0.025	11
-candy-code/tests/App/TabScopedRoutingTest.php	0.025	13
+candy-code/tests/App/TabScopedRoutingTest.php	0.025	14
 candy-code/tests/Providers/ToolCallParser/DsmlToolCallParserTest.php	0.025	39
 candy-code/tests/Agents/PathJailTest.php	0.025	18
 candy-code/tests/ClickDragGuardTest.php	0.025	6
