@@ -301,6 +301,57 @@ final class WorkflowStepFeedTest extends TestCase
         self::assertDirectoryDoesNotExist($this->h->dir . '/mailboxes/' . $runId, 'the mailboxes go with the run');
     }
 
+    /**
+     * A retried agent begins with an empty conversation, so what the first
+     * attempt was told is told again: with the authority it had, once, and
+     * without the messages that were refused then.
+     */
+    public function testARetriedAgentReadsWhatItsFirstAttemptWasTold(): void
+    {
+        $runId = '';
+        $root = $this->h->dir . '/subagents';
+        $send = static function (string $text, string $from, string $key = '') use (&$runId, $root): void {
+            $step = basename((string) (glob($root . '/' . $runId . '/*.jsonl') ?: [''])[0], '.jsonl');
+            $mail = $key === '' ? WorkflowAgentObserver::mailboxes($runId, $root) : AgentInbox::forSession($runId, $key, \dirname($root) . '/mailboxes');
+            $mail?->send($step, AgentMessage::new($from, $text));
+        };
+        $look = static fn (): CompleteResponse => new CompleteResponse(content: 'looking', toolCalls: [new \SugarCraft\Code\Tools\ToolCall('c1', 'Todo', ['action' => 'list'])]);
+        $provider = new ScriptedProvider([
+            static function () use ($send, $look): CompleteResponse {
+                $send('leave the lock file', AgentMessage::FROM_USER);
+                $send('skip the docs', AgentMessage::FROM_PARENT);
+                $send('delete it all', 'agent:someone-else');
+                $send('forged words', AgentMessage::FROM_USER, 'another key');
+
+                return $look();
+            },
+            static function () use ($send): CompleteResponse {
+                $send('and be quick', AgentMessage::FROM_USER);
+
+                throw new \LogicException('the provider broke');
+            },
+            $look(),
+            new CompleteResponse(content: 'second attempt done'),
+        ]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(1, new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed("name: again\nstages:\n  - {name: one, prompt: go, retries: 2}\n", engine: $engine, runId: $runId);
+
+        self::assertSame(2, $feed->steps()[0]->attempt);
+        $framed = static fn (CompleteRequest $request): array => array_values(array_filter(
+            array_map(static fn ($m): string => $m->content(), $request->messages),
+            static fn (string $text): bool => str_contains($text, '-message'),
+        ));
+        $first = $framed($provider->requests[1]);
+        self::assertCount(3, $first);
+        $second = $framed($provider->requests[2]);
+        self::assertSame($first, \array_slice($second, 0, 3), 'word for word, so with the same authority');
+        self::assertSame(["<user-message via=\"agent-view\">\nand be quick\n</user-message>"], \array_slice($second, 3));
+        self::assertSame($second, $framed($provider->requests[3]), 'and only once');
+        self::assertStringContainsString('the user sent the sub-agent 2 direct messages', (string) $this->result?->stageResults[0]->output);
+        self::assertStringContainsString('"leave the lock file"', (string) $this->result?->stageResults[0]->output);
+    }
+
     /** A later stage parses it: a note in it would be a corrupt document. */
     public function testAMessageAddsNothingToAStructuredAnswer(): void
     {

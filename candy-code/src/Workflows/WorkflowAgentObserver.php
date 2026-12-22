@@ -97,7 +97,7 @@ final class WorkflowAgentObserver
             $this->recorders[$agent->id] = TranscriptRecorder::to($log);
             $mailboxes = self::mailboxes((string) $this->transcriptScope, $this->transcriptRoot);
             if ($mailboxes !== null) {
-                $this->inboxes[$agent->id] = MailboxTurnInbox::new($mailboxes, basename($log->path(), '.jsonl'), $log, AgentRunCards::MAIN);
+                $this->inboxes[$agent->id] = MailboxTurnInbox::new($mailboxes, basename($log->path(), '.jsonl'), $log, AgentRunCards::MAIN, again: $agent->attempt > 1);
             }
             $log->user($agent->task);
         }

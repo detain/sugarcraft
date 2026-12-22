@@ -2604,7 +2604,9 @@ and an optional `resumeFrom` run ID:
   user's authority, one from the session's agent is direction for the task and
   approves nothing, and one from any other agent is a report. What the user
   sent is noted at the end of a prose answer, so later stages know of it; a
-  structured answer stays the bare document. Command stages read none, and a
+  structured answer stays the bare document. An agent that is retried begins
+  with an empty conversation, so it is given the messages of its earlier
+  attempts again, from the same senders and with the same authority. Command stages read none, and a
   finished step cannot be continued. The transcripts are kept as long as the run's record:
   the hourly sweep of ended sessions' transcripts leaves them alone, and they
   go when the record is pruned (or, with `sessionRetentionDays` set, when they

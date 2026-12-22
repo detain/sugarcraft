@@ -79,6 +79,7 @@ final class MailboxTurnInbox implements TurnInbox
         private readonly string $agentId,
         private readonly ?SubAgentTranscriptLog $log,
         private readonly ?string $parent,
+        private bool $again,
     ) {
     }
 
@@ -89,13 +90,16 @@ final class MailboxTurnInbox implements TurnInbox
      *        signs with ({@see AgentMessage::senderName()}: `main`, or that
      *        run's id), so a reply from $agentId's own sub-agents is framed
      *        as a child's; null frames every agent message as the parent's
+     * @param bool $again whether $agentId begins again with an empty
+     *        conversation: what it was sent before is then delivered once
+     *        more, in the frame, and with the checks, of the first time
      * @throws \InvalidArgumentException for an id that cannot name a mailbox
      */
-    public static function new(AgentInbox $inbox, string $agentId, ?SubAgentTranscriptLog $log = null, ?string $parent = null): self
+    public static function new(AgentInbox $inbox, string $agentId, ?SubAgentTranscriptLog $log = null, ?string $parent = null, bool $again = false): self
     {
         $inbox->size($agentId);
 
-        return new self($inbox, $agentId, $log, $parent);
+        return new self($inbox, $agentId, $log, $parent, $again);
     }
 
     /**
@@ -112,13 +116,17 @@ final class MailboxTurnInbox implements TurnInbox
     {
         $log = $this->log;
         $messages = [];
-        foreach ($this->inbox->drain($this->agentId, static function (string $msgId, string $from, string $reason) use ($log): void {
+        // Read before the drain marks anything new as handed out.
+        $before = $this->again ? $this->inbox->handedOut($this->agentId) : [];
+        $this->again = false;
+        $waiting = $this->inbox->drain($this->agentId, static function (string $msgId, string $from, string $reason) use ($log): void {
             $log?->append(SubAgentTranscriptLog::T_STATUS, [
                 'status' => 'inbox',
                 'outcome' => 'dropped a message',
                 'error' => sprintf('%s (id %s, claimed sender %s)', $reason, $msgId, $from),
             ]);
-        }) as $message) {
+        });
+        foreach ([...$before, ...$waiting] as $message) {
             $this->delivered[] = ['msgId' => $message->msgId, 'from' => $message->from, 'text' => $message->text, 'step' => $step];
             $log?->append(SubAgentTranscriptLog::T_INBOX, [
                 'msgId' => $message->msgId,

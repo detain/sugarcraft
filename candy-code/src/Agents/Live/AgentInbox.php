@@ -200,6 +200,25 @@ final class AgentInbox
     }
 
     /**
+     * What {@see drain()} handed out before, oldest first, for an agent that
+     * begins again with an empty conversation (a retried attempt). Each is
+     * checked as it was then, so what was refused is refused again.
+     *
+     * @return list<AgentMessage>
+     */
+    public function handedOut(string $agentId): array
+    {
+        $messages = [];
+        foreach ($this->rows($agentId, read: true) as [$message, $rejection]) {
+            if ($message !== null && $rejection === null && $message->mode->deliveredMidRun()) {
+                $messages[] = $message;
+            }
+        }
+
+        return $messages;
+    }
+
+    /**
      * Every unread {@see MessageMode::Control} message for $agentId, oldest
      * first, each handed out once and validated exactly as {@see drain()}
      * validates.
@@ -237,7 +256,7 @@ final class AgentInbox
      */
     public function pending(string $agentId): bool
     {
-        foreach ($this->unread($agentId) as [$message, $rejection]) {
+        foreach ($this->rows($agentId, read: false) as [$message, $rejection]) {
             if ($message !== null && $rejection === null && $message->mode->skipsUnstartedCalls()) {
                 return true;
             }
@@ -285,7 +304,7 @@ final class AgentInbox
     private function take(string $agentId, \Closure $wanted, ?\Closure $onRejected): array
     {
         $taken = [];
-        foreach ($this->unread($agentId) as [$message, $rejection, $team]) {
+        foreach ($this->rows($agentId, read: false) as [$message, $rejection, $team]) {
             if ($message !== null && $rejection === null && !$wanted($message->mode)) {
                 continue;
             }
@@ -305,13 +324,13 @@ final class AgentInbox
     }
 
     /**
-     * Each unread agent message, decoded and checked, with the team message
-     * it travelled as. `[null, reason, team]` for a payload that is not an
+     * Each unread agent message, or each $read one, decoded and checked, with
+     * the team message it travelled as. `[null, reason, team]` for a payload that is not an
      * agent message or names another recipient.
      *
      * @return list<array{0: ?AgentMessage, 1: ?string, 2: TeamMessage}>
      */
-    private function unread(string $agentId): array
+    private function rows(string $agentId, bool $read): array
     {
         self::assertAgentId($agentId);
         if ($this->mailbox->inboxSize($agentId) === 0) {
@@ -320,7 +339,7 @@ final class AgentInbox
 
         $rows = [];
         foreach ($this->mailbox->receive($agentId) as $team) {
-            if ($team->read || $team->type !== self::MESSAGE_TYPE) {
+            if ($team->read !== $read || $team->type !== self::MESSAGE_TYPE) {
                 continue;
             }
             $message = AgentMessage::fromArray($team->payload);
