@@ -785,7 +785,11 @@ export interface Methods {
         sessionId?: SessionId
         /** With `restore-checkpoint`: the prompt the rewind took back, for the composer. */
         draft?: string
+        /** With `submit-prompt`: what the command sent to the model. */
+        prompt?: string
       }
+      /** With `submit-prompt`: the turn that prompt started. Absent when it was refused; the last row then says why. */
+      turn?: Admission
     }
   }
   /** The slash commands a session knows, and where each runs. */
@@ -2328,7 +2332,7 @@ export const METHOD_SCOPES: { readonly [M in MethodName]: Scope } = {
   "memory.log": "read",
   "memory.search": "read",
   "memory.undo": "write",
-  "models.list": "read",
+  "models.list": "write",
   "permission.audit": "approve",
   "permission.forget": "approve",
   "permission.pending": "read",
@@ -2490,7 +2494,9 @@ export interface Events {
   "context.changed": {
     /** What moved it: settle, compaction, model, or the name of the context-changing command (rules, memory, init). */
     reason: string
-    /** With reason "model": the context window of the model the session now runs, in tokens. */
+    /** With reason "settle": how many tokens the next request carries. */
+    contextTokens?: number
+    /** With reason "model" or "settle": the context window of the model the session now runs, in tokens. */
     contextWindow?: number
     /** True when the provider reports no window and contextWindow is a guess. */
     contextWindowAssumed?: boolean
