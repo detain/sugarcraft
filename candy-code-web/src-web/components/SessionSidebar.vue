@@ -384,9 +384,13 @@ provideClientAction('find-session', async ({ args }) => {
 provideClientAction('delete-session', ({ sessionId }) => removeRow(rowOf(sessionId)))
 provideClientAction('export-session', ({ sessionId }) => exportRow(rowOf(sessionId), 'markdown'))
 provideClientAction('share-session', async ({ sessionId }) => {
+  const summary = rowOf(sessionId)
+  // In the terminal the bare command writes a file for the user alone. Here it
+  // publishes, which its name does not say.
+  if (!window.confirm(t('web.chrome.sidebar.share_confirm', { name: title(summary) }))) return
   // The link shows in here.
   layout.toggleSidebar(true)
-  await shareRow(rowOf(sessionId))
+  await shareRow(summary)
 })
 
 onMounted(() => document.addEventListener('pointerdown', onDocPointer))

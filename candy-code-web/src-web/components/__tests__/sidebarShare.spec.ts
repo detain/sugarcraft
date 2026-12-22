@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { FakeSocket, flush, helloResult } from '../../__tests__/fakes'
+import { runClientAction } from '../../lib/clientActions'
 import type { SessionSummary } from '../../protocol/generated'
 import { Backoff } from '../../protocol/reconnect'
 import { createAppRouter } from '../../router'
@@ -116,6 +117,22 @@ afterEach(() => {
 })
 
 describe('share and revoke from the sessions sidebar (C-WEB-3.e)', () => {
+  it('a typed /share asks before it publishes', async () => {
+    const { wire, wrapper } = await mountSidebar(OWNER_SCOPES)
+    const confirm = vi.fn((_question: string) => true).mockReturnValueOnce(false)
+    vi.stubGlobal('confirm', confirm)
+    await runClientAction('share-session', { args: '', sessionId: 's1' })
+    expect(confirm.mock.calls[0]?.[0]).toContain('session s1')
+    expect(wire.sent('session.share')).toHaveLength(0)
+
+    const shared = runClientAction('share-session', { args: '', sessionId: 's1' })
+    await flush()
+    expect(wire.sent('session.share')).toHaveLength(1)
+    wire.answer('session.share', { token: FULL_TOKEN, path: PATH, expiresAt: EXPIRES_AT })
+    await shared
+    wrapper.unmount()
+  })
+
   it('Share page… publishes, and the dialog shows the full URL, the UTC expiry, and a working copy', async () => {
     const writeClipboard = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { clipboard: { writeText: writeClipboard } })
