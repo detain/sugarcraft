@@ -9,8 +9,8 @@ truth going forward. The promise is pinned by
 `tests/Config/ChangelogCoverageDriftTest.php`: the newest dated section must
 stay within three weeks of the newest commit touching `src/`, `bin/` or
 `lang/`, every commit cited here must resolve in the repository, and the
-`candy-code/latest` row of the table below must match the tag's real
-position on disk.
+`candy-code/latest` row of the table below must name a commit the tag has
+pointed at or passed, no more than three weeks behind its position on disk.
 
 ## Tag anchors
 
@@ -21,7 +21,7 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-12, `b49327cf9a`) | everything through the plugin split and campaign scrub (2026-12-10) | the Windows wave (2026-12-13), the background-agent round (2026-12-16), the launch-warning fold (2026-12-17), the round-4 sweep (2026-12-18) and round 6 (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second part (2026-12-22) |
 
 ## Fixed — issue sweep round 6, second part, 2026-12-22
 

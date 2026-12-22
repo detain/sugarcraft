@@ -19,8 +19,9 @@ use PHPUnit\Framework\TestCase;
  *    exactly what the register rejected;
  * 2. every backticked commit id the file cites must resolve to a real commit
  *    object — an entry that points at nothing is a fabricated doc;
- * 3. the `candy-code/latest` row of the Tag anchors table must match the
- *    tag's real author date and object on disk.
+ * 3. the `candy-code/latest` row of the Tag anchors table must name a commit
+ *    the tag has pointed at or passed, with that commit's author date, no
+ *    further behind the tag on disk than the same window.
  *
  * Git access is depth-tolerant. The coverage leg falls back to the checked-out
  * HEAD's date when path-filtered history is unavailable (a shallow CI
@@ -118,18 +119,29 @@ final class ChangelogCoverageDriftTest extends TestCase
 
         $full = $this->git('rev-parse', '--verify', 'refs/tags/candy-code/latest');
         self::assertNotSame('', $full, 'refs/tags/candy-code/latest does not exist on disk');
-        self::assertStringStartsWith(
-            $rowSha,
-            $full,
-            "the Tag anchors row cites $rowSha for candy-code/latest, but the tag points at $full",
+        // CI moves the tag after each green push, so no commit can name where
+        // the tag will be once that commit is out. The row may trail the tag,
+        // but only along its own history and within the window.
+        $row = $this->git('rev-parse', '--verify', $rowSha . '^{commit}');
+        self::assertSame(
+            $row,
+            $this->git('merge-base', $row, $full),
+            "the Tag anchors row cites $rowSha for candy-code/latest, but the tag points at $full, which does not contain it",
+        );
+
+        $rowCommitDate = $this->git('log', '-1', '--format=%ad', '--date=short', $row);
+        self::assertSame(
+            $rowDate,
+            $rowCommitDate,
+            "the Tag anchors row says candy-code/latest was moved on $rowDate, but the author date of "
+            . "the commit it cites is $rowCommitDate — the table contradicts disk",
         );
 
         $tagDate = $this->git('log', '-1', '--format=%ad', '--date=short', $full);
-        self::assertSame(
-            $rowDate,
-            $tagDate,
-            "the Tag anchors row says candy-code/latest was moved on $rowDate, but the tagged "
-            . "commit's author date is $tagDate — the table contradicts disk",
+        self::assertLessThanOrEqual(
+            self::STALENESS_WINDOW_DAYS,
+            (int) floor((strtotime($tagDate . ' UTC') - strtotime($rowDate . ' UTC')) / self::DAY_SECONDS),
+            "the Tag anchors row names a candy-code/latest of $rowDate, but the tag moved on to $full ($tagDate): update the row",
         );
     }
 
