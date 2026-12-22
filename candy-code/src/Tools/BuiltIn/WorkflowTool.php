@@ -22,7 +22,6 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
-use SugarCraft\Code\Agents\AskFreeGrant;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Workflows\WorkflowEngine;
@@ -567,7 +566,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 ? ($engine->permissionGate()?->mode() === PermissionMode::BypassPermissions
                     ? null
                     : 'this resume carries no plan text to pre-check, and the session does not bypass permission prompts')
-                : self::askFreeReason($workflow, $engine);
+                : $workflows->askFreeReason($workflow);
             if ($why === null) {
                 $recordDirectory = $workflows->runRecordDirectory();
                 $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);
@@ -892,54 +891,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $captures = self::captureEveryStage($recordDirectory, $workflow, $result);
 
         return self::report($workflow, $result, null, [], $captures, $budget, $workflow->maxTokens);
-    }
-
-    /**
-     * Why this plan could raise a permission question when its stages have no
-     * host turn to ask into, or null when every stage is ask-free under the
-     * session's current gate. This mirrors the engine executor's fork law from
-     * the outside: a stage's effective tools are the session's tools narrowed
-     * by its own `tools:` list, and delegation- or relay-capable tools are a
-     * risk by construction. Bypass mode asks nothing, so it is free.
-     *
-     * The check fails toward the foreground: any stage shape it cannot
-     * resolve is treated as ask-capable, never waved through.
-     */
-    public static function askFreeReason(Workflow $workflow, EngineBackend $engine): ?string
-    {
-        $gate = $engine->permissionGate();
-        if ($gate !== null && $gate->mode() === PermissionMode::BypassPermissions) {
-            return null;
-        }
-
-        $live = [];
-        foreach ($engine->tools() as $tool) {
-            $live[$tool->name()] = $tool;
-        }
-
-        foreach ($workflow->stages as $stage) {
-            $label = is_array($stage) ? (string) ($stage['name'] ?? '?') : '?';
-            $tasks = is_array($stage) ? ($stage['tasks'] ?? null) : null;
-            if (!is_array($tasks)) {
-                return sprintf('stage "%s" carries a shape this pre-check cannot resolve', $label);
-            }
-
-            foreach ($tasks as $task) {
-                if (!$task instanceof WorkflowTask) {
-                    return sprintf('stage "%s" carries a shape this pre-check cannot resolve', $label);
-                }
-
-                $tools = $task->tools === []
-                    ? array_values($live)
-                    : array_values(array_intersect_key($live, array_flip($task->tools)));
-                $why = AskFreeGrant::askRisk($tools, [$gate], $task->tools);
-                if ($why !== null) {
-                    return sprintf('stage "%s" %s', $label, $why);
-                }
-            }
-        }
-
-        return null;
     }
 
     /**

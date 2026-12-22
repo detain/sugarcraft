@@ -690,6 +690,23 @@ final class PermissionGate
     }
 
     /**
+     * What {@see evaluate()} would answer for a call that has not been made —
+     * a command a plan declares, judged before the plan runs. The counters and
+     * marks of the real calls stay as they are. Null when only the `auto`
+     * reviewer could tell: it is a paid model call, and a forecast makes none.
+     */
+    public function foresee(ToolCall $call, ?string $projectRoot = null): ?PermissionDecision
+    {
+        if ($this->mode === PermissionMode::Auto && $this->reviewer !== null
+            && $this->evaluateRules($call, argumentsKnown: true, projectRoot: $projectRoot) === null
+            && !$this->isReadOnlyTool($call) && !$this->isAutoAllowedReadOnlyBash($call, $projectRoot)) {
+            return null;
+        }
+
+        return (clone $this)->evaluate($call, $projectRoot);
+    }
+
+    /**
      * Would this gate refuse a tool a definition merely DECLARES?
      *
      * The read-only half of this class, for a caller holding a declaration

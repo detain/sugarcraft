@@ -293,6 +293,30 @@ final class CommandStageRunner
     }
 
     /**
+     * The line the guards will read for a command stage or step, or null when
+     * a `{{token}}` in its argv or `cwd` is filled in only at run time.
+     *
+     * @param array<array-key, mixed> $declaration
+     */
+    public static function literalLine(array $declaration, ?string $root = null): ?string
+    {
+        $argv = array_map('strval', array_values(is_array($declaration['command'] ?? null) ? $declaration['command'] : []));
+        $cwd = is_string($declaration['cwd'] ?? null) ? $declaration['cwd'] : null;
+        foreach ([...$argv, (string) $cwd] as $part) {
+            if (str_contains($part, '{{')) {
+                return null;
+            }
+        }
+        $line = self::commandLine($argv);
+        if ($cwd === null) {
+            return $line;
+        }
+        $relative = ($root === null ? null : self::directoryInside($root, $cwd))[1] ?? preg_replace('#^(\./+)+|/+$#', '', $cwd);
+
+        return $relative === '' || $relative === '.' ? $line : self::commandLine(['cd', './' . $relative]) . ' && ' . $line;
+    }
+
+    /**
      * What the session's guards say about $line as a Bash call: the refusal to
      * report, or null to run it, with the command a hook replaced it by.
      *

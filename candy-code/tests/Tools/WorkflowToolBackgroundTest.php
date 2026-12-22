@@ -12,9 +12,14 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRunCatalog;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -79,6 +84,69 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringStartsWith('Foreground note: stage "build" may ask', $result->content());
         self::assertStringContainsString('The run executes here instead.', $result->content());
         self::assertCount(1, $provider->requests, 'no daemon was asked to hold the ask');
+    }
+
+    /**
+     * Under the default mode Bash asks and Read does not. Each shape is one
+     * the check has to see into to tell the two apart.
+     *
+     * @return iterable<string, array{string, ?string}> the stage, and what the reason says when it holds the turn
+     */
+    public static function stageShapes(): iterable
+    {
+        $reader = '{prompt: go, tools: [Read]}';
+        $shell = '{prompt: go, tools: [Bash]}';
+
+        yield 'a reader' => ['{name: s, prompt: go, tools: [Read]}', null];
+        yield 'no tools at all' => ['{name: s, prompt: go, tools: []}', null];
+        yield 'a scoped shell grant' => ["{name: s, prompt: go, tools: ['Bash(git *)']}", 'stage "s" may ask: Bash'];
+        yield 'a scoped grant a rule allows' => ["{name: s, prompt: go, tools: ['Bash(make *)']}", null];
+        yield 'the session\'s tools' => ['{name: s, prompt: go}', 'stage "s" may ask: Bash'];
+        yield 'map of readers' => ["{name: s, type: map, from: {context: xs}, steps: [{name: a, prompt: go, tools: [Read]}]}", null];
+        yield 'map with one shell step' => ["{name: s, type: map, from: {context: xs}, steps: [{name: a, prompt: go, tools: [Read]}, {name: b, prompt: go, tools: [Bash]}]}", 'stage "s" may ask: Bash'];
+        yield 'verification of readers' => ["{name: s, type: verification, task: {$reader}, verifier: {$reader}}", null];
+        yield 'verification with a shell verifier' => ["{name: s, type: verification, task: {$reader}, verifier: {$shell}}", 'stage "s" may ask: Bash'];
+        yield 'pipeline of readers' => ["{name: s, type: pipeline, stages: [{name: a, prompt: go, tools: [Read]}]}", null];
+        yield 'pipeline with a shell step' => ["{name: s, type: pipeline, stages: [{name: a, prompt: go, tools: [Bash]}]}", 'stage "s" may ask: Bash'];
+        yield 'review-fix of readers' => ["{name: s, type: review-fix, max: 2, reviewers: [{$reader}], fixer: {$reader}}", null];
+        yield 'review-fix with a shell fixer' => ["{name: s, type: review-fix, max: 2, reviewers: [{$reader}], fixer: {$shell}}", 'stage "s" may ask: Bash'];
+        yield 'parallel of readers' => ["{name: s, parallel: true, agents: [{$reader}, {$reader}]}", null];
+        yield 'a command' => ['{name: s, type: command, command: [git, status]}', null];
+        yield 'an included plan of readers' => ['{name: s, uses: readers}', null];
+        yield 'an included plan with a shell' => ['{name: s, uses: shells}', 'stage "s" includes "shells", whose stage "inner" may ask: Bash'];
+    }
+
+    /** @dataProvider stageShapes */
+    public function testEveryStageShapeIsJudgedByTheToolsItsAgentsGet(string $stage, ?string $reason): void
+    {
+        $workflows = $this->root();
+        file_put_contents($workflows . '/readers.yaml', "name: readers\nstages:\n  - {name: inner, prompt: go, tools: [Read]}\n");
+        file_put_contents($workflows . '/shells.yaml', "name: shells\nstages:\n  - {name: inner, prompt: go, tools: [Bash]}\n");
+        $plan = "stages:\n  - {$stage}\n";
+        $spawned = [];
+        $gate = new PermissionGate(PermissionMode::Default, [new PermissionRule('Bash(make *)', PermissionAction::Allow)]);
+        $engine = EngineBackend::new(new ScriptedProvider([]), 'm')->withTools([self::probe('Read'), self::probe('Bash')])->withPermissionGate($gate);
+
+        $registry = new WorkflowRegistry($workflows);
+        self::assertSame($reason, WorkflowTool::backgroundEngine($engine, $workflows, $registry)->askFreeReason($registry->fromYamlString($plan)));
+        if ($reason === null) {
+            $result = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned)->withEngine($engine)->execute(['plan' => $plan, 'context' => ['xs' => [1]]]);
+            self::assertFalse($result->isError(), $result->content());
+            self::assertCount(1, $spawned, 'it left the turn');
+        }
+    }
+
+    /** The daemon's gate has the user's rules, not the answers given in this session. */
+    public function testACommandAllowedOnlyByThisSessionsAnswerStaysInTheTurn(): void
+    {
+        $gate = (new PermissionGate(PermissionMode::Default))->withSessionRules([new PermissionRule('Bash(make *)', PermissionAction::Allow)]);
+        $engine = WorkflowTool::backgroundEngine(EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate($gate), $this->root());
+        $reason = static fn (string $command): ?string => $engine->askFreeReason((new WorkflowRegistry())->fromYamlString("stages:\n  - {name: s, type: command, command: {$command}}\n"));
+
+        self::assertSame('stage "s" runs `make all`, which only an answer you gave in this session allows', $reason('[make, all]'));
+        self::assertStringContainsString('known only at run time', (string) $reason("[make, '{{target}}']"));
+        self::assertNull($reason('[git, status]'), 'read-only, allowed everywhere');
+        self::assertNull($reason('[touch, x]'), 'refused here and there');
     }
 
     public function testADryRunNeverLeavesTheTurn(): void

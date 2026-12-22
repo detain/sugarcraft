@@ -291,4 +291,16 @@ final class PermissionGateReadOnlyInspectionTest extends TestCase
             'fixture: alternating categories kept the strike counter out of the way',
         );
     }
+
+    /** A plan's command is judged before it runs, and a forecast is not a strike. */
+    public function testAForecastAnswersLikeTheCallAndMovesNothing(): void
+    {
+        $gate = $this->autoGate();
+        $this->block($gate, self::FORCE_PUSH_TO_MAIN);
+        $before = $gate->autoBreaker();
+
+        self::assertSame(PermissionDecision::Deny, $gate->foresee(new ToolCall('Bash', ['command' => self::EXTERNAL_ENDPOINT])));
+        self::assertSame(PermissionDecision::Allow, $gate->foresee(new ToolCall('Bash', ['command' => 'git status'])));
+        self::assertSame($before, $gate->autoBreaker());
+    }
 }

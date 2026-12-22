@@ -93,7 +93,7 @@ final class WorkflowDaemonControl
         } catch (\Throwable) {
             return null;
         }
-        if (WorkflowTool::askFreeReason($workflow, $backend) !== null) {
+        if (WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry)->askFreeReason($workflow) !== null) {
             return null;
         }
 

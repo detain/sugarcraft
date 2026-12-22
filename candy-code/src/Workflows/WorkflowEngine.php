@@ -1116,6 +1116,32 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * Why $workflow could put a permission question on this engine, or null
+     * when none of its stages can: {@see PlanAskRisk}.
+     */
+    public function askFreeReason(Workflow $workflow): ?string
+    {
+        $merged = function (Workflow $plan): Workflow {
+            $applied = $this->applyPresets($plan);
+
+            return $applied instanceof Workflow ? $applied : throw new \RuntimeException($applied[1]);
+        };
+        try {
+            $workflow = $merged($workflow);
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return (new PlanAskRisk(
+            array_values(array_filter($this->toolRegistry ?? [], static fn (mixed $tool): bool => $tool instanceof Tool)),
+            $this->permissionGate,
+            $this->stageGate(...),
+            fn (string $name): Workflow => $merged($this->registry->load($name)),
+            $this->environmentRoot,
+        ))->reason($workflow);
+    }
+
+    /**
      * {@see lintView()} for a caller with a roster and no engine (the CLI
      * lint): each named preset merged under its task, an unknown one skipped.
      *
@@ -8978,7 +9004,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @throws \RuntimeException on a malformed pattern, naming why.
      */
-    private static function declaredToolName(string $declaration): string
+    public static function declaredToolName(string $declaration): string
     {
         $reason = PermissionRule::patternRejectionReason($declaration);
         if ($reason !== null) {

@@ -2732,6 +2732,14 @@ and an optional `resumeFrom` run ID:
   agents strip, a `wf` chip on the status bar and a `Workflow runs:` group in
   `/tasks`; the `Subagents` tool lists the run with its stage, waits on it
   and cancels it by its session id or run id.
+- **A plan that could ask stays in the turn.** Before it leaves, every task of
+  the plan is judged at any depth — map and pipeline steps, a verifier, a
+  review-fix slot, the plans its `uses:` stages include — by the tools its
+  agent will have, its `tools:` scopes and its preset's mode. A command stage
+  never asks (a question about its command is a refusal), so it can leave,
+  unless only an "always" answer of this session allows it: the daemon has
+  your settings, not this session's answers. The result then starts with a
+  `Foreground note:` that names the stage.
 - **`/workflow pause|resume <runId>` reach it.** `/workflow pause` stops the
   run's daemon session, which records a resumable pause; `/workflow resume`
   of a plan run hands it back to the daemon when its plan cannot raise a
