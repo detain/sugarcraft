@@ -29,6 +29,7 @@ candy-code/tests/Tools/ReviewBoardTest.php	17.239	25
 candy-code/tests/Host/SessionHostCommandsTest.php	17.146	31
 candy-code/tests/Commands/CustomCommandShellAndFileFormsTest.php	17.094	43
 candy-code/tests/Server/ServeStatusStopTest.php	16.438	7
+candy-code/tests/Workflows/CallPlanLimitsTest.php	16.100	25
 candy-code/tests/Support/ForkedChildExitConventionTest.php	15.833	4
 candy-code/tests/Host/SessionHostMailDrainTest.php	15.607	3
 candy-code/tests/Support/DescriptorInheritanceGuardTest.php	15.527	15

@@ -58,6 +58,10 @@ use SugarCraft\Code\ToolCall;
  * it, and to the denials of both: `$held` is that sub-agent under its parent's
  * declaration ({@see Agent::heldTo()}).
  *
+ * A WORKFLOW STAGE THE MODEL WROTE is held to two declarations: its own, and
+ * that of the run whose call carried the plan (`$starter`), so a limited agent
+ * cannot write itself a stage with more than it has.
+ *
  * AND THE PRESET'S PERMISSION MODE (roadmap 4.1-2), when it is stricter than
  * the session's: `$modeGate` is the sub-agent's own
  * {@see \SugarCraft\Code\Agents\SubAgent::$permissionGate}, built for the
@@ -84,6 +88,8 @@ final readonly class SubAgentGrantHook implements HookInterface
         private ?PermissionGate $modeGate = null,
         /** The agent whose lists bind, when they are not the sub-agent's own ({@see Agent::heldTo()}). */
         private ?Agent $held = null,
+        /** The grant of the run that started this one, when its lists bind as well. */
+        private ?self $starter = null,
     ) {}
 
     public function name(): string
@@ -123,22 +129,28 @@ final readonly class SubAgentGrantHook implements HookInterface
         return $this->modeGate;
     }
 
+    /** Why the lists refuse $call, or null. A malformed declaration refuses it. */
+    public function refusalOf(ToolCall $call, ?string $root = null): ?string
+    {
+        try {
+            $why = $this->manager->grantRefusalFor($call, $this->subAgent, $root, $this->agent());
+        } catch (\RuntimeException $malformed) {
+            return sprintf(
+                'refused: the declaration of agent "%s" cannot be applied (%s)',
+                $this->subAgent->agent->name,
+                $malformed->getMessage(),
+            );
+        }
+
+        return $why ?? $this->starter?->refusalOf($call, $root);
+    }
+
     public function execute(HookContext $context): HookResult
     {
         $call = new ToolCall($context->toolName, $context->toolArgs);
         $root = $context->projectRoot === '' ? null : $context->projectRoot;
 
-        try {
-            $why = $this->manager->grantRefusalFor($call, $this->subAgent, $root, $this->agent());
-        } catch (\RuntimeException $malformed) {
-            return HookResult::deny(sprintf(
-                'Tool call "%s" refused: the declaration of agent "%s" cannot be applied (%s).',
-                $context->toolName,
-                $this->subAgent->agent->name,
-                $malformed->getMessage(),
-            ));
-        }
-
+        $why = $this->refusalOf($call, $root);
         if ($why !== null) {
             return HookResult::deny(sprintf('Tool call "%s" %s.', $context->toolName, $why));
         }

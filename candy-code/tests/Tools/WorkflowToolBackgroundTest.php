@@ -183,7 +183,7 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertSame($runId, $spawned[1]['delegation']['workflowRun'], 'the same run resumes');
         $token = $spawned[1]['delegation']['resumeToken'] ?? '';
         self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token, 'the daemon is told which staged edit is its own');
-        self::assertSame(['plan' => $edited, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId, $token), 'the daemon will run the edit');
+        self::assertSame(['plan' => $edited, 'saved' => false, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId, $token), 'the daemon will run the edit');
     }
 
     /**

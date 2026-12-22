@@ -414,7 +414,8 @@ read and delegate starts a coder. To limit which agents an agent may start, scop
 its `Task` tool: `tools: [Read, Task(reviewer), Task(test-*)]`. A Claude file's
 `Agent(reviewer, tester)` is read as such rules. A workflow task follows the
 same rule: without a `tools` list it runs under the session's primary agent, when
-one is chosen.
+one is chosen. In a plan the agent writes itself, a stage with a `tools` list is
+held to both ([`tools:` in a workflow](WORKFLOWS.md#tools--omitted-means-the-sessions-tools--means-none)).
 
 ### Messages to a running delegation
 

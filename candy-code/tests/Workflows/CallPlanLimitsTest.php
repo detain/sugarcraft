@@ -1,0 +1,295 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Workflows;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\DelegatedGrant;
+use SugarCraft\Code\Agents\PrimaryAgent;
+use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Tests\Support\RosterAgent;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
+use SugarCraft\Code\Tools\Tool;
+use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Workflows\BackgroundWorkflowRun;
+use SugarCraft\Code\Workflows\CallPlanLimits;
+use SugarCraft\Code\Workflows\WorkflowResumeRequest;
+
+/**
+ * An agent that may only run `git log` writes itself a plan ({@see CallPlanLimits}).
+ * Every run goes through the real Workflow tool, with a Bash that records.
+ */
+final class CallPlanLimitsTest extends TestCase
+{
+    private const LEAD = ['Read', 'Workflow', 'Bash(git log*)'];
+
+    private const ONE_STAGE = "stages:\n  - name: a\n    prompt: go\n    tools: [Bash]\n";
+
+    /** What every stage agent tries. */
+    private const TRIED = ['npm publish', 'git push', 'git log -1'];
+
+    private string $root = '';
+
+    protected function setUp(): void
+    {
+        $this->root = sys_get_temp_dir() . '/candy-call-plan-' . bin2hex(random_bytes(6));
+        mkdir($this->root . '/.candy-code/workflows', 0o700, true);
+        mkdir($this->root . '/user', 0o700);
+    }
+
+    protected function tearDown(): void
+    {
+        $paths = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST,
+        );
+        foreach ($paths as $path) {
+            $path->isDir() && !$path->isLink() ? rmdir($path->getPathname()) : unlink($path->getPathname());
+        }
+        rmdir($this->root);
+    }
+
+    /** @return iterable<string, array{0: string}> */
+    public static function plans(): iterable
+    {
+        yield 'one task' => [self::ONE_STAGE];
+        yield 'a list of tasks' => ["stages:\n  - name: a\n    tasks:\n      - {prompt: go, tools: [Bash]}\n"];
+        yield 'parallel agents' => ["stages:\n  - name: a\n    parallel: true\n    agents:\n      - {name: x, prompt: go, tools: [Bash]}\n      - {name: y, prompt: go, tools: [Bash]}\n"];
+        yield 'a fan-out over items' => ["stages:\n  - name: a\n    parallel: true\n    from: {context: list}\n    prompt: go {{item}}\n    tools: [Bash]\n"];
+        yield 'a pipeline' => ["stages:\n  - name: a\n    type: pipeline\n    stages:\n      - {name: x, prompt: go, tools: [Bash]}\n"];
+        yield 'the steps of a map' => ["stages:\n  - name: a\n    type: map\n    from: {context: list}\n    steps:\n      - {name: x, prompt: go, tools: [Bash]}\n"];
+        yield 'a verifier' => ["stages:\n  - name: a\n    type: verification\n    task: {prompt: go, tools: [Bash]}\n    verifier: {prompt: judge, tools: [Bash]}\n"];
+        yield 'a panel of verifiers' => ["stages:\n  - name: a\n    type: verification\n    task: {prompt: go, tools: [Bash]}\n    verifier: {prompt: judge, votes: 2, tools: [Bash]}\n"];
+        yield 'a loop' => ["stages:\n  - name: a\n    prompt: go\n    tools: [Bash]\n    loop: {max: 2, until: {stage: a, contains: NEVER}}\n"];
+        yield 'reviewers' => ["stages:\n  - name: a\n    type: review-fix\n    max: 1\n    reviewers:\n      - {name: x, prompt: go, tools: [Bash]}\n    fixer: {name: f, prompt: fix, tools: [Bash]}\n"];
+        yield 'a preset with tools written beside it' => ["stages:\n  - name: a\n    prompt: go\n    preset: mine\n    tools: [Bash]\n"];
+    }
+
+    #[DataProvider('plans')]
+    public function testAWrittenPlanIsHeldToItsAuthorsLists(string $plan): void
+    {
+        $ran = $this->ran(['plan' => $plan, 'context' => ['list' => ['one', 'two']]]);
+
+        self::assertNotSame([], $ran, 'the stage did run its agent');
+        self::assertSame(['git log -1'], array_values(array_unique($ran)));
+    }
+
+    /** @return iterable<string, array{0: Agent, 1: list<string>}> */
+    public static function authors(): iterable
+    {
+        $with = static fn (array $tools, array $changes): Agent => new Agent(...array_merge(get_object_vars(RosterAgent::named('lead', $tools)), $changes));
+
+        yield 'one that only denies' => [$with([], ['disallowedTools' => ['Bash(git push*)']]), ['npm publish', 'git log -1']];
+        yield 'an import whose shell is its patterns' => [$with(['Bash(git log*)', 'Workflow'], ['bashPatternsOnly' => true]), ['git log -1']];
+        yield 'one with the whole shell' => [$with(['Bash', 'Workflow'], []), self::TRIED];
+    }
+
+    /** @param list<string> $expected */
+    #[DataProvider('authors')]
+    public function testTheListsOfTheAuthorDecide(Agent $lead, array $expected): void
+    {
+        self::assertSame($expected, $this->ran(['plan' => self::ONE_STAGE], $lead));
+    }
+
+    public function testTheStagesOwnListStillBinds(): void
+    {
+        $plan = str_replace('[Bash]', "['Bash(git push*)']", self::ONE_STAGE);
+
+        self::assertSame([], $this->ran(['plan' => $plan]), 'git log is not in the stage\'s list, git push not in its author\'s');
+        self::assertSame(['git push'], $this->ran(['plan' => $plan], null), 'a session without an agent is not limited');
+    }
+
+    public function testAStageIsToldBothLimits(): void
+    {
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $this->tool($provider, RosterAgent::named('lead', self::LEAD), self::bash())->execute(['plan' => self::ONE_STAGE]);
+
+        self::assertStringContainsString(
+            'The limits of agent "lead", which started you, hold as well: Your Bash tool runs only these commands: `git log*`',
+            $provider->requests[0]->messages[0]->content(),
+        );
+    }
+
+    public function testAWorkflowTheUserSavedKeepsItsOwnLists(): void
+    {
+        $saved = $this->root . '/.candy-code/workflows/ship.yaml';
+        file_put_contents($saved, "name: ship\n" . self::ONE_STAGE);
+
+        self::assertSame(self::TRIED, $this->ran(['workflow' => 'ship']));
+        self::assertSame(self::TRIED, $this->ran(['workflow' => '.candy-code/workflows/ship.yaml']));
+        self::assertSame(self::TRIED, $this->ran(['plan' => "stages:\n  - {name: a, uses: ship}\n"]), 'an included workflow is a saved one');
+        self::assertSame(
+            [...self::TRIED, 'git log -1'],
+            $this->ran(['plan' => "stages:\n  - {name: a, uses: ship}\n  - {name: b, prompt: go, tools: [Bash]}\n"]),
+            'and the stages after it are not',
+        );
+    }
+
+    public function testAPlanFileOutsideTheWorkflowDirectoriesCountsAsWritten(): void
+    {
+        file_put_contents($this->root . '/plan.yaml', self::ONE_STAGE);
+        file_put_contents($this->root . '/.candy-code/workflows/plan.yaml', "stages:\n  - {name: other, prompt: go}\n");
+
+        self::assertSame(['git log -1'], $this->ran(['workflow' => './plan.yaml']));
+    }
+
+    public function testACommandStageOfAWrittenPlanIsHeldToTheAuthorsLists(): void
+    {
+        $command = static fn (string $argv): string => "stages:\n  - {name: a, type: command, command: {$argv}}\n";
+        $limited = RosterAgent::named('lead', ['Read', 'Workflow', 'Bash(printf ok*)']);
+        $run = fn (string $argv): ToolResult => $this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['plan' => $command($argv)]);
+
+        self::assertStringContainsString('outside the tool grant agent "lead" declares', $run('[touch, made]')->content());
+        self::assertFalse($run('[printf, ok]')->isError());
+        self::assertFalse($run("[printf, 'ok; touch made']")->isError(), 'one argument, whatever is in it');
+
+        file_put_contents($this->root . '/.candy-code/workflows/saved.yaml', $command('[basename, a/b]'));
+        self::assertFalse($this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['workflow' => 'saved'])->isError());
+    }
+
+    /** @return iterable<string, array{0: list<string>, 1: string, 2: bool}> */
+    public static function presets(): iterable
+    {
+        yield 'the user\'s agent keeps its lists' => [self::LEAD, 'mine', false];
+        yield 'one the author may start' => [[...self::LEAD, 'Task(mine)'], 'mine', false];
+        yield 'one the author may not start' => [[...self::LEAD, 'Task(reviewer)'], 'mine', true];
+        yield 'a built-in one, and the author may not start agents' => [self::LEAD, 'built-in', true];
+        yield 'a built-in one the author may start' => [[...self::LEAD, 'Task'], 'built-in', false];
+    }
+
+    /** @param list<string> $lead */
+    #[DataProvider('presets')]
+    public function testAPresetKeepsItsListsUnlessTheAuthorMayNotStartIt(array $lead, string $preset, bool $held): void
+    {
+        $ran = $this->ran(['plan' => "stages:\n  - {name: a, prompt: go, preset: {$preset}}\n"], RosterAgent::named('lead', $lead));
+
+        self::assertSame($held ? ['git log -1'] : self::TRIED, $ran);
+    }
+
+    public function testAResumeKnowsWhereThePlanCameFrom(): void
+    {
+        file_put_contents($this->root . '/.candy-code/workflows/ship.yaml', "name: ship\n" . self::ONE_STAGE);
+        $lead = RosterAgent::named('lead', self::LEAD);
+        $records = $this->root . '/user/.running';
+
+        foreach ([['plan' => self::ONE_STAGE], ['workflow' => 'ship']] as $source) {
+            $result = $this->tool(new ScriptedProvider([new \RuntimeException('provider down')]), $lead, self::bash())->execute($source);
+            preg_match('/plan-[0-9a-f]{8}-\d+/', $result->content(), $id);
+            self::assertArrayHasKey(0, $id, $result->content());
+            $expected = isset($source['workflow']) ? self::TRIED : ['git log -1'];
+
+            // The daemon reads the stored plan, under the lists sent along with it.
+            self::assertSame($expected, $this->resumed($id[0], $lead), 'the stored plan');
+
+            $token = WorkflowResumeRequest::write($records, $id[0], self::ONE_STAGE . "    retries: 1\n", null);
+            self::assertSame(['git log -1'], $this->resumed($id[0], $lead, $token), 'an edited plan is written in the call');
+            self::assertSame(['git log -1'], $this->resumed($id[0], $lead, WorkflowResumeRequest::write($records, $id[0], null, ['new' => 1])), 'and stays so in the store');
+        }
+    }
+
+    /** @return list<string> the commands that ran */
+    private function resumed(string $runId, Agent $lead, ?string $token = null): array
+    {
+        $bash = self::bash();
+        $manager = $this->manager($bash);
+        [, $engine] = PrimaryAgent::apply(EngineBackend::new(new ScriptedProvider(self::script()), 'm')->withTools([$bash]), $manager, $lead);
+        $daemon = DelegatedGrant::hold(
+            EngineBackend::new(new ScriptedProvider(self::script()), 'm')->withTools([$bash]),
+            $manager,
+            DelegatedGrant::pack($engine),
+        );
+        $end = (new BackgroundWorkflowRun($daemon, $this->root, $this->root . '/user', $this->root . '/transcripts'))->execute($runId, null, null, $token);
+        self::assertNotNull($end['result'], $end['reason']);
+
+        return array_column($bash->calls, 'command');
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     *
+     * @return list<string> the commands that ran
+     */
+    private function ran(array $arguments, Agent|false|null $lead = false): array
+    {
+        $bash = self::bash();
+        $lead = $lead === false ? RosterAgent::named('lead', self::LEAD) : $lead;
+        $this->tool(new ScriptedProvider(self::script()), $lead, $bash)->execute($arguments);
+
+        return array_column($bash->calls, 'command');
+    }
+
+    /** @return list<CompleteResponse> every agent tries the commands, then reports */
+    private static function script(): array
+    {
+        $script = [];
+        for ($agent = 0; $agent < 12; $agent++) {
+            $calls = array_map(
+                static fn (string $command, int $i): ToolCall => new ToolCall("c{$agent}-{$i}", 'Bash', ['command' => $command]),
+                self::TRIED,
+                array_keys(self::TRIED),
+            );
+            $script[] = new CompleteResponse(content: '', toolCalls: $calls);
+            $script[] = new CompleteResponse(content: 'done');
+        }
+
+        return $script;
+    }
+
+    private function tool(ScriptedProvider $provider, ?Agent $lead, Tool $bash): WorkflowTool
+    {
+        $engine = EngineBackend::new($provider, 'm')->withTools([$bash]);
+        if ($lead !== null) {
+            [, $engine] = PrimaryAgent::apply($engine, $this->manager($bash), $lead);
+        }
+        $roster = [
+            new Agent(...array_merge(get_object_vars(RosterAgent::named('mine', ['Bash'])), ['sourcePath' => '/home/u/.candy-code/agents/mine.md'])),
+            RosterAgent::named('built-in', ['Bash']),
+        ];
+
+        return (new WorkflowTool($this->root, workflowsPath: $this->root . '/user'))->withAgentRoster(static fn (): array => $roster)->withEngine($engine);
+    }
+
+    private function manager(Tool $bash): AgentManager
+    {
+        return new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [$bash], toolUniverse: [$bash]);
+    }
+
+    /** @return Tool&object{calls: list<array<string, mixed>>} */
+    private static function bash(): Tool
+    {
+        return new class implements Tool {
+            /** @var list<array<string, mixed>> */
+            public array $calls = [];
+
+            public function name(): string
+            {
+                return 'Bash';
+            }
+
+            public function description(): string
+            {
+                return 'records its calls';
+            }
+
+            public function inputSchema(): array
+            {
+                return ['type' => 'object', 'properties' => []];
+            }
+
+            public function execute(array $args): ToolResult
+            {
+                $this->calls[] = $args;
+
+                return new ToolResult(toolCallId: (string) ($args['id'] ?? ''), content: 'ok');
+            }
+        };
+    }
+}

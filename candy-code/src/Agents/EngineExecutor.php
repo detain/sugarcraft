@@ -424,7 +424,10 @@ final class EngineExecutor implements ForksAskFreeAgents
 
         // A stage that names no tools runs under the lists of the session's
         // primary agent, like a delegated agent that names none.
-        $held = $agent->agent->heldTo($this->engine->agentGrant()?->agent());
+        $starter = $this->engine->agentGrant();
+        $held = $agent->agent->heldTo($starter?->agent());
+        // A stage the model wrote is held to the lists of its author as well.
+        $starter = $agent->agent->heldToStarter ? $starter : null;
 
         // P0-2: the run's own answer channel, minted per run (it holds the
         // accepted answer). A same-named tool from the request is dropped so
@@ -504,7 +507,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             }
         };
 
-        $messages = self::messages($agent, $request, $structured !== null, ScopedBashGrant::promptNote($held, $tools));
+        $messages = self::messages($agent, $request, $structured !== null, ScopedBashGrant::promptNote($held, $tools, $starter?->agent()));
 
         // G2 (wf-g2g3): an `isolation: worktree` stage runs in its OWN git
         // worktree, through the same WorktreeIsolation machinery a delegated
@@ -621,6 +624,7 @@ final class EngineExecutor implements ForksAskFreeAgents
             $agent,
             $modeGate,
             $held,
+            $starter,
         ));
 
         // Blank-return resume (wf-g4): a child that COMPLETED its turn with a

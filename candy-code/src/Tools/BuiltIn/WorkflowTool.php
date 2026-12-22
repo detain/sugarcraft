@@ -392,6 +392,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         // label becomes the file, so a load error names what the user can
         // edit. `uses:` inside it still resolves through the registry.
         $planSource = self::PLAN_SOURCE;
+        // Only a file from the workflow directories is the user's saved
+        // workflow; any other path may be one the model has just written.
+        $isSaved = false;
         if ($saved !== null) {
             $saved = trim($saved);
             if (str_contains($saved, '/')) {
@@ -408,6 +411,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 }
                 $plan = $bytes;
                 $planSource = $foundPath;
+                $isSaved = self::isSavedWorkflow($registry, $foundPath);
             } else {
                 // `deploy` and `deploy.yaml` name the same saved file; the
                 // registry's walk wants the bare name.
@@ -431,6 +435,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
                 $plan = $found['text'];
                 $planSource = $found['path'];
+                $isSaved = true;
             }
         }
 
@@ -576,10 +581,10 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                     // daemon spawned with this token takes this request
                     // before it resumes, and no other daemon ever does.
                     if (!$idOnlyResume || $contextGiven) {
-                        $resumeToken = WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume ? null : (string) $plan, $contextGiven ? $context : null);
+                        $resumeToken = WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume ? null : (string) $plan, $contextGiven ? $context : null, $isSaved);
                     }
                 }
-                $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context);
+                $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context, $isSaved);
                 try {
                     $session = $launch->launch(
                         $runId,
@@ -660,8 +665,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $result = WorkflowFeedAttachment::around(
                 $workflows,
                 static fn (): WorkflowResult => $resumeFrom === null
-                    ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget)
-                    : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget),
+                    ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $isSaved)
+                    : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget, $isSaved),
                 $onStarted ?? null,
             );
         } catch (WorkflowNotRunningException $e) {
@@ -983,6 +988,18 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $resolved = PathJail::resolve($root ?? (getcwd() ?: '.'), $path);
 
         return $resolved !== null && is_file($resolved) ? $resolved : null;
+    }
+
+    /** Whether $path is the file the registry loads under its name. */
+    private static function isSavedWorkflow(WorkflowRegistry $registry, string $path): bool
+    {
+        try {
+            $found = $registry->yamlDefinition(basename($path, '.yaml'));
+        } catch (WorkflowNotFoundException | WorkflowLoadException) {
+            return false;
+        }
+
+        return $found !== null && realpath($found['path']) === realpath($path);
     }
 
     private static function dryRunReport(Workflow $workflow, WorkflowLinter $lint): string

@@ -175,6 +175,17 @@ template) and on PHP's `->tools([...])`:
   anyway: `is refused: agent "<name>" declares tools: [] (no tools)`. The one
   exception is `StructuredOutput`: a schema'd agent (`outputSchema:`) still
   gets its answer channel.
+- **In a plan written in the `Workflow` call, the list cannot exceed its
+  author's.** When the agent that calls the tool has tool lists of its own,
+  every stage of its plan is held to the stage's lists and to that agent's, and
+  so is a `type: command` stage. A lead with `tools: [Workflow, Bash(git log*)]`
+  that writes `tools: [Bash]` still gets `git log` only. This covers a plan file
+  given by path, unless it is a file of the two workflow directories, and a
+  resume of such a plan. A saved workflow keeps the lists its file declares,
+  also when a written plan includes it with `uses:`. So does a stage that takes
+  its tools from the preset of a user's agent file, unless the caller's
+  `Task(...)` rules refuse that agent. A built-in preset does when the caller
+  may start that agent with `Task`.
 - **An explicit `[]` beats a preset.** `preset: reviewer` plus `tools: []`
   runs with no tools; only an ABSENT `tools:` takes the preset's list.
 - **A non-empty list** is exactly the agent's tool set, each call held to its

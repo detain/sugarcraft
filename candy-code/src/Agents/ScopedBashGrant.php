@@ -162,9 +162,20 @@ final class ScopedBashGrant
      * grant one refusal at a time.
      *
      * @param list<Tool> $tools the run's roster
+     * @param ?Agent $starter the agent whose lists bind as well, when there is one
      */
-    public static function promptNote(Agent $agent, array $tools): ?string
+    public static function promptNote(Agent $agent, array $tools, ?Agent $starter = null): ?string
     {
+        if ($starter !== null) {
+            $own = self::promptNote($agent, $tools);
+            $theirs = self::promptNote($starter, $tools);
+            if ($theirs === null || $theirs === $own) {
+                return $own;
+            }
+
+            return ltrim($own . "\n") . sprintf('The limits of agent "%s", which started you, hold as well: ', $starter->name) . $theirs;
+        }
+
         if (!in_array('Bash', array_map(static fn (Tool $tool): string => $tool->name(), $tools), true)) {
             return null;
         }

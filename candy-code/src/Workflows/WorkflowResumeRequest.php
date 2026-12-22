@@ -47,14 +47,16 @@ final class WorkflowResumeRequest
      * daemon must present to take it.
      *
      * @param ?array<string, mixed> $context
+     * @param bool $saved whether $planYaml is a workflow the user saved
      * @throws \InvalidArgumentException when $runId is not a plan run id
      */
-    public static function write(string $recordDirectory, string $runId, ?string $planYaml, ?array $context): string
+    public static function write(string $recordDirectory, string $runId, ?string $planYaml, ?array $context, bool $saved = false): string
     {
         $token = bin2hex(random_bytes(16));
         $request = ['runId' => $runId, 'token' => $token];
         if ($planYaml !== null) {
             $request['plan'] = $planYaml;
+            $request['saved'] = $saved;
         }
         if ($context !== null) {
             // An empty context is an object, not a list, when it is read back.
@@ -73,7 +75,7 @@ final class WorkflowResumeRequest
      * null when none was staged for it. A request with another token (or
      * none, for a daemon spawned without one) is stale and is removed unrun.
      *
-     * @return ?array{plan: ?string, context: ?array<string, mixed>}
+     * @return ?array{plan: ?string, saved: bool, context: ?array<string, mixed>}
      */
     public static function take(string $recordDirectory, string $runId, ?string $token): ?array
     {
@@ -95,6 +97,7 @@ final class WorkflowResumeRequest
 
         return [
             'plan' => is_string($data['plan'] ?? null) ? $data['plan'] : null,
+            'saved' => ($data['saved'] ?? null) === true,
             'context' => is_array($data['context'] ?? null) ? $data['context'] : null,
         ];
     }

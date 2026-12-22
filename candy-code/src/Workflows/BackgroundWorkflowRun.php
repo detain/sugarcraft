@@ -89,9 +89,9 @@ final class BackgroundWorkflowRun
                 $result = WorkflowFeedAttachment::around(
                     $workflows,
                     function () use ($workflows, $registry, $recordDirectory, $runId, $resumeToken, $budget, &$workflow): WorkflowResult {
-                        [$workflow, $planYaml, $context] = $this->planToRun($registry, $recordDirectory, $runId, $resumeToken);
+                        [$workflow, $planYaml, $context, $saved] = $this->planToRun($registry, $recordDirectory, $runId, $resumeToken);
 
-                        return $workflows->resumePlan($runId, $workflow, $planYaml, $context, null, $budget);
+                        return $workflows->resumePlan($runId, $workflow, $planYaml, $context, null, $budget, $saved);
                     },
                     transcriptRoot: $this->transcriptRoot,
                     runId: $runId,
@@ -186,26 +186,29 @@ final class BackgroundWorkflowRun
     }
 
     /**
-     * The plan, its YAML and the context this resume runs with: the staged
+     * The plan, its YAML, the context this resume runs with and whether the
+     * plan is a workflow the user saved: the staged
      * request's when one was left for this daemon, else the stored plan with
      * the stored context (null). A request staged for another daemon is
      * stale and is discarded by the take.
      *
-     * @return array{0: Workflow, 1: string, 2: ?array<string, mixed>}
+     * @return array{0: Workflow, 1: string, 2: ?array<string, mixed>, 3: bool}
      */
     private function planToRun(WorkflowRegistry $registry, string $recordDirectory, string $runId, ?string $resumeToken): array
     {
         $staged = WorkflowResumeRequest::take($recordDirectory, $runId, $resumeToken);
         $planYaml = $staged['plan'] ?? null;
+        $saved = $staged['saved'] ?? false;
         if ($planYaml === null) {
             $stored = json_decode((string) @file_get_contents(rtrim($recordDirectory, '/') . '/' . $runId . '.plan'), true);
             if (!is_array($stored) || !is_string($stored['plan'] ?? null)) {
                 throw new WorkflowNotRunningException("No Workflow-tool run found with ID '{$runId}' (no stored plan under {$recordDirectory}); nothing was dispatched");
             }
             $planYaml = $stored['plan'];
+            $saved = ($stored['saved'] ?? null) === true;
         }
 
-        return [$registry->fromYamlString($planYaml, '(Workflow tool plan)'), $planYaml, $staged['context'] ?? null];
+        return [$registry->fromYamlString($planYaml, '(Workflow tool plan)'), $planYaml, $staged['context'] ?? null, $saved];
     }
 
     /**

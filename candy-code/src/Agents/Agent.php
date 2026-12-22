@@ -135,6 +135,8 @@ final readonly class Agent
         public bool $jailAllowTrusted = false,
         /** See {@see AgentPreset::$bashPatternsOnly}. */
         public bool $bashPatternsOnly = false,
+        /** Whether the lists of the run that starts this agent bind beside its own ({@see \SugarCraft\Code\Workflows\CallPlanLimits}). */
+        public bool $heldToStarter = false,
     ) {}
 
     /** Whether this agent says which tools it may use; one that does is held to its own lists and to nothing else. */
