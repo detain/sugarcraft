@@ -504,6 +504,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /** The ID of the outermost run in flight: all an included run, which has no record, can be known by. */
     private string $outermostRunId = '';
 
+    /** @var array<string, string> what `{{run.<member>}}` reads as ({@see RunTokens::MEMBERS}) */
+    private array $runTokens = [];
+
+    /** @var array<string, string> stage name => why the file `{{<stage>.capture}}` names could not be written */
+    private array $lostCaptures = [];
+
     /**
      * Whether the stages running now come from a plan written in a tool call
      * and not from a workflow the user saved ({@see CallPlanLimits}). Engine
@@ -3764,6 +3770,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // A resume continues the count its pause record carries.
         if ($this->usesChain === []) {
             $this->outermostRunId = $resolvedWorkflowId;
+            $this->runTokens = [
+                'id' => $resolvedWorkflowId,
+                'name' => $workflow->name,
+                'dir' => \dirname(self::stageCapturePath(\dirname($this->getPauseFilePath($captureId)), $captureId, 0, 'stage')),
+            ];
+            $this->lostCaptures = [];
             // A plan's totals are of this call alone; its ceilings are not.
             $before = $prior['spentBefore'] ?? null;
             $this->agentsDispatched = $before['dispatched'] ?? $prior['agentsDispatched'] ?? 0;
@@ -3904,6 +3916,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // reports and its first render pays the full five polls.
             $this->stageWriteSignal = null;
 
+            $capturesRead = RunTokens::capturesRead($workflow->stages);
+            $context = $this->withCarriedCaptures($context, $capturesRead, $workflow, $stageResults, $captureId);
+            if (RunTokens::reads($workflow->stages, 'dir')) {
+                PrivateDir::ensure($this->runTokens['dir'], 'the workflow run directory');
+            }
+
             foreach ($workflow->stages as $stageIndex => $stage) {
                 // Skip stages that were already completed (resume support)
                 if ($stageIndex < $currentStageIndex) {
@@ -3975,6 +3993,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $context[$cached->stageName . '.output'] = ($stage['capture'] ?? false) !== false
                         ? $this->captureStageOutput($captureId, $stageIndex, $cached, ($stage['capture'] ?? false))
                         : $cached->output ?? '';
+                    $context = $this->withCapturePath($context, $capturesRead, $captureId, $stageIndex, $cached);
                     $stageResults[] = $cached;
                     if (($prior['totalsCountRecordedRows'] ?? false) !== true) {
                         $totalTokens += $this->sumTokens($cached);
@@ -4183,6 +4202,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false && !$stageResult->isFailure()
                         ? $this->captureStageOutput($captureId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                         : $stageResult->output ?? '';
+                    $context = $this->withCapturePath($context, $capturesRead, $captureId, $stageIndex, $stageResult);
                     $context = self::withResults($context, $dispatched);
                     // P1-3: a minSuccess stage records its casualties for
                     // `{{<stage>.failed}}` — a JSON list (empty when none
@@ -4287,6 +4307,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         $context[$stageResult->stageName . '.output'] = ($stage['capture'] ?? false) !== false
                             ? $this->captureStageOutput($captureId, $stageIndex, $stageResult, ($stage['capture'] ?? false))
                             : $document;
+                        $context = $this->withCapturePath($context, $capturesRead, $captureId, $stageIndex, $stageResult);
                         $typedRows = is_array($context[self::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[self::TYPED_RESULTS_CONTEXT_KEY] : [];
                         $typedRows[$stageResult->stageName] = $document;
                         $context[self::TYPED_RESULTS_CONTEXT_KEY] = $typedRows;
@@ -4300,7 +4321,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 // `{{<stage>.failed}}` are in scope. Settled stages only: a
                 // skip or a cache carry announces nothing (they `continue`d).
                 if (is_string($stage['announce'] ?? null) && trim($stage['announce']) !== '') {
-                    $line = trim($this->interpolateContext($stage['announce'], $context));
+                    try {
+                        $line = trim($this->interpolateContext($stage['announce'], $context));
+                    } catch (\RuntimeException $e) {
+                        $line = $e->getMessage();
+                    }
                     if ($line !== '') {
                         $this->announce($line, 'announce', $stageResult->stageName);
                     }
@@ -5182,20 +5207,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         );
 
         try {
-            PrivateDir::ensure(\dirname($file), 'workflow stage captures');
-
-            $partial = $file . '.partial';
-            if (@file_put_contents($partial, $output) === false) {
-                throw new \RuntimeException("could not write the capture for stage '{$stageResult->stageName}'");
-            }
-
-            @chmod($partial, 0600);
-
-            if (!rename($partial, $file)) {
-                @unlink($partial);
-
-                throw new \RuntimeException("could not publish the capture file for stage '{$stageResult->stageName}'");
-            }
+            self::publishCapture($file, $output, $stageResult->stageName);
         } catch (\Throwable $e) {
             return $output . "\n[capture FAILED: {$e->getMessage()} — full output inline above instead]";
         }
@@ -5209,6 +5221,79 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return $captureMode === 'perItem'
             ? self::appendItemCaptures($envelope, $file, $stageIndex, $stageResult)
             : $envelope;
+    }
+
+    /** @throws \Throwable when $output is not in $file afterwards */
+    private static function publishCapture(string $file, string $output, string $stageName): void
+    {
+        PrivateDir::ensure(\dirname($file), 'workflow stage captures');
+
+        $partial = $file . '.partial';
+        if (@file_put_contents($partial, $output) === false) {
+            throw new \RuntimeException("could not write the capture for stage '{$stageName}'");
+        }
+
+        @chmod($partial, 0600);
+
+        if (!@rename($partial, $file)) {
+            @unlink($partial);
+
+            throw new \RuntimeException("could not publish the capture file for stage '{$stageName}'");
+        }
+    }
+
+    /**
+     * $context with `<stage>.capture`, the path of a file that holds the whole
+     * output of a settled stage, when another stage reads it. A file that
+     * cannot be written fails the stage that reads it, not the one whose work
+     * it is: a resume writes it again.
+     *
+     * @param array<array-key, mixed> $context
+     * @param array<string, true> $read {@see RunTokens::capturesRead()}
+     * @return array<array-key, mixed>
+     */
+    private function withCapturePath(array $context, array $read, string $captureId, int $stageIndex, StageResult $stageResult): array
+    {
+        $name = $stageResult->stageName;
+        if (!isset($read[$name]) || $stageResult->isFailure()) {
+            return $context;
+        }
+        $file = self::stageCapturePath(\dirname($this->getPauseFilePath($captureId)), $captureId, $stageIndex, $name);
+        unset($this->lostCaptures[$name], $context[$name . '.capture']);
+        try {
+            self::publishCapture($file, $stageResult->output ?? '', $name);
+            $context[$name . '.capture'] = $file;
+        } catch (\Throwable $e) {
+            $this->lostCaptures[$name] = $e->getMessage();
+        }
+
+        return $context;
+    }
+
+    /**
+     * The captures a resumed run reads of stages it does not run again: their
+     * files are written from the record when they are gone, or when the plan
+     * was edited to read them only now.
+     *
+     * @param array<array-key, mixed> $context
+     * @param array<string, true> $read
+     * @param list<StageResult> $settled
+     * @return array<array-key, mixed>
+     */
+    private function withCarriedCaptures(array $context, array $read, Workflow $workflow, array $settled, string $captureId): array
+    {
+        if ($read === []) {
+            return $context;
+        }
+        $places = array_flip(array_map(static fn (mixed $stage): string => is_array($stage) ? (string) ($stage['name'] ?? 'unknown') : '', array_values($workflow->stages)));
+        foreach ($settled as $row) {
+            $file = $context[$row->stageName . '.capture'] ?? null;
+            if ($row->isSuccess() && isset($places[$row->stageName]) && (!is_string($file) || !is_file($file))) {
+                $context = $this->withCapturePath($context, $read, $captureId, $places[$row->stageName], $row);
+            }
+        }
+
+        return $context;
     }
 
     /**
@@ -9811,6 +9896,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *   leaves. The reserved tails `results` and `output` are not
      *   pointers — they belong to the dedicated forms below and are left
      *   for them, whichever way the run() ordering resolves.
+     * - `{{stageName.capture}}` is the path of the file with that output, and
+     *   `{{run.id}}`, `{{run.name}}` and `{{run.dir}}` are the run's own
+     *   ({@see RunTokens}); a typed answer that has such a member wins. Like
+     *   the item tokens they are not scanned again.
      * - `{{stageName.output}}` is replaced with the output of a prior stage result.
      * - `{{variable}}` is replaced with $context['variable'].
      *
@@ -9843,9 +9932,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         // P1-1: lift the item tokens out before any other pass sees them.
         $spliced = [];
+        $nonce = "\x00" . bin2hex(random_bytes(6)) . ':';
         $fanOut = $context[self::FAN_OUT_ITEM_CONTEXT_KEY] ?? null;
         if (is_array($fanOut) && array_key_exists('item', $fanOut)) {
-            $nonce = "\x00" . bin2hex(random_bytes(6)) . ':';
             $text = (string) preg_replace_callback(
                 '/\{\{(?:item(?:\.([A-Za-z0-9_~\/.\-]+))?|index)\}\}/',
                 static function (array $matches) use ($fanOut, $nonce, &$spliced): string {
@@ -9885,9 +9974,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $text = preg_replace_callback(
             '/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.([A-Za-z0-9_~\/.\-]+)\}\}/',
-            static function (array $matches) use ($typedRows, $context): string {
+            function (array $matches) use ($typedRows, $context, $nonce, &$spliced): string {
                 if ($matches[2] === 'results' || $matches[2] === 'output') {
                     return $matches[0];
+                }
+                $own = $this->runTokenValue($matches[1], $matches[2], $typedRows, $context);
+                if ($own !== null) {
+                    $placeholder = $nonce . count($spliced) . "\x00";
+                    $spliced[$placeholder] = $own;
+
+                    return $placeholder;
                 }
                 // P1-3: `{{<stage>.failed}}` reads a minSuccess stage's
                 // casualty list; only a stage that recorded one claims the
@@ -9929,6 +10025,29 @@ final class WorkflowEngine implements WorkflowEngineInterface
         );
 
         return $spliced === [] ? $text : strtr($text, $spliced);
+    }
+
+    /**
+     * What `{{run.<member>}}` or `{{<stage>.capture}}` reads as, or null when
+     * the token is neither here.
+     *
+     * @param array<array-key, mixed> $typedRows
+     * @param array<array-key, mixed> $context
+     * @throws \RuntimeException when the file of a capture could not be written
+     */
+    private function runTokenValue(string $name, string $tail, array $typedRows, array $context): ?string
+    {
+        if ($name === 'run' && isset($this->runTokens[$tail])) {
+            return isset($typedRows['run']) || isset($context['run.output']) ? null : $this->runTokens[$tail];
+        }
+        if ($tail !== 'capture' || (is_string($typedRows[$name] ?? null) && self::jsonPointerValue($typedRows[$name], $tail) !== null)) {
+            return null;
+        }
+        if (isset($this->lostCaptures[$name])) {
+            throw new \RuntimeException("{{{$name}.capture}} has no file: {$this->lostCaptures[$name]}; resume the run to write it again");
+        }
+
+        return is_string($context[$name . '.capture'] ?? null) ? $context[$name . '.capture'] : null;
     }
 
     /** $value as interpolated text, or null when it is not text a prompt can carry. */

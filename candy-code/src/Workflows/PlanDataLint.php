@@ -28,7 +28,7 @@ use SugarCraft\Code\Workflows\Queue\PlanQueueRow;
 final class PlanDataLint
 {
     /** Tails of `{{name.x}}` that are not leaves of a typed answer. */
-    private const RESERVED_TAILS = ['results', 'output', 'failed', 'votes'];
+    private const RESERVED_TAILS = ['results', 'output', 'failed', 'votes', 'capture'];
 
     /** JSON Schema keywords after which `properties` no longer says it all. */
     private const OPEN_KEYWORDS = ['$ref', 'anyOf', 'oneOf', 'allOf', 'if', 'patternProperties', 'dependentSchemas'];
@@ -231,14 +231,15 @@ final class PlanDataLint
         foreach ($texts as $text) {
             preg_match_all('/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.([A-Za-z0-9_~\/.\-]+)\}\}/', $text, $found, PREG_SET_ORDER);
             foreach ($found as [$token, $name, $pointer]) {
-                if ($name === 'item' || isset($seen[$token]) || in_array($pointer, self::RESERVED_TAILS, true)) {
+                if ($name === 'item' || isset($seen[$token]) || in_array($pointer, self::RESERVED_TAILS, true) || RunTokens::isRunToken("{$name}.{$pointer}")) {
                     continue;
                 }
                 $seen[$token] = true;
                 if (array_unique($this->schemas[$name] ?? [null], SORT_REGULAR) === [[]]) {
-                    $right = PlanTokenLint::corrected("{$name}.{$pointer}", [$name], []);
+                    // Without a JSON answer there is no member to mean, so a file is the capture.
+                    $right = in_array($pointer, ['path', 'file'], true) ? "{{{$name}.capture}}" : PlanTokenLint::corrected("{$name}.{$pointer}", [$name], []);
                     $this->add(false, $stage, "{$token} reads a member of a JSON answer, but \"{$name}\" declares no outputSchema and answers in plain text, so the braces are passed on as they are. "
-                        . ($right === "{{{$name}.output}}" ? "Write {$right}." : "Write {{{$name}.output}}, or give \"{$name}\" an outputSchema with that member."));
+                        . (in_array($right, ["{{{$name}.output}}", "{{{$name}.capture}}"], true) ? "Write {$right}." : "Write {{{$name}.output}}, or give \"{$name}\" an outputSchema with that member."));
                     continue;
                 }
                 $this->schemaPointer($stage, $name, $pointer, $token);

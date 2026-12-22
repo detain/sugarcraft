@@ -65,6 +65,9 @@ final class ContextKeyReads
         // declaration, and a name survives the encoding as it is.
         preg_match_all('/\{\{([^{}]+)\}\}/', (string) json_encode($stage, \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR), $found);
         foreach ($found[1] as $token) {
+            if (RunTokens::isRunToken($token)) {
+                continue;
+            }
             $names[$token] = true;
             $names[strstr($token, '.', true) ?: $token] = true;
         }

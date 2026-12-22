@@ -463,7 +463,7 @@ final class PlanSurroundingsLintTest extends TestCase
         $found = $this->findings($plan($sweep));
         self::assertSame(['warning'], array_column($found, 'severity'));
         self::assertStringContainsString('Write the whole stage as `- {"name":"sweep","type":"command","command":["php","/x/board.php","sweep","--run","{{run}}"]}`. A command stage takes none of these keys: prompt, tools.', $found[0]['message']);
-        self::assertStringContainsString('no token holds <path>', $this->findings($plan('Run exactly: php /x/board.php book --from <path> and answer with its stdout.'))[0]['message']);
+        self::assertStringContainsString('does not say what <path> is', $this->findings($plan('Run exactly: php /x/board.php book --from <path> and answer with its stdout.'))[0]['message']);
         self::assertStringContainsString('["bash","-c","make test | tail -5"]', $this->findings($plan('Run exactly `make test | tail -5`.'))[0]['message']);
 
         foreach ([

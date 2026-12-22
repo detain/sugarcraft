@@ -936,6 +936,23 @@ by — so the flag lives on the stage map (legal beside a `tasks:` list, like
 - **Absent means untouched:** a stage without `capture:` interpolates today's
   full output, byte for byte — and writes nothing anywhere new.
 
+**`{{<stage>.capture}}` is the path alone**, for a program that takes a file. It
+needs no `capture: true`: reading it is enough for the stage's whole output to be
+written to the file above, and `{{<stage>.output}}` stays the text itself. So a
+fixed command that works on a stage's result is a command stage, not an agent
+told to find a path in its prompt:
+
+```yaml
+  - {name: drive, type: map, from: {context: steps, key: /id}, steps: [...]}
+  - {name: book, type: command, command: [php, tools/board.php, book, --from-capture, "{{drive.capture}}"]}
+```
+
+Only a whole stage of the plan has a file, once it has settled; the lint refuses
+the token for a later stage, for a step and for a name the plan does not have.
+A resumed run writes the file again when it is gone, also for a stage it does not
+run again. When the file cannot be written, the stage that reads it fails and the
+one whose output it is keeps its work.
+
 ### `cache:` reuses a recorded stage result on resume (opt-in)
 
 A stage may carry `cache: true`. On **resume**, if the pause record already
@@ -1901,6 +1918,7 @@ item data is never re-scanned):
 | `{{name.<pointer>}}` | one leaf inside a schema'd stage's JSON document (below) |
 | `{{stage.failed}}` | a `minSuccess` stage's casualties as a JSON list ([`minSuccess`](#minsuccess-tolerates-casualties-in-a-fan-out)); claims the tail only when that stage recorded one |
 | `{{stage.votes}}` | a verifier panel's last round as JSON ([panels](#verifier-panels-votes-lenses-and-quorum)); claims the tail only when a panel ran |
+| `{{stage.capture}}` | the path of a file with a prior stage's whole output ([`capture`](#capture-moves-a-stages-output-into-a-file)); a schema'd answer with a member `capture` reads that member |
 | `{{stageName.output}}` | a prior stage's collected output — every stage type writes it: a parallel stage's is every agent's output joined by newlines, a verification stage's the task and verifier output, a map stage's its JSON item document, an accumulate loop's its `{"items",…}` document |
 | `{{variable}}` | a key from the run context (`/workflow run <name> key=val …` or `key:=<json>`, the `Workflow` tool's `context`); an array or object renders as compact JSON |
 
@@ -1920,6 +1938,8 @@ The engine also injects tokens of its own, each only where it means something:
 | `{{history}}`, `{{lastFix}}` | every slot of a review-fix loop | one compact JSON row per earlier round (`{round, counts, findingIds, fixStatus}`) / the previous fixer's output (`""` in round 1) |
 | `{{reviews}}` | a review-fix judge | JSON map of reviewer name to its verdict this round |
 | `{{findings}}` | a review-fix fixer | JSON list of this round's blocking findings |
+| `{{run.id}}`, `{{run.name}}` | anywhere | the run's ID (the one `/workflow status` lists and a resume keeps) and the workflow's name; inside a `uses:` stage those of the run it is part of. With a stage named `run`, or a schema'd agent of that name, they read that one's answer |
+| `{{run.dir}}` | anywhere | a directory of the run's own, where its captures are; it exists when a stage reads it, a command may keep files in it, and it is removed with the run's record |
 | `{{budget.remaining}}` | any prompt or `announce:`, in a run with a token ceiling | the tokens left under it ([run budgets](#configmaxtokens-and-configmaxcost-are-hard-run-budgets)); verbatim without one |
 
 Names must match `[a-zA-Z_][a-zA-Z0-9_]*`. An **unresolved** reference is left
@@ -2106,7 +2126,7 @@ holds, a model id with spaces or control characters, a `loop:` on a pipeline or
 `uses:` stage, `{dry: N}` without `accumulate:`, a `from.stage` that is not a
 prior stage, `minSuccess` off a parallel/map stage or above a static agent
 count, a `{{X.failed}}` reading a `minSuccess` stage at or after its own
-position, a map with no steps, no `from:` or a duplicate step name, a plan with no stages, a negative
+position, a `{{X.capture}}` of a stage that comes later, of a step or of nothing, a map with no steps, no `from:` or a duplicate step name, a plan with no stages, a negative
 `maxConcurrent`, an unresolved `{$ref}`, a blank `preset:` or one the
 session's roster does not know (every caller passes the roster's names when
 the plan names a preset), a blank `announce:`, a hand-built `maxTokens` below

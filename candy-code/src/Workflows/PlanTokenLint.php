@@ -47,7 +47,7 @@ final class PlanTokenLint
             $right = self::corrected($inner, $stages, $keys);
             $messages[] = "{{{$inner}}} is no token the engine fills in, so it is passed on with its braces. " . ($right !== null
                 ? "Write {$right}."
-                : 'A token is {{name.output}} for a stage\'s output, {{name.member}} for a member of its JSON answer, {{item}} or {{item.member}} in a fan-out, or {{key}} for a value of the context: letters, digits and _ only, no spaces.');
+                : 'A token is {{name.output}} for a stage\'s output, {{name.capture}} for the path of a file with it, {{name.member}} for a member of its JSON answer, {{item}} or {{item.member}} in a fan-out, or {{key}} for a value of the context: letters, digits and _ only, no spaces.');
         }
         preg_match_all('/(?<![{\w])\$?\{\s*(' . self::NAME . '\.' . self::POINTER . ')\s*\}(?!\})/', $text, $single, PREG_SET_ORDER);
         foreach (array_column($single, 1, 0) as $token => $inner) {
@@ -72,6 +72,10 @@ final class PlanTokenLint
     {
         $path = (string) preg_replace(['/\s*\|.*$/s', '/\[["\']?([\w-]+)["\']?\]/'], ['', '.$1'], trim($inner));
         $path = ltrim($path, '$.');
+        $run = in_array($path, $keys, true) || in_array(strstr($path, '.', true) ?: $path, $stages, true) ? null : RunTokens::meant($path);
+        if ($run !== null) {
+            return $run;
+        }
         $bare = preg_replace(self::CONTEXT_HEADS, '', $path);
         if ($bare !== $path && in_array($bare, $keys, true)) {
             return "{{{$bare}}}";
@@ -98,6 +102,8 @@ final class PlanTokenLint
         }
         if (in_array(strtolower($tail), self::OUTPUT_WORDS, true)) {
             $tail = 'output';
+        } elseif (RunTokens::meansCapture($tail)) {
+            $tail = 'capture';
         }
         $tail = (string) preg_replace('/^(?:output|results?|data|json)[.\/](?=.)/', '', $tail);
 

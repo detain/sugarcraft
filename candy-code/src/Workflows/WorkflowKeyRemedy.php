@@ -80,7 +80,7 @@ final class WorkflowKeyRemedy
 
         return match (true) {
             ($stage['type'] ?? null) === 'map' && $key === 'command' => 'make it one of the steps: `- ' . self::command(['name' => 'command', 'type' => 'command'] + $stage) . '`',
-            $isCommand && $key === 'capture' => 'delete it; `{{' . self::name($stage) . '.output}}` is what the command printed',
+            $isCommand && $key === 'capture' => 'delete it; `{{' . self::name($stage) . '.output}}` is what the command printed and `{{' . self::name($stage) . '.capture}}` the path of a file with it',
             $isCommand && $key === 'cache' => 'delete it',
             $isCommand && !\in_array($key, [...WorkflowRegistry::YAML_TASK_KEYS, 'tasks', 'agents', 'task', 'verifier', 'stages'], true) => 'delete it; this stage runs its one command and nothing else',
             $isCommand => 'delete it, or move the agent to a stage of its own: `- {"name":"' . self::name($stage) . '_agent","prompt":"<what it is to do>"}`',

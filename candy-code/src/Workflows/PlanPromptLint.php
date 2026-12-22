@@ -44,9 +44,10 @@ final class PlanPromptLint
         $findings = [];
         // $place is the stage or map step whose one task $node is: what a
         // command could stand in for. Null for a lane, a reviewer or a verifier.
-        $walk = static function (mixed $node, string $label, ?array $place = null) use (&$walk, &$findings, $root): void {
+        $before = [];
+        $walk = static function (mixed $node, string $label, ?array $place = null) use (&$walk, &$findings, &$before, $root): void {
             if ($node instanceof WorkflowTask) {
-                foreach (self::judge($node, $root, $place) as $message) {
+                foreach (self::judge($node, $root, $place, $before) as $message) {
                     $findings[] = ['severity' => 'warning', 'stage' => $label, 'message' => $message];
                 }
 
@@ -61,6 +62,9 @@ final class PlanPromptLint
         };
         foreach ($workflow->stages as $stage) {
             $walk($stage, is_array($stage) ? (string) ($stage['name'] ?? 'unknown') : 'unknown');
+            if (is_array($stage) && is_string($stage['name'] ?? null)) {
+                $before[$stage['name']] = ($stage['capture'] ?? false) !== false;
+            }
         }
 
         return $findings;
@@ -68,9 +72,10 @@ final class PlanPromptLint
 
     /**
      * @param ?array<array-key, mixed> $place
+     * @param array<array-key, bool> $before the stages that ran before, each with whether it is captured
      * @return list<string>
      */
-    private static function judge(WorkflowTask $task, ?string $root, ?array $place): array
+    private static function judge(WorkflowTask $task, ?string $root, ?array $place, array $before): array
     {
         $nothingElse = false;
         $commands = self::orders($task, $nothingElse);
@@ -81,7 +86,7 @@ final class PlanPromptLint
 
         if (count($commands) === 1 && $nothingElse && $task->outputSchema === null && $shell !== [] && count($shell) === count($task->tools)
             && (current($commands) || preg_match('/\b(?:run|execute)\s+(?:exactly\s+)?(?:one|a single)\s+command\b/i', $task->prompt) === 1)) {
-            return [self::needsNoAgent((string) key($commands), $task, $place)];
+            return [self::needsNoAgent((string) key($commands), $task, $place, $before)];
         }
 
         $messages = [];
@@ -134,12 +139,38 @@ final class PlanPromptLint
         return true;
     }
 
-    /** @param ?array<array-key, mixed> $place */
-    private static function needsNoAgent(string $command, WorkflowTask $task, ?array $place): string
+    /**
+     * The stage whose capture the agent is to find the path of: the captured
+     * one whose output the prompt reads, else the last captured one.
+     *
+     * @param array<array-key, bool> $before
+     */
+    private static function capturedStage(string $prompt, array $before): ?string
+    {
+        $captured = array_map('strval', array_keys(array_filter($before)));
+        foreach ($captured as $stage) {
+            if (str_contains($prompt, "{{{$stage}.output}}")) {
+                return $stage;
+            }
+        }
+
+        return $captured === [] ? null : $captured[count($captured) - 1];
+    }
+
+    /**
+     * @param ?array<array-key, mixed> $place
+     * @param array<array-key, bool> $before
+     */
+    private static function needsNoAgent(string $command, WorkflowTask $task, ?array $place, array $before): string
     {
         $why = 'the prompt has an agent run one fixed command. An agent can reword it, skip it or report its failure as an answer, and is paid for; a command stage runs it as written and fails when it exits non-zero.';
+        $captured = preg_match('/<[\w -]*(?:path|file|capture)[\w -]*>/i', $command, $blank) === 1 ? self::capturedStage($task->prompt, $before) : null;
+        if ($captured !== null) {
+            $command = str_replace($blank[0], "{{{$captured}.capture}}", $command);
+            $why .= " {{{$captured}.capture}} is the path of the file the stage \"{$captured}\" is captured to.";
+        }
         if (preg_match('/<[\w -]+>/', $command, $blank) === 1) {
-            return "{$why} This one cannot be a command stage yet, because no token holds {$blank[0]}: a word of a command can be an earlier stage's whole output ({{name.output}}), a member of its JSON answer ({{name.member}}) or a value of the context ({{key}}). Have the program find it, use a fixed value, or have an earlier stage answer it.";
+            return "{$why} This one cannot be a command stage yet, because the plan does not say what {$blank[0]} is: a word of a command can be an earlier stage's whole output ({{name.output}}), the path of a file with it ({{name.capture}}), a member of its JSON answer ({{name.member}}) or a value of the context ({{key}}). Have the program find it, use a fixed value, or have an earlier stage answer it.";
         }
         $argv = CommandStart::argv($command);
         $stage = ['name' => $place['name'] ?? $task->name ?? 'run', 'type' => 'command', 'command' => $argv]

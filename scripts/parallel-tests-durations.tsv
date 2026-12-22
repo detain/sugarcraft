@@ -539,6 +539,7 @@ candy-code/tests/Support/BoundedPollCensusTest.php	1.703	3
 candy-code/tests/Protocol/ContextInstructionReadTest.php	1.700	12
 candy-code/tests/Agents/AgentNoticeI18nTest.php	1.700	4
 candy-code/tests/Permissions/ReadOnlySedAndLoopsTest.php	1.700	97
+candy-code/tests/Workflows/RunTokensTest.php	1.700	36
 candy-code/tests/Workflows/StagePresetEffortTest.php	1.682	14
 candy-code/tests/Server/CookieSessionPersistenceTest.php	1.678	14
 candy-code/tests/Integration/MemoryPromptWiringTest.php	1.676	17

@@ -169,6 +169,7 @@ final class WorkflowLinter
         $findings = [
             ...$findings,
             ...PlanDataLint::findings($workflow, $around),
+            ...PlanCaptureLint::findings($workflow),
             ...(new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits))->findings($workflow, $around->carried, $around->contextIsFinal),
             ...PlanLedgerLint::findings($workflow), ...PlanPromptLint::findings($workflow, $around->root),
         ];
@@ -1661,6 +1662,7 @@ final class WorkflowLinter
 
             return $right === null || $right === "{{{$token}}}" ? '' : " Did you mean {$right}?";
         };
+        $runToken = static fn (string $name): string => ($run = RunTokens::meant($name)) === null ? '' : " Did you mean {$run}?";
         foreach ($tokens as $token) {
             $name = $token[1];
             $suffix = $token[2] ?? '';
@@ -1707,13 +1709,14 @@ final class WorkflowLinter
                 continue;
             }
             self::add($findings, 'warning', $where, "{{{$name}}} matches no run-context seed and no producer name; it interpolates only if the run is handed {$name}=... — otherwise the token stays verbatim, silently."
-                . (($key = NearestName::of($name, $keys)) === null ? '' : " Did you mean {{{$key}}}?"));
+                . (($key = NearestName::of($name, $keys)) === null ? $runToken($name) : " Did you mean {{{$key}}}?"));
         }
 
         // `{{fidn.summary}}`: a member of the answer of nobody.
         preg_match_all('/\{\{([a-zA-Z_][a-zA-Z0-9_]*)\.([A-Za-z0-9_~\/.\-]+)\}\}/', $prompt, $pointers, PREG_SET_ORDER);
         foreach ($pointers as [$token, $name, $pointer]) {
-            if (in_array($pointer, ['results', 'output', 'failed', 'votes'], true) || in_array($name, ['item', 'budget'], true)
+            if (in_array($pointer, ['results', 'output', 'failed', 'votes', 'capture'], true) || in_array($name, ['item', 'budget'], true)
+                || RunTokens::isRunToken("{$name}.{$pointer}")
                 || array_key_exists($name, $seedContext) || in_array($name, $names, true)
                 || array_filter($names, static fn (string $stage): bool => str_starts_with($name, $stage . '_')) !== []) {
                 continue;

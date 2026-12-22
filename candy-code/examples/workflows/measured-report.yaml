@@ -1,0 +1,37 @@
+# measured-report — an agent writes a report, a command checks the file it is in.
+#
+# Pattern: a fixed command takes a stage's result as a file. No agent is paid to
+# look for a path and to press Enter.
+#
+# Parameters:
+#   - question: what the report is to answer.
+#
+# Run it:
+#   /workflow run measured-report question="how is a session resumed?"
+#   candy-code workflow run measured-report --param 'question=how is a session resumed?'
+#   Workflow tool: {"plan": "<this file's YAML>", "context": {"question": "how is a session resumed?"}}
+#
+# How it works:
+#   - "report" is an ordinary stage. Nothing says capture: true on it.
+#   - "measure" is a command stage. {{report.capture}} is the path of a file with
+#     the whole report, written because this stage asks for it. The file is under
+#     {{run.dir}}, the run's own directory, which is removed with the run's record.
+#   - A command that exits non-zero fails its stage. An agent told to run the
+#     same line would answer with the error and the run would go on.
+
+name: measured-report
+description: Answer a question in a report and count its words with a command.
+
+stages:
+  - name: report
+    prompt: >
+      Answer the question: {{question}}. Read the code first and cite file:line
+      for every claim.
+    tools: [Read, Grep, Glob]
+    retries: 1
+
+  - name: measure
+    type: command
+    command: [wc, -w, "{{report.capture}}"]
+    timeout: 60
+    announce: "report of run {{run.id}}: {{measure.output}}"
