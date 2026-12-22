@@ -1,12 +1,13 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
 import { provideClientAction } from '../../../lib/clientActions'
 import { createAppRouter } from '../../../router'
 import { usePanelsStore } from '../../../stores/agents/panels'
 import { useLayoutStore } from '../../../stores/layout'
 import { useSessionStore, type CommandInfo } from '../../../stores/session'
+import { writeJson } from '../../../stores/storage'
 import { Wire } from '../../grid/__tests__/harness'
 import CommandPalette from '../CommandPalette.vue'
 
@@ -46,8 +47,10 @@ async function open(hello: Record<string, unknown> = {}) {
   return { wrapper, session, router, ids, pick }
 }
 
-async function show(): Promise<void> {
+async function show(permissionModes = ['default', 'accept-edits', 'plan', 'auto']): Promise<void> {
   usePanelsStore().togglePalette(true)
+  await flushPromises()
+  if (wire.sent('server.info').length > 0) wire.answer('server.info', { permissionModes })
   await flushPromises()
 }
 
@@ -93,6 +96,40 @@ describe('CommandPalette entries', () => {
     await pick('stop-soft')
     expect(wire.sent('session.cancel').at(-1)?.params).toMatchObject({ sessionId: 's1', mode: 'soft' })
     wrapper.unmount()
+  })
+
+  it('offers the modes the server admits, asks before bypass, and never puts a mode first', async () => {
+    const { wrapper, ids, pick } = await open()
+    expect(ids()).toContain('mode-auto')
+    expect(ids(), 'not on this server').not.toContain('mode-bypass-permissions')
+    expect(ids()).not.toContain('mode-dont-ask')
+
+    usePanelsStore().togglePalette(false)
+    await flushPromises()
+    await show(['default', 'plan', 'bypass-permissions'])
+    const confirm = vi.fn((_question: string) => true).mockReturnValueOnce(false)
+    vi.stubGlobal('confirm', confirm)
+    await pick('mode-bypass-permissions')
+    expect(confirm.mock.calls[0]?.[0]).toContain('bypass-permissions')
+    expect(wire.sent('session.setMode')).toHaveLength(0)
+
+    await show(['default', 'plan', 'bypass-permissions'])
+    await pick('mode-bypass-permissions')
+    expect(wire.sent('session.setMode').at(-1)?.params).toMatchObject({ permissionMode: 'bypass-permissions' })
+    wire.answer('session.setMode', { permissionMode: 'bypass-permissions' })
+    await flushPromises()
+    vi.unstubAllGlobals()
+
+    wrapper.unmount()
+    writeJson('paletteRecent', ['mode-bypass-permissions', 'grid'])
+    pinia = createPinia()
+    setActivePinia(pinia)
+    const next = await open()
+    usePanelsStore().togglePalette(false)
+    await flushPromises()
+    await show(['default', 'plan', 'bypass-permissions'])
+    expect(next.ids()[0], 'nor one an older page kept').toBe('grid')
+    next.wrapper.unmount()
   })
 
   it('does an action on the page after getting out of its way', async () => {

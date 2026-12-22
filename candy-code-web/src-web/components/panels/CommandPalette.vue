@@ -16,6 +16,7 @@ import { useSettingsStore } from '../../stores/settings'
 import { clearPromptHistory } from '../../stores/promptHistory'
 import { readJson, writeJson } from '../../stores/storage'
 import { PERMISSION_MODES } from '../../lib/permissionModes'
+import type { PermissionMode } from '../../protocol/generated'
 
 /**
  * The command palette (rebindable, default Ctrl/⌘K — see `lib/keymap`;
@@ -43,20 +44,37 @@ interface Entry {
   run: () => unknown
 }
 
-/** Entry ids used last, newest first. Sessions are left out: they are listed by activity. */
+/** Entry ids used last, newest first. Sessions are left out, being listed by activity, and so are modes. */
 const RECENT_KEY = 'paletteRecent'
 const RECENT_MAX = 8
 const storedRecent = readJson<unknown>(RECENT_KEY, [])
-const recent = ref<string[]>(Array.isArray(storedRecent) ? storedRecent.filter((id): id is string => typeof id === 'string').slice(0, RECENT_MAX) : [])
+const recent = ref<string[]>(Array.isArray(storedRecent) ? storedRecent.filter((id): id is string => typeof id === 'string' && isKept(id)).slice(0, RECENT_MAX) : [])
+
+/** A mode is chosen for one session: first in the list, it would be one Enter away in the next. */
+function isKept(id: string): boolean {
+  return !id.startsWith('session-') && !id.startsWith('mode-')
+}
 
 function remember(id: string): void {
-  if (id.startsWith('session-')) return
+  if (!isKept(id)) return
   recent.value = [id, ...recent.value.filter((known) => known !== id)].slice(0, RECENT_MAX)
   writeJson(RECENT_KEY, recent.value)
 }
 
 const connection = useConnectionStore()
 const mayWrite = computed(() => !connection.hello || connection.scopes.includes('write'))
+
+/** The modes this server admits; none until it has said so. */
+const modes = ref<readonly PermissionMode[]>([])
+
+async function askModes(): Promise<void> {
+  if (!connection.connected || !mayWrite.value) return
+  try {
+    modes.value = (await connection.request('server.info', {})).permissionModes
+  } catch {
+    modes.value = []
+  }
+}
 
 const panels = usePanelsStore()
 const sessions = useSessionsStore()
@@ -114,7 +132,7 @@ const entries = computed<Entry[]>(() => {
       const planning = current === 'plan'
       list.push({ id: 'plan', group: actionsGroup, label: planning ? t('web.panels.palette_plan_off') : t('web.panels.palette_plan_on'), run: () => session.setMode(planning ? 'default' : 'plan') })
       for (const mode of PERMISSION_MODES) {
-        if (mode !== current) list.push({ id: `mode-${mode}`, group: actionsGroup, label: t('web.panels.palette_mode', { mode }), run: () => session.setMode(mode) })
+        if (mode !== current && modes.value.includes(mode)) list.push({ id: `mode-${mode}`, group: actionsGroup, label: t('web.panels.palette_mode', { mode }), run: () => changeMode(session, mode) })
       }
     }
     for (const command of session.commands) {
@@ -168,9 +186,16 @@ watch(() => panels.paletteOpen, async (open) => {
   query.value = ''
   error.value = null
   selected.value = 0
+  void askModes()
   await nextTick()
   input.value?.focus()
 })
+
+/** As the terminal does, ask again before the mode in which nothing asks. */
+async function changeMode(session: ReturnType<typeof useSessionStore>, mode: PermissionMode): Promise<void> {
+  if (mode === 'bypass-permissions' && !window.confirm(t('web.panels.palette_bypass_confirm', { mode }))) return
+  await session.setMode(mode)
+}
 
 async function newSession(incognito: boolean): Promise<void> {
   const summary = await newSessionFlow.start(incognito)
