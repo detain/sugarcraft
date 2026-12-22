@@ -172,12 +172,62 @@ final class PermissionModeBadgeClickTest extends TestCase
         $before = count($app->chat->history);
 
         $app = $this->click($app, $row->startCol, $row->startRow);
+        self::assertSame(PermissionMode::Plan, $app->chat->currentPermissionMode(), 'the click only asks');
+        self::assertTrue($app->modeMenu?->confirming);
+        self::assertNull($this->zoneAt($row->startCol, $row->startRow, 'bypass-permissions'), 'and a double click does not answer');
+
+        $row = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions');
+        $app = $this->click($app, $row->startCol, $row->startRow);
 
         self::assertSame(PermissionMode::BypassPermissions, $app->chat->currentPermissionMode());
         self::assertStringContainsString(
             Lang::t('host.permissions.bypass_warning'),
             implode("\n", array_map(static fn (Message $m): string => $m->content, array_slice($app->chat->history, $before))),
         );
+    }
+
+    /** @return iterable<string, array{0: PermissionMode, 1: KeyType}> */
+    public static function strayKeysThatLightBypass(): iterable
+    {
+        yield 'Up from the first row wraps' => [PermissionMode::Default, KeyType::Up];
+        yield 'Down from auto' => [PermissionMode::Auto, KeyType::Down];
+    }
+
+    /** @dataProvider strayKeysThatLightBypass */
+    public function testOneStrayArrowAndEnterNeverTurnTheQuestionsOff(PermissionMode $mode, KeyType $arrow): void
+    {
+        [$app] = $this->app($mode)->update(new OpenPermissionModeMenuMsg());
+        foreach ([$arrow, KeyType::Enter] as $key) {
+            [$app] = $app->update(new KeyMsg($key));
+        }
+        self::assertTrue($app->modeMenu?->confirming, 'bypass asks');
+        self::assertSame($mode, $app->chat->currentPermissionMode());
+
+        [$kept] = $app->update(new KeyMsg(KeyType::Enter));
+        self::assertNull($kept->modeMenu);
+        self::assertSame($mode, $kept->chat->currentPermissionMode(), 'a second Enter answers no');
+
+        [$app] = $app->update(new KeyMsg(KeyType::Up));
+        [$app] = $app->update(new KeyMsg(KeyType::Enter));
+        self::assertNull($app->modeMenu);
+        self::assertSame(PermissionMode::BypassPermissions, $app->chat->currentPermissionMode(), 'moving to the row and Enter says yes');
+    }
+
+    public function testTheAppMenusBypassRowAsksToo(): void
+    {
+        $app = $this->app(PermissionMode::Default);
+        $path = MenuBar::tree()->pathOf('mode:bypass-permissions');
+        self::assertNotNull($path);
+        MenuBar::activateMenu($path[0] + 1);
+        self::assertTrue(MenuBar::hover('menuitem:' . ($path[1] + 1)));
+        $this->paintFrame($app);
+        $row = $this->zone('menuitem:' . ($path[1] + 1) . '.' . ($path[2] + 1));
+
+        $app = $this->click($app, $row->startCol, $row->startRow);
+
+        self::assertSame(0, MenuBar::activeMenu());
+        self::assertTrue($app->modeMenu?->confirming);
+        self::assertSame(PermissionMode::Default, $app->chat->currentPermissionMode());
     }
 
     public function testMidTurnTheChoiceIsRefusedAndTheModeStays(): void
@@ -335,7 +385,7 @@ final class PermissionModeBadgeClickTest extends TestCase
      *
      * @return array{0: Chat, 1: PendingAsk}
      */
-    public function testTheBypassRowWearsTheWarningColourAndStaysOneClick(): void
+    public function testTheBypassRowWearsTheWarningColourAndCanBeChosen(): void
     {
         [$chat] = $this->askingChat(); // a plan-mode gate; bypass is switchable and not current
         $list = PermissionModeMenu::open($chat, 10, 20);
@@ -370,7 +420,7 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertStringNotContainsString($warn, $plan, 'the checked current row is the selected colour, not the warning');
 
         // The colour is a notice, not a door: the bypass row is its own
-        // selectable zone and chooses on one click, exactly like the rest.
+        // selectable zone, exactly like the rest.
         $row = self::arrayFind($list->tree->rows([0]), static fn (MenuNode $n): bool => $n->id === 'mode:bypass-permissions');
         self::assertTrue($row->selectable(), 'the warning row is selectable');
         self::assertFalse($row->warning && !$row->enabled, 'warning never means disabled');
@@ -380,8 +430,7 @@ final class PermissionModeBadgeClickTest extends TestCase
         $this->paintFrame($app);
         $zone = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . 'bypass-permissions');
         $app = $this->click($app, $zone->startCol + 1, $zone->startRow);
-        self::assertSame(PermissionMode::BypassPermissions, $app->chat->currentPermissionMode(), 'one click switches it');
-        self::assertNull($app->modeMenu, 'and the list closes on the click');
+        self::assertTrue($app->modeMenu?->confirming, 'the click opens its question');
     }
 
     /** @param list<T> $items @return T */
@@ -483,6 +532,13 @@ final class PermissionModeBadgeClickTest extends TestCase
         self::assertNotNull($zone, "fixture: the painted frame marks {$id}");
 
         return $zone;
+    }
+
+    private function zoneAt(int $x, int $y, string $mode): ?Zone
+    {
+        $zone = $this->zone(PermissionModeMenu::ROW_ZONE_PREFIX . $mode);
+
+        return $y >= $zone->startRow && $y <= $zone->endRow && $x >= $zone->startCol && $x <= $zone->endCol ? $zone : null;
     }
 
     /** Press and release the badge, run the message it answers, and paint. */

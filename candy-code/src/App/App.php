@@ -5258,7 +5258,7 @@ final class App implements Model, RevisionCapable
         if (str_starts_with($zoneId, PermissionModeMenu::ROW_ZONE_PREFIX)) {
             $mode = PermissionModeMenu::modeOf($zoneId);
 
-            return $mode === null ? [$this, null] : $this->closePermissionModeMenu()->choosePermissionMode($mode);
+            return $mode === null ? [$this, null] : $this->closePermissionModeMenu()->choosePermissionMode($mode, $this->modeMenu?->confirming === true);
         }
 
         $titles = MenuBar::MENU_TITLE_ZONE_PREFIX;
@@ -5458,15 +5458,7 @@ final class App implements Model, RevisionCapable
      */
     private function openPermissionModeMenu(): self
     {
-        $badge = Renderer::scanner()->get(Renderer::PERMMODE_ZONE);
-        if ($this->chat === null) {
-            return $this;
-        }
-
-        [$originCol, $originRow] = Renderer::zoneOrigin();
-        $list = $badge === null
-            ? PermissionModeMenu::open($this->chat, 1 + $originCol, Renderer::statusBarRow() + $originRow - 1)
-            : PermissionModeMenu::open($this->chat, $badge->startCol + $originCol, $badge->startRow + $originRow - 1);
+        $list = $this->chat === null ? null : PermissionModeMenu::open($this->chat, ...self::permissionModeMenuAnchor());
         if ($list === null) {
             return $this;
         }
@@ -5474,6 +5466,17 @@ final class App implements Model, RevisionCapable
         MenuBar::closeMenu();
 
         return $this->mutate(['modeMenu' => $list]);
+    }
+
+    /** @return array{0: int, 1: int} the column and floor {@see openPermissionModeMenu()} describes */
+    private static function permissionModeMenuAnchor(): array
+    {
+        $badge = Renderer::scanner()->get(Renderer::PERMMODE_ZONE);
+        [$originCol, $originRow] = Renderer::zoneOrigin();
+
+        return $badge === null
+            ? [1 + $originCol, Renderer::statusBarRow() + $originRow - 1]
+            : [$badge->startCol + $originCol, $badge->startRow + $originRow - 1];
     }
 
     private function closePermissionModeMenu(): self
@@ -5485,12 +5488,20 @@ final class App implements Model, RevisionCapable
      * Switch the session's permission mode by running `/permissions mode`,
      * so a click is the typed command: refused mid-turn, `dont-ask` only for
      * a session launched in it, and the bypass warning printed beside the
-     * confirmation.
+     * confirmation. Bypass chosen from a list asks first; $confirmed says the
+     * choice is the answer.
      *
      * @return array{0: self, 1: ?\Closure}
      */
-    private function choosePermissionMode(PermissionMode $mode): array
+    private function choosePermissionMode(PermissionMode $mode, bool $confirmed = false): array
     {
+        $current = $this->chat === null ? null : PermissionModeMenu::gateOf($this->chat)?->mode();
+        if ($current !== null && $mode === PermissionMode::BypassPermissions && $mode !== $current && !$confirmed) {
+            MenuBar::closeMenu();
+
+            return [$this->mutate(['modeMenu' => PermissionModeMenu::confirmBypass($current, ...self::permissionModeMenuAnchor())]), null];
+        }
+
         return $this->runBoundCommand('permissions mode ' . $mode->value);
     }
 
@@ -5530,7 +5541,7 @@ final class App implements Model, RevisionCapable
 
         $app = $this->mutate(['modeMenu' => $next]);
 
-        return $mode === null ? [$app, null] : $app->choosePermissionMode($mode);
+        return $mode === null ? [$app, null] : $app->choosePermissionMode($mode, $list->confirming);
     }
 
     /**

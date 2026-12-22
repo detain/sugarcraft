@@ -9,6 +9,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\HookEvent;
 use SugarCraft\Code\Host\Commands\PermissionsCommand;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Theme;
@@ -23,9 +24,11 @@ use SugarCraft\Widgets\Menu\Menu;
  * A list, not a click-to-cycle: cycling puts `bypass-permissions` one stray
  * click away from `auto`, and shows nothing before the click lands. Here
  * every mode is in view, and bypass sits last, behind a rule, marked with a
- * warning sign. Choosing a row runs `/permissions mode <mode>` itself, so
- * the mid-turn refusal, the launch-only `dont-ask` rule and the bypass
- * warning are the typed command's own, not a second copy of them.
+ * warning sign. Choosing it asks again ({@see confirmBypass()}): the cursor
+ * wraps, so Up from the first row lights it, and a slip of one key must not
+ * end every permission question. Choosing a row runs `/permissions mode
+ * <mode>` itself, so the launch-only `dont-ask` rule and the bypass warning
+ * are the typed command's own, not a second copy of them.
  *
  * The same rows are the App menu's Permission mode submenu
  * ({@see rowsFor()}), the mouse path to a mode switch in `default` mode,
@@ -64,6 +67,8 @@ final class PermissionModeMenu
         public readonly Menu $menu,
         public readonly int $col,
         public readonly int $floor,
+        /** Whether this is the question {@see confirmBypass()} asks. */
+        public readonly bool $confirming = false,
     ) {
     }
 
@@ -78,7 +83,40 @@ final class PermissionModeMenu
             return null;
         }
 
-        $rows = self::rowsFor($gate->mode(), PermissionsCommand::switchableModes($gate), true);
+        return self::over(self::rowsFor($gate->mode(), PermissionsCommand::switchableModes($gate), true), $col, $floor, false);
+    }
+
+    /**
+     * What choosing `bypass-permissions` opens in place of the list: switch
+     * or stay, with the cursor on staying. Staying is the bottom row, where
+     * the list had the bypass row, so the second press of a double click
+     * lands on it.
+     */
+    public static function confirmBypass(PermissionMode $current, int $col, int $floor): self
+    {
+        $bypass = PermissionMode::BypassPermissions->value;
+
+        return self::over([
+            MenuNode::warningToggle(
+                self::ROW_ID_PREFIX . $bypass,
+                Lang::t('tui.menu.mode.bypass_confirm', ['mode' => $bypass]),
+                false,
+                '⚠',
+                self::ROW_ZONE_PREFIX . $bypass,
+            ),
+            MenuNode::separator(),
+            MenuNode::toggle(
+                self::ROW_ID_PREFIX . $current->value,
+                Lang::t('tui.menu.mode.bypass_keep', ['mode' => $current->value]),
+                true,
+                zone: self::ROW_ZONE_PREFIX . $current->value,
+            ),
+        ], $col, $floor, true);
+    }
+
+    /** @param list<MenuNode> $rows the popup's rows; the cursor lands on the checked one */
+    private static function over(array $rows, int $col, int $floor, bool $confirming): self
+    {
         $tree = MenuTree::new([MenuNode::submenu('menu:permission-mode', '', $rows)]);
         $menu = MenuBar::openOn($tree, 1);
 
@@ -89,7 +127,7 @@ final class PermissionModeMenu
             }
         }
 
-        return new self($tree, $menu, max(1, $col), max(0, $floor));
+        return new self($tree, $menu, max(1, $col), max(0, $floor), $confirming);
     }
 
     /**
@@ -190,7 +228,7 @@ final class PermissionModeMenu
             return [null, null];
         }
 
-        return [$menu === $this->menu ? $this : new self($this->tree, $menu, $this->col, $this->floor), null];
+        return [$menu === $this->menu ? $this : new self($this->tree, $menu, $this->col, $this->floor, $this->confirming), null];
     }
 
     /** The list with the row $zoneId names lit; this same list when nothing moved. */
@@ -208,7 +246,7 @@ final class PermissionModeMenu
 
         $menu = MenuBar::hoverOn($this->menu, array_slice($path, 1));
 
-        return $menu === null ? $this : new self($this->tree, $menu, $this->col, $this->floor);
+        return $menu === null ? $this : new self($this->tree, $menu, $this->col, $this->floor, $this->confirming);
     }
 
     /**

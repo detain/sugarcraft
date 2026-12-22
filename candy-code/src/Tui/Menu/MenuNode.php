@@ -44,10 +44,9 @@ final class MenuNode
         public readonly ?string $zone,
         /**
          * The row asks for the theme's warning colour instead of the plain
-         * item colour. A warning row stays fully selectable and costs
-         * exactly one click: the colour is the row's way of saying "read
-         * what you are about to get", the same notice the typed command
-         * prints, not a second confirmation step.
+         * item colour. A warning row stays fully selectable: the colour is
+         * the row's way of saying "read what you are about to get". Whether
+         * choosing it asks again is its owner's matter.
          */
         public readonly bool $warning = false,
     ) {

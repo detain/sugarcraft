@@ -36,7 +36,7 @@ Four places, highest first:
 In the TUI the mode can also be switched **while the session runs**:
 `Alt+M` toggles `plan` — into it from any mode, and back out to the mode it
 was entered from (`default` when the session started in `plan`) — and
-`/permissions` opens the list of modes, and `/permissions mode <name>` switches to any of `default`, `accept-edits`,
+`/permissions` opens the list of modes (choosing bypass there asks once more), and `/permissions mode <name>` switches to any of `default`, `accept-edits`,
 `plan` and `auto`, plus `bypass-permissions` since the 2026-10-06 ruling —
 the command is typed by the human with their own hands, so the switch is by
 construction the user's explicit choice; it prints a loud warning and keeps
