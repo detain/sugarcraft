@@ -15,6 +15,8 @@ use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Tui\Transcript\TranscriptBlockCache;
 use SugarCraft\Code\Tui\Transcript\TranscriptFill;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 
 /**
  * A long transcript met at a new width: the frame paints its end, the rest is
@@ -154,27 +156,69 @@ final class TranscriptTailTest extends TestCase
         Renderer::render($chat->toggleToolOutput('b3')->withScrollOffset(40));
     }
 
-    /** The ceiling is a guess until somebody scrolls, and never one that is used. */
-    public function testScrollingLaysOutWhatIsMissing(): void
+    /** Scrolling back while the rest is still being laid out paints the rows it comes to, and no others. */
+    public function testScrollingLaysOutTheRowsItComesTo(): void
+    {
+        $work = [];
+        $frames = [];
+        foreach ([800, 3000] as $rows) {
+            self::dropBlockCache();
+            $chat = self::chat($rows);
+            Renderer::render($chat);
+            Renderer::fillTranscript(0);
+            foreach ([KeyType::PageUp, KeyType::PageUp, KeyType::PageUp, KeyType::PageDown, KeyType::PageUp] as $n => $key) {
+                $before = $chat->scrollOffset();
+                $chat = $chat->update(new KeyMsg($key, ''))[0];
+                self::assertInstanceOf(Chat::class, $chat);
+                self::assertSame($key === KeyType::PageUp, $chat->scrollOffset() > $before);
+                self::assertTrue(self::filling(), 'the key laid nothing out');
+                $body = Renderer::render($chat);
+                $stats = Renderer::transcriptWindowStats();
+                $work[$rows][$n] = $stats['rendered'] + $stats['served'];
+                self::assertStringContainsString("↑{$chat->scrollOffset()} ", $body, 'how far it goes is not known yet');
+                $frames[] = [$chat, self::rowsOf($body)];
+            }
+        }
+        self::assertEqualsWithDelta($work[800], $work[3000], 12, 'whatever the session holds');
+        foreach ($frames as [$chat, $rows]) {
+            self::assertSame(self::rowsOf(self::whole($chat)[0]), $rows);
+        }
+    }
+
+    public function testScrollingToTheTopLaysOutWhatIsMissing(): void
     {
         $chat = self::chat(800);
         [, $max] = self::whole($chat);
         Renderer::render($chat);
         Renderer::fillTranscript(0);
 
-        $scrolled = $chat->update(new \SugarCraft\Core\Msg\KeyMsg(\SugarCraft\Core\KeyType::PageUp, ''))[0];
-        self::assertInstanceOf(Chat::class, $scrolled);
-        self::assertGreaterThan(0, $scrolled->scrollOffset());
-        self::assertSame($max, Renderer::maxScrollOffset());
-        self::assertFalse(Renderer::fillTranscript(0), 'nothing is left to do');
-        self::assertSame(self::whole($scrolled)[0], Renderer::render($scrolled));
+        // Faster than frames are painted.
+        for ($i = 0; $i < 200; $i++) {
+            $chat = $chat->update(new KeyMsg(KeyType::PageUp, ''))[0];
+            self::assertInstanceOf(Chat::class, $chat);
+        }
+        self::assertSame($max, $chat->scrollOffset());
+        self::assertFalse(self::filling(), 'nothing is left to do');
+        self::assertSame(self::whole($chat)[0], Renderer::render($chat));
 
-        // A frame already scrolled back at a new width has them painted at once.
+        // A frame at the top at a new width has them painted at once.
         self::dropBlockCache();
         $this->told = 0;
         $top = $chat->withSize(60, 30)->withScrollOffset(1_000_000);
         self::assertSame(self::whole($top)[0], Renderer::render($top));
         self::assertSame(0, $this->told);
+    }
+
+    /** Whether rows are still left out. */
+    private static function filling(): bool
+    {
+        return (new ReflectionProperty(Renderer::class, 'leftOut'))->getValue() !== null;
+    }
+
+    /** A frame's rows without its status bar, which is its last. */
+    private static function rowsOf(string $body): string
+    {
+        return substr($body, 0, (int) strrpos($body, "\n"));
     }
 
     /**
@@ -219,7 +263,7 @@ final class TranscriptTailTest extends TestCase
     public function testAScrolledFrameInTheMiddleOfAChunk(): void
     {
         $chat = self::chat(700);
-        $scrolled = $chat->withScrollOffset(100);
+        $scrolled = $chat->withScrollOffset(1_000_000);
         $whole = self::whole($scrolled)[0];
         $filling = new ReflectionProperty(Renderer::class, 'filling');
         Renderer::render($chat);

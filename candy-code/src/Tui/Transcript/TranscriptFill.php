@@ -14,8 +14,9 @@ use SugarCraft\Code\Renderer;
  * meets it at a width, when somebody has promised to lay out the rest: this
  * is that promise. Each slice is short enough that typing and the spinner
  * never wait for it. Nothing is repainted when it is done, because nothing
- * on the screen depends on it; scrolling before then lays out what is still
- * missing at once ({@see Renderer::maxScrollOffset()}).
+ * on the screen depends on it. Scrolling before then lays out the rows it
+ * comes to, and only a scroll to about the top all that are still missing
+ * ({@see Renderer::maxScrollOffset()}).
  *
  * Only the interactive program installs it. Everybody else who renders a
  * frame has no loop to finish it on, and gets whole ones.

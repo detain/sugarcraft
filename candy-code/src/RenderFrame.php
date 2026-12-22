@@ -245,6 +245,9 @@ final class RenderFrame
     /** See {@see noteScreenRows()}. */
     private int $transcriptCols = 0;
 
+    /** Whether {@see $maxScrollOffset} counts rows nobody has laid out yet. */
+    private bool $maxScrollOffsetGuessed = false;
+
     /**
      * How far this frame's keybinding reference overflowed its box, in lines;
      * 0 when it fits or was not painted. {@see Chat::withKeyHelp()} clamps
@@ -665,9 +668,16 @@ final class RenderFrame
         return $this->selectableLines;
     }
 
-    public function noteMaxScrollOffset(int $overflow): void
+    /** @param bool $guessed whether rows nobody has laid out yet are in $overflow */
+    public function noteMaxScrollOffset(int $overflow, bool $guessed = false): void
     {
         $this->maxScrollOffset = $overflow;
+        $this->maxScrollOffsetGuessed = $guessed;
+    }
+
+    public function maxScrollOffsetGuessed(): bool
+    {
+        return $this->maxScrollOffsetGuessed;
     }
 
     /**

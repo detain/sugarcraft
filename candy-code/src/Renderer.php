@@ -826,7 +826,7 @@ final class Renderer
      * its transcript starts at, the rows it took to be above that one, and
      * whether the last chunk got no further. Null for a whole frame.
      *
-     * @var array{chat: Chat, from: int, above: int, stuck: bool}|null
+     * @var array{chat: Chat, from: int, above: int, reach: int, stuck: bool}|null
      */
     private static ?array $leftOut = null;
 
@@ -1527,11 +1527,18 @@ final class Renderer
      * arrives *between* frames, so the only content height it can be clamped
      * against is the one already painted. {@see Chat} is immutable and would
      * discard a per-instance copy of it anyway.
+     *
+     * A frame that left rows out ({@see leaveRowsTo()}) only guessed it, and
+     * counting takes laying all of them out. $reach, the offset a scroll is
+     * after, saves that where the transcript is sure to go up that far: the
+     * next frame lays out what it shows. Then the answer is $reach itself,
+     * or more.
      */
-    public static function maxScrollOffset(): int
+    public static function maxScrollOffset(?int $reach = null): int
     {
-        // Whoever scrolls needs the true number, so a frame that guessed it
-        // has its missing rows laid out now.
+        if ($reach !== null && self::$leftOut !== null && $reach <= self::$leftOut['reach']) {
+            return $reach;
+        }
         self::fillTranscript();
 
         return self::publishedFrame()->maxScrollOffset();
@@ -2092,7 +2099,9 @@ final class Renderer
                 // is laid out, and that frame is held to everything.
                 $region = self::publishedFrame()->selectableRegion();
                 $lines = $whole->images === [] ? self::publishedFrame()->selectableLines() : null;
-                if (($lines !== null && ($lines !== $wholeFrame->selectableLines() || $whole->body !== $windowed->body || $wholeZones != self::scanner()->all()))
+                // Scrolled back, the status bar does not know the ceiling yet.
+                $sameBody = $whole->body === $windowed->body || $chat->scrollOffset() > 0;
+                if (($lines !== null && ($lines !== $wholeFrame->selectableLines() || !$sameBody || $wholeZones != self::scanner()->all()))
                     || $region !== $wholeFrame->selectableRegion() || self::maxScrollOffset() !== $wholeFrame->maxScrollOffset()) {
                     if ($attempt < 3) {
                         continue;
@@ -2184,9 +2193,9 @@ final class Renderer
         self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
         $zoneMarks = null;
         $draft = null;
-        // Scrolled back, a frame needs the rows above the end after all.
-        $pass = self::$rowsLeftTo !== null && $cache !== null && $chat->scrollOffset() === 0
-            ? TranscriptPass::tail(3 * $chat->rows())
+        // Scrolled back, the end has to start that much further up.
+        $pass = self::$rowsLeftTo !== null && $cache !== null
+            ? TranscriptPass::tail(3 * $chat->rows() + max(0, $chat->scrollOffset()))
             : null;
         $blocks = self::renderHistory(
             $openView === null ? $chat->history : $openView['rows'],
@@ -2533,7 +2542,7 @@ final class Renderer
             self::commitLayout($layout, $draft, \array_slice($blocks, 0, $settledBlocks), $drawing, $zoneMarks, $bodyLines);
             $drawing->noteTranscriptView($sliceStart - $aboveRows, $available, $chat->cols(), $chat->rows());
         }
-        $drawing->noteMaxScrollOffset($overflow);
+        $drawing->noteMaxScrollOffset($overflow, $leftOut);
         $drawing->noteScreenRows(max(0, $available - $popup), $available + $headerRows + 1, $chat->cols());
         if ($overflow > 0) {
             $contentLines = array_slice($contentLines, $sliceStart - $skipped, $available);
@@ -2770,7 +2779,11 @@ final class Renderer
         // readers keep seeing the last COMPLETED one (today's statics would
         // have half-reset; see the lane report).
         self::$frame = $drawing;
-        self::noteLeftOut($leftOut && $pass !== null ? ['chat' => $chat, 'from' => $pass->from, 'above' => $skipped, 'stuck' => false] : null);
+        self::noteLeftOut($leftOut && $pass !== null ? ['chat' => $chat, 'from' => $pass->from, 'above' => $skipped,
+            // A row left out has a line at least. The few that have none make
+            // this too high near the very top, where the next frame lays out
+            // everything and clamps the offset itself.
+            'reach' => max(0, $overflow - $skipped + $pass->from), 'stuck' => false] : null);
 
         return new View($frame, images: $images->placements());
     }
@@ -4105,11 +4118,15 @@ final class Renderer
         // far back the window is — when the full "of how many" readout would
         // not fit. Losing the readout entirely on a narrow terminal would
         // leave no clue at all that the newest output is off-screen.
-        return [
+        // A frame that only guessed how many there are names the offset alone,
+        // in the room the exact readout is going to take.
+        $forms = [
             '↑ ' . Lang::t('tui.status.scrolled', ['offset' => $offset, 'max' => $max]) . ' · End ↓ · ',
             "↑ {$offset}/{$max} · End ↓ · ",
             "↑{$offset} ",
         ];
+
+        return $frame->maxScrollOffsetGuessed() ? ["↑ {$offset} · End ↓ · ", "↑ {$offset} · End ↓ · ", $forms[2]] : $forms;
     }
 
     /**
@@ -6328,11 +6345,14 @@ final class Renderer
         $allSections = $sections;
         if ($pass !== null && !$pass->isTail()) {
             $pass->layout = $layout;
-        } elseif ($pass === null && self::$filling !== null && self::$filling['pass']->writing && self::$filling['pass']->layout === $layout) {
+        }
+        $written = static fn(): bool => self::$filling !== null && self::$filling['pass']->writing && self::$filling['pass']->layout === $layout;
+        if ($pass === null && $written()) {
             // This frame needs what a chunk is halfway through writing.
             self::continueFilling(null);
         }
-        [$reuse, $recheck] = self::layoutReuse($layout, $fullHistory, $plan, $sections, $context, $chat !== null, $ledger, $agents, $expanded, $frame);
+        $reusable = static fn(): array => self::layoutReuse($layout, $fullHistory, $plan, $sections, $context, $chat !== null, $ledger, $agents, $expanded, $frame);
+        [$reuse, $recheck] = $reusable();
         if ($pass !== null && $pass->isTail()) {
             $known = $reuse === 0 ? 0 : $plan['positions'][$layout->keys[$reuse - 1]] + 1;
             $pass->from = \count($history) - $known > self::$tailMinRows
@@ -6365,6 +6385,11 @@ final class Renderer
             }
             $frame->restoreTranscriptRegistries([], [], []);
             $take();
+            if ($written()) {
+                // Scrolled so far up that the end is all of it: the same.
+                self::continueFilling(null);
+                [$reuse, $recheck] = $reusable();
+            }
         }
         $patched = [];
         $redone = [];
@@ -6528,7 +6553,7 @@ final class Renderer
     /**
      * Keep what the frame just published left out, and have it filled.
      *
-     * @param array{chat: Chat, from: int, above: int, stuck: bool}|null $leftOut
+     * @param array{chat: Chat, from: int, above: int, reach: int, stuck: bool}|null $leftOut
      */
     private static function noteLeftOut(?array $leftOut): void
     {

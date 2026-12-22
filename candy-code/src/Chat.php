@@ -6856,7 +6856,8 @@ final class Chat implements Model
         // a wheel-down at the bottom would compute -3, differ from the
         // current 0, and hand back a fresh instance for a scroll that
         // cannot happen - a new frame diffed for nothing on every notch.
-        $offset = max(0, min($this->scrollOffset + $delta, Renderer::maxScrollOffset()));
+        $offset = max(0, $this->scrollOffset + $delta);
+        $offset = min($offset, Renderer::maxScrollOffset($offset));
         if ($offset === $this->scrollOffset) {
             return [$this, null];
         }
