@@ -63,26 +63,27 @@ final class ExecSurvivors
     }
 
     /**
-     * Run $start, which starts the exec's child from this process's environment,
-     * with a new mark in that environment.
+     * Put a new mark into this process's environment, for a child started from
+     * it before {@see unmark()} takes it out again. '' where none could be read
+     * back.
      *
      * A name of its own per exec, not a value: an exec inside another one must
      * not take the outer one's mark away.
-     *
-     * @template T
-     * @param \Closure(): T $start
-     * @return array{0: T, 1: string} what $start answered, and the mark, '' where none can be read back
      */
-    public static function mark(\Closure $start): array
+    public static function mark(): string
     {
         if (!is_dir('/proc/self/fd') || !\function_exists('putenv')) {
-            return [$start(), ''];
+            return '';
         }
         $mark = self::MARK_PREFIX . bin2hex(random_bytes(8));
         putenv($mark . '=1');
-        try {
-            return [$start(), $mark];
-        } finally {
+
+        return $mark;
+    }
+
+    public static function unmark(string $mark): void
+    {
+        if ($mark !== '') {
             putenv($mark);
         }
     }

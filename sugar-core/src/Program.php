@@ -2194,14 +2194,12 @@ final class Program
                 ? [0 => $childIn, 1 => ['pipe', 'w'], 2 => ['pipe', 'w']]
                 : [0 => $childIn, 1 => $childOut, 2 => $childErr];
             $cmd = is_array($req->command) ? $req->command : (string) $req->command;
-            $mark = '';
-            $start = static function () use ($cmd, $descriptors, &$pipes) {
-                return @proc_open($cmd, $descriptors, $pipes);
-            };
             // Only a captured exec has a deadline, and needs to be found again.
-            $proc = $req->captureOutput ? null : $start();
-            if ($req->captureOutput) {
-                [$proc, $mark] = ExecSurvivors::mark($start);
+            $mark = $req->captureOutput ? ExecSurvivors::mark() : '';
+            try {
+                $proc = @proc_open($cmd, $descriptors, $pipes);
+            } finally {
+                ExecSurvivors::unmark($mark);
             }
             if (!is_resource($proc)) {
                 // sc-22 (sugar-core-023): named taxonomy type, same key and

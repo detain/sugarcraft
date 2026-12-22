@@ -138,9 +138,9 @@ final class ExecSurvivorsTest extends TestCase
      */
     private function start(array $argv): array
     {
-        [$child, $mark] = ExecSurvivors::mark(static function () use ($argv, &$pipes) {
-            return proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        });
+        $mark = ExecSurvivors::mark();
+        $child = proc_open($argv, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        ExecSurvivors::unmark($mark);
         self::assertIsResource($child);
         $this->children[] = $child;
 
