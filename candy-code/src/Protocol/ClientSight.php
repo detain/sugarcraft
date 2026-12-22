@@ -49,7 +49,7 @@ final class ClientSight
     /** The methods whose answer is a text made of transcript rows: the rows are cut before, or by the `withheld` param. */
     public const MADE_OF_ROWS = ['session.export', 'workflow.runs'];
 
-    /** The read methods that are about the server's directories and nothing else. */
+    /** Methods about the server's directories and nothing else: refused to a viewer whatever its scopes. */
     private const ABOUT_DIRECTORIES = ['fs.listDirs'];
 
     /** Events that carry what a conversation says. */

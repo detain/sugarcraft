@@ -1470,7 +1470,7 @@ candy-code serve --allow-dir-browse --browse-root ~/src
   `-32003` `dir_browse_disabled` ("start serve with --allow-dir-browse …"),
   `features.dirBrowse.enabled` is false, and the web UI's "New session" starts
   a session on the server's own root, which the button's tooltip names. A
-  viewer token always gets this answer.
+  viewer token, which only reads, is refused in any case.
 
 **What it exposes:** every signed-in client can see the **names of the
 directories** under the browse root (not files, not contents) and start an

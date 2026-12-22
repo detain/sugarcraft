@@ -88,7 +88,6 @@ final class ClientSightWalkTest extends TestCase
         'files.changed' => 'file names',
         'files.diff' => 'a diff',
         'files.read' => 'a file of the project',
-        'fs.listDirs' => 'the directories of the server',
         'fs.search' => 'file names',
         'generate.status' => 'a picture or a video being made, by its job',
         'mcp.resources' => 'what the MCP servers offer',
@@ -103,6 +102,7 @@ final class ClientSightWalkTest extends TestCase
         'server.hello' => 'the root, the limits, and snapshots of the sessions resumed',
         'server.info' => 'versions and the root',
         'server.strings' => 'the texts of the interface',
+        'session.children' => 'the runs it started, by their names and what they were asked',
         'session.export' => 'the transcript as one text',
         'session.get' => 'the transcript',
         'session.list' => 'titles, directories, and what a search was found in',
@@ -132,7 +132,6 @@ final class ClientSightWalkTest extends TestCase
      */
     private const REFUSED = [
         'audio.status' => 'voice_unconfigured',
-        'fs.listDirs' => 'owner_only',
         'generate.status' => 'job_not_found',
         'media.fetch' => 'media_artifact_not_found',
         'shells.output' => 'shells_unavailable',
@@ -270,7 +269,12 @@ final class ClientSightWalkTest extends TestCase
             self::assertSame('owner_only', $refusals[0]['data']['kind']);
             self::assertSame([$refusals[0]], \array_values(\array_unique($refusals, \SORT_REGULAR)));
             self::assertArrayHasKey('result', $clients['viewer']->request('session.list', ['root' => $this->root]), 'the root it is served from is no news');
-            self::assertSame('owner_only', $clients['viewer']->request('fs.listDirs', ['root' => $other, 'path' => ''])['error']['data']['kind']);
+            self::assertSame('forbidden', $clients['viewer']->request('fs.listDirs', ['root' => $other, 'path' => ''])['error']['data']['kind']);
+            $writing = WireClient::open($gateway, 'gw-writing-viewer', 'viewer', ['read', 'write'], 'tok-vw');
+            $writing->hello();
+            foreach ([[], ['root' => $other]] as $where) {
+                self::assertSame('owner_only', $writing->request('fs.listDirs', $where + ['path' => ''])['error']['data']['kind'], 'nor with a scope that lists directories');
+            }
         } finally {
             $gateway->stop('test over');
         }
@@ -367,7 +371,7 @@ final class ClientSightWalkTest extends TestCase
                 $this->assertTells($answer, $readsDirectories, $spec->name . ' ' . \json_encode($with));
             }
         }
-        self::assertSame(['fs.listDirs' => $readsDirectories ? 'dir_browse_disabled' : 'owner_only'] + self::REFUSED, ['fs.listDirs' => $refused['fs.listDirs'] ?? null] + $refused, 'the walk said nothing about one that is not listed');
+        self::assertSame(self::REFUSED, $refused, 'the walk said nothing about one that is not listed');
 
         $this->assertTells($reader->received(), $readsDirectories, 'what was heard meanwhile');
         self::assertStringContainsString(self::COMMAND, (string) \json_encode($this->owner->call('session.get', ['sessionId' => $this->sessionId])), 'the owner reads it');
@@ -519,7 +523,6 @@ final class ClientSightWalkTest extends TestCase
             'media.fetch' => [$session + ['artifactId' => 'none.png']],
             'shells.output' => [$session + ['shellId' => 'none']],
             'memory.search' => [['query' => 'port']],
-            'fs.listDirs' => [[]],
             'fs.search' => [['query' => 'a']],
             'files.read' => [$session + ['path' => 'a.txt']],
             'files.diff' => [$session + ['path' => 'a.txt']],

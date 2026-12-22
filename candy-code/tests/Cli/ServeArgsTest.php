@@ -17,6 +17,7 @@ use SugarCraft\Code\Server\Preflight;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\ServerConfigException;
 use SugarCraft\Code\Support\OpenSslConfig;
+use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\HostProc;
 
 /**
@@ -27,6 +28,8 @@ use SugarCraft\Code\Tests\Support\HostProc;
  */
 final class ServeArgsTest extends TestCase
 {
+    use HomeSandboxTrait;
+
     /** @param list<string> $argv */
     private static function parse(array $argv): ParsedArgs
     {
@@ -345,14 +348,12 @@ final class ServeArgsTest extends TestCase
         self::assertSame(\realpath((string) \getenv('HOME')), $asked->browseRoot, 'for who comes through a proxy');
         self::assertFalse($asked->dirBrowseLocalOnly, 'asked for, it is for every client that may sign in');
 
-        $home = \getenv('HOME');
         $mine = \realpath(\sys_get_temp_dir()) . '/cc-browse-home-' . \bin2hex(\random_bytes(4));
-        \mkdir($mine, 0o700);
+        $this->useHomeSandbox($mine);
         try {
-            \putenv('HOME=' . $mine);
             $remote = Serve::config(self::parse(['serve', '--allowed-host', 'dev.example.com', '--allow-dir-browse']), [], []);
         } finally {
-            \putenv($home === false ? 'HOME' : 'HOME=' . $home);
+            $this->restoreHomeSandbox();
             \rmdir($mine);
         }
         self::assertSame([$mine, null], [$remote->browseRoot, $remote->localBrowseRoot], 'the home directory for a server others may reach');

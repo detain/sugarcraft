@@ -105,12 +105,12 @@ final class DirBrowseTest extends TestCase
     public function testAReadOnlyClientIsRefusedAndNotToldTheRoot(): void
     {
         $this->serve(true);
-        foreach ([['read'], ['read', 'write']] as $i => $scopes) {
+        foreach ([[['read'], 'forbidden'], [['read', 'write'], 'owner_only']] as $i => [$scopes, $kind]) {
             $viewer = WireClient::open($this->gateway, 'v' . $i, 'viewer', $scopes, 'tok' . $i);
             self::assertSame(['enabled' => false, 'root' => null, 'reason' => null], $viewer->hello()['features']['dirBrowse'], \implode('+', $scopes));
 
             $refused = $viewer->request('fs.listDirs', ['path' => $this->base]);
-            self::assertContains($refused['error']['data']['kind'] ?? null, ['forbidden', 'dir_browse_disabled'], \implode('+', $scopes));
+            self::assertSame($kind, $refused['error']['data']['kind'] ?? null, \implode('+', $scopes));
             self::assertStringNotContainsString($this->tmp, (string) \json_encode($refused));
         }
     }

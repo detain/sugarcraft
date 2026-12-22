@@ -194,7 +194,7 @@ final class ForkedWorkTest extends TestCase
     }
 
     /**
-     * The child sleeps as one does whose disk is gone, and hears nothing.
+     * The child waits as one does whose disk is gone, and hears nothing.
      *
      * @param list<string> $options
      *
@@ -206,9 +206,9 @@ final class ForkedWorkTest extends TestCase
             ForkedWork::run(static function () use ($dir): void {
                 file_put_contents($dir . '/child.tmp', (string) getmypid());
                 rename($dir . '/child.tmp', $dir . '/child');
-                for (;;) {
-                    sleep(60);
-                }
+                // Nobody writes to the other end.
+                $quiet = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, 0);
+                fread($quiet[0], 1);
             }, deadlineSeconds: 0.5, expendable: true);
             Loop::addPeriodicTimer(0.005, static function () use ($dir): void {
                 if (is_file($dir . '/child')) {
@@ -231,9 +231,8 @@ final class ForkedWorkTest extends TestCase
         $promise = ForkedWork::run(static function () use ($dir): void {
             pcntl_async_signals(false);
             file_put_contents($dir . '/child', (string) getmypid());
-            for (;;) {
-                sleep(60);
-            }
+            $quiet = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0);
+            fread($quiet[0], 1);
         }, deadlineSeconds: 0.2, expendable: true, reaped: function () use (&$gone): void {
             ++$gone;
             $this->assertGone('child');
