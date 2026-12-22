@@ -274,4 +274,26 @@ final class ProgramExceptionHandlerTest extends TestCase
 
         $this->assertSame(['signal-boom'], $caught);
     }
+
+    /**
+     * A handler that counts failures has to leave rejected promises out: the
+     * model has already been told about those, and a rethrow is swallowed.
+     */
+    public function testHandlerIsToldWhichFailuresAreRejectedPromises(): void
+    {
+        $model = new HandlerProbeModel();
+        $model->throwOnKeyX = true;
+        $seen = [];
+        [$program, $loop, $writer] = $this->makeProgram($model);
+        $program = $program->withExceptionHandler(static function (\Throwable $t, bool $asyncRejection) use (&$seen): void {
+            $seen[$t->getMessage()] = $asyncRejection;
+        });
+        $program->send(new KeyMsg(KeyType::Char, 'x'));
+        $program->send(new \SugarCraft\Core\AsyncCmd(\React\Promise\reject(new \RuntimeException('promise-boom'))));
+        $program->send(new QuitMsg());
+        $loop->addTimer(1.0, static fn () => $loop->stop());
+        $program->run();
+
+        $this->assertSame(['update-boom' => false, 'promise-boom' => true], $seen);
+    }
 }

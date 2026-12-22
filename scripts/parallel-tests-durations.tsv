@@ -835,6 +835,7 @@ candy-code/tests/Tui/MenuHoverTest.php	0.465	9
 candy-code/tests/Tools/TaskToolBlankResumeTest.php	0.464	4
 candy-code/tests/Providers/AnthropicServerWebSearchTest.php	0.453	10
 candy-code/tests/Chat/ExecuteAgentsEngineTest.php	0.453	3
+candy-code/tests/Tui/ProgramExceptionGuardTest.php	0.450	13
 candy-code/tests/Backend/PerStepUsageFrameTest.php	0.449	4
 candy-code/tests/Chat/AbsoluteCapBreakerTest.php	0.449	3
 candy-code/tests/Support/MutateDriftGuardTest.php	0.445	5

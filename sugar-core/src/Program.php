@@ -325,7 +325,7 @@ final class Program
      * into the finished Program (nor into a later run() of the same one).
      */
     private int $runtimeGeneration = 0;
-    /** @var \Closure(\Throwable): void */
+    /** @var \Closure(\Throwable, bool): void */
     private \Closure $exceptionHandler;
     /** Seconds the last renderFrame() took, view() plus paint; see {@see lastFrameDuration()}. */
     private float $lastFrameDuration = 0.0;
@@ -475,9 +475,17 @@ final class Program
      * arising from user code during the loop: model init()/update()/view(),
      * the filter, every subscription/TickRequest produce closure, every
      * Cmd/Sequence callback, signal arms, and rejected AsyncCmd promises.
-     * The default re-throws.
+     * The default re-throws, so nothing is absorbed unless a program opts
+     * in with a handler that returns.
      *
-     * @param \Closure(\Throwable): void $handler
+     * The second argument is true for a rejected AsyncCmd promise only. That
+     * failure has already reached the model as an ExceptionMsg, and a rethrow
+     * from there is swallowed, so a handler that ends the program after
+     * repeated failures should leave it out of its count and stop the program
+     * with {@see kill()} rather than rely on its rethrow. A handler that
+     * declares one parameter keeps working.
+     *
+     * @param \Closure(\Throwable, bool): void $handler
      */
     public function withExceptionHandler(\Closure $handler): self
     {
@@ -1403,7 +1411,7 @@ final class Program
      */
     private function routeThrowable(\Throwable $t): void
     {
-        ($this->exceptionHandler)($t);
+        ($this->exceptionHandler)($t, false);
     }
 
     /**
@@ -1663,7 +1671,7 @@ final class Program
                 // rejection". The error is already surfaced above, so swallow the
                 // rethrow here to keep that contract without the noise.
                 try {
-                    ($this->exceptionHandler)($e);
+                    ($this->exceptionHandler)($e, true);
                 } catch (\Throwable) {
                     // Swallowed: the error is already surfaced via the
                     // ExceptionMsg dispatch above, so this rethrow is noise —

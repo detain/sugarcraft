@@ -455,7 +455,8 @@ when a hook for the event is wired, so an unhooked turn ends exactly as before.
 `SessionEnd` fires once as the process exits. The TUI hands the chain to
 `NonInteractive::fireSessionEndDetached()` after its program loop returns
 (`bin/candy-code`, with the session's own chain, id and root; `toolInput`
-`{"reason": "prompt_input_exit"}`), and a `-p` run calls
+`{"reason": "prompt_input_exit"}`, or `{"reason": "other"}` when an error ended
+the session), and a `-p` run calls
 `NonInteractive::fireSessionEnd()` directly once its answer is printed
 (`{"reason": "other"}`) — never from the TUI's quit paths, which only leave the
 loop. A `-p` caller that supplies its own backend owns its session's end, so

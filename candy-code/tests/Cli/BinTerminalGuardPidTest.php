@@ -58,6 +58,35 @@ final class BinTerminalGuardPidTest extends TestCase
     }
 
     /**
+     * The guard's Program is a clone, so everything that keeps hold of the
+     * Program comes after it; and a throwable that ends the run still goes
+     * through the cleanup before the process exits non-zero.
+     */
+    public function testAFailureInTheProgramStillReachesTheCleanup(): void
+    {
+        $bin = $this->entrypointSource();
+        $order = [
+            '$program = new Program(',
+            '$program = $guard->protect($program);',
+            '$program->armTerminalRelease();',
+            '$finalModel = $program->run();',
+            '$finalModel = $guard->escaped($escaped);',
+            'FatalExit::message(',
+            '$finalChat->abandonActiveBackendChildren();',
+            'NonInteractive::fireSessionEndDetached(',
+            'exit(255);',
+            'exit(SessionRelaunch::exec(',
+        ];
+        $last = 0;
+        foreach ($order as $step) {
+            $at = strpos($bin, $step);
+            self::assertIsInt($at, "bin/candy-code no longer contains: {$step}");
+            self::assertGreaterThan($last, $at, "{$step} is out of order");
+            $last = $at;
+        }
+    }
+
+    /**
      * The byte list is core-owned now: no flag, no captured pid, no
      * abnormal-exit announcement, and none of the seven recovery sequences
      * may reappear in the entrypoint. Each is a name the retired guard

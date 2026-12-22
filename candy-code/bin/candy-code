@@ -287,6 +287,8 @@ use SugarCraft\Code\Diagnostics\TuiErrorLog;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\SessionRelaunch;
+use SugarCraft\Code\Tui\FatalExit;
+use SugarCraft\Code\Tui\ProgramExceptionGuard;
 use SugarCraft\Image\Detect;
 
 // Pre-rename compatibility (plan_rename.md 8A): fold SUGARCRUSH_*/SUGAR_CRUSH_* // @rename-keep
@@ -634,7 +636,7 @@ $tuiErrorLog = TuiErrorLog::install(HomeDirectory::owned());
 if ($tuiErrorLog !== null) {
     ini_set('log_errors', '1');
     ini_set('display_errors', '0');
-    register_shutdown_function(static function () use ($tuiErrorLog): void {
+    register_shutdown_function(static function () use ($tuiErrorLog, &$program): void {
         $fatal = E_ERROR | E_PARSE | E_CORE_ERROR | E_COMPILE_ERROR | E_USER_ERROR | E_RECOVERABLE_ERROR;
         $error = error_get_last();
         if ($error !== null && ($error['type'] & $fatal) !== 0) {
@@ -644,11 +646,18 @@ if ($tuiErrorLog !== null) {
             // redirect is the null device, which kept nothing — then this
             // line is the only record, so it carries the message itself
             // (control bytes stripped: the terminal is still ours to wreck).
+            // The resume command goes on its own line, best effort: the
+            // reason is written first because building the command can fail
+            // again when the fatal was the memory limit.
             $detail = "details in {$tuiErrorLog}";
             if (TuiErrorLog::isNullDevice($tuiErrorLog)) {
                 $detail = preg_replace('/[\x00-\x1f\x7f]+/', ' ', "{$error['message']} in {$error['file']}:{$error['line']}");
             }
             fwrite(STDERR, "\r\ncandy-code: fatal error — {$detail}\r\n");
+            $resume = FatalExit::resumeCommand(FatalExit::chatOf($program instanceof Program ? $program->model() : null));
+            if ($resume !== null) {
+                fwrite(STDERR, "Resume with: {$resume}\r\n");
+            }
         }
     });
 }
@@ -676,6 +685,12 @@ if ($tuiErrorLog !== null) {
 // arguments — no Bootstrap call of their own may sit between the TUI log
 // redirect above and Program — and the hosted Chat submits them from init().
 $program = new Program(Bootstrap::app($args->root, tuiErrorLog: $tuiErrorLog, initialPrompt: $args->initialPrompt), Chat::programOptions());
+// One faulty handler must not cost the session: the guard keeps the previous
+// model, logs the trace and says so in the transcript, and ends the program
+// only when failures repeat. It hands back a clone, so it comes before
+// everything below that holds on to the Program.
+$guard = new ProgramExceptionGuard();
+$program = $guard->protect($program);
 $program->armTerminalRelease();
 // `/doctor` and the status bar's slow-UI warning read the loop through this
 // probe; the models never hold their Program.
@@ -689,7 +704,15 @@ $program->armTerminalRelease();
 foreach ((new InputReader())->parse(Detect::takeStrayInputBytes()) as $earlyMsg) {
     $program->send($earlyMsg);
 }
-$finalModel = $program->run();
+$unwound = false;
+try {
+    $finalModel = $program->run();
+} catch (\Throwable $escaped) {
+    // The cleanup below still has to run, on the last good model: a backend
+    // child or a SessionEnd hook does not care how the session ended.
+    $finalModel = $guard->escaped($escaped);
+    $unwound = true;
+}
 
 // E705: the Kitty keyboard push rides App::init() as a Cmd; the pop cannot.
 // Every RETURNED way out of run() — QuitMsg, SIGINT's InterruptMsg, kill() —
@@ -709,13 +732,21 @@ $finalModel = $program->run();
 // S-H11: best-effort by design. A stdout the operator already tore down
 // (closed pipe, hung-up pty) makes a bare fwrite raise a PHP Notice on every
 // exit, so the pop is silenced and its failure is the only thing dropped.
-@fwrite(STDOUT, Ansi::popKittyKeyboard());
+if (!$unwound) {
+    @fwrite(STDOUT, Ansi::popKittyKeyboard());
+}
 
 // Step 3.D-2: the session ends HERE, once, after every way out of run() has
 // funnelled through teardown — not at the Chat's Cmd::quit() sites, which are
 // only ways out of the loop. The hosted Chat's own chain, session and root, so
 // a SessionEnd hook sees the session it ran in.
-$finalChat = $finalModel instanceof \SugarCraft\Code\App\App ? $finalModel->chat : ($finalModel instanceof Chat ? $finalModel : null);
+$finalChat = FatalExit::chatOf($finalModel);
+// Said before the cleanup, so a cleanup that fails as well cannot swallow it.
+// An unusable permission policy has its own report in the catch below.
+$fatal = $guard->fatal();
+if ($fatal !== null && !$fatal instanceof PermissionConfigException) {
+    fwrite(STDERR, FatalExit::message(ProgramExceptionGuard::reason($fatal), ProgramExceptionGuard::logName(), $finalChat));
+}
 if ($finalChat !== null) {
     // CC-QA-2: safety net for a backend child still alive at teardown — a
     // session-end hook or an OS signal can end the run loop before the
@@ -735,8 +766,16 @@ if ($finalChat !== null) {
     // instead, after the pop above, so a line it prints lands on a terminal
     // that is the operator's again.
     NonInteractive::fireSessionEndDetached(
-        $finalChat->hooks(), $finalChat->currentSessionId() ?? '', $finalChat->projectRoot(), 'prompt_input_exit', $tuiErrorLog,
+        $finalChat->hooks(), $finalChat->currentSessionId() ?? '', $finalChat->projectRoot(), $fatal === null ? 'prompt_input_exit' : 'other', $tuiErrorLog,
     );
+}
+if ($fatal instanceof PermissionConfigException) {
+    throw $fatal;
+}
+if ($fatal !== null) {
+    // PHP's own code for an uncaught exception, which is what this was before
+    // the guard caught it.
+    exit(255);
 }
 // `/new` picked another project root: the terminal is restored by now, so
 // restart there — one root per process (Support\SessionRelaunch).

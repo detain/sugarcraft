@@ -91,6 +91,9 @@ final class Log
     /** The terminal loop's slow-frame reports' sub-channel label. */
     public const LOOP_HEALTH = 'LoopHealth';
 
+    /** The program-level exception guard's sub-channel label. */
+    public const PROGRAM_GUARD = 'ProgramExceptionGuard';
+
     /**
      * Log on a named channel: writes `"<channel>: <message>"`. Pass
      * {@see APP} for the envelope-only shape; pass a family name like
@@ -122,6 +125,12 @@ final class Log
         self::sink($message);
     }
 
+    /** Whether {@see QUIET_LOGS_ENV} suppresses every write, so no reader is sent to a log that has nothing. */
+    public static function isQuiet(): bool
+    {
+        return EnvBool::isTrue(\getenv(self::QUIET_LOGS_ENV));
+    }
+
     /**
      * THE SINK: the only `error_log(` call in `src/`, pinned structurally by
      * LogTest and tree-wide by the census roster.
@@ -134,7 +143,7 @@ final class Log
      */
     private static function sink(string $line): void
     {
-        if (EnvBool::isTrue(\getenv(self::QUIET_LOGS_ENV))) {
+        if (self::isQuiet()) {
             return;
         }
 

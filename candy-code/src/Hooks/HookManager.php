@@ -691,7 +691,8 @@ final class HookManager
      * a `-p` run's answer is printed
      * ({@see \SugarCraft\Code\Cli\NonInteractive::fireSessionEnd()}).
      * `toolInput` is JSON `{"reason": …}` in Claude Code's vocabulary
-     * (`prompt_input_exit` for the TUI, `other` for `-p`).
+     * (`prompt_input_exit` for the TUI, `other` for `-p` and for a TUI an
+     * error ended).
      *
      * Observe-only: nothing is left to stop, so a refusal's reason reaches
      * the operator only (on stderr), and a hook that throws is reported the
