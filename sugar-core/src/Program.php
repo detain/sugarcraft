@@ -2551,6 +2551,12 @@ final class Program
             }
             return false;
         }
+        return $this->feedInput($bytes);
+    }
+
+    /** Dispatch what $bytes decode to. */
+    private function feedInput(string $bytes): bool
+    {
         $this->recorder?->recordInputBytes($bytes);
         foreach ($this->reader->parse($bytes) as $msg) {
             $this->dispatch($msg);
@@ -2900,6 +2906,14 @@ final class Program
         }
         $this->activeBracketedPaste = $this->options->bracketedPaste;
         $this->tty->enableRawMode();
+        $typedAhead = $this->takeTypeAhead();
+        if ($typedAhead !== '') {
+            $this->deferTick(function () use ($typedAhead): void {
+                if ($this->running) {
+                    $this->feedInput($typedAhead);
+                }
+            });
+        }
         // The attach latch was armed at the top of this method, so a throw
         // from any emission or from enableRawMode() above finds it UP and the
         // backstop restores. Registration itself is one-shot, so arming here
@@ -2912,6 +2926,28 @@ final class Program
         if ($this->options->catchPanics) {
             $this->armTerminalReleaseHook();
         }
+    }
+
+    /**
+     * What was typed before raw mode was on, or before it was on again after an
+     * exec or a suspend. It is taken right after the switch, because later reads
+     * cannot tell its Enter keys from Ctrl+J ({@see InputReader::typedAhead()}).
+     */
+    private function takeTypeAhead(): string
+    {
+        if (\DIRECTORY_SEPARATOR === '\\' || !\is_resource($this->input) || !@stream_isatty($this->input)) {
+            return '';
+        }
+
+        $bytes = '';
+        do {
+            $read = [$this->input];
+            $none = null;
+            $chunk = @stream_select($read, $none, $none, 0) === 1 ? @fread($this->input, 4096) : '';
+            $bytes .= (string) $chunk;
+        } while ($chunk !== '' && $chunk !== false && \strlen($bytes) < 65536);
+
+        return InputReader::typedAhead($bytes);
     }
 
     /**

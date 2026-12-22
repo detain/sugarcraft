@@ -709,7 +709,8 @@ $program->armTerminalRelease();
 // and died there. sugar-image keeps those non-reply bytes; decode them with the
 // same reader the pump will use and hand them to send(), whose pending queue
 // run() drains before it watches stdin, so the early keystrokes replay in order.
-foreach ((new InputReader())->parse(Detect::takeStrayInputBytes()) as $earlyMsg) {
+// An Enter among them has to send the prompt, not break the line.
+foreach ((new InputReader())->parse(InputReader::typedAhead(Detect::takeStrayInputBytes())) as $earlyMsg) {
     $program->send($earlyMsg);
 }
 $unwound = false;

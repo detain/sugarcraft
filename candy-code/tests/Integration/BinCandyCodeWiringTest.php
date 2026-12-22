@@ -1011,6 +1011,7 @@ final class BinCandyCodeWiringTest extends TestCase
         self::assertGreaterThan($construct, $replay, 'the replay must read the store the boot probe fills');
         self::assertLessThan($run, $replay, 'the replay must land before run() drains the queue');
 
+        self::assertStringContainsString('InputReader::typedAhead(Detect::takeStrayInputBytes())', $code, 'an early Enter must send the prompt');
         self::assertSame(1, substr_count($code, 'takeStrayInputBytes'), 'exactly one take — a second reader could double-replay');
         self::assertSame(1, substr_count($code, '$program->send('), 'the pending queue must keep exactly one feeder');
     }

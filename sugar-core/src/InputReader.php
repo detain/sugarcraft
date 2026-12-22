@@ -785,6 +785,16 @@ final class InputReader
         $this->pasteBuf = substr($this->pasteBuf, $cut);
     }
 
+    /**
+     * Bytes typed before the terminal was in raw mode, as the user typed them:
+     * until then the terminal driver turns the carriage return of the Enter key
+     * into a line feed (ICRNL), which here would read as a typed Ctrl+J.
+     */
+    public static function typedAhead(string $bytes): string
+    {
+        return strtr($bytes, "\n", "\r");
+    }
+
     private function decodeChar(int $code, bool $alt = false): KeyMsg
     {
         return match (true) {
