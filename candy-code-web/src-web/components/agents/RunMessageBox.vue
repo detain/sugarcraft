@@ -124,7 +124,13 @@ function badge(message: PendingMessage): string {
     </ul>
     <p v-if="error" class="error" role="alert" data-testid="agent-error">{{ error }}</p>
     <p v-if="reason !== null" class="limits" role="note" data-testid="agent-unreachable">{{ reason }}</p>
-    <template v-else>
+    <!-- It ended while a message was being typed: the text is the writer's, to copy or to drop. -->
+    <div v-if="reason !== null && draft.trim() !== ''" class="kept" data-testid="agent-draft-kept">
+      <p class="limits">{{ t('web.agents.draft_kept') }}</p>
+      <textarea :value="draft" rows="2" readonly :aria-label="t('web.agents.draft_kept')" />
+      <button type="button" class="link" data-testid="agent-draft-drop" @click="draft = ''">{{ t('web.agents.dismiss') }}</button>
+    </div>
+    <template v-if="reason === null">
       <div class="compose">
         <textarea
           v-model="draft"
@@ -179,6 +185,15 @@ function badge(message: PendingMessage): string {
 .badge {
   color: var(--muted);
   font-size: 0.75rem;
+}
+.kept {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: start;
+}
+.kept textarea {
+  width: 100%;
+  box-sizing: border-box;
 }
 .compose {
   display: flex;

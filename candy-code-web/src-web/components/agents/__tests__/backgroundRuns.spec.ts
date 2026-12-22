@@ -146,11 +146,17 @@ describe('a workflow row', () => {
     await wire.answer('workflow.message', { agentId: 'tests', status: 'queued', msgId: 'm1', from: 'user' })
     expect(wrapper.find('[data-testid="agent-pending"]').text()).toContain('only the unit tests')
 
-    // It ends while it is on screen: the box goes, the reason stands in its place.
+    // It ends while it is on screen: the box goes, the reason stands in its place, and what was being typed stays to read.
+    await wrapper.find('[data-testid="agent-input"]').setValue('and the slow ones')
     wire.event('s1', 'workflow.progress', { runId: 'plan-1', run: RUN, steps: [step('tests', { status: 'completed', refusal: 'finished', acceptsMessages: false })] }, false)
     await flushPromises()
     expect(wrapper.find('[data-testid="agent-input"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="agent-unreachable"]').text()).toContain('cannot be continued')
+    const kept = wrapper.find<HTMLTextAreaElement>('[data-testid="agent-draft-kept"] textarea')
+    expect(kept.element.value).toBe('and the slow ones')
+    expect(kept.attributes('readonly')).toBeDefined()
+    await wrapper.find('[data-testid="agent-draft-drop"]').trigger('click')
+    expect(wrapper.find('[data-testid="agent-draft-kept"]').exists()).toBe(false)
 
     await wrapper.find('[data-testid="workflow-step-back"]').trigger('click')
     const read = wire.sent('workflow.transcript').length
