@@ -755,6 +755,11 @@ A built-in slash command whose body lives on the host (`Host\Commands` —
 `/clear`, `/rewind`, `/memory`, `/permissions`, `/workflow`, …) runs on the
 server: `command.list` lists it with `runsIn: "server"`, and `command.exec`
 answers the `rows` it appended to the transcript and the `effects` it applied.
+A `message.created` for such a row carries `uiOnly: true` (the model never
+reads it) and, when it reports a failure, `error: true`. A prompt that a
+rewind can go back to carries `checkpoint: true`, there and in a snapshot's
+rows; `/rewind --to <messageId>` with an optional scope word goes back to just
+before it, so a client never has to count checkpoints.
 While a turn holds the session it follows the command's mid-turn policy, the
 table the keyboard and `session.send` use: a view-only command (`/context`,
 `/status`, …), `/btw`, and `/workflow pause|status` inside its own run answer

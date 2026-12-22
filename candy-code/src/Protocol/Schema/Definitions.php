@@ -146,7 +146,7 @@ final class Definitions
                 'sessionId' => Schema::ref(self::SESSION_ID),
                 'status' => Schema::enum(['idle', 'busy', 'waiting_permission']),
                 'turnId' => Schema::string(),
-                'messages' => Schema::arrayOf(Schema::map(Schema::any()))->describe('Transcript rows, as they are saved; a paged snapshot carries only its window.'),
+                'messages' => Schema::arrayOf(Schema::map(Schema::any()))->describe('Transcript rows, as they are saved, with `checkpoint: true` on each prompt `/rewind --to <id>` can go back to; a paged snapshot carries only its window.'),
                 'totalMessages' => Schema::integer(0)->describe('Paged snapshots: every row the session holds.'),
                 'oldestIndex' => Schema::integer(0)->describe('Paged snapshots: index of the first carried row in the full history; appending never shifts it.'),
                 'hasMoreOlder' => Schema::boolean()->describe('Paged snapshots: older rows exist; ask session.get with beforeIndex = oldestIndex.'),

@@ -4097,6 +4097,33 @@ final class EnhancedSessionStore
     }
 
     /**
+     * {@see listCheckpoints()} without the messages: each live checkpoint's
+     * state as it is written in its own row, so naming a hundred of them loads
+     * no message body.
+     *
+     * @return list<array{index: int, created_at: string, state: array<string, mixed>}> newest first
+     */
+    public function checkpointHeads(string $sessionId, int $limit = 100): array
+    {
+        $stmt = $this->pdo->prepare('
+            SELECT "index", created_at, state_data FROM checkpoints
+            WHERE session_id = ? AND undone = 0 ORDER BY "index" DESC LIMIT ?
+        ');
+        $stmt->execute([$sessionId, max(1, $limit)]);
+
+        return array_map(static function (array $row): array {
+            $decoded = json_decode((string) $row['state_data'], true);
+            $state = \is_array($decoded) && ($decoded[self::CHECKPOINT_ENVELOPE_VERSION] ?? null) === 1
+                ? ($decoded[self::CHECKPOINT_ENVELOPE_STATE] ?? null)
+                : $decoded;
+            $state = \is_array($state) ? $state : [];
+            unset($state['messages']);
+
+            return ['index' => (int) $row['index'], 'created_at' => (string) $row['created_at'], 'state' => $state];
+        }, $stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
      * Restore checkpoint $index and return its state data.
      *
      * THE ROWS FROM $index UP ARE SET ASIDE, NOT DELETED (item 3.A-2; this

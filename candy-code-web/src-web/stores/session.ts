@@ -464,19 +464,15 @@ function setup(sessionId: string) {
 
   /**
    * C-TUI-3.b: a transcript row action rewinds the conversation to just
-   * before a dispatched prompt. `stepsBack` counts checkpoints exactly as
-   * the host's `Checkpoints::rewindConversation` does — its list is newest
-   * first and the target is index `min(stepsBack, count) - 1`, so asking
-   * for more than exist silently clamps to the oldest. The caller derives
-   * the number from the transcript's `kind:'user'` items, which are 1:1
-   * with checkpoints: command echo rows arrive user-role but `uiOnly`, and
-   * the reducer maps those to notices, never to user items. Goes straight
-   * to `command.exec` (not through `send()`) so it does not depend on the
-   * command list having loaded, and takes a fresh snapshot the same way
-   * `send()`'s built-in path does — `/rewind` rewrites rows in place.
+   * before the prompt $messageId names. Named rather than counted: the
+   * transcript holds user rows no checkpoint was taken for (a `!cmd` result)
+   * and may not hold the older ones at all. Goes straight to `command.exec`
+   * (not through `send()`) so it does not depend on the command list having
+   * loaded, and takes a fresh snapshot the same way `send()`'s built-in path
+   * does — `/rewind` rewrites rows in place.
    */
-  async function rewindTo(stepsBack: number): Promise<MethodResult<'command.exec'>> {
-    const result = await connection.request('command.exec', { sessionId, name: 'rewind', args: `${stepsBack} --chat` })
+  async function rewindTo(messageId: string): Promise<MethodResult<'command.exec'>> {
+    const result = await connection.request('command.exec', { sessionId, name: 'rewind', args: `--to ${messageId} --chat` })
     if ('rows' in result) await subscribe(true)
     return result
   }

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Server;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Host\SessionEvent;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 
@@ -92,5 +93,124 @@ final class CommandRowsReachDriversTest extends TestCase
         self::assertIsInt($busy, 'the bang marked the session busy without a turn to say so');
         self::assertIsInt($idle, 'and idle once the result landed');
         self::assertLessThan($idle, $busy, 'busy precedes idle');
+    }
+
+    public function testEachRowSaysWhetherItIsAPromptThatCanBeRewound(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+
+        $this->turn($client, $sessionId, 'first prompt', 'first reply');
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => '/rewind 1 nonsense']);
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => '/rewind --to nobody']);
+        $this->bang($client, $sessionId, 'echo from-the-shell');
+
+        $flags = [];
+        foreach ($client->events(SessionEvent::MESSAGE_CREATED) as $event) {
+            if ($event['data']['role'] !== 'system') {
+                $flags[] = [$event['data']['role'], $event['data']['uiOnly'] ?? false, $event['data']['error'] ?? false, $event['data']['checkpoint'] ?? false];
+            }
+        }
+        self::assertSame([
+            ['user', false, false, true],
+            // A command's echo and its answer are nobody's prompt.
+            ['user', true, false, false],
+            ['assistant', true, false, false],
+            // A refusal keeps its verdict.
+            ['user', true, false, false],
+            ['assistant', true, true, false],
+            // A shell result is a row the model reads, yet no turn was sent for it.
+            ['user', false, false, false],
+        ], $flags);
+    }
+
+    public function testARewindNamedByItsPromptIsNotMovedByTheRowsInBetween(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+
+        $this->turn($client, $sessionId, 'first prompt', 'first reply');
+        $this->turn($client, $sessionId, 'second prompt', 'second reply');
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => '/tokens']);
+        $this->bang($client, $sessionId, 'echo from-the-shell');
+        $this->turn($client, $sessionId, 'third prompt', 'third reply');
+
+        // A reload names the same rows the events did.
+        $announced = $this->rewindable($client->events(SessionEvent::MESSAGE_CREATED));
+        self::assertSame(['first prompt', 'second prompt', 'third prompt'], \array_keys($announced));
+        self::assertSame($announced, $this->rewindableInSnapshot($client, $sessionId));
+
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'rewind', 'args' => '--to ' . $announced['second prompt'] . ' --chat']);
+        // What is left can still be rewound, under the names it had.
+        self::assertSame(['first prompt' => $announced['first prompt']], $this->rewindableInSnapshot($client, $sessionId));
+        self::assertSame(['first prompt'], $this->prompts($client, $sessionId));
+
+        // So can what a redo brings back.
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'redo']);
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'redo']);
+        self::assertSame($announced, $this->rewindableInSnapshot($client, $sessionId));
+
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'rewind', 'args' => '--to ' . $announced['first prompt']]);
+        self::assertSame([], $this->prompts($client, $sessionId));
+    }
+
+    public function testACheckpointThatNamesNoPromptIsMatchedByTheDraftItKept(): void
+    {
+        [$client, $sessionId] = $this->subscribed();
+        $this->turn($client, $sessionId, 'first prompt', 'first reply');
+        $this->turn($client, $sessionId, 'second prompt', 'second reply');
+
+        // As an earlier release saved them.
+        $pdo = new \PDO('sqlite:' . $this->fixture->dir . '/session.db');
+        $pdo->exec("UPDATE checkpoints SET state_data = REPLACE(REPLACE(state_data, 'promptRows', 'x1'), 'promptRow', 'x2')");
+
+        self::assertSame(['first prompt', 'second prompt'], \array_keys($this->rewindableInSnapshot($client, $sessionId)));
+    }
+
+    private function turn(WireClient $client, string $sessionId, string $prompt, string $reply): void
+    {
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => $prompt]);
+        $this->fixture->backend->settle(Message::assistant($reply));
+        $this->fixture->run();
+    }
+
+    private function bang(WireClient $client, string $sessionId, string $command): void
+    {
+        $before = \count($client->events(SessionEvent::MESSAGE_CREATED));
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => '!' . $command]);
+        // The running notice, then the result.
+        for ($tick = 0; $tick < 400 && \count($client->events(SessionEvent::MESSAGE_CREATED)) < $before + 2; $tick++) {
+            $this->fixture->run(0.05);
+        }
+    }
+
+    /**
+     * @param list<array<string, mixed>> $events
+     * @return array<string, string> the text of each prompt a rewind can go back to => its row's id
+     */
+    private function rewindable(array $events): array
+    {
+        $found = [];
+        foreach ($events as $event) {
+            if (($event['data']['checkpoint'] ?? false) === true) {
+                $found[$event['data']['content']] = $event['data']['messageId'];
+            }
+        }
+
+        return $found;
+    }
+
+    /** @return array<string, string> the same, as a client that loads the session now is told it */
+    private function rewindableInSnapshot(WireClient $client, string $sessionId): array
+    {
+        $rows = $client->call('session.get', ['sessionId' => $sessionId])['messages'];
+
+        return \array_column(\array_filter($rows, static fn (array $row): bool => ($row['checkpoint'] ?? false) === true), 'id', 'content');
+    }
+
+    /** @return list<string> */
+    private function prompts(WireClient $client, string $sessionId): array
+    {
+        $rows = $client->call('session.get', ['sessionId' => $sessionId])['messages'];
+
+        return \array_values(\array_column(\array_filter($rows, static fn (array $row): bool => $row['role'] === 'user' && ($row['uiOnly'] ?? false) === false), 'content'));
     }
 }

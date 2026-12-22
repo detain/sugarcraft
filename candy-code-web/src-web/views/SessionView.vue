@@ -219,28 +219,7 @@ async function loadFull(item: ToolItem): Promise<void> {
 }
 
 /**
- * C-TUI-3.b: how many checkpoints back the given prompt is. `kind:'user'`
- * items are 1:1 with the host's checkpoints — one `saveCheckpoint` per
- * dispatched prompt, and command echo rows arrive `uiOnly`, which the
- * reducer maps to notices, never to user items — so the answer is one plus
- * the user rows still below this one. Matches how
- * `Checkpoints::rewindConversation` indexes its newest-first list; asking
- * past the oldest (the 100-per-session cap prunes) clamps there server-side,
- * never errors. Returns null when the row is gone (someone rewound first).
- */
-function rewindSteps(item: UserItem): number | null {
-  const items = state.value.items
-  const at = items.findIndex((row) => row.kind === 'user' && row.key === item.key)
-  if (at === -1) return null
-  let steps = 1
-  for (let index = at + 1; index < items.length; index = index + 1) {
-    if (items[index]?.kind === 'user') steps = steps + 1
-  }
-  return steps
-}
-
-/**
- * Both row actions run `/rewind n --chat` on the server behind a confirm
+ * Both row actions run `/rewind --to <the row> --chat` on the server behind a confirm
  * (the design's guard); "Edit & resend" then seeds the composer with the
  * prompt's text — seeded only after the rewind lands, and never sent from
  * here, so the affordance cannot double-send: the one exec it makes is a
@@ -252,10 +231,9 @@ function rewindSteps(item: UserItem): number | null {
 /**
  * Review F2: single-flight guard for the rewind path. Without it, two rapid
  * confirms (double dialog-ok, or a second row's button pressed while the
- * first exec is still in flight) fire TWO `command.exec rewind` calls whose
- * step counts were computed from the SAME pre-refetch `items` snapshot —
- * the second over-rewinds past what the user confirmed. Recoverable via
- * /redo, but silent; a destructive affordance must not interleave.
+ * first exec is still in flight) fire TWO `command.exec rewind` calls, and
+ * the second runs against a transcript the user has not seen yet. Recoverable
+ * via /redo, but silent; a destructive affordance must not interleave.
  */
 let rewinding = false
 
@@ -266,8 +244,8 @@ async function rewindRow(item: UserItem, seedComposer: boolean): Promise<void> {
     error.value = t('web.views.session.rewind_busy')
     return
   }
-  const steps = rewindSteps(item)
-  if (steps === null) {
+  const messageId = item.messageId
+  if (messageId === undefined || !state.value.items.some((row) => row.kind === 'user' && row.messageId === messageId)) {
     error.value = t('web.views.session.rewind_gone')
     return
   }
@@ -281,7 +259,7 @@ async function rewindRow(item: UserItem, seedComposer: boolean): Promise<void> {
   // yields to the event loop, so no second confirm can slip inside it.
   rewinding = true
   try {
-    await session.value.rewindTo(steps)
+    await session.value.rewindTo(messageId)
     if (seedComposer) draft.value = item.content
   } catch (failure) {
     error.value = describe(failure)

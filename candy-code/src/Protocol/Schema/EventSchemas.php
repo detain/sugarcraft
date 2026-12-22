@@ -87,6 +87,9 @@ final class EventSchemas
                 'kind' => Schema::string(),
                 'content' => Schema::string(),
                 'createdAt' => Schema::integer(0),
+                'uiOnly' => Schema::boolean()->describe('True on a row the model never reads: the echo of a command and its answer. Absent means false.'),
+                'error' => Schema::boolean()->describe('True when the row reports a failure. Absent means false.'),
+                'checkpoint' => Schema::boolean()->describe('True on a prompt `/rewind --to <messageId>` can go back to. Absent means false.'),
             ], ['messageId', 'role', 'content']),
             E::SESSION_STATUS => Schema::object([
                 'status' => Schema::enum(['idle', 'busy', 'waiting_permission']),

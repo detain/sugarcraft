@@ -1544,6 +1544,8 @@ final class TurnController
      * nor the snapshot ever costs the prompt.
      *
      * @param array<string, mixed> $state
+     * @param list<Message> $newTurnMessages the rows this dispatch commits, whose
+     *        prompt the checkpoint is named after ({@see CheckpointPrompts})
      * @return (\Closure(): void)|null
      */
     public function saveCheckpoint(
@@ -1551,12 +1553,14 @@ final class TurnController
         ?string $sessionId,
         ?string $root,
         array $state,
+        array $newTurnMessages = [],
     ): ?\Closure {
         if ($store === null || $sessionId === null || !method_exists($store, 'saveCheckpoint')) {
             return null;
         }
 
         try {
+            $state = CheckpointPrompts::stamp($store, $sessionId, $state, CheckpointPrompts::promptOf(...$newTurnMessages));
             $checkpointIndex = LoopBlame::during(LoopBlame::CHECKPOINT_SAVE, static fn (): int => $store->saveCheckpoint($sessionId, $state));
         } catch (\Throwable) {
             // Ignore checkpoint save errors - don't block the prompt.
@@ -1648,6 +1652,9 @@ final class TurnController
                     'kind' => 'user',
                     'content' => $row->content,
                     'createdAt' => (int) floor(microtime(true) * 1000),
+                    // Said, not left to be counted: a client offers a rewind
+                    // only on the rows one can go back to.
+                    ...(CheckpointPrompts::isNewest($transcripts->store(), $sessionId, $identity[0]) ? ['checkpoint' => true] : []),
                 ], $sessionId), $transcripts, $sessionId);
                 if ($heard?->seq !== null) {
                     $written[] = ['messageId' => $identity[0], 'seq' => $heard->seq];

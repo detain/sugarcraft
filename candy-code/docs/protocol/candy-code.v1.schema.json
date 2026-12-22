@@ -1161,7 +1161,7 @@
                         "type": "object",
                         "additionalProperties": {}
                     },
-                    "description": "Transcript rows, as they are saved; a paged snapshot carries only its window."
+                    "description": "Transcript rows, as they are saved, with `checkpoint: true` on each prompt `/rewind --to <id>` can go back to; a paged snapshot carries only its window."
                 },
                 "totalMessages": {
                     "type": "integer",
@@ -7238,6 +7238,18 @@
                     "createdAt": {
                         "type": "integer",
                         "minimum": 0
+                    },
+                    "uiOnly": {
+                        "type": "boolean",
+                        "description": "True on a row the model never reads: the echo of a command and its answer. Absent means false."
+                    },
+                    "error": {
+                        "type": "boolean",
+                        "description": "True when the row reports a failure. Absent means false."
+                    },
+                    "checkpoint": {
+                        "type": "boolean",
+                        "description": "True on a prompt `/rewind --to <messageId>` can go back to. Absent means false."
                     }
                 },
                 "required": [

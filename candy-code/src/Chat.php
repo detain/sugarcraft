@@ -10769,7 +10769,7 @@ final class Chat implements Model
             $this->sessionStore,
             $this->currentSessionId,
             $this->projectRoot,
-            $turns->checkpointState($preTurnHistory, $preTurnDraft, $preTurnCursor, $this->currentSessionId, $this->pasteChips, $this->pasteCounter),
+            $turns->checkpointState($preTurnHistory, $preTurnDraft, $preTurnCursor, $this->currentSessionId, $this->pasteChips, $this->pasteCounter), $newTurnMessages,
         );
 
         // The row's turn count and last-prompt preview, which the session

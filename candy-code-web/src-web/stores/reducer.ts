@@ -27,6 +27,8 @@ export interface UserItem {
   key: string
   messageId?: string
   content: string
+  /** `/rewind --to` can go back to before this prompt; a `!cmd` result reads like one and cannot. */
+  checkpoint?: boolean
 }
 
 export interface AssistantItem {
@@ -40,6 +42,8 @@ export interface AssistantItem {
   stepsTruncated?: boolean
   /** Text streamed before a tool call: a step's words, not the settled reply. */
   step?: boolean
+  /** A command's answer that reports a failure. */
+  error?: boolean
 }
 
 export interface NoticeItem {
@@ -247,10 +251,10 @@ export function itemsFromRow(row: Row, index: number): TranscriptItem[] {
   if (role === 'user') {
     return row.uiOnly === true
       ? [{ kind: 'notice', key, level: 'info', content }]
-      : [{ kind: 'user', key, messageId: str(row.id), content }]
+      : [{ kind: 'user', key, messageId: str(row.id), content, checkpoint: row.checkpoint === true }]
   }
   if (role === 'system') {
-    return [{ kind: 'notice', key, level: 'info', content }]
+    return [{ kind: 'notice', key, level: row.error === true ? 'error' : 'info', content }]
   }
   if (role !== 'assistant') return []
 
@@ -291,6 +295,7 @@ export function itemsFromRow(row: Row, index: number): TranscriptItem[] {
     reasoning,
     lengthStopped: row.lengthStopped === true,
     stepsTruncated: row.stepsTruncated === true,
+    error: row.error === true || undefined,
   }]
 }
 
@@ -569,12 +574,13 @@ export function applyEvent(state: SessionState, envelope: ProtocolEvent): void {
     case 'message.created': {
       const { data } = envelope
       const kind = data.kind ?? data.role
-      if (data.role === 'user' && kind === 'user') {
-        upsert(state, { kind: 'user', key: data.messageId, messageId: data.messageId, content: data.content })
+      if (data.role === 'user' && kind === 'user' && data.uiOnly !== true) {
+        upsert(state, { kind: 'user', key: data.messageId, messageId: data.messageId, content: data.content, checkpoint: data.checkpoint === true })
       } else if (data.role === 'assistant') {
-        upsert(state, { kind: 'assistant', key: data.messageId, messageId: data.messageId, content: data.content })
+        upsert(state, { kind: 'assistant', key: data.messageId, messageId: data.messageId, content: data.content, error: data.error === true || undefined })
       } else {
-        upsert(state, { kind: 'notice', key: data.messageId, level: kind === 'error' ? 'error' : kind === 'warn' ? 'warn' : 'info', content: data.content })
+        const failed = kind === 'error' || data.error === true
+        upsert(state, { kind: 'notice', key: data.messageId, level: failed ? 'error' : kind === 'warn' ? 'warn' : 'info', content: data.content })
       }
       break
     }

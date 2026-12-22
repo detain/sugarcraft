@@ -662,7 +662,7 @@ final class SessionHost
 
         return SessionSnapshot::new(
             $this->sessionId,
-            $this->history,
+            $this->transcripts->identified($this->history),
             $this->queued(),
             $this->isBusy(),
             $this->turnId(),
@@ -671,6 +671,7 @@ final class SessionHost
             // SES-1 (≥ law): the spend figure's companion bit, straight off
             // the same tracker spentUsd() reads, so the pair cannot disagree.
             $this->spend->hasUnpricedUsage(),
+            CheckpointPrompts::rewindable($this->transcripts, $this->sessionId, $this->history),
         );
     }
 
@@ -1327,6 +1328,11 @@ final class SessionHost
                 'kind' => $kind,
                 'content' => $row->content,
                 'createdAt' => (int) floor(microtime(true) * 1000),
+                // The row's own verdicts, as its saved copy carries them: a
+                // client must not take a command's echo for a prompt, nor
+                // paint a refusal as an ordinary report.
+                ...($row->uiOnly ? ['uiOnly' => true] : []),
+                ...($row->error ? ['error' => true] : []),
             ], $this->sessionId));
         } catch (\Throwable) {
             // The row is saved; a command does not fail because its audience
@@ -1513,6 +1519,7 @@ final class SessionHost
             $this->sessionId,
             $this->workspace->root,
             $turns->checkpointState($preTurnHistory, $draft, null, $this->sessionId),
+            $newTurnMessages,
         );
         $turns->recordTurn($this->workspace->sessionStore, $this->sessionId, $newTurnMessages);
         $this->save();

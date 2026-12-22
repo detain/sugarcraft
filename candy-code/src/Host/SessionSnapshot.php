@@ -54,12 +54,15 @@ final class SessionSnapshot
          * do not know it pass nothing, and the wire key stays absent.
          */
         public readonly bool $spendUnpriced = false,
+        /** @var list<string> the ids of the prompts a `/rewind` can go back to */
+        public readonly array $rewindable = [],
     ) {
     }
 
     /**
      * @param list<Message> $history
      * @param list<string> $queued
+     * @param list<string> $rewindable
      */
     public static function new(
         string $sessionId,
@@ -70,8 +73,9 @@ final class SessionSnapshot
         float $spentUsd = 0.0,
         int $lastSeq = 0,
         bool $spendUnpriced = false,
+        array $rewindable = [],
     ): self {
-        return new self($sessionId, array_values($history), array_values($queued), $busy, $turnId, $spentUsd, $lastSeq, $spendUnpriced);
+        return new self($sessionId, array_values($history), array_values($queued), $busy, $turnId, $spentUsd, $lastSeq, $spendUnpriced, array_values($rewindable));
     }
 
     /** The session's status word (Appendix O §6.5 `session.status`): busy or idle. */
@@ -129,12 +133,14 @@ final class SessionSnapshot
     private function shape(array $rows, ?array $page): array
     {
         $store = $this->storeForRows($rows);
+        $rewindable = array_fill_keys($this->rewindable, true);
         $shape = array_filter([
             'sessionId' => $this->sessionId,
             'status' => $this->status(),
             'turnId' => $this->turnId,
             'messages' => array_map(
-                static fn (Message $row): array => self::mediaBearingRow($row, $store),
+                static fn (Message $row): array => self::mediaBearingRow($row, $store)
+                    + ($row->id !== null && isset($rewindable[$row->id]) ? ['checkpoint' => true] : []),
                 $rows,
             ),
             'queued' => $this->queued,

@@ -16,20 +16,17 @@ import { Wire } from '../grid/__tests__/harness'
  *    hidden outside a secure context (the notifications precedent,
  *    `stores/settings.ts`);
  *  - user rows ask for "Rewind to here" / "Edit & resend", which the view
- *    turns into one `command.exec` of `/rewind n --chat` behind a confirm,
- *    with "Edit & resend" seeding (never sending) the composer draft;
- *  - `n` counts exactly as the host's `Checkpoints::rewindConversation`
- *    does: one checkpoint per dispatched prompt, so the answer is one plus
- *    the `kind:'user'` items below the clicked row. Command echo rows are
- *    user-role but `uiOnly` and land as notices — the pin in
- *    "a uiOnly echo row is not a checkpoint" below is the load-bearing one.
+ *    turns into one `command.exec` of `/rewind --to <row> --chat` behind a
+ *    confirm, with "Edit & resend" seeding (never sending) the composer draft;
+ *  - the prompt is named, never counted: a command's echo (`uiOnly`) and a
+ *    `!cmd` result are user rows too, and no checkpoint was taken for either.
  */
 
 let wire: Wire
 const clip = vi.fn()
 
 function user(key: string, content: string): UserItem {
-  return { kind: 'user', key, messageId: key, content }
+  return { kind: 'user', key, messageId: key, content, checkpoint: true }
 }
 function assistant(key: string, content: string): AssistantItem {
   return { kind: 'assistant', key, messageId: key, turnId: 't1', content }
@@ -65,6 +62,12 @@ describe('row buttons', () => {
     expect(row.find('[data-testid="rewind-here"]').exists()).toBe(true)
     expect(row.find('[data-testid="edit-resend"]').exists()).toBe(true)
     expect(row.find('[data-testid="copy-message"]').exists()).toBe(false)
+  })
+
+  it('a user row no checkpoint was taken for offers neither', () => {
+    const row = mount(TranscriptItem, { props: { item: { ...user('r1', '$ ls'), checkpoint: false } } })
+    expect(row.find('[data-testid="rewind-here"]').exists()).toBe(false)
+    expect(row.find('[data-testid="edit-resend"]').exists()).toBe(false)
   })
 
   it('an assistant row offers exactly a copy button, and copies its text', async () => {
@@ -142,19 +145,20 @@ async function openSeededSession(messages: Record<string, unknown>[]): Promise<R
   return mount(SessionView, { props: { id: 's1' }, global: { plugins: [] } })
 }
 
-/** Three prompts, one uiOnly echo, one answer — in transcript order. */
+/** Three prompts, one answer, one uiOnly echo and one `!ls` result — in transcript order. */
 function seededRows(): Record<string, unknown>[] {
   return [
-    { id: 'r1', role: 'user', content: 'first prompt' },
+    { id: 'r1', role: 'user', content: 'first prompt', checkpoint: true },
     { id: 'r2', role: 'assistant', content: 'an answer' },
-    { id: 'r3', role: 'user', content: 'second prompt' },
+    { id: 'r3', role: 'user', content: 'second prompt', checkpoint: true },
     { id: 'r4', role: 'user', content: 'echo of /model gpt', uiOnly: true },
-    { id: 'r5', role: 'user', content: 'third prompt' },
+    { id: 'r4b', role: 'user', content: '$ ls\nREADME.md' },
+    { id: 'r5', role: 'user', content: 'third prompt', checkpoint: true },
   ]
 }
 
 describe('SessionView rewind wiring', () => {
-  it('rewinding the first of three prompts execs "3 --chat" — and the uiOnly echo is not counted', async () => {
+  it('rewinding the first of three prompts names it, whatever rows lie between', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const wrapper = await openSeededSession(seededRows())
     wrapper.findComponent(Transcript).vm.$emit('rewind', user('r1', 'first prompt'))
@@ -164,7 +168,7 @@ describe('SessionView rewind wiring', () => {
     const frames = wire.sent('command.exec')
     expect(frames).toHaveLength(1)
     // The wire layer stamps idempotencyKey on command.exec — match the rest.
-    expect(frames[0]?.params).toMatchObject({ sessionId: 's1', name: 'rewind', args: '3 --chat' })
+    expect(frames[0]?.params).toMatchObject({ sessionId: 's1', name: 'rewind', args: '--to r1 --chat' })
     // A command rewrites rows without an event — the store refetches.
     wire.answer('command.exec', { rows: [], effects: [] })
     await flushPromises()
@@ -183,14 +187,11 @@ describe('SessionView rewind wiring', () => {
   it('a uiOnly echo row renders as a notice and never as a rewindable prompt', async () => {
     const wrapper = await openSeededSession(seededRows())
     const kinds = useSessionStore('s1').state.items.map((item) => item.kind)
-    expect(kinds).toEqual(['user', 'assistant', 'user', 'notice', 'user'])
-    // The newest prompt is one checkpoint back; the echo above it did not
-    // shift the count — and it has no row of its own to click either.
+    expect(kinds).toEqual(['user', 'assistant', 'user', 'notice', 'user', 'user'])
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     wrapper.findComponent(Transcript).vm.$emit('rewind', user('r5', 'third prompt'))
     await flushPromises()
-    expect(wire.sent('command.exec')[0]?.params).toMatchObject({ args: '1 --chat' })
-    expect(kinds.filter((kind) => kind === 'user')).toHaveLength(3)
+    expect(wire.sent('command.exec')[0]?.params).toMatchObject({ args: '--to r5 --chat' })
     void confirm
   })
 
@@ -209,7 +210,7 @@ describe('SessionView rewind wiring', () => {
     wrapper.findComponent(Transcript).vm.$emit('editResend', user('r3', 'second prompt'))
     await flushPromises()
     expect(wire.sent('command.exec')).toHaveLength(1)
-    expect(wire.sent('command.exec')[0]?.params).toMatchObject({ name: 'rewind', args: '2 --chat' })
+    expect(wire.sent('command.exec')[0]?.params).toMatchObject({ name: 'rewind', args: '--to r3 --chat' })
     expect(wire.sent('session.send')).toHaveLength(0)
     wire.answer('command.exec', { rows: [], effects: [] })
     await flushPromises()
@@ -297,9 +298,7 @@ describe('SessionView rewind wiring', () => {
   })
 
   it('a second rewind while one is in flight execs exactly once, and the guard releases after settle', async () => {
-    // Review F2: two rapid row actions must not stack into two execs whose
-    // step counts come from the same stale snapshot (the second would
-    // silently over-rewind). Emit r1 then r3 with no flush between: the r1
+    // Review F2: two rapid row actions must not stack into two execs. Emit r1 then r3 with no flush between: the r1
     // call is parked inside its await when the r3 emit runs.
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const wrapper = await openSeededSession(seededRows())
@@ -309,7 +308,7 @@ describe('SessionView rewind wiring', () => {
     expect(confirm).toHaveBeenCalledTimes(1)
     const frames = wire.sent('command.exec')
     expect(frames).toHaveLength(1)
-    expect(frames[0]?.params).toMatchObject({ name: 'rewind', args: '3 --chat' })
+    expect(frames[0]?.params).toMatchObject({ name: 'rewind', args: '--to r1 --chat' })
     // Settle the in-flight rewind fully (exec answer + its refetch) …
     wire.answer('command.exec', { rows: [], effects: [] })
     await flushPromises()
@@ -321,13 +320,13 @@ describe('SessionView rewind wiring', () => {
     })
     await flushPromises()
     // … and a later rewind is NOT swallowed: the guard is single-flight,
-    // not a one-shot. r3 is now two checkpoints back (echo row still a notice).
+    // not a one-shot.
     wrapper.findComponent(Transcript).vm.$emit('rewind', user('r3', 'second prompt'))
     await flushPromises()
     expect(confirm).toHaveBeenCalledTimes(2)
     const execs = wire.sent('command.exec')
     expect(execs).toHaveLength(2)
-    expect(execs[1]?.params).toMatchObject({ name: 'rewind', args: '2 --chat' })
+    expect(execs[1]?.params).toMatchObject({ name: 'rewind', args: '--to r3 --chat' })
     wire.answer('command.exec', { rows: [], effects: [] })
     await flushPromises()
     wire.answer('session.subscribe', {
@@ -350,9 +349,9 @@ describe('session store rewindTo', () => {
       snapshot: { sessionId: 's1', status: 'idle', lastSeq: 1, pendingAsks: [], queue: [], messages: [] },
     })
     await subscribed
-    const rewound = session.rewindTo(3)
+    const rewound = session.rewindTo('r3')
     await flushPromises()
-    expect(wire.sent('command.exec')[0]?.params).toMatchObject({ sessionId: 's1', name: 'rewind', args: '3 --chat' })
+    expect(wire.sent('command.exec')[0]?.params).toMatchObject({ sessionId: 's1', name: 'rewind', args: '--to r3 --chat' })
     wire.answer('command.exec', { rows: [{ id: 'x', role: 'notice', content: 'rewound' }], effects: [] })
     // The rows-answer trips a refetch; rewindTo only settles after that
     // subscribe lands, so answer it before awaiting the call.
@@ -375,7 +374,7 @@ describe('session store rewindTo', () => {
       snapshot: { sessionId: 's1', status: 'idle', lastSeq: 1, pendingAsks: [], queue: [], messages: [] },
     })
     await subscribed
-    const rewound = session.rewindTo(1)
+    const rewound = session.rewindTo('r1')
     await flushPromises()
     wire.answer('command.exec', { error: 'usage: /rewind [n] [--chat]', code: -32602 })
     await expect(rewound).resolves.toBeTruthy()

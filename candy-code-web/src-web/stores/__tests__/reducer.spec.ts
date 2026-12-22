@@ -29,9 +29,27 @@ const tools = (state: SessionState): ToolItem[] => state.items.filter((i): i is 
 
 describe('reducer: replay idempotency', () => {
   it('upserts message rows by messageId, so a replayed event changes nothing', () => {
-    const created = ev('message.created', { messageId: 'm1', role: 'user', kind: 'user', content: 'hi' })
+    const created = ev('message.created', { messageId: 'm1', role: 'user', kind: 'user', content: 'hi', checkpoint: true })
     const state = run(createState('s1'), [created, created])
-    expect(state.items).toEqual([{ kind: 'user', key: 'm1', messageId: 'm1', content: 'hi' }])
+    expect(state.items).toEqual([{ kind: 'user', key: 'm1', messageId: 'm1', content: 'hi', checkpoint: true }])
+  })
+
+  it('shows a command, its refusal and a shell result the same live as after a reload', () => {
+    const rows = [
+      { role: 'user', content: '/rewind --to x', uiOnly: true },
+      { role: 'assistant', content: 'Nothing was rewound.', uiOnly: true, error: true },
+      { role: 'user', content: '$ ls\nREADME.md' },
+      { role: 'user', content: 'fix it', checkpoint: true },
+    ]
+    const live = run(createState('s1'), rows.map((row, n) => ev('message.created', { ...row, messageId: `m${n}`, kind: row.role })))
+    expect(live.items.map((item) => [item.kind, 'checkpoint' in item && item.checkpoint, 'error' in item && item.error])).toEqual([
+      ['notice', false, false],
+      ['assistant', false, true],
+      ['user', false, false],
+      ['user', true, false],
+    ])
+    expect(rows.flatMap((row, n) => itemsFromRow({ ...row, id: `m${n}` }, n)).map((item) => ({ ...item, reasoning: undefined, lengthStopped: undefined, stepsTruncated: undefined })))
+      .toEqual(live.items.map((item) => ({ ...item, reasoning: undefined, lengthStopped: undefined, stepsTruncated: undefined })))
   })
 
   it('pairs a tool finish with its start, and a replayed start does not reopen it', () => {

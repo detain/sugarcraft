@@ -500,7 +500,8 @@ export const useSessionsStore = defineStore('sessions', () => {
       case 'message.created': {
         const current = envelope.sessionId === null ? undefined : byId.value[envelope.sessionId]
         const data = envelope.data as unknown as Events['message.created']
-        if (current && data.role === 'user') {
+        // Only what was sent as a prompt: not a command's echo, nor what a `!cmd` printed.
+        if (current && data.checkpoint === true) {
           put({ ...current, preview: data.content.slice(0, 200), updatedAt: new Date(envelope.ts).toISOString().replace('T', ' ').slice(0, 19) })
         }
         break

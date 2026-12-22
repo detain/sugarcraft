@@ -84,14 +84,14 @@ const agents = computed(() => {
     <template v-if="item.kind === 'user'">
       <div class="who">{{ t('web.transcript.who_user') }}</div>
       <div class="user-text">{{ item.content }}</div>
-      <p class="row-actions">
+      <p v-if="item.checkpoint" class="row-actions">
         <button type="button" data-testid="rewind-here" :title="t('web.transcript.rewind_here_title')" @click="emit('rewind', item)">{{ t('web.transcript.rewind_here') }}</button>
         <button type="button" data-testid="edit-resend" :title="t('web.transcript.edit_resend_title')" @click="emit('editResend', item)">{{ t('web.transcript.edit_resend') }}</button>
       </p>
     </template>
     <template v-else-if="item.kind === 'assistant'">
       <ReasoningFold v-if="item.reasoning" :text="item.reasoning" />
-      <MessageMarkdown :text="item.content" />
+      <MessageMarkdown :class="{ failed: item.error }" :text="item.content" />
       <p v-if="secureContext" class="row-actions">
         <button type="button" data-testid="copy-message" :title="t('web.transcript.copy_aria')" @click="copyText(item.content)">{{ copyLabel }}</button>
       </p>
@@ -122,6 +122,9 @@ const agents = computed(() => {
   padding: 0.4rem 0.6rem;
   background: var(--panel);
   border-radius: 6px;
+}
+.failed {
+  color: var(--error);
 }
 .notice {
   margin: 0;

@@ -399,6 +399,24 @@ final class TranscriptStore
     }
 
     /**
+     * $history with each row under the identity {@see identityOf()} knows it
+     * by. A row minted in this process carries none of its own until the
+     * session is reloaded, but the event that announced it named one, and a
+     * reader has to know the two for the same row.
+     *
+     * @param list<Message> $history
+     * @return list<Message>
+     */
+    public function identified(array $history): array
+    {
+        return array_map(function (Message $row): Message {
+            $identity = $row->id === null ? $this->identityOf($row) : null;
+
+            return $identity === null ? $row : $row->withIdentity(...$identity);
+        }, $history);
+    }
+
+    /**
      * $message's identity in $sessionId, allocated now when its row has none,
      * and kept by every later save. Null without a store.
      *

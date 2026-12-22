@@ -299,7 +299,7 @@ export interface SessionSnapshot {
   sessionId: SessionId
   status: "idle" | "busy" | "waiting_permission"
   turnId?: string
-  /** Transcript rows, as they are saved; a paged snapshot carries only its window. */
+  /** Transcript rows, as they are saved, with `checkpoint: true` on each prompt `/rewind --to <id>` can go back to; a paged snapshot carries only its window. */
   messages: Record<string, unknown>[]
   /** Paged snapshots: every row the session holds. */
   totalMessages?: number
@@ -2175,6 +2175,12 @@ export interface Events {
     kind?: string
     content: string
     createdAt?: number
+    /** True on a row the model never reads: the echo of a command and its answer. Absent means false. */
+    uiOnly?: boolean
+    /** True when the row reports a failure. Absent means false. */
+    error?: boolean
+    /** True on a prompt `/rewind --to <messageId>` can go back to. Absent means false. */
+    checkpoint?: boolean
   }
   /** A question was put for a client to answer: permission.requested with its sessionId, for every client, following the session or not — and a background session's relayed question, named by its background id and answered the same way. A third shape joins the arm: a project-trust prompt (kind "trust") discovered by a context.sources measurement, answered by `context.trust` and not by `permission.respond`. */
   "permission.asked": {

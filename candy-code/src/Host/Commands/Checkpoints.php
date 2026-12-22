@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Host\Commands;
 
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Host\CheckpointPrompts;
 use SugarCraft\Code\Host\CompactionService;
 use SugarCraft\Code\Host\TurnController;
 use SugarCraft\Code\Lang;
@@ -45,6 +46,24 @@ final class Checkpoints
 
         if ($context->sessionId === null) {
             return CommandResult::errorReply($text, Lang::t('host.checkpoint.no_session'));
+        }
+
+        return null;
+    }
+
+    /**
+     * The checkpoint taken for the prompt $messageId names, or null when it has
+     * none: it is not a prompt, its checkpoint was pruned, or it is gone.
+     * Call after {@see refusal()}.
+     *
+     * @return array{index: int, steps: int}|null
+     */
+    public static function takenFor(CommandContext $context, string $messageId): ?array
+    {
+        foreach (CheckpointPrompts::of(self::store($context), (string) $context->sessionId, $context->history) as $checkpoint) {
+            if ($checkpoint['messageId'] === $messageId) {
+                return ['index' => $checkpoint['index'], 'steps' => $checkpoint['steps']];
+            }
         }
 
         return null;
@@ -138,18 +157,21 @@ final class Checkpoints
 
     /**
      * `/rewind [n] --files` — put the files back to checkpoint n's snapshot and
-     * leave the conversation, and every checkpoint row, as it is.
+     * leave the conversation, and every checkpoint row, as it is. $index names
+     * the checkpoint outright when $stepsBack came from a live one: right after
+     * a rewind this count starts one earlier ({@see fileCheckpointPositions()}).
      */
-    public static function rewindFiles(CommandContext $context, string $text, int $stepsBack): CommandResult
+    public static function rewindFiles(CommandContext $context, string $text, int $stepsBack, ?int $index = null): CommandResult
     {
         $store = self::store($context);
 
         try {
-            $positions = self::fileCheckpointPositions($store, (string) $context->sessionId, $stepsBack);
+            $positions = self::fileCheckpointPositions($store, (string) $context->sessionId, $stepsBack + ($index === null ? 0 : 1));
             if ($positions === []) {
                 return CommandResult::reply($text, Lang::t('host.checkpoint.none'));
             }
-            $target = $positions[min($stepsBack, \count($positions)) - 1];
+            $named = $index === null ? false : array_search($index, array_column($positions, 'index'), true);
+            $target = $positions[$named === false ? min($stepsBack, \count($positions)) - 1 : $named];
             if (!WorkspaceCheckpointer::isCaptured($target['workspace'])) {
                 return CommandResult::reply(
                     $text,
@@ -214,7 +236,7 @@ final class Checkpoints
      */
     public static function redoTipState(CommandContext $context): array
     {
-        return [
+        $state = [
             'messages' => CompactionService::withoutContextReminders($context->history),
             TurnController::CHECKPOINT_PRE_TURN_KEY => true,
             'inputBuf' => '',
@@ -224,6 +246,10 @@ final class Checkpoints
                 'currentSessionId' => $context->sessionId,
             ],
         ];
+
+        return $context->sessionStore instanceof EnhancedSessionStore && $context->sessionId !== null
+            ? CheckpointPrompts::stamp($context->sessionStore, $context->sessionId, $state)
+            : $state;
     }
 
     /**
@@ -282,6 +308,7 @@ final class Checkpoints
             static fn (array $msg): Message => Chat::reviveCheckpointMessage($msg),
             \is_array($messages) ? array_values($messages) : [],
         );
+        $messages = CheckpointPrompts::reidentified($messages, \is_array($state['state_data'] ?? null) ? $state['state_data'] : $state);
         $draft = $state['state_data']['inputBuf'] ?? $state['inputBuf'] ?? '';
         $draft = \is_string($draft) ? $draft : '';
         // E4: the caret offset the checkpoint captured, as a flat codepoint
