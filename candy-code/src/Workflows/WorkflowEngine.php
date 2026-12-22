@@ -405,7 +405,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *   finished.
      * - `pauseRequested`: set by a live {@see pause()}; the stage loop reads it
      *   before starting each stage and stops with {@see WorkflowStatus::Paused}.
-     * - `loopRound`: the settled rounds of an accumulate loop while its stage
+     * - `loopRound`: the round a looped queue map is in ({@see QueueWave::openRound()}),
+     *   a review-fix loop's settled rounds, or those of an accumulate loop while its stage
      *   runs (the {@see restoredLoopRound()} shape), so a pause or kill resumes
      *   at the next round; unset once the loop stage settles.
      *
@@ -3535,6 +3536,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         );
                     }
                 }
+                // A looped queue map killed in round N holds round N's rows, so the
+                // loop takes up at that round, not at round 1.
+                $queueLoop = $loop !== null && $accumulate === null && $stageType === 'map' && isset($stage['from']['queue']);
+                $openRound = $queueLoop && $stageIndex === $currentStageIndex
+                    ? QueueWave::openRound($prior['loopRound'] ?? null, $loopName, $stageIndex, self::mapFanOutHash($stage))
+                    : null;
+                if ($openRound !== null) {
+                    $round = $openRound['round'];
+                    $shadowed = $openRound['shadowed'];
+                }
                 // do-while in shape: the body runs at least once, unless a restored loop has settled.
                 while (true) {
                     if ($restoredSettled) {
@@ -3552,6 +3563,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
                             $context['seen'] = self::compactJson($accumulator['keys']);
                             $context['fresh'] = self::compactJson($accumulator['fresh']);
                         }
+                    }
+                    if ($queueLoop) {
+                        $this->liveRuns[$liveToken]['loopRound'] = ['stage' => $loopName, 'stageIndex' => $stageIndex, 'hash' => self::mapFanOutHash($stage), 'round' => $round, 'shadowed' => $shadowed];
+                    }
+                    if ($stageType === 'map' && isset($stage['from']['queue'])) {
+                        // Each round takes the rows ready when it starts.
+                        $this->liveRuns[$liveToken]['dynamicWaves'] = QueueWave::forRound($this->liveRuns[$liveToken]['dynamicWaves'], $stage, $round, $this->environmentRoot);
                     }
 
                     // C6: one StageStarted per dispatched ROUND, raised before

@@ -29,6 +29,9 @@ use SugarCraft\Code\Workflows\Workflow;
  *   carries the item and writes the row.
  * - After both: the resume carries the item and leaves the row alone.
  *
+ * - Between two rounds of a looped stage: the resume carries the finished
+ *   round's items, which starts nothing, and goes on to the next round.
+ *
  * A record from a version that could lose an item's settle (the row reads
  * `done`, the item `running` with every step complete) is read as the item
  * having settled: {@see $settled} names those rows.
@@ -149,6 +152,47 @@ final class QueueWave
         }
 
         return new self($path, $run, true, $items, $foreign, $settled);
+    }
+
+    /**
+     * $waves without the one $stage took in another round: a looped stage
+     * takes the rows that are ready as each round starts, and replays a list
+     * only when a resume lands inside the round that took it. The dropped
+     * wave's rows are all settled or handed back when a round ends; any still
+     * held are a dead run's, and go back too.
+     *
+     * @param array<array-key, mixed> $waves by stage name
+     * @param array<array-key, mixed> $stage
+     * @return array<array-key, mixed>
+     */
+    public static function forRound(array $waves, array $stage, int $round, ?string $root): array
+    {
+        $name = (string) ($stage['name'] ?? 'unknown');
+        // Only a record from before rounds took their own rows names no round.
+        if (isset($waves[$name]) && ($waves[$name]['round'] ?? 1) !== $round) {
+            self::releaseAbandoned([$name => $waves[$name]], [], [$stage], $root);
+            unset($waves[$name]);
+        }
+
+        return $waves;
+    }
+
+    /**
+     * The round a looped queue map was in when its run stopped, and the
+     * author's context values the loop's own tokens were hiding; null when
+     * $state is not that stage's record.
+     *
+     * @return ?array{round: int, shadowed: array<array-key, mixed>}
+     */
+    public static function openRound(mixed $state, string $stage, int $stageIndex, string $hash): ?array
+    {
+        if (!\is_array($state) || ($state['stage'] ?? null) !== $stage || ($state['stageIndex'] ?? null) !== $stageIndex
+            || ($state['hash'] ?? null) !== $hash || !\is_int($state['round'] ?? null) || $state['round'] < 1
+            || !\is_array($state['shadowed'] ?? null)) {
+            return null;
+        }
+
+        return ['round' => $state['round'], 'shadowed' => $state['shadowed']];
     }
 
     /**

@@ -1314,7 +1314,14 @@ and a directory (`pkg-b/`) contains every path below it. Any other lock is a
 tag, and matches only the same tag.
 
 At stage entry the ready rows are read **once**: phase one is a snapshot, so a
-row that becomes ready while the stage runs waits for the next run. With
+row that becomes ready while the stage runs waits for the next run, or for the
+next round of a `loop:`. A looped queue map takes the rows ready as each round
+starts, so
+`loop: {max: 20, until: {stage: rows, pointer: /items, empty: true}}` on a stage
+named `rows` works through a chain of prereqs until a round finds nothing ready.
+The last round decides how the stage ended, as in every loop; rows that failed in
+an earlier one read `blocked` on the board. A killed run resumes in the round it
+was in. With
 `claim` on (the default), each row is switched from pending to `running run
 <id>` in one compare-and-swap write. The rows actually claimed become the map's
 items. Each item is the row as an object, so `{{item.id}}` and every column are

@@ -329,7 +329,8 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
   `accumulate` and should be below `max`.
 - Loop-until-budget: `until: {budgetBelow: 50000}`. It only means something with a token ceiling
   (`config.maxTokens` or the tool's `budget`); otherwise the loop runs to `max`.
-- A looped fan-out replays round 1's item list; resume re-runs a loop from round 1.
+- A looped fan-out replays round 1's item list, except a queue map, which takes the rows ready as
+  each round starts; resume re-runs a loop from round 1, a queue map in the round it was in.
 
 **Review and fix until clean** — `type: review-fix`, never `loop:` over a review/fix task list:
 

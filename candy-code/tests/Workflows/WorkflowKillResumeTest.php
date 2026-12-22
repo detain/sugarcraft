@@ -109,6 +109,55 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame($expected, $ran, 'only what the kill interrupted runs again');
     }
 
+    private const CHAIN_PLAN = <<<'YAML'
+        name: drain
+        stages:
+          - name: rows
+            type: map
+            loop: {max: 9, until: {stage: rows, pointer: /items, empty: true}}
+            from: {queue: board.tsv}
+            steps:
+              - {name: work, prompt: "work {{item.id}} in {{round}}"}
+          - {name: after, agent: coder, prompt: "after {{round}}"}
+        YAML;
+
+    private const CHAIN = ["A\t-\t-\tpending", "B\tA\t-\tpending", "C\tB\t-\tpending"];
+
+    public function testALoopedQueueMapTakesTheRowsEachRoundMadeReady(): void
+    {
+        $this->boardLines(self::CHAIN);
+
+        $result = $this->engine()->runPlan($this->registry()->fromYamlString(self::CHAIN_PLAN), self::CHAIN_PLAN, ['round' => 'mine']);
+
+        self::assertSame(WorkflowStatus::Completed, $result->status, (string) $result->firstFailure()?->error);
+        self::assertSame(['work A in 1', 'work B in 2', 'work C in 3', 'after mine'], $this->prompts());
+        self::assertSame(['A' => 'done', 'B' => 'done', 'C' => 'done'], $this->rows());
+    }
+
+    /** @return iterable<string, array{string, int, list<string>}> the point, which pass of it, and all prompts after the resume */
+    public static function loopedKillPoints(): iterable
+    {
+        yield 'round 2 on the record, its row not claimed' => ['queue-intended', 2, ['work A in 1', 'work B in 2', 'work C in 3', 'after mine']];
+        yield "inside round 2's row" => ['run work B in 2', 1, ['work A in 1', 'work B in 2', 'work B in 2', 'work C in 3', 'after mine']];
+        yield 'between round 1 and round 2' => ['item-settled', 1, ['work A in 1', 'work B in 2', 'work C in 3', 'after mine']];
+    }
+
+    /**
+     * @dataProvider loopedKillPoints
+     * @param list<string> $prompts
+     */
+    public function testAKilledLoopedQueueMapResumesInTheRoundItWasIn(string $point, int $pass, array $prompts): void
+    {
+        $this->boardLines(self::CHAIN);
+        $runId = $this->runKilledAt(self::CHAIN_PLAN, $point, $pass, context: ['round' => 'mine']);
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($prompts, $this->prompts());
+        self::assertSame(['A' => 'done', 'B' => 'done', 'C' => 'done'], $this->rows());
+    }
+
     /** The wave was only an intention when the run died, so a row it lost is not a failure of its own. */
     public function testRowsAnotherRunnerTookBeforeTheClaimAreLeftOutOfTheResume(): void
     {
@@ -220,8 +269,10 @@ final class WorkflowKillResumeTest extends TestCase
     /**
      * Run $plan in a child that kills itself the $pass-th time it reaches
      * $point; returns the run's id.
+     *
+     * @param array<string, mixed> $context the plan's context
      */
-    private function runKilledAt(string $plan, string $point, int $pass = 1, ?string $resume = null): string
+    private function runKilledAt(string $plan, string $point, int $pass = 1, array $context = []): string
     {
         $pid = pcntl_fork();
         self::assertNotSame(-1, $pid);
@@ -235,9 +286,7 @@ final class WorkflowKillResumeTest extends TestCase
                 $this->observer = $observer;
                 $engine = $this->engine();
                 $engine->setCheckpointObserver($observer);
-                $resume === null
-                    ? $engine->runPlan($this->registry()->fromYamlString($plan), $plan)
-                    : $engine->resumePlan($resume);
+                $engine->runPlan($this->registry()->fromYamlString($plan), $plan, $context);
             } finally {
                 ForkedChild::exitNow(0);
             }
@@ -245,7 +294,7 @@ final class WorkflowKillResumeTest extends TestCase
         pcntl_waitpid($pid, $status);
         self::assertTrue(pcntl_wifsignaled($status) && pcntl_wtermsig($status) === \SIGKILL, "the run ended without reaching \"{$point}\"");
 
-        return $resume ?? 'plan-' . substr(hash('sha256', $plan), 0, 8) . '-1';
+        return 'plan-' . substr(hash('sha256', $plan), 0, 8) . '-1';
     }
 
     /** @param \Closure(array<string, mixed>): array<string, mixed> $edit */
@@ -258,11 +307,13 @@ final class WorkflowKillResumeTest extends TestCase
     /** @param array<string, string> $rows id => status cell */
     private function board(array $rows): void
     {
-        $lines = ["id\tprereqs\tlocks\tstatus"];
-        foreach ($rows as $id => $status) {
-            $lines[] = "{$id}\t-\t-\t{$status}";
-        }
-        file_put_contents($this->root . '/board.tsv', implode("\n", $lines) . "\n");
+        $this->boardLines(array_map(static fn (string $id, string $status): string => "{$id}\t-\t-\t{$status}", array_keys($rows), $rows));
+    }
+
+    /** @param list<string> $lines */
+    private function boardLines(array $lines): void
+    {
+        file_put_contents($this->root . '/board.tsv', implode("\n", ["id\tprereqs\tlocks\tstatus", ...$lines]) . "\n");
     }
 
     /** @return array<string, string> */
