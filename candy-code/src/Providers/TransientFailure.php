@@ -8,6 +8,7 @@ use Aws\Exception\AwsException;
 use Google\ApiCore\ApiException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Exception\TransferException;
+use OpenAI\Exceptions\RateLimitException;
 use OpenAI\Exceptions\TransporterException;
 use Psr\Http\Client\NetworkExceptionInterface;
 use SugarCraft\Async\Backoff;
@@ -553,6 +554,9 @@ final class TransientFailure
      */
     private static function responseOf(\Throwable $failure): ?\Psr\Http\Message\ResponseInterface
     {
+        if ($failure instanceof RateLimitException) {
+            return $failure->response;
+        }
         if (!\method_exists($failure, 'getResponse')) {
             return null;
         }
@@ -729,10 +733,11 @@ final class TransientFailure
     /**
      * The HTTP status a failure carries, or null when it carries none.
      *
-     * Three shapes, because the three SDKs in play expose it three ways and
+     * Four shapes, because the three SDKs in play expose it three ways and
      * none of them shares an interface for it: Guzzle hangs a response off the
      * exception, openai-php's `ErrorException` and the AWS SDK's `AwsException`
-     * both answer `getStatusCode()` directly. `method_exists()` rather than a
+     * both answer `getStatusCode()` directly, and openai-php's
+     * `RateLimitException` holds the response. `method_exists()` rather than a
      * class check on the latter pair so this does not hard-require either SDK's
      * class to be loadable in order to classify the other's exception.
      */
@@ -742,6 +747,11 @@ final class TransientFailure
             $response = $error->getResponse();
 
             return $response === null ? null : $response->getStatusCode();
+        }
+
+        // openai-php's 429 answers no getStatusCode(): it only holds the response.
+        if ($error instanceof RateLimitException) {
+            return $error->response->getStatusCode();
         }
 
         if (method_exists($error, 'getStatusCode')) {

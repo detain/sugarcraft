@@ -14,12 +14,14 @@ use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use OpenAI\Exceptions\ErrorException;
+use OpenAI\Exceptions\RateLimitException;
 use OpenAI\Exceptions\TransporterException;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\NetworkExceptionInterface;
 use Psr\Http\Message\RequestInterface;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Providers\ProviderFailureKind;
 use SugarCraft\Code\Providers\TransientFailure;
 
 /**
@@ -308,6 +310,15 @@ final class TransientFailureTest extends TestCase
     // -------------------------------------------------------------------------
     // Not-transient by default. The allow-list rule.
     // -------------------------------------------------------------------------
+
+    public function testOpenAisOwnRateLimitExceptionIsReadFromItsResponse(): void
+    {
+        $limited = new \RuntimeException('the provider refused', 0, new RateLimitException(new Response(429, ['Retry-After' => '7'])));
+
+        self::assertTrue(TransientFailure::isTransient($limited));
+        self::assertSame(ProviderFailureKind::Busy, ProviderFailureKind::of($limited), 'a client can say that the provider is busy');
+        self::assertSame(7.0, TransientFailure::retryAfterSeconds($limited));
+    }
 
     public function testAnUnrecognisedExceptionIsNotTransient(): void
     {
