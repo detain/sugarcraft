@@ -272,6 +272,14 @@ final class SessionWorkflowRunsTest extends TestCase
         self::assertCount(1, $this->runs());
     }
 
+    /** A `Workflow` call for a saved workflow that was stopped with its turn: its row says so. */
+    public function testARunThatWasCutOffWithItsTurnIsNotListedAsACommand(): void
+    {
+        $this->savedRun();
+
+        self::assertSame([], $this->runs());
+    }
+
     public function testARunThatWasResumedIsListedOnceAsItStands(): void
     {
         WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);

@@ -128,6 +128,10 @@ final class SessionWorkflows
                 ...($daemon === null ? [] : ['bgId' => $daemon->sessionId]),
                 'at' => $run->activeAt,
             ], $run->id, $reportBytes);
+            if ($daemon === null && $row['status'] === WorkflowStatus::Orphaned->value) {
+                // It never came to an end: a `Workflow` call that was stopped with its turn.
+                continue;
+            }
             $before = \count($rows);
             foreach ($rows as $at => $other) {
                 if (($other['at'] ?? 0) > $run->activeAt) {
