@@ -123,29 +123,28 @@ final class MouseModalGuardTest extends TestCase
      * `AssistantMsg` arm writes `'inFlight' => false` and does not clear
      * `pendingPermission`.
      *
-     * That state matters because it is the one where the status bar still
-     * paints its "Ctrl+P menu" hint, so `pane:menu` is still marked and still
-     * clickable. Driven at `995eb257` this click opened the palette while
-     * Ctrl+P in the same state did nothing.
+     * That state matters because no turn runs in it, so nothing but the prompt
+     * can refuse a click. Driven at `995eb257` a click on the status bar's
+     * "Ctrl+P menu" hint opened the palette here while Ctrl+P did nothing. The
+     * bar now names the prompt's own key instead, so there is no hint to
+     * click; the session strip is still marked, and its click must be refused
+     * like Ctrl+Tab.
      */
     public function testAClickUnderALivePromptIsRefusedExactlyAsTheKeyIs(): void
     {
         $idle = $this->promptUpAndIdleViaTheRealGate();
 
         $idle->view();
-        $zone = Renderer::scanner()->get(Renderer::PANE_ZONE_PREFIX . 'menu');
-        self::assertInstanceOf(
-            Zone::class,
-            $zone,
-            'fixture: the bar keeps its menu hint at an idle prompt, so there is something to click',
-        );
+        self::assertNull(Renderer::scanner()->get(Renderer::PANE_ZONE_PREFIX . 'menu'), 'the bar offers no key the prompt refuses');
+        $zone = Renderer::scanner()->get(Renderer::SESSION_TAB_ZONE_PREFIX . 'session-a');
+        self::assertInstanceOf(Zone::class, $zone, 'fixture: the strip stays marked under a prompt, so there is something to click');
 
         [$clicked, $cmd] = $this->clickResult($idle, $zone);
         [$typed] = $idle->update(new KeyMsg(KeyType::Char, 'p', ctrl: true));
 
         self::assertNull($cmd, 'a refused click runs nothing — the second element is part of the answer');
         self::assertNull($typed->palette(), 'Ctrl+P was always refused here — the prompt arm outranks it');
-        self::assertNull($clicked->palette(), 'and the click must now be refused the same way');
+        self::assertSame($idle->currentSessionId(), $clicked->currentSessionId(), 'and the click must now be refused the same way');
         self::assertNotNull($clicked->pendingPermission(), 'the prompt is still the thing on screen');
         self::assertSame(
             count($idle->history),
@@ -703,8 +702,8 @@ final class MouseModalGuardTest extends TestCase
      * top-of-method guard because it "would leave that press armed for the
      * whole life of the prompt and fire it the moment the user answered" — and
      * measured before this landed, the SHIPPED placement did exactly that in
-     * this direction: press `pane:menu` under a live prompt, answer it with
-     * `n`, release, and the palette opened. The keyboard has no such window; a
+     * this direction: press a zone under a live prompt, answer it with `n`,
+     * release, and the click went through. The keyboard has no such window; a
      * key that arrives under a modal is consumed there and then. So the press
      * is consumed at the press, by {@see Chat::handleMouse()} handing the
      * tracker a null press zone.
@@ -714,24 +713,26 @@ final class MouseModalGuardTest extends TestCase
         $blocked = $this->populated(prompt: $this->ask());
         $blocked->view();
 
-        $menu = Renderer::scanner()->get(Renderer::PANE_ZONE_PREFIX . 'menu');
+        $tab = Renderer::scanner()->get(Renderer::SESSION_TAB_ZONE_PREFIX . 'session-a');
         self::assertInstanceOf(
             Zone::class,
-            $menu,
-            'fixture: the bar keeps its menu hint at an idle prompt, so there is something to press',
+            $tab,
+            'fixture: the strip stays marked under a prompt, so there is something to press',
         );
 
-        [$pressed] = $blocked->update($this->press($menu->startCol, $menu->startRow));
-        self::assertNull($pressed->palette(), 'a press under the prompt opens nothing on its own');
+        [$pressed] = $blocked->update($this->press($tab->startCol, $tab->startRow));
+        self::assertSame('session-b', $pressed->currentSessionId(), 'a press under the prompt switches nothing on its own');
 
         // The user answers the prompt, and only then lets the button up. The
         // tracker is static, so the gesture spans these instances exactly as
         // it spans the frames of a running program.
         $answered = $this->populated();
-        [$later, $cmd] = $answered->update($this->release($menu->startCol, $menu->startRow));
+        $answered->view();
+        [$later, $cmd] = $answered->update($this->release($tab->startCol, $tab->startRow));
 
-        self::assertNull(
-            $later->palette(),
+        self::assertSame(
+            'session-b',
+            $later->currentSessionId(),
             'the press was thrown away under the prompt, so answering it cannot fire the press',
         );
         self::assertNull($cmd, 'and a gesture that dispatches nothing hands back no Cmd');

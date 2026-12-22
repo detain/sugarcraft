@@ -170,8 +170,8 @@ final class SessionPickerActionsTest extends TestCase
 
         // The session on screen: its tab must keep the new name once another
         // session is in front, so the tab itself is renamed.
-        $own = $this->press($other, ['down', 'down', 'r', '?', 'enter']);
-        $this->assertSame(['s1' => 'First?', 's3' => 'Third!'], $names($own));
+        $own = $this->press($other, ['down', 'down', 'r', '+', 'enter']);
+        $this->assertSame(['s1' => 'First+', 's3' => 'Third!'], $names($own));
         $this->assertSame(['s1' => '', 's3' => 'Third!'], $names($own->withCurrentSessionName(null)), 'a cleared name does not linger');
     }
 
