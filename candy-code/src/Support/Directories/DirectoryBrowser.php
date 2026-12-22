@@ -23,6 +23,13 @@ use SugarCraft\Core\Util\WindowsPath;
  * this process cannot read is listed but marked unreadable, and listing an
  * unreadable directory reports it rather than failing.
  *
+ * BOUNDED, because the server lists on its one event loop, where every other
+ * session waits for it: reading names and looking at what was found each stop
+ * after {@see TIME_LIMIT_SECONDS}, and names are read in the order the disk
+ * has them, so in a huge directory the ones left out are arbitrary. That is
+ * what a filter is for: it is matched on the bare name before anything is
+ * asked of the disk, so it reaches names a plain listing never gets to.
+ *
  * ROOTED OR NOT. With a root (the server's `--browse-root`) every path is
  * resolved and must stay inside it: `..` is collapsed first, a path outside
  * the root is refused with one answer whether or not it exists, and the real
@@ -33,33 +40,47 @@ use SugarCraft\Core\Util\WindowsPath;
 final class DirectoryBrowser
 {
     /** Child directories one listing names at most. */
-    public const MAX_ENTRIES = 1000;
+    public const MAX_ENTRIES = 500;
 
     /** Names read from one directory at most, before the listing is cut. */
     public const MAX_SCANNED = 20_000;
 
+    /** The same with a filter, which costs no more than the name itself. */
+    public const MAX_SCANNED_FILTERED = 200_000;
+
+    /** Longest filter taken, in characters. */
+    public const MAX_FILTER_LENGTH = 128;
+
+    /** Seconds a scan may take, and again the look at what it found. */
+    public const TIME_LIMIT_SECONDS = 0.1;
+
     /** A child holding one of these looks like a project root. */
     public const PROJECT_MARKERS = ['.git', 'composer.json', 'package.json', '.candy-code'];
 
+    /** @param \Closure(): float $clock monotonic seconds */
     private function __construct(
         private readonly ?string $root,
         private readonly int $maxEntries,
+        private readonly \Closure $clock,
     ) {
     }
 
     /**
      * A browser confined to $root (resolved now), or unconfined when null.
      *
+     * @param (\Closure(): float)|null $clock monotonic seconds; the system's when null
+     *
      * @throws DirectoryBrowserException when $root is not a directory
      */
-    public static function new(?string $root = null, int $maxEntries = self::MAX_ENTRIES): self
+    public static function new(?string $root = null, int $maxEntries = self::MAX_ENTRIES, ?\Closure $clock = null): self
     {
+        $clock ??= static fn (): float => \hrtime(true) / 1e9;
         if ($root === null) {
-            return new self(null, \max(1, $maxEntries));
+            return new self(null, \max(1, $maxEntries), $clock);
         }
         $real = self::realDirectory(self::expandHome($root));
 
-        return new self($real, \max(1, $maxEntries));
+        return new self($real, \max(1, $maxEntries), $clock);
     }
 
     /** The resolved browse root, or null when unconfined. */
@@ -107,11 +128,12 @@ final class DirectoryBrowser
     }
 
     /**
-     * The child directories of $path ({@see resolve()}d first).
+     * The child directories of $path ({@see resolve()}d first), those whose
+     * name contains $filter (in any case) when one is given.
      *
      * @throws DirectoryBrowserException when $path does not resolve
      */
-    public function list(string $path, bool $showHidden = false, ?string $base = null): DirectoryListing
+    public function list(string $path, bool $showHidden = false, ?string $base = null, string $filter = ''): DirectoryListing
     {
         $real = $this->resolve($path, $base);
         $parent = $this->parentOf($real);
@@ -125,12 +147,15 @@ final class DirectoryBrowser
         $names = [];
         $scanned = 0;
         $cut = false;
+        $matches = self::matcher($filter);
+        $most = $filter === '' ? self::MAX_SCANNED : self::MAX_SCANNED_FILTERED;
+        $deadline = ($this->clock)() + self::TIME_LIMIT_SECONDS;
         while (($name = \readdir($handle)) !== false) {
-            if (++$scanned > self::MAX_SCANNED) {
+            if (++$scanned > $most || ($this->clock)() > $deadline) {
                 $cut = true;
                 break;
             }
-            if ($name === '.' || $name === '..' || (!$showHidden && \str_starts_with($name, '.'))) {
+            if ($name === '.' || $name === '..' || (!$showHidden && \str_starts_with($name, '.')) || !$matches($name)) {
                 continue;
             }
             $full = self::child($real, $name);
@@ -143,8 +168,9 @@ final class DirectoryBrowser
         \usort($names, static fn (string $a, string $b): int => \strnatcasecmp($a, $b) ?: \strcmp($a, $b));
 
         $entries = [];
+        $deadline = ($this->clock)() + self::TIME_LIMIT_SECONDS;
         foreach ($names as $name) {
-            if (\count($entries) >= $this->maxEntries) {
+            if (\count($entries) >= $this->maxEntries || ($this->clock)() > $deadline) {
                 $cut = true;
                 break;
             }
@@ -159,6 +185,17 @@ final class DirectoryBrowser
         }
 
         return new DirectoryListing($real, $parent, $entries, $cut, true, $project);
+    }
+
+    /** @return \Closure(string): bool whether a name contains $filter, in any case */
+    private static function matcher(string $filter): \Closure
+    {
+        return match (true) {
+            $filter === '' => static fn (string $name): bool => true,
+            // stripos() folds ASCII only, and is several times faster.
+            \preg_match('/[^\x00-\x7f]/', $filter) !== 1 => static fn (string $name): bool => \stripos($name, $filter) !== false,
+            default => static fn (string $name): bool => \mb_stripos($name, $filter, 0, 'UTF-8') !== false,
+        };
     }
 
     /** $real's parent; null at the browse root and at `/` (or a Windows drive root). */

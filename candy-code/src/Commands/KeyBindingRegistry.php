@@ -1377,6 +1377,7 @@ final class KeyBindingRegistry
             KeyBinding::new('dirpicker.parent', '←', Lang::t('keys.dirpicker.parent'), $c),
             KeyBinding::new('dirpicker.hidden', '.', Lang::t('keys.dirpicker.hidden'), $c),
             KeyBinding::new('dirpicker.path', '/', Lang::t('keys.dirpicker.path'), $c),
+            KeyBinding::new('dirpicker.filter', 'f', Lang::t('keys.dirpicker.filter'), $c),
             KeyBinding::new('dirpicker.start', 's', Lang::t('keys.dirpicker.start'), $c),
             KeyBinding::new('dirpicker.close', 'Esc', Lang::t('keys.dirpicker.close'), $c),
         ];

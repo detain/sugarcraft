@@ -59,6 +59,17 @@ test('browse up and down, then start a session in the picked directory', async (
   await list.press('Backspace')
   await expect(page.getByTestId('picker-current')).toHaveText(join(server.scratch, 'projects'))
 
+  // A letter typed in the list filters it by name; Enter opens the match.
+  await list.focus()
+  await list.press('b')
+  await expect(page.getByTestId('picker-filter')).toHaveValue('b')
+  await expect(names).toHaveText(['beta/'])
+  await page.getByTestId('picker-filter').press('Enter')
+  await expect(page.getByTestId('picker-current')).toHaveText(join(server.scratch, 'projects', 'beta'))
+  await expect(page.getByTestId('picker-filter')).toHaveValue('')
+  await page.getByTestId('picker-up').click()
+  await expect(page.getByTestId('picker-current')).toHaveText(join(server.scratch, 'projects'))
+
   // A typed path outside the browse root is refused, and the view stays put.
   await page.getByTestId('picker-path').fill('/etc')
   await page.getByTestId('picker-go').click()

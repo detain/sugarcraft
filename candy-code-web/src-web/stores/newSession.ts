@@ -57,9 +57,13 @@ export const useNewSessionStore = defineStore('newSession', () => {
     })
   }
 
-  /** List one directory under the browse root (`fs.listDirs`). */
-  function list(path: string | null, showHidden: boolean): Promise<DirListing> {
-    return connection.request('fs.listDirs', path === null ? { showHidden } : { path, showHidden })
+  /** List one directory under the browse root (`fs.listDirs`), or the names in it containing $filter. */
+  function list(path: string | null, showHidden: boolean, filter = ''): Promise<DirListing> {
+    return connection.request('fs.listDirs', {
+      ...(path === null ? {} : { path }),
+      showHidden,
+      ...(filter === '' ? {} : { filter }),
+    })
   }
 
   /**

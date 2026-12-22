@@ -1399,13 +1399,16 @@ it and name the root:
 candy-code serve --allow-dir-browse --browse-root ~/src
 ```
 
-- **`fs.listDirs {path?, showHidden?}`** (scope `write`) lists one directory:
+- **`fs.listDirs {path?, showHidden?, filter?}`** (scope `write`) lists one directory:
   `{root, path, parent, entries: [{name, path, project, readable}], truncated,
   readable, project}`. `path` is absolute, `~`-relative or relative to the
   browse root (omitted: the root itself); `parent` is null at the root.
   Entries are **child directories only** — never a file name, a size or a
-  file's content — sorted, at most 1000 (`truncated` says when more were
-  there); dot-directories only with `showHidden: true`; `project` marks one
+  file's content — sorted, at most 500 (`truncated` says when more were
+  there). `filter` (at most 128 characters) keeps the names containing it, in
+  any case. A listing stops early in a huge directory, after 20,000 names or a
+  tenth of a second, so it can miss some; with a `filter` it reads up to
+  200,000 names in that time; dot-directories only with `showHidden: true`; `project` marks one
   holding `.git`, `composer.json`, `package.json` or `.candy-code`. A
   directory this process cannot read is reported (`readable: false`), not an
   error.

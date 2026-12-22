@@ -148,6 +148,66 @@ final class DirectoryBrowserTest extends TestCase
         self::assertTrue($listing->truncated);
     }
 
+    public function testAFilterKeepsTheNamesContainingItInAnyCase(): void
+    {
+        \mkdir($this->root . '/ÉTUDE');
+        $browser = DirectoryBrowser::new($this->root);
+        $found = static fn (string $filter, bool $hidden = false): array => self::names($browser->list('', $hidden, null, $filter)->entries);
+
+        self::assertSame(['alias', 'alpha', 'Beta'], \array_values(\array_intersect($found('A'), ['alias', 'alpha', 'Beta', 'item9'])));
+        self::assertSame(['Beta'], $found('bet'));
+        self::assertSame(['ÉTUDE'], $found('étu'));
+        self::assertSame([], $found('README'), 'a file is not found by its name either');
+        self::assertSame([], $found('escape'), 'nor a link out of the root');
+        self::assertSame([], $found('hid'), 'a hidden directory only on request');
+        self::assertSame(['.hidden'], $found('hid', true));
+        self::assertFalse($browser->list('', false, null, 'bet')->truncated);
+    }
+
+    public function testAFilterFindsWhatAHugeListingLeavesOut(): void
+    {
+        $huge = $this->dir . '/huge';
+        \mkdir($huge);
+        for ($i = 0; $i < 25_000; $i++) {
+            \mkdir($huge . '/d' . $i . 'x');
+        }
+        // The disk's own order decides what a plain listing gets to see.
+        $handle = \opendir($huge);
+        self::assertIsResource($handle);
+        $last = '';
+        while (($name = \readdir($handle)) !== false) {
+            $last = $name[0] === 'd' ? $name : $last;
+        }
+        \closedir($handle);
+        $browser = DirectoryBrowser::new($huge, clock: static fn (): float => 0.0);
+
+        $plain = $browser->list('');
+        self::assertTrue($plain->truncated);
+        self::assertCount(DirectoryBrowser::MAX_ENTRIES, $plain->entries);
+
+        $filtered = $browser->list('', false, null, 'D' . \substr($last, 1));
+        self::assertSame([$last], self::names($filtered->entries));
+        self::assertFalse($filtered->truncated);
+    }
+
+    public function testAScanThatTakesTooLongStopsAndShowsWhatItHas(): void
+    {
+        for ($i = 0; $i < 50; $i++) {
+            \mkdir($this->dir . '/slow/d' . $i, 0o700, true);
+        }
+        $now = 0.0;
+        $browser = DirectoryBrowser::new($this->dir . '/slow', clock: static function () use (&$now): float {
+            return $now += DirectoryBrowser::TIME_LIMIT_SECONDS / 20;
+        });
+
+        foreach (['', 'd'] as $filter) {
+            $listing = $browser->list('', false, null, $filter);
+            self::assertTrue($listing->truncated);
+            self::assertGreaterThan(0, \count($listing->entries), 'what was found is still shown');
+            self::assertLessThan(50, \count($listing->entries));
+        }
+    }
+
     public function testUnrootedItGoesAnywhereAndStopsAtSlash(): void
     {
         $browser = DirectoryBrowser::new();

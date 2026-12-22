@@ -18,7 +18,8 @@ import PickerRecents from './PickerRecents.vue'
  * (disabled at the root), a click or Enter opens a child, the path box takes
  * a typed or pasted path, and "Start session here" starts the session in the
  * directory on screen. Keys, with the list focused: ↑/↓ move, Enter or →
- * opens, Backspace or ← goes up, Home/End jump; anywhere, Ctrl/Cmd+Enter
+ * opens, Backspace or ← goes up, Home/End jump, and a letter goes to the
+ * filter, which narrows the listing by name; anywhere, Ctrl/Cmd+Enter
  * starts the session and Escape cancels.
  * Only directory names ever come back from the server — never files.
  */
@@ -31,6 +32,10 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const showHidden = ref(false)
 const typed = ref('')
+const filter = ref('')
+/** What the server found for a filter in a listing it had cut. */
+const found = ref<{ filter: string; listing: DirListing } | null>(null)
+const filterEl = ref<HTMLInputElement | null>(null)
 const selected = ref(0)
 const recents = ref<RecentDirectory[]>([])
 const list = ref<HTMLElement | null>(null)
@@ -46,8 +51,16 @@ const dialog = useDialog({
   focusOn: () => list.value ?? undefined,
 })
 
-const entries = computed(() => listing.value?.entries ?? [])
+const needle = computed(() => filter.value.trim().toLowerCase())
+/** The rows being narrowed: the server's own find while the filter still holds it, else the listing. */
+const source = computed(() =>
+  found.value !== null && needle.value.includes(found.value.filter) ? found.value.listing : listing.value)
+const entries = computed(() =>
+  (source.value?.entries ?? []).filter((entry) => entry.name.toLowerCase().includes(needle.value)))
 const atRoot = computed(() => listing.value !== null && listing.value.parent === null)
+
+/** How long the typing must pause before the server is asked. */
+const FILTER_PAUSE_MS = 150
 
 /** The current path's ancestors inside the browse root, root first. */
 const crumbs = computed<{ label: string; path: string }[]>(() => {
@@ -75,6 +88,8 @@ async function go(path: string | null): Promise<void> {
     const next = await picker.list(path, showHidden.value)
     if (mine !== asked) return
     listing.value = next
+    filter.value = ''
+    found.value = null
     typed.value = next.path
     selected.value = 0
   } catch (failure) {
@@ -130,6 +145,30 @@ watch(() => picker.pickerOpen, (isOpen) => {
 watch(showHidden, () => {
   if (listing.value !== null) void go(listing.value.path)
 })
+
+/**
+ * A whole listing is narrowed here. One the server had to cut may leave out
+ * the very name typed, so the server is asked too, once the typing pauses.
+ */
+let pause: ReturnType<typeof setTimeout> | undefined
+watch(needle, (value) => {
+  selected.value = 0
+  clearTimeout(pause)
+  if (value !== '' && source.value?.truncated === true) pause = setTimeout(() => void ask(value), FILTER_PAUSE_MS)
+})
+onBeforeUnmount(() => clearTimeout(pause))
+
+async function ask(value: string): Promise<void> {
+  const current = listing.value
+  if (current === null || !picker.pickerOpen) return
+  try {
+    const next = await picker.list(current.path, showHidden.value, value)
+    // Still the same directory, and nothing typed since that this misses.
+    if (listing.value === current && needle.value.includes(value)) found.value = { filter: value, listing: next }
+  } catch {
+    // The rows already here stay narrowed.
+  }
+}
 
 function up(): void {
   const parent = listing.value?.parent
@@ -187,7 +226,19 @@ function onListKey(event: KeyboardEvent): void {
       event.preventDefault()
       up()
       break
+    default:
+      if (event.key.length === 1 && event.key !== ' ') {
+        event.preventDefault()
+        filter.value += event.key
+        filterEl.value?.focus()
+      }
   }
+}
+
+/** In the filter, the arrows and Enter act on the listing it narrows. */
+function onFilterKey(event: KeyboardEvent): void {
+  if (event.isComposing) return
+  if (['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) onListKey(event)
 }
 
 function onKey(event: KeyboardEvent): void {
@@ -258,6 +309,20 @@ watch(selected, async () => {
       </form>
 
       <div class="tools">
+        <input
+          ref="filterEl"
+          v-model="filter"
+          class="filter"
+          type="text"
+          maxlength="128"
+          spellcheck="false"
+          autocomplete="off"
+          :aria-label="t('web.composer.picker_filter')"
+          :placeholder="t('web.composer.picker_filter')"
+          aria-controls="picker-list"
+          data-testid="picker-filter"
+          @keydown="onFilterKey"
+        >
         <button type="button" :disabled="atRoot || loading || listing === null" :title="t('web.composer.picker_up_title')" data-testid="picker-up" @click="up">{{ t('web.composer.picker_up') }}</button>
         <label class="hidden-toggle">
           <input v-model="showHidden" type="checkbox" data-testid="picker-hidden">
@@ -270,6 +335,7 @@ watch(selected, async () => {
       <p v-if="picker.error" class="error" role="alert" data-testid="picker-start-error">{{ picker.error }}</p>
 
       <ul
+        id="picker-list"
         ref="list"
         class="entries"
         role="listbox"
@@ -297,8 +363,8 @@ watch(selected, async () => {
           <span v-if="!entry.readable" class="muted">{{ t('web.composer.picker_no_access') }}</span>
         </li>
         <li v-if="listing !== null && !listing.readable" class="none">{{ t('web.composer.picker_unreadable') }}</li>
-        <li v-else-if="listing !== null && entries.length === 0" class="none">{{ t('web.composer.picker_empty') }}</li>
-        <li v-if="listing?.truncated" class="none">{{ t('web.composer.picker_truncated', { n: entries.length }) }}</li>
+        <li v-else-if="listing !== null && entries.length === 0" class="none">{{ needle === '' ? t('web.composer.picker_empty') : t('web.composer.picker_no_match') }}</li>
+        <li v-if="source?.truncated && source.entries.length > 0" class="none">{{ t('web.composer.picker_truncated', { n: source.entries.length }) }}</li>
       </ul>
 
       <footer>
@@ -368,8 +434,13 @@ h2 {
 }
 .tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.8rem;
+}
+.filter {
+  flex: 1;
+  min-width: 6rem;
 }
 .hidden-toggle {
   display: flex;

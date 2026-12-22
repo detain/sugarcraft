@@ -95,7 +95,8 @@ documents the protocol and the UI).
   the server's root, and lists the recent directories (from the session
   database, so terminal sessions count too). Keyboard:
   ↑/↓, Enter/→ to open, Backspace/← for up, Home/End to jump to the
-  first/last entry, Ctrl/Cmd+Enter to start, Esc to cancel. Where the server
+  first/last entry, a letter to filter by name (in a directory too large to
+  list whole, the server is asked), Ctrl/Cmd+Enter to start, Esc to cancel. Where the server
   does not offer it, New session starts on the server's own root, which the
   button's tooltip names.
 - **Tabs and a grid**: every session opened stays a tab (a configurable

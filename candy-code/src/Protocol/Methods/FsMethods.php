@@ -15,12 +15,13 @@ use SugarCraft\Code\Protocol\Params;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Protocol\SessionProject;
+use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Support\Directories\DirectoryBrowserException;
 
 /**
  * `fs.listDirs` — the directory listing behind the web UI's new-session
  * picker: child DIRECTORY names under the server's browse root, never a file
- * name or a file's content ({@see \SugarCraft\Code\Support\Directories\DirectoryBrowser}, the same listing the
+ * name or a file's content ({@see DirectoryBrowser}, the same listing the
  * TUI's `/new` picker shows).
  *
  * GATED by {@see DirBrowseAccess}: on by itself only for a server that just
@@ -70,7 +71,7 @@ final class FsMethods
     {
         $browser = DirBrowseAccess::browser($call->server->config(), $call->client->connection());
         try {
-            $listing = $browser->list($params->optionalString('path', 4096) ?? '', $params->bool('showHidden'));
+            $listing = $browser->list($params->optionalString('path', 4096) ?? '', $params->bool('showHidden'), filter: \trim($params->optionalString('filter', DirectoryBrowser::MAX_FILTER_LENGTH) ?? ''));
         } catch (DirectoryBrowserException $e) {
             throw DirBrowseAccess::refusal($e);
         }

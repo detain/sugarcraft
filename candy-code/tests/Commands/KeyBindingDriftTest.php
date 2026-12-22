@@ -1808,6 +1808,12 @@ final class KeyBindingDriftTest extends TestCase
                 $went = $this->pressAll($typing, [new KeyMsg(KeyType::Char, 'b'), new KeyMsg(KeyType::Char, 'e'), new KeyMsg(KeyType::Char, 't'), new KeyMsg(KeyType::Char, 'a'), new KeyMsg(KeyType::Enter)]);
                 $this->assertSame(HostFs::native($this->dirPickerRoot . '/beta'), $went->dirPicker()?->path(), 'and Enter goes to what was typed');
             },
+            'dirpicker.filter' => function (array $k): void {
+                [$filtering] = $this->chatWithDirPicker()->update($k[0]);
+                $this->assertSame('', $filtering->dirPicker()?->filter());
+                [$narrowed] = $filtering->update(new KeyMsg(KeyType::Char, 'b'));
+                $this->assertSame(['beta'], \array_map(static fn ($e): string => $e->name, $narrowed->dirPicker()?->listing()->entries ?? []));
+            },
             // Both halves: this root starts here; another one asks first, and
             // yes quits for bin/candy-code to restart there.
             'dirpicker.start' => function (array $k): void {

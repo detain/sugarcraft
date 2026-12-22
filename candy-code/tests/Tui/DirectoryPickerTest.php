@@ -99,6 +99,33 @@ final class DirectoryPickerTest extends TestCase
         self::assertNotContains('.hidden', self::names($hidden));
     }
 
+    public function testTypingAFilterNarrowsAndEnterOpensTheMatch(): void
+    {
+        [$filtering] = self::press(DirectoryPicker::open($this->root), ['f', 'E', 'T']);
+        self::assertSame('ET', $filtering->filter());
+        self::assertSame(['beta'], self::names($filtering));
+        self::assertSame(1, $filtering->selectedIndex(), 'the first match, not "start here"');
+        [$width, $height] = DirectoryPicker::overlayGeometry(100, 24, Renderer::SHELL_CHROME_COLS);
+        self::assertStringContainsString('Filter: ET', $filtering->render($width, $height, Theme::byName('dark')));
+
+        [$opened, $action] = self::press($filtering, [new KeyMsg(KeyType::Enter)]);
+        self::assertNull($action);
+        self::assertSame(HostFs::slashed($this->root . '/beta'), HostFs::slashed($opened->path()));
+        self::assertNull($opened->filter(), 'the filter was for the directory left');
+
+        [$none, $action] = self::press($filtering, ['x', 's', '.', new KeyMsg(KeyType::Enter)]);
+        self::assertNull($action, 'with nothing found Enter starts no session');
+        self::assertSame('ETxs.', $none->filter(), 'letters are text while filtering');
+        self::assertStringContainsString('No matches', $none->render($width, $height, Theme::byName('dark')));
+
+        [$all, $action] = self::press($none, [new KeyMsg(KeyType::Escape)]);
+        self::assertNull($action, 'Esc leaves the filter, not the picker');
+        self::assertNull($all->filter());
+        self::assertContains('alpha', self::names($all));
+        self::assertSame(['alpha'], self::names(self::press($all, ['f'])[0]->withPaste("alph\n")));
+        self::assertContains('beta', self::names(self::press($filtering, [new KeyMsg(KeyType::Backspace), new KeyMsg(KeyType::Backspace)])[0]));
+    }
+
     public function testATypedOrPastedPath(): void
     {
         [$typing] = self::press(DirectoryPicker::open($this->root), ['/']);
@@ -194,7 +221,7 @@ final class DirectoryPickerTest extends TestCase
     public function testNoPaintedLineIsWiderThanTheTerminal(int $cols): void
     {
         $picker = DirectoryPicker::open($this->root);
-        foreach ([$picker, self::press($picker, ['/', ...\mb_str_split(\str_repeat('x', 200))])[0], self::press($picker, [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter), 's'])[0]] as $state) {
+        foreach ([$picker, self::press($picker, ['/', ...\mb_str_split(\str_repeat('x', 200))])[0], self::press($picker, ['f', ...\mb_str_split(\str_repeat('x', 200))])[0], self::press($picker, [new KeyMsg(KeyType::Down), new KeyMsg(KeyType::Enter), 's'])[0]] as $state) {
             [$width, $height] = DirectoryPicker::overlayGeometry($cols, 24, Renderer::SHELL_CHROME_COLS);
             foreach (\explode("\n", $state->render($width, $height, Theme::byName('dark'))) as $line) {
                 self::assertLessThanOrEqual($cols - Renderer::SHELL_CHROME_COLS + 2, Width::string((string) \preg_replace('/\e\[[0-9;]*m/', '', $line)), $line);

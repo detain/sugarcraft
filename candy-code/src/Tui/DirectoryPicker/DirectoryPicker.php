@@ -36,6 +36,7 @@ use SugarCraft\Style\Style;
  *    opens it; Enter on "▶ Start session here" or `s` chooses the directory
  *    on screen; Backspace or ← (h) goes to the parent; `.` shows or hides
  *    dot-directories; `/` types or pastes a path (Enter goes, Esc stops);
+ *    `f` filters by name as you type (↑/↓ move, Enter opens, Esc shows all);
  *    Esc (q) cancels.
  *  - Choosing a directory that is NOT the current project root asks first —
  *    candy-code serves one root per process, so the answer is a restart
@@ -61,6 +62,7 @@ final class DirectoryPicker
         private readonly ?string $typed,
         private readonly ?string $confirm,
         private readonly ?string $notice,
+        private readonly ?string $filter = null,
     ) {
     }
 
@@ -128,6 +130,12 @@ final class DirectoryPicker
         return $this->typed;
     }
 
+    /** The name filter being typed after `f`, or null when not filtering. */
+    public function filter(): ?string
+    {
+        return $this->filter;
+    }
+
     /** The directory a restart is waiting to be confirmed for. */
     public function confirming(): ?string
     {
@@ -145,13 +153,16 @@ final class DirectoryPicker
     }
 
     /**
-     * Pasted text: into the path being typed (starting one if none is).
+     * Pasted text: into the filter or the path being typed (starting a path
+     * if neither is).
      */
     public function withPaste(string $text): self
     {
         $line = \trim((string) \preg_replace('/[\x00-\x1f\x7f]+/', '', \str_replace(["\r", "\n"], ' ', $text)));
 
-        return $this->with(typed: ($this->typed ?? '') . $line, notice: null);
+        return $this->filter !== null
+            ? $this->filtered($this->filter . $line)
+            : $this->with(typed: ($this->typed ?? '') . $line, notice: null);
     }
 
     /** @return array{0: self, 1: ?DirectoryPickerAction} */
@@ -162,6 +173,9 @@ final class DirectoryPicker
         }
         if ($this->typed !== null) {
             return [$this->updateTyping($msg), null];
+        }
+        if ($this->filter !== null) {
+            return [$this->updateFiltering($msg, $this->filter), null];
         }
 
         $rune = $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt ? $msg->rune : '';
@@ -180,6 +194,7 @@ final class DirectoryPicker
             $msg->type === KeyType::Backspace, $msg->type === KeyType::Left, $rune === 'h' => [$this->up(), null],
             $rune === '.' => [$this->go($this->listing->path, !$this->showHidden), null],
             $rune === '/' => [$this->with(typed: '', notice: null), null],
+            $rune === 'f' => [$this->filtered(''), null],
             $rune === 's' => $this->choose($this->listing->path),
             default => [$this, null],
         };
@@ -275,6 +290,35 @@ final class DirectoryPicker
         };
     }
 
+    private function updateFiltering(KeyMsg $msg, string $filter): self
+    {
+        return match (true) {
+            $msg->type === KeyType::Escape => $this->filtered(null),
+            $msg->type === KeyType::Up => $this->select($this->selected - 1),
+            $msg->type === KeyType::Down => $this->select($this->selected + 1),
+            // With nothing found this stays put: it must not start a session.
+            $msg->type === KeyType::Enter => $this->descend(),
+            $msg->type === KeyType::Backspace => $this->filtered(\mb_substr($filter, 0, \max(0, \mb_strlen($filter) - 1))),
+            $msg->type === KeyType::Space => $this->filtered($filter . ' '),
+            $msg->type === KeyType::Char && !$msg->ctrl && !$msg->alt && $msg->rune !== '' => $this->filtered($filter . $msg->rune),
+            default => $this,
+        };
+    }
+
+    /** The directory on screen listed again through $filter, its first match highlighted; null lists all. */
+    private function filtered(?string $filter): self
+    {
+        $filter = $filter === null ? null : \mb_substr($filter, 0, DirectoryBrowser::MAX_FILTER_LENGTH);
+        try {
+            $listing = $this->browser->list($this->listing->path, $this->showHidden, null, \trim($filter ?? ''));
+        } catch (DirectoryBrowserException $e) {
+            return $this->with(notice: $e->getMessage());
+        }
+        $selected = \trim($filter ?? '') !== '' && $listing->entries !== [] ? 1 : 0;
+
+        return new self($this->browser, $this->currentRoot, $listing, $selected, $this->showHidden, null, null, null, $filter);
+    }
+
     /** @return array{0: self, 1: ?DirectoryPickerAction} */
     private function choose(string $path): array
     {
@@ -362,7 +406,11 @@ final class DirectoryPicker
         $lines = \array_values($this->rowZoneLines($width, $height, $theme));
         if ($this->listing->entries === []) {
             $lines[] = $muted->render(self::fit(
-                '  ' . Lang::t($this->listing->readable ? 'tui.dirpicker.empty' : 'tui.dirpicker.cannot_read'),
+                '  ' . Lang::t(match (true) {
+                    !$this->listing->readable => 'tui.dirpicker.cannot_read',
+                    \trim($this->filter ?? '') !== '' => 'palette.no_matches',
+                    default => 'tui.dirpicker.empty',
+                }),
                 $width,
             ));
         }
@@ -380,6 +428,7 @@ final class DirectoryPicker
             Lang::t(match (true) {
                 $this->confirm !== null => 'tui.dirpicker.hints.confirm',
                 $this->typed !== null => 'tui.dirpicker.hints.typing',
+                $this->filter !== null => 'tui.dirpicker.hints.filtering',
                 default => 'tui.dirpicker.hints.browse',
             }),
         );
@@ -407,9 +456,7 @@ final class DirectoryPicker
     private function pathLine(int $width): string
     {
         if ($this->typed !== null) {
-            $prompt = Lang::t('tui.dirpicker.path_prompt') . ' ';
-
-            return $prompt . self::fitLeft(PaneLabel::safe($this->typed) . '▏', \max(1, $width - Width::string($prompt)));
+            return self::prompt(Lang::t('tui.dirpicker.path_prompt'), $this->typed, $width);
         }
 
         return self::fitLeft(
@@ -419,7 +466,7 @@ final class DirectoryPicker
     }
 
     /**
-     * What the last key led to: the restart question, or a notice.
+     * What the last key led to: the restart question, a notice, or the filter being typed.
      *
      * @return list<string>
      */
@@ -435,7 +482,19 @@ final class DirectoryPicker
             );
         }
 
-        return $this->notice === null ? [] : ['', $warn->render(self::fit(PaneLabel::safe($this->notice), $width))];
+        if ($this->notice !== null) {
+            return ['', $warn->render(self::fit(PaneLabel::safe($this->notice), $width))];
+        }
+
+        return $this->filter === null ? [] : ['', Style::new()->foreground($theme->shellPrimary)->render(
+            self::fit(self::prompt(Lang::t('tui.dirpicker.filter_prompt'), $this->filter, $width), $width),
+        )];
+    }
+
+    /** The line being typed on, its end in view. */
+    private static function prompt(string $label, string $typed, int $width): string
+    {
+        return $label . ' ' . self::fitLeft(PaneLabel::safe($typed) . '▏', \max(1, $width - Width::string($label) - 1));
     }
 
     /**
@@ -524,6 +583,7 @@ final class DirectoryPicker
             $typed === false ? $this->typed : $typed,
             $confirm === false ? $this->confirm : $confirm,
             $notice === false ? $this->notice : $notice,
+            $this->filter,
         );
     }
 }

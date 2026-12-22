@@ -35,7 +35,7 @@ echo Assets::version(), PHP_EOL; // bundle version stamped into dist/build-info.
     <p>Open the sign-in URL. Each session opens as a tab, and the sessions sidebar lists every session on the server, newest first, with a filter and a status for each. A badge marks a session that is waiting on a question. Rows for another workspace carry a Close action that asks first, and retries with force when the server refuses because a turn is running.</p>
 
     <h3 style="margin-top: 24px;">Start a session in another directory</h3>
-    <p>New session opens a folder picker over the server's browse root, with a breadcrumb, child directories with a project badge, a show-hidden toggle and a path box. It opens at the directory of the session on screen, else where a session last ran, and lists the directories your sessions used recently. A server that only your machine can reach offers it by default; any other needs <code>--allow-dir-browse</code>, and without it New session starts on the server's own root.</p>
+    <p>New session opens a folder picker over the server's browse root, with a breadcrumb, child directories with a project badge, a name filter, a show-hidden toggle and a path box. It opens at the directory of the session on screen, else where a session last ran, and lists the directories your sessions used recently. A server that only your machine can reach offers it by default; any other needs <code>--allow-dir-browse</code>, and without it New session starts on the server's own root.</p>
 
     <h3 style="margin-top: 24px;">Answer a permission card</h3>
     <p>A permission card offers once, always for this session, always and save, reject, and reject and stop. Press <code>y</code>, <code>a</code> or <code>n</code> on a focused card. <em>Always (save)</em> is the only answer that writes a durable grant to the config, so it takes two steps. The first click spells out what it saves, and the second commits. A card whose answer never settles re-arms its buttons after ten seconds.</p>
@@ -117,7 +117,7 @@ Assets::diagnose($packageRoot);  // {dist, manifest, version, error}, never an e
     <tr><td><code>Ctrl+G</code></td><td>Search the prompt history. Enter fills the draft, and Esc restores yours.</td></tr>
     <tr><td><code>y</code>, <code>a</code>, <code>n</code></td><td>Answer a focused permission card.</td></tr>
     <tr><td><code>/</code> and <code>@</code></td><td>Complete a server command, or a mention such as a file, an MCP resource or a sub-agent.</td></tr>
-    <tr><td><code>↑</code> / <code>↓</code>, <code>Enter</code> / <code>→</code>, <code>Backspace</code> / <code>←</code>, <code>Home</code> / <code>End</code></td><td>In the folder picker: move, open, go up, and jump to the first or last entry.</td></tr>
+    <tr><td><code>↑</code> / <code>↓</code>, <code>Enter</code> / <code>→</code>, <code>Backspace</code> / <code>←</code>, <code>Home</code> / <code>End</code></td><td>In the folder picker: move, open, go up, and jump to the first or last entry. A letter goes to the filter.</td></tr>
     <tr><td><code>Ctrl</code>+<code>Enter</code> / <code>Cmd</code>+<code>Enter</code></td><td>In the folder picker: start the session in the directory on screen.</td></tr>
     </table>
     <p>The chords quoted elsewhere in this page are defaults, not law. A rebinding saved in this browser wins.</p>

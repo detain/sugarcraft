@@ -21,6 +21,7 @@ use SugarCraft\Code\Server\Workspace\RecentDirectories;
 use SugarCraft\Code\Session\Import\ImportFormat;
 use SugarCraft\Code\Share\ShareSession;
 use SugarCraft\Code\Share\ShareStore;
+use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 
 /**
  * The params and result of every `candy-code.v1` method (roadmap O-3c).
@@ -868,6 +869,7 @@ final class MethodSchemas
                 Schema::object([
                     'path' => Schema::string(4096)->describe('Absolute, `~`-relative, or relative to the browse root; omitted = the browse root.'),
                     'showHidden' => Schema::boolean()->describe('Also list dot-directories.'),
+                    'filter' => Schema::string(DirectoryBrowser::MAX_FILTER_LENGTH)->describe('Only names containing this, in any case; reaches further into a huge directory than a plain listing.'),
                 ]),
                 Schema::object([
                     'root' => Schema::string()->describe('The browse root.'),

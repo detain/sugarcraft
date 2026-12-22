@@ -16,6 +16,7 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Server\Ws\ProtocolPendingHandler;
+use SugarCraft\Code\Support\Directories\DirectoryBrowser;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HostFs;
@@ -149,6 +150,8 @@ final class DirBrowseTest extends TestCase
         self::assertSame(['app', 'notes'], \array_column($listing['entries'], 'name'), 'no file, no dot-dir');
         self::assertSame([true, false], \array_column($listing['entries'], 'project'));
         self::assertStringNotContainsString('secret.txt', (string) \json_encode($listing));
+        self::assertSame(['notes'], \array_column($client->call('fs.listDirs', ['path' => $this->base . '/projects', 'filter' => ' NOT '])['entries'], 'name'));
+        self::assertSame(-32602, $client->request('fs.listDirs', ['filter' => \str_repeat('x', DirectoryBrowser::MAX_FILTER_LENGTH + 1)])['error']['code'] ?? null);
         $resultSchema = MethodSchemas::result('fs.listDirs');
         self::assertNotNull($resultSchema);
         self::assertSame([], ProtocolSchema::errors($listing, $resultSchema, 'fs.listDirs'));
