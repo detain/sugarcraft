@@ -2231,8 +2231,9 @@ read as a cache miss, never as corruption.
 ### Pause, resume, status
 
 `<id>` is the run ID `/workflow run` prints (`three-1a2b3c4d`) or the workflow
-name. The ID means that run and no other. The name means the run in progress, or
-else the newest record of the workflow. Several runs of one workflow can be
+name. The ID means that run and no other. The name means the run in progress in
+this candy-code process, or else the newest record of the workflow, so name a
+run of another process by its ID. Several runs of one workflow can be
 paused at once: a new run never takes over the record of one that can still be
 resumed. A `Workflow` tool run's ID
 (`plan-1a2b3c4d-1`, from its result) works here too: `status <runId>` reads
