@@ -164,7 +164,7 @@ final class AutoMemoryConsolidatorTest extends TestCase
         self::assertSame(['not_auto' => 1], $msg->skipped);
         self::assertSame(['missing' => 1, 'not_auto' => 1], $refused->skipped);
         self::assertSame(
-            'Auto-memory changed nothing. Refused: 1 named no note, 1 aimed at a note of yours.',
+            'Auto-memory changed nothing. Not applied: 1 named no note, 1 aimed at a note of yours.',
             AutoMemoryConsolidator::notice($refused),
             'a refusal is said, with or without a change',
         );

@@ -372,7 +372,7 @@ PROMPT;
             };
         }
 
-        return $parts === [] ? '' : 'Refused: ' . implode(', ', $parts) . '.';
+        return $parts === [] ? '' : 'Not applied: ' . implode(', ', $parts) . '.';
     }
 
     /**
