@@ -9,6 +9,8 @@ use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Hooks\HookManager;
+use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Providers\CompleteRequest;
 use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
@@ -36,6 +38,11 @@ trait DrivesPlansTrait
 
     /** @var ?\Closure(string): void told `run <prompt>` before each dispatch and every checkpoint */
     protected ?\Closure $observer = null;
+
+    /** The guards of the session, when the test is about them. */
+    protected ?PermissionGate $gate = null;
+
+    protected ?HookManager $hooks = null;
 
     protected function setUp(): void
     {
@@ -106,7 +113,7 @@ trait DrivesPlansTrait
 
             public function cancelAll(): void {}
         };
-        $engine = new WorkflowEngine($this->plans(), $forked ? new AgentWorkerPool(forkedExecutor: $executor) : new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
+        $engine = new WorkflowEngine($this->plans(), $forked ? new AgentWorkerPool(forkedExecutor: $executor) : new AgentWorkerPool(1, $executor), permissionGate: $this->gate, environmentRoot: $this->root, hookDispatcher: $this->hooks?->dispatcher());
         $engine->setCheckpointObserver($this->observer);
 
         return $engine;
@@ -199,7 +206,7 @@ trait DrivesPlansTrait
     protected function lint(string|Workflow $plan, array $context = []): array
     {
         $workflow = \is_string($plan) ? $this->plans()->fromYamlString($plan, 'plan') : $plan;
-        $lint = WorkflowLinter::lint($workflow, $context, resolver: fn (string $name): Workflow => $this->plans()->load($name), around: new PlanSurroundings($context, root: $this->root));
+        $lint = WorkflowLinter::lint($workflow, $context, resolver: fn (string $name): Workflow => $this->plans()->load($name), around: new PlanSurroundings($context, root: $this->root, gate: $this->gate, hooks: $this->hooks?->dispatcher()));
 
         return array_map(static fn (array $f): string => "{$f['severity']} [{$f['stage']}] {$f['message']}", $lint->findings);
     }

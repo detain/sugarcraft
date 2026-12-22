@@ -13,6 +13,7 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PolicyAskScope;
 use SugarCraft\Code\Permissions\PolicyPathGrants;
 use SugarCraft\Code\Permissions\ReadOnlyCommands;
+use SugarCraft\Code\Permissions\RunStageFiles;
 use SugarCraft\Code\Permissions\ShellSubjectTools;
 use SugarCraft\Code\Permissions\ShellWords;
 use SugarCraft\Code\Tools\Catalog\ToolCatalog;
@@ -300,7 +301,9 @@ final readonly class ProtectFilesHook implements HookInterface
      *    below applies to THIS entry alone: in bypass mode, where the human
      *    has said "run what I configured", writing a workflow is allowed
      *    without asking. Every other mode, and every other entry here, still
-     *    asks.
+     *    asks. Not part of it is what a run keeps of its stages
+     *    ({@see RunStageFiles}): a command stage is handed such paths, and
+     *    nothing there is ever run as a workflow.
      *  - `.candy-code/skills-proposed` — the dream pass's skill drafts
      *    (roadmap 5.4-3). A draft is not live, but `/skills accept` makes it
      *    live on the user's word, so a draft the agent planted would ride on
@@ -649,7 +652,7 @@ final readonly class ProtectFilesHook implements HookInterface
                 continue;
             }
 
-            foreach ($inputs as $input) {
+            foreach (self::judged($pattern, $inputs) as $input) {
                 if (!\is_string($input) || preg_match($pattern, $input) !== 1) {
                     continue;
                 }
@@ -683,6 +686,20 @@ final readonly class ProtectFilesHook implements HookInterface
         }
 
         return HookResult::allow();
+    }
+
+    /**
+     * What of $inputs the ask-class $pattern is matched against: for the
+     * workflows entry not the files a run keeps of its stages.
+     *
+     * @param list<string> $inputs
+     * @return list<string>
+     */
+    private static function judged(string $pattern, array $inputs): array
+    {
+        return \in_array($pattern, self::BYPASS_WAIVED_ASK_PATTERNS, true) && preg_grep($pattern, $inputs) !== []
+            ? RunStageFiles::ofThisUser()->without($inputs)
+            : $inputs;
     }
 
     /** $input bounded for the question, so a long shell line cannot fill the prompt. */
@@ -755,7 +772,7 @@ final readonly class ProtectFilesHook implements HookInterface
     {
         $spellings = self::shellSpellings($command);
         foreach ([...self::DEFAULT_PROTECTED_PATTERNS, ...self::POLICY_ASK_PATTERNS] as $pattern) {
-            foreach ($spellings as $spelling) {
+            foreach (self::judged($pattern, $spellings) as $spelling) {
                 if (preg_match($pattern, $spelling) === 1) {
                     return true;
                 }

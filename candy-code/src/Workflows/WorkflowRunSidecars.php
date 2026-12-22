@@ -23,7 +23,7 @@ final class WorkflowRunSidecars
     /** A background run's full report, written by the daemon beside the record. */
     public const REPORT_SUFFIX = '.report.md';
 
-    private const EDITABLE_PLAN = 'plan.yaml';
+    public const EDITABLE_PLAN = 'plan.yaml';
 
     private function __construct()
     {

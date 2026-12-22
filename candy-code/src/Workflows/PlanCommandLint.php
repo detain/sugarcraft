@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookDispatcher;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionDecision;
@@ -112,8 +113,9 @@ final class PlanCommandLint
         $line = CommandStageRunner::literalLine($command, $this->root);
         $filled = $line === null;
         // Any one word stands for what the tokens become: a rule that
-        // allows it with this one is a rule on the words around them.
-        $plain = static fn (mixed $part): mixed => is_string($part) ? preg_replace('/\{\{[^{}]*\}\}/', 'x', $part) : $part;
+        // allows it with this one is a rule on the words around them. Only
+        // the path of a capture is judged by what it is.
+        $plain = static fn (mixed $part): mixed => is_string($part) ? RunTokens::sample($part) : $part;
         if ($filled) {
             $line = CommandStageRunner::literalLine([
                 'command' => array_map($plain, is_array($command['command'] ?? null) ? $command['command'] : []),
@@ -138,6 +140,13 @@ final class PlanCommandLint
                         ? '. The user can name the program in the workflow and let it take the value as an argument.'
                         : '. A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.'),
             ];
+        }
+        $policy = (string) $line === '' ? null : $this->policyRefusal((string) $line);
+        if ($policy !== null) {
+            // What such a line reads can still be another file by then.
+            $sure = $reached && !$filled && ($now || !ReadOnlyCommands::planAllows((string) $line)) && $this->hooks?->hasForeignHookFor(Bash::NAME) !== true;
+
+            return [$sure ? 'error' : 'warning', $policy . ($filled ? CommandStageRunner::commandLine($argv) : $line) . '. It names a file that decides what a later session may do or runs, a command stage cannot ask, and no permission rule answers that question. Leave the path out of the command, or give the step to an agent with Bash, which can ask.'];
         }
         $verdict = $line === null ? null : $this->verdict($line);
         if ($verdict === null || $line === '') {
@@ -227,6 +236,18 @@ final class PlanCommandLint
         $with = new PermissionGate($this->gate->mode(), [new PermissionRule($rule, PermissionAction::Allow), ...$this->gate->rules()], new SafetyClassifier());
 
         return $with->foresee(new ToolCall(Bash::NAME, ['command' => $line]), $this->root ?? (getcwd() ?: null)) === PermissionDecision::Allow;
+    }
+
+    /** The refusal of $line by the guard of the policy files, up to where the line follows, or null. */
+    private function policyRefusal(string $line): ?string
+    {
+        $verdict = $this->hooks?->foreseePolicyQuestion(CommandStageRunner::callOf($line, $this->root));
+        // As when it runs: the bypass mode has answered every question.
+        if ($verdict === null || ($verdict->isAsk() && $this->hooks?->permissionGate()?->mode()->isBypass() === true)) {
+            return null;
+        }
+
+        return 'command refused by the hook "' . ProtectFilesHook::NAME . '" (' . ($verdict->isAsk() ? 'ask' : 'deny') . '): ';
     }
 
     /** What the gates would refuse $line with, or null when they let it run or cannot say yet. */

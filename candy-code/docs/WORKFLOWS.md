@@ -973,6 +973,12 @@ A resumed run writes the file again when it is gone, also for a stage it does no
 run again. When the file cannot be written, the stage that reads it fails and the
 one whose output it is keeps its work.
 
+The path is below `~/.candy-code/workflows`, where the `protect-files` hook asks
+about every shell line. It does not ask about these files, nor about others in
+`{{run.dir}}` ([what it covers](HOOKS.md#what-protect-files-covers)). A command
+that only reads (`cat`, `wc`, `jq`) then needs no rule in the `default` mode; a
+program of yours needs one, as anywhere: `Bash(php tools/board.php *)`.
+
 ### `cache:` reuses a recorded stage result on resume (opt-in)
 
 A stage may carry `cache: true`. On **resume**, if the pause record already
@@ -1921,7 +1927,9 @@ plan they belong to.
   real command rather than its first word alone. A hook that rewrites the
   command decides what runs, in `bash -c`. A workflow run has nobody at the
   prompter mid-flight, so anything but Allow fails the stage — deny OR ask.
-  Give a command stage a mode or rule that allows it.
+  Give a command stage a mode or rule that allows it. No rule answers the
+  `protect-files` hook: a line that names a workflow file, a run record or
+  another policy file is refused, and the lint says so beforehand.
 - **As a map step.** `type: command` is also a map step: it is judged and run
   per item on the item context, so `command: [/bin/echo, 'status
   {{item.id}}']` runs once per row with `{{item.*}}` interpolated and zero

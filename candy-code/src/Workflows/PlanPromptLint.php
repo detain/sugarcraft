@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Agents\ScopedBashGrant;
+use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 
@@ -86,7 +87,8 @@ final class PlanPromptLint
 
         if (count($commands) === 1 && $nothingElse && $task->outputSchema === null && $shell !== [] && count($shell) === count($task->tools)
             && (current($commands) || preg_match('/\b(?:run|execute)\s+(?:exactly\s+)?(?:one|a single)\s+command\b/i', $task->prompt) === 1)) {
-            return [self::needsNoAgent((string) key($commands), $task, $place, $before)];
+            // An agent can ask about such a line and a command stage cannot.
+            return !(new ProtectFilesHook())->execute(CommandStageRunner::callOf(RunTokens::sample((string) key($commands)), $root))->permitsExecution() ? [] : [self::needsNoAgent((string) key($commands), $task, $place, $before)];
         }
 
         $messages = [];

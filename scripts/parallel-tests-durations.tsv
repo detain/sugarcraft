@@ -657,6 +657,7 @@ candy-code/tests/MCP/McpWriteBudgetShapeTest.php	1.102	2
 candy-code/tests/Backend/EngineBackendHeartbeatRateGateTest.php	1.101	4
 candy-code/tests/Tui/MenuPanelOcclusionTest.php	1.100	6
 candy-code/tests/App/PermissionModeBadgeClickTest.php	1.100	13
+candy-code/tests/Workflows/CapturesMeetTheSessionsGuardsTest.php	1.100	10
 candy-code/tests/MCP/McpClientDispatchPumpTest.php	1.099	2
 candy-code/tests/MCP/McpAuthStoreTest.php	1.098	20
 candy-code/tests/Backend/EngineBackendStepBudgetTest.php	1.097	8
@@ -1027,6 +1028,7 @@ candy-code/tests/Workflows/WorkflowRegistryTest.php	0.274	100
 candy-code/tests/Tools/WebSearchEndpointSettingTest.php	0.272	6
 candy-code/tests/App/DockDividerZoneTest.php	0.272	7
 candy-code/tests/MCP/McpClientTest.php	0.270	44
+candy-code/tests/Hooks/ProtectFilesRunFilesTest.php	0.270	41
 candy-code/tests/Chat/EffortCommandTest.php	0.265	13
 candy-code/tests/MCP/McpTrustPinsTest.php	0.265	8
 candy-code/tests/Skills/SkillManagerTest.php	0.264	44

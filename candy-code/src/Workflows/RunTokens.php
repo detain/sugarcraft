@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Permissions\RunStageFiles;
+
 /**
  * What a plan can say about the run itself: `{{run.id}}`, `{{run.name}}` and
  * `{{run.dir}}`, and `{{<stage>.capture}}`, the path of the file that holds a
@@ -63,6 +65,23 @@ final class RunTokens
     public static function reads(array $stages, string $member): bool
     {
         return str_contains(self::text($stages), "{{run.{$member}}}");
+    }
+
+    /**
+     * $text with every token filled in by an example, for a judgement made
+     * before the run: a path below the runs' directory where the token is one,
+     * since that is judged by where it lies, and any one word else.
+     */
+    public static function sample(string $text): string
+    {
+        if (!str_contains($text, '{{')) {
+            return $text;
+        }
+        $directory = RunStageFiles::ofThisUser()->sampleDirectory() ?? 'x';
+        $text = strtr($text, ['{{run.dir}}' => $directory]);
+        $text = (string) preg_replace('/\{\{' . PlanTokenLint::NAME . '\.capture\}\}/', strtr($directory, ['\\' => '\\\\', '$' => '\\$']) . '/0-x.txt', $text);
+
+        return (string) preg_replace('/\{\{[^{}]*\}\}/', 'x', $text);
     }
 
     /** Whether $token, without its braces, is one of the run's own. */

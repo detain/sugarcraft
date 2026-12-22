@@ -23,7 +23,8 @@ use SugarCraft\Code\Support\HomeDirectory;
  *   files nobody has judged, and is refused.
  * - WHERE EACH ONE IS, once bash is done with the word: brace expansion makes
  *   other words, `~name` is another home directory, a glob can match `..`, and
- *   a link of the project can lead out of it ({@see ProjectLinks}).
+ *   a link of the project can lead out of it ({@see ProjectLinks}). What a
+ *   workflow run keeps of its stages counts as inside ({@see RunStageFiles}).
  */
 final class ReadTargets
 {
@@ -143,7 +144,7 @@ final class ReadTargets
         }
         $links = ProjectLinks::in($root, $directories);
         foreach ($paths as $path) {
-            if ($path !== '' && $path !== '/dev/null' && $links->leadOut($path)) {
+            if ($path !== '' && $path !== '/dev/null' && !self::isRunFile($path) && $links->leadOut($path)) {
                 return false;
             }
         }
@@ -218,7 +219,7 @@ final class ReadTargets
     public static function isInside(string $path, ?string $root, array $directories): bool
     {
         return self::pathsInside([$path], $root, $directories, anchorsOnly: false)
-            && ($path === '/dev/null' || !ProjectLinks::in($root, $directories)->leadOut($path));
+            && ($path === '/dev/null' || self::isRunFile($path) || !ProjectLinks::in($root, $directories)->leadOut($path));
     }
 
     /**
@@ -522,12 +523,24 @@ final class ReadTargets
             if (!$anchorsOnly && ($path[0] === '~' || self::globMatchesParent($path))) {
                 return false;
             }
+            if (!$anchorsOnly && self::isRunFile($path)) {
+                continue;
+            }
             if (!self::operandInside($path, $root, $home, $directories)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * Is $path a file a workflow run keeps of its stages? The Read tool opens
+     * those in every session, and a command stage is handed their paths.
+     */
+    private static function isRunFile(string $path): bool
+    {
+        return str_contains($path, '.stages') && RunStageFiles::ofThisUser()->holds($path);
     }
 
     /** Can a glob in $path match `..` (`.*`, `.?`)? Whether it does depends on the version of bash. */

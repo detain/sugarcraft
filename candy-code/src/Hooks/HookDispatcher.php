@@ -573,6 +573,19 @@ final class HookDispatcher
         return $this->registry->executeHooks(HookEvent::PreToolUse->value, $context, failClosedOnThrow: true);
     }
 
+    /**
+     * What the guard of the policy files says about one call, before anything
+     * runs: that hook only reads the call, so it can be asked ahead of time.
+     * Null when it lets the call run or the chain has none.
+     */
+    public function foreseePolicyQuestion(HookContext $context): ?HookResult
+    {
+        $hook = $this->registry->isDisabled(BuiltIn\ProtectFilesHook::NAME) ? null : $this->registry->get(HookEvent::PreToolUse->value, BuiltIn\ProtectFilesHook::NAME);
+        $verdict = $hook instanceof BuiltIn\ProtectFilesHook ? $hook->execute($context) : null;
+
+        return $verdict === null || $verdict->permitsExecution() ? null : $verdict;
+    }
+
     /** Whether a hook that is not built in could judge or rewrite a $toolName call: what it says is known only when it runs. */
     public function hasForeignHookFor(string $toolName): bool
     {

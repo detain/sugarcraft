@@ -414,6 +414,11 @@ reading inside the project and told to print nothing beside names. `sort`,
   (without `-r`), a line break; or a name starts with `-`;
 - it reads into two variables, which cuts names up.
 
+The files a workflow run keeps of its stages count as inside the project
+(`~/.candy-code/workflows/.running/<run id>.stages/`): `Read` opens them in
+every session, and a command stage is handed their paths, as in
+`wc -w {{report.capture}}`.
+
 Symbolic links are followed first (`Permissions\ProjectLinks`), because a
 repository can ship one to any place: a line asks when a file it names, a match
 of its glob or a value of its `for` loop really is outside the project, or when a

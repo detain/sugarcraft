@@ -1813,6 +1813,15 @@ known limit is `git config`: `git config core.hooksPath ./evil` (or
 `core.fsmonitor`, a filter driver, …) rewrites `.git/config` without naming it,
 so no path pattern sees it — the permission mode is the boundary there.
 
+What a workflow run keeps of its stages is not part of the `workflows/` entry:
+`~/.candy-code/workflows/.running/<run id>.stages/`, which holds the captures
+(`{{<stage>.capture}}`) and is the run's own directory (`{{run.dir}}`). A path
+counts only when it really leads there, with `..` and links followed. The run
+records and stored plans beside that directory, `plan.yaml` in it, the workflow
+files, and any other policy path in the same call are asked about as before; so
+is the whole line when it changes into the directory, makes a link, or climbs
+out of an argument (`"$1/../x"`).
+
 The secret-file family is a deliberate list: `.env`, `.env.<anything>`
 (`.env.local`, `.env.production`, `.env.bak`) and direnv's `.envrc` are
 denied; the committed templates `.env.example`, `.env.sample`, `.env.dist`,

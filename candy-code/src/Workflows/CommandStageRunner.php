@@ -358,17 +358,23 @@ final class CommandStageRunner
 
     private function bashCall(string $line): HookContext
     {
+        return self::callOf($line, $this->root, $this->sessionId, $this->model, $this->provider);
+    }
+
+    /** The Bash call the guards are shown for $line. */
+    public static function callOf(string $line, ?string $root, string $sessionId = '', string $model = '', string $provider = ''): HookContext
+    {
         $arguments = ['command' => $line];
 
         return new HookContext(
-            sessionId: $this->sessionId,
+            sessionId: $sessionId,
             toolName: Bash::NAME,
             toolArgs: $arguments,
             toolInput: (string) json_encode($arguments, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
             toolOutput: '',
-            model: $this->model,
-            provider: $this->provider,
-            projectRoot: $this->root ?? (getcwd() ?: ''),
+            model: $model,
+            provider: $provider,
+            projectRoot: $root ?? (getcwd() ?: ''),
         );
     }
 
