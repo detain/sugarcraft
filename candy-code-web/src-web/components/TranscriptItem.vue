@@ -128,6 +128,9 @@ const agents = computed(() => {
   font-size: 0.875rem;
   color: var(--muted);
   font-style: italic;
+  /* A command's failure or a hook's note may be several lines. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .notice.warn {
   color: var(--warn);

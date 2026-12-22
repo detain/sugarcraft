@@ -7,8 +7,12 @@ import MarkdownIt from 'markdown-it'
  * before it reaches `v-html`, so neither a crafted reply nor a file a tool
  * read can put script, styles or event handlers on the page. Links open in a
  * new tab without a referrer or an opener.
+ *
+ * A single newline breaks the line, as the terminal's renderer has it: a
+ * command's report (`/status`, `/usage`, `/tasks`) is one fact per line, and
+ * CommonMark's own rule would run them together into one paragraph.
  */
-const md = new MarkdownIt({ html: false, linkify: true, breaks: false, typographer: false })
+const md = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: false })
 
 const fence = md.renderer.rules.fence
 md.renderer.rules.fence = (tokens, idx, options, env, self) => {
