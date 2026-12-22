@@ -312,7 +312,7 @@ final class PermissionsCommand implements HostCommand
         [$name, $subject] = $parsed;
 
         $arguments = [];
-        $argument = PermissionRule::subjectArgumentName($name);
+        $argument = PermissionRule::patternArgumentName($name);
         if ($subject !== null && $argument !== null) {
             $arguments[$argument] = $subject;
         }

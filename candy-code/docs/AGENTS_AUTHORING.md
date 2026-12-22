@@ -402,7 +402,8 @@ have `npm publish` run by an agent that declares nothing.
 An agent that declares either list is held to its own declaration instead, and
 that may allow more than its parent has: this is how an orchestrator that may
 only read and delegate starts a coder. To limit which agents an agent may
-start, scope its `Task` tool. A workflow task follows the same rule: without a
+start, scope its `Task` tool: `tools: [Read, Task(reviewer), Task(test-*)]`. A
+Claude file's `Agent(reviewer, tester)` is read as such rules. A workflow task follows the same rule: without a
 `tools` list it runs under the session's primary agent, when one is chosen.
 
 ### Messages to a running delegation

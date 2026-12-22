@@ -825,7 +825,8 @@ A pattern is `Tool` or `Tool(argument-glob)`, and both halves are `fnmatch()`
 works, and the argument half is matched against the tool's **subject**
 argument (`PermissionRule::SUBJECT_ARGUMENTS`) — `command` for `Bash` and
 `PtyRun` (both carry the shell line under `command`), `file_path` / `path` for the file tools, `url` for `WebFetch`, `query` for
-`WebSearch`, `name` for `Skill`. Measured on this tree, `bypass-permissions`
+`WebSearch`, `name` for `Skill`; `Task(reviewer)` is a rule on the agent the
+call starts. Measured on this tree, `bypass-permissions`
 mode, `Bash{command: "rm -rf build"}`:
 
 | rule | decision |

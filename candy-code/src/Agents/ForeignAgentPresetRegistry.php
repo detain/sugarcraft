@@ -753,14 +753,6 @@ final class ForeignAgentPresetRegistry
     private function grantList(mixed $value, string $agentName): array
     {
         $names = $this->toolList($value);
-        // `Agent(worker)` limits delegation to an agent by name. A rule on Task
-        // cannot, and one that never matches would refuse every delegation.
-        $delegation = array_values(array_filter($names, static fn (string $name): bool => str_starts_with($name, 'Task(')));
-        $others = array_values(array_diff($names, $delegation));
-        if ($delegation !== [] && $others !== []) {
-            $this->warn(sprintf('claude agent "%s": tools limits delegation by agent name (%s), which has no equivalent here — left out.', $agentName, implode(', ', $delegation)));
-            $names = $others;
-        }
         [$known, $unknown] = OpencodeToolRules::withoutUnknown($names);
         if ($known === [] || $unknown === []) {
             return $names;
@@ -967,6 +959,12 @@ final class ForeignAgentPresetRegistry
     {
         if (preg_match('/^mcp__(?:(?!__)[^*?\[(])+$/', $declaration) === 1) {
             return [$declaration . '__*'];
+        }
+        // `Agent(reviewer, tester)` names the agents that may be started.
+        if (preg_match('/^Task\(([^()]+)\)$/', $declaration, $parts) === 1) {
+            $agents = array_filter(array_map(trim(...), explode(',', $parts[1])), static fn (string $agent): bool => $agent !== '');
+
+            return $agents === [] ? [$declaration] : array_map(static fn (string $agent): string => "Task({$agent})", array_values($agents));
         }
         if (preg_match('/^(\w+)\(([^()]*):\*\)$/', $declaration, $parts) !== 1) {
             return [$declaration];

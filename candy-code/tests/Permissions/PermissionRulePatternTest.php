@@ -764,4 +764,19 @@ final class PermissionRulePatternTest extends TestCase
         self::assertSame('Bash(rm:**)', PermissionRule::fromClaudePrefixDialect('Bash(rm:**)'));
         self::assertSame('Bash(rm:*)x', PermissionRule::fromClaudePrefixDialect('Bash(rm:*)x'), 'the tail must END the pattern');
     }
+
+    /** `Task(worker)` is a rule on the agent a call starts, read the way the tool reads it. */
+    public function testATaskRuleIsAboutTheAgentsName(): void
+    {
+        foreach ([PermissionAction::Allow, PermissionAction::Deny] as $action) {
+            $rule = new PermissionRule('Task(review*)', $action);
+            self::assertTrue($rule->matches(new ToolCall('Task', ['agent' => 'reviewer', 'prompt' => 'coder'])));
+            self::assertTrue($rule->matches(new ToolCall('Task', ['agent' => ' reviewer ', 'subagent_type' => 'coder'])));
+            self::assertTrue($rule->matches(new ToolCall('Task', ['agent' => ' ', 'subagent_type' => 'reviewer'])));
+            self::assertFalse($rule->matches(new ToolCall('Task', ['agent' => 'coder', 'subagent_type' => 'reviewer'])));
+        }
+        self::assertTrue((new PermissionRule('Task(x)', PermissionAction::Deny))->matches(new ToolCall('Task', ['agent' => ['x']])), 'an unreadable name is refused');
+        self::assertFalse((new PermissionRule('Task(x)', PermissionAction::Allow))->matches(new ToolCall('Task', ['prompt' => 'p'])));
+        self::assertNull(PermissionRule::subjectArgumentName('Task'), 'an "always" about Task goes on covering the tool');
+    }
 }

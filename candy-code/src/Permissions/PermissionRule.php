@@ -437,6 +437,42 @@ final class PermissionRule
     }
 
     /**
+     * The argument a `Tool(<glob>)` pattern is matched against, or null: the
+     * {@see SUBJECT_ARGUMENTS} and `Task(worker)`, a rule on the agent's name.
+     *
+     * Task is not in that table because the table also decides what an
+     * "always" answer remembers, and one about Task covers the tool.
+     */
+    public static function patternArgumentName(string $toolName): ?string
+    {
+        return $toolName === self::TASK_TOOL ? 'agent' : self::subjectArgumentName($toolName);
+    }
+
+    private const TASK_TOOL = 'Task';
+
+    /** The value a pattern is matched against, or null when the call has none that is text. */
+    private static function patternSubject(ToolCall $call): ?string
+    {
+        $argument = self::patternArgumentName($call->name);
+        $subject = $argument === null ? null : ($call->arguments[$argument] ?? null);
+        if ($call->name === self::TASK_TOOL && ($subject === null || is_string($subject))) {
+            // The tool's own reading ({@see \SugarCraft\Code\Tools\BuiltIn\TaskTool::execute()}):
+            // trimmed, and `subagent_type` stands in for a blank `agent`.
+            $alias = $call->arguments['subagent_type'] ?? null;
+            $subject = trim((string) $subject) !== '' ? $subject : $alias;
+
+            return is_string($subject) && trim($subject) !== '' ? trim($subject) : null;
+        }
+
+        if (in_array($call->name, self::DEFAULT_PATH_TOOLS, true)) {
+            // A call without a path searches the root, and is judged as that.
+            $subject = FileToolConfinement::searchPath($subject);
+        }
+
+        return is_string($subject) ? $subject : null;
+    }
+
+    /**
      * Does this rule match a call?
      *
      * @param bool $argumentsKnown FALSE when the caller holds a
@@ -486,14 +522,8 @@ final class PermissionRule
             return false;
         }
 
-        $subjectName = self::subjectArgumentName($call->name);
-        $subject = $subjectName === null ? null : ($call->arguments[$subjectName] ?? null);
-        if (in_array($call->name, self::DEFAULT_PATH_TOOLS, true)) {
-            // A call without a path searches the root, and is judged as that.
-            $subject = FileToolConfinement::searchPath($subject);
-        }
-
-        if (!is_string($subject)) {
+        $subject = self::patternSubject($call);
+        if ($subject === null) {
             // UNKNOWABLE SUBJECT — an unmapped tool (`doctor`, any `mcp__*`), or
             // a mapped one whose subject argument is absent or not a string.
             // The class doc-block's asymmetry decides it: a restrictive rule

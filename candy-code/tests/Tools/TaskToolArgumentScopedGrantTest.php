@@ -207,7 +207,25 @@ final class TaskToolArgumentScopedGrantTest extends TestCase
         $this->assertSame(['Read', 'Task'], $roster(['Read', 'Task']));
         $this->assertSame(['Read'], $roster(['Read', 'Task'], 1), 'not past the depth cap');
         $this->assertSame(['Read'], $roster(['Read']));
+        $this->assertSame(['Task'], $roster(['Task']));
+        $this->assertSame([], $roster(['Task'], 1), 'not past the depth cap');
+        $this->assertSame(['Task'], $roster(['Task(helper)']));
         $this->assertSame(['Read'], $roster(['*'], 3, ['Bash', 'Task']));
+    }
+
+    /** `Task(worker)` lets an agent start that one and no other. */
+    public function testAScopedTaskGrantStartsOnlyTheAgentsItNames(): void
+    {
+        $agent = RosterAgent::named('lead', ['Read', 'Task(worker)', 'Task(test-*)']);
+        $manager = self::manager([self::probe('Read')], $agent);
+        $run = $manager->createSubAgent('lead', 't');
+        $refusal = static fn (array $arguments): ?string => $manager->grantRefusalFor(new \SugarCraft\Code\ToolCall('Task', $arguments), $run);
+
+        $this->assertNull($refusal(['agent' => 'worker']));
+        $this->assertNull($refusal(['subagent_type' => 'test-unit']));
+        $this->assertStringContainsString('Task(worker), Task(test-*)', (string) $refusal(['agent' => 'coder']));
+        $this->assertNotNull($refusal(['agent' => 'coder', 'subagent_type' => 'worker']));
+        $this->assertNotNull($refusal([]));
     }
 
     /**

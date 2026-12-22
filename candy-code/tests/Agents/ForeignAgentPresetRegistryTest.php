@@ -679,15 +679,16 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $dir = $projectRoot . '/.claude/agents';
         $this->writeAgent($dir, 'lead', "description: d\ntools: Agent(worker, scout), LS, TodoWrite, SlashCommand, mcp__docs__search\ndisallowedTools: MultiEdit");
         $this->writeAgent($dir, 'alien', "description: d\ntools: SlashCommand");
+        $this->writeAgent($dir, 'starter', "description: d\ntools: Agent(worker)");
 
         $presets = $registry->discoverClaude($projectRoot);
 
-        $this->assertSame(['Ls', 'Todo', 'mcp__docs__search'], $presets['lead']->tools);
+        $this->assertSame(['Task(worker)', 'Task(scout)', 'Ls', 'Todo', 'mcp__docs__search'], $presets['lead']->tools);
+        $this->assertSame(['Task(worker)'], $presets['starter']->tools);
         $this->assertSame(['Edit'], $presets['lead']->disallowedTools);
         $this->assertSame(['SlashCommand'], $presets['alien']->tools, 'an emptied list would grant every tool');
-        $this->assertCount(2, $registry->warnings());
-        $this->assertStringContainsString('by agent name (Task(worker, scout))', $registry->warnings()[0]);
-        $this->assertStringContainsString('"lead": tools names SlashCommand', $registry->warnings()[1]);
+        $this->assertCount(1, $registry->warnings());
+        $this->assertStringContainsString('"lead": tools names SlashCommand', $registry->warnings()[0]);
     }
 
     /** `mode: subagent` is read back from the file, so an import has to say which file it is. */
