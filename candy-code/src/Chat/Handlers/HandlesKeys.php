@@ -1477,4 +1477,24 @@ trait HandlesKeys
             || $this->historySearch !== null
             || $this->keyHelp !== null;
     }
+
+    /**
+     * Whether Enter answers something that is open at the input box: it picks
+     * the highlighted row of the `/` or `@` popup or of the history search,
+     * or confirms a `#` note. A view that sends the draft with Enter leaves
+     * it to them.
+     */
+    public function ownsEnter(): bool
+    {
+        return $this->slashMenuOwnsTab()
+            || $this->mentionPopupOpen()
+            || $this->historySearch !== null
+            || $this->pendingQuickAdd !== null;
+    }
+
+    /** Whether Escape closes one of those, or throws a running voice take away. */
+    public function ownsEscape(): bool
+    {
+        return $this->ownsEnter() || VoiceSession::active();
+    }
 }

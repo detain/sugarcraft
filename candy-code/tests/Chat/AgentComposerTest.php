@@ -17,6 +17,7 @@ use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentMessage;
 use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Events\SubAgentActivity;
@@ -191,13 +192,80 @@ final class AgentComposerTest extends TestCase
         $this->assertSame('this session keeps no agent mailboxes', $answer->detail);
     }
 
-    private function app(): App
+    /** Enter and Escape are the popup's while one is open; the view gets them back after it. */
+    public function testEnterAndEscapeAnswerAnOpenMentionPopupBeforeTheView(): void
+    {
+        $root = sys_get_temp_dir() . '/candy_code_composer_' . bin2hex(random_bytes(5));
+        mkdir($root);
+        touch($root . '/notes.md');
+        MentionIndex::forget();
+        try {
+            $app = $this->typed($this->app($root)->openAgentView('run-2'), 'look at @not');
+            $this->assertTrue($app->chat?->mentionPopupOpen(), 'fixture: the popup is up');
+
+            [$picked] = $app->update(new KeyMsg(KeyType::Enter));
+            $this->assertSame('look at @notes.md ', $picked->chat?->inputBuf);
+            $this->assertSame([], AgentInbox::forSession($this->session)?->drain('run-2'), 'nothing half typed was sent');
+            [$sent] = $picked->update(new KeyMsg(KeyType::Enter));
+            $this->assertSame('', $sent->chat?->inputBuf);
+            $this->assertSame(['look at @notes.md'], array_map(static fn ($mail): string => $mail->text, AgentInbox::forSession($this->session)?->drain('run-2') ?? []));
+
+            [$closed] = $app->update(new KeyMsg(KeyType::Escape));
+            $this->assertSame('run-2', $closed->agentViewTarget, 'the view stays');
+            $this->assertFalse($closed->chat?->mentionPopupOpen());
+            $this->assertSame('look at @not', $closed->chat?->inputBuf);
+            $this->assertNull(self::pressed($closed, KeyType::Escape)->agentViewTarget, 'the next one leaves');
+        } finally {
+            MentionIndex::forget();
+            unlink($root . '/notes.md');
+            rmdir($root);
+        }
+    }
+
+    public function testEnterAndEscapeAnswerTheCommandPopupBeforeTheView(): void
+    {
+        $app = $this->typed($this->app()->openAgentView('run-2'), '/hel');
+
+        $closed = self::pressed($app, KeyType::Escape);
+
+        $this->assertSame('run-2', $closed->agentViewTarget);
+        $this->assertSame([], $closed->chat?->slashMenuMatches());
+        $this->assertNull(self::pressed($closed, KeyType::Escape)->agentViewTarget);
+    }
+
+    public function testEnterAndEscapeAnswerTheHistorySearchBeforeTheView(): void
+    {
+        // In the view the chord is the broadcast's, so the search is one that was up when a click opened the run.
+        [$app] = $this->app()->update(new KeyMsg(KeyType::Char, 'g', ctrl: true));
+        $app = $app->openAgentView('run-2');
+        $this->assertNotNull($app->chat?->historySearch(), 'fixture: the search is up');
+
+        $closed = self::pressed($app, KeyType::Escape);
+        $this->assertSame('run-2', $closed->agentViewTarget);
+        $this->assertNull($closed->chat?->historySearch());
+
+        $picked = self::pressed($app, KeyType::Enter);
+        $this->assertSame('run-2', $picked->agentViewTarget);
+        $this->assertSame('audit everything', $picked->chat?->inputBuf);
+        $this->assertSame([], AgentInbox::forSession($this->session)?->drain('run-2'));
+    }
+
+    private static function pressed(App $app, KeyType $key): App
+    {
+        [$next, $cmd] = $app->update(new KeyMsg($key));
+        $msg = $cmd instanceof \Closure ? $cmd() : null;
+
+        return $msg instanceof \SugarCraft\Core\Msg ? $next->update($msg)[0] : $next;
+    }
+
+    private function app(string $projectRoot = ''): App
     {
         $chat = (new Chat(
             history: [Message::user('audit everything'), Message::toolRunning(new ToolCall('Task', [], 'call_1'))],
             backend: new EchoBackend(),
             inFlight: true,
             generation: 1,
+            projectRoot: $projectRoot === '' ? null : $projectRoot,
         ))->withCurrentSessionId($this->session)->withSize(self::COLS, self::ROWS);
 
         foreach (['run-1', 'run-2'] as $id) {

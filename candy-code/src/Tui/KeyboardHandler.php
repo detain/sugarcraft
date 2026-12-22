@@ -973,7 +973,8 @@ final class KeyboardHandler
      * Only in the chat pane, with the view open and nothing modal over the
      * chat — a permission prompt, the key reference, the palette, the session
      * picker or the inline title editor each own `Esc` first, and so do the
-     * settings view and an open menu. The live agents strip, while it holds
+     * settings view and an open menu; `Esc` and `Enter` also answer a popup
+     * at the input box before the view. The live agents strip, while it holds
      * the keyboard, answers its own `Esc` before this ({@see claims()}).
      */
     private static function agentViewKey(KeyMsg $msg, App $app): ?string
@@ -1000,8 +1001,8 @@ final class KeyboardHandler
         }
 
         return match (true) {
-            !$msg->alt && $msg->type === KeyType::Escape => 'back',
-            !$msg->alt && $msg->type === KeyType::Enter && self::composerSends($app) => 'send',
+            !$msg->alt && $msg->type === KeyType::Escape && !$chat->ownsEscape() => 'back',
+            !$msg->alt && $msg->type === KeyType::Enter && !$chat->ownsEnter() && self::composerSends($app) => 'send',
             $msg->alt && $msg->type === KeyType::Up => 'back',
             $msg->alt && $msg->type === KeyType::Char && strtolower($msg->rune) === 'n' => 'next',
             $msg->alt && $msg->type === KeyType::Char && strtolower($msg->rune) === 'p' => 'prev',
