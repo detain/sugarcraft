@@ -230,6 +230,8 @@ test('a second tab says what became of a message once the first was closed on it
   const second = await page.context().newPage()
   await second.goto(`${server.baseURL}/#/s/${id}`)
   await expect(second.getByTestId('composer-input')).toHaveValue('from the first tab')
+  // The draft stands there before the page is connected, and takes no Enter until then.
+  await expect(second.getByTestId('session-view')).toHaveAttribute('data-phase', 'live')
   await second.getByTestId('composer-input').press('Enter')
   await expect(second.getByTestId('session-error')).toContainText('Another tab is sending this message')
   await page.close()
