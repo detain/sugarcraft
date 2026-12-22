@@ -153,9 +153,9 @@ final class OutputToggleShellTest extends TestCase
     {
         $app = $this->shell(100, 40, new Chat([
             ...self::prose('intro', 30),
-            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::lines('fail-one'), 'one')]),
+            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::numbered('fail-one'), 'one')]),
             Message::assistant('between'),
-            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::lines('fail-two'), 'two')]),
+            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::numbered('fail-two'), 'two')]),
             Message::assistant('done'),
         ]));
         [$app] = $app->update(new KeyMsg(KeyType::Char, 'f', ctrl: true));
@@ -213,9 +213,9 @@ final class OutputToggleShellTest extends TestCase
     {
         $history = [
             ...self::prose('intro', $above),
-            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::lines('fail-one'), 'one')]),
+            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::numbered('fail-one'), 'one')]),
             ...self::prose('later', $below),
-            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::lines('fail-two'), 'two')]),
+            Message::assistant('')->withToolResults([ToolResult::error('Bash', self::numbered('fail-two'), 'two')]),
         ];
 
         return $this->shell($cols, $rows, new Chat($history), $dock);
@@ -239,7 +239,7 @@ final class OutputToggleShellTest extends TestCase
         );
     }
 
-    private static function lines(string $name): string
+    private static function numbered(string $name): string
     {
         return implode("\n", array_map(static fn (int $i): string => "{$name} {$i} ", range(1, 60)));
     }
