@@ -583,19 +583,18 @@ final class AgentsCommandTest extends TestCase
 
     private function runAgents(string $text): \SugarCraft\Code\Host\Commands\CommandResult
     {
-        $agentManager = $this->createAgentManagerWithAgents([
-            new Agent(
-                name: 'worker',
-                description: 'Runs as the primary for one session',
-                prompt: 'You are a worker.',
-                model: 'claude-sonnet-4-6',
-                provider: 'anthropic',
-                tools: [],
-                skillNames: [],
-                hooks: [],
-                isActive: true,
-            ),
-        ]);
+        $agentManager = new AgentManager(new \SugarCraft\Code\Tests\Support\ScriptedProvider([]), new \SugarCraft\Code\Skills\SkillRegistry());
+        $agentManager->register(new Agent(
+            name: 'worker',
+            description: 'Runs as the primary for one session',
+            prompt: 'You are a worker.',
+            model: 'claude-sonnet-4-6',
+            provider: 'anthropic',
+            tools: [],
+            skillNames: [],
+            hooks: [],
+            isActive: true,
+        ));
 
         return (new AgentsHostCommand())->run(
             CommandContext::new(agentManager: $agentManager),

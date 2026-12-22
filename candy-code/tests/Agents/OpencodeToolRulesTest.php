@@ -37,6 +37,8 @@ final class OpencodeToolRulesTest extends TestCase
         yield 'an unknown tool in an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  codesearch: allow", ['Read'], [], 1];
         yield 'a question in an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  bash: ask", ['Read'], [], 1];
         yield 'an MCP denial' => ["permission:\n  github_*: deny", [], ['github_*', 'mcp__github**'], 0];
+        yield 'a wildcard denial reaches MCP tools too' => ["permission:\n  web*: deny", [], ['WebFetch', 'WebSearch', 'web*', 'mcp__web*'], 0];
+        yield 'a list is not widened by an allow' => ["tools: [read]\npermission:\n  edit: allow\n  bash:\n    \"*\": deny\n    \"git *\": allow", ['Read'], [], 0];
         yield 'a path map takes its strictest rule' => ["permission:\n  edit:\n    \"*\": deny\n    \"docs/*\": allow", [], self::WRITERS, 1];
         yield 'no tool of ours' => ["permission:\n  external_directory: deny\n  doom_loop: ask", [], [], 0];
         yield 'shell denials' => [
@@ -54,6 +56,8 @@ final class OpencodeToolRulesTest extends TestCase
         yield 'a shell with nothing allowed' => ["permission:\n  bash:\n    \"*\": deny", [], ['Bash'], 0];
         yield 'shell allows before its catch-all are dead' => ["permission:\n  bash:\n    \"git *\": allow\n    \"*\": deny", [], ['Bash'], 0];
         yield 'a shell denial that has no pattern here' => ["permission:\n  bash:\n    \"* *\": deny", [], ['Bash'], 1];
+        yield 'a shell denial under the home directory' => ["permission:\n  bash:\n    \"~/bin/*\": deny", [], ['Bash'], 1];
+        yield 'a question inside an open shell is lost' => ["permission:\n  bash:\n    \"*\": allow\n    \"git push*\": ask", [], [], 1];
         yield 'a shell denied elsewhere' => ["tools:\n  bash: false\npermission:\n  bash:\n    \"rm *\": deny", [], ['Bash'], 0];
         yield 'two shell maps that differ' => ["permission:\n  bash:\n    \"rm *\": deny\n  shell:\n    \"mv *\": deny", [], ['Bash'], 1];
     }

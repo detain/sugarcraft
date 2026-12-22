@@ -752,6 +752,14 @@ final class ForeignAgentPresetRegistry
     private function grantList(mixed $value, string $agentName): array
     {
         $names = $this->toolList($value);
+        // `Agent(worker)` limits delegation to an agent by name. A rule on Task
+        // cannot, and one that never matches would refuse every delegation.
+        $delegation = array_values(array_filter($names, static fn (string $name): bool => str_starts_with($name, 'Task(')));
+        $others = array_values(array_diff($names, $delegation));
+        if ($delegation !== [] && $others !== []) {
+            $this->warn(sprintf('claude agent "%s": tools limits delegation by agent name (%s), which has no equivalent here — left out.', $agentName, implode(', ', $delegation)));
+            $names = $others;
+        }
         [$known, $unknown] = OpencodeToolRules::withoutUnknown($names);
         if ($known === [] || $unknown === []) {
             return $names;

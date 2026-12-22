@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Hooks\BuiltIn;
 
 use PHPUnit\Framework\TestCase;
-use SugarCraft\Code\Agents\ForeignAgentPresetRegistry;
+use SugarCraft\Code\Agents\OpencodeToolRules;
 use SugarCraft\Code\Agents\Live\ToolSummary;
 use SugarCraft\Code\Context\Compaction\FilesTouched;
 use SugarCraft\Code\Context\Pruning\PruningPolicy;
@@ -64,8 +64,7 @@ final class ApplyPatchEditedFilesTest extends TestCase
 
     public function testAnOpencodePatchPermissionMapsOntoApplyPatch(): void
     {
-        $map = (new \ReflectionClassConstant(ForeignAgentPresetRegistry::class, 'OPENCODE_TOOL_NAMES'))->getValue();
-        self::assertSame('ApplyPatch', $map['patch']);
+        self::assertSame(['ApplyPatch'], OpencodeToolRules::translate(['permission' => ['patch' => 'deny']], 'x')->disallowedTools);
     }
 
     /** @param array<string, mixed> $args */

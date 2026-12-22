@@ -1136,9 +1136,12 @@ final class StderrEmitterCensusTest extends TestCase
      * @var array<string, int>
      */
     private const NON_SEAM_WARN_SITES = [
-        // Eight `$this->warn(` calls on the registry's own private helper
+        // `$this->warn(` calls on the registry's own private helper
         // (ISS-086 grew the importer's name/flag coercion paths).
-        'src/Agents/ForeignAgentPresetRegistry.php' => 9,
+        'src/Agents/ForeignAgentPresetRegistry.php' => 8,
+        // The same for the translator the registry hands opencode files to:
+        // both only collect notices the launch then shows.
+        'src/Agents/OpencodeToolRules.php' => 10,
     ];
 
     /**

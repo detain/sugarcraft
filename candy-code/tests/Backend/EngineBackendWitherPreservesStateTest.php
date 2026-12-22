@@ -135,6 +135,12 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
                 ['chunkUsageObserver'],
             ],
             // Step 4.2: a delegated turn's argument-scoped preset grant.
+            'withPrimaryGrant' => [
+                static fn(EngineBackend $b): EngineBackend => $b->withPrimaryGrant(
+                    self::blank(\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook::class),
+                ),
+                ['primaryGrant'],
+            ],
             'withSubAgentGrant' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withSubAgentGrant(
                     self::blank(\SugarCraft\Code\Hooks\BuiltIn\SubAgentGrantHook::class),

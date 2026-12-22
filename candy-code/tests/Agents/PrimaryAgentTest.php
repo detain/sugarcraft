@@ -523,4 +523,15 @@ final class PrimaryAgentTest extends TestCase
 
         return $value;
     }
+
+    public function testARefusedGrantSaysWhichEntryIsWrongAndAnyOtherFailureKeepsItsMessage(): void
+    {
+        $refused = new \SugarCraft\Code\Agents\AgentGrantRefused('lead', ['Raed', "Bsh\e[2J"], 'for developers');
+
+        $reason = \SugarCraft\Code\Agents\AgentGrantRefused::reason($refused);
+        $this->assertStringContainsString('Raed, Bsh', $reason);
+        $this->assertStringNotContainsString("\e", $reason, 'a preset file cannot paint the terminal');
+        $this->assertStringNotContainsString('for developers', $reason);
+        $this->assertSame('boom', \SugarCraft\Code\Agents\AgentGrantRefused::reason(new \RuntimeException('boom')));
+    }
 }

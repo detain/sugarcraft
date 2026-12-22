@@ -2288,7 +2288,9 @@ final class DocFigureProseDriftTest extends TestCase
         self::assertLessThan($lintAt, $formatAt, 'the post-edit format is no longer registered ahead of the lint, so the linter would not see the formatted bytes (EDT-1)');
         self::assertLessThan((int) strpos($lintSeam, 'loadEntries('), $formatAt, 'the post-edit format is no longer registered ahead of the hook files, as the bullet says');
         self::assertSame(HookEvent::PostToolUse->value, $live[$formatRow[1]]['event'], "the post-edit format bullet says {$formatRow[1]} rides PostToolUse — its event() moved");
-        self::assertStringContainsString('register($this->subAgentGrant)', self::bodyExcerpt(self::sourceOf('Backend/EngineBackend.php'), $grantRow[2], 3000), "EngineBackend::{$grantRow[2]}() no longer registers the sub-agent grant — the bullet names the wrong seam");
+        $grantSeam = self::bodyExcerpt(self::sourceOf('Backend/EngineBackend.php'), $grantRow[2], 3000);
+        self::assertStringContainsString('$grant = $this->subAgentGrant ?? $this->primaryGrant', $grantSeam, 'the grant of a sub-agent, else of the primary agent, is what the bullet says is registered');
+        self::assertStringContainsString('register($grant)', $grantSeam, "EngineBackend::{$grantRow[2]}() no longer registers the sub-agent grant — the bullet names the wrong seam");
         self::assertStringContainsString('new \\SugarCraft\\Code\\Hooks\\BuiltIn\\' . $grantRow[1] . '(', self::sourceOf('Tools/BuiltIn/TaskTool.php'), 'TaskTool no longer binds the sub-agent grant hook — the bullet\'s "TaskTool binds it" lost its referent');
         $guardSeam = self::bodyExcerpt(self::sourceOf('Backend/EngineBackend.php'), $guardRow[3], 3000);
         foreach ([$guardRow[1], $guardRow[2]] as $guardClass) {
@@ -4584,8 +4586,10 @@ final class DocFigureProseDriftTest extends TestCase
         // Claude settings TIER a row was generated from (settings.local.json)
         // — the vendor's own word for its per-checkout override, a fourth
         // unrelated vocabulary. The page's memory-scoped claim still holds.
+        // ScopedBashGrant is the fifth: `local` the shell builtin, in its list
+        // of builtins that change the shell's own state.
         self::assertSame(
-            ['src/Agents/MemoryScope.php', 'src/Hooks/ClaudeSettingsHooks.php', 'src/MCP/McpForeignTranslate.php', 'src/Tui/MediaForm/ImportPng.php'],
+            ['src/Agents/MemoryScope.php', 'src/Agents/ScopedBashGrant.php', 'src/Hooks/ClaudeSettingsHooks.php', 'src/MCP/McpForeignTranslate.php', 'src/Tui/MediaForm/ImportPng.php'],
             array_keys($sites),
             sprintf('the page enumerates every live `%s` carrier by name — a new one appeared, or a judged one moved', $needle),
         );

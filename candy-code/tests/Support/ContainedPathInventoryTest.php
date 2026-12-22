@@ -563,6 +563,9 @@ final class ContainedPathInventoryTest extends TestCase
         $this->assertSame(
             [
                 'Agents/AgentPresetRegistry.php' => 1,
+                // AgentRunProfile::ownFirst(): sorts the user's own presets
+                // behind the project's on the Task roster; order only.
+                'Agents/AgentRunProfile.php' => 1,
                 // PathJailConfig::underneath(): hides() refuses a read under a
                 // hidden root (other runs' worktrees and scratch) unless it lies
                 // in the agent's own scratch directory. Lexical on purpose: the
@@ -664,7 +667,7 @@ final class ContainedPathInventoryTest extends TestCase
             $counts,
         );
 
-        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php']);
+        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php']);
         $this->assertSame(20, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(18, $counts, 'files still holding one');
     }

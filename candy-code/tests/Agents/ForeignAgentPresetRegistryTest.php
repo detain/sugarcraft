@@ -656,11 +656,12 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $presets = $registry->discoverClaude($projectRoot);
 
-        $this->assertSame(['Task(worker, scout)', 'Ls', 'Todo', 'mcp__docs__search'], $presets['lead']->tools);
+        $this->assertSame(['Ls', 'Todo', 'mcp__docs__search'], $presets['lead']->tools);
         $this->assertSame(['Edit'], $presets['lead']->disallowedTools);
         $this->assertSame(['SlashCommand'], $presets['alien']->tools, 'an emptied list would grant every tool');
-        $this->assertCount(1, $registry->warnings());
-        $this->assertStringContainsString('"lead": tools names SlashCommand', $registry->warnings()[0]);
+        $this->assertCount(2, $registry->warnings());
+        $this->assertStringContainsString('by agent name (Task(worker, scout))', $registry->warnings()[0]);
+        $this->assertStringContainsString('"lead": tools names SlashCommand', $registry->warnings()[1]);
     }
 
     /** `mode: subagent` is read back from the file, so an import has to say which file it is. */

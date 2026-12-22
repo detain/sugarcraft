@@ -88,8 +88,8 @@ final class OpencodeToolRules
     /** The catch-all decision, or null when the file writes none. */
     private ?string $base = null;
 
-    /** Whether `tools:` is a plain list of names, which is a roster. */
-    private bool $listed = false;
+    /** @var ?list<string> the tools a plain `tools:` list names: a roster nothing else widens */
+    private ?array $listed = null;
 
     /** @var ?array{allow: list<string>, deny: list<string>, exclusive: bool} */
     private ?array $shell = null;
@@ -115,7 +115,7 @@ final class OpencodeToolRules
             // A YAML list parses to [0 => 'read']: the name is the value.
             if (is_int($tool) && is_string($enabled)) {
                 if (trim($enabled) !== '') {
-                    $this->listed = true;
+                    $this->listed = [...$this->listed ?? [], ...self::toolsNamed(trim($enabled), 'allow')];
                     $this->decide(trim($enabled), 'allow');
                 }
                 continue;
@@ -223,7 +223,7 @@ final class OpencodeToolRules
 
                 return;
             }
-        } elseif ($patterns['ask'] !== [] && $denied !== []) {
+        } elseif ($patterns['ask'] !== [] && $base !== 'ask') {
             $this->warn(sprintf('permission.%s asks before %s — the session\'s own permissions decide instead', $tool, implode(', ', $patterns['ask'])));
         }
 
@@ -255,7 +255,8 @@ final class OpencodeToolRules
         foreach ($patterns as $pattern) {
             foreach (str_ends_with($pattern, ' *') ? [$pattern, rtrim(substr($pattern, 0, -2))] : [$pattern] as $form) {
                 $declaration = 'Bash(' . addcslashes($form, '\\[') . ')';
-                if ($form === '' || trim($form, '* ') === '' || PermissionRule::patternRejectionReason($declaration) !== null) {
+                // opencode expands a leading home directory; a rule here does not.
+                if (trim($form, '* ') === '' || preg_match('#^(~|\$HOME)(/|$)#', $form) === 1 || PermissionRule::patternRejectionReason($declaration) !== null) {
                     $lost[] = $pattern;
                     continue 2;
                 }
@@ -302,17 +303,14 @@ final class OpencodeToolRules
                 $names = [...$names, ...$ours];
             }
         }
-        if ($names !== []) {
-            return array_values(array_unique($names));
-        }
         // An MCP tool is `<server>_<tool>` there and `mcp__<server>__<tool>`
         // here, and where the server name ends is not in the key. A denial may
         // cover too much; a grant may not, so it keeps its own spelling.
-        if ($decision === 'deny' && str_contains($key, '_') && !str_starts_with($key, 'mcp__')) {
-            return [$key, 'mcp__' . str_replace('_', '*', (string) preg_replace('/^mcp_/', '', $key))];
+        if ($decision === 'deny' && strpbrk($key, '_*?') !== false && !isset(self::TOOL_NAMES[$lower]) && !str_starts_with($key, 'mcp__')) {
+            $names = [...$names, $key, 'mcp__' . str_replace('_', '*', (string) preg_replace('/^mcp_/', '', $key))];
         }
 
-        return [$key];
+        return $names === [] ? [$key] : array_values(array_unique($names));
     }
 
     private function resolve(): void
@@ -323,14 +321,16 @@ final class OpencodeToolRules
         }
         $this->disallowedTools = array_map(strval(...), $denied);
 
-        $roster = $this->base === 'deny' || $this->listed;
-        $scopedShell = ($this->shell['exclusive'] ?? false) && ($this->decisions['Bash'] ?? 'deny') !== 'deny';
+        $roster = $this->base === 'deny' || $this->listed !== null;
+        $scopedShell = ($this->shell['exclusive'] ?? false) && ($this->decisions['Bash'] ?? 'deny') !== 'deny'
+            && ($this->listed === null || in_array('Bash', $this->listed, true));
         if (!$roster && !$scopedShell) {
             return;
         }
 
         if ($roster) {
             $names = array_map(strval(...), array_keys($this->decisions, 'allow', true));
+            $names = $this->listed === null ? $names : array_values(array_intersect($names, $this->listed));
             $asked = array_keys($this->decisions, 'ask', true);
             if ($asked !== []) {
                 $this->warn(sprintf('asks before %s, and refuses everything it does not name — left out', implode(', ', $asked)));
