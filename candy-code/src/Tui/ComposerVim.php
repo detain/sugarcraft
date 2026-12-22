@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui;
 
+use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Forms\TextArea\TextArea;
@@ -703,9 +704,10 @@ final class ComposerVim
      * held lines on a NEW row below (`p`) or above (`P`) the caret row and
      * lands the caret at column 0 of the pasted block — a yank of whole lines
      * must not glue text onto the caret's line, that is what charwise is for.
-     * Charwise pastes inline: `p` after the caret's column, `P` at it, caret
-     * one cell past the pasted text — the cursor conventions of the mode the
-     * user just left. A counted paste (`2p`) runs this once per repeat.
+     * Charwise pastes inline: `p` after the glyph under the caret (whole: the
+     * caret rests on its first codepoint), `P` before it, caret one cell past
+     * the pasted text — the cursor conventions of the mode the user just left.
+     * A counted paste (`2p`) runs this once per repeat.
      */
     private static function paste(TextArea $input, self $state, bool $after): TextArea
     {
@@ -732,7 +734,7 @@ final class ComposerVim
 
         $row = $input->row;
         $line = $lines[$row] ?? '';
-        $at = $after ? min(mb_strlen($line, 'UTF-8'), $input->col + 1) : $input->col;
+        $at = $after ? Clusters::boundaryAfter($line, $input->col) : $input->col;
         $spliced = mb_substr($line, 0, $at, 'UTF-8') . $text . mb_substr($line, $at, null, 'UTF-8');
         $next = [...$lines];
         $next[$row] = $spliced;

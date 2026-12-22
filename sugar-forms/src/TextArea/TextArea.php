@@ -611,7 +611,9 @@ final class TextArea implements Model
         $newLines[$this->row] = mb_substr($line, 0, $cut, 'UTF-8')
             . mb_substr($line, $end, null, 'UTF-8');
 
-        return $this->mutate(lines: $newLines);
+        // Normal mode rests ON a glyph: when the text behind the cut fuses
+        // with the text before it, that glyph is the fused one.
+        return $this->mutate(lines: $newLines, col: Clusters::snapDown($newLines[$this->row], $cut));
     }
 
     /**
@@ -1632,7 +1634,7 @@ final class TextArea implements Model
             $newLines             = $this->lines;
             $newLines[$this->row] = mb_substr($line, 0, $cut, 'UTF-8')
                 . mb_substr($line, $end, null, 'UTF-8');
-            return $this->mutate(lines: $newLines, col: $cut);
+            return $this->mutate(lines: $newLines, col: Clusters::snapUp($newLines[$this->row], $cut));
         }
         if ($this->row === 0) {
             return $this;
@@ -1644,7 +1646,9 @@ final class TextArea implements Model
         $newLines = $this->lines;
         $newLines[$this->row - 1] = $merged;
         array_splice($newLines, $this->row, 1);
-        return $this->mutate(lines: $newLines, row: $this->row - 1, col: $newCol);
+        // Snapped UP for insert()'s reason: a removal can fuse the text on its
+        // two sides into one glyph, and the caret must clear all of it.
+        return $this->mutate(lines: $newLines, row: $this->row - 1, col: Clusters::snapUp($merged, $newCol));
     }
 
     private function deleteForward(): self
@@ -1660,7 +1664,7 @@ final class TextArea implements Model
             $newLines             = $this->lines;
             $newLines[$this->row] = mb_substr($line, 0, $cut, 'UTF-8')
                 . mb_substr($line, $end, null, 'UTF-8');
-            return $this->mutate(lines: $newLines);
+            return $this->mutate(lines: $newLines, col: Clusters::snapUp($newLines[$this->row], $cut));
         }
         if ($this->row >= count($this->lines) - 1) {
             return $this;
@@ -1670,7 +1674,7 @@ final class TextArea implements Model
         $newLines = $this->lines;
         $newLines[$this->row] = $merged;
         array_splice($newLines, $this->row + 1, 1);
-        return $this->mutate(lines: $newLines);
+        return $this->mutate(lines: $newLines, col: Clusters::snapUp($merged, $this->col));
     }
 
     private function deleteToLineStart(): self
@@ -1821,7 +1825,7 @@ final class TextArea implements Model
         return $this->mutate(
             lines: $lines,
             row: $r0,
-            col: $c0,
+            col: Clusters::snapUp($lines[$r0], $c0),
             anchorRow: null,
             anchorCol: null,
             anchorSet: true,

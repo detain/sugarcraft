@@ -77,6 +77,18 @@ final class Clusters
     }
 
     /**
+     * The first cluster boundary at or after `$offset` — `$offset` itself
+     * when it names a boundary, the cluster's end when it sits inside one.
+     * Out-of-range offsets clamp to the string's ends.
+     */
+    public static function boundaryAtOrAfter(string $text, int $offset): int
+    {
+        $floor = self::boundaryAtOrBefore($text, $offset);
+
+        return $floor >= $offset ? $floor : self::boundaryAfter($text, $offset);
+    }
+
+    /**
      * One walk, both backward-facing answers: [at-or-before, strictly-before]
      * for `$offset` clamped into `0..length`.
      *

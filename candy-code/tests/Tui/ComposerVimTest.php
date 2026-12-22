@@ -214,6 +214,24 @@ final class ComposerVimTest extends TestCase
         self::assertSame([0, 3], [$before->row, $before->col], 'the caret one-past mirrors p');
     }
 
+    /**
+     * The caret rests on the FIRST codepoint of a glyph, so "after the caret"
+     * is after all of them: one codepoint further would cut the variation
+     * selector or the skin tone off the glyph and glue it to the pasted text.
+     */
+    public function testCharwisePasteNeverSplitsTheGlyphUnderTheCaret(): void
+    {
+        $state = new ComposerVim(null, 'XY', false);
+
+        foreach (['variation selector' => "\u{2764}\u{FE0F}", 'skin tone' => "\u{1F44D}\u{1F3FD}", 'combining mark' => "e\u{0301}"] as $label => $glyph) {
+            [$mid] = ComposerVim::start($this->k('p'), $this->widget("a{$glyph}b", 0, 1), $state);
+            self::assertSame("a{$glyph}XYb", $mid->value(), "{$label}: mid-line");
+
+            [$end] = ComposerVim::start($this->k('p'), $this->widget("a{$glyph}", 0, 1), $state);
+            self::assertSame("a{$glyph}XY", $end->value(), "{$label}: at the end of the line");
+        }
+    }
+
     public function testPasteWithAnEmptyRegisterDoesNothing(): void
     {
         $input = $this->widget('alpha', 0, 2);

@@ -129,6 +129,24 @@ final class EscWordMotionTest extends TestCase
     }
 
     /**
+     * U+06DD forms one glyph with the space after it, so the word ends inside
+     * a glyph. Rounded down, that is where the caret already stood, and every
+     * further press stayed there; the motion lands behind the glyph instead.
+     */
+    public function testForwardWordMotionPassesASignThatFusesWithTheNextSpace(): void
+    {
+        foreach (['Alt+Right' => new KeyMsg(KeyType::Right, alt: true), 'ESC f' => $this->esc('f')] as $label => $key) {
+            $chat = $this->drive(new Chat(inputBuf: "foo \u{06DD} bar"), new KeyMsg(KeyType::Home));
+            $stops = [];
+            for ($i = 0; $i < 3; $i++) {
+                $chat = $this->drive($chat, $key);
+                $stops[] = $chat->inputCursorOffset();
+            }
+            $this->assertSame([3, 6, 9], $stops, $label);
+        }
+    }
+
+    /**
      * The arm is exactly the two runes. Ctrl+B/Ctrl+F fall past the
      * `!$msg->ctrl` guard to the ctrl-Char arm, where since ISS-047 they are
      * DROPPED rather than typed (they typed their letter before that round,

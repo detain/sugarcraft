@@ -54,6 +54,16 @@ final class ClustersTest extends TestCase
         self::assertSame($total, Clusters::boundaryAfter(self::EMOJI_FAMILY, $total));
     }
 
+    public function testAtOrAfterKeepsABoundaryAndRoundsUpInsideACluster(): void
+    {
+        self::assertSame(3, Clusters::boundaryAtOrAfter(self::CAFE, 3));
+        self::assertSame(5, Clusters::boundaryAtOrAfter(self::CAFE, 4));
+        self::assertSame(0, Clusters::boundaryAtOrAfter(self::CAFE, 0));
+        self::assertSame(5, Clusters::boundaryAtOrAfter(self::CAFE, 5));
+        self::assertSame(0, Clusters::boundaryAtOrAfter(self::CAFE, -3));
+        self::assertSame(5, Clusters::boundaryAtOrAfter(self::CAFE, 9));
+    }
+
     public function testClampsAtBothEnds(): void
     {
         $text = 'a' . self::CAFE;

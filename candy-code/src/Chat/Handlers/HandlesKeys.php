@@ -44,6 +44,7 @@ use SugarCraft\Code\Tui\SessionPicker;
 use SugarCraft\Code\Tui\SessionTabs;
 use SugarCraft\Code\Tui\TextSelection;
 use SugarCraft\Code\Tui\Components\PaneLabel;
+use SugarCraft\Code\Support\Clusters;
 use SugarCraft\Code\Support\SystemClipboard;
 use SugarCraft\Code\Attachments\FileMentions;
 use SugarCraft\Code\Attachments\MentionIndex;
@@ -1072,8 +1073,12 @@ trait HandlesKeys
             //     moves one character rather than one word.
             ($msg->type === KeyType::Left && ($msg->alt || $msg->ctrl))
                 => [$this->withInputCursor($this->wordLeftOffset()), null],
+            // Rightward the boundary is rounded UP to a glyph's end: a few
+            // signs (U+06DD) form one glyph with the space after them, the
+            // word ends inside it, and the widget rounds a caret DOWN - back
+            // to where it already was, on every press.
             ($msg->type === KeyType::Right && ($msg->alt || $msg->ctrl))
-                => [$this->withInputCursor($this->wordRightOffset()), null],
+                => [$this->withInputCursor(Clusters::boundaryAtOrAfter($this->inputBuf, $this->wordRightOffset())), null],
             // The ESC-prefix spelling of the two arms above (E2). Checked with
             // `!$msg->ctrl` so a ctrl-flagged rune keeps falling through to
             // the ctrl-Char arm below — since ISS-047 that arm DROPS `ctrl:
@@ -1082,7 +1087,7 @@ trait HandlesKeys
             $msg->type === KeyType::Char && $msg->alt && !$msg->ctrl && $msg->rune === 'b'
                 => [$this->withInputCursor($this->wordLeftOffset()), null],
             $msg->type === KeyType::Char && $msg->alt && !$msg->ctrl && $msg->rune === 'f'
-                => [$this->withInputCursor($this->wordRightOffset()), null],
+                => [$this->withInputCursor(Clusters::boundaryAtOrAfter($this->inputBuf, $this->wordRightOffset())), null],
             // Roadmap 5.7-1 (decision D8): `Alt+M` toggles plan mode.
             // Shift+Tab stays the shell's backward pane cycle.
             $msg->type === KeyType::Char && $msg->alt && !$msg->ctrl && strtolower($msg->rune) === 'm'

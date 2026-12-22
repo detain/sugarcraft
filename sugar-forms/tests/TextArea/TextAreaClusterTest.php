@@ -186,6 +186,40 @@ final class TextAreaClusterTest extends TestCase
         $this->assertSame(2, $t->column());
     }
 
+    /**
+     * Removing what stood between a base and a mark fuses the two. The caret
+     * clears the fused glyph, as it does when typing causes the fusion, so the
+     * next typed character lands beside it and not inside it.
+     */
+    public function testARemovalThatFusesAGlyphLeavesTheCaretBehindIt(): void
+    {
+        $joinedByBackspace = $this->press($this->focused("e\n" . self::MARK . 'x')->setCursor(1, 0), KeyType::Backspace);
+        $joinedByDelete    = $this->press($this->focused("e\n" . self::MARK . 'x')->setCursor(0, 1), KeyType::Delete);
+        $cutByBackspace    = $this->press($this->focused("e\x07" . self::MARK . 'x')->setCursor(0, 2), KeyType::Backspace);
+        $cutByDelete       = $this->press($this->focused("e\x07" . self::MARK . 'x')->setCursor(0, 1), KeyType::Delete);
+        $cutBySelection    = $this->press(
+            $this->focused("e\x07" . self::MARK . 'x')->withSelect(0, 1)->setCursor(0, 2),
+            KeyType::Char,
+            'x',
+            ctrl: true,
+        );
+
+        foreach ([$joinedByBackspace, $joinedByDelete, $cutByBackspace, $cutByDelete, $cutBySelection] as $i => $t) {
+            self::assertSame(self::EACUTE . 'x', $t->value(), "case {$i}: the text fused");
+            self::assertSame(2, $t->column(), "case {$i}: the caret is behind the fused glyph");
+            self::assertSame(self::EACUTE . 'zx', $this->press($t, KeyType::Char, 'z')->value(), "case {$i}: typing cannot split it");
+        }
+    }
+
+    public function testVimDeleteRestsOnTheGlyphItFuses(): void
+    {
+        $t = $this->focused("e\x07" . self::MARK . 'x')->withVimMode()->setCursor(0, 1);
+        $t = $this->press($t, KeyType::Char, 'x');
+
+        self::assertSame(self::EACUTE . 'x', $t->value());
+        self::assertSame(0, $t->column());
+    }
+
     public function testAsciiInsertAdvancesByOne(): void
     {
         $t = $this->home($this->focused('bc'))->insertRune('a');
