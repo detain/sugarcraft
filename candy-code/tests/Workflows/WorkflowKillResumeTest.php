@@ -190,11 +190,7 @@ final class WorkflowKillResumeTest extends TestCase
         $failed = $this->engine()->runPlan($this->plans()->fromYamlString(self::SWEEP_PLAN), self::SWEEP_PLAN);
         self::assertSame(WorkflowStatus::Failed, $failed->status);
         if ($older) {
-            $stage = $this->plans()->fromYamlString(self::SWEEP_PLAN)->stages[0];
-            unset($stage['steps']);
-            $this->editRecord($failed->workflowId, static fn (array $record): array => array_replace_recursive($record, [
-                'mapProgress' => ['hash' => hash('sha256', (string) json_encode($stage, \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION))],
-            ]));
+            $this->olderLedger($failed->workflowId, self::SWEEP_PLAN);
         }
         unlink($this->root . '/prompts');
 
@@ -462,6 +458,102 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame($dispatched, $this->prompts());
     }
 
+    private const RELEASE_PLAN = <<<'YAML'
+        name: release
+        stages:
+          - {name: build, agent: coder, prompt: "build {{version}}"}
+          - {name: ship, agent: coder, prompt: "ship {{version}} {{build.output}}"}
+        YAML;
+
+    /** @return iterable<string, array{bool, string, string, list<string>}> an older record, how the first run ended, where the second stopped, what the third dispatches */
+    public static function changedContexts(): iterable
+    {
+        foreach (['this version' => false, 'an older one' => true] as $by => $older) {
+            yield "{$by}: killed run, resume killed before it started" => [$older, 'run ship 1 built 1', 'plan-stored', ['build 2', 'ship 2 built 2']];
+            yield "{$by}: killed run, resume killed in its first stage" => [$older, 'run ship 1 built 1', 'run build 2', ['build 2', 'ship 2 built 2']];
+            yield "{$by}: finished run, resume killed in its first stage" => [$older, '', 'run build 2', ['build 2', 'ship 2 built 2']];
+            yield "{$by}: killed run, resume killed in its second stage" => [$older, 'run ship 1 built 1', 'run ship 2 built 2', ['ship 2 built 2']];
+        }
+    }
+
+    /**
+     * @dataProvider changedContexts
+     * @param list<string> $dispatched
+     */
+    public function testAResumeWithANewContextKilledEarlyNeverHandsTheOldResultsOn(bool $older, string $first, string $second, array $dispatched): void
+    {
+        $this->answers = ['build 1' => 'built 1', 'build 2' => 'built 2'];
+        $runId = $first === ''
+            ? $this->engine()->runPlan($this->plans()->fromYamlString(self::RELEASE_PLAN), self::RELEASE_PLAN, ['version' => '1'])->workflowId
+            : $this->runKilledAt(self::RELEASE_PLAN, $first, context: ['version' => '1']);
+        if ($older) {
+            $this->editRecord($runId, static fn (array $record): array => array_diff_key($record, ['planContext' => true]));
+        }
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId, context: ['version' => '2']), $second);
+        unlink($this->root . '/prompts');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($dispatched, $this->prompts());
+        self::assertSame('built 2', $resumed->stageResults[0]->output);
+    }
+
+    /** The record of the old context is still the right answer to the old context. */
+    public function testGoingBackToTheOldContextCarriesItsResults(): void
+    {
+        $runId = $this->runKilledAt(self::RELEASE_PLAN, 'run ship 1 ok', context: ['version' => '1']);
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId, context: ['version' => '2']), 'plan-stored');
+        unlink($this->root . '/prompts');
+
+        $this->engine()->resumePlan($runId, context: ['version' => '1']);
+
+        self::assertSame(['ship 1 ok'], $this->prompts());
+    }
+
+    /** With a new context every row still to do is asked again, a finished one is not. */
+    public function testANewContextKeepsWhatTheBoardSaysIsDone(): void
+    {
+        $plan = str_replace('work {{item.id}}', 'work {{item.id}} {{version}}', self::QUEUE_PLAN);
+        $runId = $this->runKilledAt($plan, 'item-recorded', 2, ['version' => '1']);
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId, context: ['version' => '2']), 'plan-stored');
+        unlink($this->root . '/prompts');
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work F 2', 'check F'], $this->prompts());
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
+    }
+
+    /** An older ledger is translated by the plan it was written under, which a killed resume has replaced. */
+    public function testAnOlderLedgerSurvivesAKilledResumeWithAnEditedPlan(): void
+    {
+        $this->files('a', 'b');
+        $runId = $this->runKilledAt(self::SWEEP_PLAN, 'run work files/b.txt');
+        $this->olderLedger($runId, self::SWEEP_PLAN);
+        $edited = str_replace('type: map', "type: map\n    minSuccess: 1", self::SWEEP_PLAN);
+        $this->killedAt(fn (WorkflowEngine $engine): WorkflowResult => $engine->resumePlan($runId, $this->plans()->fromYamlString($edited), $edited), 'plan-stored');
+        unlink($this->root . '/prompts');
+
+        $this->engine()->resumePlan($runId);
+
+        self::assertSame(['work files/b.txt'], $this->prompts());
+    }
+
+    /** A record that says its run was running when it died is read like one that says paused. */
+    public function testARecordLeftRunningStillHoldsItsRows(): void
+    {
+        $runId = $this->runKilledAt(self::QUEUE_PLAN, 'run work D');
+        $this->editRecord($runId, static fn (array $record): array => array_replace($record, ['status' => 'running']));
+
+        $resumed = $this->engine()->resumePlan($runId);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['B' => 'completed', 'D' => 'completed', 'F' => 'completed'], self::itemStatuses($resumed));
+        self::assertSame(['B' => 'done by ok', 'D' => 'done by ok', 'F' => 'done by ok'], $this->rows());
+    }
+
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {
@@ -485,27 +577,37 @@ final class WorkflowKillResumeTest extends TestCase
      */
     private function runKilledAt(string $plan, string $point, int $pass = 1, array $context = []): string
     {
-        $pid = $this->forkTracked();
-        self::assertNotSame(-1, $pid);
-        if ($pid === 0) {
-            $this->runToThePoint($plan, $point, $pass, $context);
-        }
-        pcntl_waitpid($pid, $status);
-        $this->forgetForkedChild($pid);
-        self::assertTrue(pcntl_wifsignaled($status));
-        self::assertFileDoesNotExist($this->root . '/ended', (string) @file_get_contents($this->root . '/ended'));
+        $this->killedAt(fn (WorkflowEngine $engine): WorkflowResult => $engine->runPlan($this->plans()->fromYamlString($plan), $plan, $context), $point, $pass);
 
         return 'plan-' . substr(hash('sha256', $plan), 0, 8) . '-1';
     }
 
     /**
-     * The child's half of {@see runKilledAt()}: a run that never reaches the
+     * Drive a run in a child that kills itself the $pass-th time it reaches $point.
+     *
+     * @param \Closure(WorkflowEngine): WorkflowResult $drive
+     */
+    private function killedAt(\Closure $drive, string $point, int $pass = 1): void
+    {
+        $pid = $this->forkTracked();
+        self::assertNotSame(-1, $pid);
+        if ($pid === 0) {
+            $this->runToThePoint($drive, $point, $pass);
+        }
+        pcntl_waitpid($pid, $status);
+        $this->forgetForkedChild($pid);
+        self::assertTrue(pcntl_wifsignaled($status));
+        self::assertFileDoesNotExist($this->root . '/ended', (string) @file_get_contents($this->root . '/ended'));
+    }
+
+    /**
+     * The child's half of {@see killedAt()}: a run that never reaches the
      * point leaves a note, which the parent refuses. (Its exit says nothing:
      * a forked child leaves by SIGKILL either way.)
      *
-     * @param array<string, mixed> $context
+     * @param \Closure(WorkflowEngine): WorkflowResult $drive
      */
-    private function runToThePoint(string $plan, string $point, int $pass, array $context): never
+    private function runToThePoint(\Closure $drive, string $point, int $pass): never
     {
         try {
             $interfere = $this->interfere;
@@ -517,12 +619,22 @@ final class WorkflowKillResumeTest extends TestCase
             };
             $engine = $this->engine();
             $engine->setCheckpointObserver($this->observer);
-            $ended = $engine->runPlan($this->plans()->fromYamlString($plan), $plan, $context)->status->value;
+            $ended = $drive($engine)->status->value;
         } catch (\Throwable $e) {
             $ended = $e->getMessage();
         }
         file_put_contents($this->root . '/ended', "{$ended} without reaching \"{$point}\"");
         ForkedChild::exitNow(0);
+    }
+
+    /** Give the record's item ledger the name an older version would have. */
+    private function olderLedger(string $runId, string $plan): void
+    {
+        $stage = $this->plans()->fromYamlString($plan)->stages[0];
+        unset($stage['steps']);
+        $this->editRecord($runId, static fn (array $record): array => array_replace_recursive($record, [
+            'mapProgress' => ['hash' => hash('sha256', (string) json_encode($stage, \JSON_UNESCAPED_SLASHES | \JSON_PRESERVE_ZERO_FRACTION))],
+        ]));
     }
 
     /** @param \Closure(array<string, mixed>): array<string, mixed> $edit */

@@ -422,9 +422,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * engine started or resumed — the keys whose record is KEPT at every
      * terminal (completed, failed, cancelled) instead of withdrawn, carries
      * `planRun: true`, and records a whole-declaration hash for every settled
-     * stage ({@see planStageHash()}).
+     * stage ({@see planStageHash()}). Each maps to the identity of the context
+     * it was started with, which the record repeats (`planContext`).
      *
-     * @var array<string, true>
+     * @var array<string, string>
      */
     private array $planRuns = [];
 
@@ -1652,7 +1653,12 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * outputs, so its recorded answer can no longer be trusted. A context
      * that differs from the one the run was started (or last resumed) with
      * carries nothing at all — the declaration hash cannot see what a
-     * `{{key}}` will render to. Null $context reuses the stored one.
+     * `{{key}}` will render to. Null $context reuses the stored one. The
+     * comparison is with the context the RECORD names as its own, not with the
+     * stored one: the stored plan and context are replaced as soon as a resume
+     * starts, the record only once something of the new run has settled, and a
+     * kill between the two must not leave the old results looking like answers
+     * to the new context.
      *
      * The run keeps its ID; its record and stored plan are rewritten. The
      * result's totals count only THIS call's spend (carried stages cost
@@ -1714,12 +1720,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $context ??= $storedContext;
             self::refuseReservedContextKeys($context);
 
-            if (is_array($data['mapProgress'] ?? null)) {
-                $data['mapProgress'] = FanOutIdentity::adoptPlan($data['mapProgress'], fn (): Workflow => $this->registry->fromYamlString($stored['plan'], self::PLAN_SOURCE));
+            if ($data !== null) {
+                $data = $this->adoptOlderRecord($data, $recordFile, $stored['plan'], $storedContext);
             }
-
-            $sameContext = self::canonicalJson($context) === self::canonicalJson($storedContext);
-            [$carry, $prior] = $data === null || !$sameContext ? [0, []] : $this->planPrefix($workflow, $data);
+            [$carry, $prior] = $data === null || $data['planContext'] !== self::contextIdentity($context) ? [0, []] : $this->planPrefix($workflow, $data);
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
                 ? [...self::withSanitizedResults(is_array($data['context'] ?? null) ? $data['context'] : []), ...$context]
                 : $context;
@@ -1739,7 +1743,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             $this->storePlan($runId, $planYaml, $context);
-            $this->planRuns[$runId] = true;
+            $this->checkpoint('plan-stored');
+            $this->planRuns[$runId] = self::contextIdentity($context);
             $this->runStartedSink?->__invoke($runId, $workflow, $this->startedBy[$runId] ?? null);
 
             return $this->underBudget(
@@ -1759,7 +1764,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
      */
     private function runPlanFrom(string $runId, Workflow $workflow, array $context, int $carry, array $prior, ?CancellationSource $cancellation = null): WorkflowResult
     {
-        $this->planRuns[$runId] = true;
+        // A resume has named the context already; $context here is that one plus
+        // the outputs of the stages it carries.
+        $this->planRuns[$runId] ??= self::contextIdentity($context);
         $pauseRequested = false;
         // A full closure for the by-reference out parameter (see resume()).
         // Interruptible only for a caller that owns the process lifecycle and
@@ -1871,7 +1878,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $name = is_array($stage) ? (string) ($stage['name'] ?? '') : '';
         $wave = is_array($data['dynamicWaves'] ?? null) ? ($data['dynamicWaves'][$name] ?? null) : null;
         if (!is_array($stage) || !isset($stage['from']['queue']) || !is_array($wave)
-            || ($data['status'] ?? null) !== WorkflowStatus::Paused->value) {
+            || !in_array($data['status'] ?? null, [WorkflowStatus::Paused->value, WorkflowStatus::Running->value], true)) {
             return [];
         }
         // A record older than the wave's own identity has the item ledger's.
@@ -1902,6 +1909,40 @@ final class WorkflowEngine implements WorkflowEngineInterface
         } catch (\JsonException) {
             return '';
         }
+    }
+
+    /**
+     * $data with what an older version's record leaves to the stored plan
+     * beside it, written back before that plan is replaced: the context the
+     * run was started with, and the present name of its item ledger.
+     *
+     * @param array<string, mixed> $data the record
+     * @param array<string, mixed> $storedContext
+     * @return array<string, mixed> with a `planContext`
+     */
+    private function adoptOlderRecord(array $data, string $recordFile, string $storedPlan, array $storedContext): array
+    {
+        $adopted = $data;
+        if (!is_string($data['planContext'] ?? null)) {
+            $adopted['planContext'] = self::contextIdentity($storedContext);
+        }
+        if (is_array($data['mapProgress'] ?? null)) {
+            $adopted['mapProgress'] = FanOutIdentity::adoptPlan($data['mapProgress'], fn (): Workflow => $this->registry->fromYamlString($storedPlan, self::PLAN_SOURCE));
+        }
+        if ($adopted !== $data) {
+            // The mtime is the dead writer's heartbeat, not ours.
+            $heartbeat = @filemtime($recordFile);
+            AtomicJsonFile::new($recordFile)->withPermissions(0600)->write($adopted);
+            $heartbeat === false || @touch($recordFile, $heartbeat);
+        }
+
+        return $adopted;
+    }
+
+    /** @param array<string, mixed> $context */
+    private static function contextIdentity(array $context): string
+    {
+        return hash('sha256', self::canonicalJson($context));
     }
 
     /** P1-8: a JSON value with every object's keys sorted, so key order never reads as a change. */
@@ -2888,6 +2929,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // its stored plan, never from the registry.
         if (isset($this->planRuns[$key])) {
             $data['planRun'] = true;
+            $data['planContext'] = $this->planRuns[$key];
         }
 
         $currentStage = $slotToken === null || $clean ? null : ($this->liveRuns[$slotToken]['currentStage'] ?? null);
@@ -9831,10 +9873,11 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * Install (or clear with null) an observer told the name of each point
-     * between two durable writes as the run passes it: `queue-intended`,
-     * `queue-claimed`, `item-recorded`, `item-settled`, `round-recorded`. Each
-     * is a place a kill can land and a resume has an answer for ({@see
-     * QueueWave}, {@see MapItemLedger}, {@see ReviewFixState}); a test stops the
+     * between two durable writes as the run passes it: `plan-stored` (a
+     * resume's), `queue-intended`, `queue-claimed`, `item-recorded`,
+     * `item-settled`, `agent-recorded`, `round-recorded`. Each is a place a kill can land and a resume has an answer for ({@see
+     * QueueWave}, {@see MapItemLedger}, {@see ParallelAgentLedger}, {@see
+     * ReviewFixState}, {@see resumePlan()}); a test stops the
      * process there instead of guessing at the moment.
      *
      * @internal
