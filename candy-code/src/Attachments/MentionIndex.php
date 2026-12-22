@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Attachments;
 
+use React\Promise\PromiseInterface;
+use SugarCraft\Code\Support\ForkedWork;
 use SugarCraft\Code\Tui\LoopBlame;
 use SugarCraft\Code\Workspace\GitRunner;
 use SugarCraft\Fuzzy\Matcher\SmithWatermanMatcher;
@@ -19,15 +21,17 @@ use SugarCraft\Fuzzy\ScoringProfile;
  * at any file, so every file is a candidate.
  *
  * One listing per canonical root per process (a memo, like the repo map's),
- * dropped at every turn end: {@see \SugarCraft\Code\Host\TurnRunner::complete()}
- * calls {@see self::forget()} as its first act (C-WEB-1.c), so files a turn
+ * marked STALE at every turn end: {@see \SugarCraft\Code\Host\TurnRunner::complete()}
+ * calls {@see self::expire()} as its first act (C-WEB-1.c), so files a turn
  * wrote — by Write, ApplyPatch or Bash — are listed at the next `@` popup, in
  * the TUI and over serve alike (the server's `fs.search` answers through this
  * same memo, except for a showHidden request against a non-git root — that one
- * consults a live walk, because the memo's stand-in listing skips dotfiles). What stays stale until that close is a file created while a
- * turn is still open (the user's own edits, say); the memo is process-wide,
- * so the refresh costs one re-list per root per turn end — the same bounded
- * `git ls-files` as a session's first `@`. The unique-prefix completion in
+ * consults a live walk, because the memo's stand-in listing skips dotfiles).
+ * Nothing is listed until somebody asks: most turns are followed by no `@` at
+ * all. Then {@see self::refresh()} lists in a child process, and the popup
+ * shows the held list ({@see self::rankHeld()}) until the new one is in. What
+ * stays out until that close is a file created while a
+ * turn is still open (the user's own edits, say). The unique-prefix completion in
  * {@see FileMentions::complete()} is NOT memoized at all, so it remains the
  * cold-index fallback — a brand-new file it can see through a live directory
  * read is completable by Tab the moment it exists, even mid-turn while the
@@ -107,6 +111,15 @@ final class MentionIndex
     /** @var array<string, bool> which canonical roots the cold discovery answered from git's own listing (true) rather than the bounded walk stand-in (false) */
     private static array $gitSourceMemo = [];
 
+    /** @var array<string, true> canonical roots whose held listing predates the last {@see self::expire()} */
+    private static array $stale = [];
+
+    /** @var array<string, PromiseInterface<mixed>> the refresh in flight, per canonical root */
+    private static array $refreshing = [];
+
+    /** Moves whenever listings go stale or are dropped, so a refresh that began earlier cannot pass for current. */
+    private static int $epoch = 0;
+
     private static ?SmithWatermanMatcher $matcher = null;
 
     private function __construct()
@@ -129,24 +142,88 @@ final class MentionIndex
     }
 
     /**
-     * Fill the listing memo without ranking anything (rank 43, CC4-REST,
-     * 2026-12-11). TurnRunner::complete() calls this at the turn end for the
-     * root the turn named: one process-wide forget per turn end used to leave
-     * the next `@` paying the same bounded re-list as today's first `@` — this
-     * moves that bounded re-list off the keystroke path onto the turn-end
-     * event, where the tree is known to have changed. Idempotent through the
-     * memo: an already-warm root does zero filesystem work. No timers, no
-     * subscriptions: it only ever rides an event that already
-     * exists.
+     * Mark every held listing stale. The lists themselves stay, for
+     * {@see self::rankHeld()}; every other reader lists again.
      */
-    public static function prewarm(string $root): void
+    public static function expire(): void
+    {
+        self::$epoch++;
+        foreach (array_keys(self::$filesMemo) as $root) {
+            self::$stale[$root] = true;
+        }
+    }
+
+    /**
+     * Whether the listing held for $root is stale and nobody is replacing it
+     * yet. No filesystem work while nothing is stale: it is asked after every
+     * message.
+     */
+    public static function wantsRefresh(string $root): bool
+    {
+        if (self::$stale === []) {
+            return false;
+        }
+        $key = realpath($root);
+
+        return $key !== false && isset(self::$stale[$key]) && !isset(self::$refreshing[$key]);
+    }
+
+    /**
+     * List $root in a child process if its listing is stale or was never
+     * taken. Null when there is nothing to wait for; one refresh per root runs
+     * at a time and every caller gets that one. The promise never rejects: a
+     * child that failed drops the listing, and the next reader takes it itself.
+     *
+     * @return PromiseInterface<mixed>|null
+     */
+    public static function refresh(string $root): ?PromiseInterface
     {
         $key = realpath($root);
-        if ($key === false || !is_dir($key)) {
-            return;
+        if ($key === false || !is_dir($key) || (isset(self::$filesMemo[$key]) && !isset(self::$stale[$key]))) {
+            return null;
+        }
+        if (isset(self::$refreshing[$key])) {
+            return self::$refreshing[$key];
         }
 
-        self::listingOf($key);
+        $epoch = self::$epoch;
+        $settled = false;
+        $refresh = ForkedWork::run(static function () use ($key): array {
+            $files = self::discover($key);
+
+            return ['files' => $files, 'git' => self::$gitSourceMemo[$key]];
+        })->then(static function (mixed $told) use ($key, $epoch, &$settled): void {
+            $settled = true;
+            unset(self::$refreshing[$key]);
+            if (!is_array($told)) {
+                self::forget($key);
+
+                return;
+            }
+            self::hold($key, $told['files'], $told['git']);
+            if ($epoch !== self::$epoch) {
+                // A turn ended while the child was listing: newer than what
+                // was held, but not known to be current.
+                self::$stale[$key] = true;
+            }
+        }, static function (\Throwable $e) use ($key, &$settled): void {
+            $settled = true;
+            unset(self::$refreshing[$key]);
+            self::forget($key);
+        });
+        if (!$settled) {
+            self::$refreshing[$key] = $refresh;
+        }
+
+        return $refresh;
+    }
+
+    /** @param list<string> $files */
+    private static function hold(string $rootReal, array $files, bool $git): void
+    {
+        self::drop($rootReal);
+        self::$filesMemo[$rootReal] = $files;
+        self::$gitSourceMemo[$rootReal] = $git;
     }
 
     /**
@@ -181,6 +258,10 @@ final class MentionIndex
      */
     private static function listingOf(string $rootReal): array
     {
+        if (isset(self::$stale[$rootReal])) {
+            self::drop($rootReal);
+        }
+
         return self::$filesMemo[$rootReal] ??= LoopBlame::during(LoopBlame::MENTION_INDEX, static fn (): array => self::discover($rootReal));
     }
 
@@ -202,7 +283,31 @@ final class MentionIndex
             return [];
         }
 
-        $files = self::listingOf($rootReal);
+        return self::ranked($partial, $rootReal, self::listingOf($rootReal), $limit);
+    }
+
+    /**
+     * {@see self::rank()} over the listing as it is held, stale or not: for a
+     * popup that is drawn again when {@see self::refresh()} brings the new one.
+     *
+     * @return list<array{path: string, subject: string, indices: list<int>, score: int}>
+     */
+    public static function rankHeld(string $partial, string $root, int $limit = self::POPUP_LIMIT): array
+    {
+        $rootReal = realpath($root);
+        if ($rootReal === false || !isset(self::$filesMemo[$rootReal]) || !is_dir($rootReal)) {
+            return self::rank($partial, $root, $limit);
+        }
+
+        return self::ranked($partial, $rootReal, self::$filesMemo[$rootReal], $limit);
+    }
+
+    /**
+     * @param list<string> $files the held listing of $rootReal
+     * @return list<array{path: string, subject: string, indices: list<int>, score: int}>
+     */
+    private static function ranked(string $partial, string $rootReal, array $files, int $limit): array
+    {
         if ($files === [] || $limit < 1) {
             return [];
         }
@@ -612,19 +717,19 @@ final class MentionIndex
     }
 
     /**
-     * Drop the memos. Production calls this from
-     * {@see \SugarCraft\Code\Host\TurnRunner::complete()} at every turn end
-     * (C-WEB-1.c) — that is what makes a file the turn wrote visible to the
-     * next `@` without a restart — and tests use it as the process-wide reset
-     * around their own fixtures. The per-root arm drops ALL FOUR memos: a
-     * root that was primed and then deleted no longer resolves, and its
-     * entries still answer to the caller's canonical string (rank() keys its
-     * memo the same `realpath ?: $root` way), so the drop stays total
-     * whichever way the directory left.
+     * Drop the memos: the process-wide reset, and tests' own around their
+     * fixtures. The per-root arm drops everything held for the root: one that
+     * was listed and then deleted no longer resolves, and its entries still
+     * answer to the caller's canonical string (rank() keys its memo the same
+     * `realpath ?: $root` way), so the drop stays total whichever way the
+     * directory left.
      */
     public static function forget(?string $root = null): void
     {
+        self::$epoch++;
         if ($root === null) {
+            self::$stale = [];
+            self::$refreshing = [];
             self::$filesMemo = [];
             self::$lowerMemo = [];
             self::$rankMemo = [];
@@ -634,8 +739,12 @@ final class MentionIndex
             return;
         }
 
-        $key = realpath($root) ?: $root;
-        unset(self::$filesMemo[$key], self::$lowerMemo[$key], self::$gitSourceMemo[$key]);
+        self::drop(realpath($root) ?: $root);
+    }
+
+    private static function drop(string $key): void
+    {
+        unset(self::$filesMemo[$key], self::$lowerMemo[$key], self::$gitSourceMemo[$key], self::$stale[$key]);
         foreach (array_keys(self::$rankMemo) as $memoKey) {
             if (str_starts_with($memoKey, $key . "\0")) {
                 unset(self::$rankMemo[$memoKey]);

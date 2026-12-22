@@ -947,6 +947,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
          * of its own may not reach past ({@see withJailAllow()}).
          */
         private readonly ?AgentPathJail $worktreeJail = null,
+        /** False on an engine whose prompts describe no repository. @see withoutRepositoryContext() */
+        private readonly bool $repositoryContext = true,
     ) {}
 
     public static function new(ProviderInterface $provider, string $model): self
@@ -1634,6 +1636,34 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     public function withoutHooks(): self
     {
         return $this->mutate(['hookManager' => null, 'hooksDisabled' => true]);
+    }
+
+    /**
+     * An engine for short side calls — a title, the next-prompt suggestion —
+     * whose own prompt says everything the model needs: no repository maps, no
+     * project rules, instructions or memory in the system prompt, and none of
+     * the work of gathering them.
+     *
+     * That work is not only wasted, it is repeated. A side call has no session
+     * id and sends an unrelated short history each time, which the prompt memo
+     * can only read as a rewritten conversation, so every call used to throw
+     * the layers away and walk the checkout again, on the event loop.
+     */
+    public function withoutRepositoryContext(): self
+    {
+        return $this->mutate(['repositoryContext' => false]);
+    }
+
+    /**
+     * $title for the side calls the event loop makes beside the conversation
+     * (title, next-prompt suggestion, `/btw`, recap, goal judge, commit
+     * subject): each frames its own question. The permission reviewer and the
+     * prompt hooks use the title backend as it is, because a project rule may
+     * bear on what they decide.
+     */
+    public static function forSideCalls(?Backend $title): ?Backend
+    {
+        return $title instanceof self ? $title->withoutRepositoryContext() : $title;
     }
 
     /**
@@ -3510,7 +3540,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         ?int $maxOutputTokens = null,
         bool $redactToolOutput = false,
     ): Runtime {
-        return (new Runtime(
+        $runtime = (new Runtime(
             $this->provider,
             $hooks,
             parallelToolCalls: $parallelToolCalls,
@@ -3539,6 +3569,8 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // reaches every request of its turns, summaries included.
             affinityKey: $this->affinityKey,
         ))->withSessionPromptMemo($this->sessionPromptMemo);
+
+        return $this->repositoryContext ? $runtime : $runtime->withoutRepositoryContext();
     }
 
     /**
@@ -3656,6 +3688,10 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      */
     private function beginSessionTurn(array $history): void
     {
+        if (!$this->repositoryContext) {
+            return;
+        }
+
         $rowKeys = [];
         foreach (Message::agentVisible($history) as $row) {
             $rowKeys[] = hash('xxh128', $row->role->value . "\0" . $row->content);
@@ -4622,14 +4658,14 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      */
     private function primeSymbolMapForTurn(?CancellationSource $cancellation): ?PromiseInterface
     {
-        if (\SugarCraft\Code\Context\SymbolMapBlock::disabledByEnvironment()) {
+        if (!$this->repositoryContext || \SugarCraft\Code\Context\SymbolMapBlock::disabledByEnvironment()) {
             return null;
         }
 
         $app = $this->sessionApp();
         $sink = \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::current();
         try {
-            $priming = $this->newRuntime(new HookManager(new HookRegistry()))->primeSymbolMapAsync($app, $cancellation);
+            $priming = $this->newRuntime(new HookManager(new HookRegistry()))->primeSymbolMap($app, $cancellation);
         } catch (\Throwable) {
             // No map this turn; the child assembles without the slot.
             return null;

@@ -27,7 +27,7 @@ use SugarCraft\Code\Support\ForkedWork;
  *
  * WHO CAPTURES IT. Only EngineBackend, before a session's first turn is
  * forked, in a child of its own whose answer the parent holds
- * (`Runtime::primeSymbolMapAsync()`): the capture runs `git ls-files`,
+ * (`Runtime::primeSymbolMap()`): the capture runs `git ls-files`,
  * reads the tag cache and may tokenize files, which is engine-turn work. A
  * Runtime whose session memo holds no capture assembles no symbol-map
  * section at all, so a prompt built anywhere else is byte-for-byte what it

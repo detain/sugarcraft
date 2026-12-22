@@ -2181,7 +2181,7 @@ final class Chat implements Model
             $next->persistPermissionGrants($this);
         }
 
-        return [$next, $cmd];
+        return [$next, $next instanceof self ? Chat\MentionRefresh::beside($cmd, $next) : $cmd];
     }
 
     /**
@@ -12744,7 +12744,6 @@ final class Chat implements Model
             // session's event log, rows named by the identity their save keeps.
             transcripts: $next->transcripts(),
             sessionId: $next->currentSessionId,
-            mentionRoot: $this->projectRoot(),
         );
 
         return Cmd::promise(\SugarCraft\Code\Host\TurnController::afterSnapshot($workspaceCapture, $cancellation, $run));
@@ -17143,7 +17142,7 @@ final class Chat implements Model
 
     /**
      * The popup's rows for the mention token under the caret, best match
-     * first ({@see MentionIndex::rank()}). Empty for a `$skill` token — those
+     * first ({@see MentionIndex::rankHeld()}). Empty for a `$skill` token — those
      * keep their prefix-only completion. A non-git root ranks through the
      * walked fallback listing (CC4-REST, 2026-12-11); the live-read fallback
      * ({@see FileMentions::complete()} via Tab) stays for mid-turn writes,
@@ -17179,7 +17178,7 @@ final class Chat implements Model
             return $paths === [] ? [] : MentionIndex::rankPaths($token['partial'], $paths);
         }
 
-        return MentionIndex::rank($token['partial'], $root);
+        return MentionIndex::rankHeld($token['partial'], $root);
     }
 
     /** The popup's `@agent:` candidates, as full mention paths.  */

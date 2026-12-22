@@ -1583,7 +1583,6 @@ final class SessionHost
             agentManager: $this->workspace->agentManager,
             transcripts: $this->transcripts,
             sessionId: $this->sessionId,
-            mentionRoot: $this->root(),
         ));
         $turnId = $this->runner()->turnIdOf($cancellation);
 

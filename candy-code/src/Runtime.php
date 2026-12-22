@@ -5373,7 +5373,9 @@ final class Runtime
         // where you are before the conventions that talk about both; the
         // volatile <env> block itself sits at the very end (see the assembly
         // note above).
-        $sections[] = $this->repoMapSnapshot($app);
+        if ($this->repositoryContext) {
+            $sections[] = $this->repoMapSnapshot($app);
+        }
 
         // Roadmap 5.5-5: the symbol-level map, directly behind the directory
         // map it refines — the same kind of thing (fact derived from the
@@ -5382,7 +5384,7 @@ final class Runtime
         // capture (EngineBackend primes it before a turn's fork,
         // primeSymbolMap()); every other prompt build — and the golden —
         // assembles exactly as before this slot existed.
-        $symbolMap = $this->symbolMapSnapshot($app);
+        $symbolMap = $this->repositoryContext ? $this->symbolMapSnapshot($app) : null;
         if ($symbolMap !== null) {
             $sections[] = $symbolMap;
         }
@@ -5399,7 +5401,7 @@ final class Runtime
         // closure, and every note on its framing and budget, is unchanged —
         // only its indentation moved. One unit, because the standing-rule
         // budget runs across all of it.
-        array_push($sections, ...$this->sessionPromptMemo()->remember(
+        array_push($sections, ...!$this->repositoryContext ? [] : $this->sessionPromptMemo()->remember(
             $app->sessionId,
             self::standingSlot($app),
             function () use ($app): array {
@@ -5649,7 +5651,9 @@ final class Runtime
         // model can weigh a checked-in convention differently from a note a
         // previous session wrote down. See MemoryBlock's docblock for why this
         // is scope-selected rather than searched, and for what it costs.
-        $sections[] = $this->memorySnapshot($app);
+        if ($this->repositoryContext) {
+            $sections[] = $this->memorySnapshot($app);
+        }
 
         // Audit 15d-09: enabled skill bodies are held to CompactorConfig's
         // per-skill and combined budgets — priced by {@see planEnabledSkills()},
@@ -6849,6 +6853,23 @@ final class Runtime
     private bool $turnContextPersisted = false;
 
     /**
+     * A copy whose system prompt carries nothing read from the project: no
+     * repository maps, rules, instruction documents or memory notes. For the
+     * side calls {@see \SugarCraft\Code\Backend\EngineBackend::withoutRepositoryContext()}
+     * describes. A clone, like {@see withSessionPromptMemo()}.
+     */
+    public function withoutRepositoryContext(): self
+    {
+        $copy = clone $this;
+        $copy->repositoryContext = false;
+
+        return $copy;
+    }
+
+    /** See {@see withoutRepositoryContext()}. */
+    private bool $repositoryContext = true;
+
+    /**
      * A copy that probes $inbox before each sequential tool call (roadmap
      * 1.C-3): once a mid-turn message is waiting, the step's unstarted calls
      * are skipped ({@see executeToolCalls()}). The inbox itself is drained by
@@ -7181,35 +7202,21 @@ final class Runtime
     /**
      * Capture the symbol-level repo map for $app's session once, into the
      * session memo the turn's prompt reads (roadmap 5.5-5). EngineBackend
-     * calls it in the parent before forking a turn; after the first turn of a
-     * session — and until a refresh point forgets the session's layers — it
-     * returns the held capture without touching the checkout, so the bytes
-     * the prompt carries never move inside a session. A capture that came
-     * back empty is held too: the session stays without the map rather than
-     * gaining it mid-session and moving message 0.
-     */
-    public function primeSymbolMap(App $app): Context\SymbolMapBlock
-    {
-        return $this->sessionPromptMemo()->remember(
-            $app->sessionId,
-            self::symbolMapSlot($app),
-            static fn (): Context\SymbolMapBlock => Tui\LoopBlame::during(Tui\LoopBlame::SYMBOL_MAP, static fn (): Context\SymbolMapBlock => Context\SymbolMapBlock::capture(self::projectRoot($app))),
-        );
-    }
-
-    /**
-     * {@see primeSymbolMap()} without holding the caller's thread: the walk
-     * over the checkout runs in a child process and the memo is filled when it
-     * answers. Null when $app's session already holds its map, so a turn that
-     * has nothing to wait for does not wait.
+     * waits for it before forking a session's first turn. The walk over the
+     * checkout runs in a child process, so the caller's loop keeps serving;
+     * the parent's memo is filled when it answers.
      *
-     * A child that dies leaves an empty block held, by the same rule as a
-     * capture that came back empty. A cancelled one leaves nothing: no request
-     * went out, so the session's next turn may still be its first.
+     * Null when the session already holds its capture — until a refresh point
+     * forgets the session's layers — so the bytes the prompt carries never
+     * move inside a session and a later turn has nothing to wait for. A
+     * capture that came back empty is held too, and so is an empty block for a
+     * child that died: the session stays without the map rather than gaining
+     * it mid-session and moving message 0. Only a cancelled one leaves
+     * nothing: no request went out, so the next turn may still be the first.
      *
-     * @return \React\Promise\PromiseInterface<Context\SymbolMapBlock>|null
+     * @return \React\Promise\PromiseInterface<Context\SymbolMapBlock>|null never rejects
      */
-    public function primeSymbolMapAsync(App $app, ?\SugarCraft\Async\CancellationSource $cancellation = null): ?\React\Promise\PromiseInterface
+    public function primeSymbolMap(App $app, ?\SugarCraft\Async\CancellationSource $cancellation = null): ?\React\Promise\PromiseInterface
     {
         $memo = $this->sessionPromptMemo();
         $slot = self::symbolMapSlot($app);

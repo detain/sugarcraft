@@ -133,7 +133,7 @@ final class TurnRunner
     /**
      * The turns this runner started and has not yet closed.
      *
-     * @var \WeakMap<CancellationSource, array{turnId: string, sessionId: ?string, mentionRoot: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}>
+     * @var \WeakMap<CancellationSource, array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}>
      */
     private \WeakMap $turns;
 
@@ -379,9 +379,6 @@ final class TurnRunner
      *        log is written and its rows named; null records nothing durable
      * @param string|null $sessionId the session this turn belongs to, captured
      *        now so a session switch mid-turn cannot re-home its events
-     * @param string|null $mentionRoot the root the `@` popup indexes; a turn
-     *        that names it gets its index rewarm at the close (rank 43,
-     *        CC4-REST, 2026-12-11); null leaves the close drop-only
      */
     public function start(
         Backend $backend,
@@ -396,7 +393,6 @@ final class TurnRunner
         ?AgentManager $agentManager = null,
         ?TranscriptStore $transcripts = null,
         ?string $sessionId = null,
-        ?string $mentionRoot = null,
     ): \Closure {
         // E199's wiring seam: ONE DISPATCH, ONE BUDGET. A tool-continuation
         // re-enters here and re-opens the budget, which is the rhythm
@@ -414,7 +410,7 @@ final class TurnRunner
         // finished report gets read.
         $agentManager?->clearProjectedSubAgents();
 
-        $this->open($cancellation, $history, $transcripts, $sessionId, $mentionRoot);
+        $this->open($cancellation, $history, $transcripts, $sessionId);
 
         // Only the rows the model may see (audit 15b-03): command echoes and
         // their output, notices and error strings live in the same list for
@@ -1018,30 +1014,24 @@ final class TurnRunner
      * the reply (named by the identity of the row it lands as) and
      * `turn.completed`. A turn cancelled hard records only its end.
      *
-     * Refreshing the `@`-mention index is the FIRST act of every close
+     * Marking the `@`-mention index stale is the FIRST act of every close
      * (C-WEB-1.c): {@see MentionIndex} memoizes one `git ls-files` per root
      * per process, so without this a file the turn wrote would stay invisible
      * to the popup — and to the web `@` list, which answers through the same
      * memo — until the process restarted. It runs before the early returns
      * because a cancelled or failed turn's tools ran too, and what they wrote
-     * deserves to show at the next `@` just the same. The forget stays the
-     * first act; since CC4-REST (2026-12-11, rank 43) a close also DROPS the
+     * deserves to show at the next `@` just the same. A close also drops the
      * {@see WorkspaceWalk} memo alongside it (the same turn-end refresh seam
-     * the walk's own docblock advertises), and a turn that named its root
-     * through start()'s $mentionRoot now has that bounded re-list PAID AT THE
-     * CLOSE via {@see MentionIndex::prewarm()} — so the next `@` answers warm
-     * instead of paying the first-`@` cost the paragraph above describes.
+     * the walk's own docblock advertises). It lists nothing itself: that cost
+     * every turn some 70 ms of the event loop for an `@` most turns never see.
      *
      * @internal the settle calls this; a caller reaches it through {@see completeParked()}
      */
     public function complete(?CancellationSource $turn, Message $reply, bool $failed = false): void
     {
         $state = $this->state($turn);
-        MentionIndex::forget();
+        MentionIndex::expire();
         WorkspaceWalk::forget();
-        if ($state !== null && is_string($state['mentionRoot'] ?? null)) {
-            MentionIndex::prewarm($state['mentionRoot']);
-        }
         if ($state === null) {
             return;
         }
@@ -1110,14 +1100,12 @@ final class TurnRunner
 
     /**
      * @param list<Message> $history
-     * @param string|null $mentionRoot the root to rewarm when this turn closes
      */
-    private function open(CancellationSource $turn, array $history, ?TranscriptStore $transcripts, ?string $sessionId, ?string $mentionRoot): void
+    private function open(CancellationSource $turn, array $history, ?TranscriptStore $transcripts, ?string $sessionId): void
     {
         $state = [
             'turnId' => 't_' . bin2hex(random_bytes(8)),
             'sessionId' => $sessionId,
-            'mentionRoot' => $mentionRoot,
             'transcripts' => $sessionId !== null && $transcripts?->persists() === true ? $transcripts : null,
             'spendCapped' => false,
             'parked' => null,
@@ -1143,7 +1131,7 @@ final class TurnRunner
     }
 
     /**
-     * @return array{turnId: string, sessionId: ?string, mentionRoot: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}|null
+     * @return array{turnId: string, sessionId: ?string, transcripts: ?TranscriptStore, spendCapped: bool, parked: ?array{0: Message, 1: bool}}|null
      */
     private function state(?CancellationSource $turn): ?array
     {

@@ -605,6 +605,8 @@ final class BootstrapTest extends TestCase
         $titleBackend = self::peek($chat, 'titleBackend');
         $this->assertInstanceOf(EngineBackend::class, $titleBackend);
         $this->assertNotSame($chat->backend(), $titleBackend);
+        $this->assertFalse(self::peek($titleBackend, 'repositoryContext'), 'a side call describes no repository');
+        $this->assertTrue(self::peek(Bootstrap::titleBackend(), 'repositoryContext'), 'the reviewer and the prompt hooks keep the rules');
     }
 
     private function store(): EnhancedSessionStore

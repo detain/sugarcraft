@@ -7,13 +7,20 @@ namespace SugarCraft\Code\Tests\Host;
 use PHPUnit\Framework\TestCase;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Code\App\MentionsListedMsg;
 use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Backend;
+use SugarCraft\Code\Chat;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Host\TurnRunner;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Support\ForkedWork;
+use SugarCraft\Code\Tests\Support\AwaitsForkedWorkTrait;
 use SugarCraft\Code\Workspace\GitRunner;
+use SugarCraft\Core\AsyncCmd;
+use SugarCraft\Core\KeyType;
+use SugarCraft\Core\Msg\KeyMsg;
 
 /**
  * C-WEB-1.c (plan_comparison): the `@`-mention index refreshes at EVERY turn
@@ -24,7 +31,7 @@ use SugarCraft\Code\Workspace\GitRunner;
  * The consequence was that a file the agent wrote never reached the popup (or
  * the web `@` list, which routes through the same memo) until the process
  * restarted. The fix lands on the one settle seam both hosts share:
- * {@see TurnRunner::complete()} forgets the memos as its first statement.
+ * {@see TurnRunner::complete()} marks the listings stale as its first statement.
  *
  * These pins drive a REAL started turn (a hand-resolved backend promise, the
  * same shape the TUI's Cmd and the serve host's pump settle through) and
@@ -35,14 +42,13 @@ use SugarCraft\Code\Workspace\GitRunner;
  * a Write, ApplyPatch or Bash creates, so "present after the turn" pins the
  * fresh file's arrival by its untracked-ness.
  *
- * Rank 43 (CC4-REST, 2026-12-11): the close no longer only DROPS. A turn that
- * names its root through start()'s $mentionRoot gets the bounded re-list PAID
- * AT THE CLOSE itself, so the next `@` answers warm; the rewarm is pinned by
- * testTheTurnEndRewarmsTheMentionRoot. Without the name the close stays
- * drop-only — tests 1 through 3 above.
+ * The close itself lists nothing: the next `@` asks for the list, in a child
+ * process, and draws the one it has until that answers.
  */
 final class TurnRunnerMentionFreshnessTest extends TestCase
 {
+    use AwaitsForkedWorkTrait;
+
     private string $root;
 
     protected function setUp(): void
@@ -97,49 +103,59 @@ final class TurnRunnerMentionFreshnessTest extends TestCase
     }
 
     /**
-     * Rank 43: when the turn NAMES its root, the close pays the bounded
-     * re-list itself. The pin inspects the memo directly, BEFORE any files()
-     * call could fill it lazily — that fill is the whole improvement, and it
-     * only exists at close time if complete() prewarms. Drop the prewarm call
-     * (or neuter prewarm itself) and the check right after answer() goes red.
-     * The warm answer then proves its content: the turn's write is in the
-     * listing the close paid for, and a file created after the close stays
-     * invisible to the next `@` — because the close, not the keystroke path,
-     * did the walking.
+     * Most turns are followed by no `@`, so the close starts no git; the first
+     * `@` after it has a child list the files, and the popup shows the list it
+     * has until then.
      */
-    public function testTheTurnEndRewarmsTheMentionRoot(): void
+    public function testTheCloseListsNothingAndTheNextMentionListsInAChild(): void
     {
+        if (!ForkedWork::available()) {
+            self::markTestSkipped('this PHP cannot fork');
+        }
         self::assertContains('early-note.md', MentionIndex::files($this->root));
+        $spawns = 0;
+        GitRunner::observeSpawnsForTesting(static function () use (&$spawns): void {
+            ++$spawns;
+        });
+        try {
+            $backend = self::singleTurnBackend();
+            $run = TurnRunner::new()->start(
+                backend: $backend,
+                history: [Message::user('write a note')],
+                inbox: new \ArrayObject(),
+                generation: 1,
+                cancellation: new CancellationSource(),
+            );
+            $run();
+            \file_put_contents($this->root . '/fresh-note.md', 'written by the turn');
+            $backend->answer(Message::assistant('done'));
 
-        $runner = TurnRunner::new();
-        $cancellation = new CancellationSource();
-        $backend = self::singleTurnBackend();
-        $run = $runner->start(
-            backend: $backend,
-            history: [Message::user('write a note')],
-            inbox: new \ArrayObject(),
-            generation: 1,
-            cancellation: $cancellation,
-            mentionRoot: $this->root,
-        );
-        $run();
+            $chat = new Chat(inputBuf: '', projectRoot: $this->root);
+            [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Char, 'x'));
+            self::assertNull($cmd, 'nothing is listed for a key that is no mention');
+            [$chat] = $chat->update(new KeyMsg(KeyType::Backspace, ''));
 
-        \file_put_contents($this->root . '/fresh-note.md', 'written by the turn');
-        $backend->answer(Message::assistant('done'));
+            [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Char, '@'));
+            self::assertInstanceOf(\Closure::class, $cmd);
+            $listing = $cmd();
+            self::assertInstanceOf(AsyncCmd::class, $listing);
+            self::assertSame(['early-note.md'], array_column($chat->mentionPopupRows(), 'path'), 'the popup is up meanwhile');
+            [, $again] = $chat->update(new KeyMsg(KeyType::Char, 'f'));
+            self::assertNull($again, 'one listing at a time');
 
-        $key = realpath($this->root);
-        $memo = $this->currentFilesMemo();
-        self::assertArrayHasKey($key, $memo, 'the close refilled the listing memo — nothing called files() between the turn-end forget and this probe');
-        self::assertContains('fresh-note.md', $memo[$key], 'and the listing it paid for already holds the turn write');
-
-        \file_put_contents($this->root . '/post-close.md', 'created after the close');
-        self::assertNotContains('post-close.md', MentionIndex::files($this->root), 'the next @ answers warm: the bounded re-list rode the close, not the keystroke path');
-    }
-
-    /** @return array<string, list<string>> */
-    private function currentFilesMemo(): array
-    {
-        return (new \ReflectionProperty(MentionIndex::class, 'filesMemo'))->getValue() ?? [];
+            $landed = null;
+            $listing->promise->then(static function (mixed $msg) use (&$landed): void {
+                $landed = $msg;
+            });
+            self::awaitForkedWork();
+            self::assertInstanceOf(MentionsListedMsg::class, $landed);
+            [$chat, $cmd] = $chat->update($landed);
+            self::assertNull($cmd);
+            self::assertSame(['early-note.md', 'fresh-note.md'], array_column($chat->mentionPopupRows(), 'path'));
+            self::assertSame(0, $spawns, 'and this process ran no git at any point');
+        } finally {
+            GitRunner::observeSpawnsForTesting(null);
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Protocol\Methods;
 
+use React\Promise\PromiseInterface;
 use SugarCraft\Code\Attachments\MentionIndex;
 use SugarCraft\Code\Attachments\WorkspaceWalk;
 use SugarCraft\Code\Lang;
@@ -120,17 +121,27 @@ final class FsMethods
      * substring screen never surfaced. Every path the answer carries is
      * workspace-relative, so nothing here can name a location outside the root.
      *
-     * @return array<string, mixed>
+     * A listing that is stale or was never taken is taken in a child process
+     * first, so one client's `@` does not stop the server for the others.
+     *
+     * @return array<string, mixed>|PromiseInterface<array<string, mixed>>
      *
      * @throws RpcError when this server serves no project root
      */
-    private static function search(CallContext $call, Params $params): array
+    private static function search(CallContext $call, Params $params): array|PromiseInterface
     {
         $root = FilesMethods::root($call);
         $query = \trim($params->optionalString('query', 4096) ?? '');
         $limit = $params->int('limit', self::SEARCH_DEFAULT_LIMIT, 1, self::SEARCH_MAX_LIMIT);
         $showHidden = $params->bool('showHidden');
+        $answer = static fn (): array => self::matches($root, $query, $limit, $showHidden);
 
+        return MentionIndex::refresh($root)?->then($answer) ?? $answer();
+    }
+
+    /** @return array<string, mixed> */
+    private static function matches(string $root, string $query, int $limit, bool $showHidden): array
+    {
         // A git listing is whatever git tracks, hidden included, so git-backed
         // roots answer from the index in both modes. A non-git root's memo is
         // the walk's dotfile-skipped listing — fit for the popup, not for a

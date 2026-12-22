@@ -496,51 +496,52 @@ final class MentionIndexTest extends TestCase
         $this->assertSame($this->legacyWalkRank('fxx', $files), $rows, 'under flood the screen IS the legacy walk');
     }
 
-    public function testPrewarmFillsTheListingMemoForAGitRoot(): void
+    public function testAStaleListIsHeldForThePopupAndTakenAgainByEveryoneElse(): void
     {
-        MentionIndex::prewarm($this->root);
-
-        $this->assertArrayHasKey(realpath($this->root), $this->currentFilesMemo(), 'prewarm fills the listing memo without ranking anything');
-
-        // The warm answer must NOT see a file created after it was warmed —
-        // the memo, not git, is what files() answered.
+        MentionIndex::files($this->root);
+        self::assertFalse(MentionIndex::wantsRefresh($this->root));
         file_put_contents($this->root . '/late.php', '');
-        $this->assertNotContains('late.php', MentionIndex::files($this->root), 'the warmed memo answers without re-listing');
+        MentionIndex::expire();
 
-        MentionIndex::forget($this->root);
-        $this->assertContains('late.php', MentionIndex::files($this->root), 'after a per-root forget the same root re-lists — the stale answer came from the memo');
+        self::assertTrue(MentionIndex::wantsRefresh($this->root));
+        self::assertSame([], MentionIndex::rankHeld('late', $this->root), 'the popup draws from the list it has');
+        self::assertTrue(MentionIndex::wantsRefresh($this->root), 'which is still waiting to be replaced');
+        self::assertContains('late.php', MentionIndex::files($this->root));
+        self::assertFalse(MentionIndex::wantsRefresh($this->root));
+        self::assertSame(['late.php'], array_column(MentionIndex::rankHeld('late', $this->root), 'path'));
     }
 
-    public function testPrewarmWalksANonGitRoot(): void
+    public function testARefreshReplacesTheListAndEveryRankingOfIt(): void
     {
-        $stray = $this->root . '-prewarm-stray';
+        MentionIndex::files($this->root);
+        MentionIndex::rank('late', $this->root);
+        self::assertNull(MentionIndex::refresh($this->root), 'a current list has nothing to wait for');
+        file_put_contents($this->root . '/late.php', '');
+        MentionIndex::expire();
+
+        self::assertNotNull(MentionIndex::refresh($this->root));
+
+        self::assertFalse(MentionIndex::wantsRefresh($this->root));
+        self::assertSame(['late.php'], array_column(MentionIndex::rankHeld('late', $this->root), 'path'));
+        self::assertTrue(MentionIndex::gitBacked($this->root));
+    }
+
+    public function testARefreshTakesTheFirstListOfARootToo(): void
+    {
+        $stray = $this->root . '-stray';
         mkdir($stray . '/sub', 0777, true);
         file_put_contents($stray . '/alpha.txt', '');
         file_put_contents($stray . '/sub/beta.txt', '');
         file_put_contents($stray . '/.hidden.txt', '');
 
-        MentionIndex::prewarm($stray);
+        self::assertNotNull(MentionIndex::refresh($stray));
 
-        $this->assertArrayHasKey(realpath($stray), $this->currentFilesMemo(), 'the prewarm itself walked the root — checked before any files() call could fill the memo lazily (rank 43 era, 2026-12-11)');
-        $this->assertSame(['alpha.txt', 'sub/beta.txt'], MentionIndex::files($stray), 'and the answer it stored is the same listing files() would have discovered: walked regular files, dotfiles skipped');
+        self::assertSame(['alpha.txt', 'sub/beta.txt'], $this->currentFilesMemo()[realpath($stray)], 'the bounded walk stands in outside git');
+        self::assertFalse(MentionIndex::gitBacked($stray));
+        self::assertNull(MentionIndex::refresh($stray . '/missing'));
 
         \SugarCraft\Code\Attachments\WorkspaceWalk::forget($stray);
         exec('rm -rf ' . escapeshellarg($stray) . ' 2>&1');
-    }
-
-    public function testPrewarmOfAMissingRootDoesNothing(): void
-    {
-        $plain = $this->root . '-plain-file';
-        file_put_contents($plain, '');
-        $before = count($this->currentFilesMemo());
-
-        MentionIndex::prewarm($this->root . '-does-not-exist');
-        MentionIndex::prewarm($plain);
-
-        $this->assertCount($before, $this->currentFilesMemo(), 'gated roots cost no filesystem work and no memo entry');
-        $this->assertSame([], MentionIndex::files($plain), 'a file standing in for a root still lists nothing');
-
-        exec('rm -f ' . escapeshellarg($plain) . ' 2>&1');
     }
 
     /**

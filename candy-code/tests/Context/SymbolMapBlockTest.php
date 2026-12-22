@@ -238,14 +238,14 @@ final class SymbolMapBlockTest extends TestCase
 
         self::assertNotContains('symbol-map', array_column($runtime->promptSectionSizes($app), 'label'));
 
-        $primed = $runtime->primeSymbolMap($app);
+        $primed = self::awaitBlock($runtime->primeSymbolMap($app));
         self::assertNotSame('', $primed->render());
         self::assertContains('symbol-map', array_column($runtime->promptSectionSizes($app), 'label'));
 
         // Frozen for the session: a second prime touches nothing.
         file_put_contents($this->dir . '/repo/src/Extra.php', "<?php\nfinal class Extra {}\n");
         $this->git('add', '-A');
-        self::assertSame($primed, $runtime->primeSymbolMap($app));
+        self::assertNull($runtime->primeSymbolMap($app));
     }
 
     public function testAForkedEngineTurnPrimesTheMapAndTheOptOutKeepsItOut(): void
@@ -277,6 +277,38 @@ final class SymbolMapBlockTest extends TestCase
         $off = $this->backend();
         $this->drainUntilSettled($off->completeAsync([Message::user('hi')]));
         self::assertNotContains('symbol-map', array_column($off->promptSectionSizes(), 'label'));
+    }
+
+    /**
+     * A side call has no session id and a new unrelated history each time,
+     * which the prompt memo reads as a rewritten conversation: every one used
+     * to drop the layers and walk the checkout again in the calling process.
+     */
+    public function testSideCallsCarryNoRepositoryAndNeverWalkIt(): void
+    {
+        $this->checkout();
+        $plain = $this->backend();
+        $this->drainUntilSettled($plain->completeAsync([Message::user('hi')]));
+        $side = EngineBackend::forSideCalls($plain);
+        self::assertInstanceOf(EngineBackend::class, $side);
+        self::assertContains('symbol-map', array_column($plain->promptSectionSizes(), 'label'));
+
+        $spawns = 0;
+        GitRunner::observeSpawnsForTesting(static function () use (&$spawns): void {
+            ++$spawns;
+        });
+        try {
+            for ($i = 0; $i < 5; $i++) {
+                $this->drainUntilSettled($side->completeAsync([Message::user('title number ' . $i)]));
+            }
+        } finally {
+            GitRunner::observeSpawnsForTesting(null);
+        }
+
+        self::assertSame(0, $spawns);
+        self::assertSame([], array_intersect(['repo-map', 'symbol-map', 'project-instructions', 'project-memory'], array_column($side->promptSectionSizes(), 'label')));
+        self::assertContains('base', array_column($side->promptSectionSizes(), 'label'));
+        self::assertNull(EngineBackend::forSideCalls(null));
     }
 
     // ── harness ─────────────────────────────────────────────────────────

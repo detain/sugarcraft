@@ -50,7 +50,7 @@ than the design lists:
    both are read once per turn (`Runtime::repoMapSnapshot()`).
 5. **Symbol map** (`SymbolMapBlock`) — fenced `symbol-map`; the definitions the rest of the workspace
    references most, ranked by PageRank over which files use which names (an Aider repo map), unfocused and capped at 1,024 tokens. PerSession and byte-stable: `EngineBackend` captures
-   it once per session in the parent before a turn's fork (`Runtime::primeSymbolMap()`) and the
+   it once per session, in a child process the session's first turn waits for (`Runtime::primeSymbolMap()`) and the
    session memo holds it until a refresh point; a session with no capture assembles no slot at all,
    so every other prompt build is unchanged. A changed tree does not stall that first turn: when the
    project's cache holds a previous map, the session keeps THAT map (still byte-stable for the whole

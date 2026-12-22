@@ -2018,7 +2018,7 @@ final class Bootstrap
             // order, and several of these feed the refusal collector that
             // chat() reports after the Chat exists.
             memoryStore: self::memoryStore($root),
-            titleBackend: self::titleBackend(),
+            titleBackend: EngineBackend::forSideCalls(self::titleBackend()),
             summaryBackend: self::summaryBackend($backend),
             maxCostUsd: self::maxCostUsd(),
             hooks: self::hooks($permissionGate, $root),
