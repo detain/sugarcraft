@@ -282,6 +282,7 @@ final class ContainedPathInventoryTest extends TestCase
         'Memory/ForeignMemoryImporter.php' => 2,
         // Only judges: a read-only command's file is looked up behind its
         // links before the command may run unasked.
+        'Permissions/GitRepositories.php' => 1,
         'Permissions/ProjectLinks.php' => 1,
         'Protocol/Methods/ContextMethods.php' => 1,
         'Providers/ProviderFactory.php' => 2,
@@ -360,7 +361,7 @@ final class ContainedPathInventoryTest extends TestCase
      * be confined to itself. `within()` and not `below()`, because a prefix
      * mapped to `""` means the package root itself.
      *
-     * "SEVENTY-SEVEN call sites in FORTY-ONE files", per file — the sum and the key
+     * "SEVENTY-EIGHT call sites in FORTY-TWO files", per file — the sum and the key
      * count of {@see ROUTED_CALL_SITES} as it stands below, which is what
      * {@see testTheRoutedCallSiteInventory()} checks against the derivation over
      * `src/`. (It read "twenty-seven in eleven", then "twenty-eight in twelve",
