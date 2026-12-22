@@ -7200,17 +7200,6 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return new StageResult(stageName: $name, status: WorkflowStatus::Failed, error: "Command '{$name}': {$e->getMessage()}", startedAt: $stageStartedAt ?? new \DateTimeImmutable(), completedAt: new \DateTimeImmutable());
         }
 
-        $refusal = $this->callPlanLimits()?->refusalOfCommand($argv, $this->environmentRoot ?? (getcwd() ?: null), $cwd);
-        if ($refusal !== null) {
-            return new StageResult(
-                stageName: $name,
-                status: WorkflowStatus::Failed,
-                error: sprintf('command "%s" %s', implode(' ', $argv), $refusal),
-                startedAt: $stageStartedAt ?? new \DateTimeImmutable(),
-                completedAt: new \DateTimeImmutable(),
-            );
-        }
-
         $engine = $this->stageEngine();
         $executor = $this->pool->executor() ?? $this->pool->forkedExecutor();
         $result = (new CommandStageRunner(
@@ -7222,6 +7211,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->model,
             $this->provider,
             $executor instanceof ForksAskFreeAgents ? $executor->whileForkedAgentsRun(...) : null,
+            $this->callPlanLimits(),
         ))->run(
             $name,
             $argv,

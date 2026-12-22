@@ -11,6 +11,10 @@ use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\DelegatedGrant;
 use SugarCraft\Code\Agents\PrimaryAgent;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Permissions\PermissionAction;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\RosterAgent;
@@ -155,6 +159,25 @@ final class CallPlanLimitsTest extends TestCase
         self::assertFalse($this->tool(new ScriptedProvider([]), $limited, self::bash())->execute(['workflow' => 'saved'])->isError());
     }
 
+    public function testTheAuthorsListsAndTheGateReadTheSameLine(): void
+    {
+        mkdir($this->root . '/-P');
+        $stage = static fn (string $argv): string => "stages:\n  - {name: a, type: command, command: {$argv}, cwd: '-P'}\n";
+        $limited = RosterAgent::named('lead', ['Read', 'Workflow', 'Bash(printf ok*)']);
+        $tool = fn (): WorkflowTool => $this->tool(new ScriptedProvider([]), $limited, self::bash());
+
+        // As the option it looks like, `cd -P` would go home.
+        self::assertStringContainsString('command "cd ./-P && touch made" is outside the tool grant', $tool()->execute(['plan' => $stage('[touch, made]')])->content());
+        self::assertFalse($tool()->execute(['plan' => $stage('[printf, ok]')])->isError());
+
+        $gate = new PermissionGate(PermissionMode::BypassPermissions, [new PermissionRule('Bash(printf ok*)', PermissionAction::Deny)]);
+        self::assertStringContainsString(
+            'refused by the permission gate (deny): cd ./-P && printf ok',
+            $this->tool(new ScriptedProvider([]), $limited, self::bash(), gate: $gate)->execute(['plan' => $stage('[printf, ok]')])->content(),
+            'what the author may run, the gate still judges',
+        );
+    }
+
     /** @return iterable<string, array{0: list<string>, 1: string, 2: bool}> */
     public static function presets(): iterable
     {
@@ -264,9 +287,12 @@ final class CallPlanLimitsTest extends TestCase
         return $script;
     }
 
-    private function tool(ScriptedProvider $provider, ?Agent $lead, Tool $bash, ?string $session = null): WorkflowTool
+    private function tool(ScriptedProvider $provider, ?Agent $lead, Tool $bash, ?string $session = null, ?PermissionGate $gate = null): WorkflowTool
     {
         $engine = EngineBackend::new($provider, 'm')->withTools([$bash])->withSessionId($session);
+        if ($gate !== null) {
+            $engine = $engine->withPermissionGate($gate);
+        }
         if ($lead !== null) {
             [, $engine] = PrimaryAgent::apply($engine, $this->manager($bash), $lead);
         }

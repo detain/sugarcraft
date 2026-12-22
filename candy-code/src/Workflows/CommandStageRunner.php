@@ -57,6 +57,7 @@ final class CommandStageRunner
      * @param ?string $root the session's project root: the command's working directory, unless it names one inside it
      * @param (\Closure(): void)|null $beat called once per wait, so a turn that is
      *        only waiting on this command is not taken for a stalled one
+     * @param ?CallPlanLimits $limits the lists of the agent that wrote the plan, or null when nothing limits it
      */
     public function __construct(
         private readonly Bash $shell,
@@ -67,6 +68,7 @@ final class CommandStageRunner
         private readonly string $model = '',
         private readonly string $provider = '',
         private readonly ?\Closure $beat = null,
+        private readonly ?CallPlanLimits $limits = null,
     ) {}
 
     /**
@@ -123,6 +125,13 @@ final class CommandStageRunner
             if ($relative !== '') {
                 $line = self::commandLine(['cd', './' . $relative]) . ' && ' . $line;
             }
+        }
+
+        // First, and on the very line the gate reads: what the author may not
+        // run, no answer of the session's guards allows.
+        $refusal = $this->limits?->refusalOfCommand($line, $root);
+        if ($refusal !== null) {
+            return self::failed($name, "command \"{$line}\" {$refusal}", $startedAt);
         }
 
         $verdict = $this->judge($line);

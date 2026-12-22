@@ -44,17 +44,10 @@ final readonly class CallPlanLimits
         return $preset->agent->sourcePath === null || $this->authorNamesTask();
     }
 
-    /**
-     * Why the author may not have the program $argv run in $cwd, or null.
-     *
-     * @param list<string> $argv
-     */
-    public function refusalOfCommand(array $argv, ?string $root, ?string $cwd = null): ?string
+    /** Why the author may not have $line run, the shell line the session's guards read too, or null. */
+    public function refusalOfCommand(string $line, ?string $root): ?string
     {
-        // The same words touch other files in another directory.
-        $command = ($cwd === null ? '' : CommandStageRunner::commandLine(['cd', $cwd]) . ' && ') . CommandStageRunner::commandLine($argv);
-
-        return $this->author->refusalOf(new ToolCall('Bash', ['command' => $command]), $root);
+        return $this->author->refusalOf(new ToolCall('Bash', ['command' => $line]), $root);
     }
 
     /** Whether the author's lists say anything about starting agents. */
