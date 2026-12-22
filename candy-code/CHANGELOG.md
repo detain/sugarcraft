@@ -21,7 +21,61 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to fourth part (2026-12-22) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to fifth part (2026-12-22) |
+
+## Fixed — issue sweep round 6, fifth part, 2026-12-22
+
+Three more lanes, all about the web page and attached terminals, in the same
+form.
+
+- **Files and instructions in the browser.**
+  - Files and notes shown for a session are those of its own project
+    (`cc6b1189a3`), and a session that was deleted or never was is
+    refused by every method (`e879c39bf0`).
+  - Editing an instruction file starts from its text (`b2e8195cd8`). Saving keeps its mode, group and hard links and never follows a
+    link put there meanwhile (`fb4ab9c1fc`).
+  - Text being typed outlives its panel and stays with the session it was typed
+    for (`4f3f997be0`); leaving the page or signing out asks first
+    (`51a9add9ac`).
+- **Permission questions on every client.**
+  - The web's card shows the whole call, grants a policy file or directory by
+    name (`7fbda7bb61`), and writes unseen and look-alike
+    characters out (`dc3e76fd94`).
+  - Always says exactly what it covers (`20b550e602`) and can be
+    narrowed; the server checks the scope and grants that or nothing
+    (`0df8412667`). A server and its attached terminals need
+    the same version: an older terminal still grants a narrowed Always as the
+    wide one.
+  - One answer counts when several clients answer at once (`d1e77f9c37`), and an attached terminal says which one did
+    (`36941e4aa4`). It keeps no grant of its own;
+    the server remembers and saves (`f5bf1faaf2`).
+  - Who may not answer a question is not shown what it holds
+    (`1a3c58e220`, `50d65de8bf`).
+- **Commands in the browser.**
+  - The command list says what the page does with each command
+    (`62c1108f8e`); one it cannot do says what to do instead
+    (`7591d3f767`). `/compress` and `/newrule` run on
+    a served session (`ee5dcc6f70`).
+  - There is a model picker, with controls for effort and the fast lane
+    (`f09574821b`). The status bar shows the spend cap, a guessed window
+    and the age of the cache (`383d2b9d0e`).
+  - Enter on a half-typed command takes the highlighted row instead of sending
+    the fragment to the model (`3c27a08f56`). A typed `/share` asks
+    before it publishes a page (`8ca55bf8c1`).
+  - No command puts a served session in a mode its server refuses
+    (`70d58c9122`).
+- **Attached terminals.** They follow `/branch` onto the copy
+  (`bf1b70195d`) and the turn their own command
+  started (`cf3c463d0f`), and a prompt queued behind another
+  client's turn gets its answer (`90d4fe296f`).
+- A client is told what a failed provider call asks of the user
+  (`5cab642548`), and a 429 of an OpenAI-type provider is read as one
+  (`fb4fd53ede`).
+- `candy-code gc vacuum` reports the size the file ends up with
+  (`02f62bc8e1`).
+- **Tests** no longer reach the real home: a test that leaves HOME changed fails
+  the run (`c514044c72`). One that cleared it had sent
+  the tests after it to `~/.candy-code` of whoever ran them.
 
 ## Fixed — issue sweep round 6, fourth part, 2026-12-22
 
