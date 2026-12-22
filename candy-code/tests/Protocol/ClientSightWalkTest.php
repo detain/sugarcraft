@@ -280,6 +280,14 @@ final class ClientSightWalkTest extends TestCase
         }
     }
 
+    /** Every refusal the gateway makes itself is cut in one place, so a new one is as well. */
+    public function testTheGatewayHasOneWayToRefuse(): void
+    {
+        $source = (string) \file_get_contents((string) (new \ReflectionClass(Gateway::class))->getFileName());
+        self::assertSame(1, \substr_count($source, 'JsonRpc::error('), 'refuse() is the only one that writes an error');
+        self::assertMatchesRegularExpression('/function refuse\([^{]*\{\s*\$this->send\([^;]*JsonRpc::error\([^;]*ClientSight::ofConnection\(\$connection\)->refusal\(/', $source);
+    }
+
     /** A host takes its gateway for the owner, so the gateway says that its client is not. */
     public function testAnAnswerMadeOfRowsIsCutWhenTheGatewaySaysSo(): void
     {

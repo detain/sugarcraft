@@ -395,7 +395,7 @@ final class Gateway implements MessageHandler
 
         if (\in_array($method, self::METHODS, true)) {
             if (!isset($this->greeted[$connection->id()])) {
-                $this->send($connection, JsonRpc::error($id, RpcError::of(ErrorCode::NotInitialized, 'send server.hello first')->toLibrary()));
+                $this->refuse($connection, $id, RpcError::of(ErrorCode::NotInitialized, 'send server.hello first'));
 
                 return;
             }
@@ -438,7 +438,7 @@ final class Gateway implements MessageHandler
                     $this->route($connection, $id, $message, $method, $params, $payload);
                 }
             },
-            function (\Throwable $e) use ($connection, $id, $method, $params, $payload): void {
+            function (\Throwable $e) use ($connection, $id, $method, $params, $payload, $directory): void {
                 if (!$connection->isOpen()) {
                     return;
                 }
@@ -448,7 +448,7 @@ final class Gateway implements MessageHandler
 
                     return;
                 }
-                $this->send($connection, JsonRpc::error($id, self::refusalOf($e)->toLibrary()));
+                $this->refuse($connection, $id, self::refusalOf($e), $directory);
             },
         );
     }
@@ -463,7 +463,7 @@ final class Gateway implements MessageHandler
         try {
             $root = $this->routeOf($params, $method);
         } catch (RpcError $e) {
-            $this->send($connection, JsonRpc::error($id, $e->toLibrary()));
+            $this->refuse($connection, $id, $e);
 
             return;
         }
@@ -478,7 +478,7 @@ final class Gateway implements MessageHandler
             return;
         }
         if (!isset($this->greeted[$connection->id()])) {
-            $this->send($connection, JsonRpc::error($id, RpcError::of(ErrorCode::NotInitialized, 'send server.hello first')->toLibrary()));
+            $this->refuse($connection, $id, RpcError::of(ErrorCode::NotInitialized, 'send server.hello first'));
 
             return;
         }
@@ -537,7 +537,7 @@ final class Gateway implements MessageHandler
                 throw RpcError::of(ErrorCode::Forbidden, 'a viewer may only reach a workspace that is already running', 'owner_only');
             }
         } catch (RpcError $e) {
-            $this->send($connection, JsonRpc::error($id, $e->toLibrary()));
+            $this->refuse($connection, $id, $e);
 
             return false;
         }
@@ -737,9 +737,9 @@ final class Gateway implements MessageHandler
                     ));
                 }
             },
-            function (\Throwable $e) use ($connection, $id, $root, $sight): void {
+            function (\Throwable $e) use ($connection, $id, $root): void {
                 if ($connection->isOpen()) {
-                    $this->send($connection, JsonRpc::error($id, $sight->refusal($this->asRefusal($root, $e), $root)->toLibrary()));
+                    $this->refuse($connection, $id, $this->asRefusal($root, $e), $root);
                 }
             },
         );
@@ -955,7 +955,7 @@ final class Gateway implements MessageHandler
                 );
             }
         } catch (RpcError $e) {
-            $this->send($connection, JsonRpc::error($id, $e->toLibrary()));
+            $this->refuse($connection, $id, $e);
 
             return;
         }
@@ -967,7 +967,7 @@ final class Gateway implements MessageHandler
             },
             function (\Throwable $e) use ($connection, $id): void {
                 if ($connection->isOpen()) {
-                    $this->send($connection, JsonRpc::error($id, self::refusalOf($e)->toLibrary()));
+                    $this->refuse($connection, $id, self::refusalOf($e));
                 }
             },
         );
@@ -1268,6 +1268,17 @@ final class Gateway implements MessageHandler
     {
         // Unregistered means closed: nothing queues for a gone peer.
         $this->outbox($connection)?->push($text);
+    }
+
+    /**
+     * The one way a refusal made here leaves, as this client may read it: a
+     * viewer is told no directory in an error either.
+     *
+     * @param string|null $root the directory it is about
+     */
+    private function refuse(Connection $connection, string|int|null $id, RpcError $refusal, ?string $root = null): void
+    {
+        $this->send($connection, JsonRpc::error($id, ClientSight::ofConnection($connection)->refusal($refusal, $root)->toLibrary()));
     }
 
     private function outbox(Connection $connection): ?Outbox

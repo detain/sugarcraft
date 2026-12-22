@@ -209,6 +209,39 @@ final class WorkspaceRecentTest extends TestCase
         self::assertSame(0, ForkedWork::started() - $started);
     }
 
+    /** It is told no directory, so neither the one that is slow nor the one it has to wait for. */
+    public function testAViewerIsNotToldWhichDirectoryIsBusyOrSlow(): void
+    {
+        DirectoryReads::beforeLookForTesting(static function (): void {
+            for (;;) {
+                \sleep(60);
+            }
+        });
+        $gateway = $this->gateway($this->base);
+        $viewer = WireClient::open($gateway, 'viewer', 'viewer', ['read'], 'token');
+        $viewer->hello();
+        $owner = WireClient::open($gateway, 'owner');
+        $owner->hello();
+        $viewer->clear();
+        $asked = DirectorySlots::MAX_PER_CLIENT + DirectorySlots::MAX_WAITING_PER_CLIENT + 2;
+        for ($i = 0; $i < $asked; ++$i) {
+            $this->session('s' . $i, '/work/the secret/project-' . $i, '2026-12-04 08:00:00');
+            $viewer->request('session.get', ['sessionId' => 's' . $i]);
+        }
+        self::assertCount(2, $viewer->received(), 'told at once that there are too many');
+        $owner->request('session.get', ['sessionId' => 's0']);
+        self::awaitDirectoryReads();
+
+        $said = \array_column(\array_column($viewer->received(), 'error'), 'data');
+        self::assertCount($asked, $said);
+        self::assertEqualsCanonicalizing(['dirs_busy', 'dir_slow'], \array_unique(\array_column($said, 'kind')));
+        $all = (string) \json_encode($viewer->received(), \JSON_UNESCAPED_SLASHES);
+        foreach ([$this->base, 'the secret', 'project-'] as $hidden) {
+            self::assertStringNotContainsString($hidden, $all);
+        }
+        self::assertStringContainsString($this->base . '/work/the secret/project-0', (string) \json_encode($owner->received(), \JSON_UNESCAPED_SLASHES), 'the owner reads which');
+    }
+
     public function testNothingOutsideTheBrowseRootIsNamed(): void
     {
         \mkdir($this->base . '/elsewhere');
