@@ -837,9 +837,9 @@ final class BackgroundShellRegistryTest extends TestCase
         );
         self::assertStringContainsString('exec timeout -s KILL ' . BackgroundShellRegistry::MAX_LIFETIME_SECONDS . ' bash -c "$SHELL_INNER"', $wrapper, 'the wall must ride an exec so the recorded pid stays the group leader');
         self::assertStringContainsString(
-            '; else ( trap ' . chr(39) . 'kill $s 2>/dev/null; exit 0' . chr(39) . ' TERM; sleep '
+            '; else ( trap ' . chr(39) . 'kill $! 2>/dev/null; exit 0' . chr(39) . ' TERM; sleep '
             . BackgroundShellRegistry::MAX_LIFETIME_SECONDS
-            . ' & s=$!; wait $s; kill -KILL -$$ || kill -KILL $$ ) & ' . BackgroundShellRegistry::WATCHDOG_PID_ENV
+            . ' & wait $!; kill -KILL -$$ || kill -KILL $$ ) & ' . BackgroundShellRegistry::WATCHDOG_PID_ENV
             . '=$!; export ' . BackgroundShellRegistry::WATCHDOG_PID_ENV . '; exec bash -c "$SHELL_INNER"; fi',
             $wrapper,
             'hosts without coreutils timeout get the pure-shell watchdog — same wall, group-KILL in front, and a trailer-visible pid under the env arm',

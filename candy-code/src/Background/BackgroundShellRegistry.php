@@ -871,13 +871,18 @@ final class BackgroundShellRegistry
         // names no group, ESRCHs, and the `|| kill -KILL $$` rung ends just
         // the wrapper itself, exactly the pre-watchdog degradation the class
         // doc-block documents. The trap makes the trailer's disarm clean:
-        // `kill $s` ends the sleeper and `exit 0` leaves the group alone, so
+        // `kill $!` ends the sleeper and `exit 0` leaves the group alone, so
         // a settled shell is never SIGKILLed on its way to stamping the exit
-        // file (a bare `kill $s` would fall through to the group rung).
+        // file (a bare `kill $!` would fall through to the group rung). It is
+        // `$!` and not a variable set after the fork: a command that ends at
+        // once sends its TERM between the two, and the trap then killed
+        // nothing and left the sleeper for its whole lifetime. The shell sets
+        // `$!` with the fork itself, and before the sleep starts it is empty
+        // in this subshell, so the trap never reaches a foreign process.
         return 'SHELL_INNER=' . $inner
             . '; if command -v timeout >/dev/null 2>&1; then exec timeout -s KILL ' . $lifetime . ' bash -c "$SHELL_INNER"'
-            . '; else ( trap \'kill $s 2>/dev/null; exit 0\' TERM; sleep ' . $lifetime
-            . ' & s=$!; wait $s; kill -KILL -$$ || kill -KILL $$ ) & ' . self::WATCHDOG_PID_ENV . '=$!; export '
+            . '; else ( trap \'kill $! 2>/dev/null; exit 0\' TERM; sleep ' . $lifetime
+            . ' & wait $!; kill -KILL -$$ || kill -KILL $$ ) & ' . self::WATCHDOG_PID_ENV . '=$!; export '
             . self::WATCHDOG_PID_ENV . '; exec bash -c "$SHELL_INNER"; fi';
     }
 

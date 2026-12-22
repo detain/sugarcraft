@@ -157,6 +157,27 @@ final class BackgroundShellWallFallbackTest extends TestCase
         self::assertSame([], $this->awaitEmptyCensus($pid, 2.0), 'the trailer TERMs the watchdog before stamping, so a settled shell leaves no sleeping member for a later sweep to find — with a 60 s wall out, a survivor here IS the missing disarm');
     }
 
+    /**
+     * The command can end while the watchdog has only just started its sleeper.
+     * The race is forced: the watchdog sends itself the trailer's TERM as the
+     * first thing after the fork of its `sleep`.
+     */
+    public function testATermRightAfterTheSleeperStartedStillEndsTheSleeper(): void
+    {
+        $wrapper = str_replace(
+            'sleep 60 & ',
+            'sleep 60 & kill -TERM "$(exec sh -c \'echo "$PPID"\')"; ',
+            $this->fallbackWrapper('echo hi', 60),
+            $forced,
+        );
+        self::assertSame(1, $forced, 'the TERM must land between the fork of the sleeper and the wait for it');
+
+        [$pid, $status] = $this->runDetachedBounded($wrapper, $this->dir . '/e.exit', static fn (int $p): array => []);
+
+        self::assertSame(0, $status);
+        self::assertSame([], $this->awaitEmptyCensus($pid, self::KILL_SETTLE_SECONDS), 'the watchdog left its sleeper behind');
+    }
+
     public function testTheTimeoutArmSegmentIsByteIdenticalAndTheWatchLiteralRidesOnce(): void
     {
         $built = (new \ReflectionMethod(BackgroundShellRegistry::class, 'buildWrapper'))->invoke(null, 'true');
