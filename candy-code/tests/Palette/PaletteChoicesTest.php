@@ -112,6 +112,32 @@ final class PaletteChoicesTest extends TestCase
         self::assertMatchesRegularExpression('/▸ dracula +current/u', Ansi::strip(Renderer::render($theme)));
     }
 
+    /** Which providers are set up is a search of PATH: once per opening, not per key and frame. */
+    public function testTheProviderListIsWorkedOutWhenItOpensAndNotAgain(): void
+    {
+        $open = self::enter(self::chat('/model'));
+        $path = getenv('PATH');
+        $bin = sys_get_temp_dir() . '/cc-choices-bin-' . bin2hex(random_bytes(6));
+        mkdir($bin, 0700);
+        file_put_contents($bin . '/claude', "#!/bin/sh\n");
+        chmod($bin . '/claude', 0700);
+        $rows = static fn(Chat $chat): array => array_column(array_map(static fn($hit): array => [$hit->entry->label, $hit->entry->muted], $chat->paletteHits()), 1, 0);
+        $before = $rows($open);
+        try {
+            putenv('PATH=' . ($before['claude-code'] ? $bin : '/nonexistent'));
+            [$typed] = $open->update(new KeyMsg(KeyType::Char, 'c'));
+            [$cleared] = $typed->update(new KeyMsg(KeyType::Backspace));
+            [$moved] = $cleared->update(new KeyMsg(KeyType::Down));
+
+            self::assertSame($before, $rows($moved));
+            self::assertNotSame($before['claude-code'], $rows(self::enter(self::chat('/model')))['claude-code'], 'opening it again looks again');
+        } finally {
+            putenv($path === false ? 'PATH' : 'PATH=' . $path);
+            unlink($bin . '/claude');
+            rmdir($bin);
+        }
+    }
+
     public function testThePaletteAndTheCommandOpenTheSameList(): void
     {
         $typed = self::enter(self::chat('/theme', 'dracula'));

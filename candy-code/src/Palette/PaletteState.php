@@ -23,6 +23,10 @@ use SugarCraft\QuickPick\Selection;
  * and is null in every other mode: the model ids of one provider mean nothing
  * to another, so the list cannot be read without it.
  *
+ * `choices` are rows worked out once, when a picker opened, for a list that
+ * is too dear to derive on every key and frame (the providers: which of them
+ * are set up is a search of PATH). Null for a list derived on demand.
+ *
  * `queryCursor` (E3) is the caret's flat CODE-POINT offset inside `query` -
  * deliberately the same shape {@see \SugarCraft\Code\Chat::inputCursorOffset()}
  * publishes for the draft, so both text fields state a caret the same way and
@@ -67,6 +71,8 @@ final class PaletteState
         public readonly int $selectedIndex,
         public readonly int $queryCursor = 0,
         public readonly ?string $provider = null,
+        /** @var list<PaletteEntry>|null */
+        public readonly ?array $choices = null,
     ) {}
 
     public static function root(): self
@@ -91,6 +97,7 @@ final class PaletteState
             0,
             self::clampInto($query, $queryCursor ?? mb_strlen($query, 'UTF-8')),
             $this->provider,
+            $this->choices,
         );
     }
 
@@ -109,12 +116,19 @@ final class PaletteState
             $this->selectedIndex,
             self::clampInto($this->query, $queryCursor),
             $this->provider,
+            $this->choices,
         );
+    }
+
+    /** @param list<PaletteEntry> $choices the rows of this picker, kept until its mode changes */
+    public function withChoices(array $choices): self
+    {
+        return new self($this->mode, $this->query, $this->selectedIndex, $this->queryCursor, $this->provider, $choices);
     }
 
     public function withSelectedIndex(int $selectedIndex): self
     {
-        return new self($this->mode, $this->query, $selectedIndex, $this->queryCursor, $this->provider);
+        return new self($this->mode, $this->query, $selectedIndex, $this->queryCursor, $this->provider, $this->choices);
     }
 
     /**

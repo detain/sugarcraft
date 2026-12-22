@@ -17508,7 +17508,7 @@ final class Chat implements Model
     private function paletteEntries(): array
     {
         return match ($this->palette?->mode) {
-            'providers' => PaletteChoices::providers(
+            'providers' => $this->palette->choices ?? PaletteChoices::providers(
                 \SugarCraft\Code\Cli\Bootstrap::availableProviders(),
                 array_map('strval', array_keys((array) (\SugarCraft\Code\Cli\Bootstrap::readUserConfig()['providers'] ?? []))),
                 $this->backend instanceof Backend\EngineBackend ? $this->backend->providerName() : null,
@@ -18570,6 +18570,10 @@ final class Chat implements Model
     private function withPicker(PaletteState $picker): self
     {
         $next = $this->mutate(['palette' => $picker]);
+        if ($picker->mode === 'providers') {
+            $picker = $picker->withChoices($next->paletteEntries());
+            $next = $this->mutate(['palette' => $picker]);
+        }
         foreach ($next->paletteHits() as $index => $hit) {
             if ($hit->entry->current) {
                 return $next->mutate(['palette' => $picker->withSelectedIndex($index)]);
