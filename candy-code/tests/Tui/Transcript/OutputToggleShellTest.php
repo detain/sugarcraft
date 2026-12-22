@@ -172,14 +172,14 @@ final class OutputToggleShellTest extends TestCase
     /** An open thought is as tall as the pane wraps it, so its last rows are still its own. */
     public function testTheLastRowsOfAnOpenThoughtBelongToIt(): void
     {
-        $thought = str_repeat('an idea that goes on and on past the edge of the pane ', 40) . 'the last idea';
+        $thought = str_repeat('an idea that goes on and on past the edge of the pane ', 40) . 'the-last-idea';
         $app = $this->shell(80, 24, new Chat([
             Message::assistant(implode("\n\n", array_map(static fn (int $i): string => "reply {$i}", range(1, 40))))->withReasoning($thought),
             Message::user('next'),
         ]));
         $app = $app->withChat($app->chat->toggleToolOutput(LiveRenderer::thoughtKey($thought)));
         $app->view();
-        for ($offset = 1; $this->lineOf($app, 'the last idea') === null; $offset++) {
+        for ($offset = 1; $this->lineOf($app, 'the-last-idea') === null; $offset++) {
             $app = $app->withChat($app->chat->withScrollOffset($offset));
         }
 
