@@ -841,7 +841,7 @@ final class WorktreeManagerTest extends TestCase
         $this->setEnv('CANDY_CODE_WORKTREES_DIR', null);
         $this->setEnv('SUGAR_CRUSH_WORKTREES_DIR', null); // @rename-keep legacy dual-read
 
-        $this->assertSame($this->tmpRoot . '/worktrees/', $this->basePathOf($this->newManager()));
+        $this->assertSame($this->tmpRoot . '/worktrees', $this->basePathOf($this->newManager()));
     }
 
     /**

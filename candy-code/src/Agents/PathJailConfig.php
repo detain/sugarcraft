@@ -38,9 +38,13 @@ namespace SugarCraft\Code\Agents;
  *   built with, so a preset can spell `./reviews/exec/**` or `~/notes/**`
  *   instead of an operator's absolute path.
  *
- * - {@see $ceiling}: the config of the worktree run this one works inside of.
- *   A pattern here answers only what one there answers too, so a preset cannot
- *   carry a delegation past the run that launched it ({@see narrowedTo()}).
+ * - {@see $ceiling}: the config of the worktree run that launched this one.
+ *   A pattern here answers only what that run reaches too, so a preset cannot
+ *   carry a delegation past the run it was launched from ({@see narrowedTo()},
+ *   {@see boundedBy()}).
+ *
+ * - {@see $ownTree}: set on a ceiling only, the tree its run works in, which
+ *   that run may write to without any pattern saying so.
  *
  * S-X06 (2026-12-17): this class's with*() methods hand-carry their
  * constructor inputs (fewer than seven, so exempt from the mutate() sweep);
@@ -56,6 +60,7 @@ final class PathJailConfig
      *                         patterns with mode `r` (reads) or `rw` (reads and writes); one
      *                         `within` a directory never opens a place outside it
      * @param ?self $ceiling the config whose patterns bound these, or null for no bound
+     * @param ?string $ownTree the canonical tree of the run a ceiling speaks for
      */
     public function __construct(
         public readonly array $readRoots = [],
@@ -63,6 +68,7 @@ final class PathJailConfig
         public readonly array $hiddenRoots = [],
         public readonly array $allowGlobs = [],
         public readonly ?self $ceiling = null,
+        public readonly ?string $ownTree = null,
     ) {}
 
     /**
@@ -79,13 +85,13 @@ final class PathJailConfig
             static fn(string $root): bool => $root !== '' && is_dir($root),
         ));
 
-        return new self($kept, $this->scratchDir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling);
+        return new self($kept, $this->scratchDir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling, $this->ownTree);
     }
 
     /** This config with $dir (or none) as the agent's private scratch directory. */
     public function withScratchDir(?string $dir): self
     {
-        return new self($this->readRoots, $dir === '' ? null : $dir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling);
+        return new self($this->readRoots, $dir === '' ? null : $dir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling, $this->ownTree);
     }
 
     /**
@@ -104,7 +110,7 @@ final class PathJailConfig
             }
         }
 
-        return new self($this->readRoots, $this->scratchDir, array_values(array_unique($kept)), $this->allowGlobs, $this->ceiling);
+        return new self($this->readRoots, $this->scratchDir, array_values(array_unique($kept)), $this->allowGlobs, $this->ceiling, $this->ownTree);
     }
 
     /**
@@ -144,26 +150,57 @@ final class PathJailConfig
                 + (\is_string($entry['within'] ?? null) ? ['within' => $entry['within']] : []);
         }
 
-        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $this->ceiling);
+        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $this->ceiling, $this->ownTree);
     }
 
     /**
      * This config for a run nested in the one it belongs to: the same roots,
-     * with $globs in place of this config's patterns and bounded by them. A
-     * pattern that shares no directory with one of them can answer nothing and
-     * is left out, so what is listed is what may be reached.
+     * with $globs in place of this config's patterns and bounded by them.
      *
-     * @param list<array{path?:mixed,mode?:mixed}> $globs
+     * @param list<array{path?:mixed,mode?:mixed,within?:mixed}> $globs
      */
     public function narrowedTo(array $globs, string $anchor = ''): self
     {
+        return $this->boundedBy($this, $globs, $anchor);
+    }
+
+    /**
+     * This config as the bound of a run launched from its own run into another
+     * tree: beside the patterns it answers for $tree, which its run works in,
+     * for the scratch directory and, to a read, for the read roots.
+     */
+    public function asCeiling(string $tree): self
+    {
+        $real = realpath($tree);
+
+        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $this->allowGlobs, $this->ceiling, $real === false ? $tree : $real);
+    }
+
+    /**
+     * This config with $globs as its patterns, none of them reaching further
+     * than $ceiling does. A pattern that shares no directory with what is
+     * reached there can answer nothing and is left out, so what is listed is
+     * what may be reached.
+     *
+     * @param list<array{path?:mixed,mode?:mixed,within?:mixed}> $globs
+     */
+    public function boundedBy(self $ceiling, array $globs, string $anchor = ''): self
+    {
+        $bounds = array_map(static fn (array $bound): array => [self::anchorOf($bound['path']), $bound['mode']], $ceiling->allowGlobs);
+        if ($ceiling->ownTree !== null) {
+            foreach (['rw' => $ceiling->ownPlaces(), 'r' => $ceiling->readRoots] as $mode => $roots) {
+                foreach ($roots as $root) {
+                    $bounds[] = [$root, $mode];
+                }
+            }
+        }
         $kept = [];
         foreach ($this->withAllowGlobs($globs, $anchor)->allowGlobs as $entry) {
             $modes = [];
-            foreach ($this->allowGlobs as $bound) {
-                [$mine, $theirs] = [self::anchorOf($entry['path']), self::anchorOf($bound['path'])];
+            foreach ($bounds as [$theirs, $mode]) {
+                $mine = self::anchorOf($entry['path']);
                 if (self::underneath($mine, $theirs) || self::underneath($theirs, $mine)) {
-                    $modes[] = $bound['mode'];
+                    $modes[] = $mode;
                 }
             }
             if ($modes !== []) {
@@ -171,7 +208,23 @@ final class PathJailConfig
             }
         }
 
-        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $this);
+        return new self($this->readRoots, $this->scratchDir, $this->hiddenRoots, $kept, $ceiling, $this->ownTree);
+    }
+
+    /**
+     * The places a ceiling's run may write to without a pattern, which no
+     * hidden root and no bound of its own takes away.
+     *
+     * @return list<string>
+     */
+    private function ownPlaces(): array
+    {
+        return $this->ownTree === null ? [] : array_values(array_filter([$this->ownTree, $this->scratchDir], static fn (?string $place): bool => $place !== null));
+    }
+
+    private function isOwnPlace(string $path): bool
+    {
+        return array_filter($this->ownPlaces(), static fn (string $place): bool => self::underneath($path, $place)) !== [];
     }
 
     /**
@@ -241,7 +294,7 @@ final class PathJailConfig
      */
     public function writableBases(): array
     {
-        $bases = [];
+        $bases = $this->ownPlaces();
         foreach ($this->allowGlobs as $entry) {
             if ($entry['mode'] !== 'rw') {
                 continue;
@@ -256,11 +309,13 @@ final class PathJailConfig
 
                 continue;
             }
-            // The narrower of the two directories, where one holds the other.
+            // The narrower of the two directories, where one holds the other,
+            // by where they are: a base may be spelled through a link.
             foreach ($this->ceiling->writableBases() as $bound) {
-                if (self::underneath($base, $bound)) {
+                [$here, $there] = [(string) realpath($base), (string) realpath($bound)];
+                if (self::underneath($here, $there)) {
                     $bases[] = $base;
-                } elseif (self::underneath($bound, $base)) {
+                } elseif (self::underneath($there, $here)) {
                     $bases[] = $bound;
                 }
             }
@@ -313,6 +368,19 @@ final class PathJailConfig
     {
         if ($path === '' || $path[0] !== '/') {
             return null;
+        }
+        if ($this->ownTree !== null) {
+            if ($this->isOwnPlace($path)) {
+                return $path;
+            }
+            // The run this speaks for skips its hidden roots on a walk; the
+            // run it bounds does not know them.
+            if (array_filter($this->hiddenRoots, static fn (string $root): bool => self::underneath($root, $path)) !== []) {
+                return null;
+            }
+            if ($this->isReadRoot($path)) {
+                return $path;
+            }
         }
         foreach ($this->allowGlobs as $entry) {
             if (!str_ends_with($entry['path'], '**')) {
@@ -381,13 +449,22 @@ final class PathJailConfig
         return $roots;
     }
 
+    private function isReadRoot(string $path): bool
+    {
+        return !$this->hides($path)
+            && array_filter($this->readRoots, static fn (string $root): bool => self::underneath($path, (string) realpath($root))) !== [];
+    }
+
     /**
      * @param bool $needsWrite true to require an `rw` pattern
      */
     private function matches(string $path, bool $needsWrite): bool
     {
-        if ($this->allowGlobs === [] || $path === '') {
+        if ($path === '') {
             return false;
+        }
+        if ($this->ownTree !== null && ($this->isOwnPlace($path) || (!$needsWrite && $this->isReadRoot($path)))) {
+            return true;
         }
 
         foreach ($this->allowGlobs as $entry) {

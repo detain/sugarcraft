@@ -10,6 +10,7 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
+use SugarCraft\Code\Agents\PathJailConfig;
 use SugarCraft\Code\Agents\SuspendedDelegations;
 use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\App\BackgroundSessionSpawnedMsg;
@@ -307,6 +308,58 @@ final class TaskToolWorktreeIsolationTest extends TestCase
             $nested([['path' => $this->root . '/**', 'mode' => 'rw']], ['notes/mine/a', 'notes/other/a', 'elsewhere/a']),
             'a wider pattern reaches as far as the outer run does',
         );
+    }
+
+    /** A tree of its own does not widen a run past the worktree run that launched it. */
+    public function testAnIsolatedRunLaunchedByAWorktreeRunReachesNoFurtherThanThatRun(): void
+    {
+        foreach (['scratch', 'notes/mine', 'elsewhere', 'repo/docs'] as $dir) {
+            mkdir($this->root . '/' . $dir, 0o700, true);
+        }
+        file_put_contents($this->repo . '/docs/plan.md', 'the plan');
+        $tree = $this->manager()->createWorktree('outer');
+        mkdir($tree . '/reviews');
+        mkdir(\dirname($tree) . '/sibling');
+        $everywhere = [
+            ['path' => $this->root . '/**', 'mode' => 'rw'],
+            ['path' => './reviews/**', 'mode' => 'rw'],
+            ['path' => $this->root . '/elsewhere/**', 'mode' => 'rw'],
+        ];
+        $places = [$tree . '/reviews', $this->root . '/scratch', $this->root . '/notes/mine', $this->root . '/elsewhere', $this->repo . '/docs', \dirname($tree) . '/sibling'];
+        foreach ([[], [['path' => $this->root . '/notes/**', 'mode' => 'rw']]] as $outer) {
+            $calls = [];
+            foreach ($places as $place) {
+                $calls[] = self::write($place . '/w');
+                $calls[] = self::bash('echo x > ' . $place . '/b');
+            }
+            $result = $this->runGranted($everywhere, true, Isolation::Worktree, $calls, fn (EngineBackend $engine): EngineBackend => $engine
+                ->withWorktreeRoot($tree, $this->root . '/scratch', $outer));
+
+            $this->assertFalse($result->isError(), $result->content());
+            $written = array_values(array_filter($places, static fn (string $place): bool => is_file($place . '/w') || is_file($place . '/b')));
+            $this->assertSame(array_slice($places, 0, $outer === [] ? 2 : 3), $written);
+            foreach ($written as $place) {
+                $this->assertFileExists($place . '/w');
+                $this->assertFileExists($place . '/b');
+                unlink($place . '/w');
+                unlink($place . '/b');
+            }
+            $this->assertStringContainsString('jailAllow: ' . $this->root . '/elsewhere/** ignored: the run that launched this one', $result->content());
+        }
+
+        // The pattern that names the outer run's own tree works on its own too.
+        $this->runGranted([['path' => './reviews/**', 'mode' => 'rw']], false, Isolation::Worktree, [self::write($tree . '/reviews/verdict.md')], fn (EngineBackend $engine): EngineBackend => $engine
+            ->withWorktreeRoot($tree, $this->root . '/scratch'));
+        $this->assertFileExists($tree . '/reviews/verdict.md');
+
+        // What the outer run may only read stays read-only, whatever the preset says.
+        $jail = (new PathJailConfig([$this->repo], null, [\dirname($tree)]))->asCeiling($tree);
+        $inner = (new PathJailConfig())->boundedBy($jail, [['path' => $this->repo . '/**', 'mode' => 'rw']]);
+        $this->assertTrue($inner->readAllowed($this->repo . '/docs/plan.md'));
+        $this->assertFalse($inner->writeAllowed($this->repo . '/docs/plan.md'));
+        $this->assertFalse($inner->readAllowed(\dirname($tree) . '/sibling/x'), 'another run\'s tree stays hidden');
+        $this->assertSame($this->repo . '/docs', $inner->resolveAllowedTree($this->repo . '/docs'));
+        $this->assertNull($inner->resolveAllowedTree($this->repo), 'a walk would show the other runs\' trees');
     }
 
     public function testARunThatCannotBeIsolatedIsRefusedRatherThanRunInTheCheckout(): void

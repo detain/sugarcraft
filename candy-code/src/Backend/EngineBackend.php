@@ -1961,16 +1961,17 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
      *        agent's named allow-globs ({@see PathJailConfig::withAllowGlobs});
      *        relative patterns anchor at the parent root the worktree was cut
      *        from, which is where an operator's `./reviews/exec/**` means.
+     *        On a backend that is itself confined to a worktree they reach no
+     *        further than that run does, so a delegation cannot widen itself.
      */
     public function withWorktreeRoot(string $worktreeRoot, ?string $scratchDir = null, array $jailAllow = []): self
     {
         $parent = $this->root !== null && $this->root !== $worktreeRoot ? [$this->root] : [];
-        $jail = new AgentPathJail(
-            $worktreeRoot,
-            (new PathJailConfig())->withReadRoots($parent)->withScratchDir($scratchDir)
-                ->withHiddenRoots(self::siblingRunsDir($worktreeRoot, $this->root))
-                ->withAllowGlobs($jailAllow, $this->root ?? ''),
-        );
+        $config = (new PathJailConfig())->withReadRoots($parent)->withScratchDir($scratchDir)
+            ->withHiddenRoots(self::siblingRunsDir($worktreeRoot, $this->root));
+        $jail = new AgentPathJail($worktreeRoot, $this->worktreeJail !== null
+            ? $config->boundedBy($this->worktreeJail->config()->asCeiling($this->worktreeJail->root()), $jailAllow, $this->root ?? '')
+            : $config->withAllowGlobs($jailAllow, $this->root ?? ''));
         $changes = [
             'root' => $worktreeRoot,
             'worktreeJail' => $jail,
@@ -2061,10 +2062,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     {
         $anchor = $this->jailAllowAnchor($isolated);
         $notes = [$agent->jailAllowNote($anchor)];
-        if (!$isolated && $this->worktreeJail !== null) {
+        if ($this->worktreeJail !== null) {
             $config = $this->worktreeJail->config();
             $open = $agent->openJailAllow($anchor);
-            $kept = array_column($config->narrowedTo($open, $anchor)->allowGlobs, 'path');
+            $ceiling = $isolated ? $config->asCeiling($this->worktreeJail->root()) : $config;
+            $kept = array_column($config->boundedBy($ceiling, $open, $anchor)->allowGlobs, 'path');
             $beyond = [];
             foreach ($open as $entry) {
                 $path = PathJailConfig::anchorPattern($entry['path'], $anchor);
@@ -2077,7 +2079,9 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
                 }
             }
             $notes[] = $beyond === [] ? null : sprintf(
-                'jailAllow: %s ignored: this run works in the worktree of the run that launched it, which does not reach there either',
+                $isolated
+                    ? 'jailAllow: %s ignored: the run that launched this one works in a worktree and does not reach there either'
+                    : 'jailAllow: %s ignored: this run works in the worktree of the run that launched it, which does not reach there either',
                 implode(', ', $beyond),
             );
         }

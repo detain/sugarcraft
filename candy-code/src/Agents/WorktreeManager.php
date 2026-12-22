@@ -209,7 +209,10 @@ final class WorktreeManager
         }
 
         $this->config = $config;
-        $this->expandedBasePath = $this->expandPath($this->config->basePath);
+        // Without the default's trailing slash: these paths are compared as
+        // text with canonical ones, where `worktrees//<id>` matches nothing.
+        $base = $this->expandPath($this->config->basePath);
+        $this->expandedBasePath = rtrim($base, '/') === '' ? $base : rtrim($base, '/');
         $this->registryPath = $this->expandedBasePath . '/.registry.json';
         $this->loadRegistry();
     }
