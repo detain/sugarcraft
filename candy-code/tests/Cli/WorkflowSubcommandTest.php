@@ -556,7 +556,10 @@ final class WorkflowSubcommandTest extends TestCase
         foreach (array_values(WorkflowToolGuide::RULES) as $i => $rule) {
             self::assertStringContainsString("\n" . ($i + 1) . ". {$rule}\n", $out);
         }
-        self::assertStringContainsString(WorkflowToolGuide::SMALL_EXAMPLE, $out);
+        self::assertStringContainsString("\n\nWriting a workflow:\n\n", $out);
+        self::assertStringEndsWith("\n\n" . WorkflowToolGuide::SMALL_EXAMPLE . "\n", $out);
+        self::assertStringNotContainsString('```', $out, 'a terminal shows the marks of a code block as they are');
+        self::assertStringNotContainsString('**', $out);
         self::assertStringContainsString('/workflow-authoring', $out);
 
         [$code, , $err] = self::runWorkflowVerbChild($this->home, ['workflow', 'help', '--format', 'json']);

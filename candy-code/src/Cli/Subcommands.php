@@ -7493,7 +7493,7 @@ final class Subcommands
         }
 
         if ($verb === 'help') {
-            echo self::workflowUsage() . "\n\n" . \SugarCraft\Code\Host\Commands\WorkflowCommand::writingHelp() . "\n";
+            echo self::workflowUsage() . "\n\n" . \SugarCraft\Code\Host\Commands\WorkflowCommand::writingHelp(terminal: true) . "\n";
 
             return 0;
         }

@@ -210,8 +210,12 @@ final class WorkflowCommand implements HostCommand
         return self::respond($inputText, implode("\n", $lines), $error !== null);
     }
 
-    /** How a workflow is written, for a person and in their language; Markdown. */
-    public static function writingHelp(): string
+    /**
+     * How a workflow is written, for a person and in their language; Markdown, or
+     * with $terminal what is printed as it stands, without the marks of a heading
+     * and of a code block.
+     */
+    public static function writingHelp(bool $terminal = false): string
     {
         $rules = [
             Lang::t('host.workflow.rule.command'),
@@ -220,12 +224,15 @@ final class WorkflowCommand implements HostCommand
             Lang::t('host.workflow.rule.tools'),
             Lang::t('host.workflow.rule.width'),
         ];
-        $lines = [Lang::t('host.workflow.help.writing_heading'), '', Lang::t('host.workflow.help.writing'), ''];
+        $heading = Lang::t('host.workflow.help.writing_heading');
+        $lines = [$terminal ? trim($heading, '*') : $heading, '', Lang::t('host.workflow.help.writing'), ''];
         foreach ($rules as $i => $rule) {
             $lines[] = ($i + 1) . '. ' . $rule;
         }
 
-        return implode("\n", $lines) . "\n\n```yaml\n" . WorkflowToolGuide::SMALL_EXAMPLE . "\n```";
+        $example = WorkflowToolGuide::SMALL_EXAMPLE;
+
+        return implode("\n", $lines) . "\n\n" . ($terminal ? $example : "```yaml\n{$example}\n```");
     }
 
     /**
