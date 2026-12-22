@@ -173,14 +173,14 @@ final class ShellProcessLedgerTest extends TestCase
     {
         $child = proc_open(
             ['setsid', 'sh', '-c', 'echo ready; exec sleep 120'],
-            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
             null,
             [BackgroundShellRegistry::EXIT_CODE_FILE_ENV => $exitPath, 'PATH' => (string) getenv('PATH')],
         );
         self::assertIsResource($child);
         $this->children[] = $child;
-        self::assertSame("ready\n", fgets($pipes[1]));
+        self::assertSame("ready\n", $ready = fgets($pipes[1]), $ready ?? stream_get_contents($pipes[2]));
 
         return (int) proc_get_status($child)['pid'];
     }

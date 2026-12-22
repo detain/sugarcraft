@@ -125,7 +125,38 @@ final readonly class Agent
         public ?string $sourcePath = null,
         /** The preset's wall-clock bound in seconds; null for none (agents carry no default). */
         public ?int $timeout = null,
+        /**
+         * Whether {@see $jailAllow} is honored for a run WITHOUT a worktree,
+         * where it widens the session's own file tools: true for the user's
+         * presets and those of a trusted project, decided where the roster is
+         * built ({@see \SugarCraft\Code\Cli\Bootstrap::agentRoster()}).
+         * False here, and absent from `toArray()`, so nothing but that
+         * decision can grant it.
+         */
+        public bool $jailAllowTrusted = false,
     ) {}
+
+    /**
+     * The `jailAllow` patterns a run of this agent without a worktree gets.
+     *
+     * @return list<array{path: string, mode: string}>
+     */
+    public function openJailAllow(): array
+    {
+        return $this->jailAllowTrusted ? $this->jailAllow : [];
+    }
+
+    /**
+     * What a run without a worktree is told when its preset's `jailAllow` was
+     * not honored, or null: a grant the author believes in must not vanish
+     * without a word.
+     */
+    public function jailAllowNote(): ?string
+    {
+        return $this->jailAllow === [] || $this->jailAllowTrusted
+            ? null
+            : 'jailAllow ignored: this preset comes from a project that is not trusted, and the run has no worktree of its own';
+    }
 
     /**
      * Rebuild an agent from {@see toArray()}'s output.
@@ -399,6 +430,12 @@ final readonly class Agent
     public function withActive(bool $isActive): self
     {
         return $this->mutate(['isActive' => $isActive]);
+    }
+
+    /** This agent with its `jailAllow` honored, or not, for a run without a worktree. */
+    public function withJailAllowTrusted(bool $trusted): self
+    {
+        return $this->mutate(['jailAllowTrusted' => $trusted]);
     }
 
     /**

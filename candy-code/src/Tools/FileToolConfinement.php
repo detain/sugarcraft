@@ -92,17 +92,45 @@ final class FileToolConfinement
             && !\SugarCraft\Core\Util\PathJail::within($path, $jail->root());
     }
 
+    /**
+     * The directory a walk may start in because a pattern granted it — the
+     * worktree jail's allow-globs, or for a run without a worktree its
+     * {@see ExtraRoots} — with the directory its containment anchors at.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    public static function grantedDir(string $path, ?AgentPathJail $jail, ?ExtraRoots $extra): ?array
+    {
+        if ($jail === null) {
+            return $extra?->resolveDir($path);
+        }
+        $granted = $jail->config()->resolveAllowedTree($path);
+
+        return $granted === null ? null : [$granted, $granted];
+    }
+
+    /** The sentence naming the places $extra adds, or '' for none. */
+    public static function extraPlaces(?ExtraRoots $extra): string
+    {
+        $places = $extra?->places() ?? [];
+
+        return $places === []
+            ? ''
+            : ' Except for Lsp, they also reach ' . implode(', ', $places) . '; a write there is approved like any write outside the workspace root.';
+    }
+
     /** The refusal of a path outside the session's workspace root. */
-    public static function outsideRoot(string $path, string $root): string
+    public static function outsideRoot(string $path, string $root, ?ExtraRoots $extra = null): string
     {
         return sprintf(
             'Error: path outside workspace root: %s is not under %s. The file tools (%s) work only'
             . ' inside the workspace root (reads, except by Lsp, also reach the read-only references, workflow stage captures,'
-            . ' skill directories and sub-agent scratch directories); Bash is not confined to it, so use Bash'
+            . ' skill directories and sub-agent scratch directories).%s Bash is not confined to it, so use Bash'
             . ' for a path elsewhere.',
             $path,
             $root,
             self::FILE_TOOLS,
+            self::extraPlaces($extra),
         );
     }
 

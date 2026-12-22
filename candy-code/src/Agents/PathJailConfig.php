@@ -216,23 +216,63 @@ final class PathJailConfig
     }
 
     /**
-     * The existing directories behind every allow-glob (`r` and `rw`) — read
-     * roots widened by name, not by whole directory. An entry whose base does
-     * not exist yet is skipped: it cannot answer reads of nothing.
+     * The canonical path an ABSOLUTE $path resolves to under some allow-glob,
+     * or null: it must be contained by the pattern's literal directory, match
+     * the pattern and not lie under a hidden root. $needsWrite asks the `rw`
+     * patterns only; a read answers under either mode.
      *
-     * @return list<string>
+     * @param \Closure(string, string): ?string $resolver the containment
+     *        check for the intent (read, create or directory)
      */
-    public function visibleBases(): array
+    public function resolveAllowed(string $path, \Closure $resolver, bool $needsWrite): ?string
     {
-        $bases = [];
         foreach ($this->allowGlobs as $entry) {
-            $base = self::baseOf($entry['path']);
-            if (is_dir($base) && !in_array($base, $this->readRoots, true)) {
-                $bases[] = $base;
+            if ($needsWrite && $entry['mode'] !== 'rw') {
+                continue;
+            }
+
+            // Containment is anchored on the pattern's literal directory; the
+            // pattern itself decides whether the hit is inside the grant.
+            $hit = $resolver(self::anchorOf($entry['path']), $path);
+            if ($hit === null) {
+                continue;
+            }
+            // A missing leaf comes back as it was spelled; settle its parent,
+            // so a `..` or a link cannot match the pattern and land elsewhere.
+            $parent = file_exists($hit) ? false : realpath(\dirname($hit));
+            $hit = $parent === false ? $hit : rtrim($parent, '/') . '/' . basename($hit);
+            if (self::globMatch($entry['path'], $hit) && !$this->hides($hit)) {
+                return $hit;
             }
         }
 
-        return array_values(array_unique($bases));
+        return null;
+    }
+
+    /**
+     * The canonical directory $path names, when an allow-glob grants its whole
+     * tree (a `**` ending) — the only kind a listing or search may walk, since
+     * a walk shows everything below it. `/notes/*.md` answers a read of each
+     * such file and no walk of `/notes`.
+     */
+    public function resolveAllowedTree(string $path): ?string
+    {
+        if ($path === '' || $path[0] !== '/') {
+            return null;
+        }
+        foreach ($this->allowGlobs as $entry) {
+            if (!str_ends_with($entry['path'], '**')) {
+                continue;
+            }
+            $hit = \SugarCraft\Code\Tools\PathJail::resolveDir(self::anchorOf($entry['path']), $path);
+            // The probe stands for any name at all in the directory: a byte no
+            // pattern spells, so only a wildcard can match it.
+            if ($hit !== null && self::globMatch($entry['path'], rtrim($hit, '/') . "/\x01") && !$this->hides($hit)) {
+                return $hit;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -270,10 +310,9 @@ final class PathJailConfig
 
     /**
      * Every directory a READ may resolve under beside the jail's own root:
-     * the read roots, then the scratch directory, then the named bases of the
-     * allow-globs. The bases only ANSWER paths their pattern matches — the
-     * jail's resolvers check the pattern itself — so listing a base is never
-     * the same as widening a whole directory.
+     * the read roots, then the scratch directory. The allow-globs are not
+     * among them: a root is readable in full, and a pattern grants only what
+     * it matches ({@see resolveAllowed()}, {@see resolveAllowedTree()}).
      *
      * @return list<string>
      */
@@ -284,7 +323,7 @@ final class PathJailConfig
             $roots[] = $this->scratchDir;
         }
 
-        return [...$roots, ...$this->visibleBases()];
+        return $roots;
     }
 
     /**
@@ -315,6 +354,21 @@ final class PathJailConfig
         $base = rtrim(substr($pattern, 0, $cut), '/');
 
         return $base === '' ? '/' : $base;
+    }
+
+    /**
+     * The deepest directory a pattern spells out in full. Unlike
+     * {@see baseOf()}, a wildcard in the middle of a name does not leave half
+     * a name behind: `/tmp/rp-?/x` anchors at `/tmp`, not at `/tmp/rp-`,
+     * which no directory answers to. Wider than the grant by design, so it is
+     * only ever paired with {@see globMatch()} and never bound or listed.
+     */
+    private static function anchorOf(string $pattern): string
+    {
+        $literal = substr($pattern, 0, strcspn($pattern, '*?'));
+        $cut = strrpos($literal, '/');
+
+        return $cut === false || $cut === 0 ? '/' : substr($literal, 0, $cut);
     }
 
     /**

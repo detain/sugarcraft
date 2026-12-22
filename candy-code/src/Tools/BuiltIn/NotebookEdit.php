@@ -8,12 +8,15 @@ use SugarCraft\Code\Agents\PathJail as AgentPathJail;
 use SugarCraft\Code\Notebook\Notebook;
 use SugarCraft\Code\Support\AtomicFileWriter;
 use SugarCraft\Code\Support\ToolOutputSpill;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
 use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
@@ -64,8 +67,9 @@ use SugarCraft\Code\Tools\ToolResult;
  * so the hash compared here is of the same file content this tool re-reads.
  */
 #[BuiltInTool(name: 'NotebookEdit', permission: ToolPermissionClass::Write, position: 48)]
-final readonly class NotebookEdit implements Tool, AcceptsWorktreeJail, BuildsFromCatalog
+final readonly class NotebookEdit implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, BuildsFromCatalog
 {
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
 
     /**
@@ -94,11 +98,15 @@ final readonly class NotebookEdit implements Tool, AcceptsWorktreeJail, BuildsFr
         private ?\Closure $writeSeam = null,
         private ?ReadLedger $readLedger = null,
         private bool $requireReadBeforeWrite = false,
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, readLedger: $context->readLedger);
+        return new self($context->root, readLedger: $context->readLedger, extraRoots: $context->extraRoots);
     }
 
     /** The read ledger this instance checks and records into, or null. */
@@ -194,15 +202,15 @@ final readonly class NotebookEdit implements Tool, AcceptsWorktreeJail, BuildsFr
         // C-BUG-12: the jail decides, not the root string — the shape is
         // Edit's and Write's, byte for byte.
         if ($this->worktreeJail !== null) {
-            $resolved = $this->worktreeJail->resolve($path);
+            $resolved = $this->worktreeJail->resolveForEdit($path);
             if ($resolved === null || !file_exists($resolved)) {
                 return new ToolResult(toolCallId: $id, content: $resolved === null ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true) : 'Error: path outside worktree: ' . $path . ' does not exist in your worktree', isError: true);
             }
             $path = $resolved;
         } elseif ($this->root !== null) {
-            $resolved = PathJail::resolve($this->root, $path);
+            $resolved = PathJail::resolve($this->root, $path) ?? $this->extraRoots?->resolveForEdit($path);
             if ($resolved === null) {
-                return new ToolResult(toolCallId: $id, content: FileToolConfinement::outsideRoot($path, $this->root), isError: true);
+                return new ToolResult(toolCallId: $id, content: FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots), isError: true);
             }
             $path = $resolved;
         }

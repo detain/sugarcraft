@@ -28,6 +28,7 @@ final class ToolSettingsTest extends TestCase
             'allowedTools' => ['StringList', 'Security', false, true],
             'disabledTools' => ['StringList', 'Narrowing', true, true],
             'references' => ['Json', 'Security', false, true],
+            'additionalDirectories' => ['StringList', 'Security', false, true],
             'bashSandbox' => ['Enum', 'Security', false, true],
             'bashSandboxNestedUserns' => ['Bool', 'Security', false, true],
             'sandboxScope' => ['StringList', 'Security', false, true],

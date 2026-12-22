@@ -1359,14 +1359,14 @@ final class BackgroundShellRegistryTest extends TestCase
         [$launch, $shell] = $this->launchThatDies(function (BackgroundShellRegistry $registry) use ($survivorFile): void {
             // Forked with nothing started yet, so it inherits no lease and
             // has to take its own with its first shell.
-            if (\pcntl_fork() !== 0) {
-                return;
+            $pid = $this->forkTracked();
+            if ($pid === 0) {
+                $started = $registry->start('sleep 120', 'of the surviving run');
+                file_put_contents($survivorFile . '.tmp', json_encode([getmypid(), $started['shell']['pid'] ?? 0]));
+                rename($survivorFile . '.tmp', $survivorFile);
+                $this->waitFor($registry, static fn (): bool => false, 50.0);
+                ForkedChild::exitNow();
             }
-            $started = $registry->start('sleep 120', 'of the surviving run');
-            file_put_contents($survivorFile . '.tmp', json_encode([getmypid(), $started['shell']['pid'] ?? 0]));
-            rename($survivorFile . '.tmp', $survivorFile);
-            $this->waitFor($registry, static fn (): bool => false, 50.0);
-            ForkedChild::exitNow();
         });
         $live = $this->registry();
         $ready = $this->waitFor($live, static fn (): bool => is_file($survivorFile));

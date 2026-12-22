@@ -280,6 +280,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 | `allowedTools` | `Bootstrap::tools()` → `filterToolSet()` | **no** |
 | `disabledTools` | `Bootstrap::tools()` → `filterToolSet()` | yes |
 | `references` | `LaunchContext::referenceReadRoots()` → `ToolBuildContext::$readRoots` → Read/Grep/Glob/Ls | **no** |
+| `additionalDirectories` | `LaunchContext::additionalDirectories()` → `ToolBuildContext::$extraRoots` → the file tools | **no** |
 | `bashSandbox` | `Bash::fromCatalog()` / `PtyRun::fromCatalog()` → `SandboxFactory::fromSetting()` | **no** |
 | `bashSandboxNestedUserns` | `SandboxFactory::fromSetting()` → `Bubblewrap::withNestedUserns()` | **no** |
 | `sandboxScope` | `Bootstrap::hooks()` → `SandboxFactory::forScope()` → `ScriptHook`/`LintRunner`/`FormatRunner`/`TestRunner`; `Bootstrap::lspClient()` / `Bootstrap::mcpClient()` → `SandboxFactory::forScope()` → `LspLauncher`/`LspConnection` + `McpClient`/`StdioMcpServer` | **no** |
@@ -388,7 +389,7 @@ and `"permissionRules": []` is a well-formed empty list that still outranks
 <!-- settings:layered:end -->
 
 Every key in that table has a real reader named beside it, and the table is
-COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and sixty-three, and the
+COMPLETE — `LayeredSettings::LAYERED_KEYS` is exactly these one hundred and sixty-four, and the
 "Project may set" column is exactly `PROJECT_TIER_KEYS`. Both halves are
 asserted by `TrustKeyDocumentationDriftTest`, so a key added to either constant
 without a row here reds rather than drifting. The table and that count are
@@ -1393,6 +1394,7 @@ project-settable.
 | `allowedTools` | Tools | list | unset | U C | — | restart | security |
 | `disabledTools` | Tools | list | `[]` | P U C | — | restart | narrowing |
 | `references` | Tools | JSON | `[]` | U C | — | restart | security |
+| `additionalDirectories` | Tools | list | `[]` | U C | — | restart | security |
 | `bashSandbox` | Tools | enum | `off` | U C | — | restart | security |
 | `bashSandboxNestedUserns` | Tools | bool | `false` | U C | — | restart | security |
 | `sandboxScope` | Tools | list | `[]` | U C | — | restart | security |
@@ -1663,11 +1665,11 @@ Saved is not applied: see the next section for when each key takes effect.
 | live | At once, in the running session (`Chat::applySettings()`); a key that rebuilds the engine waits for a running turn to end | `provider`, `reasoningEffort`, `maxToolSteps`, `maxCostUsd`, `agentStallSeconds`, `compaction.reminderPercent`, `compaction.autoPercent`, `compaction.blockPercent`, `compaction.keepRecent`, `compaction.summaryUserChars`, `compaction.summaryAssistantChars`, `compaction.toolOutputChars`, `compaction.reminderTokens`, `compaction.autoTokens`, `compaction.blockTokens`, `compaction.modelTokenCaps`, `compaction.idleOfferSeconds`, `compaction.mode`, `compaction.refillLimit`, `compaction.idleAuto`, `history.maxUserTurns`, `contextPruning.toolResultKeepTurns`, `contextPruning.toolResultMinChars`, `contextPruning.toolResultPlaceholderChars`, `autoReviewScope`, `memory.projectNoteMaxBytes`, `theme`, `statusLine`, `layout`, `queueMode`, `terminalBackground`, `mouse`, `mouseClicks`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`, `paletteMru`, `agentListLingerSeconds`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`, `sessions.autoTitle`, `promptSuggestions`, `promptSuggestionHistory`, `sessions.awayRecap`, `expandToolOutput`, `maxCheckpoints`, `vimMode`, `screenReader` |
 | next turn | From the next turn: the engine re-reads the merged settings at every turn start | `maxOutputTokens`, `modelAliases`, `parallelToolCalls`, `parallelToolDeadlineSeconds`, `contextPruning.minContextTokens`, `contextPruning.maxContextTokens`, `contextPruning.nudgeFrequency`, `contextPruning.iterationNudgeThreshold`, `contextPruning.compress`, `repoMap.enabled`, `repoMap.maxBytes`, `env.gitDiffAfterWrites`, `env.diffMaxBytes`, `contextPruning.mode`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`, `redactToolOutput`, `toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.timeoutSeconds`, `rules.standingMaxBytes`, `skills.pathNudges`, `memory.promptMaxEntries`, `memory.promptMaxBytes`, `memory.entryMaxBytes`, `memory.userMaxEntries`, `memory.userMaxBytes`, `memory.autoConsolidate`, `memory.dreamIntervalSeconds`, `memory.dreamProposeSkills`, `embeddingModel`, `skills.listingMaxBytes`, `subagentMaxTurns`, `subagentTimeoutSeconds`, `subagentMaxDepth`, `subagentMaxActive`, `task.backgroundDefault`, `workflow.background`, `workflow.keepRuns`, `turnIdleTimeoutSeconds`, `streamIdleTimeoutSeconds`, `streamHeaderTimeoutSeconds`, `providerRetryAttempts`, `providerRetryBaseBackoffMs`, `temperature` |
 | reload | On `/keys reload`, or at the next launch: the saved file is re-read and re-applied when you say the word | `keybindings` |
-| restart | At the next launch: read once while the session is built | `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`, `modelPrices`, `extraBody`, `thinkingBudget`, `serviceTier`, `promptCache`, `promptCache.keepWarm`, `symbolMap.enabled`, `notices.transcriptLimit`, `contextWindow`, `permissionMode`, `permissionRules`, `autoReview`, `autoReviewModel`, `secretEnvAllowlist`, `allowedTools`, `disabledTools`, `references`, `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`, `sandboxAllowedDomains`, `testCommand`, `autoTest`, `webSearchMaxResults`, `webSearchTimeoutSeconds`, `webSearchEndpoint`, `webSearchBackend`, `sd.baseUrl`, `sd.apiKey`, `sd.defaultModel`, `ui.imageRenderMode`, `sd.presets`, `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`, `voice.model`, `voice.language`, `voice.maxSeconds`, `instructions`, `instructions.walkToRoot`, `instructionsExclude`, `disabledRules`, `disabledSkills`, `enabledSkills`, `pluginPaths`, `subagentModel`, `subagentMaxConcurrent`, `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `notify`, `watchFiles`, `sessionRetentionDays`, `transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`, `hooksDefaultTimeoutSeconds`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`, `server.host`, `server.port`, `server.allowedOrigins`, `server.allowedHosts`, `server.allowedIps`, `server.trustedProxies`, `server.maxOpenSessions`, `server.maxConcurrentTurns`, `server.askTimeoutSeconds`, `server.drainSeconds`, `server.allowBypass`, `server.dirBrowse`, `server.clientTools`, `server.browseRoot`, `webhooks`, `webhooksOut`, `channels.discord`, `channels.msteams`, `connectTimeoutSeconds`, `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream` |
+| restart | At the next launch: read once while the session is built | `models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`, `modelPrices`, `extraBody`, `thinkingBudget`, `serviceTier`, `promptCache`, `promptCache.keepWarm`, `symbolMap.enabled`, `notices.transcriptLimit`, `contextWindow`, `permissionMode`, `permissionRules`, `autoReview`, `autoReviewModel`, `secretEnvAllowlist`, `allowedTools`, `disabledTools`, `references`, `additionalDirectories`, `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`, `sandboxAllowedDomains`, `testCommand`, `autoTest`, `webSearchMaxResults`, `webSearchTimeoutSeconds`, `webSearchEndpoint`, `webSearchBackend`, `sd.baseUrl`, `sd.apiKey`, `sd.defaultModel`, `ui.imageRenderMode`, `sd.presets`, `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`, `voice.model`, `voice.language`, `voice.maxSeconds`, `instructions`, `instructions.walkToRoot`, `instructionsExclude`, `disabledRules`, `disabledSkills`, `enabledSkills`, `pluginPaths`, `subagentModel`, `subagentMaxConcurrent`, `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`, `notify`, `watchFiles`, `sessionRetentionDays`, `transcriptJsonl`, `lintCommands`, `formatCommands`, `formatAuto`, `hooksDefaultTimeoutSeconds`, `disabledMcpServers`, `mcp.enabled`, `mcp.lazySchemaTokens`, `server.host`, `server.port`, `server.allowedOrigins`, `server.allowedHosts`, `server.allowedIps`, `server.trustedProxies`, `server.maxOpenSessions`, `server.maxConcurrentTurns`, `server.askTimeoutSeconds`, `server.drainSeconds`, `server.allowBypass`, `server.dirBrowse`, `server.clientTools`, `server.browseRoot`, `webhooks`, `webhooksOut`, `channels.discord`, `channels.msteams`, `connectTimeoutSeconds`, `debug.skills`, `debug.commands`, `debug.rules`, `debug.stream` |
 | next launch | At the next launch, and only then: frozen for the life of the process | `trustedProjectHooks`, `trustedProjectMcp`, `trustedProjectCommands`, `trustedProjectSettings`, `trustedBundleCommands`, `trustedBundleChannels`, `mcpPromptShell`, `claudeMcpBinary`, `claudeMcpArgs`, `claudeMcpEnv` |
 
-**In numbers:** fifty live, sixty-two next turn, one reload, ninety-two restart
-and ten next launch.
+**In numbers:** fifty live, sixty-two next turn, one reload, ninety-three
+restart and ten next launch.
 
 **This session only** accepts `maxOutputTokens`, `modelAliases`,
 `reasoningEffort`, `parallelToolCalls`, `parallelToolDeadlineSeconds`,
@@ -1993,7 +1995,7 @@ outranks the session but never the environment or a flag
 - [`ENVIRONMENT.md`](ENVIRONMENT.md) — the environment variables that sit above
   this stack.
   <!-- settings:env-split:begin -->
-  They do not cover it: only twenty-seven of the one hundred and sixty-three
+  They do not cover it: only twenty-seven of the one hundred and sixty-four
   layered keys have an env override (`provider`, `models`, `titleModel`,
   `summaryModel`, `advisorModel`, `serviceTier`, `promptCache`,
   `parallelToolCalls`, `parallelToolDeadlineSeconds`, `maxCostUsd`, `autoReview`,
@@ -2018,31 +2020,32 @@ outranks the session but never the environment or a flag
   `contextPruning.toolResultPlaceholderChars`, `contextWindow`, `autoReviewScope`,
   `autoReviewModel`, `permissions.autoStrikeLimit`, `permissions.autoTotalLimit`,
   `permissions.autoAllowReadOnly`, `redactToolOutput`, `secretEnvAllowlist`,
-  `allowedTools`, `disabledTools`, `references`, `bashSandbox`,
-  `bashSandboxNestedUserns`, `sandboxScope`, `sandboxAllowedDomains`,
-  `testCommand`, `autoTest`, `toolOutputCapBytes`, `mcpResultCapBytes`,
-  `readMaxBytes`, `readPageLines`, `readPageBytes`, `toolSpillWindowPercent`,
-  `toolInstructionCapBytes`, `toolSpillCaptureBytes`, `toolSpillMinCapBytes`,
-  `globMaxMatches`, `webFetchMaxBytes`, `webFetchTimeoutSeconds`,
-  `webSearchMaxResults`, `webSearchTimeoutSeconds`, `webSearchBackend`,
-  `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`,
-  `chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`,
-  `sd.apiKey`, `sd.timeoutSeconds`, `sd.defaultModel`, `sd.presets`,
-  `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`,
-  `voice.model`, `voice.language`, `voice.maxSeconds`, `skills.pathNudges`,
-  `instructions`, `instructions.walkToRoot`, `instructionsExclude`,
-  `disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
-  `pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
-  `subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`,
-  `task.backgroundDefault`, `workflow.background`, `workflow.keepRuns`,
-  `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
-  `theme`, `statusLine`, `layout`, `notify`, `watchFiles`, `queueMode`,
-  `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`, `resumeCostWarnUsd`,
-  `paletteMru`, `diffPreviewRows`, `diffStyle`, `toolOutputPreviewLines`,
-  `promptSuggestionHistory`, `expandToolOutput`, `maxCheckpoints`, `keybindings`,
-  `vimMode`, `screenReader`, `transcriptJsonl`, `lintCommands`, `formatCommands`,
-  `formatAuto`, `disabledMcpServers`, `mcp.lazySchemaTokens`,
-  `providerRetryAttempts` and `providerRetryBaseBackoffMs` have none.
+  `allowedTools`, `disabledTools`, `references`, `additionalDirectories`,
+  `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`,
+  `sandboxAllowedDomains`, `testCommand`, `autoTest`, `toolOutputCapBytes`,
+  `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`,
+  `toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`,
+  `toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`,
+  `webFetchTimeoutSeconds`, `webSearchMaxResults`, `webSearchTimeoutSeconds`,
+  `webSearchBackend`, `bashInteractiveIdleSeconds`, `bashTimeoutSeconds`,
+  `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`, `grepTimeoutSeconds`,
+  `requireReadBeforeWrite`, `sd.apiKey`, `sd.timeoutSeconds`, `sd.defaultModel`,
+  `sd.presets`, `ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`,
+  `voice.apiKey`, `voice.model`, `voice.language`, `voice.maxSeconds`,
+  `skills.pathNudges`, `instructions`, `instructions.walkToRoot`,
+  `instructionsExclude`, `disabledRules`, `embeddingModel`, `disabledSkills`,
+  `enabledSkills`, `pluginPaths`, `subagentModel`, `subagentMaxTurns`,
+  `subagentTimeoutSeconds`, `subagentMaxConcurrent`, `subagentMaxDepth`,
+  `subagentMaxActive`, `task.backgroundDefault`, `workflow.background`,
+  `workflow.keepRuns`, `includeGitInstructions`, `attribution`, `lsp`,
+  `lspAutoDetect`, `autoCommit`, `theme`, `statusLine`, `layout`, `notify`,
+  `watchFiles`, `queueMode`, `mouseHover`, `scrollWheelLines`, `doubleEscSeconds`,
+  `resumeCostWarnUsd`, `paletteMru`, `diffPreviewRows`, `diffStyle`,
+  `toolOutputPreviewLines`, `promptSuggestionHistory`, `expandToolOutput`,
+  `maxCheckpoints`, `keybindings`, `vimMode`, `screenReader`, `transcriptJsonl`,
+  `lintCommands`, `formatCommands`, `formatAuto`, `disabledMcpServers`,
+  `mcp.lazySchemaTokens`, `providerRetryAttempts` and `providerRetryBaseBackoffMs`
+  have none.
   <!-- settings:env-split:end -->
   (`statusLine` was missing from this list when it joined the stack; counting
   the keys rather than copying the sentence is what found it.

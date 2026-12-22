@@ -1771,6 +1771,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 ]);
             }
         }
+        if ($subAgent->isolation !== \SugarCraft\Code\Agents\Isolation::Worktree && ($ignoredGrant = $subAgent->agent->jailAllowNote()) !== null) {
+            $runNotes[] = $ignoredGrant;
+        }
         $runNote = $runNotes === [] ? '' : "\n\n[" . implode("]\n[", $runNotes) . ']';
 
         try {
@@ -1907,6 +1910,9 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 return $this->refusal($toolCallId, $why);
             }
             $engine = $engine->withTools($tools)->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $subAgent->jailAllow);
+            $tools = $engine->tools();
+        } else {
+            $engine = $engine->withTools($tools)->withJailAllow($subAgent->agent->openJailAllow());
             $tools = $engine->tools();
         }
 

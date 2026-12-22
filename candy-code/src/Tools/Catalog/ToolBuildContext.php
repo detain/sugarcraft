@@ -92,6 +92,13 @@ final readonly class ToolBuildContext
          */
         public array $harnessReadRoots = [],
         /**
+         * The user's `additionalDirectories`: places outside the root that
+         * every file tool reaches, for reads and writes. Reach only — what a
+         * call there needs in the way of approval is unchanged. Null (and an
+         * empty setting) keeps the tools to the root.
+         */
+        public ?\SugarCraft\Code\Tools\ExtraRoots $extraRoots = null,
+        /**
          * C-PRV-3.d: this launch's advisor backend — the tool-less engine on
          * the `advisorModel` / `$CANDY_CODE_ADVISOR_MODEL` model — or null
          * when the user named no advisor model. Null is the COMMON case and

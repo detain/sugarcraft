@@ -12,12 +12,15 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\IgnoreRules;
 use SugarCraft\Code\Tools\ParallelSafe;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
@@ -26,9 +29,10 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 
 #[BuiltInTool(name: 'Glob', permission: ToolPermissionClass::Read, position: 4)]
-final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, ParallelSafe, CarriesSessionState, BuildsFromCatalog
+final readonly class Glob implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, AcceptsInstructionLoader, ParallelSafe, CarriesSessionState, BuildsFromCatalog
 {
     use RebindsInstructionLoader;
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
 
@@ -101,6 +105,10 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // directories), read-only behind the jail like the list above — see
         // {@see \SugarCraft\Code\Tools\FileToolConfinement}.
         private array $harnessReadRoots = [],
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     /**
@@ -198,7 +206,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, fdAvailable: $context->fdAvailable, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, fdAvailable: $context->fdAvailable, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots, extraRoots: $context->extraRoots);
     }
 
     /**
@@ -218,7 +226,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     {
         return $this->worktreeJail !== null
             ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
-            : FileToolConfinement::outsideRoot($path, $jailRoot);
+            : FileToolConfinement::outsideRoot($path, $jailRoot, $this->extraRoots);
     }
 
     public function name(): string
@@ -1036,8 +1044,11 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         }
 
         $jail = $this->worktreeJail;
+        $extra = $jail === null ? $this->extraRoots : null;
+        $roots = [...$roots, ...($extra?->directories() ?? [])];
+        $grants = $jail?->config() ?? $extra?->grants();
 
-        return array_values(array_filter($files, static function (string $file) use ($roots, $jail): bool {
+        return array_values(array_filter($files, static function (string $file) use ($roots, $jail, $grants): bool {
             $real = realpath($file);
             if ($real === false || FileToolConfinement::hidden($jail, $real)) {
                 return false;
@@ -1050,7 +1061,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 }
             }
 
-            return false;
+            return $grants !== null && $grants->readAllowed($real);
         }));
     }
 
@@ -1061,7 +1072,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      */
     private function resolveReferenceDir(string $path): ?array
     {
-        if ($this->fallbackRoots() === [] || !self::absoluteShape($path)) {
+        if (!self::absoluteShape($path)) {
             return null;
         }
         foreach ($this->fallbackRoots() as $referenceRoot) {
@@ -1071,7 +1082,7 @@ final readonly class Glob implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             }
         }
 
-        return null;
+        return FileToolConfinement::grantedDir($path, $this->worktreeJail, $this->extraRoots);
     }
 
     /**

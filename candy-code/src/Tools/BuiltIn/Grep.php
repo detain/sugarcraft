@@ -17,13 +17,16 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\IgnoreRules;
 use SugarCraft\Code\Tools\ParallelSafe;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolLimits;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
@@ -32,10 +35,11 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 
 #[BuiltInTool(name: 'Grep', permission: ToolPermissionClass::Read, position: 5)]
-final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, ParallelSafe, CarriesSessionState, AcceptsHeartbeat, BuildsFromCatalog
+final readonly class Grep implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, AcceptsInstructionLoader, ParallelSafe, CarriesSessionState, AcceptsHeartbeat, BuildsFromCatalog
 {
     use CapturesProcessOutput;
     use RebindsInstructionLoader;
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
 
@@ -90,6 +94,10 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // directories), read-only behind the jail like the list above — see
         // {@see \SugarCraft\Code\Tools\FileToolConfinement}.
         private array $harnessReadRoots = [],
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     /**
@@ -199,7 +207,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, rgAvailable: $context->rgAvailable, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, rgAvailable: $context->rgAvailable, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots, extraRoots: $context->extraRoots);
     }
 
     /**
@@ -219,7 +227,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     {
         return $this->worktreeJail !== null
             ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
-            : FileToolConfinement::outsideRoot($path, $jailRoot);
+            : FileToolConfinement::outsideRoot($path, $jailRoot, $this->extraRoots);
     }
 
     public function name(): string
@@ -311,6 +319,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // readable directory.
         $pathScope = match (true) {
             $this->jailRoot() === null => '',
+            $this->worktreeJail === null && ($this->extraRoots?->places() ?? []) !== [] => ' Must be inside the workspace root or another directory the environment names.',
             $this->readRoots === [] => ' Must be inside the workspace root.',
             default => ' Must be inside the workspace root or a read-only reference listed in the environment.',
         };
@@ -1198,7 +1207,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
      */
     private function resolveReferenceDir(string $path): ?array
     {
-        if ($this->fallbackRoots() === [] || !self::pathLooksAbsolute($path)) {
+        if (!self::pathLooksAbsolute($path)) {
             return null;
         }
         foreach ($this->fallbackRoots() as $referenceRoot) {
@@ -1208,7 +1217,7 @@ final readonly class Grep implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             }
         }
 
-        return null;
+        return FileToolConfinement::grantedDir($path, $this->worktreeJail, $this->extraRoots);
     }
 
     /**

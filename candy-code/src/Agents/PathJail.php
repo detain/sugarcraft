@@ -159,6 +159,17 @@ final class PathJail implements PathJailInterface
             ?? $this->inAllowedGlob($path, PathContainment::resolve(...), needsWrite: false);
     }
 
+    /**
+     * {@see resolve()} for a tool that changes the file it opens: an
+     * allow-glob must be `rw` here, where a read is content with `r`.
+     */
+    public function resolveForEdit(string $path): ?string
+    {
+        return PathContainment::resolve($this->agentWorktreePath, $path)
+            ?? $this->inScratch($path, PathContainment::resolve(...))
+            ?? $this->inAllowedGlob($path, PathContainment::resolve(...), needsWrite: true);
+    }
+
     public function resolveForCreate(string $path): ?string
     {
         return PathContainment::resolveForCreate($this->agentWorktreePath, $path)
@@ -189,20 +200,7 @@ final class PathJail implements PathJailInterface
             return null;
         }
 
-        foreach ($this->config->allowGlobs as $entry) {
-            if ($needsWrite && $entry['mode'] !== 'rw') {
-                continue;
-            }
-
-            // Containment is anchored on the pattern's literal base; the
-            // pattern itself decides whether the hit is inside the grant.
-            $hit = $resolver(PathJailConfig::baseOf($entry['path']), $path);
-            if ($hit !== null && PathJailConfig::globMatch($entry['path'], $hit) && !$this->config->hides($hit)) {
-                return $hit;
-            }
-        }
-
-        return null;
+        return $this->config->resolveAllowed($path, $resolver, $needsWrite);
     }
 
     /**

@@ -3030,7 +3030,7 @@ final class Bootstrap
                 );
             }
 
-            $agents[$name] = Agent::fromPreset($preset, $provider, $model);
+            $agents[$name] = Agent::fromPreset($preset, $provider, $model)->withJailAllowTrusted(LaunchContext::presetMayWidenReach($preset, $root));
         }
 
         return array_values($agents);

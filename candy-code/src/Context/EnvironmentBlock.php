@@ -841,6 +841,9 @@ final readonly class EnvironmentBlock implements PromptSection
         // Which file-tool confinement line renders, one of the CONFINEMENT_*
         // values, or null for none. See withFileToolConfinement().
         private ?string $confinement = null,
+        // The places outside the root the file tools also reach, as the
+        // confinement line names them.
+        private string $extraPlaces = '',
     ) {}
 
     /** The run's Bash is not held to the workspace root. */
@@ -868,10 +871,16 @@ final readonly class EnvironmentBlock implements PromptSection
      * retried through Bash — which in a main session is not confined, and in
      * a worktree sub-agent is. One line up front saves both detours. It is
      * part of the frozen half: a session's tool set does not change kind.
+     *
+     * @param string $extraPlaces the sentence naming what the file tools reach
+     *        beyond the root ({@see \SugarCraft\Code\Tools\FileToolConfinement::extraPlaces()}),
+     *        '' for nothing; it rides the line, so none renders without one
      */
-    public function withFileToolConfinement(?string $confinement): self
+    public function withFileToolConfinement(?string $confinement, string $extraPlaces = ''): self
     {
-        return $confinement === $this->confinement ? $this : $this->mutate(['confinement' => $confinement]);
+        return $confinement === $this->confinement && $extraPlaces === $this->extraPlaces
+            ? $this
+            : $this->mutate(['confinement' => $confinement, 'extraPlaces' => $extraPlaces]);
     }
 
     /** The confinement line for {@see $confinement}, or null when none renders. */
@@ -881,14 +890,14 @@ final readonly class EnvironmentBlock implements PromptSection
 
         return match ($this->confinement) {
             self::CONFINEMENT_BASH_FREE => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
-                . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories. Bash is not confined.',
+                . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.' . PromptFence::escape($this->extraPlaces) . ' Bash is not confined.',
             self::CONFINEMENT_BASH_JAILED => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
                 . ', and your scratch directory ($TMPDIR); reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted).'
                 . ' A Bash command that names a path outside the worktree or the scratch directory is refused.',
             self::CONFINEMENT_WORKTREE_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to this worktree, ' . $where
                 . ', and your scratch directory; reads (except by Lsp) also reach the parent checkout (read-only, other runs\' worktrees excepted).',
             self::CONFINEMENT_NO_BASH => 'File tools (' . \SugarCraft\Code\Tools\FileToolConfinement::FILE_TOOLS . ') are confined to ' . $where
-                . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.',
+                . '; reads (except by Lsp) also reach the read-only references, workflow stage captures, skill directories and sub-agent scratch directories.' . PromptFence::escape($this->extraPlaces),
             default => null,
         };
     }
@@ -1229,6 +1238,7 @@ final readonly class EnvironmentBlock implements PromptSection
             'projectReferences' => $this->projectReferences,
             'ownChanges' => $this->ownChanges,
             'confinement' => $this->confinement,
+            'extraPlaces' => $this->extraPlaces,
         ], $changes));
         if (isset($this->enclosingRepo)) {
             $copy->enclosingRepo = $this->enclosingRepo;

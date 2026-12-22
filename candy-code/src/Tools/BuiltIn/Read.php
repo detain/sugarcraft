@@ -21,11 +21,14 @@ use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\ParallelSafe;
 use SugarCraft\Code\Tools\PromptGuidance;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
@@ -36,9 +39,10 @@ use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\ToolResult as BootProbe;
 
 #[BuiltInTool(name: 'Read', permission: ToolPermissionClass::Read, position: 2)]
-final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, ParallelSafe, CarriesSessionState, PromptGuidance, BuildsFromCatalog
+final readonly class Read implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, AcceptsInstructionLoader, ParallelSafe, CarriesSessionState, PromptGuidance, BuildsFromCatalog
 {
     use RebindsInstructionLoader;
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
     use CapturesProcessOutput;
@@ -167,6 +171,10 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         // them must not be refused. Read-only, behind the jail like the list
         // above — see {@see \SugarCraft\Code\Tools\FileToolConfinement}.
         private array $harnessReadRoots = [],
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     /**
@@ -274,7 +282,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, lsp: $context->lsp, readLedger: $context->readLedger, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, lsp: $context->lsp, readLedger: $context->readLedger, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots, extraRoots: $context->extraRoots);
     }
 
     /** Whether this Read is jailed to a sub-agent's worktree. */
@@ -300,7 +308,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
     private function resolveReferenceRead(string $path, bool $mustExist): ?string
     {
         $roots = FileToolConfinement::fallbackRoots($this->readRoots, $this->harnessReadRoots, $this->worktreeJail);
-        if ($roots === [] || !self::isAbsolutePath($path)) {
+        if (!self::isAbsolutePath($path)) {
             return null;
         }
         foreach ($roots as $referenceRoot) {
@@ -312,7 +320,10 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 return $resolved;
             }
         }
-        return null;
+
+        // A worktree jail states its whole reach; only a run without one has
+        // the additional directories and grants behind the references.
+        return $this->worktreeJail === null ? $this->extraRoots?->resolve($path) : null;
     }
 
     /**
@@ -533,7 +544,7 @@ final readonly class Read implements Tool, AcceptsWorktreeJail, AcceptsInstructi
                 if ($reference === null) {
                     return new ToolResult(
                         toolCallId: $args['id'] ?? '',
-                        content: FileToolConfinement::outsideRoot($path, $this->root),
+                        content: FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
                         isError: true,
                     );
                 }

@@ -174,7 +174,7 @@ memory: project                 # user | project | local
 background: false
 effort: high                    # low | medium | high | xhigh | max (sglang only)
 isolation: worktree             # worktree | none
-jailAllow: [{path: ./reviews/exec/**, mode: rw}]   # confined-run verdict paths (optional)
+jailAllow: [{path: ./reviews/exec/**, mode: rw}]   # paths outside the run's root (optional)
 color: "#ffb86c"
 mode: all                       # primary | subagent | all (which presets the primary-agent cycle presents; validated at read)
 initialPrompt: |                # optional; the body is used when absent
@@ -260,7 +260,7 @@ reaches a live path:
 | `memory` | Live: selects the agent's own note store — that tier's index is appended to the delegated prompt, and the `Memory` tool in the run writes that store (granted automatically when declared). Without the key the agent has no store at all. |
 | `background` | Live: runs the delegation as a background session; the call's own `background` wins (see [What you can actually do with a preset today](#what-you-can-actually-do-with-a-preset-today)). |
 | `isolation` | Live: `worktree` runs the delegation (and a `/bg` session run as this agent) in a git worktree of its own; see [Teams and worktrees](#teams-and-worktrees). |
-| `jailAllow` | Live: named path patterns a confined run may reach outside its worktree — {path, mode} items; `r` answers reads under the pattern, `rw` also permits creating files there; hidden roots still win; relative patterns anchor at the run root. |
+| `jailAllow` | Live: named path patterns a run may reach outside its worktree — {path, mode} items; `r` answers reads that match the pattern, `rw` also permits creating and editing files that match; hidden roots still win; relative patterns anchor at the run root. `Grep`, `Glob` and `Ls` walk a directory only when a pattern ending in `**` covers all of it. A run without a worktree gets the same patterns, added to the workspace root, when the preset is one of your own (`~/.candy-code/agents`) or the project is listed in `trustedProjectSettings`; for any other preset they are ignored and the run's result says so. A pattern grants reach, not approval. |
 | `color` | Live: the agents strip, the Agent View header and activity line, and the dashboard row paint a run whose preset declared a colour this theme renders legibly. |
 | `mode` | Live): which presets the primary-agent cycle offers — `primary`, `subagent`, or `all` (default when absent). Validated at read (`AgentPresetRegistry::parseAgentMode` refuses a value it cannot spell); Alt+A cycles only the presets whose mode faces it, and the web roster and badge honour the declared value. |
 

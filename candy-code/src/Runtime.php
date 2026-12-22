@@ -6566,7 +6566,7 @@ final class Runtime
             $app->sessionId,
             'env:' . hash('xxh128', self::projectRoot($app) . "\0" . $app->model),
             static fn(): EnvironmentBlock => EnvironmentBlock::capture(self::projectRoot($app), $app->model),
-        )->withSettings()->withFileToolConfinement(self::fileToolConfinement($app->tools));
+        )->withSettings()->withFileToolConfinement(self::fileToolConfinement($app->tools), self::extraPlaces($app->tools));
 
         // The system prompt carries the static half only; the git section is
         // the volatile half, sent as the `<turn-context>` row by run() (see
@@ -6581,6 +6581,23 @@ final class Runtime
         }
 
         return $this->environmentBlock = $block->withWriteSinceLastRender($this->writeSinceLastRender);
+    }
+
+    /**
+     * What the file tools among $tools say they reach beyond the root; the
+     * build gives them all the same places, so the first one speaks for them.
+     *
+     * @param list<Tools\Tool>|null $tools
+     */
+    private static function extraPlaces(?array $tools): string
+    {
+        foreach ($tools ?? [] as $tool) {
+            if ($tool instanceof Tools\AcceptsExtraRoots) {
+                return Tools\FileToolConfinement::extraPlaces($tool->extraRoots());
+            }
+        }
+
+        return '';
     }
 
     /**

@@ -578,6 +578,11 @@ final class EngineExecutor implements ForksAskFreeAgents
         // does; ahead of the schema leg so both ride the re-jailed engine.
         if ($worktree !== null) {
             $engine = $engine->withWorktreeRoot($worktree['path'], $worktree['scratch'] ?? null, $agent->jailAllow);
+        } else {
+            $engine = $engine->withJailAllow($agent->agent->openJailAllow());
+            if (($ignored = $agent->agent->jailAllowNote()) !== null) {
+                $runNotes[] = '[' . $ignored . ']';
+            }
         }
 
         // P0-2: the schema is enforced through the StructuredOutput call, not

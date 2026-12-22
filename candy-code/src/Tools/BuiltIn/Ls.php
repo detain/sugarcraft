@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\BuiltIn;
 
 use SugarCraft\Code\StreamingDirectoryLister;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\IgnoreRules;
 use SugarCraft\Code\Tools\ParallelSafe;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
@@ -60,8 +63,9 @@ use SugarCraft\Code\Tools\ToolResult;
  * "a lot" means. An empty directory is an empty result, not an error.
  */
 #[BuiltInTool(name: 'Ls', permission: ToolPermissionClass::Read, position: 36, gloss: 'what is in one directory, name-sorted, directories marked with a trailing "/"')]
-final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, BuildsFromCatalog
+final readonly class Ls implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, ParallelSafe, BuildsFromCatalog
 {
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
 
@@ -97,6 +101,10 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
         // directories), read-only behind the jail like the list above — see
         // {@see \SugarCraft\Code\Tools\FileToolConfinement}.
         private array $harnessReadRoots = [],
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     /**
@@ -111,7 +119,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots);
+        return new self($context->root, readRoots: $context->readRoots, harnessReadRoots: $context->harnessReadRoots, extraRoots: $context->extraRoots);
     }
 
     /**
@@ -131,7 +139,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
     {
         return $this->worktreeJail !== null
             ? FileToolConfinement::outsideWorktree($path, $this->worktreeJail, false)
-            : FileToolConfinement::outsideRoot($path, $jailRoot);
+            : FileToolConfinement::outsideRoot($path, $jailRoot, $this->extraRoots);
     }
 
     public function name(): string
@@ -469,7 +477,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
      */
     private function resolveReferenceDir(string $path): ?array
     {
-        if ($this->fallbackRoots() === [] || !self::denotesAbsolutePlace($path)) {
+        if (!self::denotesAbsolutePlace($path)) {
             return null;
         }
         foreach ($this->fallbackRoots() as $referenceRoot) {
@@ -479,7 +487,7 @@ final readonly class Ls implements Tool, AcceptsWorktreeJail, ParallelSafe, Buil
             }
         }
 
-        return null;
+        return FileToolConfinement::grantedDir($path, $this->worktreeJail, $this->extraRoots);
     }
 
     /**

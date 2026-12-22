@@ -1433,6 +1433,35 @@ able to smuggle a read root into the session, since pointing reads at `$HOME`
 from an untrusted clone is exactly the machine-wide read the auto-allow rules
 above refuse to grant.
 
+### Additional directories (`additionalDirectories`)
+
+The user-tier `additionalDirectories` setting lists places outside the workspace
+that every file tool may open, for writes as well as reads: `Read`, `Write`,
+`Edit`, `ApplyPatch`, `NotebookEdit`, `Grep`, `Glob` and `Ls`. It is empty by
+default. An entry is an absolute path, a `~/` path, or a pattern:
+
+```json
+{ "additionalDirectories": ["~/notes", "/tmp/rp*"] }
+```
+
+- **It widens reach, not approval.** The permission gate and the hooks judge a
+  call exactly as before, against the workspace root, so a write in an
+  additional directory asks wherever a write outside the workspace asks, and a
+  protected file there stays protected.
+- **Containment is checked on the real path.** A link inside a listed directory
+  that points elsewhere is refused.
+- **A pattern is looked up on every call**, so a directory created during the
+  session is found. It matches only directories that belong to you and are not
+  reached through a link, because anyone can create a matching name in a shared
+  `/tmp`.
+- **An entry that is, or holds, your home directory or the workspace is
+  ignored** with a launch notice; so is one that is not an absolute or `~/`
+  path.
+- **Agents in a worktree of their own do not get it.** Their reach is the
+  worktree, the scratch directory and what the preset's `jailAllow` names.
+- **User tier only**, for the same reason as `references`: no project settings
+  file can add a directory, whether or not the project is trusted.
+
 ---
 
 ## The four `trustedProject*` keys

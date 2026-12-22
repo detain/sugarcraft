@@ -1448,10 +1448,10 @@ them, and says when every other key a save changes applies.
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
 <!-- settings:layered:begin -->
-Only these one hundred and sixty-three keys are layered — `provider`,
-`models`, `providers`, `titleModel`, `summaryModel`, `advisorModel`,
-`maxOutputTokens`, `modelPrices`, `modelAliases`, `extraBody`, `thinkingBudget`,
-`reasoningEffort`, `serviceTier`, `promptCache`, `parallelToolCalls`,
+Only these one hundred and sixty-four keys are layered — `provider`, `models`,
+`providers`, `titleModel`, `summaryModel`, `advisorModel`, `maxOutputTokens`,
+`modelPrices`, `modelAliases`, `extraBody`, `thinkingBudget`, `reasoningEffort`,
+`serviceTier`, `promptCache`, `parallelToolCalls`,
 `parallelToolDeadlineSeconds`, `maxToolSteps`, `maxCostUsd`,
 `compaction.reminderPercent`, `compaction.autoPercent`,
 `compaction.blockPercent`, `compaction.keepRecent`,
@@ -1469,21 +1469,22 @@ Only these one hundred and sixty-three keys are layered — `provider`,
 `autoReviewScope`, `autoReviewModel`, `permissions.autoStrikeLimit`,
 `permissions.autoTotalLimit`, `permissions.autoAllowReadOnly`,
 `redactToolOutput`, `secretEnvAllowlist`, `allowedTools`, `disabledTools`,
-`references`, `bashSandbox`, `bashSandboxNestedUserns`, `sandboxScope`,
-`sandboxAllowedDomains`, `testCommand`, `autoTest`, `toolOutputCapBytes`,
-`mcpResultCapBytes`, `readMaxBytes`, `readPageLines`, `readPageBytes`,
-`toolSpillWindowPercent`, `toolInstructionCapBytes`, `toolSpillCaptureBytes`,
-`toolSpillMinCapBytes`, `globMaxMatches`, `webFetchMaxBytes`,
-`webFetchTimeoutSeconds`, `webSearchMaxResults`, `webSearchTimeoutSeconds`,
-`webSearchEndpoint`, `webSearchBackend`, `bashInteractiveIdleSeconds`,
-`bashTimeoutSeconds`, `bashMaxTimeoutSeconds`, `chatToolTimeoutSeconds`,
-`grepTimeoutSeconds`, `requireReadBeforeWrite`, `sd.baseUrl`, `sd.apiKey`,
-`sd.timeoutSeconds`, `sd.defaultModel`, `ui.imageRenderMode`, `sd.presets`,
-`ui.mediaDisplayOverrides`, `sd.savePattern`, `voice.baseUrl`, `voice.apiKey`,
-`voice.model`, `voice.language`, `voice.maxSeconds`, `skills.pathNudges`,
-`instructions`, `instructions.walkToRoot`, `instructionsExclude`,
-`disabledRules`, `embeddingModel`, `disabledSkills`, `enabledSkills`,
-`pluginPaths`, `subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
+`references`, `additionalDirectories`, `bashSandbox`, `bashSandboxNestedUserns`,
+`sandboxScope`, `sandboxAllowedDomains`, `testCommand`, `autoTest`,
+`toolOutputCapBytes`, `mcpResultCapBytes`, `readMaxBytes`, `readPageLines`,
+`readPageBytes`, `toolSpillWindowPercent`, `toolInstructionCapBytes`,
+`toolSpillCaptureBytes`, `toolSpillMinCapBytes`, `globMaxMatches`,
+`webFetchMaxBytes`, `webFetchTimeoutSeconds`, `webSearchMaxResults`,
+`webSearchTimeoutSeconds`, `webSearchEndpoint`, `webSearchBackend`,
+`bashInteractiveIdleSeconds`, `bashTimeoutSeconds`, `bashMaxTimeoutSeconds`,
+`chatToolTimeoutSeconds`, `grepTimeoutSeconds`, `requireReadBeforeWrite`,
+`sd.baseUrl`, `sd.apiKey`, `sd.timeoutSeconds`, `sd.defaultModel`,
+`ui.imageRenderMode`, `sd.presets`, `ui.mediaDisplayOverrides`,
+`sd.savePattern`, `voice.baseUrl`, `voice.apiKey`, `voice.model`,
+`voice.language`, `voice.maxSeconds`, `skills.pathNudges`, `instructions`,
+`instructions.walkToRoot`, `instructionsExclude`, `disabledRules`,
+`embeddingModel`, `disabledSkills`, `enabledSkills`, `pluginPaths`,
+`subagentModel`, `subagentMaxTurns`, `subagentTimeoutSeconds`,
 `subagentMaxConcurrent`, `subagentMaxDepth`, `subagentMaxActive`,
 `task.backgroundDefault`, `workflow.background`, `workflow.keepRuns`,
 `includeGitInstructions`, `attribution`, `lsp`, `lspAutoDetect`, `autoCommit`,
@@ -1545,7 +1546,7 @@ in precedence only.
 > user-tier only. Details per key in
 > [`docs/SETTINGS.md`](docs/SETTINGS.md).
 
-Even for a trusted project, ninety-nine keys are **never** taken from a project file:
+Even for a trusted project, one hundred keys are **never** taken from a project file:
 `statusLine`, because its value is a shell command this app runs on a timer —
 a project-tier one would be arbitrary code execution on clone-and-launch, with
 no tool call and no permission gate anywhere in the path; `lintCommands`, for
@@ -1716,7 +1717,9 @@ open beside the session and advertises their repo maps in every prompt's
 project-tier entry could steer the operator's context, and its token bill, at
 files outside the checkout (writes stay jailed to the session root whatever
 references admit, which is precisely why the read half is the operator's
-choice too);
+choice too); `additionalDirectories`, because it widens that same reach for
+writes as well as reads — a checkout naming a directory there would be choosing
+which of the operator's other files its session may open and change;
 `watchFiles`, because it turns an `AI!` comment saved into the
 repository's files into a prompt the agent acts on, and a checkout must not be
 able to make its own text your next instruction; `transcriptJsonl`, because the `transcript_path` its journal hands hook scripts is raw conversation text and hooks themselves are project-definable — a checkout that could flip the mirror would be choosing to expose the operator's stored words to scripts the checkout names, the `watchFiles` argument applied to the record rather than the prompt, so the switch is the operator's alone; `debug.skills`, `debug.commands`, `debug.rules` and

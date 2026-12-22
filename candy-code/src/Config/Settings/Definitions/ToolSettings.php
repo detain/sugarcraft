@@ -93,6 +93,17 @@ final class ToolSettings implements SettingDefinitionSet
                 ->withHelp(Lang::t('settings.references.help'))
                 ->withReaderSymbol(LaunchContext::class . '::referenceReadRoots')
                 ->withReadBy('`LaunchContext::referenceReadRoots()` → `ToolBuildContext::$readRoots` → Read/Grep/Glob/Ls'),
+            // User tier only, and more so than the key above: these
+            // directories are written to as well.
+            SettingDefinition::new('additionalDirectories', SettingType::StringList, [])
+                ->withCategory(SettingCategory::Tools)
+                ->withRiskClass(RiskClass::Security)
+                ->withLayered()
+                ->withUi(UiEditability::List)
+                ->withLabel(Lang::t('settings.additionalDirectories.label'))
+                ->withHelp(Lang::t('settings.additionalDirectories.help'))
+                ->withReaderSymbol(LaunchContext::class . '::additionalDirectories')
+                ->withReadBy('`LaunchContext::additionalDirectories()` → `ToolBuildContext::$extraRoots` → the file tools'),
             // User tier only: `off` is the direction that widens, and a
             // checked-out repository must not be able to take it.
             SettingDefinition::new('bashSandbox', SettingType::Enum, Bubblewrap::MODE_OFF)

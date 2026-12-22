@@ -202,6 +202,10 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
             // it honours one. The sweep's provider is a plain
             // ProviderInterface, so the stand-down leg copies the engine with
             // the SAME provider object in hand — preserved, not owned.
+            'withJailAllow' => [
+                static fn(EngineBackend $b): EngineBackend => $b->withJailAllow([['path' => '/tmp/x', 'mode' => 'r']]),
+                ['tools'],
+            ],
             'withHostPermissionMode' => [
                 static fn(EngineBackend $b): EngineBackend => $b->withHostPermissionMode(PermissionMode::Plan),
                 [],

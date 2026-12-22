@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Tools;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Isolation;
 use SugarCraft\Code\Agents\PathJail as AgentPathJail;
@@ -20,6 +21,7 @@ use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
+use SugarCraft\Code\Tools\BuiltIn\Write;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
@@ -130,6 +132,33 @@ final class TaskToolWorktreeIsolationTest extends TestCase
         $this->assertFalse($result->isError(), $result->content());
         $this->assertSame([null], $probe->log->roots, 'no jail: the tools answer from the session\'s checkout');
         $this->assertDirectoryDoesNotExist($this->repo . '/.candy-code/worktrees');
+    }
+
+    public function testJailAllowReachesOutTheCheckoutForARunWithoutATreeOnlyWhenItIsTrusted(): void
+    {
+        mkdir($this->root . '/verdicts');
+        $agent = new Agent(...array_replace(
+            get_object_vars(RosterAgent::named('coder', ['Write'], maxTurns: 5)),
+            ['jailAllow' => [['path' => $this->root . '/verdicts/**', 'mode' => 'rw']]],
+        ));
+
+        foreach (['theirs' => false, 'mine' => true] as $name => $trusted) {
+            $file = $this->root . '/verdicts/' . $name . '.md';
+            $write = new Write(root: $this->repo);
+            $provider = new ScriptedProvider([
+                new CompleteResponse(content: '', toolCalls: [new ToolCall('c1', 'Write', ['file_path' => $file, 'content' => 'clean'])]),
+                new CompleteResponse(content: 'done'),
+            ], contextWindow: 1_000_000);
+            $agents = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [$write], toolUniverse: [$write]);
+            $agents->register($agent->withJailAllowTrusted($trusted));
+            $result = (new TaskTool($agents, suspended: $this->store))
+                ->withEngine(EngineBackend::new($provider, 'm')->withRoot($this->repo)->withTools([$write]))
+                ->execute(self::call());
+
+            $this->assertFalse($result->isError(), $result->content());
+            $this->assertSame($trusted, is_file($file));
+            $this->assertSame(!$trusted, str_contains($result->content(), 'jailAllow ignored'), 'a grant that was not honored is not silent');
+        }
     }
 
     public function testARunThatCannotBeIsolatedIsRefusedRatherThanRunInTheCheckout(): void

@@ -10,6 +10,7 @@ use SugarCraft\Code\Context\RulePathNudge;
 use SugarCraft\Code\Skills\SkillPathNudge;
 use SugarCraft\Code\Support\AtomicFileWriter;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
@@ -17,9 +18,11 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\Concerns\BuildsUnifiedDiff;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Diff\Edit\IndentShift;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\PromptGuidance;
@@ -51,10 +54,11 @@ use SugarCraft\Code\Tools\ToolResult;
  * order, which is the correct and safe default.
  */
 #[BuiltInTool(name: 'Write', permission: ToolPermissionClass::Write, position: 6)]
-final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, PromptGuidance, BuildsFromCatalog
+final readonly class Write implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, AcceptsInstructionLoader, PromptGuidance, BuildsFromCatalog
 {
     use BuildsUnifiedDiff;
     use RebindsInstructionLoader;
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
 
@@ -98,11 +102,15 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
         private ?\Closure $writeSeam = null,
         private ?ReadLedger $readLedger = null,
         private bool $requireReadBeforeWrite = false,
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, readLedger: $context->readLedger);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, readLedger: $context->readLedger, extraRoots: $context->extraRoots);
     }
 
     /** The read ledger this instance checks and records into, or null. */
@@ -226,9 +234,9 @@ final readonly class Write implements Tool, AcceptsWorktreeJail, AcceptsInstruct
             }
             $path = $resolved;
         } elseif ($this->root !== null) {
-            $resolved = PathJail::resolveForCreate($this->root, $path);
+            $resolved = PathJail::resolveForCreate($this->root, $path) ?? $this->extraRoots?->resolveForCreate($path);
             if ($resolved === null) {
-                return $this->error($args, FileToolConfinement::outsideRoot($path, $this->root));
+                return $this->error($args, FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots));
             }
             $path = $resolved;
         }

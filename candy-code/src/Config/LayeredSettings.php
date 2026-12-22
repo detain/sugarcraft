@@ -601,6 +601,7 @@ final class LayeredSettings
         'allowedTools',
         'disabledTools',
         'references',
+        'additionalDirectories',
         'bashSandbox',
         'bashSandboxNestedUserns',
         'sandboxScope',

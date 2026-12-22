@@ -16,12 +16,15 @@ use SugarCraft\Code\Tools\Edit\EditFailureHints;
 use SugarCraft\Diff\Edit\EditMatcher;
 use SugarCraft\Diff\Edit\IndentShift;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\NormalizesArguments;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
@@ -31,13 +34,14 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 
 #[BuiltInTool(name: 'Edit', permission: ToolPermissionClass::Write, position: 3)]
-final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, BuildsFromCatalog, NormalizesArguments
+final readonly class Edit implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, AcceptsInstructionLoader, BuildsFromCatalog, NormalizesArguments
 {
     // The unified-diff builder below used to live here; it moved out verbatim
     // so {@see Write} could produce the SAME diff for a new file (a write whose
     // "before" side is empty) instead of growing a second implementation.
     use BuildsUnifiedDiff;
     use RebindsInstructionLoader;
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
 
@@ -74,11 +78,15 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
         private ?\Closure $writeSeam = null,
         private ?ReadLedger $readLedger = null,
         private bool $requireReadBeforeWrite = false,
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {}
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, readLedger: $context->readLedger);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, readLedger: $context->readLedger, extraRoots: $context->extraRoots);
     }
 
     /** The read ledger this instance checks and records into, or null. */
@@ -263,7 +271,7 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             // clause is isAllowed()'s existence-strictness kept verbatim, so
             // a missing file still reports 'path outside worktree' here
             // exactly as it did before, not the 'file not found' below.
-            $resolved = $this->worktreeJail->resolve($path);
+            $resolved = $this->worktreeJail->resolveForEdit($path);
             if ($resolved === null || !file_exists($resolved)) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
@@ -275,11 +283,11 @@ final readonly class Edit implements Tool, AcceptsWorktreeJail, AcceptsInstructi
             }
             $path = $resolved;
         } elseif ($this->root !== null) {
-            $resolved = PathJail::resolve($this->root, $path);
+            $resolved = PathJail::resolve($this->root, $path) ?? $this->extraRoots?->resolveForEdit($path);
             if ($resolved === null) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: FileToolConfinement::outsideRoot($path, $this->root),
+                    content: FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
                     isError: true,
                 );
             }

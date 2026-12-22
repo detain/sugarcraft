@@ -41,6 +41,7 @@ use SugarCraft\Code\Context\RulePathNudge;
 use SugarCraft\Code\Skills\SkillPathNudge;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\Tool;
@@ -1868,6 +1869,7 @@ final class LaunchContext
                 // The harness's own directories (workflow captures, skill
                 // base directories) — read-only, behind the jail.
                 harnessReadRoots: self::harnessReadRoots($root, $skills),
+                extraRoots: self::additionalDirectories($root),
                 // C-PRV-3.d: the Advisor trio — backend only when the user
                 // named an `advisorModel` (null means the tool is not offered
                 // at all, the MCP pair's shape-carrying the same law); the
@@ -2040,6 +2042,65 @@ final class LaunchContext
         }
 
         return $roots;
+    }
+
+    /**
+     * Whether a preset's `jailAllow` is honored for a run without a worktree:
+     * the user's own presets are, a project's only when the project may set
+     * settings — the same direction of widening, and the same opt-in.
+     */
+    public static function presetMayWidenReach(\SugarCraft\Code\Agents\AgentPreset $preset, string $root): bool
+    {
+        if ($preset->jailAllow === [] || $preset->sourcePath === null) {
+            return false;
+        }
+
+        return \dirname($preset->sourcePath) === Bootstrap::trustedConfigDirPath() . '/agents'
+            || Bootstrap::projectSettingsTrusted(ProjectRoot::resolve($root));
+    }
+
+    /**
+     * The user's `additionalDirectories` setting as the places the file tools
+     * may reach outside $root, or null when it names none.
+     *
+     * User tier only, for the reason {@see referenceReadRoots()} gives and more
+     * so: these are written to as well. Every refused entry is a launch notice.
+     * An entry that merely does not exist yet is kept with a notice, since the
+     * tools look the directory up when they need it; a wildcard that matches
+     * nothing yet is the normal case and says nothing.
+     */
+    public static function additionalDirectories(string $root): ?ExtraRoots
+    {
+        try {
+            $configured = Bootstrap::readUserConfig()['additionalDirectories'] ?? null;
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $kept = [];
+        foreach (is_array($configured) ? $configured : [] as $entry) {
+            $path = is_string($entry) ? ExtraRoots::spelled($entry) : null;
+            $notice = null;
+            if ($path === null) {
+                $notice = Lang::t('cli.additional_directories.unusable', ['entry' => is_string($entry) ? $entry : get_debug_type($entry)]);
+            } elseif (!ExtraRoots::isPattern($path)) {
+                $real = realpath($path);
+                if ($real === false || !is_dir($real)) {
+                    $notice = Lang::t('cli.additional_directories.missing', ['path' => $path]);
+                } elseif (ExtraRoots::tooBroad($real, $root)) {
+                    $notice = Lang::t('cli.additional_directories.too_broad', ['path' => $path]);
+                    $path = null;
+                }
+            }
+            if ($notice !== null) {
+                LaunchNotices::record($notice, Bootstrap::launchNoticeLimit());
+            }
+            if ($path !== null && !in_array($path, $kept, true)) {
+                $kept[] = $path;
+            }
+        }
+
+        return $kept === [] ? null : ExtraRoots::new($root, $kept);
     }
 
     /**

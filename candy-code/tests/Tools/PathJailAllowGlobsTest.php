@@ -141,7 +141,8 @@ final class PathJailAllowGlobsTest extends TestCase
         mkdir($this->worktree . '/reviews', 0777, true);
         $jail = $this->jail([['path' => './reviews/' . chr(42) . chr(42), 'mode' => 'r']]);
 
-        $this->assertContains($this->worktree . '/reviews', $jail->config()->readableRoots());
+        $this->assertSame($this->worktree . '/reviews', $jail->config()->resolveAllowedTree($this->worktree . '/reviews'));
+        $this->assertSame([], $jail->config()->readableRoots(), 'a grant is not a root that is readable in full');
     }
 
     public function testAHomePatternAnchorsAtTheOwnedHomeAndIsRefusedWithoutOne(): void

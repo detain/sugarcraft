@@ -21,6 +21,7 @@ use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\HostProc;
+use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
 /**
  * Audit F-E2-rem / WF-1-rem: the pool's CANCEL path kills a forked worker the
@@ -40,6 +41,7 @@ use SugarCraft\Code\Tests\Support\HostProc;
 final class AgentWorkerPoolCancelTreeTest extends TestCase
 {
     use DrainsSharedLoopTrait;
+    use ReapsForkedChildrenTrait;
 
     /** A worker that is still asleep when the test ends was never killed. */
     private const CANCEL_FIXTURE_SLEEP_SECONDS = 10;
@@ -58,6 +60,7 @@ final class AgentWorkerPoolCancelTreeTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->reapTrackedForkedChildren();
         // A regression must not leave sleepers behind: only pids this test's
         // own workers recorded are signalled.
         foreach (glob($this->markerDir . '/*') ?: [] as $marker) {

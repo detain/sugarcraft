@@ -117,6 +117,15 @@ final class ForkedChildReaperAdoptionTest extends TestCase
      * @var array<string,array{count:int,reason:string}>
      */
     private const UNTRACKED_FORKS_ALLOWED = [
+        'Agents/AgentWorkerPoolCancelTreeTest.php::executeStream' => [
+            'count' => 1,
+            'reason' =>
+                'The stub executor\'s tool child: forked inside the worker the pool forked, never '
+                . 'in the PHPUnit process, and waitpid()ed by that worker before it reports. The '
+                . 'worker never runs tearDown(), so a ledger entry there would name a pid nothing '
+                . 'can reap.',
+        ],
+
         'Integration/ParallelToolCallsTest.php::testAGroupWhoseForksAllFailStillReturnsEveryResultAndStrandsNothing' => [
             'count' => 1,
             'reason' =>

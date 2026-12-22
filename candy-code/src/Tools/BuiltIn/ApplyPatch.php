@@ -11,6 +11,7 @@ use SugarCraft\Code\Skills\SkillPathNudge;
 use SugarCraft\Code\Support\AtomicFileWriter;
 use SugarCraft\Code\Support\ToolOutputSpill;
 use SugarCraft\Code\Tools\AcceptsInstructionLoader;
+use SugarCraft\Code\Tools\AcceptsExtraRoots;
 use SugarCraft\Code\Tools\AcceptsWorktreeJail;
 use SugarCraft\Code\Tools\Catalog\BuildsFromCatalog;
 use SugarCraft\Code\Tools\Catalog\BuiltInTool;
@@ -18,6 +19,7 @@ use SugarCraft\Code\Tools\Catalog\ToolBuildContext;
 use SugarCraft\Code\Tools\Catalog\ToolPermissionClass;
 use SugarCraft\Code\Tools\Concerns\BuildsUnifiedDiff;
 use SugarCraft\Code\Tools\Concerns\RebindsInstructionLoader;
+use SugarCraft\Code\Tools\Concerns\RebindsExtraRoots;
 use SugarCraft\Code\Tools\Concerns\RebindsWorktreeJail;
 use SugarCraft\Code\Tools\Concerns\TruncatesOutput;
 use SugarCraft\Code\Tools\Edit\EditFailureHints;
@@ -31,6 +33,7 @@ use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Code\Tools\ReadLedger;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Tools\ExtraRoots;
 use SugarCraft\Code\Tools\FileToolConfinement;
 
 /**
@@ -61,10 +64,11 @@ use SugarCraft\Code\Tools\FileToolConfinement;
  * returns null for a patch that does not parse, and both fail closed on that.
  */
 #[BuiltInTool(name: self::NAME, permission: ToolPermissionClass::Write, position: 20, gloss: 'add, change, move and delete several files in one call from a `*** Begin Patch` patch, all or nothing')]
-final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsInstructionLoader, BuildsFromCatalog
+final readonly class ApplyPatch implements Tool, AcceptsExtraRoots, AcceptsWorktreeJail, AcceptsInstructionLoader, BuildsFromCatalog
 {
     use BuildsUnifiedDiff;
     use RebindsInstructionLoader;
+    use RebindsExtraRoots;
     use RebindsWorktreeJail;
     use TruncatesOutput;
 
@@ -99,12 +103,16 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
         private ?\Closure $writeSeam = null,
         private ?ReadLedger $readLedger = null,
         private bool $requireReadBeforeWrite = false,
+        // The places outside the root this tool also reaches (the user's
+        // `additionalDirectories`, the running preset's `jailAllow`); not
+        // consulted under a worktree jail. See {@see ExtraRoots}.
+        private ?ExtraRoots $extraRoots = null,
     ) {
     }
 
     public static function fromCatalog(ToolBuildContext $context): self
     {
-        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, readLedger: $context->readLedger);
+        return new self($context->root, instructionLoader: $context->loader, skillNudge: $context->skillNudge, ruleNudge: $context->ruleNudge, readLedger: $context->readLedger, extraRoots: $context->extraRoots);
     }
 
     /** The read ledger this instance checks and records into, or null. */
@@ -673,7 +681,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
     {
         $refusal = match (true) {
             $this->worktreeJail !== null => FileToolConfinement::outsideWorktree($path, $this->worktreeJail, true),
-            $this->root !== null => FileToolConfinement::outsideRoot($path, $this->root),
+            $this->root !== null => FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
             default => "Error: {$path} is outside the workspace.",
         };
 
@@ -683,12 +691,12 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
     private function resolveExisting(string $path): ?string
     {
         if ($this->worktreeJail !== null) {
-            $resolved = $this->worktreeJail->resolve($path);
+            $resolved = $this->worktreeJail->resolveForEdit($path);
 
             return $resolved !== null && file_exists($resolved) ? $resolved : null;
         }
         if ($this->root !== null) {
-            $resolved = PathJail::resolve($this->root, $path);
+            $resolved = PathJail::resolve($this->root, $path) ?? $this->extraRoots?->resolveForEdit($path);
 
             return $resolved !== null && file_exists($resolved) ? $resolved : null;
         }
@@ -702,7 +710,7 @@ final readonly class ApplyPatch implements Tool, AcceptsWorktreeJail, AcceptsIns
             return $this->worktreeJail->resolveForCreate($path);
         }
         if ($this->root !== null) {
-            return PathJail::resolveForCreate($this->root, $path);
+            return PathJail::resolveForCreate($this->root, $path) ?? $this->extraRoots?->resolveForCreate($path);
         }
 
         return $path;

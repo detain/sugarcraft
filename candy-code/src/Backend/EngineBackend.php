@@ -1996,6 +1996,31 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
     }
 
     /**
+     * Give this backend's file tools a delegated run's `jailAllow` when the
+     * run has no worktree: the patterns then name places outside the
+     * workspace root, relative ones anchored at it.
+     *
+     * Always called for such a run, an empty list included, because it
+     * REPLACES the grants the tools carry: a run delegated by a granted run
+     * would otherwise keep its parent's. The caller decides whether the
+     * agent's patterns are honored at all ({@see \SugarCraft\Code\Agents\Agent::openJailAllow()}).
+     *
+     * @param list<array{path?:mixed,mode?:mixed}> $jailAllow
+     */
+    public function withJailAllow(array $jailAllow): self
+    {
+        $root = $this->root ?? '';
+        $grants = (new PathJailConfig())->withAllowGlobs($jailAllow, $root);
+        return $this->mutate(['tools' => array_map(
+            static fn (mixed $tool): mixed => $tool instanceof \SugarCraft\Code\Tools\AcceptsExtraRoots
+                && ($tool->extraRoots()?->grants()->allowGlobs ?? []) !== $grants->allowGlobs
+                    ? $tool->withJailGrants($grants, $root)
+                    : $tool,
+            $this->tools,
+        )]);
+    }
+
+    /**
      * @param ?callable $onEvent Tool-lifecycle observer threaded straight into
      *                           {@see Runtime::run()} so every tool call this
      *                           bounded loop makes — including the ones on

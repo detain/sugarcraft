@@ -416,6 +416,7 @@ final class MemoryPromptWiringTest extends TestCase
             'withSkillRegistry' => fn(EngineBackend $b): EngineBackend => $b->withSkillRegistry(
                 new \SugarCraft\Code\Skills\SkillRegistry(),
             ),
+            'withJailAllow' => fn(EngineBackend $b): EngineBackend => $b->withJailAllow([]),
             'withInstructionLoader' => fn(EngineBackend $b): EngineBackend => $b->withInstructionLoader(
                 new InstructionFileLoader($this->dir),
             ),
