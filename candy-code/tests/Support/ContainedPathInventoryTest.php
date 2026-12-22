@@ -613,6 +613,9 @@ final class ContainedPathInventoryTest extends TestCase
                 // C-WEB-1.d: media-card adoption refuses an `@path` whose
                 // realpath leaves the session media anchor.
                 'Host/TranscriptProjector.php' => 1,
+                // A git pathspec against tracked names, not a containment gate:
+                // it only leaves names out of what a listing can print.
+                'Permissions/ListedNames.php' => 1,
                 // The directory answer of a policy question: a grant covers a
                 // path only when the path IS the root or sits below its boundary.
                 'Permissions/PolicyPathGrants.php' => 1,
@@ -670,7 +673,7 @@ final class ContainedPathInventoryTest extends TestCase
             $counts,
         );
 
-        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php']);
+        unset($counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php'], $counts['Permissions/ListedNames.php']);
         $this->assertSame(20, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(18, $counts, 'files still holding one');
     }

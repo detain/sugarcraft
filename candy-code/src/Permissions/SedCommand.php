@@ -70,8 +70,9 @@ final class SedCommand
     }
 
     /**
-     * The files a read-only invocation reads, or null when the script reads
-     * one of its own (`r FILE`, `R FILE`): its name is part of the script.
+     * The files a read-only invocation reads, those its script names (`r
+     * FILE`, `R FILE`) included. Null when such a name is more than plain
+     * characters: GNU sed decodes `\x2f`, and takes a `;` into the name.
      *
      * @param list<string> $args the quote-removed words after `sed`
      *
@@ -80,8 +81,13 @@ final class SedCommand
     public static function inputs(array $args): ?array
     {
         $parts = self::split($args);
+        $named = [];
+        if ($parts === null || !self::scriptIsReadOnly($parts['script'], $named)
+            || preg_grep('#^[\w./@%+,:=-]+$#D', $named, PREG_GREP_INVERT) !== []) {
+            return null;
+        }
 
-        return $parts !== null && self::scriptIsReadOnly($parts['script'], false) ? $parts['operands'] : null;
+        return [...$parts['operands'], ...$named];
     }
 
     /**
@@ -155,11 +161,13 @@ final class SedCommand
 
     /**
      * Parse a sed script; true only when every command in it is one this
-     * class knows reads and prints and nothing else. Without $mayNameFiles a
-     * script that reads a file it names itself is refused too.
+     * class knows reads and prints and nothing else.
+     *
+     * @param list<string> $named set to the files the script itself reads
      */
-    public static function scriptIsReadOnly(string $script, bool $mayNameFiles = true): bool
+    public static function scriptIsReadOnly(string $script, array &$named = []): bool
     {
+        $named = [];
         $n = \strlen($script);
         $i = 0;
         $depth = 0;
@@ -230,8 +238,8 @@ final class SedCommand
                 // Text (a/i/c) or a file name to READ (r/R) — both run to the
                 // end of the line, `;` included, in GNU and BSD alike; a
                 // backslash-newline continues a/i/c text.
-                if (!$mayNameFiles && ($command === 'r' || $command === 'R')) {
-                    return false;
+                if ($command === 'r' || $command === 'R') {
+                    $named[] = trim(substr($script, $i, strcspn($script, "\n", $i)), " \t");
                 }
                 while ($i < $n && $script[$i] !== "\n") {
                     $i += $script[$i] === '\\' ? 2 : 1;

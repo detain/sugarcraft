@@ -44,8 +44,8 @@ namespace SugarCraft\Code\Permissions;
  *   targets of its `<` redirections), `terminator`;
  * - `for`: `var`, `words` / `flags` / `dollars` (the list after `in`),
  *   `body`, `terminator`, `structural`;
- * - `while`: `vars`, `read` (the condition, a `simple` node), `body`,
- *   `terminator`, `structural`;
+ * - `while`: `vars`, `read` (the condition, a `simple` node), `feed` (what its
+ *   standard input is, see {@see feed()}), `body`, `terminator`, `structural`;
  * - `if`: `branches` (list of `[condition list, body list]`), `else` (a list
  *   or null), `terminator`, `structural`.
  *
@@ -75,9 +75,10 @@ final class ShellCompound
     private int $pos = 0;
 
     /**
-     * @param list<array<string, mixed>> $virtual
+     * @param list<array<string, mixed>>                                                  $virtual
+     * @param list<array{command: int, fd: ?string, op: string, target: ?string}> $redirections
      */
-    private function __construct(array $virtual)
+    private function __construct(array $virtual, private readonly array $redirections)
     {
         $this->virtual = $virtual;
     }
@@ -148,7 +149,7 @@ final class ShellCompound
             }
         }
 
-        $parser = new self($virtual);
+        $parser = new self($virtual, $parsed->redirections);
         $items = $parser->parseList([]);
 
         return $items === null || $parser->pos !== \count($virtual) ? null : $items;
@@ -323,6 +324,7 @@ final class ShellCompound
     /** @return array<string, mixed>|null */
     private function parseWhile(): ?array
     {
+        $start = $this->pos;
         $marker = $this->virtual[$this->pos++];
         if (!$this->opensList($marker)) {
             return null;
@@ -341,14 +343,51 @@ final class ShellCompound
             return null;
         }
 
+        $structural = [$marker['index'], $read['index'], ...$body['structural']];
+
         return [
             'kind' => 'while',
             'vars' => $vars,
             'read' => $read,
+            'feed' => $this->feed($start, $structural),
             'body' => $body['items'],
             'terminator' => $body['terminator'],
-            'structural' => [$marker['index'], $read['index'], ...$body['structural']],
+            'structural' => $structural,
         ];
+    }
+
+    /**
+     * The commands of the pipeline in front of the loop that starts at $start,
+     * first one first, when their output and nothing else is what the loop
+     * reads: every one of them is simple, no redirection puts another input in
+     * between, and none but `2>/dev/null` touches the output. Null otherwise.
+     *
+     * @param list<int> $structural the commands that make up the loop itself
+     *
+     * @return non-empty-list<array{words: list<string>, flags: list<bool>, dollars: list<list<array{0: int, 1: bool}>>}>|null
+     */
+    private function feed(int $start, array $structural): ?array
+    {
+        $commands = [];
+        $indices = [];
+        for ($i = $start - 1; $i >= 0 && $this->virtual[$i]['terminator'] === '|'; --$i) {
+            $command = $this->virtual[$i];
+            if ($command['kw'] !== null || $command['words'] === []) {
+                return null;
+            }
+            array_unshift($commands, ['words' => $command['words'], 'flags' => $command['flags'], 'dollars' => $command['dollars']]);
+            $indices[] = $command['index'];
+        }
+        foreach ($this->redirections as $redirection) {
+            $silencesErrors = $redirection['fd'] === '2' && $redirection['target'] === '/dev/null'
+                && in_array($redirection['op'], ['>', '>>'], true);
+            if ((in_array($redirection['command'], $indices, true) && !$silencesErrors)
+                || (in_array($redirection['command'], $structural, true) && str_starts_with($redirection['op'], '<'))) {
+                return null;
+            }
+        }
+
+        return $commands === [] ? null : $commands;
     }
 
     /**

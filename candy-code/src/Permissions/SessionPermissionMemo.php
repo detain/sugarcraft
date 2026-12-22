@@ -727,6 +727,9 @@ final class SessionPermissionMemo
             $source = trim($parsed->sources[$index]);
             $covered = $readOnlyCovers && ReadOnlyCommands::autoAllows($source, $root, $directories);
             array_push($directories, ...ReadOnlyCommands::directoriesOf([$words], $root));
+            if ($index === 0 && $program === 'cd') {
+                $directories = ReadOnlyCommands::leavingRoot($directories, $parsed->terminators[$index]);
+            }
             // A `cd` only a grant covers may lead anywhere: no later part is a read of the project.
             $readOnlyCovers = $readOnlyCovers && ($covered || $program !== 'cd');
             if (!$covered && !self::ruleCoversSource($rules, $source, $projectRoot)) {
@@ -785,6 +788,9 @@ final class SessionPermissionMemo
             $source = trim($item['source']);
             $covered = $readOnlyCovers && ReadOnlyCommands::autoAllows($source, $root, $directories);
             array_push($directories, ...ReadOnlyCommands::directoriesOf([$item['words']], $root));
+            if ($position === 0 && $program === 'cd') {
+                $directories = ReadOnlyCommands::leavingRoot($directories, $item['terminator']);
+            }
             // A `cd` only a grant covers may lead anywhere: no later part is a read of the project.
             $readOnlyCovers = $readOnlyCovers && ($covered || $program !== 'cd');
             if (!$covered && !self::ruleCoversSource($rules, $source, $projectRoot)) {

@@ -1027,6 +1027,11 @@ final class ReadPathCensusTest extends TestCase
             'SELF_LOCATED — a scope index this store wrote',
             'SELF_LOCATED — an entry this store wrote',
         ],
+        'Permissions/GitIndex.php|file_get_contents' => [
+            'CALLER_SUPPLIED — `index` in the git directory above the directory a shell line is judged in, the file '
+                . 'git itself reads for the listing being judged; size-capped, and only the names of tracked files '
+                . 'are taken from it',
+        ],
         'Permissions/ProjectLinks.php|opendir' => [
             'CALLER_SUPPLIED — directories a shell line names, listed for their entry names only to find links '
                 . 'that lead out of the project; the text of each path was judged to be inside before',

@@ -76,8 +76,10 @@ use SugarCraft\Code\Tools\PathJail;
  * {@see ShellCompound}, so a `for NAME in WORD…` or `while read NAME` loop,
  * and an `if`, qualifies when every command of its body does, judged with
  * the loop variables bound — see {@see simpleIsReadOnly()} for what a body
- * may do with them. For the auto-allow a name `read` from input can be any
- * path, so a body that opens it is refused. Anything that grammar does not read is `false`.
+ * may do with them. For the auto-allow a body may open a name `read` from
+ * input when the pipeline in front lists files of the project
+ * ({@see ListedNames}); any other line of input can be any path. Anything that
+ * grammar does not read is `false`.
  *
  * Control operators are fine — `cat a | grep b | wc -l`, `ls; pwd`,
  * `git status && git log` — because every command they join is judged on its
@@ -503,7 +505,7 @@ final class ReadOnlyCommands
      * removal leaves no trace of which `$` in it bash replaces, so every one
      * must be a loop variable in $scope.
      *
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      */
     private static function inputIsInside(string $target, array $scope, ?string $projectRoot, array $directories): bool
     {
@@ -524,18 +526,23 @@ final class ReadOnlyCommands
      * $word as a path to judge, its variables replaced: by a plain name (that
      * ends in {@see UNKNOWN}, for a check that has to read the text) when every
      * value they can have now leaves the path inside the project, else by
-     * {@see ReadTargets::OUTSIDE}. The latter also when the value could
+     * {@see ReadTargets::OUTSIDE}. A name out of a listing was looked at when
+     * the loop was; a longer word made of it is looked at here. OUTSIDE also when the value could
      * complete a `..` with a dot beside it (`.$f`, `$f./x`) or another variable
      * (`$f$g`). Null for a variable that is not in $scope.
      *
      * @param list<array{offset: int, length: int, name: string, quoted: bool}>            $refs
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      * @param list<string>                                                 $directories
      */
     private static function pathOf(string $word, array $refs, array $scope, ?string $projectRoot, array $directories): ?string
     {
         if ($refs === []) {
             return $word;
+        }
+        $listed = $refs[0]['length'] === \strlen($word) ? $scope[$refs[0]['name']]['listed'] ?? null : null;
+        if ($listed !== null && ($refs[0]['quoted'] || !$listed->splits)) {
+            return 'x' . self::UNKNOWN;
         }
         $end = -1;
         $names = [];
@@ -563,11 +570,11 @@ final class ReadOnlyCommands
 
     /**
      * What $word can be with the loop variables it reads replaced, or null when
-     * that is not known: a name read from input, a value bash would split or
+     * that is not known: a line of input that is no listed name, a value bash would split or
      * glob once more, or more combinations than {@see MAX_NAMES}.
      *
      * @param list<array{offset: int, length: int, name: string, quoted: bool}>            $refs
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      *
      * @return list<string>|null
      */
@@ -700,11 +707,11 @@ final class ReadOnlyCommands
      * mode, covered by $covers) with the loop variables in $scope bound?
      *
      * @param list<array<string, mixed>>                                 $items
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      *        each loop variable in force: its values when every one is known
      *        literally, else null; whether no value can begin with `-`; and
      *        every value it can have now, globs matched, or null for lines of
-     *        input, which can name any file
+     *        input, which can name any file, unless they are `listed` names
      * @param ?\Closure(array<string, mixed>): bool $covers
      */
     private static function itemsQualify(
@@ -728,14 +735,36 @@ final class ReadOnlyCommands
             if (!$ok) {
                 return false;
             }
+            if ($item['kind'] === 'simple' && $item['index'] === 0 && $item['words'][0] === 'cd' && !$cdAnywhere) {
+                $directories = self::leavingRoot($directories, $item['terminator']);
+            }
         }
 
         return true;
     }
 
     /**
+     * $directories, whose one entry the first command of the line went to,
+     * marked when nothing after it can still run in the project's root: a `cd`
+     * in a pipe or a background job moves only itself, and one behind `||` was
+     * not left alone.
+     *
+     * @param array<int|string, string> $directories
+     *
+     * @return array<int|string, string>
+     */
+    public static function leavingRoot(array $directories, ?string $terminator): array
+    {
+        $directory = (string) reset($directories);
+
+        return \count($directories) === 1 && in_array($terminator, ['&&', ';', "\n"], true) && @is_executable($directory)
+            ? [ProjectLinks::LEFT_ROOT => $directory]
+            : $directories;
+    }
+
+    /**
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function simpleQualifies(
@@ -798,7 +827,7 @@ final class ReadOnlyCommands
      * start where the last one left off.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      */
     private static function simpleIsReadOnly(array $node, array $scope, ?string $projectRoot, bool $cdAnywhere, array &$directories): bool
     {
@@ -897,7 +926,7 @@ final class ReadOnlyCommands
      * before the line ran). A loop variable is judged by its values.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      */
     private static function simpleReadsInside(array $node, array $scope, ?string $projectRoot, array $directories): bool
     {
@@ -925,7 +954,7 @@ final class ReadOnlyCommands
      * @param list<string>                                                 $words
      * @param list<bool>                                                   $flags
      * @param list<array{offset: int, length: int, name: string, quoted: bool}> $refs
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      */
     private static function unknownIsAnOperand(array $words, array $flags, int $w, array $refs, array $scope, string $command): bool
     {
@@ -1014,7 +1043,7 @@ final class ReadOnlyCommands
      * its variables quoted.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function forQualifies(
@@ -1077,11 +1106,12 @@ final class ReadOnlyCommands
     /**
      * `while [IFS=…] read [-r] NAME…; do …; done` (the condition's shape is
      * {@see ShellCompound}'s to check): each NAME bound to values nobody
-     * knows — lines of input — and not one already bound. The producer
-     * (`grep -l x * | while …`, `done < file`) is judged on its own.
+     * knows — lines of input, maybe the names a listing prints — and not one
+     * already bound. The producer (`grep -l x * | while …`, `done < file`) is
+     * judged on its own.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function whileQualifies(
@@ -1094,14 +1124,49 @@ final class ReadOnlyCommands
         bool $readOnly,
         ?\Closure $covers,
     ): bool {
+        // `plan` does not ask where a path leads, so nothing is looked up.
+        $listed = $cdAnywhere || $node['feed'] === null ? null : self::listedNames($node, $scope, $projectRoot, $directories);
         foreach ($node['vars'] as $var) {
             if (isset($scope[$var])) {
                 return false;
             }
-            $scope[$var] = ['values' => null, 'optionSafe' => false, 'names' => null];
+            $scope[$var] = ['values' => null, 'optionSafe' => false, 'names' => $listed?->names, 'listed' => $listed];
         }
 
         return self::itemsQualify($node['body'], $scope, $projectRoot, $cdAnywhere, $directories, $judged, $readOnly, $covers);
+    }
+
+    /**
+     * The names the pipeline in front of the loop $node lists, or null when
+     * they can be anything. A grant may have covered the listing where the
+     * loop is judged alone, so it is shown to stay in the project here.
+     *
+     * @param array<string, mixed>                                         $node
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
+     * @param array<int|string, string>                                    $directories
+     */
+    private static function listedNames(array $node, array $scope, ?string $projectRoot, array $directories): ?ListedNames
+    {
+        $feed = [];
+        foreach ($node['feed'] as $position => $command) {
+            $words = [];
+            $flags = [];
+            foreach ($command['words'] as $w => $word) {
+                $refs = self::references($word, $command['dollars'][$w] ?? []);
+                // An outer loop's variable stands for each of its values in the listing's words.
+                $values = $refs === [] ? [$word] : ($refs === null || $position > 0 || $w === 0 ? null : self::namesOf($word, $refs, $scope));
+                if ($values === null || ($refs !== [] && preg_grep('/^-/', $values) !== [])) {
+                    return null;
+                }
+                array_push($words, ...$values);
+                array_push($flags, ...array_fill(0, \count($values), $command['flags'][$w] ?? true));
+            }
+            $feed[] = ['words' => $words, 'flags' => $flags];
+        }
+
+        return self::commandIsReadOnly($feed[0]['words'], $feed[0]['flags'], $projectRoot, false, $directories)
+            ? ListedNames::from($feed, $node, $projectRoot, $directories)
+            : null;
     }
 
     /**
@@ -1109,7 +1174,7 @@ final class ReadOnlyCommands
      * every branch qualifies.
      *
      * @param array<string, mixed>                                         $node
-     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>}> $scope
+     * @param array<string, array{values: ?list<string>, optionSafe: bool, names: ?list<string>, listed?: ?ListedNames}> $scope
      * @param ?\Closure(array<string, mixed>): bool                         $covers
      */
     private static function ifQualifies(

@@ -23,18 +23,24 @@ final class ProjectLinks
     /** Directory entries one judgement may look at. */
     public const MAX_ENTRIES = 20_000;
 
+    /**
+     * The key of the first directory when the shell surely went there, so that
+     * nothing of the line but that `cd` runs in the project's root.
+     */
+    public const LEFT_ROOT = 'left-root';
+
     private int $entries = 0;
 
     /**
-     * @param string       $root        the project, and where the line starts
-     * @param list<string> $directories where a `cd` of the line may have led since
+     * @param string                   $root        the project, and where the line starts
+     * @param array<int|string, string> $directories where a `cd` of the line may have led since
      */
     private function __construct(
         private readonly string $root,
         private readonly array $directories,
     ) {}
 
-    /** @param list<string> $directories */
+    /** @param array<int|string, string> $directories */
     public static function in(?string $root, array $directories): self
     {
         // PHP remembers where a link led for two minutes; the shell does not.
@@ -142,6 +148,88 @@ final class ProjectLinks
         return false;
     }
 
+    /**
+     * Do any of $names lead out? For names that hold no glob, and more of them
+     * than {@see leadOut()} is meant for: each directory is followed once.
+     *
+     * @param iterable<string> $names
+     * @param bool             $links whether a name can itself be a link, not only its directory
+     */
+    public function anyLeadsOut(iterable $names, bool $links): bool
+    {
+        $directories = [];
+        foreach ($names as $name) {
+            foreach ($this->places($name) as $place) {
+                $directory = \dirname($place);
+                $directories[$directory] ??= $this->isOutside($directory);
+                // A `/` at the end follows a link that `is_link()` then does not see.
+                if ($directories[$directory] || ($links && is_link(rtrim($place, '/')) && $this->isOutside($place))) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The names of everything below $operand, in the spelling a command that
+     * walks it prints, or null when there are too many. Links are among them,
+     * and gone into only with $follow; $links takes them out.
+     *
+     * @param string $operand a file or directory; '' is the current directory, whose name is not printed
+     * @param ?int   $depth   how many levels to go down
+     *
+     * @return list<string>|null
+     */
+    public function below(string $operand, bool $follow, bool $links, ?int $depth): ?array
+    {
+        $names = [];
+        foreach ($this->bases($operand) as $base) {
+            $open = [[$operand, 0]];
+            $seen = [];
+            while ($open !== []) {
+                [$name, $level] = array_pop($open);
+                if (($depth !== null && $level >= $depth) || !is_dir($base . $name)) {
+                    continue;
+                }
+                if ($follow) {
+                    $real = (string) @realpath($base . $name);
+                    if (isset($seen[$real])) {
+                        continue;
+                    }
+                    $seen[$real] = true;
+                }
+                $prefix = $name === '' || str_ends_with($name, '/') ? $name : $name . '/';
+                foreach ($this->entriesOf($base . $prefix) as $entry) {
+                    if (++$this->entries > self::MAX_ENTRIES) {
+                        return null;
+                    }
+                    $isLink = is_link($base . $prefix . $entry);
+                    if (!$isLink || $links || $follow) {
+                        $names[] = $prefix . $entry;
+                    }
+                    if (!$isLink || $follow) {
+                        $open[] = [$prefix . $entry, $level + 1];
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /** @return non-empty-list<string> the directories the shell may be in, without a `/` at the end */
+    public function starts(): array
+    {
+        $starts = array_map(static fn (string $directory): string => rtrim($directory, '/'), array_values($this->directories));
+        if (!isset($this->directories[self::LEFT_ROOT])) {
+            array_unshift($starts, rtrim($this->root, '/'));
+        }
+
+        return array_values(array_unique($starts));
+    }
+
     /** A path that does not exist, or that this user cannot reach, is not read by the command either. */
     private function isOutside(string $path): bool
     {
@@ -161,7 +249,7 @@ final class ProjectLinks
             return [''];
         }
 
-        return array_map(static fn (string $directory): string => rtrim($directory, '/') . '/', [$this->root, ...$this->directories]);
+        return array_map(static fn (string $directory): string => $directory . '/', $this->starts());
     }
 
     /** @return list<string> */

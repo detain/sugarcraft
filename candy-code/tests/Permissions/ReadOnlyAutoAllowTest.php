@@ -252,7 +252,7 @@ final class ReadOnlyAutoAllowTest extends TestCase
             'cat ~root/x', 'ls ~+', 'cat {/etc/passwd,/etc/hosts}', 'cat {,x}/etc/passwd', 'cat {.,x}./y', 'cat {a,{b,/etc/x}}',
             'grep -n {-f,x}/etc/passwd', 'cat $OLDPWD/x', 'cat "$OLDPWD"', 'cat $HOME*/.bash_history', 'cat $1', 'ls .*/x', 'cat .?/x',
             // Scripts that name files, or read the environment.
-            "sed -n 'r /etc/passwd' x", "sed '/x/r other.txt' f", "sed 'R other.txt' f",
+            "sed -n 'r /etc/passwd' x", "sed 'R ../x' f", "sed 'r \\x2fetc/passwd' f", "sed 'r x;r /etc/passwd' f", "sed -e 'r x' -e 'r ~/y' f",
             'awk \'BEGIN{ARGV[1]="/etc/passwd";ARGC=2}{print}\' x', 'awk \'BEGIN{SYMTAB["AR" "GV"][1]="x"}{print}\' x',
             "awk 'BEGIN{for (k in ENVIRON) print ENVIRON[k]}' x", "jq -n env", "jq -n '\$ENV'", "jq -n '[env]'",
             "jq 'import \"x\" as \$x; .' f", 'jq -L /etc . f', 'jq --slurpfile a /etc/passwd . f', 'jq --rawfile a ~/x . f',
@@ -328,7 +328,7 @@ final class ReadOnlyAutoAllowTest extends TestCase
             'grep -c "" f', 'grep "/etc/passwd" src/x.php', 'grep -rn "a{2}" {src,tests}', 'rg -n --hidden -g "*.php" foo src', 'rg --files src',
             'rg -tphp -A5 "/api/v1" src', 'ag -l foo src',
             'cat src/*.php', 'ls *.{js,ts}', 'cat {src,tests}/x.php', 'ls file{1..3}.txt', 'ls -d */', 'head -5 {root}/sub/*',
-            "sed -n '/^r /p' f", "sed -e 's/a/b/' -e p f", "awk -F/ '{print \$2}' f", "awk '/ARG/ {print}' f",
+            "sed -n '/^r /p' f", "sed '/x/r sub/other.txt' f", "sed 'R other.txt' f", "sed -e 's/a/b/' -e p f", "awk -F/ '{print \$2}' f", "awk '/ARG/ {print}' f",
             'jq -r .name f', "jq '.environment | keys' f", "jq --arg a b '{(\$a): .c}' f", 'jq -s . a b', 'cut -d/ -f1 f', 'cut -d: -f1 f',
             'find . -not -path "*/.*" -type f', 'find src tests -name "*.php" -newer composer.json -size -100k', 'find . -maxdepth 2 -type d -printf "%p\\n"',
             'find . \\( -name a -o -name b \\) -prune -o -print', 'sort -t/ -k2,2n f', 'sort -rnu f', 'uniq -c f', 'uniq -f 1 f', 'tree -L 2 -I vendor', 'tree -aL 2 src',
@@ -339,7 +339,8 @@ final class ReadOnlyAutoAllowTest extends TestCase
             'git remote show origin', 'git remote show -n other', 'git remote get-url origin', 'git describe --tags --always', 'git status --porcelain',
             'npm view react versions --json', 'npm view @scope/pkg@^1.2 dist.tarball', 'npm ls --depth=0', 'npm ls react', 'composer show -i sugarcraft/sugar-core', 'composer show --direct',
             'for f in src/*.php; do grep -c foo "$f"; done', 'for d in sub; do ls "$d"/*.php; done', 'for f in *.md; do head -1 "sub/$f.bak"; done',
-            'grep -rl x src | sort | while read -r f; do basename "$f"; done', 'printf "a b" | while read -r a b; do echo "$b"; done',
+            'grep -rl x src | sort | while read -r f; do wc -l "$f"; done', 'git ls-files | while read -r f; do head -1 "$f"; done',
+            'echo start; grep -rl x src | while read -r f; do cat "$f"; done', 'printf "a b" | while read -r a b; do echo "$b"; done',
             'git log --format=%H | while read -r h; do git show --stat "HEAD:$h"; done', 'echo foo | while read -r w; do grep -rn "$w" src; done',
         ];
 

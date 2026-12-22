@@ -323,9 +323,9 @@ unasked when **every** command of its body is read-only, and so does an
 `if …; then …; [elif …;] [else …;] fi` inside or around one; loops nest.
 `for f in src/*.php; do wc -l "$f"; done` and
 `git log --format=%h -9 | while read -r h; do git show --stat "$h"; done`
-qualify. A loop that **opens** the names it reads from input
-(`… | while read -r f; do head -3 "$f"; done`) asks
-([why](#reads-inside-the-project)). The
+qualify, and so does a loop that **opens** the names a listing gives it:
+`grep -l x src/* | while read -r f; do head -3 "$f"; done`. Names out of
+anything else ask ([which](#reads-inside-the-project)). The
 list may hold words and globs but no command substitution
 (`for f in $(ls)` asks), and the body may read **only the loop variables**
 (`$f`, `"$f"`, `${f}` — `$HOME`, `$1`, `$@` in a body ask). When every list
@@ -373,21 +373,36 @@ line whose words do not say which files it opens:
   such a path;
 - an option a search tool is not known to have, because it decides which word is
   the pattern: in `grep -e. /etc/passwd` the first operand is a file;
-- a script that names files or reads the environment: sed's `r` and `R`, awk's
+- a script that names files or reads the environment: sed's `r` and `R` with a
+  file outside the project or a name that is not plain (`r src/x` runs), awk's
   `ARGV`, `ARGC`, `SYMTAB` and `ENVIRON`, jq's `import`, `include`, `env` and
   `$ENV`, and jq's `-f` and `-L`;
 - a loop over paths outside the project (`for f in /etc/pass*`);
-- a `while read` loop that opens the names it reads (`cat "$f"`, `< "$f"`),
-  whatever feeds it: a file of the project can list any path, and a file name
-  with a line break in it reads as two. `for f in src/*.php` lists the same
-  files and runs, and so does a loop that only prints a name or gives it to git.
+- a `while read` loop that opens (`cat "$f"`, `< "$f"`) what it reads from the
+  **contents** of something: `< list.txt`, `cat list |`, `grep` without `-l`, a
+  file's lines or a command not named here can hold any path. A loop that only
+  prints what it reads, or gives it to git, runs.
+
+A `while read` loop over a **listing** runs (`Permissions\ListedNames`):
+`grep`, `ag` or `git grep` with `-l` or `-L`, `rg -l` or `--files`, `find`,
+`ls`, `git ls-files`, `git diff --name-only` and `git ls-tree --name-only`,
+reading inside the project and told to print nothing beside names. `sort`,
+`uniq`, `head`, `tail`, `cat` and `grep` may pass the names on; `sed`, `cut` and
+`awk` make other text of them, and `2>&1` puts messages among them. It asks when
+
+- a name it can list is a link out of the project. `grep -r`, `rg` and `find
+  -type f` list no links; `ls`, `git ls-files` and `find` without `-type f` do;
+- `read` would change a name: a blank at either end (unless `IFS=`), a backslash
+  (without `-r`), a line break; or a name starts with `-`;
+- it reads into two variables, which cuts names up.
 
 Symbolic links are followed first (`Permissions\ProjectLinks`), because a
 repository can ship one to any place: a line asks when a file it names, a match
 of its glob or a value of its `for` loop really is outside the project, or when a
 command told to follow links (`grep -R`, `rg --follow`, `find -L`, `ls -LR`,
 `du -L`, `diff -r`) would meet such a link below its directory. More than 20,000
-entries to look at is a question too.
+entries to look at is a question too, but not for a loop over a listing without
+links: there the names git tracks are looked at instead.
 
 **What still wins.** It is a mode decision, so a configured `deny` or `ask`
 rule (`{"pattern": "Bash(git log *)", "action": "deny"}`) comes first — it

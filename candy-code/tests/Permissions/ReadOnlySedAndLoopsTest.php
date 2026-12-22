@@ -74,9 +74,10 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             'sed on the last line' => ["sed -n '\$p' f"],
             'sed with step addresses and numbered flags' => ["sed '1~2d;s/x/y/g3' f"],
             'sed appending text with a semicolon in it' => ["sed '1a x; w out' f"],
+            'sed reading a file in' => ["sed '/x/r other.txt' f"],
             'sed -E -n --posix' => ["sed -E -n --posix 's/(a)/\\1/p' f"],
             'a for loop over a glob' => ['for f in src/*.php; do wc -l "$f"; done'],
-            'a while read loop fed by a pipe' => ['grep -l x src/* | while read -r f; do git log -1 --oneline -- "$f"; done'],
+            'a while read loop fed by a pipe' => ['grep -l x src/* | while read -r f; do head -3 "$f"; done'],
             'a while read loop fed by a file' => ['while IFS= read -r line; do echo "$line"; done < composer.json'],
             'a for loop over literal words, newline-separated' => ["for d in a b\ndo\n  ls \"\$d\"\ndone"],
             'nested loops' => ["for f in a b; do\n  for g in c d; do echo \"\$f\$g\"; done\ndone"],
@@ -167,15 +168,16 @@ final class ReadOnlySedAndLoopsTest extends TestCase
     }
 
     /**
-     * A name read from input can be any path, or a link out of the project, so
-     * a loop that opens it asks; plan does not ask where a read goes.
+     * A line of a file, or of a command that prints more than names, can be any
+     * path, so a loop that opens it asks; plan does not ask where a read goes.
      */
-    public function testALoopThatOpensTheNamesItReadsAsksButPlanAllowsIt(): void
+    public function testALoopThatOpensLinesOfAFileAsksButPlanAllowsIt(): void
     {
         foreach ([
-            'grep -l x src/* | while read -r f; do head -3 "$f"; done',
-            'git ls-files | while read -r f; do cat "$f"; done',
-            'find src -type f | while read -r f; do wc -l < "$f"; done',
+            'grep x list | while read -r f; do head -3 "$f"; done',
+            'grep -c x src/* | while read -r f; do head -3 "$f"; done',
+            'git log --name-only --format= | while read -r f; do cat "$f"; done',
+            'npm ls | while read -r f; do cat "$f"; done',
             'while read -r f; do sed -n 1p -- "$f"; done < list',
             'cat list | while read -r d; do ls "src/$d"; done',
         ] as $command) {

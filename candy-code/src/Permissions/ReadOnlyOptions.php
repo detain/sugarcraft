@@ -219,6 +219,12 @@ final class ReadOnlyOptions
         return $paths;
     }
 
+    /** Is the word after $primary its value, whatever it looks like? */
+    public static function findTakesValue(string $primary): bool
+    {
+        return in_array($primary, self::FIND_VALUED, true) || preg_match(self::FIND_FILES, $primary) === 1;
+    }
+
     /**
      * `composer show|info|validate …`: options from the list, and package
      * names, versions or one manifest file — never a URL.

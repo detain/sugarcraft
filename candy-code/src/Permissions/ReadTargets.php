@@ -92,6 +92,12 @@ final class ReadTargets
             if ($words === null) {
                 return false;
             }
+            // Of a pattern bash takes for a glob, the second match is a file.
+            foreach (preg_grep('/[*?\[]/', ($flags[$index] ?? true) ? $words : []) ?: [] as $glob) {
+                if (in_array($command, ['grep', 'egrep', 'fgrep'], true) && $glob[0] !== '-' && !self::isInside($glob, $root, $directories)) {
+                    return false;
+                }
+            }
             $rewritten = $rewritten || $words !== [$arg];
             array_push($expanded, ...$words);
         }
