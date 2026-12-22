@@ -74,6 +74,38 @@ final class AgentViewCostTest extends TestCase
         $stats = Renderer::transcriptWindowStats();
         $this->assertLessThanOrEqual(2, $stats['rendered']);
         $this->assertLessThanOrEqual(3, $stats['visited']);
+        $this->assertLessThanOrEqual(2, $stats['planned'], 'the rows above are not asked again which of them are shown');
+    }
+
+    /** However the log grows, the plan it is grown by is the one a fresh look makes. */
+    public function testAGrownTranscriptIsPlannedAsAFreshOneIs(): void
+    {
+        $plan = new \ReflectionMethod(Renderer::class, 'historyPlan');
+        $kept = new \ReflectionProperty(Renderer::class, 'historyPlan');
+        $grown = null;
+        $rows = \SugarCraft\Code\Agents\Live\TranscriptRows::none()->limitedTo(40, 'log');
+        mt_srand(7);
+        $open = [];
+        for ($i = 0; $i < 400; $i++) {
+            $item = match (mt_rand(0, 6)) {
+                0 => ['t' => 'user', 'text' => "q{$i}"],
+                1 => ['t' => 'assistant', 'text' => "a{$i}"],
+                2 => ['t' => 'thinking', 'text' => "t{$i}"],
+                3 => ['t' => 'status', 'status' => 'x', 'outcome' => "o{$i}"],
+                4 => $open === [] ? ['t' => 'tool_result', 'callId' => "none{$i}", 'tool' => 'Bash', 'ok' => true, 'content' => 'x']
+                    : ['t' => 'tool_result', 'callId' => array_splice($open, mt_rand(0, \count($open) - 1), 1)[0], 'tool' => 'Bash', 'ok' => true, 'content' => 'x'],
+                default => ['t' => 'tool_call', 'callId' => $open[] = "c{$i}", 'tool' => 'Bash', 'args' => ['command' => 'ls']],
+            };
+            $rows = $rows->with([$item]);
+            $kept->setValue(null, $grown);
+            $byGrowth = $plan->invoke(null, $rows->rows(), [], false);
+            $grown = $kept->getValue();
+            $kept->setValue(null, null);
+            $fresh = $plan->invoke(null, $rows->rows(), [], false);
+            $this->assertEquals($fresh, $byGrowth, "after item {$i}, a {$item['t']}");
+            $this->assertSame(array_map(array_keys(...), [$fresh['visible'], $fresh['runOf']]), array_map(array_keys(...), [$byGrowth['visible'], $byGrowth['runOf']]));
+        }
+        $kept->setValue(null, null);
     }
 
     public function testAMessageOnItsWayDoesNotLayTheTranscriptOutAgain(): void
@@ -99,7 +131,8 @@ final class AgentViewCostTest extends TestCase
         self::paint($open);
         self::paint($open->closeAgentView());
 
-        $this->assertSame($repaint, Renderer::transcriptWindowStats());
+        // The view had the one plan that is kept, so which rows are shown is asked again.
+        $this->assertSame($repaint, array_replace(Renderer::transcriptWindowStats(), ['planned' => 0]));
     }
 
     /** A run opened for the first time paints its end; the rest is laid out between frames. */

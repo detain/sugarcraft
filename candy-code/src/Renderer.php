@@ -922,9 +922,9 @@ final class Renderer
     /**
      * What the last frame's transcript cost, see {@see transcriptWindowStats()}.
      *
-     * @var array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int, visited: int, reused: int, refitted: int, scannedRows: int}
+     * @var array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int, visited: int, reused: int, refitted: int, scannedRows: int, planned: int}
      */
-    private static array $windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
+    private static array $windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0, 'planned' => 0];
 
     /**
      * The line that tells a user their keystrokes are going nowhere, painted
@@ -2315,7 +2315,7 @@ final class Renderer
             $openView === null => self::$blockCache ??= new TranscriptBlockCache(),
             default => self::$viewBlockCache ??= new TranscriptBlockCache(),
         };
-        self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0];
+        self::$windowStats = ['rendered' => 0, 'served' => 0, 'blocks' => 0, 'skippedLines' => 0, 'windowLines' => 0, 'visited' => 0, 'reused' => 0, 'refitted' => 0, 'scannedRows' => 0, 'planned' => 0];
         $zoneMarks = null;
         $draft = null;
         $scrollTo = max(0, self::heldOffset() ?? $chat->scrollOffset());
@@ -5265,7 +5265,7 @@ final class Renderer
      * compare them across session sizes where a time would flake.
      *
      * @internal
-     * @return array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int, visited: int, reused: int, refitted: int, scannedRows: int}
+     * @return array{rendered: int, served: int, blocks: int, skippedLines: int, windowLines: int, visited: int, reused: int, refitted: int, scannedRows: int, planned: int}
      */
     public static function transcriptWindowStats(): array
     {
@@ -5418,6 +5418,36 @@ final class Renderer
             return $kept['plan'];
         }
 
+        // Only an open view: a run's own rows hold no narration and no launch
+        // warning, which can take a row off the screen however far above them.
+        $cut = $kept === null || $forChat || $kept['forChat'] || $kept['expand'] !== $expand || $sectionStarts !== [] || $kept['sectionStarts'] !== []
+            ? 0 : self::planHoldsUpTo($kept['history'], $history, $kept['plan']['positions']);
+        if ($cut > 0) {
+            $grown = \array_slice($history, $cut, null, true);
+            $above = $kept['plan']['positions'][$cut];
+            $visible = StepNarration::paintedRows($grown);
+            $runOf = [];
+            foreach ($kept['plan']['runOf'] as $member => $run) {
+                if ($member >= $cut) {
+                    break;
+                }
+                $runOf[$member] = $run;
+            }
+            $plan = [
+                'visible' => \array_slice($kept['plan']['visible'], 0, $above, true) + $visible,
+                'positions' => \array_slice($kept['plan']['positions'], 0, $above, true)
+                    + array_map(static fn (int $at): int => $at + $above, array_flip(array_keys($visible))),
+                'lastBoundary' => self::lastCompactionBoundary($visible) ?? ($kept['plan']['lastBoundary'] < $cut ? $kept['plan']['lastBoundary'] : null),
+                'runOf' => $runOf + ActivityRuns::byMember(ActivityRuns::forDisplay($visible)),
+                'ctrlOGroup' => null,
+            ];
+            self::$historyPlan = ['history' => $history, 'sectionStarts' => [], 'forChat' => false, 'expand' => $expand, 'plan' => $plan];
+            self::$windowStats['planned'] = \count($grown);
+
+            return $plan;
+        }
+        self::$windowStats['planned'] = \count($history);
+
         $visible = StepNarration::paintedRows($history);
         $runs = ActivityRuns::forDisplay($visible, $sectionStarts);
         $plan = [
@@ -5430,6 +5460,35 @@ final class Renderer
         self::$historyPlan = ['history' => $history, 'sectionStarts' => $sectionStarts, 'forChat' => $forChat, 'expand' => $expand, 'plan' => $plan];
 
         return $plan;
+    }
+
+    /**
+     * The last row of $kept that $history has too and that ends whatever ran
+     * before it: a plan of $kept holds for all rows above that one. 0 when
+     * there is none, or when a row since then can reach further up.
+     *
+     * @param list<Message>   $kept
+     * @param list<Message>   $history
+     * @param array<int, int> $positions the painted rows of $kept
+     */
+    private static function planHoldsUpTo(array $kept, array $history, array $positions): int
+    {
+        if (!array_is_list($kept) || !array_is_list($history)) {
+            return 0;
+        }
+        for ($cut = self::firstDifference($kept, $history) - 1; $cut > 0; $cut--) {
+            if (isset($positions[$cut]) && !ActivityRuns::isMember($history[$cut]) && !StepNarration::isSettled($history[$cut])) {
+                break;
+            }
+        }
+        $isLaunchWarning = \SugarCraft\Code\Support\LaunchWarningSummary::recognizer();
+        foreach ($cut > 0 ? \array_slice($history, $cut) : [] as $row) {
+            if (StepNarration::isSettled($row) || $isLaunchWarning($row)) {
+                return 0;
+            }
+        }
+
+        return max(0, $cut);
     }
 
     /**
