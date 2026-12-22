@@ -61,7 +61,7 @@ final class RedoCommand implements HostCommand
                     $filesNote = Lang::t('host.checkpoint.files_left', ['reason' => Checkpoints::noSnapshotReason($to['workspace'])]);
                 } else {
                     $result = $store->workspaceCheckpointer($context->projectRoot())
-                        ->restore($to['workspace'], $from['workspace'], $store->checkpointWorkspaces($sessionId));
+                        ->restore($to['workspace'], $from['workspace'], [...array_column($stack, 'workspace'), ...$store->checkpointWorkspaces($sessionId)]);
                     if ($result['status'] === WorkspaceCheckpointer::STATUS_FAILED) {
                         return CommandResult::reply($text, Checkpoints::fileRestoreReport($result));
                     }

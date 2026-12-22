@@ -525,6 +525,23 @@ final class RewindFilesTest extends TestCase
         self::assertSame(['first', 'one', 'second', 'two'], self::conversation($tip));
     }
 
+    public function testRedoStepsOverAFileAnEarlierCheckpointOverlookedAndTheTipHolds(): void
+    {
+        file_put_contents($this->repo . '/debug.log', "one\n");
+        $this->turnCheckpoint([], 'first');
+        $this->gitAt('add', '-f', 'debug.log');
+        $this->turnCheckpoint([['role' => 'user', 'content' => 'first'], ['role' => 'assistant', 'content' => 'one']], 'second');
+        file_put_contents($this->repo . '/debug.log', "two\n");
+        $chat = $this->chatAt('', [Message::user('first'), Message::assistant('one'), Message::user('second'), Message::assistant('two')]);
+
+        $chat = $this->send('/rewind 2 --both', $chat);
+        self::assertSame("two\n", $this->file('debug.log'), 'it was there then, unrecorded');
+        $chat = $this->send('/redo', $chat);
+        self::assertSame("one\n", $this->file('debug.log'), self::reply($chat));
+        $this->send('/redo', $chat);
+        self::assertSame("two\n", $this->file('debug.log'));
+    }
+
     public function testAnEditOfAFileTheMiddleCheckpointIgnoresIsNotOverwrittenByRedo(): void
     {
         file_put_contents($this->repo . '/local.cfg', "old\n");

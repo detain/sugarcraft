@@ -303,8 +303,8 @@ final class WorkspaceCheckpointer
      * silently undo those commits — Cline's rule), and when something in the
      * way cannot be saved ({@see UnrecordedFiles}). {@see STATUS_CHANGED} when
      * a file it would touch is no longer as $saved has it, unless one of
-     * $older holds what is there now: a restore to a snapshot that ignores a
-     * file leaves it as an older one had it. A file neither of the two holds is
+     * $others holds what is there now: a restore to a snapshot that ignores a
+     * file leaves it as another one had it. A file neither of the two holds is
      * left alone: created since $saved, or let out of an ignore rule by the
      * restore itself, no snapshot could bring it back.
      * Otherwise files created since the checkpoint are deleted, changed and
@@ -315,10 +315,10 @@ final class WorkspaceCheckpointer
      *
      * @param array<string, mixed> $workspace a captured shape from {@see capture()}
      * @param array<string, mixed> $saved another, taken for this restore or of the same files
-     * @param array<array-key, array<string, mixed>|null> $older further snapshots that stay
+     * @param array<array-key, array<string, mixed>|null> $others further snapshots that stay
      * @return array{status: string, written: int, deleted: int, reason: string}
      */
-    public function restore(array $workspace, array $saved, array $older = []): array
+    public function restore(array $workspace, array $saved, array $others = []): array
     {
         $prepared = $this->prepare($workspace);
         if (\is_string($prepared)) {
@@ -331,7 +331,7 @@ final class WorkspaceCheckpointer
         [$git, $target, , $scope] = $prepared;
         [$changes, $since, $current] = $compared;
         $unknown = array_filter($changes, static fn (array $change): bool => $change[0] !== 'A' && ($since[$change[1]] ?? '') === 'A');
-        $since = array_diff_key($since, $this->heldBy($git, $older, $workspace, $current, array_column($unknown, 1)));
+        $since = array_diff_key($since, $this->heldBy($git, $others, $workspace, $current, array_column($unknown, 1)));
 
         $workTree = (string) $workspace['workTree'];
         $write = [];
