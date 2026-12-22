@@ -138,7 +138,7 @@ final class PlanCommandLint
                 $reached && !$filled && !$open ? 'error' : 'warning',
                 "command \"{$line}\" {$why}" . ($open ? ', with the files as they are now' : '')
                     . ($limits?->saved() === true
-                        ? '. The value is only data after a script file of the workflow, so the user can put the command into one: [sh, ./the-script.sh, "{{value}}"]. Not behind an option or a word that has the script run it, such as -c, --run or exec.'
+                        ? '. The value is only data after a script file inside the project, so the user can put the command into one: [sh, ./the-script.sh, "{{value}}"]. Not behind an option or a word that has the script run it, such as -c, --run or exec, and not after a program that was installed.'
                         : '. A plan written in the call is held to the lists of the agent that writes it: use a command those allow, or have the user save the plan as a workflow and run that.'),
             ];
         }

@@ -1061,7 +1061,7 @@ final class SessionHost
         }
 
         $engine = $this->workflowTurn ? $this->workspace->workflowEngine : null;
-        $closing = CancelNotice::closing($engine);
+        $closing = CancelNotice::closing($engine, $this->turn);
         $this->turn->cancel();
         if ($closing !== null) {
             $this->settleOpenAsks('the turn was cancelled');
@@ -1069,7 +1069,7 @@ final class SessionHost
 
             return true;
         }
-        CancelNotice::endClosing($engine);
+        CancelNotice::endClosing($engine, $this->turn);
         $this->turn = null;
         $this->workflowTurn = false;
         $this->generation++;

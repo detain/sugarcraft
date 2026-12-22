@@ -212,6 +212,7 @@ final class CallPlanLimitsTest extends TestCase
         yield 'the step before it' => [$steps('prevResult'), ['rows' => ['x;touch made;#']], true];
         yield 'a step before it, by name' => [$steps('s.output'), ['rows' => ['x;touch made;#']], true];
         yield 'the rows of a map' => [$steps('item.none') . "  - {name: end, type: command, command: [sh, -c, 'echo \"{{go.output}}\"']}\n", ['rows' => ['$(touch made)']], true];
+        yield 'the round before' => ["  - {name: go, type: map, from: {context: rows}, loop: {max: 2, until: {stage: go, contains: never}}, steps: [{name: s, type: command, command: [printf, '%s', '{{item}}']}, {name: t, type: command, command: [sh, -c, 'true \"{{previous}}\"']}]}\n", ['rows' => ['$(touch made)']], true];
         yield 'an output, through an included workflow' => [$base . "  - {name: go, uses: inner, with: {code: 'echo {{base.output}}'}}\n", $name, true];
         yield 'what an included workflow answers' => ["  - {name: said, uses: says, with: {text: '{{code}}'}}\n" . $command('[sh, -c, "{{said.output}}"]'), ['code' => 'touch made'], true];
 

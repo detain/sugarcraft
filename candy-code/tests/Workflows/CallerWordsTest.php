@@ -36,6 +36,13 @@ final class CallerWordsTest extends TestCase
             ['node_modules/.bin/tsx', '-e', '{{x}}'], ['node_modules/.bin/tsx', '-p', '{{x}}'], ['node_modules/.bin/npx', '{{x}}'], ['node_modules/.bin/npm', 'exec', '{{x}}'],
             ['vendor/bin/drush', 'php:eval', '{{x}}'], ['vendor/bin/drush', 'php:{{y}}', '-r', '{{x}}'], ['vendor/bin/composer', 'exec', '{{x}}'], ['vendor/bin/composer', 'run', '--', '{{x}}'],
             ['sh', './deploy.sh', '-c', '{{x}}'], ['php', '-d', 'a=1', 'run.php', '-r', '{{x}}'], ['./wrap.sh', 'bash', '-lc', '{{x}}'], ['./wrap.sh', 'Exec {{x}}'],
+            ['bin/tool', '-p', '{{x}}'], ['bin/tool', '-x', '{{x}}'], ['./wrap.sh', '-euxc', '{{x}}'], ['bin/rails', 'r', '{{x}}'], ['bin/tool', '--pre-command', '{{x}}'], ['bin/tool', '--script-shell={{x}}'],
+            ['./wrap.sh', 'bash', '{{x}}'], ['./wrap.sh', 'npx', '{{x}}'], ['./wrap.sh', '--', 'sh', '-c', '{{x}}'], ['./wrap.sh', '-c', 'eval "$1"', 'sh', '{{x}}'], ['bin/tool', '-e', '--quiet', '{{x}}'],
+            ['bin/tool', '--{{x}}'], ['bin/tool', '--ex{{x}}', 'a'], ['bin/tool', '-{{x}}', 'a'],
+            // Installed, and not known to take only files and filters.
+            ['node_modules/.bin/cross-env', '{{x}}'], ['node_modules/.bin/concurrently', '{{x}}'], ['node_modules/.bin/nodemon', '{{x}}'], ['vendor/bin/drush', '{{x}}'],
+            ['node', 'node_modules/npm/bin/npx-cli.js', '{{x}}'], ['./.venv/bin/anything', '{{x}}'], ['bin/cross-env', '{{x}}'],
+            ['vendor/bin/phpunit', '-c', '{{x}}'], ['vendor/bin/phpunit', '--bootstrap', '{{x}}'], ['vendor/bin/phpunit', '--{{x}}'],
             // A program of the system's or of somebody's home, however it is written.
             ['/usr//bin/find', '.', '-maxdepth', '0', '-exec', '{{x}}', 'made', ';'], ['/usr/lib/git-core/git', '-c', '{{x}}', 'x'], ['/usr/lib/git-core/git', '{{x}}'],
             ['//usr/bin/npx', '{{x}}'], ['/./usr/bin/npx', '{{x}}'], ['/bin/../usr/bin/npx', '{{x}}'], ['/opt/homebrew/bin/npx', '{{x}}'], ['/opt/homebrew/bin/tool', '{{x}}'],
@@ -62,7 +69,10 @@ final class CallerWordsTest extends TestCase
         foreach ([
             ['php', 'run.php', '{{x}}'], ['php', '-d', 'a=1', 'run.php', '-v', '{{x}}'], ['sh', './deploy.sh', '--to', '{{x}}'], ['bash', '-euo', 'pipefail', 'a.sh', '{{x}}'],
             ['/usr/bin/python3', '-u', 'tools/a.py', '--in={{x}}'], ['node', 'a.js', '{{x}}'], ['./deploy.sh', '{{x}}'], ['tools/board', 'add', '{{x}}'],
-            ['python3', 'bin/manage.py', 'migrate', '{{x}}'], ['./artisan', '--env={{x}}'], ['bin/tool', '--running', '{{x}}', '-c', 'a'], ['./tool', 'the run {{x}}'],
+            ['python3', 'bin/manage.py', 'migrate', '{{x}}'], ['./artisan', '--env={{x}}'], ['bin/tool', '--running', '{{x}}', '-c', 'a'],
+            ['vendor/bin/phpunit', '{{x}}'], ['vendor/bin/phpunit', '-c', 'phpunit.xml', '{{x}}'], ['vendor/bin/phpunit', '--configuration=phpunit.xml', '--filter', '{{x}}'], ['php', 'vendor/bin/phpunit', '{{x}}'],
+            ['vendor/bin/phpstan', 'analyse', '-c', 'phpstan.neon', '{{x}}'], ['node_modules/.bin/eslint', '-c', './eslint.config.js', '{{x}}'], ['node_modules/.bin/vitest', 'run', '{{x}}'], ['node_modules/.bin/playwright', 'test', '{{x}}'],
+            ['bin/console', 'app:sync', '{{x}}'], ['./deploy.sh', '--dry-run', '{{x}}'], ['./deploy.sh', '-v', '{{x}}'], ['./deploy.sh', '-v{{x}}'], ['./deploy.sh', '--env', 'prod', '{{x}}'], ['bin/tool', '--bootstrap=a/b.php', '{{x}}'], ['./tool', 'the run {{x}}'],
             ['/usr//bin/cat', '{{x}}'], ['/bin/./grep', '-e', '{{x}}'], ['grep', '-r', '{{x}}'],
             ['cat', '{{x}}'], ['/usr/bin/wc', '-w', '{{x}}'], ['jq', '-r', '{{x}}', 'a.json'],
             ['sh', '-c', '{{xy}}'], ['sh', '-c', '{{find.output}}'], ['make', 'x'],
@@ -92,6 +102,11 @@ final class CallerWordsTest extends TestCase
         self::assertTrue($held(['./tool', '{{x}}'], ['./tool', '--eval=touch made']));
         self::assertTrue($held(['./tool', '{{x}}'], ['./tool', '-etouch made']));
         self::assertTrue($held(['./tool', 'add', '--{{x}}', '{{x.b}}'], ['./tool', 'add', '--exec', 'touch made']));
+        self::assertTrue($held(['./tool', '-v', '{{x}}', '{{x.b}}'], ['./tool', '-v', 'eval', 'touch made']));
+        self::assertTrue($held(['./tool', '--env', 'prod', '{{x}}', '{{x.b}}'], ['./tool', '--env', 'prod', 'bash', 'made']));
+        self::assertTrue($held(['vendor/bin/phpunit', '{{x}}'], ['vendor/bin/phpunit', '--bootstrap=/tmp/a.php']));
+        self::assertFalse($held(['./tool', '{{x}}'], ['./tool', '- a line of a list']));
+        self::assertFalse($held(['./tool', '{{x}}'], ['./tool', '-5']));
         self::assertFalse($held(['./tool', '{{x}}'], ['./tool', 'run']));
         self::assertFalse($held(['./tool', 'add', '{{x}}', '{{x.b}}'], ['./tool', 'add', 'run', 'the tests']));
         self::assertFalse($held(['./tool', '{{x}}', '{{x.b}}'], ['./tool', 'live', '1.2']));
@@ -201,6 +216,18 @@ final class CallerWordsTest extends TestCase
         self::assertSame([false, false], [$code('{{own.output}}'), $code('{{run.id}}')]);
         self::assertFalse($words->command(['echo', '{{his.output}}'], 'end'));
         self::assertFalse($words->areAll('{{his.output}}', 'end'), 'its agents said that');
+    }
+
+    /** What a round hands to the next one is what the stage said. */
+    public function testTheRoundsOfAStageOverTheCallersWords(): void
+    {
+        $words = $this->words("  - {name: his, type: map, from: {context: x}, steps: [{name: s, type: command, command: [echo, '{{item}}']}], loop: {max: 2, until: {stage: his, contains: OK}}}\n"
+            . "  - {name: named, type: map, from: {context: x}, steps: [{name: s, prompt: 'p {{item}}'}], loop: {max: 2, until: {stage: named, contains: OK}}}\n"
+            . "  - {name: own, type: map, from: {glob: '*'}, steps: [{name: s, prompt: 'p {{path}}'}], loop: {max: 2, until: {stage: own, contains: OK}}}\n");
+        foreach (['previous', 'seen', 'fresh'] as $token) {
+            $code = static fn (string $stage): bool => $words->command(['sh', '-c', "true {{{$token}}}"], $stage, step: 's');
+            self::assertSame([true, true, false], array_map($code, ['his', 'named', 'own']), $token);
+        }
     }
 
     public function testWhatAStepIsHandedByTheOneBeforeIt(): void

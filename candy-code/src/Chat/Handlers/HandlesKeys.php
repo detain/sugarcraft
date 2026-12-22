@@ -1135,7 +1135,7 @@ trait HandlesKeys
      */
     private function cancelTurnNow(): array
     {
-        $closing = $this->workflowTurnInFlight ? CancelNotice::closing($this->workflowEngine) : null;
+        $closing = $this->workflowTurnInFlight ? CancelNotice::closing($this->workflowEngine, $this->inFlightCancellation) : null;
         $this->inFlightCancellation?->cancel();
         // CC-QA-2: the token cancel reaches backends that poll it (the
         // async paths, which reap their child on the next tick). A
@@ -1504,7 +1504,7 @@ trait HandlesKeys
             // A cancelled workflow has let go of the turn and is still at
             // its closing stages: the same two presses end those too, in the
             // chat that cancelled it. All tabs share the engine.
-            if ($second && $this->cancelledWorkflow !== null && CancelNotice::endClosing($this->workflowEngine, $this->cancelledWorkflow)) {
+            if ($second && CancelNotice::endClosing($this->workflowEngine, $this->cancelledWorkflow)) {
                 return [$this->mutate(['lastEscapeAt' => null, 'cancelledWorkflow' => null, 'history' => [...$this->history, Message::notice(Lang::t('chat.workflow.closing_ended'))]]), null];
             }
             if ($second && trim($this->inputBuf) === '') {

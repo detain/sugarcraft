@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Host;
 
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
+use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Host\CancelNotice;
@@ -178,6 +179,28 @@ final class CancelNoticeTest extends TestCase
         self::assertSame(['build', 'build'], $this->prompts());
     }
 
+    /** A session that has just asked for a run of its own, and has not heard yet that the engine is taken. */
+    public function testAnotherSessionsCancelLeavesThemAlone(): void
+    {
+        $hub = SessionHub::new(WorkspaceContext::new(backend: new EchoBackend(), workflowEngine: $this->waiting()));
+        $one = $hub->create('one');
+        $one->submit('/workflow run saved');
+        $this->turn();
+
+        $hub->create('two')->submit('/workflow run saved');
+        self::assertTrue($hub->close('two', force: true));
+        self::assertStringNotContainsString('`say`', implode('', array_column($one->history(), 'content')));
+        self::assertTrue($one->cancel());
+        $this->turn();
+        self::assertSame(['build', 'say'], $this->prompts());
+
+        $hub->create('three')->submit('/workflow run saved');
+        self::assertTrue($hub->close('three', force: true));
+        $this->turn();
+        self::assertSame(['build', 'say', 'log'], $this->prompts(), 'the first session\'s closing stages go on');
+        $hub->closeAll();
+    }
+
     /** Left alone they finish, and the session is free again. */
     public function testTheSessionIsFreeOnceTheClosingStagesAreDone(): void
     {
@@ -195,9 +218,11 @@ final class CancelNoticeTest extends TestCase
 
     public function testThereIsNothingToSayWithoutARun(): void
     {
-        self::assertNull(CancelNotice::closing(null));
-        self::assertNull(CancelNotice::closing($this->engine()));
-        self::assertFalse(CancelNotice::endClosing(null));
-        self::assertFalse(CancelNotice::endClosing($this->engine()));
+        foreach ([null, CancellationSource::new()] as $of) {
+            self::assertNull(CancelNotice::closing(null, $of));
+            self::assertNull(CancelNotice::closing($this->engine(), $of));
+            self::assertFalse(CancelNotice::endClosing(null, $of));
+            self::assertFalse(CancelNotice::endClosing($this->engine(), $of));
+        }
     }
 }

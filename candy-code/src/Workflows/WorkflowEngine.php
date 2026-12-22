@@ -1741,10 +1741,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * The closing stages that still run when the live run is cancelled now,
      * those of an included workflow first.
      *
+     * @param ?CancellationSource $of the token of the run that is meant, null for whichever runs
      * @return list<string>
      */
-    public function closingStagesAfterCancel(): array
+    public function closingStagesAfterCancel(?CancellationSource $of = null): array
     {
+        if ($of !== null && $of !== $this->startedWith) {
+            return [];
+        }
         if ($this->runCancellation === null || $this->isCancelled() || $this->closingRuns > 0) {
             return [];
         }

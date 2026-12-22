@@ -17,12 +17,17 @@ namespace SugarCraft\Code\Workflows;
  * What a command makes of such words is still theirs: `basename {{file}}` hands
  * on what the file name says. So is what an included workflow answers that was
  * given some. What an agent answers is the workflow's own, since the user wrote
- * what it is asked.
+ * what it is asked. That is the rule also for an agent that is told nothing but
+ * the caller's words: it is held to the caller's lists itself, and what it
+ * answers is taken for the workflow's own.
  */
 final readonly class CallerWords
 {
     /** What an item of a fan-out is read by. */
     private const ITEM = ['item', 'path'];
+
+    /** What a stage with rounds reads of its own rounds before. */
+    private const ROUNDS = ['previous', 'seen', 'fresh'];
 
     /**
      * @param list<string> $names whose values are the caller's in the whole workflow: context keys, and stages
@@ -131,6 +136,7 @@ final readonly class CallerWords
         return self::reads($text, [
             ...$this->names,
             ...$this->inside[$stage] ?? [],
+            ...(\in_array($stage, $this->names, true) ? self::ROUNDS : []),
             ...(($step === null ? $after !== [] : \in_array($step, $after, true)) ? ['prevResult'] : []),
         ]);
     }
@@ -138,7 +144,8 @@ final readonly class CallerWords
     /** {@see fill()}, also where the caller's words are only some of those that are filled in. */
     private function tells(string $text, string $stage, ?string $step): bool
     {
-        return $this->fill($text, $stage, $step) || self::reads($text, $this->quoting);
+        return $this->fill($text, $stage, $step)
+            || self::reads($text, [...$this->quoting, ...(\in_array($stage, $this->quoting, true) ? self::ROUNDS : [])]);
     }
 
     /** @param list<string> $names */
