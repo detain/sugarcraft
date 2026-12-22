@@ -353,6 +353,49 @@ final class AttachRemoteCommandsTest extends TestCase
         self::assertTrue($this->until(fn (): bool => $this->fixture->backend->cancellation()?->isCancelled() === true), 'the turn still runs on the server');
     }
 
+    public function testAPromptTypedRightAfterABranchGoesToTheCopy(): void
+    {
+        $host = $this->attached();
+        $first = (string) $host->sessionId();
+        [$chat] = $this->window($host, '/branch');
+        [$chat, $cmd] = $chat->update(new KeyMsg(KeyType::Enter));
+        $landed = $this->start($cmd);
+
+        // Sent and half typed before the server has said anything.
+        $chat = self::typeInto($chat, 'on the copy');
+        [$chat] = $chat->update(new KeyMsg(KeyType::Enter));
+        $chat = self::typeInto($chat, 'and then');
+        self::assertTrue($this->until(static fn (): bool => $landed->getArrayCopy() !== []));
+        [$chat, $cmd] = $chat->update($landed[0]);
+        $this->start($cmd);
+
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the prompt was lost');
+        self::assertNotSame($first, $host->sessionId());
+        self::assertTrue($this->fixture->hub->get((string) $host->sessionId())?->isBusy());
+        self::assertFalse($this->fixture->hub->get($first)?->isBusy());
+        self::assertSame('and then', $chat->inputBuf);
+        self::assertTrue($chat->inFlight);
+        self::assertSame([], $chat->queuedPrompts());
+        $this->fixture->backend->settle(Message::assistant('answered there'));
+    }
+
+    public function testAPromptSentWhileTheWindowMovesWaitsForTheMove(): void
+    {
+        $host = $this->attached();
+        $first = (string) $host->sessionId();
+        [, $backend] = $this->window($host);
+        $copy = $host->call('session.fork', ['sessionId' => $first])->then(static function (array $answer) use ($backend): PromiseInterface {
+            $backend->landRemoteExec(['rows' => [], 'effects' => ['switch-session'], 'effectData' => ['sessionId' => $answer['id']]], '/branch');
+
+            return $backend->completeInteractive([Message::user('on the copy')]);
+        });
+
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()), 'the turn never started');
+        self::assertFalse($this->fixture->hub->get($first)?->isBusy());
+        $this->fixture->backend->settle(Message::assistant('answered there'));
+        self::assertSame('answered there', $this->await($copy)->content);
+    }
+
     public function testAStartedTurnNobodyFollowedIsDrawnWhenItIsOver(): void
     {
         $host = $this->attached();

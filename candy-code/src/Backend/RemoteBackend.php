@@ -135,6 +135,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
     /** The turn a command of this window started, until {@see completeInteractive()} follows it. */
     private ?AdoptableTurn $adopted = null;
 
+    /** @var PromiseInterface<mixed>|null settles when a move to another session is over; null when none is under way */
+    private ?PromiseInterface $moving = null;
+
     private function __construct(
         private readonly RemoteSessionHost $host,
         private readonly LoopInterface $loop,
@@ -269,8 +272,9 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
             return resolve(null);
         }
 
-        return $this->host->follow($opened)->then(
+        return $this->moving = $this->host->follow($opened)->then(
             function () use ($answer, $typed): null {
+                $this->moving = null;
                 // What was heard of the session left behind is not this one's.
                 $this->feedForeign = [];
                 $this->feedPrompts = [];
@@ -279,6 +283,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                 return null;
             },
             function (\Throwable $error) use ($answer, $typed): null {
+                $this->moving = null;
                 unset($answer['effects']);
                 $this->queueRemoteExec($answer, $typed);
                 $this->queueRemoteResult(CommandResult::new()->withRows(Message::notice($error->getMessage())));
@@ -618,6 +623,10 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
         }
         if ($cancellation?->isCancelled() === true) {
             return reject(new \RuntimeException('cancelled'));
+        }
+        if ($this->moving !== null) {
+            // It would go to the session this window is leaving.
+            return $this->moving->then(fn (): PromiseInterface => $this->completeInteractive($history, $onToken, $cancellation, $onEvent, $onReasoning, $onStep));
         }
         $adopted = $this->adopted;
         $this->adopted = null;
