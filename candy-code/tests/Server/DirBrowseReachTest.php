@@ -33,7 +33,7 @@ use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
  */
 final class DirBrowseReachTest extends TestCase
 {
-    private const SERVER_TOKEN = 'feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface';
+    private const OWNER_TOKEN = 'feedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedfacefeedface';
 
     private ProtocolFixture $fixture;
 
@@ -52,7 +52,7 @@ final class DirBrowseReachTest extends TestCase
         $this->gateway = Gateway::new($this->fixture->dispatcher, $config, 'test', Loop::get(), $this->fixture->dir . '/run');
         $this->server = Server::new(
             $config,
-            AuthContext::new(TokenStore::new('/nonexistent')->withOverride(self::SERVER_TOKEN)),
+            AuthContext::new(TokenStore::new('/nonexistent')->withOverride(self::OWNER_TOKEN)),
             null,
             $this->gateway,
             Loop::get(),
@@ -110,7 +110,7 @@ final class DirBrowseReachTest extends TestCase
         $this->serve();
         $browser = (new Browser())->withRejectErrorResponse(false)->withTimeout(5.0);
         $url = 'http://127.0.0.1:' . $this->port;
-        $headers = ['Authorization' => 'Bearer ' . self::SERVER_TOKEN, 'Content-Type' => 'application/json', 'Origin' => $url];
+        $headers = ['Authorization' => 'Bearer ' . self::OWNER_TOKEN, 'Content-Type' => 'application/json', 'Origin' => $url];
         $body = (string) \json_encode(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'fs.listDirs', 'params' => ['path' => $this->fixture->dir]]);
         foreach (['/ws', '/api/fs.listDirs', '/api/rpc'] as $path) {
             foreach ([$browser->get($url . $path, $headers), $browser->post($url . $path, $headers, $body)] as $request) {
@@ -182,7 +182,7 @@ final class DirBrowseReachTest extends TestCase
     /** @param array<string, string> $headers */
     private function connect(array $headers): WebSocket|\Throwable
     {
-        $headers += ['Origin' => 'http://127.0.0.1:' . $this->port, 'Authorization' => 'Bearer ' . self::SERVER_TOKEN];
+        $headers += ['Origin' => 'http://127.0.0.1:' . $this->port, 'Authorization' => 'Bearer ' . self::OWNER_TOKEN];
 
         return $this->settle((new WsConnector(Loop::get()))('ws://127.0.0.1:' . $this->port . '/ws', [ServerConfig::SUBPROTOCOL], $headers));
     }
