@@ -46,6 +46,57 @@ describe('agents store', () => {
     expect(view.loading).toBe(false)
   })
 
+  it('reads a long transcript to its end, showing what it has on the way', async () => {
+    await wire.connect()
+    const agents = useAgentsStore()
+    const loading = agents.loadTranscript('s1', 'a1')
+    await flush()
+    const pages = 40
+    for (let page = 1; page <= pages; page++) {
+      // One page holds nothing but a line that is no item.
+      const items = page === 3 ? [] : [{ t: 'assistant', text: `page ${page}` }]
+      await wire.answer('agents.transcript', { agentId: 'a1', offset: page * 10, items, more: page < pages, finished: true })
+      if (page === 20) expect(agents.transcript('s1', 'a1').items.length).toBeGreaterThan(10)
+    }
+    await loading
+    expect(agents.transcript('s1', 'a1').items.pop()?.text).toBe(`page ${pages}`)
+    expect(agents.transcript('s1', 'a1').more).toBe(false)
+  })
+
+  it('drops a transcript with its last view, but not what was sent and is still open', async () => {
+    await wire.connect()
+    const agents = useAgentsStore()
+    const page = { agentId: 'a1', offset: 10, items: [{ t: 'user', text: 'review' }], more: false, finished: false }
+    const first = agents.viewTranscript('s1', 'a1')
+    const second = agents.viewTranscript('s1', 'a1')
+    void agents.loadTranscript('s1', 'a1')
+    await flush()
+    await wire.answer('agents.transcript', page)
+    first()
+    first()
+    expect(agents.transcript('s1', 'a1').items).toHaveLength(1)
+    second()
+    expect(agents.transcripts).toEqual({})
+
+    // Left while it is read: the answer brings nothing back.
+    const again = agents.viewTranscript('s1', 'a1')
+    void agents.loadTranscript('s1', 'a1')
+    await flush()
+    again()
+    await wire.answer('agents.transcript', { ...page, more: true })
+    expect(agents.transcripts).toEqual({})
+
+    const last = agents.viewTranscript('s1', 'a1')
+    void agents.loadTranscript('s1', 'a1')
+    await flush()
+    await wire.answer('agents.transcript', page)
+    void agents.message('s1', 'a1', 'also the tests')
+    await flush()
+    await wire.answer('agents.message', { agentId: 'a1', status: 'queued', msgId: 'm1' })
+    last()
+    expect(agents.transcript('s1', 'a1')).toMatchObject({ items: [], offset: 0, pending: [{ text: 'also the tests', status: 'queued' }] })
+  })
+
   it('shows a sent message as pending until the run reads it', async () => {
     await wire.connect()
     const agents = useAgentsStore()

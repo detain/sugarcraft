@@ -53,8 +53,8 @@ const OUTCOMES: readonly unknown[] = ['complete', 'empty', 'failed', 'cancelled'
 /** The outcome of a note in a transcript about a message its run did not read, but whoever resumes the work will. */
 const LEFT_UNREAD = 'left a message unread'
 
-/** Pages one {@see useAgentsStore.loadTranscript} call reads at most. */
-const MAX_PAGES_PER_LOAD = 16
+/** Pages {@see useAgentsStore.loadTranscript} reads before it shows what it has, and reads on. */
+const PAGES_PER_STEP = 16
 
 /** How often the runs outside the session's turns are asked again while one of them works. */
 export const BACKGROUND_POLL_MS = 4000
@@ -292,6 +292,7 @@ export const useAgentsStore = defineStore('agents', () => {
       if (--follower.views > 0) return
       if (follower.timer !== null) clearTimeout(follower.timer)
       followers.delete(sessionId)
+      outside.delete(sessionId)
     }
   }
 
@@ -324,18 +325,47 @@ export const useAgentsStore = defineStore('agents', () => {
       : connection.request('workflow.message', { sessionId, ...target, ...message })
   }
 
+  /** The views of each transcript. */
+  const readers = new Map<string, { views: number }>()
+
   /**
-   * Read what $target's log holds past what this view has (every page
-   * there is, up to a bound); $fresh starts over from the first byte.
+   * Keep $target's transcript until the answer is called; with its last view
+   * it is dropped, but for what was sent to it and is still open.
+   */
+  function viewTranscript(sessionId: string, target: RunTarget): () => void {
+    const id = key(sessionId, target)
+    const reader = readers.get(id) ?? { views: 0 }
+    readers.set(id, reader)
+    reader.views++
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      if (--reader.views > 0) return
+      readers.delete(id)
+      const { pending, continuedUntil } = transcript(sessionId, target)
+      const others = Object.fromEntries(Object.entries(transcripts.value).filter(([other]) => other !== id))
+      transcripts.value = pending.length > 0 || continuedUntil !== null ? { ...others, [id]: { ...emptyTranscript(), pending, continuedUntil } } : others
+    }
+  }
+
+  /**
+   * Read what $target's log holds past what this view has, to its end; $fresh
+   * starts over from the first byte. A long one shows what was read so far, and
+   * is read no further once nobody looks at it any more.
    */
   async function loadTranscript(sessionId: string, target: RunTarget, fresh = false): Promise<void> {
+    const reader = readers.get(key(sessionId, target))
+    const gone = (): boolean => readers.get(key(sessionId, target)) !== reader
     const current = fresh ? { ...emptyTranscript(), pending: transcript(sessionId, target).pending, continuedUntil: transcript(sessionId, target).continuedUntil } : transcript(sessionId, target)
     if (current.loading) return
     put(sessionId, target, { ...current, loading: true })
     let view: RunTranscript = { ...current, loading: true, error: null }
     try {
-      for (let page = 0; page < MAX_PAGES_PER_LOAD; page++) {
-        const result = await readPage(sessionId, target, view.offset)
+      for (let page = 1; ; page++) {
+        const from = view.offset
+        const result = await readPage(sessionId, target, from)
+        if (gone()) return
         const items = [...view.items, ...result.items]
         view = {
           ...view,
@@ -345,7 +375,11 @@ export const useAgentsStore = defineStore('agents', () => {
           more: result.more,
           finished: result.finished,
         }
-        if (!result.more || result.items.length === 0) break
+        if (!result.more || result.offset <= from) break
+        if (page % PAGES_PER_STEP === 0) {
+          const { pending, continuedUntil } = transcript(sessionId, target)
+          put(sessionId, target, { ...view, pending, continuedUntil })
+        }
       }
       // What the run has read is no longer pending; the last note about one it did not says what became of it.
       const fates = new Map<string, 'read' | 'undelivered' | 'kept'>()
@@ -360,6 +394,7 @@ export const useAgentsStore = defineStore('agents', () => {
         return fate === undefined ? [message] : [{ ...message, status: fate }]
       }))
     } catch (failure) {
+      if (gone()) return
       const expired = failure instanceof ProtocolError && failure.kind === 'transcript_expired'
       view = expired ? { ...view, expired, finished: true } : { ...view, error: describe(failure) }
     }
@@ -445,5 +480,5 @@ export const useAgentsStore = defineStore('agents', () => {
     if (at !== -1) dismissPending(sessionId, target, at)
   }
 
-  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, loadTranscript, message, control, endContinuation, giveUpUnread, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
+  return { seeds, errors, notOpen, transcripts, catalogue, roster, primaryRoster, runColors, seed, colorFor, refresh, follow, refreshCatalogue, transcript, viewTranscript, loadTranscript, message, control, endContinuation, giveUpUnread, dismissPending, dismissFailed, stallTracks, stalledRuns, observeStalls }
 })

@@ -30,7 +30,13 @@ export function useFollowedTranscript(sessionId: () => string, target: () => Run
     if (kept()) await agents.loadTranscript(sessionId(), target(), fresh)
   }
 
-  watch(() => `${sessionId()}/${JSON.stringify(target())}/${kept()}`, () => void read(true), { immediate: true })
+  let release = (): void => {}
+  watch(() => `${sessionId()}/${JSON.stringify(target())}/${kept()}`, () => {
+    const left = release
+    release = agents.viewTranscript(sessionId(), target())
+    left()
+    void read(true)
+  }, { immediate: true })
   const view = computed(() => agents.transcript(sessionId(), target()))
   const writes = computed(() => live() || view.value.continuedUntil !== null)
   watch(writes, (running) => {
@@ -64,6 +70,7 @@ export function useFollowedTranscript(sessionId: () => string, target: () => Run
   onBeforeUnmount(() => {
     stop()
     stopSettling()
+    release()
   })
 
   return view
