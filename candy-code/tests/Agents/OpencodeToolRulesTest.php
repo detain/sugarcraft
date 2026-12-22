@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Agents;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AgentManager;
+use SugarCraft\Code\Agents\OpencodeToolRules;
+use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Support\Frontmatter;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tools\BuiltIn\Bash;
+use SugarCraft\Code\Tools\BuiltIn\Read;
+
+final class OpencodeToolRulesTest extends TestCase
+{
+    private const WRITERS = ['Edit', 'Write', 'ApplyPatch', 'NotebookEdit'];
+
+    /** @return iterable<string, array{string, list<string>, list<string>, int}> */
+    public static function files(): iterable
+    {
+        yield 'nothing said' => ['mode: all', [], [], 0];
+        yield 'allows restrict nothing' => ["permission:\n  edit: allow\n  task: allow", [], [], 0];
+        yield 'a denial' => ["permission:\n  edit: deny", [], self::WRITERS, 0];
+        yield 'the shorthand' => ['permission: deny', [], ['*'], 0];
+        yield 'the shorthand, open' => ['permission: allow', [], [], 0];
+        yield 'the 2.x spelling' => ["permissions:\n  shell: deny", [], ['Bash'], 0];
+        yield 'an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  list: allow", ['Read', 'Ls', 'Glob'], [], 0];
+        yield 'a tools map as an allow list' => ["tools:\n  \"*\": false\n  read: true", ['Read'], [], 0];
+        yield 'a comma list' => ['tools: read, bash', ['Read', 'Bash'], [], 0];
+        yield 'allows before the catch-all are dead' => ["permission:\n  read: allow\n  \"*\": deny", [], ['*'], 0];
+        yield 'a denial survives a later catch-all allow' => ["permission:\n  bash: deny\n  \"*\": allow", [], ['Bash'], 0];
+        yield 'an unknown tool in an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  codesearch: allow", ['Read'], [], 1];
+        yield 'a question in an allow list' => ["permission:\n  \"*\": deny\n  read: allow\n  bash: ask", ['Read'], [], 1];
+        yield 'an MCP denial' => ["permission:\n  github_*: deny", [], ['github_*', 'mcp__github**'], 0];
+        yield 'a path map takes its strictest rule' => ["permission:\n  edit:\n    \"*\": deny\n    \"docs/*\": allow", [], self::WRITERS, 1];
+        yield 'no tool of ours' => ["permission:\n  external_directory: deny\n  doom_loop: ask", [], [], 0];
+        yield 'shell denials' => [
+            "permission:\n  bash:\n    \"*\": allow\n    \"rm *\": deny\n    \"git push*\": deny",
+            [], ['Bash(rm *)', 'Bash(rm)', 'Bash(git push*)'], 0,
+        ];
+        yield 'shell grants in an allow list' => [
+            "permission:\n  \"*\": deny\n  read: allow\n  bash:\n    \"git log*\": allow\n    \"[ *\": allow",
+            ['Bash(git log*)', 'Bash(\[ *)', 'Bash(\[)', 'Read'], [], 0,
+        ];
+        yield 'a question inside a denied shell stays refused' => [
+            "permission:\n  \"*\": deny\n  bash:\n    \"*\": deny\n    \"git *\": allow\n    \"git push*\": ask",
+            ['Bash(git *)', 'Bash(git)'], ['Bash(git push*)'], 0,
+        ];
+        yield 'a shell with nothing allowed' => ["permission:\n  bash:\n    \"*\": deny", [], ['Bash'], 0];
+        yield 'shell allows before its catch-all are dead' => ["permission:\n  bash:\n    \"git *\": allow\n    \"*\": deny", [], ['Bash'], 0];
+        yield 'a shell denial that has no pattern here' => ["permission:\n  bash:\n    \"* *\": deny", [], ['Bash'], 1];
+        yield 'a shell denied elsewhere' => ["tools:\n  bash: false\npermission:\n  bash:\n    \"rm *\": deny", [], ['Bash'], 0];
+        yield 'two shell maps that differ' => ["permission:\n  bash:\n    \"rm *\": deny\n  shell:\n    \"mv *\": deny", [], ['Bash'], 1];
+    }
+
+    /**
+     * @param list<string> $tools
+     * @param list<string> $denied
+     */
+    #[DataProvider('files')]
+    public function testTheBlocksBecomeToolLists(string $yaml, array $tools, array $denied, int $warnings): void
+    {
+        $rules = OpencodeToolRules::translate((array) Frontmatter::parse($yaml), 'x');
+
+        $this->assertSame($tools, $rules->tools);
+        $this->assertSame($denied, $rules->disallowedTools);
+        $this->assertCount($warnings, $rules->warnings, implode("\n", $rules->warnings));
+    }
+
+    /** Only a roster can hold `Bash(pattern)` grants, so the file's other tools are named beside them. */
+    public function testShellGrantsAloneKeepTheOtherTools(): void
+    {
+        $rules = OpencodeToolRules::translate((array) Frontmatter::parse(
+            "permission:\n  edit: deny\n  task: allow\n  bash:\n    \"*\": deny\n    \"git status*\": allow",
+        ), 'x');
+
+        $this->assertSame('Bash(git status*)', $rules->tools[0]);
+        foreach (['Read', 'Task', 'WebFetch', 'mcp__*'] as $kept) {
+            $this->assertContains($kept, $rules->tools);
+        }
+        foreach (['Bash', 'PtyRun', 'ShellSend', ...self::WRITERS] as $gone) {
+            $this->assertNotContains($gone, $rules->tools);
+        }
+
+        $agent = new Agent('x', 'd', 'p', 'm', 'test', $rules->tools, [], [], true, disallowedTools: $rules->disallowedTools);
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [new Read(), new Bash()], toolUniverse: [new Read(), new Bash()]);
+        $manager->register($agent);
+        $this->assertNull($manager->primaryGrantRefusal($agent), 'tools this session lacks do not refuse the import');
+
+        $run = $manager->createSubAgent('x', 't');
+        $this->assertNull($manager->grantRefusalFor(new ToolCall('Bash', ['command' => 'git status -s']), $run));
+        $refusal = (string) $manager->grantRefusalFor(new ToolCall('Bash', ['command' => 'npm publish']), $run);
+        $this->assertStringContainsString('Bash(git status*)', $refusal);
+        $this->assertLessThan(700, strlen($refusal), 'the refusal does not print the whole roster');
+        $this->assertNotNull($manager->grantRefusalFor(new ToolCall('PtyRun', ['command' => 'git status -s']), $run));
+        $this->assertNotNull($manager->grantRefusalFor(new ToolCall('Write', ['file_path' => 'a', 'content' => '']), $run));
+    }
+
+    public function testAWarningQuotesThreeRulesAndCountsTheRest(): void
+    {
+        $rules = OpencodeToolRules::translate(['permission' => ['edit' => array_fill_keys(['a', 'b', 'c', 'd', 'e'], 'deny')]], 'x');
+
+        $this->assertStringContainsString('(a: deny, b: deny, c: deny and 2 more)', $rules->warnings[0]);
+    }
+}

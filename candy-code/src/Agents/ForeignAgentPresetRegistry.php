@@ -25,11 +25,9 @@ use SugarCraft\Markdown\Frontmatter as MarkdownFrontmatter;
  * isolation/color/initialPrompt), so that direction is a near-identity map.
  *
  * opencode's dialect is NOT: it spells tools as a `name: bool` map and carries
- * a `permission:` block whose bash entry may hold per-command glob rules
- * ("git push": deny). AgentPreset has no per-command granularity, so those
- * rules are collapsed to a single allow/ask/deny decision per tool and the
- * loss is reported through {@see warnings()} and error_log rather than being
- * discarded silently.
+ * a `permission:` block whose entries may hold glob rules ("git push": deny).
+ * {@see OpencodeToolRules} translates both, and what it cannot carry over is
+ * reported through {@see warnings()} rather than being discarded silently.
  *
  * WIRED INTO THE RUNTIME as of Phase 1 item 3:
  * {@see \SugarCraft\Code\Cli\Bootstrap::foreignAgentPresets()} constructs this
@@ -118,35 +116,22 @@ use SugarCraft\Markdown\Frontmatter as MarkdownFrontmatter;
 final class ForeignAgentPresetRegistry
 {
     /**
-     * opencode names its built-in tools in lowercase; candy-code's own tools
-     * report StudlyCase names ({@see \SugarCraft\Code\Tools\BuiltIn\Bash::name()}).
-     * Names absent from this map pass through untouched -- a foreign tool
-     * candy-code does not implement is harmless in an allow/deny list.
-     *
-     * The map is by CAPABILITY, not by name: opencode splits file mutation
-     * across `edit`/`write`/`patch` and listing across `glob`/`list`, while
-     * candy-code performs an edit or a write through Edit, a patch through
-     * ApplyPatch (roadmap 3.I-3) and both listings through Glob. Passing `write`
-     * through untouched would make `write: false` an inert deny against a
-     * capability the imported agent demonstrably still has, so the aliases
-     * fold onto the tool that actually performs the work; recordDecision()'s
-     * strictest-wins merge then resolves an `edit: true` / `write: false`
-     * disagreement in favour of the deny.
+     * Claude Code's tools whose name differs here, by the tool that does the
+     * same work. The rest of its names are ours too.
      */
-    private const OPENCODE_TOOL_NAMES = [
-        'bash' => 'Bash',
-        'edit' => 'Edit',
-        'write' => 'Edit',
-        'patch' => 'ApplyPatch',
-        'read' => 'Read',
-        'glob' => 'Glob',
-        'list' => 'Glob',
-        'grep' => 'Grep',
-        'webfetch' => 'WebFetch',
+    private const CLAUDE_TOOL_NAMES = [
+        'Agent' => 'Task',
+        'LS' => 'Ls',
+        'TodoWrite' => 'Todo',
+        'TodoRead' => 'Todo',
+        'BashOutput' => 'ShellOutput',
+        'KillShell' => 'ShellStop',
+        'KillBash' => 'ShellStop',
+        'MultiEdit' => 'Edit',
+        'NotebookRead' => 'Read',
+        'AskUserQuestion' => 'AskUser',
+        'ExitPlanMode' => 'PlanExit',
     ];
-
-    /** Strictest-wins ordering used when one tool picks up several decisions. */
-    private const DECISION_RANK = ['allow' => 0, 'ask' => 1, 'deny' => 2];
 
     /**
      * YAML boolean spellings accepted for foreign scalar flags (ISS-086).
@@ -163,6 +148,14 @@ final class ForeignAgentPresetRegistry
 
     /** @var list<string> Lossy-mapping notices from the most recent discover* call. */
     private array $warnings = [];
+
+    /** @var array<string, true> files of the most recent discover* call that warned */
+    private array $changedFiles = [];
+
+    /** @var array<string, true> log lines this process already wrote */
+    private static array $logged = [];
+
+    private static bool $changeLogMuted = false;
 
     /**
      * Foreign agent files the most recent discover* call skipped as
@@ -231,7 +224,10 @@ final class ForeignAgentPresetRegistry
         // foreign preset of either convention and to nothing else — the
         // PLG-1 seat "below plain foreign directories," applied to the one
         // loader whose tiers are folded by union rather than walk order.
-        return $claude + $this->scanOpencode($projectRoot) + $this->scanBundles($bundles);
+        $presets = $claude + $this->scanOpencode($projectRoot) + $this->scanBundles($bundles);
+        $this->logChanges();
+
+        return $presets;
     }
 
     /**
@@ -297,6 +293,12 @@ final class ForeignAgentPresetRegistry
         return $this->warnings;
     }
 
+    /** How many files those notices are about: one file may lose several rules. */
+    public function changedFileCount(): int
+    {
+        return \count($this->changedFiles);
+    }
+
     /**
      * Which directories this registry refused to read, and why.
      *
@@ -353,6 +355,7 @@ final class ForeignAgentPresetRegistry
         $this->warnings = [];
         $this->refusedDirectories = [];
         $this->skippedFiles = [];
+        $this->changedFiles = [];
     }
 
     /**
@@ -513,10 +516,14 @@ final class ForeignAgentPresetRegistry
                 try {
                     [$data, $body] = $this->frontmatter($file);
                     $name = basename($file, '.md');
+                    $before = \count($this->warnings);
                     $presets[$name] = match ($source) {
-                        SkillSource::Claude, SkillSource::Bundle => $this->claudePreset($data, $name, $body, $source),
-                        SkillSource::Opencode => $this->opencodePreset($data, $name, $body),
+                        SkillSource::Claude, SkillSource::Bundle => $this->claudePreset($data, $name, $body, $source, $file),
+                        SkillSource::Opencode => $this->opencodePreset($data, $name, $body, $file),
                     };
+                    if (\count($this->warnings) > $before) {
+                        $this->changedFiles[$file] = true;
+                    }
                 } catch (\Throwable $e) {
                     // One malformed foreign file must not abort the import of
                     // every other agent in the directory. ISS-088: the price of
@@ -524,7 +531,7 @@ final class ForeignAgentPresetRegistry
                     // roster silently. Record it beside the error_log so the
                     // launch can say so; see {@see skippedFiles()}.
                     $this->skippedFiles[$file] = $e->getMessage();
-                    Log::sub(Log::FOREIGN_AGENT_PRESET_REGISTRY, "skipping {$file}: {$e->getMessage()}");
+                    self::logOnce("skipping {$file}: {$e->getMessage()}");
                 }
             }
         }
@@ -587,14 +594,14 @@ final class ForeignAgentPresetRegistry
      *
      * @param array<string, mixed> $data
      */
-    private function claudePreset(array $data, string $fallbackName, string $body, SkillSource $source): AgentPreset
+    private function claudePreset(array $data, string $fallbackName, string $body, SkillSource $source, string $file): AgentPreset
     {
         $agentName = isset($data['name']) ? (string) $data['name'] : $fallbackName;
 
         return new AgentPreset(
             name: $agentName,
             description: isset($data['description']) ? (string) $data['description'] : '',
-            tools: $this->toolList($data['tools'] ?? []),
+            tools: $this->grantList($data['tools'] ?? [], $agentName),
             disallowedTools: $this->toolList($data['disallowedTools'] ?? $data['disallowed-tools'] ?? []),
             model: isset($data['model']) ? (string) $data['model'] : 'inherit',
             permissionMode: $this->enum(PermissionMode::class, $data['permissionMode'] ?? null) ?? PermissionMode::Default,
@@ -615,6 +622,7 @@ final class ForeignAgentPresetRegistry
             mode: $this->enum(AgentMode::class, $data['mode'] ?? null) ?? AgentMode::All,
             initialPrompt: self::resolveInitialPrompt($data['initialPrompt'] ?? null, $body),
             source: $source,
+            sourcePath: $file,
         );
     }
 
@@ -624,22 +632,24 @@ final class ForeignAgentPresetRegistry
      * dialect this project's spelling was copied from — while its
      * `temperature`/`disable` keys have no AgentPreset counterpart and are
      * left behind; its `prompt` is candy-code's `initialPrompt`, and its
-     * `tools:`/`permission:` blocks collapse into `tools`/`disallowedTools`.
+     * `tools:`/`permission:` blocks become `tools`/`disallowedTools`
+     * ({@see OpencodeToolRules}).
      *
      * opencode also accepts the prompt as the markdown BODY, so $body is used
      * when no `prompt:` key declares one; a declared `prompt:` wins.
      *
      * @param array<string, mixed> $data
      */
-    private function opencodePreset(array $data, string $fallbackName, string $body = ''): AgentPreset
+    private function opencodePreset(array $data, string $fallbackName, string $body, string $file): AgentPreset
     {
-        [$allowed, $denied] = $this->opencodeToolLists($data, $fallbackName);
+        $rules = OpencodeToolRules::translate($data, $fallbackName);
+        $this->warnings = [...$this->warnings, ...$rules->warnings];
 
         return new AgentPreset(
             name: isset($data['name']) ? (string) $data['name'] : $fallbackName,
             description: isset($data['description']) ? (string) $data['description'] : '',
-            tools: $allowed,
-            disallowedTools: $denied,
+            tools: $rules->tools,
+            disallowedTools: $rules->disallowedTools,
             model: isset($data['model']) ? (string) $data['model'] : 'inherit',
             skills: $this->importNameList($data['skills'] ?? null, 'opencode', $fallbackName, 'skills'),
             // The dialect's own `mode:` — primary | subagent | all — read
@@ -647,6 +657,7 @@ final class ForeignAgentPresetRegistry
             mode: $this->enum(AgentMode::class, $data['mode'] ?? null) ?? AgentMode::All,
             initialPrompt: self::resolveInitialPrompt($data['prompt'] ?? null, $body),
             source: SkillSource::Opencode,
+            sourcePath: $file,
         );
     }
 
@@ -669,177 +680,40 @@ final class ForeignAgentPresetRegistry
         return $body === '' ? null : $body;
     }
 
-    /**
-     * Reduce opencode's `tools:` map and `permission:` block to one
-     * allow/ask/deny decision per tool, then split into the allow list and the
-     * deny list. `ask` lands in neither: it means "prompt at call time", which
-     * is exactly what an unlisted tool already does.
-     *
-     * Strictest decision wins when the two blocks disagree (deny > ask >
-     * allow) -- an import must never widen the permissions the foreign
-     * definition granted, which is also why a `tools:` value that is not a
-     * literal boolean grants nothing at all.
-     *
-     * @param  array<string, mixed> $data
-     * @return array{list<string>, list<string>}
-     */
-    private function opencodeToolLists(array $data, string $agentName): array
-    {
-        /** @var array<string, string> $decisions */
-        $decisions = [];
-
-        foreach ((array) ($data['tools'] ?? []) as $tool => $enabled) {
-            // A YAML list (`tools:\n  - read`) parses to [0 => 'read'], so the
-            // NAME is the value and the int key is only its index. Reading the
-            // key as the name imported the indices themselves ([0, 1]) as tool
-            // names. A bare list of names is an allow list, the same reading
-            // Claude Code's `tools:` list and AgentPreset::$tools already have.
-            if (is_int($tool) && is_string($enabled)) {
-                $listed = trim($enabled);
-                if ($listed !== '') {
-                    $this->recordDecision($decisions, $listed, 'allow');
-                }
-                continue;
-            }
-
-            // ONLY a literal true/false is a decision. `$enabled ? 'allow' :
-            // 'deny'` turned every truthy non-bool -- a string, a number, a
-            // nested map -- into an ALLOW, so one malformed or unexpected line
-            // WIDENED the permissions the author wrote. Fail closed instead:
-            // report it and record nothing, leaving the tool in neither list so
-            // the runtime prompts, exactly as an unrecognised `permission:`
-            // value is handled below.
-            if (!is_bool($enabled)) {
-                $this->warn(sprintf(
-                    'opencode agent "%s": tools.%s was %s, not a boolean — ignored, so the tool falls back to prompting rather than being granted.',
-                    $agentName,
-                    (string) $tool,
-                    get_debug_type($enabled),
-                ));
-                continue;
-            }
-
-            $this->recordDecision($decisions, (string) $tool, $enabled ? 'allow' : 'deny');
-        }
-
-        foreach ((array) ($data['permission'] ?? []) as $tool => $rule) {
-            if (is_array($rule)) {
-                $this->recordDecision($decisions, (string) $tool, $this->collapseRules((string) $tool, $rule, $agentName));
-                continue;
-            }
-
-            // Validate here rather than leaving it to recordDecision()'s silent
-            // drop: an unreadable rule inside a fine-grained map is reported, so
-            // an unreadable scalar rule must be too. The tool still lands in
-            // neither list (the runtime then prompts), but the author learns the
-            // rule they wrote had no effect.
-            $decision = strtolower((string) $rule);
-            if (!isset(self::DECISION_RANK[$decision])) {
-                $this->warn(sprintf(
-                    'opencode agent "%s": permission.%s had an unrecognised value "%s" — ignored, so the tool falls back to prompting.',
-                    $agentName,
-                    (string) $tool,
-                    $decision,
-                ));
-                continue;
-            }
-
-            $this->recordDecision($decisions, (string) $tool, $decision);
-        }
-
-        $allowed = [];
-        $denied = [];
-        foreach ($decisions as $tool => $decision) {
-            if ($decision === 'allow') {
-                $allowed[] = $tool;
-            } elseif ($decision === 'deny') {
-                $denied[] = $tool;
-            }
-        }
-
-        return [$allowed, $denied];
-    }
-
-    /**
-     * Collapse a fine-grained `permission.<tool>` glob map ("git push": deny)
-     * into the single strictest decision it contains, and record what was lost
-     * -- AgentPreset carries no per-command rules, and silently dropping a
-     * deny rule would hand an imported agent more power than its author gave it.
-     *
-     * Seeding the collapse with "allow" would do exactly that whenever no rule
-     * is legible to us: a typo (`"git push": block`), an empty map, or a rule
-     * keyword opencode adds later all yield zero recognised decisions, and an
-     * "allow" default would then promote the tool into the allow list off the
-     * back of a rule the author wrote to restrict it. Nothing recognised
-     * therefore collapses to "ask" -- the tool lands in neither list and the
-     * runtime prompts, which is the safe reading of an unreadable rule.
-     *
-     * @param array<string, mixed> $rules
-     */
-    private function collapseRules(string $tool, array $rules, string $agentName): string
-    {
-        $decision = null;
-        $dropped = [];
-        $unrecognised = [];
-
-        foreach ($rules as $pattern => $rule) {
-            $rule = strtolower((string) $rule);
-            $dropped[] = "{$pattern}: {$rule}";
-            if (!isset(self::DECISION_RANK[$rule])) {
-                $unrecognised[] = "{$pattern}: {$rule}";
-                continue;
-            }
-            if ($decision === null || self::DECISION_RANK[$rule] > self::DECISION_RANK[$decision]) {
-                $decision = $rule;
-            }
-        }
-
-        $decision ??= 'ask';
-
-        $warning = sprintf(
-            'opencode agent "%s": permission.%s had %d fine-grained rule(s) (%s) with no AgentPreset equivalent — collapsed to "%s".',
-            $agentName,
-            $tool,
-            count($dropped),
-            implode(', ', $dropped),
-            $decision,
-        );
-
-        if ($unrecognised !== []) {
-            $warning .= sprintf(
-                ' Unrecognised rule value(s) ignored: %s.',
-                implode(', ', $unrecognised),
-            );
-        }
-        $this->warn($warning);
-
-        return $decision;
-    }
-
-    /**
-     * Record a lossy-mapping notice for {@see warnings()} and mirror it to
-     * error_log, so an import running before the palette wiring lands (see the
-     * class docblock) still leaves a trace the user can find.
-     */
+    /** Record a lossy-mapping notice for {@see warnings()}. */
     private function warn(string $warning): void
     {
         $this->warnings[] = $warning;
-        Log::sub(Log::FOREIGN_AGENT_PRESET_REGISTRY, $warning);
     }
 
     /**
-     * @param array<string, string> $decisions
+     * One log line per process for a given import. The roster is read again
+     * for every workflow run, and a line per lossy rule per read buried the
+     * log; the rules themselves are in {@see warnings()}, which the launch
+     * shows.
      */
-    private function recordDecision(array &$decisions, string $tool, string $decision): void
+    private function logChanges(): void
     {
-        if (!isset(self::DECISION_RANK[$decision])) {
-            return;
+        if ($this->changedFiles !== [] && !self::$changeLogMuted) {
+            self::logOnce(sprintf(
+                'imported %d foreign agent file(s) with changes: %s (see /notices)',
+                \count($this->changedFiles),
+                implode(', ', array_map(basename(...), array_keys($this->changedFiles))),
+            ));
         }
+    }
 
-        $tool = self::OPENCODE_TOOL_NAMES[strtolower($tool)] ?? $tool;
-        $current = $decisions[$tool] ?? null;
-        if ($current === null || self::DECISION_RANK[$decision] > self::DECISION_RANK[$current]) {
-            $decisions[$tool] = $decision;
+    /** Leave {@see logChanges()} to the launch, in a process a launch started. */
+    public static function muteChangeLog(): void
+    {
+        self::$changeLogMuted = true;
+    }
+
+    private static function logOnce(string $line): void
+    {
+        if (!isset(self::$logged[$line])) {
+            self::$logged[$line] = true;
+            Log::sub(Log::FOREIGN_AGENT_PRESET_REGISTRY, $line);
         }
     }
 
@@ -852,16 +726,39 @@ final class ForeignAgentPresetRegistry
      */
     private function toolList(mixed $value): array
     {
-        $items = is_string($value) ? explode(',', $value) : (array) $value;
+        // A comma inside parentheses belongs to the entry: `Agent(a, b)`.
+        $items = is_string($value) ? (array) preg_split('/,(?![^()]*\))/', $value) : (array) $value;
         $names = [];
         foreach ($items as $item) {
             $name = trim((string) $item);
             if ($name !== '') {
-                $names[] = self::fromClaudePrefixDialect($name);
+                [$tool, $scope] = [strcspn($name, '('), strpbrk($name, '(')];
+                $tool = substr($name, 0, $tool);
+                $names[] = self::fromClaudePrefixDialect((self::CLAUDE_TOOL_NAMES[$tool] ?? $tool) . ($scope === false ? '' : $scope));
             }
         }
 
-        return $names;
+        return array_values(array_unique($names));
+    }
+
+    /**
+     * A Claude `tools:` list without the entries that name no tool here, so
+     * that one tool of another program does not cost the agent. A list with
+     * nothing left stays as written: it is refused when the agent is used,
+     * where an empty list would hand it every tool.
+     *
+     * @return list<string>
+     */
+    private function grantList(mixed $value, string $agentName): array
+    {
+        $names = $this->toolList($value);
+        [$known, $unknown] = OpencodeToolRules::withoutUnknown($names);
+        if ($known === [] || $unknown === []) {
+            return $names;
+        }
+        $this->warn(sprintf('claude agent "%s": tools names %s, which is no tool here — left out.', $agentName, implode(', ', $unknown)));
+
+        return $known;
     }
 
     /**

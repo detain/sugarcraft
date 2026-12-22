@@ -70,6 +70,9 @@ final class AgentManager
         \SugarCraft\Code\Tools\BuiltIn\ShellStop::NAME,
     ];
 
+    /** The most `tools` entries a refused call quotes back. */
+    private const QUOTED_DECLARATIONS = 12;
+
     /**
      * How many FINISHED (complete, failed, stopped) sub-agents this manager
      * keeps once they have settled — audit AG-3.
@@ -175,7 +178,7 @@ final class AgentManager
     /** @var array<string, string> sub-agent id => child session id */
     private array $childSessionIds = [];
 
-    /** @var array<string, array<string, true>> agent => declarations already logged as withheld */
+    /** @var array<string, true> agents whose withheld declarations are logged */
     private array $withheldGrants = [];
 
     /**
@@ -1626,10 +1629,10 @@ final class AgentManager
      * {@see narrowedGrantWarnings()} — reports it on request.
      *
      * A name this build ships but this run is not handed — `Task` on a
-     * registry no launch puts it in, a tool wired only once it is configured —
-     * is explained the same way: it exists, so it is not a typo, and the
+     * registry no launch puts it in, a tool wired only once it is configured,
+     * `mcp__*` in a session without servers — is explained the same way: it exists, so it is not a typo, and the
      * agent runs without it. Those are not in the ceiling, so nothing else
-     * reports them: one log line per agent and name.
+     * reports them: one log line per agent.
      *
      * @param array<array-key, string> $unresolvedDeclarations validated
      *        declaration strings, keyed as {@see namePatterns()} keyed them
@@ -1642,6 +1645,7 @@ final class AgentManager
         // backend names a real tool that is absent here, not a typo.
         $ceilingNames = [...$this->universeToolNames(), ...ToolCatalog::CONDITIONAL_BUILDS];
         $shippedNames = ToolCatalog::names();
+        $withheld = [];
 
         foreach ($unresolvedDeclarations as $i => $declaration) {
             // Validated already: every entry here came out of namePatterns()
@@ -1655,15 +1659,17 @@ final class AgentManager
                 }
             }
             foreach ($shippedNames as $name) {
-                if (PermissionRule::matchesToolName($namePattern, $name)) {
+                if (PermissionRule::matchesToolName($namePattern, $name) || $namePattern === 'mcp__*') {
                     unset($unresolvedDeclarations[$i]);
-                    if (!isset($this->withheldGrants[$agentName][$declaration])) {
-                        $this->withheldGrants[$agentName][$declaration] = true;
-                        Log::sub(Log::AGENT_MANAGER, sprintf('agent "%s" runs without "%s": this session does not offer that tool to it', $agentName, $declaration));
-                    }
+                    $withheld[] = $declaration;
                     break;
                 }
             }
+        }
+
+        if ($withheld !== [] && !isset($this->withheldGrants[$agentName])) {
+            $this->withheldGrants[$agentName] = true;
+            Log::sub(Log::AGENT_MANAGER, sprintf('agent "%s" runs without %s: this session does not offer that to it', $agentName, implode(', ', $withheld)));
         }
 
         return $unresolvedDeclarations;
@@ -1884,7 +1890,9 @@ final class AgentManager
         return sprintf(
             'is outside the tool grant agent "%s" declares [%s]%s',
             $agent->name,
-            implode(', ', array_map(static fn($d): string => (string) $d, $declarations)),
+            // An imported preset can name every tool; the model needs the shape.
+            implode(', ', array_map(static fn($d): string => (string) $d, array_slice($declarations, 0, self::QUOTED_DECLARATIONS)))
+                . (\count($declarations) > self::QUOTED_DECLARATIONS ? sprintf(' and %d more', \count($declarations) - self::QUOTED_DECLARATIONS) : ''),
             $scoped === null ? '' : ': ' . $scoped->refusal($command, $root),
         );
     }

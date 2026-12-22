@@ -133,12 +133,10 @@ final class ForeignAgentPresetWiringTest extends TestCase
         $agent = $this->rosterEntry('oc-project-agent');
 
         $this->assertNotNull($agent, 'an agent under <root>/.opencode/agents must reach the launch roster');
-        // `bash: true` maps to candy-code's Bash; `write: false` folds onto Edit
-        // and lands in the DENY list, which Agent::fromPreset() DOES carry now
-        // (`disallowedTools`) — the allow list is asserted here because it is
-        // the half this test is about; the deny half is covered by
-        // AgentPresetFieldCarryTest.
-        $this->assertSame(['Bash'], $agent->tools, 'the allow decision must survive the import into the roster');
+        // `bash: true` is no roster in opencode: the agent keeps its other
+        // tools. `write: false` takes every tool that changes files.
+        $this->assertSame([], $agent->tools);
+        $this->assertSame(['Edit', 'Write', 'ApplyPatch', 'NotebookEdit'], $agent->disallowedTools);
     }
 
     public function testAnOpencodeAuthoredUserAgentReachesTheLaunchRoster(): void

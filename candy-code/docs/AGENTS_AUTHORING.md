@@ -30,9 +30,25 @@ A file's stem is its preset name: `reviewer.md` → `reviewer`.
 
 Two foreign conventions are also imported, badged with a `SkillSource`
 (`src/Agents/ForeignAgentPresetRegistry.php`): `.claude/agents` and
-`.opencode/agents`, each in a project and a user flavour. An opencode preset's
-per-tool `allow`/`ask`/`deny` rules are collapsed into tool lists on import, and
-anything ambiguous is recorded on `warnings()`.
+`.opencode/agents`, each in a project and a user flavour. Tool names are
+translated (`Agent` is `Task` here, `write: deny` takes every tool that changes
+files), and a `tools:` entry that names no tool here is left out with a notice.
+
+An opencode preset's `tools:` and `permission:` blocks become the two lists like
+this (`src/Agents/OpencodeToolRules.php`):
+
+- `allow` does not narrow anything in opencode, so on its own it records
+  nothing. Below a catch-all denial (`"*": deny`, `permission: deny`) the
+  allowed tools become the `tools` list. `ask` is left to the session's own
+  permissions.
+- `deny` goes to `disallowedTools`.
+- Shell patterns become `Bash(pattern)` grants and denials:
+  `bash: {"*": deny, "git log*": allow}` grants `Bash(git log*)`, and
+  `bash: {"rm *": deny}` denies `Bash(rm *)`.
+- Everything that has no exact translation takes the stricter reading and is
+  reported at launch and in `/notices`: a path map such as
+  `edit: {"src/*": allow, "*": deny}` denies the tool, and a denied shell
+  pattern the dialect cannot hold denies `Bash`.
 
 ### Foreign agent presets do NOT resolve the way foreign skills do
 

@@ -411,6 +411,9 @@ final class BackgroundSessionRunner
         if ($inboxKey !== null && \preg_match('/^[0-9a-f]{64}$/D', $inboxKey) === 1) {
             AgentInbox::adoptLaunchKey((string) \hex2bin($inboxKey));
         }
+        // The launch that started this daemon already logged what its imported agents lost.
+        \SugarCraft\Code\Agents\ForeignAgentPresetRegistry::muteChangeLog();
+
         if ($config === null || !isset($config['bufferPath'], $config['socketPath'])) {
             return 1;
         }

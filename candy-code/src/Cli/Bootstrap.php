@@ -3246,8 +3246,8 @@ final class Bootstrap
             $warnedShown = array_slice($warned, 0, self::FOREIGN_PRESET_NOTICE_ROWS);
             $warnedRest = \count($warned) - \count($warnedShown);
             $changeNotice = Lang::t(
-                \count($warned) === 1 ? 'cli.noticerow.foreign_preset_change_one' : 'cli.noticerow.foreign_preset_change_other',
-                ['count' => \count($warned), 'list' => implode('; ', $warnedShown) . ($warnedRest > 0 ? ' (and ' . $warnedRest . ' more)' : '')],
+                $registry->changedFileCount() === 1 ? 'cli.noticerow.foreign_preset_change_one' : 'cli.noticerow.foreign_preset_change_other',
+                ['count' => $registry->changedFileCount(), 'list' => implode('; ', $warnedShown) . ($warnedRest > 0 ? ' (and ' . $warnedRest . ' more)' : '')],
             );
             $notice = $notice === null ? $changeNotice : $notice . ' ' . $changeNotice;
         }

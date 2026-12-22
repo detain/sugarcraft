@@ -646,6 +646,64 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         return [$runs[0], $bash->runs === 0 ? $turns[0]->content() : null, $bash->runs];
     }
 
+    public function testDiscoverClaudeMapsItsOwnToolNamesAndDropsForeignOnes(): void
+    {
+        $registry = new ForeignAgentPresetRegistry();
+        $projectRoot = $this->tempDir . '/claude-names';
+        $dir = $projectRoot . '/.claude/agents';
+        $this->writeAgent($dir, 'lead', "description: d\ntools: Agent(worker, scout), LS, TodoWrite, SlashCommand, mcp__docs__search\ndisallowedTools: MultiEdit");
+        $this->writeAgent($dir, 'alien', "description: d\ntools: SlashCommand");
+
+        $presets = $registry->discoverClaude($projectRoot);
+
+        $this->assertSame(['Task(worker, scout)', 'Ls', 'Todo', 'mcp__docs__search'], $presets['lead']->tools);
+        $this->assertSame(['Edit'], $presets['lead']->disallowedTools);
+        $this->assertSame(['SlashCommand'], $presets['alien']->tools, 'an emptied list would grant every tool');
+        $this->assertCount(1, $registry->warnings());
+        $this->assertStringContainsString('"lead": tools names SlashCommand', $registry->warnings()[0]);
+    }
+
+    /** `mode: subagent` is read back from the file, so an import has to say which file it is. */
+    public function testImportedPresetsCarryTheirFile(): void
+    {
+        $projectRoot = $this->tempDir . '/paths';
+        $this->writeAgent($projectRoot . '/.claude/agents', 'one', "description: d\nmode: subagent");
+        $this->writeAgent($projectRoot . '/.opencode/agents', 'two', "description: d\nmode: subagent");
+
+        foreach ((new ForeignAgentPresetRegistry())->discover($projectRoot) as $name => $preset) {
+            $this->assertStringEndsWith('/agents/' . $name . '.md', (string) $preset->sourcePath);
+            $agent = \SugarCraft\Code\Agents\Agent::fromPreset($preset, 'test', 'm');
+            $this->assertSame(AgentMode::Subagent, \SugarCraft\Code\Agents\PrimaryAgentRoster::modeOf($agent));
+        }
+    }
+
+    public function testAnImportWithChangesLogsOneLinePerProcess(): void
+    {
+        $projectRoot = $this->tempDir . '/one-line';
+        foreach (['a', 'b'] as $name) {
+            $this->writeAgent($projectRoot . '/.opencode/agents', $name . '-one-line', "description: d\npermission:\n  edit:\n    x: deny\n  read:\n    x: deny");
+        }
+
+        $registry = new ForeignAgentPresetRegistry();
+        $registry->discover($projectRoot);
+        (new ForeignAgentPresetRegistry())->discover($projectRoot);
+
+        $muted = new \ReflectionProperty(ForeignAgentPresetRegistry::class, 'changeLogMuted');
+        ForeignAgentPresetRegistry::muteChangeLog();
+        try {
+            $this->writeAgent($projectRoot . '/.opencode/agents', 'c-one-line', "description: d\npermission:\n  edit:\n    x: deny");
+            (new ForeignAgentPresetRegistry())->discover($projectRoot);
+        } finally {
+            $muted->setValue(null, false);
+        }
+
+        $this->assertCount(4, $registry->warnings());
+        $this->assertSame(2, $registry->changedFileCount());
+        $log = (string) file_get_contents($this->tempDir . '/error.log');
+        $this->assertSame(1, substr_count($log, 'with changes'), $log);
+        $this->assertStringContainsString('imported 2 foreign agent file(s) with changes: a-one-line.md, b-one-line.md', $log);
+    }
+
     // -------------------------------------------------------------------------
     // discoverOpencode()
     // -------------------------------------------------------------------------
@@ -728,8 +786,8 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $preset = $registry->discoverOpencode($projectRoot)['tooled'];
 
         // opencode's lowercase names are canonicalised to candy-code's own
-        // tool names; a tool candy-code does not implement passes through.
-        $this->assertSame(['Read', 'custom-thing'], $preset->tools);
+        // tool names. An allow is no roster: the agent keeps its other tools.
+        $this->assertSame([], $preset->tools);
         $this->assertSame(['Bash'], $preset->disallowedTools);
     }
 
@@ -792,8 +850,10 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $preset = $registry->discoverOpencode($projectRoot)['listed-denied'];
 
+        // The list named one tool and the other block took it: nothing is
+        // left, which an empty `tools` alone would turn into everything.
         $this->assertSame([], $preset->tools);
-        $this->assertSame(['Bash'], $preset->disallowedTools);
+        $this->assertSame(['Bash', '*'], $preset->disallowedTools);
     }
 
     public function testDiscoverOpencodeMapsScalarPermissionRules(): void
@@ -808,7 +868,7 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $preset = $registry->discoverOpencode($projectRoot)['permed'];
 
-        $this->assertSame(['Edit'], $preset->tools);
+        $this->assertSame([], $preset->tools);
         $this->assertSame(['WebFetch'], $preset->disallowedTools);
         // "ask" is the runtime default for an unlisted tool, so it belongs in
         // neither list.
@@ -840,12 +900,8 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $this->assertStringContainsString('unrecognised value "block"', $warnings[0]);
     }
 
-    public function testDiscoverOpencodeCollapsesFineGrainedBashRulesAndWarns(): void
+    public function testDiscoverOpencodeKeepsFineGrainedBashDenials(): void
     {
-        // The spec's one explicitly lossy mapping: opencode's per-command bash
-        // globs have no AgentPreset equivalent. Dropping them silently would
-        // hand the imported agent the `git push` it was denied, so the rules
-        // collapse to the strictest decision AND are reported.
         $registry = new ForeignAgentPresetRegistry();
         $projectRoot = $this->tempDir . '/oc-fine';
         $this->writeAgent($projectRoot . '/.opencode/agents', 'fine', <<<'YAML'
@@ -858,18 +914,12 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $preset = $registry->discoverOpencode($projectRoot)['fine'];
 
-        $this->assertSame(['Bash'], $preset->disallowedTools);
+        $this->assertSame(['Bash(git push)'], $preset->disallowedTools);
         $this->assertSame([], $preset->tools);
-
-        $warnings = $registry->warnings();
-        $this->assertCount(1, $warnings);
-        $this->assertStringContainsString('fine', $warnings[0]);
-        $this->assertStringContainsString('permission.bash', $warnings[0]);
-        $this->assertStringContainsString('git push: deny', $warnings[0]);
-        $this->assertStringContainsString('collapsed to "deny"', $warnings[0]);
+        $this->assertSame([], $registry->warnings(), 'nothing was lost');
     }
 
-    public function testFineGrainedAllowOnlyRulesCollapseToAllow(): void
+    public function testFineGrainedAllowOnlyRulesRestrictNothing(): void
     {
         $registry = new ForeignAgentPresetRegistry();
         $projectRoot = $this->tempDir . '/oc-fine-allow';
@@ -883,9 +933,9 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $preset = $registry->discoverOpencode($projectRoot)['lenient'];
 
-        $this->assertSame(['Bash'], $preset->tools);
+        $this->assertSame([], $preset->tools);
         $this->assertSame([], $preset->disallowedTools);
-        $this->assertCount(1, $registry->warnings());
+        $this->assertSame([], $registry->warnings());
     }
 
     public function testFineGrainedRulesWithNoRecognisedKeywordCollapseToAsk(): void
@@ -906,11 +956,10 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $this->assertSame([], $preset->tools);
         $this->assertSame([], $preset->disallowedTools);
-        $this->assertStringContainsString('collapsed to "ask"', $registry->warnings()[0]);
-        $this->assertStringContainsString('Unrecognised rule value(s) ignored: git push: block', $registry->warnings()[0]);
+        $this->assertStringContainsString('unrecognised rule value(s) (git push: block)', $registry->warnings()[0]);
     }
 
-    public function testEmptyFineGrainedRuleMapCollapsesToAsk(): void
+    public function testEmptyFineGrainedRuleMapDecidesNothing(): void
     {
         $registry = new ForeignAgentPresetRegistry();
         $projectRoot = $this->tempDir . '/oc-empty-map';
@@ -924,14 +973,12 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $this->assertSame([], $preset->tools);
         $this->assertSame([], $preset->disallowedTools);
-        $this->assertStringContainsString('collapsed to "ask"', $registry->warnings()[0]);
     }
 
     public function testWriteAndListFoldOntoTheToolThatPerformsTheCapability(): void
     {
-        // opencode splits file mutation across edit/write/patch, but candy-code
-        // writes files through Edit — passing `write` through untouched made
-        // `write: false` an inert deny while `edit: true` still granted writes.
+        // opencode's `write: false` means no file changes, and candy-code has
+        // more than one tool that makes them: denying one would deny nothing.
         $registry = new ForeignAgentPresetRegistry();
         $projectRoot = $this->tempDir . '/oc-write';
         $this->writeAgent(
@@ -942,8 +989,8 @@ final class ForeignAgentPresetRegistryTest extends TestCase
 
         $preset = $registry->discoverOpencode($projectRoot)['writer'];
 
-        $this->assertSame(['Edit'], $preset->disallowedTools);
-        $this->assertSame(['Glob'], $preset->tools);
+        $this->assertSame(['Edit', 'Write', 'ApplyPatch', 'NotebookEdit'], $preset->disallowedTools);
+        $this->assertSame([], $preset->tools);
     }
 
     public function testStrictestDecisionWinsWhenToolsAndPermissionDisagree(): void
@@ -1014,8 +1061,8 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $this->writeAgent($projectRoot . '/.opencode/agents', 'runner', <<<'YAML'
             description: Fine-grained
             permission:
-              bash:
-                "rm -rf *": deny
+              edit:
+                "src/*": deny
             YAML);
 
         $registry->discover($projectRoot);
@@ -1039,8 +1086,8 @@ final class ForeignAgentPresetRegistryTest extends TestCase
         $this->writeAgent($projectRoot . '/.opencode/agents', 'noisy', <<<'YAML'
             description: Fine-grained
             permission:
-              bash:
-                "git push": deny
+              edit:
+                "src/*": deny
             YAML);
 
         $registry->discoverOpencode($projectRoot);
