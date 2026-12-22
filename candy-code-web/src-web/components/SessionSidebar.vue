@@ -710,7 +710,7 @@ function onKey(event: KeyboardEvent): void {
          yet" claim below stays gated on sessions.loaded. -->
     <p v-if="!sessions.loaded && sessions.error === null" class="empty" role="status" data-testid="sidebar-loading">{{ t('web.chrome.sidebar.loading') }}</p>
     <p v-else-if="sessions.loaded && sessions.items.length === 0" class="empty">{{ t('web.chrome.sidebar.empty') }}</p>
-    <p v-else-if="filter.trim() !== '' && !sessions.searching && sessions.searchError === null && shown.length === 0" class="empty" data-testid="search-empty">{{ t('web.chrome.sidebar.search_empty', { query: filter.trim() }) }}</p>
+    <p v-else-if="filter.trim() !== '' && !sessions.searching && sessions.searchError === null && shown.length === 0" class="empty" data-testid="search-empty">{{ matching.length === 0 ? t('web.chrome.sidebar.search_empty', { query: filter.trim() }) : t('web.chrome.sidebar.search_empty_branch', { query: filter.trim(), branch: onBranch }) }}</p>
     <!-- B-81 (CW-UX-A NIT-5): the list region itself carries the busy mark.
          Cold branch mirrors the m21 row's predicate byte-exactly (one state
          machine rules both surfaces); the searching branch marks stale rows

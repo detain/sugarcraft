@@ -212,6 +212,26 @@ describe('what a search says and covers', () => {
     expect(listed(wrapper)).toEqual(['other', 'old', 'live'])
   })
 
+  it('names the branch picked when that, and not the search, leaves nothing', async () => {
+    const { wire, wrapper, queries, sessions } = await searching()
+    sessions.loaded = true
+    sessions.byId = { ...sessions.byId, there: { ...hit('there'), branch: 'fix/walrus' } as unknown as (typeof sessions.byId)[string] }
+    await wrapper.vm.$nextTick()
+    await wrapper.find('[data-testid="branch-filter"]').setValue('fix/walrus')
+    wire.socket.answer({ items: [hit('live')], nextCursor: null }, queries()[0]!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(listed(wrapper)).toEqual([])
+    expect(wrapper.find('[data-testid="search-empty"]').text()).toMatch(/fix\/walrus.*octopus/)
+
+    await wrapper.find('input[type="search"]').setValue('octopus arm')
+    await new Promise((resolve) => setTimeout(resolve, 400))
+    wire.socket.answer({ items: [], nextCursor: null }, wire.sent('session.list').at(-1)!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="search-empty"]').text()).not.toContain('fix/walrus')
+  })
+
   it('says when there are more hits than it lists, until a search has them all', async () => {
     const { wire, wrapper, queries, sessions } = await searching()
     sessions.capped = true
