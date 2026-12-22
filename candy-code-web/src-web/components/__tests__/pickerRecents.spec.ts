@@ -171,3 +171,44 @@ it.each(['ctrlKey', 'metaKey'])('%s+Enter starts in the directory on screen, als
   expect(asked()).toEqual([OWN])
   expect(wire.sent('workspace.open').map((frame) => frame.params)).toMatchObject([{ root: OWN, browse: true }])
 })
+
+describe('starting with a path typed and not gone to yet', () => {
+  const type = (path: string) => wrapper.find('[data-testid="picker-path"]').setValue(path)
+  const started = (): unknown[] => wire.sent('workspace.open').map((frame) => (frame.params as { root?: string }).root)
+
+  beforeEach(async () => {
+    await open(OWN)
+    await wire.answer('fs.listDirs', dir(OWN))
+    await type('/home/me/typed')
+  })
+
+  it.each([
+    ['Ctrl+Enter', () => wrapper.find('[data-testid="picker-path"]').trigger('keydown', { key: 'Enter', ctrlKey: true })],
+    ['the button', () => wrapper.find('[data-testid="picker-start"]').trigger('click')],
+  ])('%s goes there first and starts there', async (_, press) => {
+    await press()
+    expect(asked()).toEqual([OWN, '/home/me/typed'])
+    expect(started()).toEqual([])
+    await wire.answer('fs.listDirs', dir('/home/me/typed'))
+    await flushPromises()
+    expect(started()).toEqual(['/home/me/typed'])
+  })
+
+  it('starts nowhere when that path cannot be listed', async () => {
+    await wrapper.find('[data-testid="picker-start"]').trigger('click')
+    await wire.fail('fs.listDirs', -32004, 'dir_not_found', 'no directory at /home/me/typed')
+    await flushPromises()
+    expect(started()).toEqual([])
+    expect(wrapper.find('[data-testid="picker-error"]').text()).toContain('no directory at /home/me/typed')
+  })
+
+  it('starts nowhere while a directory is loading', async () => {
+    await wrapper.find('form.path').trigger('submit')
+    expect(wrapper.find('[data-testid="picker-start"]').attributes('disabled')).toBeDefined()
+    await wrapper.find('[data-testid="picker-list"]').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await wire.answer('fs.listDirs', dir('/home/me/typed'))
+    await flushPromises()
+    expect(asked()).toEqual([OWN, '/home/me/typed'])
+    expect(started()).toEqual([])
+  })
+})

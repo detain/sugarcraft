@@ -18,7 +18,7 @@ import PickerRecents from './PickerRecents.vue'
  * browse root. The recent directories stand above the listing. The breadcrumb climbs to any ancestor inside the root, Up goes to the parent
  * (disabled at the root), a click or Enter opens a child, the path box takes
  * a typed or pasted path, and "Start session here" starts the session in the
- * directory on screen. Keys, with the list focused: ↑/↓ move, Enter or →
+ * directory on screen, going to a typed path first. Keys, with the list focused: ↑/↓ move, Enter or →
  * opens, Backspace or ← goes up, Home/End jump, and a letter goes to the
  * filter, which narrows the listing by name; anywhere, Ctrl/Cmd+Enter
  * starts the session and Escape cancels.
@@ -81,20 +81,23 @@ const crumbs = computed<{ label: string; path: string }[]>(() => {
 /** Counts the requests for a listing: only the newest one's answer is shown. */
 let asked = 0
 
-async function go(path: string | null): Promise<void> {
+/** List $path; whether that worked and is what is on screen now. */
+async function go(path: string | null): Promise<boolean> {
   const mine = ++asked
   loading.value = true
   error.value = null
   try {
     const next = await picker.list(path, showHidden.value)
-    if (mine !== asked) return
+    if (mine !== asked) return false
     listing.value = next
     filter.value = ''
     found.value = null
     typed.value = next.path
     selected.value = 0
+    return true
   } catch (failure) {
     if (mine === asked) error.value = describe(failure)
+    return false
   } finally {
     if (mine === asked) loading.value = false
   }
@@ -185,9 +188,16 @@ function submitTyped(): void {
   if (path !== '') void go(path)
 }
 
+/**
+ * Start in the directory typed and shown, never in one that is on its way out:
+ * a typed path is gone to first, and nothing starts while one is loading.
+ */
 async function start(): Promise<void> {
+  if (listing.value === null || loading.value || picker.starting) return
+  const path = typed.value.trim()
+  if (path !== '' && path !== listing.value.path && !await go(path)) return
   const current = listing.value
-  if (current === null || picker.starting) return
+  if (!picker.pickerOpen || picker.starting) return
   try {
     const summary = await picker.startIn(current.path)
     await router.push({ name: 'session', params: { id: summary.id } })
@@ -370,7 +380,7 @@ watch(selected, async () => {
       <footer>
         <span class="target" :title="listing?.path ?? ''" data-testid="picker-current">{{ listing?.path ?? '…' }}</span>
         <button type="button" data-testid="picker-cancel" @click="picker.cancel()">{{ t('web.composer.picker_cancel') }}</button>
-        <button type="button" class="primary" :disabled="listing === null || picker.starting" aria-keyshortcuts="Control+Enter Meta+Enter" data-testid="picker-start" @click="start">{{ t('web.composer.picker_start') }}</button>
+        <button type="button" class="primary" :disabled="listing === null || loading || picker.starting" aria-keyshortcuts="Control+Enter Meta+Enter" data-testid="picker-start" @click="start">{{ t('web.composer.picker_start') }}</button>
       </footer>
     </div>
   </div>
