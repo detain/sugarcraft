@@ -1396,9 +1396,9 @@ final class WorktreeManager
         if (!is_dir($aside)) {
             return true;
         }
-        if (!file_exists($aside . '/.git')) {
-            $this->git($this->repoRoot)->run('worktree', 'repair', $aside);
-        }
+        // A kill can hit between any two steps: the link to the repository may
+        // be deleted, or git may not have noted the move yet.
+        $this->git($this->repoRoot)->run('worktree', 'repair', $aside);
         $git = $this->git($aside);
         $top = $git->run('rev-parse', '--show-toplevel');
         $missing = $git->run('ls-files', '--deleted', '-z');

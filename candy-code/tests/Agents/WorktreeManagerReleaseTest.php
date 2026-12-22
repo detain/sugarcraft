@@ -687,6 +687,19 @@ final class WorktreeManagerReleaseTest extends TestCase
         $this->assertDirectoryDoesNotExist($manager->basePath() . '/.leaving/busy');
     }
 
+    public function testATreeKilledBeforeGitNotedItsMoveIsPutBack(): void
+    {
+        $manager = WorktreeManager::new($this->repo);
+        $path = $manager->createWorktree('busy');
+        mkdir($manager->basePath() . '/.leaving');
+        self::assertTrue(rename($path, $manager->basePath() . '/.leaving/busy'));
+
+        $this->assertSame($path, $manager->reopen('busy'));
+
+        $this->assertStringEqualsFile($path . '/a.txt', "one\n");
+        $this->assertStringContainsString($path . "\n", GitRunner::new($this->repo)->run('worktree', 'list', '--porcelain')['stdout']);
+    }
+
     public function testFilesThatComeBackNeverReplaceOnesThatAreThere(): void
     {
         $tree = $this->root . '/tree';
