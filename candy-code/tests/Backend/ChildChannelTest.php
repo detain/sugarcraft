@@ -67,7 +67,7 @@ final class ChildChannelTest extends TestCase
             'source' => 'gate',
             'mode' => 'accept-edits',
             'suggestions' => ['once', 'always', 'reject'],
-            'alwaysScope' => ['tool' => 'Edit'],
+            'alwaysScope' => ['tool' => 'Edit', 'pattern' => 'this exact call'],
         ], $frame);
         self::assertMatchesRegularExpression('/\A[0-9a-f]{16}\z/', $askId);
     }

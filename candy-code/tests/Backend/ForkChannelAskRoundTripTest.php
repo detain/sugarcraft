@@ -71,7 +71,7 @@ final class ForkChannelAskRoundTripTest extends TestCase
         self::assertSame('gate', $ask->source);
         self::assertSame('default', $ask->mode);
         self::assertSame(['once', 'always', 'reject'], $ask->suggestions);
-        self::assertSame(['tool' => 'Edit'], $ask->alwaysScope);
+        self::assertSame(['tool' => 'Edit', 'pattern' => 'this exact call'], $ask->alwaysScope);
         self::assertStringContainsString('Edit', $ask->reason);
 
         $resolved = self::only($events, PermissionResolved::class);

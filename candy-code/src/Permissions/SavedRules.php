@@ -122,7 +122,7 @@ final class SavedRules
      */
     public function append(array $patterns): string
     {
-        $scope = implode(', ', $patterns);
+        $scope = implode(', ', array_map(SessionPermissionMemo::inWords(...), $patterns));
         try {
             $writer = $this->door();
             // Read, dedupe and write under the one cross-process lock: two

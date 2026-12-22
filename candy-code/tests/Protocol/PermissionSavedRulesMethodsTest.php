@@ -138,7 +138,7 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         ]);
 
         self::assertTrue($answer['applied']);
-        self::assertNull($answer['saved'], 'a question that never offered `always` has no grant to reproduce');
+        self::assertSame('Allowed Bash this once — not saved: this question is asked every time', $answer['saved'], 'whoever asked to save is told that nothing was');
         self::assertFalse(\is_file($this->fixture->dir . '/config.json'));
     }
 
@@ -156,7 +156,7 @@ final class PermissionSavedRulesMethodsTest extends TestCase
         ]);
 
         self::assertTrue($answer['applied']);
-        self::assertNull($answer['saved'], 'a keystroke session has no honest general pattern — saving nothing beats saving a lie');
+        self::assertSame('Allowed this exact call for this session — not saved: no rule says exactly that', $answer['saved'], 'a keystroke session has no honest general pattern — saving nothing beats saving a lie');
         self::assertFalse(\is_file($this->fixture->dir . '/config.json'));
     }
 

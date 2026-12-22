@@ -172,7 +172,7 @@ describe('DiffView', () => {
 })
 
 describe('PermissionCard', () => {
-  const ask = { askId: 'a1', toolCallId: 'c1', tool: 'Bash', arguments: { command: 'git push' }, reason: 'default mode asks', options: ['once', 'always', 'reject'] as ('once' | 'always' | 'reject')[], alwaysScope: { tool: 'Bash' } }
+  const ask = { askId: 'a1', toolCallId: 'c1', tool: 'Bash', arguments: { command: 'git push' }, reason: 'default mode asks', options: ['once', 'always', 'reject'] as ('once' | 'always' | 'reject')[], alwaysScope: { tool: 'Bash', pattern: 'Bash(git push *)', saves: 'Bash(git push *)' } }
 
   it('answers once, always, reject, and reject & stop (cascade)', async () => {
     for (const [id, expected] of [['ask-once', ['once', false]], ['ask-always', ['always', false]], ['ask-reject', ['reject', false]], ['ask-reject-stop', ['reject', true]]] as const) {

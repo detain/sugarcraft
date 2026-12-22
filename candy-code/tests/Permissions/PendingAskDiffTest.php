@@ -10,6 +10,7 @@ use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Hooks\BuiltIn\PermissionGateHook;
 use SugarCraft\Code\Hooks\HookResult;
 use SugarCraft\Code\Permissions\AskDiffPreview;
+use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Tools\ToolCall;
 
 /**
@@ -55,6 +56,37 @@ final class PendingAskDiffTest extends TestCase
 
         $bash = new ToolCall('c2', 'Bash', ['command' => 'ls']);
         self::assertArrayNotHasKey('diff', PendingAsk::describe($bash, self::gateAsking('Bash wants to run ls'), 'default', $root));
+    }
+
+    /** @return array<string, array{string, array<string, mixed>, string, bool}> */
+    public static function scopes(): array
+    {
+        return [
+            'a command with a prefix' => ['Bash', ['command' => 'git status -s'], 'Bash(git status *)', true],
+            'a pipeline, whose parts no saved rule covers' => ['Bash', ['command' => 'npm test | tail'], 'Bash(npm test *), Bash(tail *)', false],
+            'a command that may destroy' => ['Bash', ['command' => 'rm -rf build'], 'this exact command', false],
+            'a file' => ['Edit', ['file_path' => 'a.php'], 'Edit(a.php)', true],
+            'a call without its subject' => ['Edit', [], 'this exact call', false],
+            'an MCP tool' => ['mcp__db__drop', ['table' => 'users'], 'every mcp__db__drop call, with any arguments', true],
+            'a delegation' => ['Task', ['prompt' => 'x'], 'every Task call, with any arguments', true],
+        ];
+    }
+
+    /**
+     * @dataProvider scopes
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function testAnAskSaysWhatAnAlwaysCoversAndWhetherItCanBeSaved(string $tool, array $arguments, string $scope, bool $saves): void
+    {
+        $frame = PendingAsk::describe(new ToolCall('c1', $tool, $arguments), self::gateAsking(), 'default', $this->scratchDir());
+
+        self::assertSame(['tool' => $tool, 'pattern' => $scope] + ($saves ? ['saves' => $scope] : []), $frame['alwaysScope']);
+        if (\str_contains($scope, ' call')) {
+            $memo = SessionPermissionMemo::new()->withGrant($tool, $arguments);
+            self::assertTrue($memo->allows($tool, $arguments));
+            self::assertSame(\str_starts_with($scope, 'every '), $memo->allows($tool, $arguments + ['other' => 'argument']), 'the words are true');
+        }
     }
 
     public function testAFrameRoundTripsItsDiff(): void

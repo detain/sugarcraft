@@ -127,7 +127,7 @@ final class Definitions
             // C-WEB-7.d: the question's own answers, distinct from the verdict
             // list above — one name each so a client never confuses them.
             'choices' => Schema::arrayOf(Schema::string(AskUserTool::MAX_OPTION_CHARS), AskUserTool::MAX_OPTIONS)->describe('AskUser\'s own choices, in order, the first recommended; answer one with `permission.respond` reply `once` and the choice as the note. Absent for every other ask.'),
-                'alwaysScope' => Schema::map(Schema::string()),
+                'alwaysScope' => Schema::map(Schema::string())->describe('What an `always` covers: `tool`, and `pattern`, the scope to show with it - a rule pattern, or words for this exact call or for every call of the tool. `saves` is there when `remember: "user"` can save it as a rule; without it, saving would only be refused.'),
                 'askToken' => Schema::string(64)->describe('On a question relayed from a background run only: the asking it is. A daemon re-asks a re-issued call under the same `askId` with a fresh token, so `permission.respond` must echo this one; an answer naming another is refused `ask_reissued`.'),
                 'policyScope' => Schema::object([
                     'files' => Schema::arrayOf(Schema::string()),

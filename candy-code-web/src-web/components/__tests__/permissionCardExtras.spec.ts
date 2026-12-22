@@ -165,8 +165,8 @@ describe('PermissionCard plan approval (WEB-5a-iv)', () => {
 })
 
 describe('PermissionCard Always (save) verdict (C-SEC-6.c)', () => {
-  it('offers the save button only when always is offered, and emits the save flag', async () => {
-    const wide = ask({ options: ['once', 'always', 'reject'] })
+  it('offers the save button only when there is a rule to save, names it, and emits the save flag', async () => {
+    const wide = ask({ options: ['once', 'always', 'reject'], alwaysScope: { tool: 'Bash', pattern: 'Bash(git push *)', saves: 'Bash(git push *)' } })
     const wrapper = mount(PermissionCard, { props: { ask: wide, canAnswer: true } })
     const save = wrapper.find('[data-testid="ask-always-save"]')
     expect(save.exists()).toBe(true)
@@ -178,6 +178,7 @@ describe('PermissionCard Always (save) verdict (C-SEC-6.c)', () => {
     const confirm = wrapper.find('[data-testid="ask-save-confirm"]')
     expect(confirm.exists()).toBe(true)
     expect(confirm.attributes('role')).toBe('status')
+    expect(confirm.text()).toContain('Bash(git push *)')
     await save.trigger('click')
     const call = wrapper.emitted('answer')?.[0]
     expect(call?.slice(0, 3)).toEqual(['always', false, ''])
@@ -191,6 +192,19 @@ describe('PermissionCard Always (save) verdict (C-SEC-6.c)', () => {
     const wrapper = mount(PermissionCard, { props: { ask: ask({}), canAnswer: true } })
     expect(wrapper.find('[data-testid="ask-always-save"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="ask-always"]').exists()).toBe(false)
+  })
+
+  it('has no save button for a grant no rule can say, which the label of Always says in words', () => {
+    for (const [tool, pattern] of [['Bash', 'this exact command'], ['mcp__db__drop', 'every mcp__db__drop call, with any arguments']] as const) {
+      const wrapper = mount(PermissionCard, { props: { ask: ask({ tool, options: ['once', 'always', 'reject'], alwaysScope: { tool, pattern } }), canAnswer: true } })
+      expect(wrapper.find('[data-testid="ask-always-save"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="ask-always"]').text()).toBe(`Always (${pattern}, this session)`)
+    }
+  })
+
+  it('does not drop a scope that is the name of the tool', () => {
+    const wrapper = mount(PermissionCard, { props: { ask: ask({ tool: 'Task', options: ['once', 'always', 'reject'], alwaysScope: { tool: 'Task', pattern: 'Task' } }), canAnswer: true } })
+    expect(wrapper.find('[data-testid="ask-always"]').text()).toBe('Always (Task, this session)')
   })
 
   it('plain Always keeps the save flag false', async () => {

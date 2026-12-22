@@ -160,25 +160,9 @@ final class PermissionPrompt
     /**
      * The {@see PermissionRule} patterns `p`
      * would save for the question that is up — the same scope `a` remembers,
-     * kept only where a CONFIGURED rule reproduces the grant. Two shapes do
-     * not survive that translation and are dropped here, which is what takes
-     * the `p` row off the modal:
-     *
-     *  - a PER-PART pipeline grant (`npm test | tail` → `Bash(npm test *)` +
-     *    `Bash(tail *)`): session rules cover such a line part by part
-     *    ({@see SessionPermissionMemo::coversBySegments()}),
-     *    but a configured `Allow` rule fires only when EVERY command of the
-     *    line matches IT, so saving the parts would write rules that never
-     *    answer the next launch's question about the same pipeline;
-     *  - an EXACT-call grant (a launcher, a destructive command, a
-     *    subject-less tool): there is no rule form for "this exact call", and
-     *    the tool as a whole is never granted ({@see \SugarCraft\Code\Chat::rememberNative()}).
-     *
-     * The test is the configured path's own: the whole set is saved only
-     * when at least one of its rules matches the FULL call as written —
-     * true for a single command (whose bare `Tool(x)` rule matches, and whose
-     * `Tool(x *)` sibling then rides along to cover the prefixed calls the
-     * session grant covers), false for a pipeline's parts.
+     * kept only where a CONFIGURED rule reproduces the grant
+     * ({@see SessionPermissionMemo::savablePatterns()}); none takes the `p`
+     * row off the modal.
      *
      * @return list<string>
      */
@@ -202,22 +186,8 @@ final class PermissionPrompt
         if ($request->pendingAsk === null && PermissionRule::subjectArgumentName($tool) === null) {
             return [];
         }
-        $root = $this->projectRoot;
 
-        $patterns = SessionPermissionMemo::patternsFor($tool, $arguments, $root);
-        if ($patterns === []) {
-            return [];
-        }
-
-        $full = new ToolCall($tool, $arguments);
-        foreach ($patterns as $pattern) {
-            $rule = new PermissionRule($pattern, PermissionAction::Allow);
-            if ($rule->matches($full, true, $root)) {
-                return $patterns;
-            }
-        }
-
-        return [];
+        return SessionPermissionMemo::savablePatterns($tool, $arguments, $this->projectRoot);
     }
 
     /**

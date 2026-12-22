@@ -138,7 +138,7 @@ describe('a question that comes up takes nobody else\'s click or key', () => {
   })
 
   it('takes a double-click for one press of a button that asks twice', async () => {
-    for (const [id, over] of [['ask-always-save', {}], ['ask-always-dir', { policyScope: { files: [], dirs: ['/p'], globs: [] } }]] as const) {
+    for (const [id, over] of [['ask-always-save', { alwaysScope: { tool: 'Bash', pattern: 'Bash(ls)', saves: 'Bash(ls)' } }], ['ask-always-dir', { policyScope: { files: [], dirs: ['/p'], globs: [] } }]] as const) {
       const wrapper = card({ command: 'ls' }, over as Partial<PendingAsk>)
       vi.advanceTimersByTime(2000)
       await pointer(wrapper, id, 1)

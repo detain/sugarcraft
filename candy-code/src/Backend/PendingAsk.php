@@ -83,7 +83,9 @@ final class PendingAsk
      *                                                           hook rewrite — what will run
      * @param list<string>                          $suggestions the {@see PermissionReply} values on offer
      * @param array<string, string>                 $alwaysScope what an `always` would cover
-     *                                                           (e.g. `['tool' => 'Bash']`);
+     *                                                           (`tool`, `pattern` in words,
+     *                                                           and `saves` when a rule can
+     *                                                           be saved for it);
      *                                                           empty when `always` is not on offer
      * @param \Closure(PermissionResolved): void     $settle
      * @param ?\SugarCraft\Code\Permissions\AskOrigin $origin the delegated run that asked
@@ -183,13 +185,17 @@ final class PendingAsk
         $policyScope = $ask->isPolicyRememberable() ? $ask->policyScope : null;
         $scope = [];
         if ($gateOnly) {
-            $scope = ['tool' => $call->name()];
-            $patterns = \SugarCraft\Code\Permissions\SessionPermissionMemo::patternsFor($call->name(), $call->arguments(), $projectRoot);
-            if ($patterns !== []) {
-                // What `always` will remember, for a client to show (the web
-                // card's label) — the same text the TUI's `a` row names: one
-                // pattern, or a comma-separated list for a per-part grant.
-                $scope['pattern'] = \SugarCraft\Code\Permissions\SessionPermissionMemo::scopeOf($call->name(), $call->arguments(), $projectRoot);
+            // What `always` will remember, for a client to show (the web
+            // card's label) — the same text the TUI's `a` row names, in words
+            // where the grant is no pattern: this exact call, or every call.
+            $scope = [
+                'tool' => $call->name(),
+                'pattern' => \SugarCraft\Code\Permissions\SessionPermissionMemo::scopeOf($call->name(), $call->arguments(), $projectRoot),
+            ];
+            // Named only when a saved rule can say it: without this there is
+            // nothing for "Always (save)" to save, so it is not offered.
+            if (\SugarCraft\Code\Permissions\SessionPermissionMemo::savablePatterns($call->name(), $call->arguments(), $projectRoot) !== []) {
+                $scope['saves'] = $scope['pattern'];
             }
         }
         $alwaysAsks = $gateOnly || $policyScope !== null ? '' : self::alwaysAsksReason($call->name(), $ask);

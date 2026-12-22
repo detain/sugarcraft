@@ -451,7 +451,52 @@ final class SessionPermissionMemo
      */
     private static function describePatterns(array $patterns): string
     {
-        return implode(', ', self::shownPatterns($patterns));
+        return implode(', ', array_map(self::inWords(...), self::shownPatterns($patterns)));
+    }
+
+    /**
+     * $pattern as a reader understands it. A tool's bare name grants every
+     * call of it, which the name alone does not say: `Task` beside "always"
+     * reads as the one call that is asked about.
+     */
+    public static function inWords(string $pattern): string
+    {
+        $tool = (new PermissionRule($pattern, PermissionAction::Allow, RuleSource::Session))->argumentPattern() === null ? $pattern : null;
+
+        return $tool === null ? $pattern : Lang::t('chat.permission.scope.whole_tool', ['tool' => $tool]);
+    }
+
+    /**
+     * The patterns of {@see patternsFor()} as rules to SAVE, or none when
+     * saved they would not answer this very call again. Two grants have no
+     * such rule:
+     *
+     *  - a PER-PART pipeline grant (`npm test | tail` → `Bash(npm test *)` +
+     *    `Bash(tail *)`): session rules cover such a line part by part
+     *    ({@see coversBySegments()}), but a configured `Allow` rule fires only
+     *    when EVERY command of the line matches IT;
+     *  - an EXACT-call grant (a launcher, a destructive command).
+     *
+     * The test is the configured path's own: at least one rule matches the
+     * FULL call as written, true for a single command (whose bare `Tool(x)`
+     * matches, its `Tool(x *)` sibling riding along), false for a pipeline's
+     * parts. Whoever offers to save asks here, and so does whoever saves.
+     *
+     * @param array<string, mixed> $arguments
+     *
+     * @return list<string>
+     */
+    public static function savablePatterns(string $tool, array $arguments, ?string $projectRoot = null): array
+    {
+        $patterns = self::patternsFor($tool, $arguments, $projectRoot);
+        $full = new ToolCall($tool, $arguments);
+        foreach ($patterns as $pattern) {
+            if ((new PermissionRule($pattern, PermissionAction::Allow))->matches($full, true, $projectRoot)) {
+                return $patterns;
+            }
+        }
+
+        return [];
     }
 
     /**

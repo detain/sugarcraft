@@ -361,7 +361,7 @@ final class MethodSchemas
                     'askId' => Schema::string(),
                     'reply' => Schema::enum(['once', 'always', 'reject'])->nullable(),
                     'cascaded' => Schema::arrayOf(Schema::string()),
-                    'saved' => Schema::string(2048)->nullable()->describe('With remember "user" on a hosted question: the notice naming where the answer\'s patterns were saved (or why they were not); null when the question had nothing generalisable to persist.'),
+                    'saved' => Schema::string(2048)->nullable()->describe('With remember "user" on a hosted question: the notice naming where the answer\'s rule was saved, or why it was not; null when nobody asked to save.'),
                 ], ['applied', 'askId', 'cascaded']),
             ],
             'permission.pending' => [

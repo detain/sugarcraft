@@ -79,7 +79,7 @@ export function ask(askId: string, sessionId: string, tool = 'Bash'): Record<str
     source: 'gate',
     mode: 'default',
     options: ['once', 'always', 'reject'],
-    alwaysScope: { tool },
+    alwaysScope: { tool, pattern: `${tool}(run *)`, saves: `${tool}(run *)` },
   }
 }
 

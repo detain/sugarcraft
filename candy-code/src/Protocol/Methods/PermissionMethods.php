@@ -8,12 +8,12 @@ use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Config\Settings\SettingsWriter;
 use SugarCraft\Code\Hooks\BuiltIn\AuditLogReader;
+use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SavedRules;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
-use SugarCraft\Code\ToolCall;
 use SugarCraft\Code\Protocol\CallContext;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Protocol\MethodRegistry;
@@ -180,8 +180,10 @@ final class PermissionMethods
         }
 
         $saved = null;
-        if ($rememberUser && $resolution->reply === PermissionReply::Always && $asked !== null) {
-            $saved = self::saveAnsweredGrant($asked, $host);
+        if ($rememberUser && $reply === PermissionReply::Always && $asked !== null) {
+            $saved = $resolution->reply === PermissionReply::Always
+                ? self::saveAnsweredGrant($asked, $host)
+                : Lang::t('chat.permission.not_persisted_once', ['tool' => $asked->tool]);
         }
 
         return [
@@ -194,38 +196,20 @@ final class PermissionMethods
     }
 
     /**
-     * The persistence behind `remember: "user"` on a hosted question.
+     * The persistence behind `remember: "user"` on a hosted question: exactly
+     * what the TUI's `p` saves ({@see SessionPermissionMemo::savablePatterns()}).
      *
-     * Exactly the TUI `p` set: the same {@see SessionPermissionMemo::patternsFor()}
-     * derivation, gated the same way — only a question whose `always` was
-     * offered has a grant to persist, and the patterns are saved only when a
-     * configured rule shape reproduces the grant they generalise (an
-     * untranslatable one saves nothing rather than saving a lie). The notice
-     * {@see SavedRules::append()} answers with rides back to the client in
-     * `saved`; a question with nothing to save answers `saved: null` rather
-     * than a persisted note for zero patterns.
+     * Answers what became of it, always: where the rule was saved
+     * ({@see SavedRules::append()}), why it could not be, or that no rule says
+     * what was granted. Whoever asked to save must not be left to believe that
+     * a later session will not ask again.
      */
-    private static function saveAnsweredGrant(PendingAsk $asked, mixed $host): ?string
+    private static function saveAnsweredGrant(PendingAsk $asked, mixed $host): string
     {
-        if (!$asked->isGateAlone()) {
-            return null;
-        }
-
         $root = $host->workspace()->root;
-        $patterns = SessionPermissionMemo::patternsFor($asked->tool, $asked->arguments, $root);
+        $patterns = $asked->isGateAlone() ? SessionPermissionMemo::savablePatterns($asked->tool, $asked->arguments, $root) : [];
         if ($patterns === []) {
-            return null;
-        }
-        $full = new ToolCall($asked->tool, $asked->arguments);
-        $translatable = false;
-        foreach ($patterns as $pattern) {
-            if ((new PermissionRule($pattern, PermissionAction::Allow))->matches($full, true, $root)) {
-                $translatable = true;
-                break;
-            }
-        }
-        if (!$translatable) {
-            return null;
+            return Lang::t('chat.permission.not_persistable', ['scope' => SessionPermissionMemo::scopeOf($asked->tool, $asked->arguments, $root)]);
         }
 
         $writer = $host->workspace()->service(SettingsWriter::class);
