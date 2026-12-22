@@ -23,7 +23,10 @@ use PHPUnit\Framework\TestCase;
  *  3. the version SOURCE agrees: the build stamps metadata['version'] and the
  *     runtime Support\Version reader consumes exactly that field — the DST-1
  *     lesson that a stamp nothing reads makes --version lie — and the bin's
- *     --version arm routes through it.
+ *     --version arm routes through it;
+ *  4. an UNTAGGED build stamps a dev identity the reader reports, never a
+ *     value that falls through to Version::CURRENT (the phantom release print),
+ *     and writes the provenance sidecars the README's verify recipe names.
  */
 final class PharBuildScriptTest extends TestCase
 {
@@ -91,5 +94,35 @@ final class PharBuildScriptTest extends TestCase
         self::assertStringContainsString("case '--version'", $bin);
         self::assertStringContainsString('displayVersion', $bin);
         self::assertStringContainsString("'candy-codeshot ' . displayVersion()", $bin);
+    }
+
+    public function testTheUntaggedFallbackStampsADevIdentityNotAPrelease(): void
+    {
+        $build = $this->readAppFile('tools/build-phar.php');
+        $reader = $this->readAppFile('src/Support/Version.php');
+
+        // No reachable candy-codeshot/v* tag is the untagged state: the stamp
+        // must name the commit it was built at (the same dev-<short7> grammar
+        // phar-latest.yml passes), and must say so on stderr.
+        self::assertStringContainsString("\$version = preg_match('/^[0-9a-f]{7,40}\$/', \$commit) === 1 ? 'dev-' . substr(\$commit, 0, 7) : 'dev-build';", $build);
+        self::assertStringContainsString('no reachable candy-codeshot/v* tag', $build);
+        // Producer and reader agree: the bare 'dev-build' sentinel survives
+        // only when git names no commit, and the grammar reports it — it never
+        // falls through to CURRENT's release number (the phantom).
+        self::assertStringContainsString('|build)$/', $reader);
+    }
+
+    public function testTheBuildWritesTheSidecarsTheReadmePromises(): void
+    {
+        $build = $this->readAppFile('tools/build-phar.php');
+        $readme = $this->readAppFile('README.md');
+
+        // The two legs of the README's verify recipe, written beside the
+        // artifact: a sha256sum-format checksum and the commit stamp.
+        self::assertStringContainsString("\$outArg . '.sha256'", $build);
+        self::assertStringContainsString("\$outArg . '.commit'", $build);
+        self::assertStringContainsString("hash_file('sha256', \$outArg)", $build);
+        self::assertStringContainsString('candy-codeshot.phar.sha256', $readme);
+        self::assertStringContainsString('candy-codeshot.phar.commit', $readme);
     }
 }

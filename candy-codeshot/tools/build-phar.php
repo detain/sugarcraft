@@ -269,16 +269,30 @@ if (!str_starts_with($binSource, "#!/usr/bin/env php\n<?php")) {
     exit(2);
 }
 
+$commit = trim((string) @shell_exec('git -C ' . escapeshellarg($package) . ' rev-parse HEAD 2>/dev/null'));
+
 if ($version === null) {
     // Namespace-filtered: this monorepo's tag stream is shared by every lib,
     // so an unfiltered `describe --tags` would stamp some other package's tag
-    // onto a candy-codeshot artifact. No candy-codeshot tag reachable =>
-    // dev-build, which Version::fromPharMetadata() refuses to read as a
-    // version.
+    // onto a candy-codeshot artifact.
     $described = @shell_exec('git -C ' . escapeshellarg($package) . ' describe --tags --abbrev=0 --match ' . escapeshellarg('candy-codeshot/v*') . ' 2>/dev/null');
-    $version = is_string($described) && trim($described) !== '' ? trim($described) : 'dev-build';
+    if (is_string($described) && trim($described) !== '') {
+        $version = trim($described);
+    } else {
+        // No reachable candy-codeshot/v* tag: this build is not a release and
+        // must not stamp something the runtime reader cannot report. The bare
+        // 'dev-build' this fallback used to write was refused by
+        // Version::fromPharMetadata(), whose fall-through then printed
+        // Version::CURRENT — a phantom `0.1.0` for a release that was never
+        // cut. Stamp the dev identity the rolling channel already passes as
+        // --version=dev-<short7>, naming this commit; the anonymous
+        // 'dev-build' survives only when git answers no commit at all (a
+        // --vendor=monorepo run outside a repository), and Version reports
+        // even that as itself.
+        $version = preg_match('/^[0-9a-f]{7,40}$/', $commit) === 1 ? 'dev-' . substr($commit, 0, 7) : 'dev-build';
+        fwrite(STDERR, sprintf("build-phar: no reachable candy-codeshot/v* tag - stamping %s (a dev identity, not a release)\n", $version));
+    }
 }
-$commit = trim((string) @shell_exec('git -C ' . escapeshellarg($package) . ' rev-parse HEAD 2>/dev/null'));
 
 // Reproducibility: honor SOURCE_DATE_EPOCH so a release workflow can export
 // the tag's commit date and get a byte-stable built_at; unset, the wall clock
@@ -335,9 +349,35 @@ printf(
     $gz ? ' (GZ)' : '',
     $withDev ? ' [WARNING: vendor/ still carries dev packages; run composer install --no-dev for release artifacts]' : '',
 );
-printf("build-phar: sha256 %s\n", hash_file('sha256', $outArg));
+$digest = hash_file('sha256', $outArg);
+printf("build-phar: sha256 %s\n", $digest);
 // The stub carries a shebang; without the executable bit the shipped artifact
 // answers `./candy-codeshot.phar` with EACCES and only `php candy-codeshot.phar`
 // works (measured on candy-code's first real build). Make the direct form the
 // honest one.
 @chmod($outArg, 0o755);
+
+// Provenance sidecars: the two legs the README's "Verify the phar" recipe
+// checks — `sha256sum -c` for integrity and `grep -m1 . *.commit` for which
+// build you actually hold. The rolling workflow writes both for the published
+// channel; this script wrote neither, so the documented check had no instance
+// beside a local artifact and the sha256 above died with the terminal. Bodies
+// match the workflow's shapes exactly: a GNU sha256sum text-mode line naming
+// the artifact by basename (verify from the artifact's directory), and the
+// full commit the archive was built at. The signature legs (.sha256.sig,
+// .minisig) and the .pins.json sibling map stay the workflow's — the fleet
+// signing key is owner key material and the pin map is the workflow's own
+// inject step — so a local build ships what it can honestly attest to.
+$sidecars = [$outArg . '.sha256' => sprintf("%s  %s\n", $digest, basename($outArg))];
+if ($commit !== '') {
+    $sidecars[$outArg . '.commit'] = $commit . "\n";
+} else {
+    fwrite(STDERR, "build-phar: git named no commit - skipping the .commit sidecar rather than shipping an empty one.\n");
+}
+foreach ($sidecars as $sidecarPath => $sidecarBody) {
+    if (file_put_contents($sidecarPath, $sidecarBody) === false) {
+        fwrite(STDERR, "build-phar: cannot write sidecar {$sidecarPath} - the artifact ships with no provenance file.\n");
+        exit(2);
+    }
+    fwrite(STDERR, sprintf("build-phar: wrote %s\n", $sidecarPath));
+}

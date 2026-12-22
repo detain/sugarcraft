@@ -34,9 +34,15 @@ composer require sugarcraft/candy-codeshot:dev-master
 A rolling standalone binary is also published on GitHub Releases under
 [`candy-codeshot/latest`](https://github.com/detain/sugarcraft/releases/tag/candy-codeshot/latest)
 as `candy-codeshot.phar`; stable `candy-codeshot/v*` tags are reserved for
-maintainers. A GitHub release download lands as a non-executable regular
-file, so run the phar through PHP: `php candy-codeshot.phar`. The phar
-needs PHP 8.3+ with `mbstring`; `--format png` additionally needs `ext-gd`.
+maintainers — and **none has been cut yet**, so every artifact on that channel
+is a dev build and says so: `--version` prints the `dev-<short-sha>` stamp the
+build carried, never a release number. The `0.1.0` in
+`SugarCraft\CodeShot\Support\Version::CURRENT` is what a source checkout
+prints; it becomes a release identity only when the first `candy-codeshot/v0.1.0`
+tag lands and CURRENT moves in lockstep with it. A GitHub release download
+lands as a non-executable regular file, so run the phar through PHP:
+`php candy-codeshot.phar`. The phar needs PHP 8.3+ with `mbstring`;
+`--format png` additionally needs `ext-gd`.
 
 ### Verify the phar
 
@@ -51,6 +57,15 @@ curl -LO https://github.com/detain/sugarcraft/releases/download/candy-codeshot/l
 sha256sum -c candy-codeshot.phar.sha256   # integrity
 grep -m1 . candy-codeshot.phar.commit     # which build you actually hold
 ```
+
+`php -d phar.readonly=0 tools/build-phar.php` writes those two honest legs
+beside the artifact it builds (`dist/candy-codeshot.phar.sha256` and
+`dist/candy-codeshot.phar.commit`), so the same recipe checks a local build —
+run `sha256sum -c` from the artifact's directory, since the sidecar names the
+phar by basename. The signing legs (`.sha256.sig`, `.minisig`) and the
+`.pins.json` sibling map are written by the release workflow rather than the
+build script: the fleet signing key is owner key material, and the pin map is
+the workflow's own inject step.
 
 The `.sig` / `.minisig` sidecars carry a minisign signature over the
 `.sha256` body made with the sugarcraft-wide fleet keypair (one keypair

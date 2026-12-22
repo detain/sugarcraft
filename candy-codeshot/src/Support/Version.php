@@ -14,6 +14,13 @@ namespace SugarCraft\CodeShot\Support;
  * tells the truth. The stamp wins when present; CURRENT is the fallback
  * outside any archive. Bump CURRENT in lockstep with the release tag, never
  * fork the literal into bin/ or the docs.
+ *
+ * CURRENT is the CHECKOUT identity, never an archive's. While no
+ * `candy-codeshot/v*` tag has been cut, an archive that fell through to
+ * CURRENT would print `0.1.0` — a release number for a release that never
+ * existed. The stamp grammar below is what refuses that: every dev stamp the
+ * builder can write is one the reader reports, so an untagged build says
+ * `dev-*` instead of borrowing the release line.
  */
 final class Version
 {
@@ -26,9 +33,12 @@ final class Version
     private const COMPARABLE = '/^\d+\.\d+\.\d+$/';
 
     /**
-     * CI rolling-build stamps: 'dev-' + 7..40 hex commit characters.
+     * Dev-build stamps: 'dev-' + 7..40 hex commit characters, or the
+     * 'dev-build' sentinel a build carries when git named no commit. The
+     * grammar is the fleet's (sugar-releases PharVersion::DEV): a stamp the
+     * builder may write is a stamp the reader reports, never a fall-through.
      */
-    private const DEV = '/^dev-[0-9a-f]{7,40}$/';
+    private const DEV = '/^dev-(?:[0-9a-f]{7,40}|build)$/';
 
     private function __construct()
     {
@@ -77,8 +87,10 @@ final class Version
     /**
      * Shared normalization for release and CI-dev build stamps: strips the
      * release-tag prefix and an optional 'v', then accepts either a comparable
-     * release or a dev-<sha> stamp. Describe forms and 'dev-build' stay
-     * unreportable and render as {@see CURRENT}.
+     * release or a dev identity. A describe form carrying a `-N-g<sha>` suffix
+     * stays unreportable and renders as {@see CURRENT}; 'dev-build' renders as
+     * itself, because naming no commit is honest while borrowing CURRENT's
+     * release number is not.
      */
     private static function normalizeVersion(string $stamped): ?string
     {

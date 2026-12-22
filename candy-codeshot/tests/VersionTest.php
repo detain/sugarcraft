@@ -40,9 +40,19 @@ final class VersionTest extends TestCase
         self::assertSame('dev-' . str_repeat('a', 40), self::normalize('dev-' . str_repeat('a', 40)));
     }
 
+    public function testTheDevBuildSentinelReportsItself(): void
+    {
+        // The phantom, pinned shut: an untagged manual build used to stamp the
+        // bare 'dev-build', this grammar refused it, and resolve() fell
+        // through to CURRENT — printing `candy-codeshot 0.1.0`, a release that
+        // was never cut. 'dev-build' is a dev identity (the fleet grammar,
+        // sugar-releases PharVersion::DEV) and now says so out loud.
+        self::assertSame('dev-build', self::normalize('dev-build'));
+        self::assertSame('dev-build', self::normalize('candy-codeshot/dev-build'));
+    }
+
     public function testUnreportableStampsYieldNull(): void
     {
-        self::assertNull(self::normalize('dev-build'));
         self::assertNull(self::normalize('0.1.2-14-g1a2b3c4'));
         self::assertNull(self::normalize('dev-1a2b3c'));
         self::assertNull(self::normalize('not-a-version'));
