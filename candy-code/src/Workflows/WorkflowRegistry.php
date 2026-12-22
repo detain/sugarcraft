@@ -2008,7 +2008,7 @@ final class WorkflowRegistry
         if (!is_array($clause)) {
             throw new WorkflowLoadException(
                 "{$where} \"when\" must be a map carrying one of all, any, equals, contains, matches (with stage), got "
-                . get_debug_type($clause) . (WorkflowKeyRemedy::condition('when', $clause, ['always']) ?? '')
+                . get_debug_type($clause) . (WorkflowKeyRemedy::condition('when', $clause, ['always']) ?? WorkflowKeyRemedy::clause('when', $clause))
             );
         }
 
@@ -2071,7 +2071,7 @@ final class WorkflowRegistry
         if (!is_array($clause)) {
             throw new WorkflowLoadException(
                 "{$where} \"loop\" \"until\" must be a map carrying one of all, any, equals, contains, matches (with stage), got "
-                . get_debug_type($clause)
+                . get_debug_type($clause) . WorkflowKeyRemedy::clause('until', $clause, is_string($stage['name'] ?? null) ? $stage['name'] : '<name>')
             );
         }
 
@@ -2847,8 +2847,8 @@ final class WorkflowRegistry
     {
         $map = $stage['from'];
         $at = "{$where} \"from\"";
-        if (!is_array($map)) {
-            throw new WorkflowLoadException("{$at} must be a map, got " . get_debug_type($map));
+        if (!is_array($map) || ($map !== [] && array_is_list($map))) {
+            throw new WorkflowLoadException("{$at} must be a map" . WorkflowKeyRemedy::source($map, $priorStages));
         }
 
         $this->requireNoUnknownTaskKeys($map, $at, self::YAML_FROM_KEYS);

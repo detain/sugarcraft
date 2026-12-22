@@ -30,7 +30,7 @@ final class WorkflowKeyRemedy
         'alwaysrun' => ['always'], 'runalways' => ['always'], 'finally' => ['always'], 'final' => ['always'], 'onfailure' => ['always'], 'onerror' => ['always'], 'cleanup' => ['always'], 'teardown' => ['always'],
         'finalbudget' => ['finalTokens'], 'reservetokens' => ['finalTokens'], 'reserve' => ['finalTokens'], 'finalreserve' => ['finalTokens'],
         'output' => ['result'], 'outputs' => ['result'], 'return' => ['result'], 'returns' => ['result'], 'results' => ['result'], 'answer' => ['result'], 'returnvalue' => ['result'],
-        'timeoutseconds' => ['timeout'], 'concurrency' => ['chunk', 'maxConcurrent'], 'parallelism' => ['chunk', 'maxConcurrent'],
+        'timeoutseconds' => ['timeout'], 'timeoutsecs' => ['timeout'], 'concurrency' => ['chunk', 'maxConcurrent'], 'parallelism' => ['chunk', 'maxConcurrent'],
     ];
 
     /** Top-level keys under which others list what is to run at the end in any case. */
@@ -55,6 +55,15 @@ final class WorkflowKeyRemedy
         }
         if (\in_array($flat, self::ORDER, true)) {
             return ' (delete it: stages run in the order they are written, and those that may run at once are the agents of one `type: parallel` stage)';
+        }
+        if ($flat === 'timeoutminutes' && \in_array('timeout', $supported, true)) {
+            return ' (write `timeout:` with the number of seconds)';
+        }
+        if ($flat === 'env' && \in_array('prompt', $supported, true)) {
+            return ' (a command takes its variables on its line, `command: ["env","NAME=value","program"]`; an agent is told what it needs in its prompt)';
+        }
+        if ($flat === 'reviewer' && \in_array('reviewers', $supported, true)) {
+            return ' (did you mean "reviewers"? It is a list: `reviewers: [{...}]`)';
         }
         foreach (self::ALIASES[$flat] ?? [] as $meant) {
             if (\in_array($meant, $supported, true)) {
@@ -86,8 +95,76 @@ final class WorkflowKeyRemedy
             'always' => ' (write `always: true`: the stage runs however the run ends)',
             'failure', 'onfailure', 'cancelled', 'canceled', 'onerror', 'successfailure', 'alwaysfailure' => ' (write `always: true` and let the stage look at {{run.status}}, which is completed, failed, cancelled or paused)',
             'success', 'onsuccess' => ' (delete it: a stage runs only while the run is well)',
-            default => null,
+            default => strtolower($key) === 'when' || ($clause = self::clause('when', $value)) === '' || str_contains($clause, '<') ? null : ' (w' . substr($clause, 3) . ')',
         };
+    }
+
+    /**
+     * What to write for a `when:` or `until:` given as one text, as other
+     * tools have it: `{{check.output}} == yes`, `steps.check.outputs.ok`.
+     *
+     * @param ?string $self the stage of an `until:`, which looks at its own answer
+     */
+    public static function clause(string $key, mixed $value, ?string $self = null): string
+    {
+        if (!\is_string($value) || trim($value) === '') {
+            return '';
+        }
+        $text = trim((string) preg_replace('/\$?\{\{\s*|\s*\}\}/', '', $value));
+        preg_match('/^(?:(?:steps|needs|stages)\.)?([A-Za-z_][\w-]*)([.\/][\w.\/-]+)?(?:\s*(==+|contains|includes)\s*(.+))?$/', $text, $said);
+        $wanted = trim($said[4] ?? '', " \t\"'");
+        $pointer = self::pointer($said[2] ?? '');
+        $leaf = match (true) {
+            $wanted !== '' => ['stage' => $said[1]] + ($pointer === null ? [] : ['pointer' => $pointer]) + [str_starts_with($said[3], '=') ? 'equals' : 'contains' => $wanted],
+            $pointer !== null => ['stage' => $said[1], 'pointer' => $pointer, 'equals' => 'true'],
+            $self !== null => ['stage' => $self, 'contains' => $text],
+            default => ['stage' => $said[1] ?? '<name>', 'contains' => '<text>'],
+        };
+
+        return ". Write {$key}: " . self::json($leaf);
+    }
+
+    /**
+     * What to write for a `from:` that is no map: a token, a name, a pattern
+     * or the list itself.
+     *
+     * @param list<string> $before the stages before this one
+     */
+    public static function source(mixed $value, array $before): string
+    {
+        if (\is_array($value)) {
+            return ', got a list. Hand the list over in the context, under a name, and write from: {"context":"<name>"}';
+        }
+        $text = \is_string($value) ? trim((string) preg_replace('/\$?\{\{\s*|\s*\}\}/', '', $value)) : '';
+        $said = ', got ' . get_debug_type($value);
+        if (str_contains($text, '*')) {
+            return $said . '. Write from: ' . self::json(['glob' => $text]);
+        }
+        if (preg_match('/^(?:(?:steps|needs|stages)\.)?([A-Za-z_][\w-]*)([.\/][\w.\/-]+)?$/', $text, $parts) !== 1) {
+            return $said . '. Write from: {"stage":"<name>","pointer":"/<list>"} or from: {"context":"<name>"}';
+        }
+        $pointer = self::pointer($parts[2] ?? '');
+        if (\in_array($parts[1], $before, true)) {
+            return $said . '. Write from: ' . self::json(['stage' => $parts[1], 'pointer' => $pointer ?? '']);
+        }
+
+        return $said . '. Write from: ' . self::json(['context' => $parts[1]]) . ($pointer === null ? '' : ', and hand the list itself over under that name');
+    }
+
+    /** The JSON pointer a path such as `.outputs.ok` means; null for the whole answer. */
+    private static function pointer(string $path): ?string
+    {
+        $names = array_values(array_filter(preg_split('/[.\/]/', $path) ?: [], static fn (string $name): bool => $name !== ''));
+        if (\in_array($names[0] ?? '', ['output', 'outputs', 'result', 'data', 'json'], true)) {
+            array_shift($names);
+        }
+
+        return $names === [] ? null : '/' . implode('/', $names);
+    }
+
+    private static function json(mixed $value): string
+    {
+        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}';
     }
 
     /** What to write for a `type:` no stage has, as a sentence of its own, or ''. */

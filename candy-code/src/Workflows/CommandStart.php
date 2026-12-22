@@ -127,8 +127,8 @@ final class CommandStart
     }
 
     /**
-     * The words as the shell line their author had in mind: operators, `~` and
-     * variables bare, the rest quoted where it needs it.
+     * The words as the shell line their author had in mind: operators, `~`,
+     * variables and file patterns bare, the rest quoted where it needs it.
      *
      * @param list<string> $argv
      */
@@ -139,7 +139,7 @@ final class CommandStart
         }
 
         return implode(' ', array_map(
-            static fn (string $word): string => preg_match(self::OPERATOR, $word) === 1 || preg_match('#^(?:~|\$)[\w/.${}(-]*#', $word) === 1 || preg_match('/^\{\{[^{}]*\}\}$/', $word) === 1
+            static fn (string $word): string => preg_match(self::OPERATOR, $word) === 1 || preg_match('#^(?:~|\$)[\w/.${}(-]*#', $word) === 1 || preg_match('#^[\w./*?-]*[*?][\w./*?-]*$#D', $word) === 1 || preg_match('/^\{\{[^{}]*\}\}$/', $word) === 1
                 ? $word
                 : substr(CommandStageRunner::commandLine(['x', $word]), 2),
             $argv,

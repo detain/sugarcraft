@@ -299,9 +299,21 @@ final class PlanSurroundingsLintTest extends TestCase
         yield 'a file in a directory to come' => ['command: [cat, r.txt], cwd: out/deep', null];
         yield 'a directory behind a link that leads out' => ['command: [ls], cwd: away', 'warning'];
         yield 'a file outside the project' => ['command: [cat, ../r.txt]', 'warning'];
+        yield 'a command a rule allows where no directory is named' => ['command: [mkdir, x], cwd: out', 'warning'];
         yield 'a command that is asked about anywhere' => ['command: [make, x], cwd: out', 'error'];
         yield 'a command that is asked about' => ['command: [git, push]', 'error'];
         yield 'a command a rule denies anywhere' => ['command: [tail, r.txt], cwd: out', 'error'];
+    }
+
+    /** A resume starts with the files as they are, whatever its finished stages could have made. */
+    public function testAResumeWhoseFirstDirectoryIsMissingIsToldSo(): void
+    {
+        $plan = "name: c\nstages:\n  - {name: make, prompt: make it}\n  - {name: use, type: command, command: [make], cwd: out}\n";
+        $around = new PlanSurroundings([], root: $this->root, gate: new PermissionGate(PermissionMode::Default), carried: 1);
+        $said = $this->findings($plan, $around)[0]['message'];
+
+        self::assertStringContainsString('cwd "out" is no directory inside the project root', $said);
+        self::assertStringNotContainsString('permissionRules', $said, 'no rule would help');
     }
 
     public function testARuleThatNamesTheDirectoryIsHeldAgainstWhereALinkLeadsByThen(): void
@@ -334,7 +346,7 @@ final class PlanSurroundingsLintTest extends TestCase
         self::assertSame(['warning'], array_column($filled, 'severity'));
         self::assertStringContainsString('"Bash(make *)"', $filled[0]['message']);
         self::assertSame([], $this->findings($plan("    command: [make, '{{target}}']\n"), $gate('Bash(make *)')));
-        self::assertSame(['warning'], array_column($this->findings($plan("    command: [make]\n    when: {stage: x, contains: y}\n"), $gate()), 'severity'));
+        self::assertSame(['warning', 'warning'], array_column($this->findings($plan("    command: [make]\n    when: {stage: x, contains: y}\n"), $gate()), 'severity'));
         self::assertSame([], $this->findings($plan("    command: [make]\n")), 'no gate to ask');
     }
 

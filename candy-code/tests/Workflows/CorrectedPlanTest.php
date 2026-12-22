@@ -170,6 +170,21 @@ final class CorrectedPlanTest extends TestCase
         yield 'condition on the run' => ["  - {name: a, always: true, prompt: p, when: {stage: run, equals: failed}}\n", 'stage: run,', 'stage: run, pointer: /status,', [], 'Write pointer: /status beside it'];
         yield 'reserve for nobody' => ["  - {name: a, prompt: p}\nconfig: {finalTokens: 5}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on the stage it is meant for'];
 
+        $on = static fn (string $keys): string => "  - {name: a, prompt: p, {$keys}}\n";
+        yield 'condition as an expression' => [self::TYPED . $on("when: '{{typed.sha}} == abc'"), "'{{typed.sha}} == abc'", '{"stage":"typed","pointer":"/sha","equals":"abc"}'];
+        yield 'condition of another tool' => [self::TYPED . $on("if: \"steps.typed.outputs.sha == 'abc'\""), "if: \"steps.typed.outputs.sha == 'abc'\"", 'when: {"stage":"typed","pointer":"/sha","equals":"abc"}'];
+        yield 'condition that is a name' => [$find . $on('when: find'), 'when: find', 'when: {"stage":"find","contains":"<text>"}'];
+        yield 'condition on nobody' => [$find . $on('when: {stage: fidn, contains: x}'), 'stage: fidn', 'stage: find'];
+        yield 'loop until a word' => ["  - {name: a, prompt: p, loop: {max: 3, until: PASS}}\n", 'until: PASS', 'until: {"stage":"a","contains":"PASS"}'];
+        yield 'items as a token' => [self::TYPED . "  - {name: a, type: parallel, prompt: 'p {{item}}', from: '{{typed.files}}'}\n", "'{{typed.files}}'", '{"stage":"typed","pointer":"/files"}'];
+        yield 'items as a name' => ["  - {name: a, type: parallel, prompt: 'p {{item}}', from: rows}\n", 'from: rows', 'from: {"context":"rows"}', ['rows' => ['a']]];
+        yield 'items as a sentence' => [self::TYPED . "  - {name: a, type: parallel, prompt: 'p {{item}}', from: the files of typed}\n", 'the files of typed', '{"stage":"typed","pointer":"/files"}', [], 'Write from: {"stage":"<name>","pointer":"/<list>"}'];
+        yield 'items as a pattern' => ["  - {name: a, type: parallel, prompt: 'p {{path}}', from: 'src/*.php'}\n", "'src/*.php'", '{"glob":"src/*.php"}'];
+        yield 'items in the plan' => ["  - {name: a, type: parallel, prompt: 'p {{item}}', from: [x, y]}\n", 'from: [x, y]', 'from: {"context":"rows"}', ['rows' => ['x', 'y']], 'write from: {"context":"<name>"}'];
+        yield 'minutes' => [$on('timeout-minutes: 5'), 'timeout-minutes: 5', 'timeout: 300', [], 'write `timeout:` with the number of seconds'];
+        yield 'one reviewer' => ["  - {name: a, type: review-fix, max: 3, reviewer: {name: r, prompt: p, tools: []}, fixer: {prompt: f}}\n", 'reviewer: {name: r, prompt: p, tools: []}', 'reviewers: [{name: r, prompt: p, tools: []}]', [], 'did you mean "reviewers"? It is a list'];
+        yield 'files into a file' => [$command('command: [ls, "src/*.php", ">", "out.txt"]'), 'command: [ls, "src/*.php", ">", "out.txt"]', 'command: ["bash","-c","ls src/*.php > out.txt"]'];
+
         yield 'result under another name' => [$find . "outputs: '{{find.output}}'\n", 'outputs', 'result', [], 'did you mean "result"'];
         yield 'result of several' => [self::TYPED . "result: {sha: '{{typed.sha}}'}\n", "result: {sha: '{{typed.sha}}'}", 'result: {stage: typed}'];
         yield 'result of nobody' => [$find . "result: {stage: fidn}\n", 'result: {stage: fidn}', 'result: {stage: find}'];

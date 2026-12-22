@@ -131,7 +131,7 @@ final class WorkflowKeyAudit
         $known = [...WorkflowRegistry::YAML_STAGE_KEYS, ...WorkflowRegistry::YAML_TASK_KEYS];
         $this->check($stage, $where, $supported, known: $known, misplaced: $misplaced);
 
-        if (is_array($stage['from'] ?? null)) {
+        if (is_array($stage['from'] ?? null) && ($stage['from'] === [] || !array_is_list($stage['from']))) {
             $this->check($stage['from'], $where . ' "from"', WorkflowRegistry::YAML_FROM_KEYS);
         }
         match (true) {

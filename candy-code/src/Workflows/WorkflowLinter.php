@@ -148,6 +148,7 @@ final class WorkflowLinter
             $stageTokens = self::stageEngineTokens($stage);
             self::checkCommandTokens($stageName, $stage, $ordinal, $producers, $outputs, $seedContext + $stageTokens, $findings);
             self::checkLoop($type, $stageName, $stage, $findings);
+            self::checkWhen($stageName, $stage, [...self::stageNames(array_slice($workflow->stages, 0, $ordinal - 1)), ...array_keys(array_filter($producers + $outputs, static fn (int $made): bool => $made < $ordinal)), ...array_keys($seedContext)], $findings);
             self::checkDataFanOut($stageName, $stage, $ordinal, $outputs, $findings);
             if ($type === 'review-fix') {
                 self::checkReviewFix($stageName, $stage, $workflow, $findings);
@@ -1006,6 +1007,25 @@ final class WorkflowLinter
         }
 
         return $steps;
+    }
+
+    /**
+     * A condition on a stage that has not run by then reads nothing.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param list<string> $before what can be read by then, `run` aside
+     * @param list<array{severity: string, stage: string, message: string}> $findings
+     */
+    private static function checkWhen(string $stageName, array $stage, array $before, array &$findings): void
+    {
+        foreach (is_array($stage['when'] ?? null) ? array_unique(WorkflowBuilder::clauseStages($stage['when'])) : [] as $read) {
+            if ($read === 'run' || in_array($read, $before, true)) {
+                continue;
+            }
+            $meant = NearestName::of($read, $before);
+            self::add($findings, 'warning', $stageName, "when reads \"{$read}\", and no stage before this one has that name, so there is nothing to compare: the stage is skipped, or with empty: true it always runs. "
+                . ($meant === null ? 'Name a stage that comes before this one.' : "Did you mean stage: {$meant}?"));
+        }
     }
 
     /**
