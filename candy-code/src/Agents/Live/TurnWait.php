@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents\Live;
 
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Context\HistoryMemo;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Permissions\AskOrigin;
 use SugarCraft\Code\Role;
@@ -58,16 +59,28 @@ enum TurnWait
     }
 
     /**
-     * The turn's calls that have no result yet, by call id. Only the rows
-     * since its prompt are walked: this runs on every tick.
+     * The turn's calls that have no result yet, by call id. This is asked on
+     * every tick and a turn can be thousands of rows long, so the rows since
+     * its prompt are walked once per history, kept apart for each chat: two
+     * tabs at work would otherwise push each other's answer out.
      *
      * @return array<string, Message>
      */
     private static function openCalls(Chat $chat): array
     {
+        return HistoryMemo::remember($chat->agentLive(), 'turn-open-calls', $chat->history, static fn (): array => self::callsWithoutResult($chat->history));
+    }
+
+    /**
+     * @param list<Message> $history
+     *
+     * @return array<string, Message>
+     */
+    private static function callsWithoutResult(array $history): array
+    {
         $open = [];
-        for ($i = \count($chat->history) - 1; $i >= 0; --$i) {
-            $row = $chat->history[$i];
+        for ($i = \count($history) - 1; $i >= 0; --$i) {
+            $row = $history[$i];
             if ($row->pendingToolCallId !== null) {
                 $open[$row->pendingToolCallId] = $row;
             } elseif ($row->role === Role::User && !$row->uiOnly) {

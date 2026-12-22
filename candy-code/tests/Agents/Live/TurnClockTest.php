@@ -16,6 +16,7 @@ use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Context\HistoryMemo;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Events\TokenDelta;
@@ -111,6 +112,31 @@ final class TurnClockTest extends TestCase
         $chat = $this->pump($chat, 0.0);
         self::assertStringNotContainsString('no tokens', self::frame($this->pump($chat, 59.0)));
         self::assertStringContainsString('no tokens for 1:01', self::frame($this->pump($chat, 2.0)), 'counted from the end of the tool');
+    }
+
+    /** A tick walks no rows: a turn can be thousands long. Two tabs do not undo each other's answer. */
+    public function testATickDoesNotWalkTheTurnsRowsAgain(): void
+    {
+        $chat = $this->turn();
+        $this->inbox[] = [1, new ToolStarted('call_1', 'Bash', ['command' => 'make test'])];
+        $chat = $this->pump($chat, 1.0);
+        $firstInbox = $this->inbox;
+        $this->setUp();
+        $other = $this->pump($this->turn(), 1.0);
+        $firstClock = $chat->turnClock();
+
+        $computed = HistoryMemo::computed();
+        for ($i = 0; $i < 50; ++$i) {
+            $firstClock->observe($chat);
+            $other->turnClock()->observe($other);
+        }
+        self::assertSame($computed, HistoryMemo::computed());
+        self::assertSame(TurnWait::Work, $firstClock->wait());
+        self::assertSame(TurnWait::Model, $other->turnClock()->wait());
+
+        $firstInbox[] = [1, new ToolFinished('call_1', 'Bash', new ToolResult('call_1', 'ok'))];
+        [$chat] = $chat->update(new ToolEventPumpMsg());
+        self::assertSame(TurnWait::Model, $chat->turnClock()->wait(), 'a changed row is seen');
     }
 
     public function testASubAgentAtWorkIsNotASilentModel(): void
