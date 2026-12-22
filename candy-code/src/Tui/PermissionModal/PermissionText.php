@@ -47,6 +47,23 @@ final class PermissionText
 
     public const COMMAND_TAIL_ROWS = 3;
 
+    /**
+     * What a terminal draws nothing (or anything at all) for, beside the bidi
+     * marks and joiners {@see Sanitize::visibleControls()} spells: the zone
+     * sentinels, planes 15 and 16, plane 14 with its tag characters and
+     * variation selectors, the line and paragraph separators, and the other
+     * characters Unicode calls default-ignorable (soft hyphen, fillers,
+     * invisible operators). A variation selector right after the emoji it
+     * belongs to is left alone: that is one picture, and it is drawn.
+     */
+    private const UNSEEN = '/[\x{E000}\x{E001}\x{E0000}-\x{E0FFF}\x{F0000}-\x{10FFFF}\x{AD}\x{34F}\x{61C}\x{115F}\x{1160}'
+        . '\x{17B4}\x{17B5}\x{180B}-\x{180F}\x{200B}\x{200E}\x{200F}\x{2028}-\x{202E}\x{2060}-\x{206F}\x{3164}\x{FE00}-\x{FE0D}'
+        . '\x{FEFF}\x{FFA0}\x{FFF0}-\x{FFFB}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}]'
+        . '|(?<!' . self::EMOJI . ')(?<![#*0-9](?=.\x{20E3}))[\x{FE0E}\x{FE0F}]/u';
+
+    /** A character that can be an emoji. Not `\p{Extended_Pictographic}`: PCRE2 before 10.40 refuses the whole pattern. */
+    private const EMOJI = '[\p{So}\x{203C}\x{2049}\x{2139}\x{2194}-\x{21AA}\x{25FD}\x{25FE}\x{3030}\x{303D}\x{1F3FB}-\x{1F3FF}]';
+
     /** The fewest rows an elided command takes: its head, the count, its tail. */
     public const COMMAND_MIN_ROWS = 3;
 
@@ -164,11 +181,13 @@ final class PermissionText
      * the text either side of it, so the row would show `/tmp` for an argument
      * that is really `/<U+E000>tmp`, and a gate must not show anything other
      * than what will run. The private-use planes 15 and 16 are spelled the
-     * same way: no two fonts draw them alike, most draw nothing.
+     * same way: no two fonts draw them alike, most draw nothing. So is every
+     * character that is meant to draw nothing ({@see UNSEEN}): a command that
+     * holds one looks the same as the command without it.
      */
     public static function visible(string $text): string
     {
-        return self::spellPrivateUse(str_replace("\t", str_repeat(' ', Width::TAB_WIDTH), Sanitize::visibleControls($text)));
+        return self::spellUnseen(str_replace("\t", str_repeat(' ', Width::TAB_WIDTH), Sanitize::visibleControls($text)));
     }
 
     /**
@@ -181,15 +200,15 @@ final class PermissionText
      */
     public static function visibleOneLine(string $text): string
     {
-        return self::spellPrivateUse(Sanitize::visibleControls($text, false));
+        return self::spellUnseen(Sanitize::visibleControls($text, false));
     }
 
-    /** The zone sentinels and every character of planes 15 and 16 as `<U+XXXX>`; $text is valid UTF-8. */
-    private static function spellPrivateUse(string $text): string
+    /** Every character {@see UNSEEN} matches as `<U+XXXX>`; $text is valid UTF-8. */
+    private static function spellUnseen(string $text): string
     {
         return (string) preg_replace_callback(
-            '/[\x{E000}\x{E001}\x{F0000}-\x{10FFFF}]/u',
-            static fn (array $match): string => sprintf('<U+%X>', mb_ord($match[0])),
+            self::UNSEEN,
+            static fn (array $match): string => sprintf('<U+%04X>', mb_ord($match[0])),
             $text,
         );
     }

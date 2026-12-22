@@ -117,6 +117,20 @@ final class HostedPromptTest extends TestCase
         }
     }
 
+    /** Characters no terminal draws are spelled out, and the box still closes: its rows are counted as they are shown. */
+    public function testACommandHoldingInvisibleCharactersShowsThemInsideTheBox(): void
+    {
+        $hidden = "\u{AD}\u{34F}\u{3164}\u{FE0F}\u{E0041}\u{E0072}\u{E0100}\u{F0001}";
+        foreach ([[50, 20], [40, 10]] as [$cols, $rows]) {
+            $app = $this->hosted($cols, $rows, 'Bash', ['command' => "rm -rf build{$hidden} && echo done"]);
+            $seen = self::walk($app);
+            self::assertStringContainsString('build<U+00AD><U+034F><U+3164><U+FE0F><U+E0041><U+E0072><U+E0100><U+F0001>&&echodone', $seen, "{$cols}x{$rows}");
+            foreach (explode("\n", self::box($app)) as $row) {
+                self::assertMatchesRegularExpression('/[╮│╯┤]$/u', $row, "{$cols}x{$rows}");
+            }
+        }
+    }
+
     /** The full view shows a long argument whole: there is no further key that would. */
     public function testTheFullViewLeavesNothingOutOfALongArgument(): void
     {

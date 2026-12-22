@@ -160,6 +160,31 @@ final class PermissionModalWrapTest extends TestCase
         self::assertSame($shown, PermissionText::visibleOneLine($raw));
     }
 
+    /** The command `rm -rf /tmp/x<U+200B>` must not look like `rm -rf /tmp/x`. */
+    public function testCharactersThatDrawNothingAreShownAsCodepointEscapes(): void
+    {
+        foreach ([
+            0xAD, 0x34F, 0x61C, 0x115F, 0x1160, 0x17B4, 0x180B, 0x180E, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2028, 0x202A, 0x202E,
+            0x2060, 0x2064, 0x2066, 0x206F, 0x3164, 0xFE00, 0xFE0E, 0xFE0F, 0xFEFF, 0xFFA0, 0xFFF9, 0x1D173,
+            0xE0001, 0xE0041, 0xE007F, 0xE0100, 0xE01EF, 0xE0FFF,
+        ] as $codepoint) {
+            $raw = 'rm a' . mb_chr($codepoint) . 'b';
+            $shown = sprintf('rm a<U+%04X>b', $codepoint);
+
+            self::assertSame($shown, $this->wrap($raw, 90));
+            self::assertSame($shown, PermissionText::visibleOneLine($raw));
+        }
+    }
+
+    public function testAVariationSelectorOfAnEmojiIsLeftAlone(): void
+    {
+        foreach (["warning \u{26A0}\u{FE0F} ok", "1\u{FE0F}\u{20E3}", "\u{2139}\u{FE0F}", "\u{2194}\u{FE0F}", "\u{25FE}\u{FE0E}"] as $text) {
+            self::assertSame($text, $this->wrap($text, 60));
+        }
+        self::assertSame('1<U+FE0F>2', $this->wrap("1\u{FE0F}2", 60));
+        self::assertSame("\u{26A0}\u{FE0F}<U+FE0F>", $this->wrap("\u{26A0}\u{FE0F}\u{FE0F}", 60));
+    }
+
     public function testInvalidUtf8IsRepairedNotDropped(): void
     {
         $out = $this->wrap("cat \xff\xfeboot.bin", 60);

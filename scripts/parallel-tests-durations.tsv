@@ -12,7 +12,7 @@ candy-code/tests/Cli/WorkflowSubcommandTest.php	24.660	39
 candy-code/tests/TreeWideGuardRosterTest.php	24.059	17
 candy-code/tests/Chat/BackgroundStopPollWakeTest.php	22.009	4
 candy-code/tests/Cli/BootstrapLaunchNoticeRoutingTest.php	21.591	23
-candy-code/tests/Renderer/HostedPromptTest.php	21.537	12
+candy-code/tests/Renderer/HostedPromptTest.php	21.537	13
 candy-code/tests/Tools/BuiltIn/LsTest.php	20.246	20
 candy-code/tests/LSP/LspConnectionFrameCapTest.php	20.197	7
 candy-code/tests/Chat/BackgroundSpawnPollWakeTest.php	20.047	1
@@ -1634,7 +1634,7 @@ candy-code/tests/Chat/WebSearchCommandTest.php	0.013	28
 candy-code/tests/Tools/BuiltIn/BashExitCodeTest.php	0.013	3
 candy-code/tests/Hooks/HookEnvelopeTest.php	0.013	20
 candy-code/tests/Agents/AgentPresetSkipMalformedFileTest.php	0.013	12
-candy-code/tests/Renderer/PermissionModalWrapTest.php	0.013	23
+candy-code/tests/Renderer/PermissionModalWrapTest.php	0.013	25
 candy-code/tests/Server/HostAndOriginGuardTest.php	0.013	12
 candy-code/tests/Agents/Live/AgentInboxTest.php	0.013	10
 candy-code/tests/Commands/MenuBarLabelDerivationTest.php	0.013	11
