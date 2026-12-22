@@ -197,6 +197,8 @@ documents the protocol and the UI).
   the fast lane where the model has them, and the permission mode
   (changeable); plus the branch chip, whose PR dot and CI
   status come from the server's workspace facts.
+  While a workflow works a chip names it with its stage and agents and opens
+  the run; several are counted, and the chip opens the Workflows panel.
 - **Reconnects** after 0.5 s doubling to 15 s (±30 % jitter) with a fresh
   ticket, resuming every followed session from its gap-free `seq` cursor. Six
   tries make up the ladder; a connection held stable for a minute re-arms it,

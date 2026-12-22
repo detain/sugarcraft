@@ -88,4 +88,21 @@ test.describe('session panels', () => {
     // The follow-up is a run of its own, writing on in the same transcript.
     await expect(page.getByTestId('agents-panel').getByTestId('agent-node')).toHaveCount(2)
   })
+
+  test('a background session the session started is in its tree of runs and opens there', async ({ page, server }) => {
+    await openApp(page, server)
+    await newSession(page)
+    await page.getByTestId('panels-toggle').click()
+    await page.getByTestId('panel-tab-background').click()
+    await page.getByTestId('bg-task').fill('say hello from the background')
+    await page.getByTestId('bg-task').press('Enter')
+    await expect(page.getByTestId('bg-item').filter({ has: page.getByTestId('bg-own') })).toHaveCount(1)
+
+    await page.getByTestId('panel-tab-agents').click()
+    const node = page.getByTestId('agents-panel').getByTestId('agent-node')
+    await expect(node).toHaveCount(1)
+    await expect(node.getByTestId('agent-kind')).toBeVisible()
+    await node.click()
+    await expect(page.getByTestId('agent-view').getByTestId('agent-transcript')).toContainText('say hello from the background')
+  })
 })

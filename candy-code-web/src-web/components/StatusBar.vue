@@ -11,6 +11,7 @@ import { usePanelsStore } from '../stores/agents/panels'
 import { useAgentsStore } from '../stores/agents/agents'
 import type { SessionState } from '../stores/reducer'
 import ModelPicker from './ModelPicker.vue'
+import WorkflowChip from './agents/WorkflowChip.vue'
 
 const props = defineProps<{
   state: SessionState
@@ -276,6 +277,7 @@ const prLinkable = computed(() => /^https?:\/\//i.test(props.summary?.pr?.url ??
 <template>
   <footer class="status" data-testid="status-bar" :data-status="state.status">
     <span class="item state" :class="state.status">{{ statusText }}</span>
+    <WorkflowChip :state="state" />
     <button v-if="trustAwaiting" type="button" class="item action" data-testid="trust-badge" :title="trustAwaiting === 1 ? t('web.chrome.status.trust_title') : t('web.chrome.status.trust_title_count', { n: trustAwaiting })" @click="panels.show('context')">{{ trustAwaiting === 1 ? t('web.chrome.status.trust') : t('web.chrome.status.trust_count', { n: trustAwaiting }) }}</button>
     <button type="button" class="item action numbers" data-testid="context-meter" :title="t('web.chrome.status.context_title')" @click="panels.show('context')">
       {{ t('web.chrome.status.tokens', { tok: tokens(state.contextTokens) }) }}<template v-if="contextPct !== null"> · {{ contextPct }}%</template>
