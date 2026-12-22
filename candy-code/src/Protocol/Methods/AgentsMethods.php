@@ -410,7 +410,8 @@ final class AgentsMethods
     /** @param list<array<string, mixed>> $stored the run as {@see SessionRuns::one()} answers */
     private static function isStoredFinished(array $stored): bool
     {
-        return $stored !== [] && $stored[0]['status'] !== AgentRunCards::STATUS_RUNNING;
+        // A workflow never had a transcript of its own, so none of it can be gone.
+        return $stored !== [] && $stored[0]['kind'] !== SessionRuns::KIND_WORKFLOW && $stored[0]['status'] !== AgentRunCards::STATUS_RUNNING;
     }
 
     /** @param array<string, mixed> $run */

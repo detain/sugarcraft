@@ -1171,7 +1171,8 @@ scrubbed of terminal escapes and control bytes. A background run's log is found
 through the run's card. Neither method opens the session: one a terminal has
 open answers too, with `open: false` on `agents.subtree`, and its runs can then
 be read but not messaged or controlled. A finished run whose log was swept is
-refused `transcript_expired`, any other without one `transcript_not_found`.
+refused `transcript_expired`, any other without one `transcript_not_found`; so
+is a workflow, whose steps have theirs (`workflow.transcript`).
 
 **Talking to a run.** `agents.message` puts a line from you into a running
 run's mailbox, signed with the key that run checks, which it reads at its

@@ -231,6 +231,16 @@ final class HostRunsMethodsTest extends TestCase
         self::assertStringNotContainsString($this->root, json_encode($answer, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     }
 
+    public function testAFinishedWorkflowHasNoTranscriptThatCouldHaveExpired(): void
+    {
+        $this->startRun();
+        $this->journal->runEnded('completed', 7, 0.0);
+        $row = $this->client->call('session.children', ['sessionId' => $this->session, 'runId' => $this->run])['items'][0];
+        self::assertSame(['completed', 'none'], [$row['status'], $row['transcript']]);
+
+        self::assertSame('transcript_not_found', $this->refusal('agents.transcript', ['agentId' => $this->run]));
+    }
+
     public function testAStepsTranscriptIsReadAndAMessageReachesItsAgent(): void
     {
         $this->startRun();
