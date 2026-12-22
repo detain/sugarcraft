@@ -258,7 +258,8 @@ final class KeyboardHandler
         }
 
         // A permission prompt or a question is modal for the whole screen, so
-        // a focused side pane has no key of its own while one is open: Escape
+        // a focused pane has no key of its own while one is open (the agents
+        // view stands back for it, {@see App::agentsViewInFront()}): Escape
         // answers it (or leaves its note), Enter sends the note, Space types
         // into it, as the prompt's rows and the status bar say. Tab still
         // moves the focus, and the shell's own Ctrl chords still work.
@@ -418,7 +419,7 @@ final class KeyboardHandler
     private static function shellOwnsKeyboard(App $app): bool
     {
         return MenuBar::activeMenu() > 0
-            || $app->pane === Pane::Agents
+            || $app->agentsViewInFront()
             || ($app->pane === Pane::Skills && $app->skillPickerOptions !== [])
             || $app->settingsEditor !== null
             || $app->mediaForm !== null
@@ -617,7 +618,7 @@ final class KeyboardHandler
         }
 
         // Agent view keyboard handling - before generic navigation
-        if ($app->pane === Pane::Agents) {
+        if ($app->agentsViewInFront()) {
             $result = $this->handleAgentViewKey($key, $app);
             if ($result !== null) {
                 return $result;

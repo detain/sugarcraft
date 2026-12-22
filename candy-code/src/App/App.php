@@ -1931,6 +1931,18 @@ final class App implements Model, RevisionCapable
         return $this->mutate(['agentSplitCols' => $cols === null ? null : max(1, $cols)]);
     }
 
+    /**
+     * Whether the full-pane agents view has the screen and the keyboard: it is
+     * focused and nothing asks the user anything. An open prompt or question
+     * lives in the chat, so for as long as one is open the chat is on screen
+     * and answers the keys, as it does over an open Agent View. The focus is
+     * not moved, so the agents view is back once the prompt is answered.
+     */
+    public function agentsViewInFront(): bool
+    {
+        return $this->pane === Pane::Agents && $this->chat?->pendingPermission() === null;
+    }
+
     public function withAgentViewMode(AgentViewMode $v): self
     {
         return $this->mutate(['agentViewMode' => $v]);

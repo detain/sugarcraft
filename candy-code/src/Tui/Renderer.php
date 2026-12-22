@@ -884,7 +884,8 @@ final class Renderer
             return self::renderVideoPlayer($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
-        if ($a->pane === Pane::Agents) {
+        // An open prompt puts the chat in front instead.
+        if ($a->agentsViewInFront()) {
             return self::renderAgentDashboard($a, $cols, $rows, $menuBar, $notice, $bottom, $paneRows);
         }
 
@@ -2798,11 +2799,22 @@ final class Renderer
 
         $focus = $a->pane;
 
-        if ($focus->dockable() && $focus->dockSide() === $side && !$a->isDocked($focus)) {
+        if (self::focusOpensASlot($a) && $focus->dockSide() === $side) {
             $panes[] = $focus;
         }
 
         return $panes;
+    }
+
+    /**
+     * Whether the focused pane is shown beside the chat though it is not
+     * docked. Not the agents view: it is a full-pane view, and on screen here
+     * it only stands back for a prompt ({@see App::agentsViewInFront()}),
+     * which needs the width.
+     */
+    private static function focusOpensASlot(App $a): bool
+    {
+        return $a->pane->dockable() && $a->pane !== Pane::Agents && !$a->isDocked($a->pane);
     }
 
     /**
@@ -2817,7 +2829,7 @@ final class Renderer
         $focus = $a->pane;
         $side = $focus->dockSide();
 
-        if ($side === null || $a->isDocked($focus)) {
+        if ($side === null || !self::focusOpensASlot($a)) {
             return $dock;
         }
 

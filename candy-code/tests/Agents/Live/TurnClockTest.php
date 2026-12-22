@@ -299,6 +299,35 @@ final class TurnClockTest extends TestCase
         }
     }
 
+    /**
+     * The full-pane agents view covers the chat, and the prompt is in the
+     * chat: while one is open the chat is in front, and then the view is back.
+     */
+    public function testAPromptIsShownAndAnsweredOverTheAgentsView(): void
+    {
+        $question = ['question' => 'Which one?', 'choices' => ['a', 'b']];
+        foreach ([[120, 40], [80, 24]] as [$cols, $rows]) {
+            foreach (['Bash' => [['command' => 'make install'], 'make install'], AskUserTool::NAME => [$question, 'Which one?']] as $tool => [$arguments, $shown]) {
+                $this->setUp();
+                [$app] = App::new($this->createMock(ProviderInterface::class), 'test-model')->withChat($this->turn())->update(new WindowSizeMsg($cols, $rows));
+                $app = $app->withPane(Pane::Agents);
+                $where = "{$tool} at {$cols}x{$rows}";
+                $view = Ansi::strip($app->view()->body);
+                self::assertStringNotContainsString(Lang::t('tui.chat.assistant_thinking'), $view, 'fixture: the agents view covers the chat');
+
+                $app = $app->withChat($this->ask($app->chat, $tool, $arguments));
+                $frame = Ansi::strip($app->view()->body);
+                self::assertStringContainsString($shown, $frame, $where);
+                self::assertStringContainsString(Lang::t('tui.status.waiting_for_answer'), $frame, $where);
+
+                [$app] = $app->update(new KeyMsg(KeyType::Escape));
+                self::assertNull($app->chat?->pendingPermission(), "{$where}: the first Escape answers");
+                self::assertSame(Pane::Agents, $app->pane, 'the focus never moved');
+                self::assertStringNotContainsString(Lang::t('tui.chat.assistant_thinking'), Ansi::strip($app->view()->body), 'the agents view is back');
+            }
+        }
+    }
+
     private function turn(): Chat
     {
         $chat = (new Chat(history: [Message::user('go')], backend: new EchoBackend(), inFlight: true, generation: 1, liveToolEvents: $this->inbox))->withSize(160, 60);
