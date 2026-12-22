@@ -539,7 +539,7 @@ candy-code/tests/Tui/ScreenReaderPaletteTailTest.php	1.519	6
 candy-code/tests/Backend/CommandBackendChildAbandonTest.php	1.514	8
 candy-code/tests/Workflows/StageWorktreeIsolationTest.php	1.510	12
 candy-code/tests/Cli/ProjectTierRefusalInventoryTest.php	1.507	15
-tests/Tools/ExtraRootsTest.php	1.500	40
+candy-code/tests/Tools/ExtraRootsTest.php	1.500	40
 candy-code/tests/Session/Gc/GcVacuumTest.php	1.499	4
 candy-code/tests/Cli/WindowsSwapTest.php	1.494	8
 candy-code/tests/Backend/EngineBackendCacheHealthTest.php	1.490	7

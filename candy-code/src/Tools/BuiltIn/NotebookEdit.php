@@ -210,7 +210,7 @@ final readonly class NotebookEdit implements Tool, AcceptsExtraRoots, AcceptsWor
         } elseif ($this->root !== null) {
             $resolved = PathJail::resolve($this->root, $path) ?? $this->extraRoots?->resolveForEdit($path);
             if ($resolved === null) {
-                return new ToolResult(toolCallId: $id, content: FileToolConfinement::missing($path, [$this->root]) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots), isError: true);
+                return new ToolResult(toolCallId: $id, content: FileToolConfinement::missing($path, [$this->root, ...$this->extraRoots?->directories() ?? []]) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots), isError: true);
             }
             $path = $resolved;
         }

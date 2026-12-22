@@ -22,9 +22,9 @@ use SugarCraft\Code\Support\HomeDirectory;
  * up on every call, because the directories such a pattern is written for are
  * created during the session. Containment is checked on the real path by
  * {@see PathJail}, so a link inside one of them that points elsewhere is
- * refused. An entry a WILDCARD found must also be this user's own and be
- * reached without a link: a shared `/tmp` lets anyone create a name that
- * matches. A directory that holds the home directory or the workspace is never
+ * refused. An entry a WILDCARD found, or one that did not exist yet when the
+ * setting was read, must also be this user's own and be no link: a shared
+ * `/tmp` lets anyone create that name first. A directory that holds the home directory or the workspace is never
  * admitted — it would not add a place, it would remove the boundary.
  *
  * THE GRANTS are the same `{path, mode}` patterns, read by the same matcher,
@@ -38,11 +38,14 @@ final class ExtraRoots
     /**
      * @param string $root the workspace root the directories are added to
      * @param list<string> $directories absolute paths or wildcard patterns
+     * @param list<string> $absent the plain paths among them that named no
+     *        directory when the setting was read
      */
     private function __construct(
         private readonly string $root,
         private readonly array $directories,
         private readonly PathJailConfig $grants,
+        private readonly array $absent,
     ) {
     }
 
@@ -52,7 +55,10 @@ final class ExtraRoots
      */
     public static function new(string $root, array $directories = []): self
     {
-        return new self($root, $directories, new PathJailConfig());
+        return new self($root, $directories, new PathJailConfig(), array_values(array_filter(
+            $directories,
+            static fn (string $entry): bool => !is_dir($entry) && !self::isPattern($entry),
+        )));
     }
 
     /** These roots with $grants as the running agent's, replacing any before. */
@@ -115,7 +121,12 @@ final class ExtraRoots
     {
         $found = [];
         foreach ($this->directories as $entry) {
-            foreach (self::isPattern($entry) ? self::matches($entry) : [$entry] as $dir) {
+            $hits = match (true) {
+                \in_array($entry, $this->absent, true) => self::isOwn($entry, \dirname($entry)) ? [$entry] : [],
+                self::isPattern($entry) => self::matches($entry),
+                default => [$entry],
+            };
+            foreach ($hits as $dir) {
                 $real = realpath($dir);
                 if ($real !== false && is_dir($real) && !self::tooBroad($real, $this->root)) {
                     $found[] = $real;
@@ -214,26 +225,33 @@ final class ExtraRoots
 
     /**
      * The directories a wildcard entry names, without the ones somebody else
-     * put there: each must belong to this user and be the very directory its
-     * spelling says, with no link followed past the pattern's literal part.
+     * put there ({@see isOwn()}).
      *
      * @return list<string>
      */
     private static function matches(string $pattern): array
     {
         $literal = substr($pattern, 0, (int) strrpos(substr($pattern, 0, strcspn($pattern, '*?[')), '/'));
-        $base = realpath($literal === '' ? '/' : $literal);
-        if ($base === false) {
-            return [];
-        }
-
-        $uid = \function_exists('posix_geteuid') ? posix_geteuid() : null;
 
         return array_values(array_filter(
             glob(rtrim($pattern, '/'), GLOB_ONLYDIR | GLOB_NOSORT) ?: [],
-            static fn (string $dir): bool => realpath($dir) === rtrim($base, '/') . substr($dir, \strlen($literal))
-                && ($uid === null || @fileowner($dir) === $uid),
+            static fn (string $dir): bool => self::isOwn($dir, $literal),
         ));
+    }
+
+    /**
+     * Whether $dir belongs to this user and is the very directory its spelling
+     * says, with no link followed below $above, the part the user vouched for.
+     */
+    private static function isOwn(string $dir, string $above): bool
+    {
+        $above = rtrim($above, '/');
+        $base = realpath($above === '' ? '/' : $above);
+        $dir = rtrim($dir, '/');
+
+        return $base !== false
+            && realpath($dir) === rtrim($base, '/') . substr($dir, \strlen($above))
+            && (!\function_exists('posix_geteuid') || @fileowner($dir) === posix_geteuid());
     }
 
     /** Whether canonical $dir is $path or a directory above it. */

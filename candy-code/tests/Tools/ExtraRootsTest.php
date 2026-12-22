@@ -190,6 +190,43 @@ final class ExtraRootsTest extends TestCase
         self::assertSame([$this->extra, $this->base . '/rp-two'], array_values(array_intersect([$this->extra, $this->base . '/rp-two'], $extra->directories())));
     }
 
+    /** A plain entry nobody had created yet can be created by somebody else first. */
+    public function testAPlainEntryThatAppearsLaterMustBeTheUsersOwnDirectory(): void
+    {
+        HostFs::symlinkOrSkip($this->outside, $this->base . '/there');
+        $entries = [$this->base . '/there', $this->base . '/late', $this->base . '/late-link/'];
+        $extra = ExtraRoots::new($this->root, $entries)->withGrants(new PathJailConfig());
+
+        mkdir($this->base . '/late');
+        symlink($this->extra, $this->base . '/late-link');
+        self::assertSame([$this->outside, $this->base . '/late'], $extra->directories(), 'a link the user already had is followed, one put there later is not');
+        self::assertSame([$this->outside, $this->base . '/late', $this->extra], ExtraRoots::new($this->root, $entries)->directories(), 'the control: what stands when the setting is read is taken as it is');
+    }
+
+    /**
+     * @param class-string<Tool&AcceptsExtraRoots> $class
+     */
+    #[DataProvider('editingTools')]
+    public function testAnEditOfAMissingFileInAnAdditionalDirectoryNamesItsNeighbors(string $class): void
+    {
+        $result = $this->tool($class, ExtraRoots::new($this->root, [$this->extra]))->execute([
+            'id' => 'a', 'file_path' => $this->extra . '/nodir/plan.ipynb', 'old_string' => 'a', 'new_string' => 'b',
+            'edit_mode' => 'replace', 'cell_id' => 'c1', 'new_source' => 'x',
+        ]);
+
+        self::assertTrue($result->isError());
+        self::assertStringContainsString('no such file or directory: ' . $this->extra . '/nodir/plan.ipynb', $result->content());
+        self::assertStringContainsString('plan.md', $result->content());
+        self::assertStringNotContainsString('outside', $result->content());
+    }
+
+    /** @return iterable<string, array{class-string<Tool&AcceptsExtraRoots>}> */
+    public static function editingTools(): iterable
+    {
+        yield 'Edit' => [Edit::class];
+        yield 'NotebookEdit' => [NotebookEdit::class];
+    }
+
     public function testADirectoryHoldingTheHomeOrTheWorkspaceIsNeverAdmitted(): void
     {
         $entries = ['/', $this->base, $this->base . '/home', $this->root, $this->base . '/*'];

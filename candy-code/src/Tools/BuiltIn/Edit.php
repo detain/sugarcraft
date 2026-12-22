@@ -285,7 +285,7 @@ final readonly class Edit implements Tool, AcceptsExtraRoots, AcceptsWorktreeJai
             if ($resolved === null) {
                 return new ToolResult(
                     toolCallId: $args['id'] ?? '',
-                    content: FileToolConfinement::missing($path, [$this->root]) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
+                    content: FileToolConfinement::missing($path, [$this->root, ...$this->extraRoots?->directories() ?? []]) ?? FileToolConfinement::outsideRoot($path, $this->root, $this->extraRoots),
                     isError: true,
                 );
             }
