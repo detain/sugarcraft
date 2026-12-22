@@ -6885,9 +6885,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * One concurrent wave of tasks, each on its OWN tool grant and system
      * prompt (as a parallel stage's agents are), against $context. Returns
-     * each task's result name and result, in declaration order.
+     * each task's result name and result, in declaration order. A task's key is
+     * its place in the declaration, which its agent is numbered by.
      *
-     * @param list<WorkflowTask> $tasks
+     * @param array<int, WorkflowTask> $tasks
      * @param array<array-key, mixed> $context
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      * @return list<array{0: string, 1: ?AgentResult}>

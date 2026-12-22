@@ -25,8 +25,9 @@ final class ReviewFixLoop
     public const TOKENS = ['round', 'findings', 'reviews', 'history', 'lastFix'];
 
     /**
-     * @param \Closure(list<WorkflowTask>, array<array-key, mixed>): list<array{0: string, 1: ?AgentResult}> $reviewWave
-     *        the reviewers, run as one concurrent wave; each pair is the reviewer's name and its result
+     * @param \Closure(array<int, WorkflowTask>, array<array-key, mixed>): list<array{0: string, 1: ?AgentResult}> $reviewWave
+     *        the reviewers, keyed by their place in the declaration, run as one concurrent wave; each pair is
+     *        the reviewer's name and its result
      * @param \Closure(WorkflowTask, array<array-key, mixed>, string): array{0: AgentResult, 1: array<array-key, mixed>, 2: ?array{key: string, output: string, schema: bool}} $dispatch
      *        one task (judge or fixer) under a fallback result name: its result, the context with its result row added, and that row
      * @param \Closure(array<array-key, mixed>, array{key: string, output: string, schema: bool}): array<array-key, mixed> $restoreFix
@@ -157,7 +158,7 @@ final class ReviewFixLoop
      * One round's reviews. A reviewer that failed, or answered no verdict, is
      * asked once more, alone: the round's other reviews are kept, and one
      * provider error does not end a loop whose earlier rounds are paid for. A
-     * cancelled reviewer is not: somebody stopped it.
+     * cancelled or stopped reviewer is not: somebody stopped it.
      *
      * @param list<WorkflowTask> $reviewers
      * @param array<array-key, mixed> $context
@@ -171,9 +172,10 @@ final class ReviewFixLoop
             $tokens += $result->tokensUsed ?? 0;
             $who = "reviewer '{$name}'";
             $verdict = self::verdictOf($result, $who);
-            if (is_string($verdict) && $result !== null && isset($reviewers[$i]) && ($this->shouldStop === null || ($this->shouldStop)() === null)) {
+            if (is_string($verdict) && $result !== null && $result->status !== AgentStatus::Stopped && isset($reviewers[$i]) && ($this->shouldStop === null || ($this->shouldStop)() === null)) {
                 $this->say("{$label} review round {$round}: {$verdict}; asking once more");
-                $again = ($this->reviewWave)([$reviewers[$i]], $context)[0][1] ?? null;
+                // Under its own index: that is what its agent is labeled by.
+                $again = ($this->reviewWave)([$i => $reviewers[$i]], $context)[0][1] ?? null;
                 $tokens += $again->tokensUsed ?? 0;
                 $verdict = self::verdictOf($again, $who);
             }
@@ -244,7 +246,11 @@ final class ReviewFixLoop
     {
         $reason = $result->error !== null ? ': ' . trim((string) preg_replace('/\s+/', ' ', $result->error->getMessage())) : '';
 
-        return ($result->status === AgentStatus::TimedOut ? 'timed out' : 'failed') . $reason;
+        return match ($result->status) {
+            AgentStatus::TimedOut => 'timed out',
+            AgentStatus::Stopped => 'was stopped',
+            default => 'failed',
+        } . $reason;
     }
 
     /** @param array<string, int> $counts */

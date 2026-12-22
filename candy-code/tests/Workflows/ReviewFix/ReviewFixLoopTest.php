@@ -102,6 +102,25 @@ final class ReviewFixLoopTest extends TestCase
         self::assertSame("review-fix 'loop' stopped before round 1: the run was paused", $stopped->run('loop', self::spec(), [])['error']);
     }
 
+    public function testAReviewerSomebodyStoppedIsNotStartedAgain(): void
+    {
+        $waves = 0;
+        $loop = new ReviewFixLoop(
+            reviewWave: static function () use (&$waves): array {
+                ++$waves;
+
+                return [['a', new AgentResult(agentId: 'a', status: AgentStatus::Stopped)]];
+            },
+            dispatch: fn () => self::fail('nothing is dispatched after a stopped review'),
+            restoreFix: static fn (array $context): array => $context,
+        );
+
+        $outcome = $loop->run('loop', self::spec(), []);
+
+        self::assertSame(1, $waves);
+        self::assertStringContainsString("reviewer 'a' was stopped", (string) $outcome['error']);
+    }
+
     public function testAFailedReviewerIsAskedOnceMoreAndTheOthersAreKept(): void
     {
         $waves = [];
@@ -115,7 +134,7 @@ final class ReviewFixLoopTest extends TestCase
                     $failed = $name === 'b' && $failures-- > 0;
 
                     return [$name, self::agentResult($failed ? '' : ReviewFixHarness::verdict([]), $failed ? AgentStatus::Failed : AgentStatus::Completed)];
-                }, $names);
+                }, array_values($names));
             },
             dispatch: fn () => self::fail('a clean round runs no fixer'),
             restoreFix: static fn (array $context): array => $context,
@@ -124,13 +143,13 @@ final class ReviewFixLoopTest extends TestCase
 
         $result = $loop->run('loop', $spec, []);
         self::assertSame('clean', $result['verdict'], (string) $result['error']);
-        self::assertSame([['a', 'b'], ['b']], $waves);
+        self::assertSame([['a', 'b'], [1 => 'b']], $waves, 'asked again as the second reviewer it is');
         self::assertSame(3, $result['document']['tokens'], 'both attempts are counted');
 
         $waves = [];
         $failures = 2;
         self::assertSame("review-fix 'loop' round 1: reviewer 'b' failed: broke", $loop->run('loop', $spec, [])['error']);
-        self::assertSame([['a', 'b'], ['b']], $waves, 'once, not until it answers');
+        self::assertSame([['a', 'b'], [1 => 'b']], $waves, 'once, not until it answers');
     }
 
     private function loop(): ReviewFixLoop
