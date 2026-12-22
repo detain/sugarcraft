@@ -33,8 +33,14 @@ final readonly class RunAddress
     public const STARTING = 'starting';
     /** Over, and nothing kept that could continue it. */
     public const FINISHED = 'finished';
-    /** No owned home, or no session, to keep mailboxes for. */
+    /** A `/bg` session that is over: its result was reported. */
+    public const SESSION_OVER = 'session_over';
+    /** A `/fork` session that is over: the fork is a session to go on in. */
+    public const FORK_OVER = 'fork_over';
+    /** No owned home, or no session, to keep mailboxes for; or a run that keeps none. */
     public const NO_MAILBOX = 'no_mailbox';
+    /** Every reason, as `refusal` and the wire have it. */
+    public const REFUSALS = [self::WORKFLOW, self::COMMAND, self::STARTING, self::FINISHED, self::SESSION_OVER, self::FORK_OVER, self::NO_MAILBOX];
 
     private function __construct(
         public ?AgentInbox $inbox = null,
@@ -57,7 +63,7 @@ final readonly class RunAddress
         return new self(resumeId: $resumeId);
     }
 
-    /** @param self::WORKFLOW|self::COMMAND|self::STARTING|self::FINISHED|self::NO_MAILBOX $why */
+    /** @param self::WORKFLOW|self::COMMAND|self::STARTING|self::FINISHED|self::SESSION_OVER|self::FORK_OVER|self::NO_MAILBOX $why */
     public static function refused(string $why): self
     {
         return new self(refusal: $why);
@@ -72,7 +78,33 @@ final readonly class RunAddress
     /** The refusal in the user's language, or null when there is none. */
     public function reason(): ?string
     {
-        return $this->refusal === null ? null : Lang::t('host.runs.refused.' . $this->refusal);
+        return match ($this->refusal) {
+            null => null,
+            self::WORKFLOW => Lang::t('host.runs.refused.workflow'),
+            self::COMMAND => Lang::t('host.runs.refused.command'),
+            self::STARTING => Lang::t('host.runs.refused.starting'),
+            self::SESSION_OVER => Lang::t('host.runs.refused.session_over'),
+            self::FORK_OVER => Lang::t('host.runs.refused.fork_over'),
+            self::NO_MAILBOX => Lang::t('host.runs.refused.no_mailbox'),
+            default => Lang::t('host.runs.refused.finished'),
+        };
+    }
+
+    /**
+     * Why a background run does not take $verb, a control verb other than a
+     * cancel or stop (those end its session, whatever it is), or null when it
+     * does.
+     */
+    public function controlRefusal(string $verb): ?string
+    {
+        return match (true) {
+            $verb === AgentInbox::BACKGROUND_VERB => Lang::t('host.runs.in_background'),
+            $verb === 'open-session' => Lang::t('host.runs.no_session'),
+            $verb === 'pause' && $this->resumeId !== null => Lang::t('host.runs.over'),
+            $this->refusal !== null => $this->reason(),
+            \in_array($verb, ['pause', 'resume'], true) && $this->resumeId === null && !$this->takesControls => Lang::t('host.runs.no_controls'),
+            default => null,
+        };
     }
 
     /**
@@ -105,6 +137,6 @@ final readonly class RunAddress
 
     private function box(): AgentInbox
     {
-        return $this->inbox ?? throw new \LogicException($this->reason() ?? Lang::t('host.runs.refused.' . self::FINISHED));
+        return $this->inbox ?? throw new \LogicException($this->reason() ?? Lang::t('host.runs.refused.finished'));
     }
 }

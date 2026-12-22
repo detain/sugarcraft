@@ -20,8 +20,7 @@ use SugarCraft\Code\Workflows\WorkflowProgressTail;
  * it carries the `workflow` tag plus a `workflow-run:<id>` tag naming the
  * plan run it executes (the same tag the `Subagents` tool folds its card
  * under), and — unlike a background Task — no `agent:<name>` tag, because no
- * roster agent runs it. `BackgroundRunProjection::agentOf()` therefore
- * returns null for it and the Task projection skips it; this projection
+ * roster agent runs it. `BackgroundRunProjection` skips it; this projection
  * folds it instead, one row per session, while it is active.
  *
  * STAGE PROGRESS. The session's `workflow-journal:<path>` tag names the run's

@@ -2020,12 +2020,15 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
         // suspension names, so the stored session follows the conversation.
         $parentSessionId = $engine->sessionId();
         $log = null;
+        $logFrom = 0;
         $logRoot = $this->transcriptRoot ?? SubAgentTranscriptLog::defaultRoot();
         if ($parentSessionId !== null && $logRoot !== null) {
             $savedLog = $suspension['transcriptLog'] ?? null;
             $log = \is_string($savedLog) && SubAgentTranscriptLog::isLogPath($savedLog, $logRoot)
                 ? SubAgentTranscriptLog::at($savedLog)
                 : SubAgentTranscriptLog::forRun($parentSessionId, $subAgent->id, $logRoot);
+            clearstatcache(true, $log->path());
+            $logFrom = (int) @filesize($log->path());
             foreach ($followupLog as [$type, $fields]) {
                 $log->append($type, $fields);
             }
@@ -2347,6 +2350,8 @@ final readonly class TaskTool implements Tool, ParallelSafe, ExemptFromParallelD
                 'resumeId' => $suspension['id'] ?? '',
                 'startedAt' => (int) floor(microtime(true) * 1000),
                 'pid' => (int) getmypid(),
+                'log' => (string) $logPath,
+                'logFrom' => $logFrom,
             ]);
         }
 

@@ -166,6 +166,9 @@ separate line when the process is up.
   permission rules already allow it. Set those rules before you start the session.
 - `/fork` shares the spawn path, and `/bg` has no argument-less form. An empty `/bg`
   prints usage. It does not background the live conversation.
+- While it works, a `/bg` or `/fork` session is in the agent strip as `bg` or
+  `fork`. Its Agent View shows its tool calls and replies, and what you type there
+  reaches it at its next step ([`AGENTS.md`](AGENTS.md#background-runs)).
 - The supervisor keeps each session's socket, buffer and secret token in a per-process
   directory under the system temporary directory, created 0700. Its heartbeats mark a
   session that has stopped responding as stalled.

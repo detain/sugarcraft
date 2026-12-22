@@ -301,7 +301,7 @@ final class BackgroundSession
 
     /**
      * The `/fork` transcript copy this session continues, or null for a plain
-     * `/bg` session (which keeps no transcript of its own).
+     * `/bg` session (which starts from an empty conversation).
      */
     public function forkedSessionId(): ?string
     {

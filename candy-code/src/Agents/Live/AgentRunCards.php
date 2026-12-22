@@ -22,11 +22,14 @@ use SugarCraft\Core\Util\AtomicJsonFile;
  * and swept with the session's mailboxes. `<session>` is the session the
  * run's seats count against: a background agent's mailbox is under its own
  * daemon session, its card under the session that started it, which is where
- * its parent looks.
+ * its parent looks. `log` is the run's transcript log and `logFrom` the byte
+ * its part of that starts at: a resumed run goes on in the log of the run it
+ * continues, which is named, and may be kept, for another run or session.
  *
  * UNTRUSTED ON READ. A card is a file any process of the user can write, so
  * {@see runs()} shape-checks every field and skips a card whose run id does
- * not name its own directory. A forged card can at worst address a message —
+ * not name its own directory. A reader opens `log` only after
+ * {@see SubAgentTranscriptLog::isLogPath()}. A forged card can at worst address a message —
  * unsigned, framed as an agent's, carrying no user authority — to another of
  * the user's own mailboxes.
  *
@@ -68,6 +71,9 @@ final class AgentRunCards
 
     /** Byte ceiling on each free-text field a card carries. */
     private const SNIPPET_BYTES = 200;
+
+    /** A path longer than this names no file. */
+    private const PATH_BYTES = 4096;
 
     private const ID_PATTERN = '/^[A-Za-z0-9._-]{1,128}$/';
 
@@ -117,7 +123,7 @@ final class AgentRunCards
      *
      * @return list<array{runId: string, agent: string, description: string, task: string, parent: string,
      *                    inboxSession: string, background: string, status: string, resumeId: string,
-     *                    error: string, startedAt: int, finishedAt: int, pid: int,
+     *                    error: string, startedAt: int, finishedAt: int, pid: int, log: string, logFrom: int,
      *                    followups: list<array{from: string, text: string, ts: int}>}>
      */
     public static function runs(string $scope, ?string $root = null): array
@@ -190,6 +196,19 @@ final class AgentRunCards
         }
 
         return $found;
+    }
+
+    /**
+     * The card of run $runId under $scope, or null when it has none.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function card(string $scope, string $runId, ?string $root = null): ?array
+    {
+        $path = self::cardPath($scope, $runId, $root);
+        $card = $path === null || !is_file($path) ? null : self::normalise(json_decode((string) @file_get_contents($path), true));
+
+        return $card !== null && $card['runId'] === $runId ? $card : null;
     }
 
     /**
@@ -277,7 +296,7 @@ final class AgentRunCards
      *
      * @return array{runId: string, agent: string, description: string, task: string, parent: string,
      *               inboxSession: string, background: string, status: string, resumeId: string,
-     *               error: string, startedAt: int, finishedAt: int, pid: int,
+     *               error: string, startedAt: int, finishedAt: int, pid: int, log: string, logFrom: int,
      *               followups: list<array{from: string, text: string, ts: int}>}|null
      */
     private static function normalise(mixed $card): ?array
@@ -318,6 +337,8 @@ final class AgentRunCards
             'startedAt' => \is_int($card['startedAt'] ?? null) ? $card['startedAt'] : 0,
             'finishedAt' => \is_int($card['finishedAt'] ?? null) ? $card['finishedAt'] : 0,
             'pid' => \is_int($card['pid'] ?? null) ? $card['pid'] : 0,
+            'log' => \is_string($card['log'] ?? null) && \strlen($card['log']) <= self::PATH_BYTES ? $card['log'] : '',
+            'logFrom' => \is_int($card['logFrom'] ?? null) ? max(0, $card['logFrom']) : 0,
             'followups' => \array_slice($followups, -self::MAX_FOLLOWUPS),
         ];
     }

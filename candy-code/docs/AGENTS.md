@@ -197,14 +197,19 @@ view, `c` or `x` on its chip, `c` in the Agents pane — is `/bg stop <id>`. Wha
 it does not take (`Ctrl+X` `b` and `o`) the status line refuses with the
 reason. After a restart of candy-code a message to a run started before it
 arrives as the main agent's: it directs the work, but does not count as your
-approval, and both the status line and the sent row say so.
+approval, and both the status line and the sent row say so. A message to a
+finished run continues it, as for a foreground one.
 
 `/bg <task>` and `/fork <prompt>` start background sessions by hand, with the
 roster's `default` agent (else its first native entry, else the built-in
 `coder`): `/bg` from a fresh conversation,
 `/fork` from a copy of this one. `/bg stop <id>` stops one. A background
 session outlives the TUI: quit, relaunch in the same project, and the new
-launch re-adopts it and reports its result. See
+launch re-adopts it and reports its result. While it works it is on screen like
+a background `Task` run, as `bg` or `fork`, with an Agent View that shows its
+tool calls and takes messages (no pause). A message to a finished one is
+refused: a `/bg` session is over once its result is reported, and a fork goes
+on as a session of its own (`/sessions`). See
 [`COMMANDS.md`](COMMANDS.md#the-built-in-commands).
 
 ### Worktree isolation
@@ -528,8 +533,6 @@ tightening), and `effort:` sets its reasoning effort. See
 
 - `Ctrl+X` `b` is not offered for a nested run — nor is the web client's
   `agents.control` `background`, which is refused for one.
-- A `/bg` or `/fork` session (not a background `Task` run) has no live line
-  or Agent View transcript; the Agents pane shows its output.
 
 ## See also
 

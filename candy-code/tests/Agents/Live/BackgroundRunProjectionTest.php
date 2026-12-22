@@ -196,15 +196,90 @@ final class BackgroundRunProjectionTest extends TestCase
         self::assertSame(SubAgentActivity::OUTCOME_FAILED, $registry->get($id)?->outcome);
     }
 
-    public function testASessionThatIsNotATaskRunIsNotFollowed(): void
+    /** `/bg` and `/fork` are their own agent: the log to follow is `main`'s, not one of their sub-agents'. */
+    public function testABgOrForkSessionIsFollowedThroughItsOwnLog(): void
+    {
+        $registry = $this->registry();
+        foreach (['bg' => [], 'fork' => ['fork', 'session:copy-1']] as $name => $tags) {
+            $id = self::sessionId();
+            $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
+            $supervisor->addSession(self::session($id, tags: [...$tags, 'parent:' . self::PARENT]));
+            $this->log($id, 'a_sub_agent')->toolCall('c9', 'Read', ['file_path' => 'x']);
+            $this->sync($registry, $supervisor);
+            self::assertSame('', BackgroundRunProjection::of($registry)->runIdOf($id), 'its own log is not there yet');
+
+            $own = $this->log($id, AgentRunCards::MAIN);
+            $own->toolCall('c1', 'Bash', ['command' => 'make']);
+            $this->sync($registry, $supervisor);
+
+            $state = $registry->get($id);
+            self::assertSame([$name, self::PARENT, $own->path()], [$state?->name, $state?->parentSessionId, $state?->transcriptLog]);
+            self::assertSame(['Bash make'], BackgroundRunProjection::of($registry)->recentLines($id));
+            self::assertSame(AgentRunCards::MAIN, BackgroundRunProjection::of($registry)->runIdOf($id));
+        }
+    }
+
+    /**
+     * A resumed run writes on in the log of the run it continues, which lies
+     * under another session: its own directory then has only its sub-agents'.
+     */
+    public function testAResumedRunIsFollowedInTheLogItsCardNamesFromWhereItBegan(): void
     {
         $id = self::sessionId();
-        $supervisor = new BackgroundSupervisor(tempRoot: $this->root);
-        $supervisor->addSession(self::session($id, tags: ['bg']));
+        $supervisor = $this->supervisorWith($id);
+        $earlier = $this->log(self::PARENT, 'subagent_1_old');
+        $earlier->toolCall('c1', 'Read', ['file_path' => 'old.php']);
+        $earlier->status('cancelled', SubAgentActivity::OUTCOME_CANCELLED, 'stopped');
+        clearstatcache();
+        $from = (int) filesize($earlier->path());
+        $this->log($id, 'a_sub_agent')->toolCall('c9', 'Grep', ['pattern' => 'x']);
+        $earlier->toolCall('c2', 'Bash', ['command' => 'make']);
+        $this->card($id, 'subagent_2_new', ['log' => $earlier->path(), 'logFrom' => $from]);
         $registry = $this->registry();
 
-        self::assertFalse($this->sync($registry, $supervisor));
-        self::assertNull($registry->get($id));
+        $this->sync($registry, $supervisor);
+
+        self::assertSame($earlier->path(), $registry->get($id)?->transcriptLog);
+        self::assertSame(['Bash make'], BackgroundRunProjection::of($registry)->recentLines($id), 'not what the run before it did');
+        self::assertSame('subagent_2_new', BackgroundRunProjection::of($registry)->runIdOf($id), 'its mailbox goes by its own id');
+        $supervisor->addSession($supervisor->session($id)->withStatus(BackgroundSessionStatus::Completed));
+        $this->sync($registry, $supervisor);
+        self::assertSame(SubAgentActivity::OUTCOME_COMPLETE, $registry->get($id)?->outcome, 'the earlier end is not this one\'s');
+    }
+
+    public function testACardCannotPointAtAFileThatIsNoTranscript(): void
+    {
+        $id = self::sessionId();
+        $supervisor = $this->supervisorWith($id);
+        file_put_contents($this->root . '/private.jsonl', '{"t":"assistant","text":"secret"}' . "\n");
+        $this->card($id, 'subagent_1', ['log' => $this->root . '/private.jsonl']);
+        $registry = $this->registry();
+
+        $this->sync($registry, $supervisor);
+
+        self::assertNull($registry->get($id)?->transcriptLog);
+        self::assertSame([], BackgroundRunProjection::of($registry)->recentLines($id));
+    }
+
+    public function testAFinishedRunKeepsTheIdThatContinuesIt(): void
+    {
+        $id = self::sessionId();
+        $supervisor = $this->supervisorWith($id);
+        $log = $this->log($id, 'subagent_1');
+        $log->toolCall('c1', 'Bash', ['command' => 'make']);
+        $this->card($id, 'subagent_1', ['log' => $log->path()]);
+        $registry = $this->registry();
+        $this->sync($registry, $supervisor);
+
+        // The run writes the id as it ends, and a dropped message is no end.
+        $log->status('complete', SubAgentActivity::OUTCOME_COMPLETE, null);
+        $log->append(SubAgentTranscriptLog::T_STATUS, ['status' => 'inbox', 'outcome' => 'dropped a message', 'error' => 'too late']);
+        AgentRunCards::updateRun(self::PARENT, 'subagent_1', static fn (array $card): array => ['resumeId' => '0123456789abcdef', 'status' => 'complete'] + $card, $this->cards);
+        $supervisor->addSession($supervisor->session($id)->withStatus(BackgroundSessionStatus::Completed));
+        $this->sync($registry, $supervisor);
+
+        $state = $registry->get($id);
+        self::assertSame([SubAgentActivity::OUTCOME_COMPLETE, null, '0123456789abcdef'], [$state?->outcome, $state?->error, $state?->resumeId]);
     }
 
     public function testALongLogIsCaughtUpABoundedSliceAtATime(): void
@@ -365,6 +440,12 @@ final class BackgroundRunProjectionTest extends TestCase
         $supervisor->addSession(self::session($id));
 
         return $supervisor;
+    }
+
+    /** @param array<string, mixed> $more */
+    private function card(string $id, string $runId, array $more): void
+    {
+        AgentRunCards::recordRun(self::PARENT, ['runId' => $runId, 'agent' => 'coder', 'parent' => 'main', 'inboxSession' => $id, 'background' => $id] + $more, $this->cards);
     }
 
     private function log(string $id, string $runId): SubAgentTranscriptLog

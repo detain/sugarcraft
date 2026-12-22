@@ -8,7 +8,12 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Isolation;
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentMessage;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
+use SugarCraft\Code\Agents\Live\AgentTranscriptTail;
 use SugarCraft\Code\Agents\Live\SubAgentActivityBuffer;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\WorktreeManager;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -18,10 +23,13 @@ use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Background\BackgroundSessionRunner;
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Events\SubAgentActivity;
+use SugarCraft\Code\Host\AgentResume;
 use SugarCraft\Code\Skills\SkillRegistry;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\BuiltIn\TaskTool;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
 use SugarCraft\Code\Tools\ToolResult;
@@ -114,6 +122,68 @@ final class BackgroundAgentRunnerTest extends TestCase
         $this->assertStringNotContainsString('written once', $doc);
         $this->assertStringContainsString('after' . "\n     * " . 'each billed step as a provisional figure', $doc);
         $this->assertStringContainsString('the closing' . "\n     * " . 'figure, before the completion record', $doc);
+    }
+
+    /** A `/bg` session is an agent of its own: what it does can be followed and the user can talk to it ({@see \SugarCraft\Code\Background\SessionTranscript}). */
+    public function testABgSessionKeepsATranscriptAndReadsTheUsersMessages(): void
+    {
+        $session = 'sess_20261004120000_abcdef01';
+        $log = SubAgentTranscriptLog::forRun($session, AgentRunCards::MAIN);
+        // The test home outlives a run of the suite.
+        @unlink($log->path());
+        $inbox = AgentInbox::forSession($session);
+        self::assertNotNull($inbox);
+        $probe = self::probe('Grep', 'two matches');
+        $probe->during = static function () use ($inbox): void {
+            $inbox->send(AgentRunCards::MAIN, AgentMessage::fromUser('and the tests too'));
+        };
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: 'Looking.', toolCalls: [new ToolCall('c1', 'Grep', ['pattern' => 'TODO'])]),
+            new CompleteResponse(content: 'found two TODOs'),
+        ]);
+
+        $exit = $this->runner([])->executeTask(EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$probe]));
+
+        $this->assertSame(0, $exit, $this->buffer());
+        $this->assertStringContainsString('<user-message via="agent-view">', serialize($provider->requests[1]->messages), 'read at its next step, as the user\'s');
+        $items = array_map(static fn (array $item): string => $item['t'] . ':' . ($item['text'] ?? $item['tool'] ?? $item['outcome']), AgentTranscriptTail::readAll($log->path()));
+        $this->assertSame([
+            'user:look for TODOs in src/', 'assistant:Looking.', 'tool_call:Grep', 'tool_result:Grep',
+            'inbox:and the tests too', 'assistant:found two TODOs', 'status:complete',
+        ], $items);
+    }
+
+    /** What the finished background run left is what a follow-up from its parent conversation continues. */
+    public function testTheUserCanContinueAFinishedBackgroundRun(): void
+    {
+        // Its own scope: the test home outlives a run of the suite.
+        $scope = 'conversation-' . bin2hex(random_bytes(4));
+        $probe = self::probe('Grep', 'two matches');
+        $manager = $this->manager($probe, ['Grep']);
+        $this->runner(['agent' => 'reviewer', 'description' => 'Find TODOs', 'scope' => $scope])
+            ->executeTask(EngineBackend::new(new ScriptedProvider([new CompleteResponse(content: 'found two TODOs')]), 'm')->withoutHooks()->withTools([$probe]), null, $manager);
+        $card = AgentRunCards::runs($scope)[0] ?? null;
+        self::assertNotNull($card);
+        self::assertSame('sess_20261004120000_abcdef01', $card['background']);
+        self::assertTrue(SubAgentTranscriptLog::isLogPath($card['log']));
+
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'and one FIXME')]);
+        $frames = [];
+        $result = null;
+        AgentResume::new(EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$probe, new TaskTool($manager)])->withSessionId($scope))
+            ->withoutFork()
+            ->run('reviewer', $card['resumeId'], 'any FIXMEs?', 'Find TODOs', static function (SubAgentActivity $frame) use (&$frames): void {
+                $frames[] = $frame;
+            })
+            ->then(static function (ToolResult $settled) use (&$result): void {
+                $result = $settled;
+            });
+
+        self::assertFalse($result?->isError() ?? true, (string) $result?->content());
+        $asked = serialize($provider->requests[0]->messages);
+        self::assertStringContainsString('found two TODOs', $asked, 'the conversation goes on');
+        self::assertStringContainsString('any FIXMEs?', $asked);
+        self::assertSame($card['log'], $frames[0]->transcriptLog, 'in the same transcript');
     }
 
     public function testARefusedDelegationSettlesFailedWithItsReason(): void

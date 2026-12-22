@@ -268,6 +268,20 @@ final class BackgroundAgentRunsTest extends TestCase
         self::assertNull($cmd, 'the draft stays in the composer');
     }
 
+    /** A finished run is no refusal: the message goes on to the follow-up that continues it, which needs a Task tool. */
+    public function testAMessageToAFinishedRunGoesToItsFollowUp(): void
+    {
+        [$app] = $this->app()->update(new BackgroundTickMsg());
+        $app->chat->agentLive()->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, $this->id, 'coder', '', 99, '', 0, 0.0, outcome: SubAgentActivity::OUTCOME_COMPLETE, resumeId: '0123456789abcdef'));
+
+        [$after, $cmd] = $app->deliverAgentControl(new AgentControlMsg(AgentControlMsg::MESSAGE, [$this->id], 'and the tests'));
+
+        self::assertNotSame(Lang::t('tui.app.bg_agent.refused', ['names' => 'coder', 'reason' => Lang::t('host.runs.refused.finished')]), $after->status);
+        $sent = $cmd === null ? null : $cmd();
+        self::assertInstanceOf(AgentMessageSentMsg::class, $sent);
+        self::assertSame(Lang::t('chat.agents.followup.needs_engine'), $sent->detail);
+    }
+
     public function testAFinishedRunsStopSaysItIsFinished(): void
     {
         [$app] = $this->app()->update(new BackgroundTickMsg());

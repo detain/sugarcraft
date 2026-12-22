@@ -320,6 +320,9 @@ final class BackgroundSessionRunnerTest extends TestCase
         $this->assertSame(1, $exit);
         $this->assertStringContainsString('[session:task:failed] boom second line', $contents);
         $this->assertStringNotContainsString('[session:task:complete]', $contents);
+        $items = \SugarCraft\Code\Agents\Live\AgentTranscriptTail::readAll(\SugarCraft\Code\Agents\Live\SubAgentTranscriptLog::forRun('sess_test_1', 'main')->path());
+        $last = end($items);
+        $this->assertSame(['status', 'failed', "boom\nsecond line"], [$last['t'] ?? null, $last['outcome'] ?? null, $last['error'] ?? null], 'its transcript says how it ended too');
     }
 
     // =========================================================================

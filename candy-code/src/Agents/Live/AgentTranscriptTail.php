@@ -41,10 +41,10 @@ final class AgentTranscriptTail
         private readonly int $offset,
     ) {}
 
-    /** A tail of $path from its first byte. */
-    public static function of(string $path): self
+    /** A tail of $path from its first byte, or from byte $offset, which starts a line. */
+    public static function of(string $path, int $offset = 0): self
     {
-        return new self($path, 0);
+        return new self($path, max(0, $offset));
     }
 
     public function path(): string

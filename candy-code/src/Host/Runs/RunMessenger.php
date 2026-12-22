@@ -7,7 +7,6 @@ namespace SugarCraft\Code\Host\Runs;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
-use SugarCraft\Code\Agents\Live\AgentRunCards;
 use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Background\WorkflowDaemonRuns;
@@ -58,10 +57,14 @@ final class RunMessenger
         if ($state->workflowRunId !== null) {
             return RunAddress::refused($state->isFinished() ? RunAddress::FINISHED : RunAddress::WORKFLOW);
         }
+        $projection = BackgroundRunProjection::of($registry);
         if ($state->isFinished()) {
-            return $state->resumeId === null || $state->resumeId === ''
-                ? RunAddress::refused(RunAddress::FINISHED)
-                : RunAddress::followUp($state->resumeId);
+            return match (true) {
+                $state->resumeId !== null && $state->resumeId !== '' => RunAddress::followUp($state->resumeId),
+                $projection->isFork($state->id) => RunAddress::refused(RunAddress::FORK_OVER),
+                $projection->isOwnAgent($state->id) => RunAddress::refused(RunAddress::SESSION_OVER),
+                default => RunAddress::refused(RunAddress::FINISHED),
+            };
         }
         if (!$state->isBackground()) {
             $inbox = $sessionId === null
@@ -71,13 +74,13 @@ final class RunMessenger
             return $inbox === null ? RunAddress::refused(RunAddress::NO_MAILBOX) : RunAddress::mailbox($inbox, $state->id, true, true);
         }
 
-        $runId = BackgroundRunProjection::of($registry)->runIdOf($state->id);
+        $runId = $projection->runIdOf($state->id);
         if ($runId === '') {
             return RunAddress::refused(RunAddress::STARTING);
         }
 
         // A session that is its own agent reads messages, and nothing in it waits for a pause.
-        return $this->box($state->id, $this->supervisor?->inboxKey($state->id), $runId, $runId !== AgentRunCards::MAIN);
+        return $this->box($state->id, $this->supervisor?->inboxKey($state->id), $runId, !$projection->isOwnAgent($state->id));
     }
 
     /** Where a message to $step of workflow run $runId goes, whose record is kept in $recordDirectory. */
@@ -94,13 +97,15 @@ final class RunMessenger
     /**
      * Why $step takes no message, one of {@see RunAddress}'s reasons, or null when it does.
      *
-     * @return RunAddress::COMMAND|RunAddress::FINISHED|null
+     * @return RunAddress::COMMAND|RunAddress::FINISHED|RunAddress::NO_MAILBOX|null
      */
     public static function stepRefusal(WorkflowStep $step): ?string
     {
         return match (true) {
             $step->kind === WorkflowStep::KIND_COMMAND => RunAddress::COMMAND,
             !$step->isRunning() => RunAddress::FINISHED,
+            // The mailbox goes by the transcript's name, so a step without one reads none.
+            $step->transcript === null => RunAddress::NO_MAILBOX,
             default => null,
         };
     }

@@ -1337,7 +1337,7 @@ final class App implements Model, RevisionCapable
      *     ($childSessionId, the run's own, or the manager's record of it),
      *     read once from the session store;
      *  3. else nothing of its own: a dashboard worker that keeps no log (a
-     *     workflow stage, a background session) is drawn from its live output
+     *     workflow stage) is drawn from its live output
      *     buffer by {@see \SugarCraft\Code\Tui\AgentOutputPane}'s Attach mode.
      *
      * Opening the run that is already open is the view's refresh — see
@@ -1770,18 +1770,8 @@ final class App implements Model, RevisionCapable
     private function backgroundRefusal(string $verb, string $id): ?string
     {
         $address = $this->runAddress($id);
-        if ($address === null || $verb === \SugarCraft\Code\App\AgentControlMsg::BACKGROUND) {
-            return Lang::t('host.runs.in_background');
-        }
-        if ($verb === \SugarCraft\Code\App\AgentControlMsg::OPEN_SESSION) {
-            return Lang::t('host.runs.no_session');
-        }
-        if ($address->resumeId !== null && $verb === \SugarCraft\Code\App\AgentControlMsg::PAUSE) {
-            return Lang::t('host.runs.over');
-        }
-        $controls = $verb === \SugarCraft\Code\App\AgentControlMsg::PAUSE || $verb === \SugarCraft\Code\App\AgentControlMsg::RESUME;
 
-        return $address->reason() ?? ($controls && $address->resumeId === null && !$address->takesControls ? Lang::t('host.runs.no_controls') : null);
+        return $address === null ? Lang::t('host.runs.in_background') : $address->controlRefusal($verb);
     }
 
     /** Where a message to run $id goes; null when the chat holds no such run. */

@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Background;
 
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Backend;
+use SugarCraft\Code\Backend\CompositeTurnInbox;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Chat;
 use SugarCraft\Code\Cli\Bootstrap;
@@ -631,10 +632,18 @@ final class BackgroundSessionRunner
             return $this->executeDelegation($backend, $agents);
         }
 
+        // The session is its own agent: the host follows its transcript and
+        // the user's messages reach it like any run's.
+        $mailbox = AgentInbox::forSession($this->sessionId);
+        $transcript = SessionTranscript::open($this->sessionId, $mailbox);
+        $transcript?->asked($this->task);
+
         $steps = null;
         if ($backend instanceof EngineBackend) {
+            $backend = $backend->withSessionId($this->forkedSessionId !== '' ? $this->forkedSessionId : $this->sessionId);
             $backend = $backend
-                ->withSessionId($this->forkedSessionId !== '' ? $this->forkedSessionId : $this->sessionId)
+                // A fork's sub-agents answer to the fork, not to this session.
+                ->withTurnInbox(CompositeTurnInbox::of($transcript?->inbox(), $this->forkedSessionId !== '' || $transcript === null ? $backend->mainMailbox() : null))
                 ->withStepUsageObserver(function (?Usage $usage) use (&$steps): void {
                     if ($usage !== null) {
                         $steps = $steps === null ? $usage : $steps->plus($usage);
@@ -648,7 +657,8 @@ final class BackgroundSessionRunner
 
         $pending = '';
         $streamed = '';
-        $onToken = function (string $token) use (&$pending, &$streamed): void {
+        $onToken = function (string $token) use (&$pending, &$streamed, $transcript): void {
+            $transcript?->prose($token);
             $streamed .= $token;
             $pending .= $token;
             $lastNewline = \strrpos($pending, "\n");
@@ -674,30 +684,36 @@ final class BackgroundSessionRunner
         [$turnNotes, $turnBlocked] = $this->fireTurnHooks($this->task, $fork !== null);
         if ($turnBlocked !== null) {
             $this->log('[session:task:failed] turn hook blocked: ' . $this->oneLine($turnBlocked));
+            $transcript?->failed($turnBlocked);
             $this->saveFork($fork, [Message::user($this->task), Message::notice(Lang::t('background.task.turn_blocked', ['reason' => $this->oneLine($turnBlocked)]))]);
 
             return 1;
         }
 
         $user = Message::user($this->task);
+        $history = [...$prior, ...$turnNotes, $user];
+        $onEvent = function (object $event) use ($transcript): void {
+            $transcript?->event($event);
+            $this->noticeRefusal($event);
+        };
         try {
-            $message = $backend->complete(
-                [...$prior, ...$turnNotes, $user],
-                $onToken,
-                function (object $event): void {
-                    $this->noticeRefusal($event);
-                },
-            );
+            $message = $backend instanceof EngineBackend
+                ? $backend->complete($history, $onToken, $onEvent, static function (string $delta) use ($transcript): void {
+                    $transcript?->thinking($delta);
+                })
+                : $backend->complete($history, $onToken, $onEvent);
         } catch (\Throwable $e) {
+            $transcript?->failed($e->getMessage());
             if ($pending !== '') {
                 $this->append($pending . "\n");
             }
             $this->log('[session:task:failed] ' . $this->oneLine($e->getMessage()));
-            $this->saveFork($fork, [$user, Message::notice(Lang::t('background.task.failed', ['reason' => $this->oneLine($e->getMessage())]))]);
+            $this->saveFork($fork, [$user, ...($transcript?->userMessages() ?? []), Message::notice(Lang::t('background.task.failed', ['reason' => $this->oneLine($e->getMessage())]))]);
 
             return 1;
         }
 
+        $transcript?->answered($message->content);
         if ($streamed === '') {
             // Backend answered in one shot; nothing has been written yet.
             $this->append(\rtrim($message->content, "\n") . "\n");
@@ -705,7 +721,7 @@ final class BackgroundSessionRunner
             $this->append($pending . "\n");
         }
 
-        $this->saveFork($fork, [$user, $message]);
+        $this->saveFork($fork, [$user, ...($transcript?->userMessages() ?? []), $message]);
         $usage = $steps ?? $message->usage;
         if ($usage !== null) {
             $this->log(sprintf('%s tokens=%d cost=%.6F%s', self::USAGE_RECORD, $usage->totalTokens, $usage->costUsd, $usage->unpricedModel !== null ? ' unpriced=1' : ''));

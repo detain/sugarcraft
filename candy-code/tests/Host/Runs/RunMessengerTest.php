@@ -9,8 +9,12 @@ use SugarCraft\Code\Agents\Agent;
 use SugarCraft\Code\Agents\Live\AgentInbox;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentMessage;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
+use SugarCraft\Code\Agents\Live\BackgroundRunProjection;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
 use SugarCraft\Code\Background\BackgroundSession;
+use SugarCraft\Code\Background\BackgroundSessionStatus;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\Runs\RunAddress;
@@ -114,8 +118,38 @@ final class RunMessengerTest extends TestCase
         $command = $messenger->addressOfStep($this->root . '/runs', self::RUN, self::step(kind: WorkflowStep::KIND_COMMAND));
         $over = $messenger->addressOfStep($this->root . '/runs', self::RUN, self::step(status: WorkflowStep::COMPLETED));
 
-        self::assertSame([RunAddress::COMMAND, RunAddress::FINISHED], [$command->refusal, $over->refusal]);
+        $unrecorded = $messenger->addressOfStep($this->root . '/runs', self::RUN, self::step(transcript: null));
+
+        self::assertSame([RunAddress::COMMAND, RunAddress::FINISHED, RunAddress::NO_MAILBOX], [$command->refusal, $over->refusal, $unrecorded->refusal]);
         self::assertSame(Lang::t('host.runs.refused.command'), $command->reason());
+    }
+
+    public function testASessionThatIsItsOwnAgentReadsMessagesWhileItWorksAndSaysWhereItWentAfterwards(): void
+    {
+        $registry = AgentLiveRegistry::new();
+        $ids = ['bg' => 'sess_20261222000000_aaaa0001', 'fork' => 'sess_20261222000000_aaaa0002'];
+        foreach ($ids as $name => $id) {
+            $this->supervisor->addSession(self::session($id, $name === 'fork' ? ['session:conversation'] : []));
+        }
+        $logs = $this->root . '/logs';
+        foreach ($ids as $id) {
+            SubAgentTranscriptLog::forRun($id, AgentRunCards::MAIN, $logs)->user('do it');
+        }
+        $sync = fn (): bool => BackgroundRunProjection::of($registry)->sync($registry, $this->supervisor, [], 'conversation', $logs, $this->root . '/boxes');
+        $sync();
+
+        $address = $this->messenger()->addressOf($registry, $registry->get($ids['bg']) ?? self::fail(), 'conversation');
+        self::assertSame([true, AgentRunCards::MAIN, false], [$address->accepts(), $address->agentId, $address->takesControls]);
+        self::assertSame(Lang::t('host.runs.no_controls'), $address->controlRefusal('pause'));
+
+        foreach ($ids as $id) {
+            $this->supervisor->addSession(self::session($id, [], BackgroundSessionStatus::Completed));
+        }
+        $sync();
+        self::assertSame(
+            [RunAddress::SESSION_OVER, RunAddress::FORK_OVER],
+            array_map(fn (string $id): ?string => $this->messenger()->addressOf($registry, $registry->get($id) ?? self::fail(), 'conversation')->refusal, array_values($ids)),
+        );
     }
 
     private function messenger(): RunMessenger
@@ -148,6 +182,20 @@ final class RunMessengerTest extends TestCase
         ]]);
     }
 
+    /** @param list<string> $tags */
+    private static function session(string $id, array $tags, BackgroundSessionStatus $status = BackgroundSessionStatus::Running): BackgroundSession
+    {
+        return new BackgroundSession(
+            id: $id,
+            name: 'job',
+            agent: new Agent(name: 'coder', description: '', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: false),
+            task: 'do it',
+            workingDirectory: '/',
+            status: $status,
+            tags: $tags,
+        );
+    }
+
     private function registry(string $id, string $op, ?string $resumeId = null): AgentLiveRegistry
     {
         $registry = AgentLiveRegistry::new();
@@ -161,9 +209,9 @@ final class RunMessengerTest extends TestCase
         return new SubAgentActivity($op, $id, 'explore', 'look', 1, '', 0, 0.0, resumeId: $resumeId);
     }
 
-    private static function step(string $kind = WorkflowStep::KIND_AGENT, string $status = WorkflowStep::RUNNING): WorkflowStep
+    private static function step(string $kind = WorkflowStep::KIND_AGENT, string $status = WorkflowStep::RUNNING, ?string $transcript = '/logs/run/step-1.jsonl'): WorkflowStep
     {
-        return new WorkflowStep('step-1', 'agent_1', new StepLabel('build'), kind: $kind, status: $status);
+        return new WorkflowStep('step-1', 'agent_1', new StepLabel('build'), kind: $kind, status: $status, transcript: $transcript);
     }
 
     private static function remove(string $path): void

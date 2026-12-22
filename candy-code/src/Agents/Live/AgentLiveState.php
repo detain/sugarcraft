@@ -318,7 +318,7 @@ final readonly class AgentLiveState
     }
 
     /**
-     * Whether this is a background `Task` run, folded in from its transcript
+     * Whether this is a background session, folded in from its transcript
      * log by {@see BackgroundRunProjection} under its background session's
      * id. Such a run has no Task row, its stop is the background session's own,
      * and its mailbox is that session's

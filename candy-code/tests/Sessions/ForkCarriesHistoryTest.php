@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tests\Sessions;
 
+use SugarCraft\Code\Agents\Live\AgentInbox;
+use SugarCraft\Code\Agents\Live\AgentMessage;
+use SugarCraft\Code\Agents\Live\AgentRunCards;
+use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tools\Tool;
+use SugarCraft\Code\Tools\ToolCall;
+use SugarCraft\Code\Tools\ToolResult;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Tests\Support\SupervisorPump;
 use React\Promise\PromiseInterface;
@@ -85,6 +94,48 @@ final class ForkCarriesHistoryTest extends TestCase
             'the fork keeps every stored row and gains the task and its answer',
         );
         $this->assertSame(Role::Assistant, $saved[4]->role);
+    }
+
+    /** What the user told the fork while it worked is part of the conversation; what its sub-agents replied reaches it too. */
+    public function testTheForkKeepsWhatTheUserToldItMeanwhileAndHearsItsSubAgents(): void
+    {
+        $store = $this->storeWithConversation('fork-told');
+        $tool = new class implements Tool {
+            public function name(): string
+            {
+                return 'Look';
+            }
+
+            public function description(): string
+            {
+                return 'looks';
+            }
+
+            public function inputSchema(): array
+            {
+                return ['type' => 'object', 'properties' => []];
+            }
+
+            public function execute(array $args): ToolResult
+            {
+                AgentInbox::forSession('sess_bg_fork')?->send(AgentRunCards::MAIN, AgentMessage::fromUser('skip the changelog'));
+                AgentInbox::forSession('fork-told')?->send(AgentRunCards::MAIN, AgentMessage::new(AgentMessage::FROM_AGENT_PREFIX . 'subagent_7', 'the docs are done'));
+
+                return new ToolResult((string) ($args['id'] ?? ''), 'seen');
+            }
+        };
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: '', toolCalls: [new ToolCall('c1', 'Look', [])]),
+            new CompleteResponse(content: 'Tests written.'),
+        ]);
+
+        $this->runner('fork-told', 'now write the tests')->executeTask(EngineBackend::new($provider, 'm')->withoutHooks()->withTools([$tool]), $store);
+
+        $asked = serialize($provider->requests[1]->messages);
+        $this->assertStringContainsString('skip the changelog', $asked);
+        $this->assertStringContainsString('<child-message from="subagent_7">', $asked);
+        $saved = array_map(static fn(Message $m): string => $m->content, Chat::loadTranscript($store, 'fork-told'));
+        $this->assertSame(['now write the tests', 'skip the changelog', 'Tests written.'], array_slice($saved, -3));
     }
 
     public function testAMissingForkedSessionFailsTheTaskLoudly(): void

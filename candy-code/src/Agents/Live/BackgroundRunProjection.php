@@ -10,8 +10,8 @@ use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Events\SubAgentActivity;
 
 /**
- * Background `Task` runs, folded into the live-agent registry as runs of
- * their own, so the strip, the window chips, the session pane's agent rows,
+ * Background sessions, folded into the live-agent registry as runs of
+ * their own (a workflow's is {@see WorkflowRunProjection}'s), so the strip, the window chips, the session pane's agent rows,
  * the tab badge, the Agent View and the live-agent column show them while
  * they work.
  *
@@ -33,14 +33,22 @@ use SugarCraft\Code\Events\SubAgentActivity;
  * several polls instead of stalling one. {@see reads()} counts every file
  * operation, which is how the suite pins that a paint does none.
  *
- * WHOSE RUN. The run's card ({@see AgentRunCards}) lies under the session
- * that started it, so the first of the given scopes holding a card for the
- * run is the run's parent session, the one the strip and the tab badge
- * scope it to. Until a card is found the run is put under the fallback.
+ * WHOSE RUN. The session a background session says started it
+ * ({@see BackgroundSession::parentSessionId()}) is the run's parent, the one
+ * the strip and the tab badge scope it to. For one that does not say, it is
+ * the first of the given scopes holding the run's card
+ * ({@see AgentRunCards}), and the fallback until a card is found.
+ * The card also names the log: a resumed run goes on in the log of the run it
+ * continues, and the logs in its own directory are then its sub-agents'.
  *
  * A run is finished when its background session settles, which is when its
  * result is announced: the outcome its log recorded, or else the one the
  * session's status gives.
+ *
+ * `/bg` AND `/fork` run no roster agent: the session is its own agent, named
+ * {@see NAME_BG} or {@see NAME_FORK} here. Its log and mailbox go by
+ * {@see AgentRunCards::MAIN}, and it has no card. The other logs in its
+ * directory are its own sub-agents'.
  *
  * DELIBERATELY MUTABLE, like the registry it feeds: one per registry
  * ({@see of()}), so every clone of the App and every tab reads the same
@@ -50,6 +58,10 @@ final class BackgroundRunProjection
 {
     /** Bytes of one run's log read in one poll, at most. */
     public const MAX_BYTES_PER_POLL = AgentTranscriptTail::MAX_BYTES_PER_READ;
+
+    /** The run names of a `/bg` session and of a `/fork` one. */
+    public const NAME_BG = 'bg';
+    public const NAME_FORK = 'fork';
 
     /** Lines of recent activity kept per run for its tile. */
     public const RECENT_LINES = 8;
@@ -61,11 +73,14 @@ final class BackgroundRunProjection
      * Run id (the background session id) → what has been read of it.
      *
      * @var array<string, array{name: string, description: string, task: string, startedAt: float,
-     *                          tail: ?AgentTranscriptTail, runId: string, scope: ?string, carded: bool,
+     *                          tail: ?AgentTranscriptTail, runId: string, scope: ?string, carded: bool, fromCard: bool,
      *                          seq: int, tools: int, calls: array<string, float>,
      *                          outcome: string, error: ?string, lines: list<string>}>
      */
     private array $runs = [];
+
+    /** @var array<string, bool> the `/bg` and `/fork` sessions seen, finished ones too → whether it is a fork */
+    private array $ownAgents = [];
 
     /** File operations made so far (globs, stats and reads). */
     private int $reads = 0;
@@ -83,10 +98,10 @@ final class BackgroundRunProjection
     }
 
     /**
-     * Read what every background `Task` run wrote since the last poll and
+     * Read what every background session wrote since the last poll and
      * fold it into $registry; finish the runs whose session settled.
      *
-     * @param list<string> $scopes   the sessions whose runs a card may lie under
+     * @param list<string> $scopes   the sessions a card may lie under for a run that does not name its parent
      * @param string|null  $fallback the parent session for a run with no card found yet
      *
      * @return bool whether anything was folded
@@ -108,9 +123,13 @@ final class BackgroundRunProjection
 
         $folded = false;
         foreach ($supervisor->activeSessions() as $id => $session) {
-            $agent = self::agentOf($session);
-            if ($agent === null || $session->isSettled() || isset($this->runs[$id])) {
+            if ($session->isSettled() || isset($this->runs[$id]) || WorkflowRunProjection::workflowRunId($session) !== null) {
                 continue;
+            }
+            $agent = self::agentOf($session);
+            if ($agent === null) {
+                $this->ownAgents[$id] = $session->forkedSessionId() !== null;
+                $agent = $this->ownAgents[$id] ? self::NAME_FORK : self::NAME_BG;
             }
             $this->runs[$id] = [
                 'name' => $agent,
@@ -119,8 +138,9 @@ final class BackgroundRunProjection
                 'startedAt' => (float) $session->createdAt->getTimestamp(),
                 'tail' => null,
                 'runId' => '',
-                'scope' => null,
+                'scope' => $session->parentSessionId(),
                 'carded' => false,
+                'fromCard' => false,
                 'seq' => 0,
                 'tools' => 0,
                 'calls' => [],
@@ -134,7 +154,8 @@ final class BackgroundRunProjection
             $session = $supervisor->session($id);
             $settled = $session === null || !$session->isActive() || $session->isSettled();
             $registry->noteStalled($id, $session?->status === BackgroundSessionStatus::Stalled);
-            $items = $this->read($id, $logRoot, $cardRoot, $scopes);
+            $startedBy = $session?->parentSessionId();
+            $items = $this->read($id, $logRoot, $cardRoot, $startedBy === null ? $scopes : [$startedBy]);
             $run = $this->runs[$id];
             $parent = $run['scope'] ?? $fallback;
             $first = $run['seq'] === 0;
@@ -150,7 +171,7 @@ final class BackgroundRunProjection
                 $folded = true;
             }
             if ($settled) {
-                $end = $this->finish($id, $session, $parent);
+                $end = $this->finish($id, $session, $parent, $cardRoot);
                 $registry->apply($end);
                 $this->settleCard($id, $end, $cardRoot);
                 unset($this->runs[$id]);
@@ -168,6 +189,18 @@ final class BackgroundRunProjection
     public function runIdOf(string $id): string
     {
         return $this->runs[$id]['runId'] ?? '';
+    }
+
+    /** Whether run $id is a `/bg` or `/fork` session rather than a delegated agent. */
+    public function isOwnAgent(string $id): bool
+    {
+        return isset($this->ownAgents[$id]);
+    }
+
+    /** Whether run $id is a `/fork` session. */
+    public function isFork(string $id): bool
+    {
+        return $this->ownAgents[$id] ?? false;
     }
 
     /** Whether $runId is a background run this projection is following. */
@@ -240,30 +273,32 @@ final class BackgroundRunProjection
     private function read(string $id, ?string $logRoot, ?string $cardRoot, array $scopes): array
     {
         $run = &$this->runs[$id];
-        if ($run['tail'] === null) {
-            if ($logRoot === null) {
-                return [];
+        if ($logRoot === null) {
+            return [];
+        }
+        if (!$run['fromCard'] && $cardRoot !== null && !$this->isOwnAgent($id)) {
+            $card = $this->cardOf($id, $scopes, $cardRoot);
+            if ($card !== null) {
+                $run['fromCard'] = $run['carded'] = true;
+                $run['scope'] = $card['scope'];
+                $run['runId'] = $card['runId'];
+                if ($card['log'] !== $run['tail']?->path() && SubAgentTranscriptLog::isLogPath($card['log'], $logRoot)) {
+                    $run['tail'] = AgentTranscriptTail::of($card['log'], $card['logFrom']);
+                }
             }
+        }
+        if ($run['tail'] === null) {
             $this->reads++;
-            $logs = glob(rtrim($logRoot, '/') . '/' . $id . '/*.jsonl') ?: [];
+            $logs = glob(rtrim($logRoot, '/') . '/' . $id . '/' . ($this->isOwnAgent($id) ? AgentRunCards::MAIN : '*') . '.jsonl') ?: [];
             sort($logs);
             if ($logs === [] || !SubAgentTranscriptLog::isLogPath($logs[0], $logRoot)) {
                 return [];
             }
             $run['tail'] = AgentTranscriptTail::of($logs[0]);
-            $run['runId'] = basename($logs[0], '.jsonl');
-        }
-        if ($run['scope'] === null && $cardRoot !== null) {
-            foreach ($scopes as $scope) {
-                $this->reads++;
-                if ($scope !== '' && is_file(rtrim($cardRoot, '/') . '/' . $scope . '/' . $run['runId'] . '/' . AgentRunCards::CARD_FILE)) {
-                    $run['scope'] = $scope;
-                    $run['carded'] = true;
-                    break;
-                }
+            if (!$run['fromCard']) {
+                $run['runId'] = basename($logs[0], '.jsonl');
             }
         }
-
         $this->reads++;
         [$entries, $next] = $run['tail']->next(self::MAX_BYTES_PER_POLL);
         $run['tail'] = $next;
@@ -310,7 +345,11 @@ final class BackgroundRunProjection
                     break;
                 case SubAgentTranscriptLog::T_STATUS:
                     $outcome = \is_string($entry['outcome'] ?? null) ? $entry['outcome'] : '';
-                    $run['outcome'] = \in_array($outcome, SubAgentActivity::OUTCOMES, true) ? $outcome : '';
+                    if (!\in_array($outcome, SubAgentActivity::OUTCOMES, true)) {
+                        // A note on a message or a pause, not the end.
+                        break;
+                    }
+                    $run['outcome'] = $outcome;
                     $run['error'] = \is_string($entry['error'] ?? null) && $entry['error'] !== '' ? $entry['error'] : null;
                     break;
                 default:
@@ -320,6 +359,28 @@ final class BackgroundRunProjection
         unset($run);
 
         return $items;
+    }
+
+    /**
+     * The card of the agent background session $id runs, with the first of
+     * $scopes that has it.
+     *
+     * @param list<string> $scopes
+     *
+     * @return array{scope: string, runId: string, log: string, logFrom: int}|null
+     */
+    private function cardOf(string $id, array $scopes, string $cardRoot): ?array
+    {
+        foreach (array_filter($scopes, static fn (string $scope): bool => $scope !== '') as $scope) {
+            $this->reads++;
+            foreach (AgentRunCards::childrenOf($scope, AgentRunCards::MAIN, $cardRoot) as $card) {
+                if ($card['background'] === $id) {
+                    return ['scope' => $scope, 'runId' => $card['runId'], 'log' => $card['log'], 'logFrom' => $card['logFrom']];
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -340,7 +401,7 @@ final class BackgroundRunProjection
     /**
      * @param list<ActivityItem> $items
      */
-    private function frame(string $id, string $op, array $items, ?string $parent, string $outcome = '', ?string $error = null, int $tokens = 0, float $cost = 0.0): SubAgentActivity
+    private function frame(string $id, string $op, array $items, ?string $parent, string $outcome = '', ?string $error = null, int $tokens = 0, float $cost = 0.0, ?string $resumeId = null): SubAgentActivity
     {
         $run = $this->runs[$id];
         $seq = $run['seq'] + 1;
@@ -362,6 +423,7 @@ final class BackgroundRunProjection
             stats: ['tools' => $run['tools'], 'startedAt' => $run['startedAt']],
             outcome: $outcome,
             error: $error,
+            resumeId: $resumeId,
             transcriptLog: $log,
             parentSessionId: $parent,
         );
@@ -378,7 +440,7 @@ final class BackgroundRunProjection
     private function settleCard(string $id, SubAgentActivity $end, ?string $cardRoot): void
     {
         $run = $this->runs[$id];
-        if ($run['outcome'] !== '' || $run['scope'] === null || $run['runId'] === '' || $cardRoot === null) {
+        if ($run['outcome'] !== '' || $run['scope'] === null || $this->isOwnAgent($id) || $run['runId'] === '' || $cardRoot === null) {
             return;
         }
 
@@ -396,8 +458,8 @@ final class BackgroundRunProjection
         }, $cardRoot);
     }
 
-    /** The frame that ends run $id, its session having settled (or gone). */
-    private function finish(string $id, ?BackgroundSession $session, ?string $parent): SubAgentActivity
+    /** The frame that ends run $id, its session having settled (or gone), with the id that continues it. */
+    private function finish(string $id, ?BackgroundSession $session, ?string $parent, ?string $cardRoot): SubAgentActivity
     {
         $run = $this->runs[$id];
         $outcome = $run['outcome'] !== '' ? $run['outcome'] : match ($session?->status) {
@@ -406,7 +468,12 @@ final class BackgroundRunProjection
             default => SubAgentActivity::OUTCOME_CANCELLED,
         };
         $error = $run['error'] ?? ($outcome === SubAgentActivity::OUTCOME_COMPLETE ? null : $session?->error);
+        $resumeId = null;
+        if ($run['fromCard'] && $run['scope'] !== null) {
+            $this->reads++;
+            $resumeId = AgentRunCards::card($run['scope'], $run['runId'], $cardRoot)['resumeId'] ?? null;
+        }
 
-        return $this->frame($id, SubAgentActivity::OP_FINISHED, [], $parent, $outcome, $error, $session === null ? 0 : $session->tokensUsed, $session === null ? 0.0 : $session->costUsd);
+        return $this->frame($id, SubAgentActivity::OP_FINISHED, [], $parent, $outcome, $error, $session === null ? 0 : $session->tokensUsed, $session === null ? 0.0 : $session->costUsd, $resumeId === '' ? null : $resumeId);
     }
 }
