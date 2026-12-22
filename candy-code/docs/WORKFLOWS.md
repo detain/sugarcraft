@@ -1654,18 +1654,20 @@ candy's own `pipeline` is the sequential one-item chain (see the
 - **Shape.** A map stage needs `from:` (any source, with `chunk`, `max`,
   `key`, the 4096 ceiling and the prior-stage law exactly as for a parallel
   fan-out) and a non-empty `steps:` list. Its stage keys are `name`, `type`,
-  `from`, `steps`, `minSuccess`, `when`, `loop`, `capture` and `cache`; a task
+  `from`, `steps`, `minSuccess`, `when`, `loop`, `announce`, `optional`, `always`, `capture` and `cache`; a task
   key at stage level (`prompt` belongs on a step), a body key (`agents`,
   `tasks`, `task`, `verifier`, `stages`) and `parallel: true` are refused, as
   is `steps:` on any other stage type.
 - **Steps.** Each step needs a `name`, unique within the map. A step is a task
   map (task keys plus `when:`, optionally `type: stage`), `type:
   verification` with `task:`/`verifier:` sub-maps (whose verifier may be a
-  [panel](#verifier-panels-votes-lenses-and-quorum)), `type: command` with a
+  [panel](#verifier-panels-votes-lenses-and-quorum)), `type: parallel` with an
+  `agents:` list ([below](#type-parallel-as-a-step-asks-several-agents-about-one-item-at-once)), `type: command` with a
   `command:` argv list run per item without a shell or a model, or
   [`type: review-fix`](#type-review-fix-loops-review-and-fix-until-clean), a
-  review and fix loop per item (each item converges at its own round). Parallel, map,
-  pipeline and `uses:` steps are refused in v1, as are `parallel`, `agents`,
+  review and fix loop per item (each item converges at its own round). Map,
+  pipeline and `uses:` steps are refused, as are, but for the `agents` and
+  `minSuccess` of a parallel step, `parallel`, `agents`,
   `tasks`, `stages`, `from`, `steps`, `loop`, `minSuccess`, `capture`, `cache`,
   `with` and `always` on a step.
 - **Per item, steps run in order on an item-scoped context**: the stage
@@ -1759,6 +1761,42 @@ Four rules to design around:
   executor that does not fork the agent (the `Workflow` tool's path for an
   agent that may ask), or a build without `pcntl` — never yields, so its
   chain runs to completion before the next item is admitted.
+
+#### `type: parallel` as a step asks several agents about one item at once
+
+```yaml
+    steps:
+      - {name: work, prompt: "Implement {{item.title}}"}
+      - name: review
+        type: parallel               # parallel: true is read too, as on a stage
+        minSuccess: 1                # optional; how many must succeed, default all
+        agents:
+          - {name: r1, type: reviewer, prompt: "Is it correct? {{prevResult}}", outputSchema: {$ref: verdict}}
+          - {name: r2, type: reviewer, prompt: "Is it readable? {{prevResult}}", outputSchema: {$ref: verdict}}
+      - {name: fix, prompt: "Fix it: {{r1.findings}} {{r2.findings}}", when: {step: r1, pointer: /approve, equals: "false"}}
+```
+
+- All agents of the step start together and the next step of the item waits for
+  all of them; other items are not held up. The entries of `agents:` are those of a
+  parallel stage.
+- Later steps read **each agent by its name**: `{{r1.results}}`, `{{r1.approve}}`,
+  `when: {step: r1, …}`. Without a `name` it is `<step>_<n>` (`{{review_1.approve}}`).
+  `{{review.output}}` and `{{prevResult}}` are the answers one below the other. A name
+  may be used once in a map, by a step or by an agent. The agents of one step do not
+  see each other's answers.
+- The step's row is `{"status", "output", "agents": {"r1": "completed", …}, "data":
+  {"r1": {…}, "r2": {…}}}`, with a `data` entry for each agent that has an
+  `outputSchema`. So a later stage gathers the lists of all reviewers of all items
+  with `from: {stage: each, pointer: /items/*/steps/review/data/*/findings}`.
+- One agent that fails fails the step, and so the item. With `minSuccess` (a number or
+  `"NN%"` of the step's agents) the item goes on when enough succeeded:
+  `{{review.failed}}` lists the names of the others, what they would have answered reads
+  as empty, and the run announces it once per stage.
+- `maxConcurrent` and `chunk` count items here. Each item's step has its agents in
+  flight at once, at most `maxConcurrent` of them, so four items with two reviewers are up to eight agents.
+- A resume, also after a kill, runs only the agents of the step that had not answered.
+- A fan-out inside an item (`from:` on a step) is refused.
+- PHP: `WorkflowBuilder::mapParallel($name, [$task, …], minSuccess: 1)`.
 
 ### `type: command` runs argv without a shell or a model
 

@@ -208,6 +208,32 @@ final class WorkflowBuilder
     }
 
     /**
+     * A step for {@see map()} whose agents run at once, on the same item; the
+     * next step waits for all of them. Each agent's answer is read under its
+     * own name, else `<step>_<n>`.
+     *
+     * @param list<TaskBuilder>         $agents
+     * @param array<string, mixed>|null $when
+     * @param int|string|null           $minSuccess how many must succeed; null for all
+     * @return array<string, mixed>
+     */
+    public static function mapParallel(string $name, array $agents, ?array $when = null, int|string|null $minSuccess = null): array
+    {
+        if ($agents === [] || !array_is_list($agents)) {
+            throw new \InvalidArgumentException("Parallel step '{$name}' needs a non-empty list of agents");
+        }
+        $built = array_map(static fn (TaskBuilder $agent): WorkflowTask => $agent->build(), $agents);
+        $threshold = $minSuccess === null ? null : self::parseMinSuccess($minSuccess);
+        if (($threshold['count'] ?? 0) > count($built)) {
+            throw new \InvalidArgumentException("minSuccess {$threshold['count']} exceeds the " . count($built) . ' agent' . (count($built) === 1 ? '' : 's') . " step '{$name}' declares; it could never be met");
+        }
+
+        return ['type' => 'parallel', 'name' => $name, 'tasks' => $built]
+            + ($threshold !== null ? ['minSuccess' => $threshold] : [])
+            + ($when !== null ? ['when' => $when] : []);
+    }
+
+    /**
      * The stored fields of a review-fix loop, checked once through
      * {@see ReviewFixSpec}. A reviewer or judge without its own schema answers
      * in the engine's verdict schema; one with its own must extend it.
@@ -719,12 +745,15 @@ final class WorkflowBuilder
                 $stepName = (string) ($step['name'] ?? '');
                 $node = ['name' => $stepName, 'type' => 'command', 'command' => $step['command']]
                     + CommandOptions::fromDeclaration($step)->toDeclaration();
+            } elseif ($step['type'] === 'parallel') {
+                $stepName = (string) ($step['name'] ?? '');
+                $node = array_diff_key($step, ['when' => true, 'optional' => true]);
             } elseif ($step['type'] === 'review-fix') {
                 $stepName = (string) ($step['name'] ?? '');
                 $node = array_diff_key($step, ['when' => true, 'optional' => true]);
             } else {
                 throw new \InvalidArgumentException(
-                    "{$at} is a '{$step['type']}' step; a map step is a task, a verification sub-stage, a command step or a review-fix loop (parallel, map, pipeline and uses steps are refused in v1)"
+                    "{$at} is a '{$step['type']}' step; a map step is a task, a verification sub-stage, a command step, a parallel list of agents or a review-fix loop (map, pipeline and uses steps are refused)"
                 );
             }
             if (trim($stepName) === '') {
@@ -732,6 +761,12 @@ final class WorkflowBuilder
             }
             if (isset($names[$stepName])) {
                 throw new \InvalidArgumentException("{$at} reuses the step name '{$stepName}'; step names must be unique within a map");
+            }
+            foreach (self::parallelNames($node) as $agent) {
+                if ($agent === $stepName || isset($names[$agent])) {
+                    throw new \InvalidArgumentException("{$at} has an agent named '{$agent}', as another step or agent of this map is; each needs a name of its own, for {{<name>.<member>}} reads it");
+                }
+                $names[$agent] = true;
             }
             if (array_key_exists('when', $step) && $step['when'] !== null) {
                 if (!is_array($step['when'])) {
@@ -877,6 +912,22 @@ final class WorkflowBuilder
     }
 
     /**
+     * The names the agents of a parallel map step answer under.
+     *
+     * @param array<array-key, mixed> $step
+     * @return list<string>
+     */
+    public static function parallelNames(array $step): array
+    {
+        $names = [];
+        foreach (($step['type'] ?? null) === 'parallel' && is_array($step['tasks'] ?? null) ? array_values($step['tasks']) : [] as $i => $task) {
+            $names[] = $task instanceof WorkflowTask && $task->name !== null && $task->name !== '' ? $task->name : ($step['name'] ?? '') . '_' . ($i + 1);
+        }
+
+        return $names;
+    }
+
+    /**
      * Whether $read names a step declared at or after position $i of the
      * author's $steps list (TaskBuilder steps are named by their task).
      *
@@ -885,11 +936,14 @@ final class WorkflowBuilder
     private static function laterStepName(array $steps, int $i, string $read): bool
     {
         foreach (array_slice($steps, $i) as $step) {
+            if (is_array($step) && in_array($read, self::parallelNames($step), true)) {
+                return true;
+            }
             $name = match (true) {
                 $step instanceof TaskBuilder => $step->build()->name,
                 is_array($step) && ($step['type'] ?? '') === 'verification' => $step['name'] ?? null,
                 is_array($step) && ($step['type'] ?? '') === 'command' => $step['name'] ?? null,
-                is_array($step) && ($step['type'] ?? '') === 'review-fix' => $step['name'] ?? null,
+                is_array($step) && in_array($step['type'] ?? '', ['review-fix', 'parallel'], true) => $step['name'] ?? null,
                 is_array($step) && ($step['task'] ?? null) instanceof TaskBuilder => $step['task']->build()->name,
                 default => null,
             };

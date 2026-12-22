@@ -45,6 +45,9 @@ final class WorkflowKeyAudit
     /** Keys of a stage that no map step can carry, whatever its type. */
     public const NOT_ON_A_STEP = ['uses', 'parallel', 'agents', 'tasks', 'stages', 'from', 'steps', 'loop', 'minSuccess', 'capture', 'cache', 'with', 'always'];
 
+    /** The keys of a map step that runs a list of agents at once. */
+    public const PARALLEL_STEP = ['name', 'type', 'agents', 'minSuccess', 'when', 'optional'];
+
     /** @var list<array{where: string, keys: list<array{0: string, 1: string, 2: string}>, supported: list<string>, what: string}> */
     private array $places = [];
 
@@ -141,8 +144,8 @@ final class WorkflowKeyAudit
         foreach (self::maps($stage['tasks'] ?? null) as $i => $task) {
             $this->check($task, $where . ' task #' . ($i + 1), WorkflowRegistry::YAML_TASK_KEYS);
         }
-        foreach ($parallel && !isset($stage['from']) ? self::maps($stage['agents'] ?? null) : [] as $i => $agent) {
-            $this->check($agent, $where . ' agent #' . ($i + 1), array_values(['type', ...array_diff(WorkflowRegistry::YAML_TASK_KEYS, ['agent'])]));
+        if ($parallel && !isset($stage['from'])) {
+            $this->agents($stage, $where);
         }
         foreach (self::maps($stage['stages'] ?? null) as $i => $step) {
             $this->check($step, $where . ' step #' . ($i + 1), WorkflowRegistry::YAML_TASK_KEYS);
@@ -150,12 +153,42 @@ final class WorkflowKeyAudit
         $this->pair($stage, $where);
     }
 
+    /** @param array<array-key, mixed> $holder */
+    private function agents(array $holder, string $where): void
+    {
+        foreach (self::maps($holder['agents'] ?? null) as $i => $agent) {
+            $this->check($agent, $where . ' agent #' . ($i + 1), array_values(['type', ...array_diff(WorkflowRegistry::YAML_TASK_KEYS, ['agent'])]));
+        }
+    }
+
+    /**
+     * $step with its agents said to run at once in the one spelling the rest
+     * reads: `parallel: true` beside `agents:` is `type: parallel`, as on a stage.
+     *
+     * @param array<array-key, mixed> $step
+     * @return array<array-key, mixed>
+     */
+    public static function parallelStep(array $step): array
+    {
+        if (($step['parallel'] ?? null) === true && isset($step['agents']) && \in_array($step['type'] ?? 'parallel', ['parallel', 'stage'], true)) {
+            unset($step['parallel']);
+            $step['type'] = 'parallel';
+        }
+
+        return $step;
+    }
+
     /** @param array<array-key, mixed> $stage */
     private function steps(array $stage, string $where): void
     {
         foreach (self::maps($stage['steps'] ?? null) as $i => $step) {
             $at = $where . ' step #' . ($i + 1);
+            $step = self::parallelStep($step);
             switch ($step['type'] ?? null) {
+                case 'parallel':
+                    $this->step($step, $at, self::PARALLEL_STEP);
+                    $this->agents($step, $at);
+                    break;
                 case 'review-fix':
                     $this->reviewFix($step, $at);
                     break;
@@ -178,7 +211,7 @@ final class WorkflowKeyAudit
      */
     private function step(array $step, string $where, array $supported): void
     {
-        $this->check($step, $where, $supported, known: self::NOT_ON_A_STEP, misplaced: self::NOT_ON_A_STEP, why: 'which a map step cannot');
+        $this->check($step, $where, $supported, known: self::NOT_ON_A_STEP, misplaced: array_values(array_diff(self::NOT_ON_A_STEP, $supported)), why: 'which a map step cannot');
     }
 
     /** @param array<array-key, mixed> $loop */

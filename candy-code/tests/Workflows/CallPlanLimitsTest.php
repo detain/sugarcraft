@@ -72,6 +72,7 @@ final class CallPlanLimitsTest extends TestCase
         yield 'a fan-out over items' => ["stages:\n  - name: a\n    parallel: true\n    from: {context: list}\n    prompt: go {{item}}\n    tools: [Bash]\n"];
         yield 'a pipeline' => ["stages:\n  - name: a\n    type: pipeline\n    stages:\n      - {name: x, prompt: go, tools: [Bash]}\n"];
         yield 'the steps of a map' => ["stages:\n  - name: a\n    type: map\n    from: {context: list}\n    steps:\n      - {name: x, prompt: go, tools: [Bash]}\n"];
+        yield 'agents that run at once in a step' => ["stages:\n  - name: a\n    type: map\n    from: {context: list}\n    steps:\n      - {name: x, type: parallel, agents: [{prompt: go, tools: [Bash]}, {prompt: go, tools: [Bash]}]}\n"];
         yield 'a verifier' => ["stages:\n  - name: a\n    type: verification\n    task: {prompt: go, tools: [Bash]}\n    verifier: {prompt: judge, tools: [Bash]}\n"];
         yield 'a panel of verifiers' => ["stages:\n  - name: a\n    type: verification\n    task: {prompt: go, tools: [Bash]}\n    verifier: {prompt: judge, votes: 2, tools: [Bash]}\n"];
         yield 'a loop' => ["stages:\n  - name: a\n    prompt: go\n    tools: [Bash]\n    loop: {max: 2, until: {stage: a, contains: NEVER}}\n"];

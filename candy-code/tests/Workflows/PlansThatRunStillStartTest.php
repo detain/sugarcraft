@@ -16,6 +16,7 @@ use SugarCraft\Code\Permissions\PermissionRule;
 use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Skills\SkillRegistry;
+use SugarCraft\Code\Tests\Support\DrainsSharedLoopTrait;
 use SugarCraft\Code\Tests\Support\RosterAgent;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
@@ -33,6 +34,8 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
  */
 final class PlansThatRunStillStartTest extends TestCase
 {
+    use DrainsSharedLoopTrait;
+
     private const EVERYWHERE = ['default', 'accept-edits', 'plan', 'auto', 'limited agent'];
 
     /** Where a command that is on no list of the agent's own may run. */
@@ -106,7 +109,7 @@ final class PlansThatRunStillStartTest extends TestCase
             ['audit_units' => [['id' => 'u1']]],
         ];
 
-        $contexts = ['fix-wave' => ['files' => ['a.php', 'b.php'], 'instruction' => 'tidy'], 'sweep-and-fix' => ['files' => ['a.php']]];
+        $contexts = ['fix-wave' => ['files' => ['a.php', 'b.php'], 'instruction' => 'tidy'], 'sweep-and-fix' => ['files' => ['a.php']], 'review-each-file' => ['files' => ['a.php']]];
         foreach ((new WorkflowRegistry(self::SHIPPED))->list() as $name) {
             yield "shipped: {$name}" => [$name, self::EVERYWHERE, $contexts[$name] ?? ['question' => 'why']];
         }

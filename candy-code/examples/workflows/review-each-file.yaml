@@ -1,0 +1,59 @@
+# review-each-file — two reviewers read each file at the same time.
+#
+# Pattern: a `type: parallel` step inside a map. Each file goes through its steps
+# on its own; the reviewers of one file run at once and the next step reads both.
+#
+# Parameters:
+#   - files: the list of files, for example ["src/A.php", "src/B.php"].
+#
+# Run it:
+#   candy-code workflow run review-each-file --param 'files:=["src/A.php","src/B.php"]'
+#   Workflow tool: {"plan": "<this file's YAML>", "context": {"files": ["src/A.php", "src/B.php"]}}
+#
+# How it works:
+#   - "review" starts both agents for a file. Their answers are read by name:
+#     {{correct.findings}}, {{readable.findings}}.
+#   - minSuccess: 1 lets a file go on when one of the two failed; what that one
+#     would have answered is empty, and the run announces it.
+#   - "summary" gathers the findings of both reviewers for all files with `*`.
+
+name: review-each-file
+description: Two reviewers per file at once, one short verdict per file, one summary.
+
+schemas:
+  review:
+    type: object
+    properties:
+      findings:
+        type: array
+        items: {type: string}
+    required: [findings]
+
+stages:
+  - name: each
+    type: map
+    from: {context: files}
+    steps:
+      - name: review
+        type: parallel
+        minSuccess: 1
+        agents:
+          - name: correct
+            prompt: "Read {{item}} and list what is wrong in it, one finding each."
+            tools: [Read, Grep]
+            outputSchema: {$ref: review}
+          - name: readable
+            prompt: "Read {{item}} and list what is hard to read in it, one finding each."
+            tools: [Read, Grep]
+            outputSchema: {$ref: review}
+      - name: verdict
+        prompt: >
+          Rank these findings on {{item}}, the most important first, and drop
+          duplicates. Wrong: {{correct.findings}}. Hard to read: {{readable.findings}}
+        tools: []
+
+  - name: summary
+    type: parallel
+    from: {stage: each, pointer: "/items/*/steps/review/data/*/findings", max: 40, batch: 40}
+    prompt: "Say in five lines what these findings have in common: {{item}}"
+    tools: []

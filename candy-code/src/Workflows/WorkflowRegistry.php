@@ -2253,6 +2253,79 @@ final class WorkflowRegistry
     }
 
     /**
+     * The `agents:` list of a parallel stage or map step.
+     *
+     * @return list<TaskBuilder>
+     */
+    private function parseParallelAgents(mixed $agents, string $where): array
+    {
+        if (!is_array($agents) || !array_is_list($agents)) {
+            throw new WorkflowLoadException(
+                "{$where} is parallel, so its \"agents\" must be a list, got "
+                . (is_array($agents) ? 'a map' : get_debug_type($agents))
+            );
+        }
+
+        $builders = [];
+        foreach ($agents as $agentIndex => $agent) {
+            $agentOrdinal = self::ordinal($agentIndex);
+            if (!is_array($agent)) {
+                throw new WorkflowLoadException(
+                    "{$where} agent #{$agentOrdinal} must be a map, got " . get_debug_type($agent)
+                );
+            }
+
+            // Parallel agents spell their label "type"; the task-map "agent"
+            // key has no meaning here, so it is refused as an unknown key
+            // rather than ignored (rider law, applied to this surface's
+            // spelling variant of the roster).
+            $this->requireNoUnknownTaskKeys(
+                $agent,
+                "{$where} agent #{$agentOrdinal}",
+                array_values(array_merge(['type'], array_diff(self::YAML_TASK_KEYS, ['agent'])))
+            );
+
+            $b = Tasks::agent($this->requireString($agent, 'type', 'coder', "{$where} agent #{$agentOrdinal}"));
+            if (array_key_exists('name', $agent)) {
+                $b = $b->name($this->requireString($agent, 'name', '', "{$where} agent #{$agentOrdinal}"));
+            }
+            if (array_key_exists('prompt', $agent)) {
+                $b = $b->prompt($this->requireString($agent, 'prompt', '', "{$where} agent #{$agentOrdinal}"));
+            }
+            if (array_key_exists('tools', $agent)) {
+                $b = $b->tools($this->requireToolList($agent['tools'], "{$where} agent #{$agentOrdinal}"));
+            }
+            if (array_key_exists('retries', $agent)) {
+                $b = $b->retries($this->requireRetryCount($agent['retries'], "{$where} agent #{$agentOrdinal}"));
+            }
+            if (array_key_exists('outputSchema', $agent)) {
+                $b = $b->outputSchema($this->requireSchema($agent['outputSchema'], "{$where} agent #{$agentOrdinal}"));
+            }
+            if (array_key_exists('isolation', $agent)) {
+                $b = $b->isolation($this->requireIsolation($agent['isolation'], "{$where} agent #{$agentOrdinal}"));
+            }
+            // S2 (wf-g2g3): the per-stage model ask — a trimmed non-empty
+            // string here; whether the session can SERVE it is the ONE
+            // ladder's job at dispatch (ModelChoice), never a second here.
+            if (array_key_exists('model', $agent)) {
+                $b = $b->model($this->requireModel($agent['model'], "{$where} agent #{$agentOrdinal}"));
+            }
+            // O3: the host resource this agent's stage serializes on,
+            // plus its wait bound — checked spellings, refused here.
+            if (array_key_exists('resource', $agent)) {
+                $b = $b->resource($this->requireResource($agent['resource'], "{$where} agent #{$agentOrdinal}"));
+            }
+            if (array_key_exists('lockWaitSeconds', $agent)) {
+                $b = $b->lockWaitSeconds($this->requireLockWaitSeconds($agent['lockWaitSeconds'], "{$where} agent #{$agentOrdinal}"));
+            }
+            $b = $this->applyTaskArms($b, $agent, "{$where} agent #{$agentOrdinal}");
+            $builders[] = $b;
+        }
+
+        return $builders;
+    }
+
+    /**
      * Map a parsed YAML stage to a TaskBuilder or array of TaskBuilders.
      *
      * Returns an array of TaskBuilders for parallel stages and for a regular
@@ -2312,70 +2385,7 @@ final class WorkflowRegistry
         }
 
         if ($isParallel) {
-            $agents = array_key_exists('agents', $stage) ? $stage['agents'] : [];
-            if (!is_array($agents) || !array_is_list($agents)) {
-                throw new WorkflowLoadException(
-                    "{$where} is parallel, so its \"agents\" must be a list, got "
-                    . (is_array($agents) ? 'a map' : get_debug_type($agents))
-                );
-            }
-
-            $builders = [];
-            foreach ($agents as $agentIndex => $agent) {
-                $agentOrdinal = self::ordinal($agentIndex);
-                if (!is_array($agent)) {
-                    throw new WorkflowLoadException(
-                        "{$where} agent #{$agentOrdinal} must be a map, got " . get_debug_type($agent)
-                    );
-                }
-
-                // Parallel agents spell their label "type"; the task-map "agent"
-                // key has no meaning here, so it is refused as an unknown key
-                // rather than ignored (rider law, applied to this surface's
-                // spelling variant of the roster).
-                $this->requireNoUnknownTaskKeys(
-                    $agent,
-                    "{$where} agent #{$agentOrdinal}",
-                    array_values(array_merge(['type'], array_diff(self::YAML_TASK_KEYS, ['agent'])))
-                );
-
-                $b = Tasks::agent($this->requireString($agent, 'type', 'coder', "{$where} agent #{$agentOrdinal}"));
-                if (array_key_exists('name', $agent)) {
-                    $b = $b->name($this->requireString($agent, 'name', '', "{$where} agent #{$agentOrdinal}"));
-                }
-                if (array_key_exists('prompt', $agent)) {
-                    $b = $b->prompt($this->requireString($agent, 'prompt', '', "{$where} agent #{$agentOrdinal}"));
-                }
-                if (array_key_exists('tools', $agent)) {
-                    $b = $b->tools($this->requireToolList($agent['tools'], "{$where} agent #{$agentOrdinal}"));
-                }
-                if (array_key_exists('retries', $agent)) {
-                    $b = $b->retries($this->requireRetryCount($agent['retries'], "{$where} agent #{$agentOrdinal}"));
-                }
-                if (array_key_exists('outputSchema', $agent)) {
-                    $b = $b->outputSchema($this->requireSchema($agent['outputSchema'], "{$where} agent #{$agentOrdinal}"));
-                }
-                if (array_key_exists('isolation', $agent)) {
-                    $b = $b->isolation($this->requireIsolation($agent['isolation'], "{$where} agent #{$agentOrdinal}"));
-                }
-                // S2 (wf-g2g3): the per-stage model ask — a trimmed non-empty
-                // string here; whether the session can SERVE it is the ONE
-                // ladder's job at dispatch (ModelChoice), never a second here.
-                if (array_key_exists('model', $agent)) {
-                    $b = $b->model($this->requireModel($agent['model'], "{$where} agent #{$agentOrdinal}"));
-                }
-                // O3: the host resource this agent's stage serializes on,
-                // plus its wait bound — checked spellings, refused here.
-                if (array_key_exists('resource', $agent)) {
-                    $b = $b->resource($this->requireResource($agent['resource'], "{$where} agent #{$agentOrdinal}"));
-                }
-                if (array_key_exists('lockWaitSeconds', $agent)) {
-                    $b = $b->lockWaitSeconds($this->requireLockWaitSeconds($agent['lockWaitSeconds'], "{$where} agent #{$agentOrdinal}"));
-                }
-                $b = $this->applyTaskArms($b, $agent, "{$where} agent #{$agentOrdinal}");
-                $builders[] = $b;
-            }
-            return $builders;
+            return $this->parseParallelAgents(array_key_exists('agents', $stage) ? $stage['agents'] : [], $where);
         }
 
         $b = Tasks::agent($this->requireString($stage, 'agent', 'coder', $where));
@@ -2934,17 +2944,18 @@ final class WorkflowRegistry
             if (!is_array($step)) {
                 throw new WorkflowLoadException("{$at} must be a map, got " . get_debug_type($step));
             }
+            $step = WorkflowKeyAudit::parallelStep($step);
             $type = $this->requireString($step, 'type', 'stage', $at);
-            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command' && $type !== 'review-fix') {
+            if (!in_array($type, ['stage', 'verification', 'command', 'review-fix', 'parallel'], true)) {
                 throw new WorkflowLoadException(
                     "{$at} declares type: {$type}; a map step is a task map, \"type: verification\", "
-                    . "\"type: command\" or \"type: review-fix\" (parallel, map, pipeline and uses steps are refused in v1)"
+                    . "\"type: command\", \"type: parallel\" with \"agents\" or \"type: review-fix\" (map, pipeline and uses steps are refused)"
                 );
             }
-            foreach (WorkflowKeyAudit::NOT_ON_A_STEP as $stageOnly) {
+            foreach (array_diff(WorkflowKeyAudit::NOT_ON_A_STEP, $type === 'parallel' ? WorkflowKeyAudit::PARALLEL_STEP : []) as $stageOnly) {
                 if (array_key_exists($stageOnly, $step)) {
                     throw new WorkflowLoadException(
-                        "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task, one verification sub-stage or one command list); " . WorkflowKeyRemedy::onStep($stageOnly, $step)
+                        "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task, one list of parallel agents, one verification sub-stage or one command list); " . WorkflowKeyRemedy::onStep($stageOnly, $step)
                     );
                 }
             }
@@ -2970,6 +2981,23 @@ final class WorkflowRegistry
                 $name = $this->requireString($step, 'name', '', $at);
                 try {
                     $built[] = WorkflowBuilder::mapReviewFix($name, ...$this->parseReviewFix($step, $at), when: $when) + $optional;
+                } catch (\InvalidArgumentException $e) {
+                    throw new WorkflowLoadException("{$at} {$e->getMessage()}", 0, $e);
+                }
+
+                continue;
+            }
+
+            if ($type === 'parallel') {
+                $this->requireNoUnknownTaskKeys($step, $at, WorkflowKeyAudit::PARALLEL_STEP);
+                $name = $this->requireString($step, 'name', '', $at);
+                $threshold = $step['minSuccess'] ?? null;
+                if (array_key_exists('minSuccess', $step) && !is_int($threshold) && !is_string($threshold)) {
+                    throw new WorkflowLoadException("{$at} minSuccess must be a whole number of agents or a \"NN%\" percentage, got " . get_debug_type($threshold));
+                }
+                $agents = $this->parseParallelAgents($step['agents'] ?? [], $at);
+                try {
+                    $built[] = WorkflowBuilder::mapParallel($name, $agents, $when, $threshold) + $optional;
                 } catch (\InvalidArgumentException $e) {
                     throw new WorkflowLoadException("{$at} {$e->getMessage()}", 0, $e);
                 }

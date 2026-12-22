@@ -46,6 +46,45 @@ final class ParallelAgentLedger
     }
 
     /**
+     * The row among $rows of the agent $key when it would be asked the same as then.
+     *
+     * @param array<array-key, mixed> $rows
+     * @return ?array<string, mixed>
+     */
+    public static function carried(array $rows, string $key, string $identity): ?array
+    {
+        foreach ($rows as $row) {
+            if (\is_array($row) && ($row['key'] ?? null) === $key && ($row['item'] ?? null) === MapItemLedger::itemIdentity($identity)) {
+                return $row;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The typed answers in $rows by agent name: of the agents whose task has a
+     * schema and whose answer is a JSON document.
+     *
+     * @param array<array-key, mixed> $rows
+     * @param list<WorkflowTask> $tasks
+     * @return array<string, array<array-key, mixed>>
+     */
+    public static function typed(array $rows, array $tasks): array
+    {
+        $typed = [];
+        ksort($rows);
+        foreach ($rows as $i => $row) {
+            $answer = ($tasks[$i] ?? null)?->outputSchema === null ? null : json_decode((string) ($row['output'] ?? ''), true);
+            if (\is_array($answer)) {
+                $typed[(string) $row['key']] = $answer;
+            }
+        }
+
+        return $typed;
+    }
+
+    /**
      * A carried agent's result under its id in this run. It costs nothing:
      * what it spent was counted by the run that ran it.
      *

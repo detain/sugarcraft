@@ -138,8 +138,13 @@ final class WorkflowKeyRemedy
     public static function onStep(string $key, array $step): string
     {
         return match ($key) {
-            'capture', 'cache', 'minSuccess' => 'move it up to the stage, beside steps:',
-            'tasks', 'agents', 'parallel', 'stages' => 'write each agent as a step of its own: `- {"name":"' . self::name($step) . '","prompt":"<what it is to do>"}`',
+            'agents' => 'write `type: parallel` beside it, for agents that run at once',
+            'from' => ($step['type'] ?? null) === 'parallel'
+                ? 'an item has no fan-out of its own: list its agents under `agents:`, or gather the lists of all items in a stage after this one, with `from: {stage: <this map>, pointer: /items/*/steps/<step>/data/*/<list>}`'
+                : 'give it a stage of its own, before or after this one',
+            'minSuccess', 'capture', 'cache' => 'move it up to the stage, beside steps:',
+            'parallel' => 'delete it, or list the agents that are to run at once: `- {"name":"' . self::name($step) . '","type":"parallel","agents":[{"name":"<agent>","prompt":"<what it is to do>"}]}`',
+            'tasks', 'stages' => 'write each agent as a step of its own: `- {"name":"' . self::name($step) . '","prompt":"<what it is to do>"}`',
             'loop' => 'a step that goes round until its reviewers are content is `type: review-fix`',
             default => 'give it a stage of its own, before or after this one',
         };

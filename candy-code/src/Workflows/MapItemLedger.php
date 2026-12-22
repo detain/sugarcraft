@@ -27,7 +27,7 @@ use SugarCraft\Code\Context\Utf8Scrub;
  * declaration — the stage-level cache law, one and two floors lower. Like
  * the stages of an edited plan, the steps carry as a prefix: the first one that
  * runs again runs every later one again ({@see stepsStanding()}). The
- * `hash`, `item`, `typedKey` and `rounds` fields are ledger-only: {@see publishedRow()}
+ * `hash`, `item`, `typedKey`, `rounds` and `agentRows` fields are ledger-only: {@see publishedRow()}
  * strips them, so the stage's JSON document is byte-identical to a run
  * that never paused.
  *
@@ -38,6 +38,8 @@ use SugarCraft\Code\Context\Utf8Scrub;
  * - After a step settled: the step. Its row is written before the next starts.
  * - After an item settled: the item, whole. Its outcome is written before
  *   anything else (the plan board, the next item) sees it.
+ * - Inside a parallel step: the agents that had answered (`agentRows`, one
+ *   {@see ParallelAgentLedger::row()} each).
  * - Inside a review-fix step: the rounds {@see ReviewFix\ReviewFixState} keeps.
  *
  * Pure functions only; the engine owns the live slot and its persistence.
@@ -48,7 +50,7 @@ final class MapItemLedger
     private const ITEM_LEDGER_FIELDS = ['item'];
 
     /** Ledger-only fields of a step row. */
-    private const STEP_LEDGER_FIELDS = ['hash', 'typedKey', 'rounds'];
+    private const STEP_LEDGER_FIELDS = ['hash', 'typedKey', 'rounds', 'agentRows'];
 
     private function __construct()
     {
@@ -317,6 +319,9 @@ final class MapItemLedger
         if (array_key_exists('votes', $prior)) {
             $context[$name . '.votes'] = json_encode($prior['votes'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) ?: '[]';
         }
+        if (is_array($prior['agents'] ?? null)) {
+            return self::restoreAgents($context, $name, $prior);
+        }
         $key = $prior['typedKey'] ?? null;
         if (is_string($key) && $key !== '') {
             $results = is_array($context[WorkflowEngine::RESULTS_CONTEXT_KEY] ?? null) ? $context[WorkflowEngine::RESULTS_CONTEXT_KEY] : [];
@@ -333,6 +338,43 @@ final class MapItemLedger
         }
 
         return $context;
+    }
+
+    /**
+     * The same for a parallel step: each agent under its own name, the typed
+     * answers of all under the step's, and `{{<step>.failed}}`. A name whose
+     * agent failed reads as empty.
+     *
+     * @param array<array-key, mixed> $context
+     * @param array<string, mixed> $prior
+     * @return array<array-key, mixed>
+     */
+    private static function restoreAgents(array $context, string $name, array $prior): array
+    {
+        $rows = static fn (string $key): array => is_array($context[$key] ?? null) ? $context[$key] : [];
+        $results = $rows(WorkflowEngine::RESULTS_CONTEXT_KEY);
+        $typed = $rows(WorkflowEngine::TYPED_RESULTS_CONTEXT_KEY);
+        $absent = $rows(WorkflowEngine::ABSENT_CONTEXT_KEY);
+        $failed = [];
+        foreach ($prior['agents'] as $agent => $status) {
+            unset($results[$agent], $typed[$agent], $absent[$agent]);
+            if ($status !== 'completed') {
+                $failed[] = (string) $agent;
+                $absent[$agent] = true;
+            }
+        }
+        foreach (is_array($prior['agentRows'] ?? null) ? $prior['agentRows'] : [] as $row) {
+            if (is_array($row) && !isset($absent[$row['key'] ?? ''])) {
+                $results[(string) ($row['key'] ?? '')] = (string) ($row['output'] ?? '');
+            }
+        }
+        $data = is_array($prior['data'] ?? null) ? $prior['data'] : [];
+        foreach ($data + ($data === [] ? [] : [$name => $data]) as $key => $answer) {
+            $typed[$key] = (string) json_encode($answer);
+        }
+        $context[$name . '.failed'] = (string) json_encode($failed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
+        return [WorkflowEngine::RESULTS_CONTEXT_KEY => $results, WorkflowEngine::TYPED_RESULTS_CONTEXT_KEY => $typed, WorkflowEngine::ABSENT_CONTEXT_KEY => $absent] + $context;
     }
 
     /**
@@ -369,6 +411,20 @@ final class MapItemLedger
         }
 
         return $step;
+    }
+
+    /**
+     * The agents of a parallel step that an earlier pass recorded as done,
+     * whether or not the step came to its end.
+     *
+     * @param ?array<string, mixed> $priorSteps
+     * @return array<array-key, mixed>
+     */
+    public static function recordedAgents(?array $priorSteps, string $name): array
+    {
+        $rows = $priorSteps[$name]['agentRows'] ?? null;
+
+        return is_array($rows) ? $rows : [];
     }
 
     /**

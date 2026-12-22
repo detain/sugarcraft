@@ -112,7 +112,8 @@ final class WorkflowMapStageTest extends TestCase
         yield 'steps as a map' => [$head . $from . "    steps: {a: {prompt: p}}\n", '"steps" must be a list, got a map'];
         yield 'an unnamed step' => [$head . $from . "    steps:\n      - {prompt: p}\n", 'step #1 needs a "name"'];
         yield 'a duplicate step' => [$head . $from . "    steps:\n      - {name: a, prompt: p}\n      - {name: a, prompt: q}\n", "reuses the step name 'a'"];
-        yield 'a parallel step' => [$head . $from . "    steps:\n      - {name: a, type: parallel, prompt: p}\n", 'declares type: parallel; a map step is a task map, "type: verification", "type: command" or "type: review-fix"'];
+        yield 'a parallel step without agents' => [$head . $from . "    steps:\n      - {name: a, type: parallel}\n", "Parallel step 'a' needs a non-empty list of agents"];
+        yield 'a pipeline step' => [$head . $from . "    steps:\n      - {name: a, type: pipeline, prompt: p}\n", 'declares type: pipeline; a map step is a task map, "type: verification", "type: command", "type: parallel" with "agents" or "type: review-fix"'];
         yield 'a map step' => [$head . $from . "    steps:\n      - {name: a, type: map, prompt: p}\n", 'declares type: map'];
         yield 'a uses step' => [$head . $from . "    steps:\n      - {name: a, uses: other}\n", 'carries "uses", which a map step cannot'];
         yield 'a guard on a later step' => [$head . $from . "    steps:\n      - {name: a, prompt: p, when: {step: b, equals: x}}\n      - {name: b, prompt: q}\n", "\"when\" reads step 'b', which has not run yet for the item"];
@@ -490,7 +491,7 @@ final class WorkflowMapStageTest extends TestCase
         );
 
         self::assertSame([
-            'error per/a:"a" {{b.results}} names no producer in this plan: the token survives interpolation and the agent sees the raw braces.',
+            'error per/a:"a" {{b.results}} is of the step "b", which runs after this one, so there is no answer yet and the token stays as it is. Move this step behind it.',
             'warning per/b when reads "ghost", which is neither an earlier step of this map nor an earlier stage; the guard is never satisfied and the step always skips.',
         ], $messages);
     }

@@ -188,7 +188,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * The names of an optional stage that failed, and in a closing stage of
      * those that never ran: what they would have answered reads as empty.
      */
-    private const ABSENT_CONTEXT_KEY = '@absent';
+    public const ABSENT_CONTEXT_KEY = '@absent';
 
     /**
      * P1-5: the plain context keys a `loop:` injects per round —
@@ -6595,7 +6595,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      * @return list<array{0: string, 1: ?AgentResult}>
      */
-    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched, ?\Closure $grantResolver = null, ?\Closure $systemPromptResolver = null): array
+    private function dispatchWave(array $subAgents, array $resultKeys, CompleteRequest $defaultRequest, ?int $width, ?int $stageTimeout, int $stageClock, array &$dispatched, ?\Closure $grantResolver = null, ?\Closure $systemPromptResolver = null, ?\Closure $onSettled = null): array
     {
         $pool = new AgentWorkerPool(
             maxConcurrent: $width,
@@ -6617,6 +6617,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         foreach ($results as $agentResult) {
             $agentResults[] = $agentResult;
             $this->noteSettled($agentResult);
+            $onSettled?->__invoke($agentResult);
         }
         $this->agentObserver?->dispatched($subAgents);
         $dispatched = [...$dispatched, ...self::recordsInDeclarationOrder($resultKeys, $agentResults)];
@@ -6795,20 +6796,39 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * An item goes on when an `optional` step of it fails; the run says so.
+     * An item goes on when an `optional` step of it fails, or some agents of a
+     * step with `minSuccess`; the run says so.
      *
      * @param array<int, array<string, mixed>> $rows
      * @param list<?string> $keys
      */
-    private function announceOptionalSteps(string $stageName, array $rows, array $keys): void
+    private function announceItemLosses(string $stageName, array $rows, array $keys): void
     {
         $failed = [];
+        $lost = [];
         foreach ($rows as $i => $row) {
             foreach (is_array($row['steps'] ?? null) ? $row['steps'] : [] as $step => $said) {
+                $item = $keys[$i] ?? $stageName . '_' . ($i + 1);
                 if (MapItemLedger::isTolerated($said)) {
-                    $failed[$step][] = ($keys[$i] ?? $stageName . '_' . ($i + 1)) . " ({$said['error']})";
+                    $failed[$step][] = "{$item} ({$said['error']})";
+                } elseif (is_array($said) && ($said['status'] ?? null) === 'completed' && is_array($said['agents'] ?? null)) {
+                    $gone = array_keys(array_filter($said['agents'], static fn (mixed $state): bool => $state !== 'completed'));
+                    if ($gone !== []) {
+                        $lost[$step][] = $item . ' (' . implode(', ', $gone) . ')';
+                    }
                 }
             }
+        }
+        foreach ($lost as $step => $items) {
+            $this->announce(sprintf(
+                "Stage '%s': the step '%s' lost agents in %d of %d items and went on with the others, as its minSuccess allows: %s%s",
+                $stageName,
+                $step,
+                count($items),
+                count($rows),
+                self::flatLine(implode('; ', array_slice($items, 0, 10))),
+                count($items) > 10 ? '; +' . (count($items) - 10) . ' more' : '',
+            ), 'casualties', $stageName);
         }
         foreach ($failed as $step => $items) {
             $this->announce(sprintf(
@@ -7652,10 +7672,15 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<int, WorkflowTask> $tasks
      * @param array<array-key, mixed> $context
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     * @param string $role what an agent of the wave is called: only a `reviewer` is in a round of its own loop
+     * @param ?int $width how many run at once; null for all
+     * @param ?\Closure(int, AgentResult): void $onSettled told each result as it lands, with its task's key
      * @return list<array{0: string, 1: ?AgentResult}>
      */
-    private function dispatchTaskWave(string $stage, string $label, array $tasks, array $context, ?int $stageTimeout, int $stageClock, array &$dispatched): array
+    private function dispatchTaskWave(string $stage, string $label, array $tasks, array $context, ?int $stageTimeout, int $stageClock, array &$dispatched, string $role = 'reviewer', ?int $width = null, ?\Closure $onSettled = null): array
     {
+        /** @var array<string, int> $places SubAgent id => its task's key */
+        $places = [];
         $subAgents = [];
         $resultKeys = [];
         $grants = [];
@@ -7686,8 +7711,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 permissionGate: $this->stageGate($task),
                 effort: $task->effort,
                 toolless: $task->declaresNoTools(),
-                step: $this->stepScope->label($stage, 'reviewer ' . ($i + 1), (int) ($context['round'] ?? 1), task: $task->name),
+                step: $this->stepScope->label($stage, $role . ' ' . ($i + 1), $role === 'reviewer' ? (int) ($context['round'] ?? 1) : null, task: $task->name),
             );
+            $places[$subAgent->id] = $i;
             $subAgents[] = $subAgent;
             $grants[$subAgent->id] = $grant;
             $prompts[$subAgent->id] = $this->stageSystemPrompt($agent);
@@ -7702,12 +7728,95 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $subAgents,
             $resultKeys,
             $defaultRequest,
-            null,
+            $width,
             $stageTimeout,
             $stageClock,
             $dispatched,
             self::grantResolver($grants),
             $anyPresetBody ? static fn (SubAgent $a): ?string => $prompts[$a->id] ?? null : null,
+            $onSettled === null ? null : static function (AgentResult $result) use ($places, $onSettled): void {
+                if (isset($places[$result->agentId])) {
+                    $onSettled($places[$result->agentId], $result);
+                }
+            },
+        );
+    }
+
+    /**
+     * A `type: parallel` step of one map item: its agents run at once and the
+     * step settles when all have. It fails when one does, unless `minSuccess`
+     * says how many are enough.
+     *
+     * @param array<array-key, mixed> $step
+     * @param array<array-key, mixed> $context
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
+     * @param array<array-key, mixed> $agentRows In: what an earlier pass recorded of its agents
+     *        ({@see ParallelAgentLedger}); out: the same with this pass's. An agent that would be
+     *        asked the same again is not.
+     * @param \Closure(): void $onAgent told after each change of $agentRows
+     * @param array<string, string> $states Out: agent name => how it ended
+     */
+    private function executeParallelStep(array $step, array $context, array &$dispatched, ?int $stageTimeout, int $stageClock, ?int $width, array &$agentRows, \Closure $onAgent, array &$states): StageResult
+    {
+        $name = (string) $step['name'];
+        $startedAt = new \DateTimeImmutable();
+        /** @var list<WorkflowTask> $tasks */
+        $tasks = array_values($step['tasks']);
+        $asked = [];
+        $keys = [];
+        $results = [];
+        $known = $agentRows;
+        $agentRows = [];
+        foreach ($tasks as $i => $task) {
+            $keys[$i] = self::resultKey($task->name, $name . '_' . ($i + 1));
+            $asked[$i] = ParallelAgentLedger::identity($task, $this->interpolateContext($task->prompt, self::resolveStageInput($context, $task->input)));
+            $row = ParallelAgentLedger::carried($known, $keys[$i], $asked[$i]);
+            if ($row !== null) {
+                $agentRows[$i] = $row;
+                $results[$i] = ParallelAgentLedger::result($name . '-' . ($i + 1) . '-carried', $row);
+            }
+        }
+        $wave = $this->dispatchTaskWave($name, $name, array_diff_key($tasks, $results), $context, $stageTimeout, $stageClock, $dispatched, 'task', $width, function (int $i, AgentResult $result) use (&$results, &$agentRows, $keys, $asked, $onAgent): void {
+            $results[$i] = $result;
+            $row = ParallelAgentLedger::row($keys[$i], $i, $asked[$i], $result);
+            if ($row !== null) {
+                $agentRows[$i] = $row;
+                $onAgent();
+            }
+        });
+        // One whose result came back under no id of the wave is matched by its place.
+        $byName = array_column($wave, 1, 0);
+
+        $agents = [];
+        $said = [];
+        $failed = [];
+        foreach ($tasks as $i => $task) {
+            $result = $results[$i] ?? $byName[$keys[$i]] ?? null;
+            if ($result !== null) {
+                $agents[] = $result;
+            }
+            if ($result?->isSuccess() === true) {
+                $states[$keys[$i]] = 'completed';
+                $said[] = $result->output ?? '';
+                continue;
+            }
+            $states[$keys[$i]] = $result === null || $result->status === AgentStatus::Stopped ? 'cancelled' : 'failed';
+            $failed[] = $keys[$i] . ' (' . self::oneLine($result?->error?->getMessage() ?? $states[$keys[$i]]) . ')';
+        }
+        $required = is_array($step['minSuccess'] ?? null) ? WorkflowBuilder::requiredSuccesses($step['minSuccess'], count($tasks)) : count($tasks);
+        $error = null;
+        if ($failed !== [] && ($this->runCancellation?->isCancelled() === true || count($said) < $required)) {
+            $error = sprintf('%d of %d agents failed%s: %s', count($failed), count($tasks), isset($step['minSuccess']) ? " and {$required} must succeed" : '', implode('; ', $failed));
+        }
+
+        return new StageResult(
+            stageName: $name,
+            status: $error === null ? WorkflowStatus::Completed : WorkflowStatus::Failed,
+            output: implode("\n", $said) . ($failed === [] ? '' : sprintf("\n[%d of %d agents failed: %s]", count($failed), count($tasks), implode('; ', $failed))),
+            error: $error,
+            agents: $agents,
+            startedAt: $startedAt,
+            completedAt: new \DateTimeImmutable(),
         );
     }
 
@@ -7744,9 +7853,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
                 continue;
             }
-            foreach (is_array($step['tasks'] ?? null) ? $step['tasks'] : [] as $task) {
+            foreach (is_array($step['tasks'] ?? null) ? $step['tasks'] : [] as $i => $task) {
                 if ($task instanceof WorkflowTask) {
-                    $tasks[] = [$label, $task, false];
+                    $tasks[] = [$label . (($step['type'] ?? '') === 'parallel' ? ' agent #' . ($i + 1) : ''), $task, false];
                 }
             }
         }
@@ -7969,6 +8078,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 if ($cmd === null || $cmd === [] || !array_is_list($cmd)) {
                     return $fail("{$label} needs a non-empty command list");
                 }
+            } elseif ($type === 'parallel') {
+                $tasks = $step['tasks'] ?? null;
+                if (!is_array($tasks) || $tasks === [] || array_filter($tasks, static fn (mixed $task): bool => !$task instanceof WorkflowTask) !== []) {
+                    return $fail("{$label} needs a list of WorkflowTasks");
+                }
+                foreach (array_values($tasks) as $at => $task) {
+                    $this->refuseDeniedTools($task, "{$label} agent #" . ($at + 1));
+                }
             } elseif ($type === 'review-fix') {
                 try {
                     ReviewFixSpec::fromStage($step);
@@ -7979,7 +8096,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $this->refuseDeniedTools($task, "{$label} {$slot}");
                 }
             } else {
-                return $fail("{$label} is a '" . (is_string($type) ? $type : StageCondition::plainKind($type)) . "' step; a map step is a task, a type: verification sub-stage, a type: command step or a type: review-fix loop");
+                return $fail("{$label} is a '" . (is_string($type) ? $type : StageCondition::plainKind($type)) . "' step; a map step is a task, a type: verification sub-stage, a type: command step, a type: parallel list of agents or a type: review-fix loop");
             }
         }
 
@@ -8251,7 +8368,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep, $stageName, $round): array {
                         $this->stepScope->item($stageName, $items[$i], $keys[$i], $i, $round);
 
-                        return $this->runMapItem($steps, $context, $items, $keys[$i], $i, $isGlob, $workflow->timeout, $stageClock, $halt, $priorSteps, $onStep);
+                        return $this->runMapItem($steps, $context, $items, $keys[$i], $i, $isGlob, $workflow->timeout, $stageClock, $halt, $priorSteps, $onStep, $this->concurrencyFor($workflow));
                     });
                     try {
                         $fiber->start();
@@ -8341,7 +8458,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
         }
 
-        $this->announceOptionalSteps($stageName, $rows, $keys);
+        $this->announceItemLosses($stageName, $rows, $keys);
         $document = self::compactJson(['items' => $rows] + $truncation);
         $dispatched = [[
             'key' => $stageName,
@@ -8423,7 +8540,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<mixed> $items
      * @return array{row: array<string, mixed>, agents: list<AgentResult>, ceiling: ?string}
      */
-    private function runMapItem(array $steps, array $context, array $items, ?string $key, int $index, bool $isGlob, ?int $stageTimeout, int $stageClock, bool &$halt, ?array $priorSteps = null, ?\Closure $onStep = null): array
+    private function runMapItem(array $steps, array $context, array $items, ?string $key, int $index, bool $isGlob, ?int $stageTimeout, int $stageClock, bool &$halt, ?array $priorSteps = null, ?\Closure $onStep = null, ?int $width = null): array
     {
         $itemContext = self::fanOutItemContext($context, $isGlob, $isGlob ? $key : null, $items, $index);
         $prevResult = '';
@@ -8474,6 +8591,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // A loop mid-way through its rounds resumes from the ledger's row;
             // each settled round goes to it as it lands.
             $rounds = MapItemLedger::recordedRounds($priorSteps, $name, $stepHash);
+            $agentRows = MapItemLedger::recordedAgents($priorSteps, $name);
+            $agentStates = [];
             // Whatever ran after this step was given what it answered then.
             $priorSteps = null;
             $onRound = function (ReviewFixState $state) use (&$rounds, $onStep, $ledgerSteps, $name, $stepHash): void {
@@ -8483,14 +8602,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 }
                 $this->checkpoint('round-recorded');
             };
+            $onAgent = function () use (&$agentRows, $onStep, $ledgerSteps, $name, $stepHash): void {
+                $onStep?->__invoke($ledgerSteps + [$name => ['status' => 'running', 'hash' => $stepHash, 'agentRows' => $agentRows]]);
+                $this->checkpoint('agent-recorded');
+            };
+            $stepType = (string) ($step['type'] ?? '');
             try {
-                $stepType = (string) ($step['type'] ?? '');
                 $result = match ($stepType) {
                     'verification' => $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes),
                     'command' => $this->observedCommand($step, $itemContext, function (?CommandObservation $observed) use ($step, $itemContext, &$records, $stageTimeout, $stageClock): StageResult {
                         return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout, null, $stageClock, $observed);
                     }),
                     'review-fix' => $this->executeReviewFixStage($step, $itemContext, $records, $stageTimeout, $stageClock, $rounds, $onRound),
+                    'parallel' => $this->executeParallelStep($step, $itemContext, $records, $stageTimeout, $stageClock, $width, $agentRows, $onAgent, $agentStates),
                     default => $this->executeStage($step, $itemContext, $records, $stageTimeout, $stageClock),
                 };
             } catch (\Throwable $e) {
@@ -8516,7 +8640,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $this->agentsDispatched += max(0, $record['result']->attempts - 1);
             }
             $agents = [...$agents, ...$result->agents];
-            $itemContext = self::withResults($itemContext, $records);
+            if ($stepType !== 'parallel') {
+                $itemContext = self::withResults($itemContext, $records);
+            }
             $itemContext[$name . '.output'] = $result->output ?? '';
             if ($votes !== null) {
                 $itemContext[$name . '.votes'] = self::compactJson($votes);
@@ -8526,7 +8652,19 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $ledgerExtra = ['hash' => $stepHash];
             // The step's typed document: a task step's own, a verification
             // step's TASK (the work; the verdict is in `votes`/`status`).
-            $primary = $records[0] ?? null;
+            $primary = $stepType === 'parallel' ? null : $records[0] ?? null;
+            if ($agentStates !== []) {
+                $row['agents'] = $agentStates;
+                $data = ParallelAgentLedger::typed($agentRows, $step['tasks']);
+                if ($data !== []) {
+                    $row['data'] = $data;
+                }
+                // What a resume would restore is what the next step reads.
+                $itemContext = MapItemLedger::restoreStep($itemContext, $name, $row + ['agentRows' => $agentRows]);
+            }
+            if ($agentRows !== []) {
+                $ledgerExtra['agentRows'] = $agentRows;
+            }
             if ($primary !== null && $primary['schema'] && $primary['result']->status === AgentStatus::Completed) {
                 $decoded = json_decode($primary['result']->output ?? '', true);
                 if (is_array($decoded)) {
@@ -10457,7 +10595,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private static function withoutAnswerOf(array $context, array $stage): array
     {
         $absent = is_array($context[self::ABSENT_CONTEXT_KEY] ?? null) ? $context[self::ABSENT_CONTEXT_KEY] : [];
-        $context[self::ABSENT_CONTEXT_KEY] = $absent + array_fill_keys(StageNames::of($stage), true);
+        $names = array_fill_keys(StageNames::of($stage), true);
+        $context[self::ABSENT_CONTEXT_KEY] = $absent + $names;
+        foreach ([self::RESULTS_CONTEXT_KEY, self::TYPED_RESULTS_CONTEXT_KEY] as $key) {
+            if (is_array($context[$key] ?? null)) {
+                $context[$key] = array_diff_key($context[$key], $names);
+            }
+        }
 
         return $context;
     }

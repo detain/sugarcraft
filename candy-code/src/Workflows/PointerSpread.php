@@ -88,7 +88,7 @@ final class PointerSpread
             }
             $hit = null;
             foreach (array_reverse(is_array($item['steps'] ?? null) ? $item['steps'] : []) as $step) {
-                $hit = is_array($step) && array_key_exists('data', $step) ? self::resolve($step['data'], $pointer) : null;
+                $hit = is_array($step) && array_key_exists('data', $step) ? self::resolve($step['data'], isset($step['agents']) ? '/*' . (str_starts_with($pointer, '/') ? '' : '/') . $pointer : $pointer) : null;
                 if ($hit !== null && $hit['found'] && is_array($hit['value']) && array_is_list($hit['value'])) {
                     break;
                 }

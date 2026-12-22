@@ -398,7 +398,7 @@ final class OptionalAndAlwaysTest extends TestCase
 
     public function testTheBuilderHasBoth(): void
     {
-        $task = static fn (string $name) => (new \SugarCraft\Code\Workflows\TaskBuilder('coder'))->name($name)->prompt('p');
+        $task = static fn (string $name) => \SugarCraft\Code\Workflows\Tasks::agent('coder')->name($name)->prompt('p');
         $workflow = (new WorkflowBuilder('b'))->stage('a', $task('a'))->optional()
             ->map('m', ['context' => 'rows'], [WorkflowBuilder::optionalStep($task('s'))])->always()
             ->finalTokens(7)->build();

@@ -38,7 +38,7 @@ final class AnswerShapes
                 }
                 $data = self::ofStep($step);
                 $steps[$step['name']] = self::object(
-                    ['status' => ['type' => 'string'], 'output' => ['type' => 'string'], 'error' => ['type' => 'string'], 'votes' => [], 'optional' => ['type' => 'boolean']]
+                    ['status' => ['type' => 'string'], 'output' => ['type' => 'string'], 'error' => ['type' => 'string'], 'votes' => [], 'agents' => [], 'optional' => ['type' => 'boolean']]
                     + ($data === null ? [] : ['data' => $data]),
                 );
             }
@@ -80,6 +80,16 @@ final class AnswerShapes
             'command' => null,
             default => false,
         };
+        if (($step['type'] ?? null) === 'parallel') {
+            $answers = [];
+            foreach (array_combine(WorkflowBuilder::parallelNames($step), array_values($step['tasks'])) as $name => $agent) {
+                if ($agent instanceof WorkflowTask && $agent->outputSchema !== null) {
+                    $answers[$name] = $agent->outputSchema;
+                }
+            }
+
+            return $answers === [] ? null : self::object($answers);
+        }
 
         return $task === false ? [] : ($task instanceof WorkflowTask ? $task->outputSchema : null);
     }

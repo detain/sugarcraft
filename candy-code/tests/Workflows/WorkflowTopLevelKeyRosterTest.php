@@ -142,7 +142,7 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
         yield 'a directory for an agent' => ['{name: a, prompt: p, cwd: libs}', 'delete it and name the directory in the prompt, or let a command run there: `- {"name":"a","type":"command","command":["<program>"],"cwd":"libs"}`'];
         yield 'a loop key' => ['{name: a, prompt: p, reviewers: []}', 'delete it, or write the whole loop: `- {"name":"a","type":"review-fix",'];
         yield 'an agent in a command' => ['{name: a, type: command, command: [make], prompt: p}', 'or move the agent to a stage of its own: `- {"name":"a_agent","prompt":"<what it is to do>"}`'];
-        yield 'agents in a step' => ['{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p, parallel: true}]}', 'write each agent as a step of its own: `- {"name":"s","prompt":"<what it is to do>"}`'];
+        yield 'agents in a step' => ['{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p, parallel: true}]}', 'list the agents that are to run at once: `- {"name":"s","type":"parallel","agents":[{"name":"<agent>","prompt":"<what it is to do>"}]}`'];
     }
 
     #[DataProvider('misplaced')]

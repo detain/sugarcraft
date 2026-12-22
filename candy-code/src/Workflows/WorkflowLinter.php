@@ -961,6 +961,10 @@ final class WorkflowLinter
                 foreach (ReviewFixSpec::stageTasks($step) as [$slot, $task]) {
                     $pairs[] = ["{$name}/{$slot}", $task];
                 }
+            } elseif (($step['type'] ?? '') === 'parallel') {
+                foreach (self::taskList($step) as $n => $task) {
+                    $pairs[] = ["{$name}/agent #" . ($n + 1), $task];
+                }
             } else {
                 foreach (self::taskList($step) as $task) {
                     $pairs[] = [$name, $task];
@@ -996,13 +1000,14 @@ final class WorkflowLinter
         }
 
         $seen = [];
-        foreach ($steps as [$stepName, $pairs, $raw]) {
+        foreach ($steps as $place => [$stepName, $pairs, $raw]) {
+            $before = count($findings);
             if (isset($seen[$stepName])) {
                 self::add($findings, 'error', "{$stageName}/{$stepName}", "Duplicate map step name \"{$stepName}\"; the item row and {{{$stepName}.results}} can name only one of them.");
             }
             $type = $raw['type'] ?? '';
-            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command' && $type !== 'review-fix') {
-                self::add($findings, 'error', "{$stageName}/{$stepName}", "A '" . (is_string($type) ? $type : get_debug_type($type)) . "' map step is refused; a step is a task, a verification sub-stage, a command step or a review-fix loop.");
+            if ($type !== 'stage' && $type !== 'verification' && $type !== 'command' && $type !== 'review-fix' && $type !== 'parallel') {
+                self::add($findings, 'error', "{$stageName}/{$stepName}", "A '" . (is_string($type) ? $type : get_debug_type($type)) . "' map step is refused; a step is a task, a verification sub-stage, a command step, a parallel list of agents or a review-fix loop.");
             }
             if ($type === 'review-fix') {
                 self::checkReviewFix("{$stageName}/{$stepName}", $raw, null, $findings);
@@ -1021,6 +1026,7 @@ final class WorkflowLinter
             }
 
             $stepTokens = ['prevResult' => true];
+            $agents = $type === 'parallel' ? WorkflowBuilder::parallelNames($raw) : [];
             self::checkCommandTokens("{$stageName}/{$stepName}", $raw, $ordinal, $producers, $outputs, $seedContext + $stepTokens, $findings);
             foreach ($pairs as [$slot, $task]) {
                 $tokens = $stepTokens;
@@ -1035,13 +1041,50 @@ final class WorkflowLinter
                 }
                 self::checkTask($stageName, $slot, $task, $ordinal, $producers, $outputs, $seedContext + $tokens, $toolNames, $findings);
                 self::checkFailedRefs($stageName, $task, $ordinal, $failedProducers, $producers, $findings);
+                if ($agents !== []) {
+                    continue; // At once: none of them reads what another wrote.
+                }
                 // Item-scoped: what this slot wrote is visible to the slots
                 // and steps after it, as if produced at this ordinal.
                 $key = $task->name !== null && $task->name !== '' ? $task->name : (str_ends_with($slot, '/verifier') ? $stepName . '_verifier' : $stepName);
                 $producers[$key] = $ordinal;
             }
+            self::nameLaterSteps($findings, $before, array_slice($steps, $place), $agents, $producers + $outputs);
+            $producers += array_fill_keys($agents, $ordinal);
+            if ($agents !== []) {
+                $failedProducers[$stepName] = 0;
+            }
             $outputs[$stepName] = $ordinal;
-            $seen[$stepName] = true;
+            $seen += [$stepName => true] + array_fill_keys($agents, true);
+        }
+    }
+
+    /**
+     * Say of a token that names nothing yet that it is of a step which runs
+     * later in the item, or of an agent that runs at the same time.
+     *
+     * @param list<array{severity: string, stage: string, message: string}> $findings from $first on those of the step
+     * @param list<array{0: string, 1: list<array{0: string, 1: WorkflowTask}>, 2: array<array-key, mixed>}> $steps this step and those after it
+     * @param list<string> $together the agents of this step
+     * @param array<string, int> $known names that something before it has
+     */
+    private static function nameLaterSteps(array &$findings, int $first, array $steps, array $together, array $known): void
+    {
+        $later = [];
+        foreach (array_slice($steps, 1) as [$name, , $raw]) {
+            $later += [$name => $name] + array_fill_keys(WorkflowBuilder::parallelNames($raw), $name);
+        }
+        $later = array_diff_key($later, $known);
+        for ($i = $first; $i < count($findings); $i++) {
+            if (preg_match('/^(\{\{(\w+)\.[^{}]+\}\}) names no /', $findings[$i]['message'], $said) !== 1) {
+                continue;
+            }
+            [, $token, $name] = $said;
+            if (in_array($name, $together, true)) {
+                $findings[$i]['message'] = "{$token} is of an agent that runs at the same time as this one, so there is no answer yet and the token stays as it is. Move this agent to a step of its own after \"{$steps[0][0]}\".";
+            } elseif (isset($later[$name])) {
+                $findings[$i]['message'] = "{$token} is of the step \"{$later[$name]}\", which runs after this one, so there is no answer yet and the token stays as it is. Move this step behind it.";
+            }
         }
     }
 
@@ -1688,6 +1731,11 @@ final class WorkflowLinter
                     if ($outputs[$name] > $ordinal) {
                         self::add($findings, 'error', $where, "{{{$name}.output}} reads the output written at stage #{$outputs[$name]} — later than this task's stage #{$ordinal}, so the token stays verbatim in the dispatched prompt (a silent miss at run time).");
                     }
+
+                    continue;
+                }
+                if (isset($producers[$name]) && $producers[$name] <= $ordinal) {
+                    self::add($findings, 'error', $where, "{{{$name}.output}} is of an agent, and only a stage or a step has an output, so the token stays as it is. Write {{{$name}.results}}.");
 
                     continue;
                 }

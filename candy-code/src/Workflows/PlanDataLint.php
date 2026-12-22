@@ -451,6 +451,11 @@ final class PlanDataLint
         if (($stage['type'] ?? null) === 'map') {
             $shapes = AnswerShapes::of(array_diff_key($stage, ['loop' => true]));
             foreach (is_array($stage['steps'] ?? null) ? $stage['steps'] : [] as $step) {
+                if (is_array($step) && ($step['type'] ?? null) === 'parallel') {
+                    // The list is looked for in the answer of each of its agents.
+                    $shapes = [...$shapes, ...array_values(AnswerShapes::ofStep($step)['properties'] ?? [])];
+                    continue;
+                }
                 $answer = is_array($step) ? AnswerShapes::ofStep($step) : null;
                 $shapes = $answer === null ? $shapes : [...$shapes, $answer];
             }
@@ -561,7 +566,12 @@ final class PlanDataLint
             case 'map':
                 foreach (array_values(is_array($stage['stages'] ?? null) ? $stage['stages'] : (is_array($stage['steps'] ?? null) ? $stage['steps'] : [])) as $i => $step) {
                     if (is_array($step)) {
-                        $this->noteSchemas($step, is_string($step['name'] ?? null) && $step['name'] !== '' ? $step['name'] : $name . '_' . ($i + 1));
+                        $own = is_string($step['name'] ?? null) && $step['name'] !== '' ? $step['name'] : $name . '_' . ($i + 1);
+                        $this->noteSchemas($step, $own);
+                        $together = ($step['type'] ?? null) === 'parallel' ? AnswerShapes::ofStep($step) : null;
+                        if ($together !== null) {
+                            $this->schemas[$own][] = $together;
+                        }
                     }
                 }
                 break;

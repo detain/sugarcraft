@@ -85,7 +85,8 @@ trait DrivesPlansTrait
         );
     }
 
-    protected function engine(): WorkflowEngine
+    /** @param bool $forked whether each agent runs in a child of its own, so that some run at the same time */
+    protected function engine(bool $forked = false): WorkflowEngine
     {
         $executor = new class (fn (SubAgent $agent): AgentResult => $this->answerOf($agent)) implements ExecutorInterface {
             /** @param \Closure(SubAgent): AgentResult $answer */
@@ -105,7 +106,7 @@ trait DrivesPlansTrait
 
             public function cancelAll(): void {}
         };
-        $engine = new WorkflowEngine($this->plans(), new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
+        $engine = new WorkflowEngine($this->plans(), $forked ? new AgentWorkerPool(forkedExecutor: $executor) : new AgentWorkerPool(1, $executor), environmentRoot: $this->root);
         $engine->setCheckpointObserver($this->observer);
 
         return $engine;
