@@ -802,6 +802,21 @@ final class WorkflowKillResumeTest extends TestCase
         );
     }
 
+    /** The rows were taken for what the map said then. */
+    public function testAnIncludedQueueMapThatWasEditedWhileTheRunWasDownReadsTheBoardAfresh(): void
+    {
+        $inner = "name: drive\nstages:\n  - {name: rows, type: map, from: {queue: board.tsv, chunk: 1}, steps: [{name: work, prompt: 'work {{item.id}}'}]}\n";
+        file_put_contents($this->root . '/workflows/drive.yaml', $inner);
+        $this->boardLines(["A\t-\t-\tpending", "B\t-\t-\tpending", "C\t-\t-\tpending"]);
+        $runId = $this->runKilledAt("name: outer\nstages:\n  - {name: all, uses: drive}\n", 'run work B');
+        unlink($this->root . '/prompts');
+        file_put_contents($this->root . '/workflows/drive.yaml', str_replace('chunk: 1', 'chunk: 1, take: 1', $inner));
+
+        self::assertSame(WorkflowStatus::Completed, $this->engine()->resumePlan($runId)->status);
+        self::assertSame(['work B'], $this->prompts());
+        self::assertSame(['A' => 'done', 'B' => 'done', 'C' => 'pending'], $this->rows());
+    }
+
     /** Both includes of it are the same words in the same place, but only one of them was killed. */
     public function testAnIncludedQueueMapReachedTwiceTakesItsRecordedRowsOnce(): void
     {
