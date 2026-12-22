@@ -11,6 +11,7 @@ use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Core\Msg\WindowSizeMsg;
+use SugarCraft\Code\App\AgentControlMsg;
 use SugarCraft\Code\App\AgentMessageSentMsg;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
@@ -240,6 +241,75 @@ final class ColdResumeFinishedAgentTest extends TestCase
         );
         $this->assertCount(1, $followUps, 'the follow-up\'s beats came back from the child');
         $this->assertTrue(array_values($followUps)[0]->isFinished());
+    }
+
+    /**
+     * A follow-up whose process dies mid-run reports no end, so its result
+     * settling is what ends its run; otherwise it reads "running", and keeps
+     * the animation clock going, for the rest of the session.
+     */
+    public function testAFollowUpThatDiesWithoutAFinishedFrameStillEndsItsRun(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
+            $this->markTestSkipped('the follow-up runs in a forked child, which this test kills');
+        }
+
+        $session = 'cold-' . bin2hex(random_bytes(4));
+        $suite = getmypid();
+        $provider = new ScriptedProvider([
+            new CompleteResponse(content: 'found two bugs'),
+            static function () use ($suite): CompleteResponse {
+                if (getmypid() === $suite) {
+                    throw new \LogicException('the follow-up did not run in a child');
+                }
+                posix_kill(getmypid(), SIGKILL);
+
+                return new CompleteResponse(content: 'never sent');
+            },
+        ]);
+        [$engine, $registry, $manager] = $this->finishedRun($provider, $session);
+        $inbox = new \ArrayObject();
+        $live = AgentLiveRegistry::of($inbox);
+        $first = $registry->all()[0];
+        $live->apply(new SubAgentActivity(
+            SubAgentActivity::OP_FINISHED,
+            $first->id,
+            $first->name,
+            '',
+            99,
+            'found two bugs',
+            parentCallId: $first->parentCallId,
+            outcome: SubAgentActivity::OUTCOME_COMPLETE,
+            resumeId: $first->resumeId,
+        ));
+        $chat = (new Chat(history: [Message::user('audit')], backend: $engine, agentManager: $manager, liveToolEvents: $inbox))
+            ->withCurrentSessionId($session);
+
+        [, $cmd] = $chat->update(new AgentControlMsg(AgentControlMsg::RESUME, [$first->id], 'now fix them'));
+        $this->assertInstanceOf(\Closure::class, $cmd);
+        $batch = $cmd();
+        $this->assertInstanceOf(BatchMsg::class, $batch);
+        [, $async] = array_map(static fn (\Closure $c): mixed => $c(), $batch->cmds);
+        $this->assertInstanceOf(AsyncCmd::class, $async);
+        $settled = null;
+        $guard = Loop::addTimer(30.0, static fn () => Loop::stop());
+        $async->promise->then(static function ($msg) use (&$settled): void {
+            $settled = $msg;
+            Loop::stop();
+        });
+        Loop::run();
+        Loop::cancelTimer($guard);
+
+        $this->assertInstanceOf(AgentMessageSentMsg::class, $settled, 'the follow-up settled');
+        $this->assertSame(AgentMessageSentMsg::FAILED, $settled->status);
+        $followUps = array_values(array_filter(
+            $live->all(),
+            static fn ($s): bool => str_starts_with($s->parentCallId, AgentResume::CALL_PREFIX),
+        ));
+        $this->assertCount(1, $followUps, 'fixture: the child had reported its run before it died');
+        $this->assertSame(SubAgentActivity::OUTCOME_FAILED, $followUps[0]->outcome);
+        $this->assertSame($settled->detail, $followUps[0]->error);
+        $this->assertFalse($live->hasRunGoing(), 'so nothing keeps the clock going');
     }
 
     /**
