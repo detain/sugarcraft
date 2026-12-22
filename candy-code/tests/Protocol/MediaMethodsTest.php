@@ -391,6 +391,8 @@ final class MediaMethodsTest extends TestCase
         $host = $this->fixture->hub->get($this->sessionId);
         self::assertNotNull($host, 'the open session must be addressable to flip its consent');
 
+        // As on a server started with --allow-bypass.
+        $host->refusePermissionModes(static fn (): ?string => null);
         $host->setPermissionMode(PermissionMode::BypassPermissions);
         $bypassed = $this->client->call('generate.submit', [
             'sessionId' => $this->sessionId,

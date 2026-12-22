@@ -394,6 +394,9 @@ final class SessionHost
     /** The mode this session's turns run in; null is the workspace gate's. */
     private ?PermissionMode $permissionMode = null;
 
+    /** @var (\Closure(PermissionMode): ?string)|null {@see refusePermissionModes()} */
+    private ?\Closure $modeRefusal = null;
+
     /** How many settled questions {@see resolution()} remembers. */
     private const RESOLUTIONS_KEPT = 64;
 
@@ -778,12 +781,34 @@ final class SessionHost
 
     /**
      * Run this session's NEXT turns in $mode (null: the workspace gate's).
-     * The turn in flight keeps the gate it was forked with. Whether a client
-     * may choose $mode is the caller's question (`ServerConfig::admitsPermissionMode()`).
+     * The turn in flight keeps the gate it was forked with.
+     *
+     * @throws \DomainException when {@see refusePermissionModes()} refuses it
      */
     public function setPermissionMode(?PermissionMode $mode): void
     {
+        $refusal = $this->permissionModeRefusal($mode);
+        if ($refusal !== null) {
+            throw new \DomainException($refusal);
+        }
         $this->permissionMode = $mode;
+    }
+
+    /**
+     * Ask $refusal, from now on, before the session takes a mode: it answers
+     * why not, or null. A server hands in its own rule, so no way to change the
+     * mode gets past it; the host of a person at their own terminal has none.
+     *
+     * @param \Closure(PermissionMode): ?string $refusal
+     */
+    public function refusePermissionModes(\Closure $refusal): void
+    {
+        $this->modeRefusal = $refusal;
+    }
+
+    private function permissionModeRefusal(?PermissionMode $mode): ?string
+    {
+        return $mode === null || $this->modeRefusal === null ? null : ($this->modeRefusal)($mode);
     }
 
     /**

@@ -191,7 +191,7 @@ prompt-injection rules ([CI.md](CI.md)).
 
 Only with `--allow-remote`. The server binds `127.0.0.1` by default
 (`src/Server/ServerConfig.php:28`). Any other bind address is refused unless
-`--allow-remote` is given (`src/Server/ServerConfig.php:754`). Put TLS in front
+`--allow-remote` is given (`src/Server/ServerConfig.php:760`). Put TLS in front
 of it, as the refusal message says. Also set `--allowed-ips` to narrow who may
 connect, because an empty list admits every address beside loopback
 (`src/Server/ServerConfig.php:116`). The full model is in [SERVER.md](SERVER.md).

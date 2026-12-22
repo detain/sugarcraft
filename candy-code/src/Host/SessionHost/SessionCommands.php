@@ -226,6 +226,11 @@ trait SessionCommands
         }
 
         $result = $command->run($this->commandContext(), $text);
+        $mode = $result->effect(CommandEffectKind::SetPermissionMode)?->permissionMode();
+        $refusal = $this->permissionModeRefusal($mode);
+        if ($mode !== null && $refusal !== null) {
+            return CommandResult::modeRefused($mode, $refusal);
+        }
 
         // The screen-only follow-ups (the inline title editor, the media
         // form modal, the video player) are unservable here, so the headless

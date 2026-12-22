@@ -943,7 +943,9 @@ learns of a question in another the moment it is put. Each status change
 Sessions start in the server's permission mode (`default` unless the server was
 started with another); `session.create` and `session.setMode` may choose any
 mode except `bypass-permissions` and `dont-ask`, which are refused `-32020`
-unless the server runs with `--allow-bypass`.
+unless the server runs with `--allow-bypass`. The rule holds however the mode is
+asked for: `/permissions mode <name>` through `command.exec` answers the same
+`-32020`, and the line sent as a prompt is refused with the same sentence.
 
 ### Following a session: subscribe, replay, resync
 

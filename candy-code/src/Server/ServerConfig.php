@@ -679,6 +679,12 @@ final class ServerConfig
         return $this->allowBypass || !self::answersAsksWithoutAHuman($mode);
     }
 
+    /** Why a client may not put a session in $mode, in words that name the way to allow it; null when it may. */
+    public function permissionModeRefusal(PermissionMode $mode): ?string
+    {
+        return $this->admitsPermissionMode($mode) ? null : Lang::t('host.permissions.mode_not_admitted', ['mode' => $mode->value]);
+    }
+
     /**
      * Whether this mode answers every permission ask without asking anyone
      * (AUT-6 MINOR-1 names the pair: `bypass-permissions`, `dont-ask`). One

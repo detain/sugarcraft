@@ -449,12 +449,14 @@ final class ServerContext
             return $feed;
         }
         $feed?->detach();
-        if ($feed === null) {
-            // A session the server opens runs in the server's mode
-            // (`default` unless the operator chose otherwise), whatever the
-            // workspace gate says — until a client sets its own.
-            $host->setPermissionMode($this->config->permissionMode);
-        }
+        $host->refusePermissionModes($this->config->permissionModeRefusal(...));
+        // A session the server opens runs in the server's mode (`default`
+        // unless the operator chose otherwise), whatever the workspace gate
+        // says — until a client sets its own, which a host the hub closed
+        // for room and opened again keeps.
+        // Never one the server refuses, not even its own misconfigured one.
+        $mode = $feed?->host()->permissionMode() ?? $this->config->permissionMode;
+        $host->setPermissionMode($this->config->admitsPermissionMode($mode) ? $mode : PermissionMode::Default);
 
         // C-WEB-1.a: a served `/model` or `/rename` changes what the session
         // summary reports without a status transition, so the feed's status

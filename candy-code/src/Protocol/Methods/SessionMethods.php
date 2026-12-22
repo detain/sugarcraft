@@ -755,16 +755,17 @@ final class SessionMethods
             'permissionMode must be one of: %s',
             \implode(', ', \array_map(static fn (PermissionMode $m): string => $m->value, PermissionMode::cases())),
         ));
-        if (!$call->server->config()->admitsPermissionMode($mode)) {
-            throw RpcError::of(
-                ErrorCode::PermissionModeRefused,
-                \sprintf('%s answers every permission question without asking; this server was not started with --allow-bypass', $mode->value),
-                'permission_mode_refused',
-                ['permissionMode' => $mode->value],
-            );
+        $refusal = $call->server->config()->permissionModeRefusal($mode);
+        if ($refusal !== null) {
+            throw self::modeRefused($mode, $refusal);
         }
 
         return $mode;
+    }
+
+    public static function modeRefused(PermissionMode $mode, string $reason): RpcError
+    {
+        return RpcError::of(ErrorCode::PermissionModeRefused, $reason, 'permission_mode_refused', ['permissionMode' => $mode->value]);
     }
 
     /**

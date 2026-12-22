@@ -160,6 +160,9 @@ final class CommandMethods
         if ($result->isClientOnly()) {
             throw self::uiOnly($command);
         }
+        if ($result->refusedMode !== null) {
+            throw SessionMethods::modeRefused($result->refusedMode, (string) $result->error);
+        }
         if ($result->isRefused()) {
             throw RpcError::of(ErrorCode::Conflict, (string) $result->error, 'command_refused', ['command' => $command->name()]);
         }

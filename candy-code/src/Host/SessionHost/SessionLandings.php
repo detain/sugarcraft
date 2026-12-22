@@ -344,7 +344,9 @@ trait SessionLandings
         }
         $switch = TurnRunner::approvedPlanExit($this->history);
         if ($switch !== null) {
-            $this->setPermissionMode($switch->mode ?? PermissionMode::Default);
+            $mode = $switch->mode ?? PermissionMode::Default;
+            // The plan was approved either way, so plan mode ends.
+            $this->setPermissionMode($this->permissionModeRefusal($mode) === null ? $mode : PermissionMode::Default);
         }
     }
 }

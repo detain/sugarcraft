@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Host\Commands;
 
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionMode;
 
 /**
  * What one slash command produced (roadmap O-2h, Appendix O §4.2 and §6.3
@@ -28,6 +29,9 @@ final class CommandResult
     /** The `command.exec` error a screen-only command answers with over the wire. */
     public const CLIENT_ONLY = -32030;
 
+    /** The error of a command that asked for a permission mode the server refuses, as `session.setMode` has it. */
+    public const MODE_REFUSED = -32020;
+
     /**
      * @param list<Message> $rows
      * @param list<CommandEffect> $effects
@@ -42,6 +46,8 @@ final class CommandResult
         public readonly ?int $queuePosition = null,
         /** The queue id the host minted when it held the command and announced `turn.queued` with; null beside a null {@see $queuePosition}. */
         public readonly ?string $queueId = null,
+        /** The permission mode a server refused ({@see self::modeRefused()}). */
+        public readonly ?PermissionMode $refusedMode = null,
     ) {
     }
 
@@ -115,6 +121,12 @@ final class CommandResult
     public static function refused(string $reason): self
     {
         return new self([], [], false, null, $reason);
+    }
+
+    /** The command would have put the session in $mode, which its server refuses for $reason. */
+    public static function modeRefused(PermissionMode $mode, string $reason): self
+    {
+        return new self([], [], false, self::MODE_REFUSED, $reason, refusedMode: $mode);
     }
 
     /**
@@ -231,6 +243,7 @@ final class CommandResult
             'error' => $this->error,
             'queuePosition' => $this->queuePosition,
             'queueId' => $this->queueId,
+            'refusedMode' => $this->refusedMode,
         ], $changes));
     }
 }

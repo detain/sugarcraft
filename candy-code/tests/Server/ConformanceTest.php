@@ -18,6 +18,7 @@ use SugarCraft\Code\Events\ToolStarted;
 use SugarCraft\Code\Host\SubmitOptions;
 use SugarCraft\Code\Host\TurnTicket;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Protocol\Dispatcher;
 use SugarCraft\Code\Protocol\ErrorCode;
@@ -30,6 +31,8 @@ use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Ws\Connection;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\ToolResult;
+use SugarCraft\Code\Tools\BuiltIn\PlanExitTool;
 use SugarCraft\Code\Tools\ToolResult as EngineToolResult;
 
 /**
@@ -474,6 +477,91 @@ final class ConformanceTest extends TestCase
             self::assertSame(PermissionMode::BypassPermissions, $open->hub->get($bypass)?->permissionMode());
         } finally {
             $open->tearDown();
+        }
+    }
+
+    public function testNoCommandPutsASessionInAModeTheServerRefuses(): void
+    {
+        $this->fixture->tearDown();
+        $this->fixture = ProtocolFixture::new(permissionGate: new PermissionGate(PermissionMode::Default));
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client);
+        $host = $this->fixture->hub->get($sessionId);
+
+        $refused = $client->request('command.exec', ['sessionId' => $sessionId, 'name' => 'permissions', 'args' => 'mode bypass-permissions'])['error'];
+        self::assertSame([ErrorCode::PermissionModeRefused->value, 'permission_mode_refused', 'bypass-permissions'], [$refused['code'], $refused['data']['kind'], $refused['data']['permissionMode']]);
+        self::assertStringContainsString('--allow-bypass', $refused['message']);
+        self::assertStringContainsString('server.allowBypass', $refused['message']);
+
+        $sent = $client->request('session.send', ['sessionId' => $sessionId, 'text' => '/permissions mode bypass-permissions'])['error'];
+        self::assertSame($refused['message'], $sent['message'], 'typed as a prompt, it is the same command');
+        self::assertSame([], $this->fixture->backend->sent);
+        self::assertSame(PermissionMode::Default, $host?->permissionMode());
+
+        $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'permissions', 'args' => 'mode accept-edits']);
+        self::assertSame(PermissionMode::AcceptEdits, $host?->permissionMode(), 'a mode that still asks is the client\'s to choose');
+    }
+
+    /** What the refusal rests on: whatever asks, the served host itself takes no such mode. */
+    public function testAServedHostTakesNoModeItsServerRefuses(): void
+    {
+        $client = $this->fixture->client();
+        $host = $this->fixture->hub->get($this->fixture->session($client));
+        self::assertNotNull($host);
+
+        foreach ([PermissionMode::BypassPermissions, PermissionMode::DontAsk] as $mode) {
+            try {
+                $host->setPermissionMode($mode);
+                self::fail($mode->value . ' was taken');
+            } catch (\DomainException $e) {
+                self::assertStringContainsString($mode->value, $e->getMessage());
+            }
+        }
+        self::assertSame(PermissionMode::Default, $host->permissionMode());
+    }
+
+    public function testAnApprovedPlanEndsPlanModeWithoutTakingARefusedMode(): void
+    {
+        $client = $this->fixture->client();
+        $sessionId = $this->fixture->session($client, ['permissionMode' => 'plan']);
+        $client->call('session.send', ['sessionId' => $sessionId, 'text' => 'carry it out']);
+        $this->fixture->backend->settle(Message::assistant('done')->withToolResults([ToolResult::ok(
+            PlanExitTool::NAME,
+            PlanExitTool::APPROVED . ' plan mode ends when this turn ends, and the session switches to `bypass-permissions`.',
+        )]));
+        $this->fixture->run();
+
+        self::assertSame(PermissionMode::Default, $this->fixture->hub->get($sessionId)?->permissionMode());
+    }
+
+    public function testAServerStartedToAllowBypassRunsTheCommand(): void
+    {
+        $open = ProtocolFixture::new(ServerConfig::new('/nonexistent')->withAllowBypass(true), permissionGate: new PermissionGate(PermissionMode::Default));
+        try {
+            $client = $open->client();
+            $sessionId = $open->session($client);
+            $client->call('command.exec', ['sessionId' => $sessionId, 'name' => 'permissions', 'args' => 'mode bypass-permissions']);
+            self::assertSame(PermissionMode::BypassPermissions, $open->hub->get($sessionId)?->permissionMode());
+        } finally {
+            $open->tearDown();
+        }
+    }
+
+    public function testASessionOpenedAgainNeverFallsBackToTheWorkspacesBypass(): void
+    {
+        $fixture = ProtocolFixture::new(permissionGate: new PermissionGate(PermissionMode::BypassPermissions));
+        try {
+            $client = $fixture->client();
+            $sessionId = $fixture->session($client);
+            $client->call('session.subscribe', ['sessionId' => $sessionId]);
+            $client->call('session.setMode', ['sessionId' => $sessionId, 'permissionMode' => 'plan']);
+            // What the hub does with an idle session when it needs the room.
+            $fixture->hub->close($sessionId);
+
+            self::assertSame('plan', $client->call('session.get', ['sessionId' => $sessionId])['permissionMode'], 'and keeps the mode it was in');
+            self::assertSame(PermissionMode::Plan, $fixture->hub->get($sessionId)?->permissionMode());
+        } finally {
+            $fixture->tearDown();
         }
     }
 
