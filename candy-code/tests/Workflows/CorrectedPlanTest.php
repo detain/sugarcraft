@@ -168,6 +168,7 @@ final class CorrectedPlanTest extends TestCase
         yield 'a switch as a word' => ["  - {name: a, prompt: p, optional: 'yes'}\n", "optional: 'yes'", 'optional: true'];
         yield 'status in the middle' => ["  - {name: a, prompt: 'p {{run.status}}'}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on it'];
         yield 'condition on the run' => ["  - {name: a, always: true, prompt: p, when: {stage: run, equals: failed}}\n", 'stage: run,', 'stage: run, pointer: /status,', [], 'Write pointer: /status beside it'];
+        yield 'report in the middle' => ["  - {name: a, prompt: p}\n  - {name: say, always: true, prompt: 'It {{run.status}}'}\n  - {name: b, prompt: p}\n", "  - {name: say, always: true, prompt: 'It {{run.status}}'}\n  - {name: b, prompt: p}\n", "  - {name: b, prompt: p}\n  - {name: say, always: true, prompt: 'It {{run.status}}'}\n", [], 'Write it after the last of them, "b"'];
         yield 'reserve above half' => ["  - {name: a, always: true, prompt: p}\nconfig: {maxTokens: 1000, finalTokens: 900}\n", 'finalTokens: 900', 'finalTokens: 500', [], 'Write finalTokens: 500, or less'];
         yield 'reserve for nobody' => ["  - {name: a, prompt: p}\nconfig: {finalTokens: 5}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on the stage it is meant for'];
 

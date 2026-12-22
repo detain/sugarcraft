@@ -1486,7 +1486,9 @@ a step of a map:
   spent) in such a stage, and `{{run.error}}` names the stage that failed and why.
   To run it for one of these only, add
   `when: {stage: run, pointer: /status, equals: failed}`. What a stage that never
-  ran would have said reads as empty.
+  ran would have said reads as empty. In a run that goes well the status is
+  `running` as long as an ordinary stage follows, so write the stage that reports
+  after the last of those (the lint says so).
 - **The run keeps the status it ended with.** A closing stage cannot turn a failed
   run into a completed one, and its own failure does not hide the first; one that
   fails in a run that went well does fail it.
@@ -2181,7 +2183,7 @@ The engine also injects tokens of its own, each only where it means something:
 | `{{reviews}}` | a review-fix judge | JSON map of reviewer name to its verdict this round |
 | `{{findings}}` | a review-fix fixer | JSON list of this round's blocking findings |
 | `{{run.id}}`, `{{run.name}}` | anywhere | the run's ID (the one `/workflow status` lists and a resume keeps) and the workflow's name; inside a `uses:` stage those of the run it is part of. With a stage named `run`, or a schema'd agent of that name, they read that one's answer |
-| `{{run.status}}`, `{{run.error}}` | in a stage with `always: true` | how the run went (`completed`, `failed`, `cancelled`, `paused`) and why, naming the stage; elsewhere the status is `running` and the error names the optional stages that failed so far |
+| `{{run.status}}`, `{{run.error}}` | in a stage with `always: true` | how the run went (`completed`, `failed`, `cancelled`, `paused`) and why, naming the stage; elsewhere, and while ordinary stages follow, the status is `running` and the error names the optional stages that failed so far |
 | `{{run.dir}}` | anywhere | a directory of the run's own, where its captures are; it exists when a stage reads it, a command may keep files in it, and it is removed with the run's record |
 | `{{budget.remaining}}` | any prompt or `announce:`, in a run with a token ceiling | the tokens left under it ([run budgets](#configmaxtokens-and-configmaxcost-are-hard-run-budgets)); verbatim without one |
 

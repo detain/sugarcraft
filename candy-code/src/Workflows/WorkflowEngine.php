@@ -4242,7 +4242,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $this->giveBack($reserve);
                 $reserve = ClosingStages::isOne($stage) ? $this->takeReserve() : null;
                 $this->agentCeilingHit = false;
-                $this->runTokens['status'] = $closing['status'] ?? (ClosingStages::isOne($stage) ? WorkflowStatus::Completed : WorkflowStatus::Running)->value;
+                $this->runTokens['status'] = $closing['status'] ?? (ClosingStages::onlyFrom($workflow->stages, (int) $stageIndex) ? WorkflowStatus::Completed : WorkflowStatus::Running)->value;
                 $this->runTokens['error'] = $closing['error'] ?? ClosingStages::error($stageResults, WorkflowStatus::Running);
 
                 $stageType = $stage['type'] ?? '';

@@ -96,14 +96,24 @@ final class ClosingStages
      */
     public static function afterCancel(array $stages, int $at): array
     {
-        $left = array_filter($stages, static fn (int|string $place): bool => (int) $place >= $at, \ARRAY_FILTER_USE_KEY);
-        $closing = self::from($stages, $at);
-        if (count($left) === count($closing)) {
+        if (self::onlyFrom($stages, $at)) {
             return [];
         }
+        $closing = self::from($stages, $at);
         unset($closing[$at]);
 
         return array_values(array_map(static fn (array $stage): string => (string) ($stage['name'] ?? 'unknown'), $closing));
+    }
+
+    /**
+     * Whether nothing but closing stages is left from place $at on: the work
+     * of the run is done then, and how it went is known.
+     *
+     * @param array<array-key, mixed> $stages
+     */
+    public static function onlyFrom(array $stages, int $at): bool
+    {
+        return count(self::from($stages, $at)) === count(array_filter($stages, static fn (int|string $place): bool => (int) $place >= $at, \ARRAY_FILTER_USE_KEY));
     }
 
     /**

@@ -25,7 +25,7 @@ final class PlanEndingLint
         };
         $stages = array_values(array_filter($workflow->stages, is_array(...)));
         $owned = \in_array('run', array_merge(...array_map(self::names(...), $stages), ...[[]]), true);
-        foreach ($owned ? [] : $stages as $stage) {
+        foreach ($owned ? [] : $stages as $at => $stage) {
             $name = (string) ($stage['name'] ?? 'unknown');
             $asks = self::conditions($stage);
             foreach ($asks as $leaf) {
@@ -35,7 +35,12 @@ final class PlanEndingLint
                     $say($name, 'a condition waits for a run that is "' . (string) ($leaf['value'] ?? '') . '", which none is: in a stage with `always: true` it is ' . implode(', ', ClosingStages::ENDINGS) . '.');
                 }
             }
-            if (!ClosingStages::isOne($stage) && (RunTokens::reads([$stage], 'status') || \in_array('/status', array_column($asks, 'pointer'), true))) {
+            $asksForStatus = RunTokens::reads([$stage], 'status') || \in_array('/status', array_column($asks, 'pointer'), true);
+            if ($asksForStatus && ClosingStages::isOne($stage) && !ClosingStages::onlyFrom($stages, $at)) {
+                $ordinary = array_filter($stages, static fn (array $other): bool => !ClosingStages::isOne($other));
+                $say($name, 'this stage asks how the run went, and in a run that goes well that is not known here: the status is "running" while other stages follow, and it is not run again after them. Write it after the last of them, "' . ($ordinary[array_key_last($ordinary)]['name'] ?? 'unknown') . '".');
+            }
+            if (!ClosingStages::isOne($stage) && $asksForStatus) {
                 $say($name, 'this stage asks for the status of the run, which is "running" whenever it gets to run. To have it run however the run ends, and be told how, write always: true on it.');
             }
         }

@@ -165,7 +165,7 @@ final class WorkflowGrammarGlossary
         '{{stage.output}}' => 'a prior stage\'s output (parallel: agent outputs joined by newlines)',
         '{{stage.capture}}' => 'the path of a file with a prior stage\'s whole output, for a `command:` or an agent that reads files; needs no `capture: true`',
         '{{run.id}}' => 'the run\'s ID; `{{run.name}}` is the workflow\'s name, `{{run.dir}}` a directory of the run\'s own where its captures are',
-        '{{run.status}}' => 'in a stage with `always: true`: how the run went, `completed`, `failed`, `cancelled` or `paused`; `{{run.error}}` says why',
+        '{{run.status}}' => 'in a stage with `always: true`: how the run went, `completed`, `failed`, `cancelled` or `paused` (`running` while ordinary stages follow, so write it last); `{{run.error}}` says why',
         '{{name.results}}' => 'one agent\'s output by result name (unnamed: `<stage>`, `<stage>_<n>` in parallel, `<stage>_verifier`)',
         '{{stage.<pointer>}}' => 'an RFC 6901 leaf of a schema\'d stage\'s JSON (`{{find.items/0/id}}`; dots do not nest)',
         '{{prevResult}}' => 'the previous task/step output in a `tasks:` list, pipeline or map item, or the task\'s output inside a verifier',

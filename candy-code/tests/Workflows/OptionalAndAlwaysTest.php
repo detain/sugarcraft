@@ -193,7 +193,7 @@ final class OptionalAndAlwaysTest extends TestCase
 
         self::assertSame('completed', $result->status->value, self::why($result));
         self::assertSame('last running', $this->prompts()[2]);
-        self::assertSame(1, preg_match("/^completed \\| \ncompleted \\| optional stage 'lint': .*it broke/", $this->notes()), $this->notes());
+        self::assertSame(1, preg_match("/^running \\| \ncompleted \\| optional stage 'lint': .*it broke/", $this->notes()), $this->notes());
     }
 
     /** The error of a closing stage does not take the place of the one that ended the run. */
@@ -238,6 +238,19 @@ final class OptionalAndAlwaysTest extends TestCase
 
         self::assertSame('failed', $result->status->value);
         self::assertStringStartsWith("failed | stage 'say': ", $this->notes());
+    }
+
+    /** Whether the run went well is not known before its last ordinary stage. */
+    public function testAClosingStageInTheMiddleIsNotToldThatTheRunCompleted(): void
+    {
+        $yaml = $this->plan("  - {name: a, prompt: a}\n  - {name: note, always: true, prompt: 'note {{run.status}}'}\n  - {name: b, prompt: b}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n  - {name: end, always: true, prompt: 'end {{run.status}}'}\n");
+
+        $this->runPlan($yaml);
+
+        self::assertSame(['a', 'note running', 'b', 'say completed', 'end completed'], $this->prompts());
+        $said = $this->lint($yaml);
+        self::assertCount(1, $said);
+        self::assertStringStartsWith('warning [note] ', $said[0]);
     }
 
     public function testAResumeRunsTheMissingStagesAndThenTheClosingOnesAgain(): void
