@@ -54,7 +54,7 @@ final readonly class CallerWords
         preg_match_all('/\{\{\s*([^{}]*?)\s*\}\}/', $text, $tokens);
         foreach ($tokens[1] as $token) {
             foreach ($names as $name) {
-                if ($token === $name || str_starts_with($token, $name . '.') || str_starts_with($token, $name . '/')) {
+                if (preg_match('/^' . preg_quote($name, '/') . '(?:[.\/]|$)/D', $token) === 1) {
                     return true;
                 }
             }

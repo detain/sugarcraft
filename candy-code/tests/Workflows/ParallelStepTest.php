@@ -84,22 +84,20 @@ final class ParallelStepTest extends TestCase
     /** Both are asked before the first has answered. */
     public function testTheAgentsOfAnItemRunAtTheSameTime(): void
     {
-        $flag = $this->root . '/two-started';
         if (!\function_exists('pcntl_fork')) {
             self::markTestSkipped('needs ext-pcntl');
         }
-        $this->answers['two'] = static function () use ($flag): string {
-            touch($flag);
+        // Both agents are forks that hold both ends.
+        [$ear, $mouth] = stream_socket_pair(\STREAM_PF_UNIX, \STREAM_SOCK_STREAM, 0) ?: self::fail('no socket pair');
+        $this->answers['two'] = static function () use ($mouth): string {
+            fwrite($mouth, 'x');
 
             return 'x';
         };
-        $this->answers['one'] = static function () use ($flag): string {
-            for ($i = 0; $i < 500 && !file_exists($flag); $i++) {
-                usleep(10_000);
-                clearstatcache();
-            }
+        $this->answers['one'] = static function () use ($ear): string {
+            [$heard, $none] = [[$ear], null];
 
-            return json_encode(['approve' => file_exists($flag)]) ?: '';
+            return json_encode(['approve' => stream_select($heard, $none, $none, 10) === 1]) ?: '';
         };
 
         $result = $this->runPlan($this->plan("  - {name: each, type: map, from: {context: rows}, steps: [{name: review, type: parallel, agents: [{name: r1, prompt: one, " . self::VERDICT . "}, {name: r2, prompt: two}]}]}\n"), ['rows' => ['x']], $this->engine(true));

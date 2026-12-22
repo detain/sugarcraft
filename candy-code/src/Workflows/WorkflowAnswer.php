@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Support\PrivateDir;
+use SugarCraft\Core\Util\Width;
 
 /**
  * What a run has to say in the end: the value its `result:` names, or without
@@ -58,7 +59,7 @@ final readonly class WorkflowAnswer
             return $text;
         }
 
-        return mb_strcut($text, 0, $most, 'UTF-8') . "\n[… the first {$most} of " . \strlen($text) . ' bytes' . ($where === '' ? '' : "; the whole result: {$where}") . ']';
+        return Width::clipBytes($text, $most, '') . "\n[… the first {$most} of " . \strlen($text) . ' bytes' . ($where === '' ? '' : "; the whole result: {$where}") . ']';
     }
 
     /**

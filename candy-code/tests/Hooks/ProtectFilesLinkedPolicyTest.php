@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Hooks;
 
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresOperatingSystemFamily;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookContext;
@@ -19,7 +18,6 @@ use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
  * `.candy-code/workflows` may be a link to a directory of the project. A write
  * to that directory saves a workflow under a path that says nothing of it.
  */
-#[RequiresOperatingSystemFamily('Linux')]
 final class ProtectFilesLinkedPolicyTest extends TestCase
 {
     use HomeSandboxTrait;
