@@ -100,6 +100,10 @@ final class EngineBackendWitherPreservesStateTest extends TestCase
                 static fn(EngineBackend $b): EngineBackend => $b->withoutHooks(),
                 ['hookManager', 'hooksDisabled'],
             ],
+            'withoutRepositoryContext' => [
+                static fn(EngineBackend $b): EngineBackend => $b->withoutRepositoryContext(),
+                ['repositoryContext'],
+            ],
             'withRoot' => [static fn(EngineBackend $b): EngineBackend => $b->withRoot('/other'), ['root']],
             // N-P3b: `/model <provider> <model>` pins the engine's wire model.
             'withModel' => [static fn(EngineBackend $b): EngineBackend => $b->withModel('other-model'), ['model']],

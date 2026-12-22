@@ -40,7 +40,7 @@ final class OlderBuildGuard
     private const FIRST_ID = '"__cpm":[';
 
     /** What the error of a refused write says; the older build shows or logs it as it is. */
-    private const REFUSAL = 'this session was saved by a newer version of candy-code: update this copy to change it';
+    private const REFUSAL = 'this session was saved by a newer version of candy-code; update this copy to change it';
 
     private function __construct()
     {

@@ -488,6 +488,8 @@ final class MemoryPromptWiringTest extends TestCase
             'withTurnInbox' => fn(EngineBackend $b): EngineBackend => $b->withTurnInbox(null),
             'withWrapUpAt' => fn(EngineBackend $b): EngineBackend => $b->withWrapUpAt(70),
             'withoutHooks' => fn(EngineBackend $b): EngineBackend => $b->withoutHooks(),
+            // It keeps the store too; its prompt only leaves the memory out.
+            'withoutRepositoryContext' => fn(EngineBackend $b): EngineBackend => $b->withoutRepositoryContext(),
             // withMemoryStore() is the setter itself, so "preserves" is not a
             // meaningful question for it; it is exercised by every other case.
             'withMemoryStore' => fn(EngineBackend $b): EngineBackend => $b->withMemoryStore($this->store),

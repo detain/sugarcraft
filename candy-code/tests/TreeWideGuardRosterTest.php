@@ -885,6 +885,10 @@ final class TreeWideGuardRosterTest extends TestCase
         // setUp() made itself (fake pngpaste/wl-paste/xclip bins and the images dir);
         // the walks never leave the test's own sandbox.
         'Support/ClipboardImageTest.php' => ['glob($this->bin.\'/*\')', 'glob($this->dir.\'/{,.}*\',GLOB_BRACE)', 'glob($this->dir.\'/*\')'],
+        // tearDown() empties the sys_get_temp_dir() sc_fwork_* directory setUp()
+        // made; the file names the package root only to load the autoloader in a
+        // child process.
+        'Support/ForkedWorkTest.php' => ['glob($this->dir.\'/*\')'],
         'Support/FixtureLifetimeCensusTest.php' => ['RecursiveDirectoryIterator($root,\FilesystemIterator::KEY_AS_PATHNAME|\FilesystemIterator::CURRENT_AS_FILEINFO|\FilesystemIterator::UNIX_PATHS)', "glob(\$dir.'/*.php')"],
         // crush-media W1.9: partialEntries() lists the session directory the test
         // built itself under a temp storeRoot; `scandir($dir)` is that walk.
