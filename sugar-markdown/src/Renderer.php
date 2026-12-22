@@ -920,8 +920,9 @@ final class Renderer
      * text in it adds lines below and moves nothing beside or above it.
      *
      * The borders and one cell per column (two where a column holds a wide
-     * character) are a floor. Only a table with so many columns that the
-     * floor alone is wider than the pane renders wider than the pane.
+     * character) are a floor. A table with so many columns that the floor
+     * alone is wider than the pane is drawn without a grid: each row as a list
+     * of `label: value` lines, a rule between two rows.
      */
     public function withTableColumnWrap(bool $on = true): self
     {

@@ -281,9 +281,10 @@ final class TableColumnWrapTest extends TestCase
 
     /**
      * Whenever one cell per column (more where a wide character needs it)
-     * fits, the table fits; and it uses the whole pane if the text would.
+     * fits, the grid is drawn, as wide as the pane if the text would fill it;
+     * and a table is never wider than the pane.
      */
-    public function testATableIsWiderThanThePaneOnlyIfNoLayoutFits(): void
+    public function testTheGridIsDrawnWheneverItFitsAndNothingIsEverWiderThanThePane(): void
     {
         // Text, and the narrowest column it can be wrapped into.
         $kinds = [['plain words here', 1], ['日本 語', 2], ['✓', 1], ['é', 1], ["e\u{301}t\u{e9}", 1], ['x', 1], ['**日** b', 2], ['👍🏽 ok', 2]];
@@ -300,22 +301,75 @@ final class TableColumnWrapTest extends TestCase
                 $least = $frame + array_sum($floors);
                 $most = $frame + array_sum($naturals);
                 foreach ([...range(max(1, $least - 3), $least + 15), $most - 1, $most, $most + 1] as $width) {
-                    $widths = array_unique(array_map(Width::string(...), explode("\n", self::renderer($width)->render($markdown))));
-                    $this->assertSame([max($least, min($most, $width))], $widths, "$columns columns at $width: $row");
+                    $lines = explode("\n", self::renderer($width)->render($markdown));
+                    $widths = array_unique(array_map(Width::string(...), $lines));
+                    if ($width < $least) {
+                        $this->assertStringNotContainsString('│', implode('', $lines));
+                        $this->assertLessThanOrEqual(max(2, $width), max($widths), "$columns columns at $width: $row");
+
+                        continue;
+                    }
+                    $this->assertSame([min($most, $width)], $widths, "$columns columns at $width: $row");
                 }
             }
         }
     }
 
-    public function testMoreColumnsThanThePaneCanHoldKeepOneCellEach(): void
+    public function testMoreColumnsThanThePaneCanHoldListEachRow(): void
     {
-        $cells = str_repeat('| ab ', 12) . "|\n";
-        $out = self::renderer(20)->render($cells . str_repeat('|---', 12) . "|\n" . $cells);
+        $names = array_map(static fn (int $i): string => "Col $i", range(1, 9));
+        $head = '| ' . implode(' | ', $names) . " |\n" . str_repeat('|---', 9) . "|\n";
+        $renderer = self::renderer(20);
 
-        // 12 columns need 3 x 12 + 1 frame cells before any text: the floor
-        // of one cell per column is wider than the pane and is what is drawn.
-        foreach (explode("\n", $out) as $row) {
-            $this->assertSame(49, Width::string($row));
+        $this->assertSame(
+            implode("\n", array_map(static fn (string $name): string => "$name:", $names)),
+            $renderer->render($head),
+            'before the first row has arrived',
+        );
+
+        $row = "| one | **two words** that go on for a while | 3 | | 5 | 6 | 7 | 8 | 9 |\n";
+        $record = ['Col 1: one', 'Col 2: two words', 'that go on for a', 'while', 'Col 3: 3', 'Col 4:', 'Col 5: 5', 'Col 6: 6', 'Col 7: 7', 'Col 8: 8', 'Col 9: 9'];
+        $this->assertSame(
+            [...$record, str_repeat('─', 20), ...$record],
+            array_map(rtrim(...), explode("\n", Ansi::strip($renderer->render($head . $row . $row)))),
+        );
+    }
+
+    /** A listed row keeps its style across a fold, and a later row costs only itself. */
+    public function testAListedTableIsStyledAndRedrawsOnlyTheRowThatChanged(): void
+    {
+        $theme = Theme::byName('ansi')->with('tableHeader', Style::new()->bold())->with('tableCell', Style::new()->foreground(Color::ansi(2)));
+        $renderer = (new Renderer($theme, 12))->withTableColumnWrap();
+        $table = str_repeat('| h ', 6) . "|\n" . str_repeat('|---', 6) . "|\n" . str_repeat("| some **bold** words | b | c | d | e | f |\n", 3);
+        $rows = explode("\n", $renderer->render($table));
+
+        $this->assertSame("\x1b[1mh:\x1b[0m \x1b[32msome \x1b[1mbold\x1b[0m\x1b[32m\x1b[0m", $rows[0]);
+        $this->assertSame("\x1b[32mwords\x1b[0m", $rows[1]);
+
+        $tables = (new \ReflectionProperty(Renderer::class, 'wrappedTable'))->getValue($renderer);
+        $this->assertInstanceOf(WrappedTable::class, $tables);
+        $drawn = $tables->rowsDrawn();
+        $renderer->render($table . "| new | b | c | d | e | f |\n");
+        $this->assertSame(1, $tables->rowsDrawn() - $drawn);
+    }
+
+    /**
+     * The finished rows are kept by what they were drawn from. The alignment
+     * is part of that: while a table arrives, `---` is a whole delimiter cell
+     * until its colon does.
+     */
+    public function testAKeptRowIsDrawnAgainWhenItsColumnsAlignmentChanges(): void
+    {
+        $renderer = self::renderer(30);
+        $rows = [];
+        foreach (['---', '---:', ':---:', '---'] as $delimiter) {
+            $rendered = explode("\n", $renderer->render("| Name | Cost |\n|---|$delimiter|\n| a long enough name to be folded | 1 |\n"));
+            $rows[] = $rendered[3];
         }
+
+        $this->assertStringEndsWith('│ 1    │', $rows[0]);
+        $this->assertStringEndsWith('│    1 │', $rows[1]);
+        $this->assertStringEndsWith('│  1   │', $rows[2]);
+        $this->assertSame($rows[0], $rows[3]);
     }
 }

@@ -417,7 +417,12 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
   overshoot the frame (2026-11, SM-S47). `withTableWrap(true)` wraps each
   cell at the *full* wrap width, so it does not bound the table. Two
   options do: `withTableColumnWrap()` wraps each cell inside its own
-  column and keeps all of the text, `withTableColumnBudget()` clips it.
+  column and keeps all of the text (a table with more columns than the
+  width can hold lists each row as `label: value` lines instead),
+  `withTableColumnBudget()` clips it.
+- The shared stock themes are kept per ambient color profile
+  (`Style::setDefaultProfile()`), so a theme looked up after the profile
+  is known never carries colors from before it.
 - The streaming channel keeps a section that waits on a link-reference
   definition in memory (source plus first render) until the definition
   or the end of input arrives; see Streaming above. A held section
