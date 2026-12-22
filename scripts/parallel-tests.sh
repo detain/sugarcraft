@@ -219,6 +219,20 @@ fi
 
 cd "$REPO" || exit 1
 PHPUNIT="php $LIB/vendor/bin/phpunit"
+CONFIG="$LIB/phpunit.xml"
+if [ -n "$CLOVER" ]; then
+	# A coverage shard is one long process that keeps, for every line, the id
+	# of each test that covered it: on CI a quarter of candy-code outgrew the
+	# 1G the config allows, and PHP ended the shard a third of the way in. The
+	# limit catches runaway tests, so only coverage shards get a higher one. A
+	# config's <ini> beats `php -d`, hence a copy with absolute paths.
+	CONFIG="$OUT/phpunit-clover.xml"
+	php "$REPO/scripts/paratest-lpt-config.php" "$REPO/$LIB" none "$CONFIG" >"$OUT/clover-config.log" 2>&1 || {
+		cat "$OUT/clover-config.log" >&2
+		exit 1
+	}
+	sed -i 's/<ini name="memory_limit" value="1G"/<ini name="memory_limit" value="3G"/' "$CONFIG"
+fi
 declare -a PIDS
 START=$(date -u +%s)
 
@@ -245,7 +259,7 @@ for i in $(seq 0 $((K - 1))); do
 		# shell — and it is set for shards ONLY: a serial run launched
 		# directly (`vendor/bin/phpunit`) keeps the documented default-on
 		# behavior, exactly as an operator's interactive launch does.
-		CANDY_CODE_MCP_DISABLE=1 timeout "$SHARD_TIMEOUT" $PHPUNIT -c "$LIB/phpunit.xml" --colors=never \
+		CANDY_CODE_MCP_DISABLE=1 timeout "$SHARD_TIMEOUT" $PHPUNIT -c "$CONFIG" --colors=never \
 			--cache-directory "$OUT/cache-k$K-$i" \
 			--log-junit "$OUT/junit-$i.xml" \
 			"${COV_ARGS[@]}" \

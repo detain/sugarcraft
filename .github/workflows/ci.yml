@@ -1262,7 +1262,8 @@ jobs:
       # Measured at K=32: 1.74 GB of .cov, parent peak 3.17 GB RSS, and
       # under phpunit.xml's 1G memory_limit the parent died in its coverage
       # merge. The per-shard clovers merge-clover.php unions are small, so
-      # this path keeps the 1G guard.
+      # this path needs no such parent; a shard itself runs with a 3G limit
+      # (scripts/parallel-tests.sh), four of which fit the runner's 16 GB.
       - name: Install ripgrep (candy-code)
         if: matrix.lib == 'candy-code'
         # Same void as the test job: without rg the GrepEngineDifferential
