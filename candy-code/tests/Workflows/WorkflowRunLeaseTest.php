@@ -12,6 +12,7 @@ use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
@@ -93,6 +94,42 @@ final class WorkflowRunLeaseTest extends TestCase
 
         self::assertTrue($result->isSuccess());
         self::assertSame(['do a'], $this->prompts);
+    }
+
+    /** Until its parent asks for its exit status, a killed process keeps its pid and its start time. */
+    public function testAKilledHolderNobodyHasReapedDoesNotHoldTheRun(): void
+    {
+        $child = proc_open([PHP_BINARY, '-n', '-r', 'echo "up\n"; fgets(STDIN);'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($child);
+        $pid = proc_get_status($child)['pid'];
+        try {
+            self::assertSame("up\n", fgets($pipes[1]));
+            $started = BackgroundSupervisor::procStartTime($pid);
+            if ($started === null) {
+                self::markTestSkipped('no /proc to read a state from');
+            }
+            @mkdir($this->runningDir(), 0o700, true);
+            file_put_contents(WorkflowRunLease::pathFor($this->runningDir(), 'plan-00000001-1'), (string) json_encode(['pid' => $pid, 'pidStartedAt' => $started]));
+            self::assertSame($pid, WorkflowRunLease::liveHolder($this->runningDir(), 'plan-00000001-1'));
+
+            posix_kill($pid, SIGKILL);
+            // Its files are closed a moment before it is a zombie.
+            self::assertSame('', stream_get_contents($pipes[1]));
+            $deadline = hrtime(true) + 10_000_000_000;
+            while ((ProcessTree::stat($pid)['state'] ?? '') !== 'Z' && hrtime(true) < $deadline) {
+                $none = [$pipes[1]];
+                $write = $except = null;
+                stream_select($none, $write, $except, 0, 1_000);
+            }
+
+            self::assertSame('Z', ProcessTree::stat($pid)['state'] ?? null, 'nobody has reaped it');
+            self::assertSame($started, BackgroundSupervisor::procStartTime($pid));
+            self::assertNull(WorkflowRunLease::liveHolder($this->runningDir(), 'plan-00000001-1'));
+        } finally {
+            fclose($pipes[0]);
+            fclose($pipes[1]);
+            proc_close($child);
+        }
     }
 
     public function testTheDriverHoldsTheLeaseWhileItRunsAndGivesItBackAfter(): void

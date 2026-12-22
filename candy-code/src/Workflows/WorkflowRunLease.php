@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Workflows;
 
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Support\ProcessTree;
 
 /**
  * The one-driver lease of a Workflow-tool plan run: `<runId>.lease` beside
@@ -141,6 +142,10 @@ final class WorkflowRunLease
         }
 
         $recorded = is_int($data['pidStartedAt'] ?? null) ? $data['pidStartedAt'] : null;
+        // A killed process nobody has reaped still has its start time.
+        if (\in_array(ProcessTree::stat($pid)['state'] ?? '', ['Z', 'X'], true)) {
+            return null;
+        }
         $observed = BackgroundSupervisor::procStartTime($pid);
         if ($recorded !== null && $observed !== null) {
             return $observed === $recorded ? $pid : null;
