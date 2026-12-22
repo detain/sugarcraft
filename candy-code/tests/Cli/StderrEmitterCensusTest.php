@@ -1141,7 +1141,7 @@ final class StderrEmitterCensusTest extends TestCase
         'src/Agents/ForeignAgentPresetRegistry.php' => 7,
         // The same for the translator the registry hands opencode files to:
         // both only collect notices the launch then shows.
-        'src/Agents/OpencodeToolRules.php' => 11,
+        'src/Agents/OpencodeToolRules.php' => 12,
     ];
 
     /**

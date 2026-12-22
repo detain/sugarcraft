@@ -50,9 +50,14 @@ this (`src/Agents/OpencodeToolRules.php`):
 - `external_directory` has no equivalent: the session's own rules decide about
   files outside the project, and a restriction there is reported.
 - Everything that has no exact translation takes the stricter reading and is
-  reported at launch and in `/notices`: a path map such as
-  `edit: {"src/*": allow, "*": deny}` denies the tool, and a denied shell
+  reported at launch and in `/notices`: a path map with a denial in it, such as
+  `edit: {"src/*": allow, "*": deny}`, denies the tool, and a denied shell
   pattern the dialect cannot hold denies `Bash`.
+- A path, name or url map that only allows, below a catch-all denial
+  (`"*": deny, edit: {"src/*": allow}`), becomes scoped grants (`Edit(src/*)`,
+  and the same for every other tool that changes files), which the agent meets
+  with a path relative to the project. A pattern that could
+  match more here than in opencode (absolute, `~`, `*test*`) stays denied.
 
 ### Foreign agent presets do NOT resolve the way foreign skills do
 

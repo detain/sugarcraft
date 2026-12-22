@@ -47,6 +47,27 @@ final class OpencodeToolRulesTest extends TestCase
         yield 'a wildcard denial reaches MCP tools too' => ["permission:\n  web*: deny", [], ['WebFetch', 'WebSearch', 'web*', 'mcp__web*'], 0];
         yield 'a list is not widened by an allow' => ["tools: [read]\npermission:\n  edit: allow\n  bash:\n    \"*\": deny\n    \"git *\": allow", ['Read'], [], 0];
         yield 'a path map takes its strictest rule' => ["permission:\n  edit:\n    \"*\": deny\n    \"docs/*\": allow", [], self::WRITERS, 1];
+        yield 'a path map that only allows, below a denial' => [
+            "permission:\n  \"*\": deny\n  read: allow\n  edit:\n    \"src/*\": allow\n    \"*.md\": allow",
+            ['Read', 'Edit(src/*)', 'Edit(*.md)', 'Write(src/*)', 'Write(*.md)', 'ApplyPatch(src/*)', 'ApplyPatch(*.md)', 'NotebookEdit(src/*)', 'NotebookEdit(*.md)'], [], 0,
+        ];
+        yield 'two path maps for one tool leave what both allow' => [
+            "permission:\n  \"*\": deny\n  edit:\n    \"src/*\": allow\n    \"docs/*\": allow\n  write:\n    \"src/*\": allow",
+            ['Edit(src/*)', 'Write(src/*)', 'ApplyPatch(src/*)', 'NotebookEdit(src/*)'], [], 0,
+        ];
+        yield 'a plain allow beside a path map does not lift it' => [
+            "permission:\n  \"*\": deny\n  apply_patch:\n    \"src/*\": allow\n  patch: allow", ['ApplyPatch(src/*)'], [], 0,
+        ];
+        yield 'path patterns with no equal here stay denied' => [
+            "permission:\n  \"*\": deny\n  read:\n    \"/tmp/*\": allow\n    \"~/x\": allow\n    \"*test*\": allow\n    \"src/../*\": allow\n    \"**/a.md\": allow", [], ['*'], 1,
+        ];
+        yield 'a path map cancelled by a later catch-all' => ["permission:\n  edit:\n    \"src/*\": allow\n  \"*\": deny", [], ['*'], 1];
+        yield 'a path map that allows everything' => ["permission:\n  \"*\": deny\n  read:\n    \"*\": allow\n    \"src/*\": allow", ['Read'], [], 1];
+        yield 'patterns on names and addresses' => [
+            "permission:\n  \"*\": deny\n  task:\n    \"review*\": allow\n  skill:\n    pdf: allow\n  webfetch:\n    \"https://php.net/*\": allow",
+            ['Task(review*)', 'Skill(pdf)', 'WebFetch(https://php.net/*)'], [], 0,
+        ];
+        yield 'patterns on a search stay denied' => ["permission:\n  \"*\": deny\n  read: allow\n  grep:\n    \"TODO*\": allow", ['Read'], [], 1];
         yield 'an allowed wildcard that is about MCP tools there' => ["permission:\n  \"*\": deny\n  read: allow\n  mcp_*: allow", ['Read'], [], 1];
         yield 'no tool of ours' => ["permission:\n  external_directory: allow\n  doom_loop: ask", [], [], 0];
         yield 'the border of the project' => ["permission:\n  external_directory: deny", [], [], 1];
@@ -145,6 +166,25 @@ final class OpencodeToolRulesTest extends TestCase
             $this->assertNotNull($refusal($command), $command);
         }
         $this->assertStringNotContainsString('only read files', (string) ScopedBashGrant::promptNote($agent, [new Read(), new Bash()]));
+    }
+
+    /** The grant is matched on the path in the project, whatever the project's own directory is called. */
+    public function testAnImportedPathMapHoldsTheAgentToItsPaths(): void
+    {
+        $rules = OpencodeToolRules::translate((array) Frontmatter::parse(
+            "permission:\n  \"*\": deny\n  edit:\n    \"src/*\": allow\n    \"[a]/*\": allow",
+        ), 'x');
+        $manager = new AgentManager(new ScriptedProvider([]), new SkillRegistry(), toolRegistry: [new Read()], toolUniverse: [new Read()]);
+        $manager->register(new Agent('x', 'd', 'p', 'm', 'test', $rules->tools, [], [], true, disallowedTools: $rules->disallowedTools));
+        $run = $manager->createSubAgent('x', 't');
+        $root = \dirname(__DIR__, 2);
+        $allowed = static fn (string $path): bool => $manager->grantRefusalFor(new ToolCall('Edit', ['file_path' => $path]), $run, $root) === null;
+
+        $this->assertTrue($allowed('src/Chat.php'));
+        $this->assertTrue($allowed('[a]/x'));
+        foreach (['.env', 'src/../.env', '/etc/src/x', $root . '/tests/x', 'a/x'] as $path) {
+            $this->assertFalse($allowed($path), $path);
+        }
     }
 
     public function testAWarningQuotesThreeRulesAndCountsTheRest(): void

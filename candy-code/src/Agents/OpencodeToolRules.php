@@ -20,9 +20,11 @@ use SugarCraft\Code\Tools\Catalog\ToolCatalog;
  *
  * SHELL PATTERNS that translate exactly become `Bash(pattern)` grants and
  * denials (user decision 2026-12-21). Everything else collapses to the
- * stricter reading and is reported in {@see $warnings}: a path map
- * (`edit: {"src/*": allow}`) to its strictest rule, a pattern the rule dialect
- * cannot hold to a denial of the whole tool.
+ * stricter reading and is reported in {@see $warnings}: a path map with a
+ * denial in it to a denial of the tool, a pattern the rule dialect cannot hold
+ * likewise. A map that only allows (`edit: {"src/*": allow}`) names, below a
+ * catch-all denial, everything the tool may touch: those patterns are carried
+ * over as they are, or the tool stays denied, never allowed as a whole.
  *
  * opencode applies the LAST matching rule. A catch-all denial therefore cancels
  * the allows written before it, and that is honored; a catch-all allow would
@@ -77,6 +79,12 @@ final class OpencodeToolRules
      */
     private const OTHER_RUNNERS = ['PtyRun', 'ShellSend'];
 
+    /** Tools whose pattern there is a path in the project, and here too. */
+    private const SCOPED_BY_PATH = ['Read', 'Edit', 'Write', 'ApplyPatch', 'NotebookEdit'];
+
+    /** Tools whose pattern is one plain value on both sides: a url, a query, a name. */
+    private const SCOPED_BY_VALUE = ['WebFetch', 'WebSearch', 'Skill', 'Task'];
+
     private const RANK = ['allow' => 0, 'ask' => 1, 'deny' => 2];
 
     /** How many rules a warning quotes before it only counts. */
@@ -105,6 +113,9 @@ final class OpencodeToolRules
      * @var array<string, true>
      */
     private array $foreignWildcards = [];
+
+    /** @var array<string, list<string>> tool here => the only declarations it is allowed by */
+    private array $scopes = [];
 
     /** The catch-all decision, or null when the file writes none. */
     private ?string $base = null;
@@ -182,8 +193,9 @@ final class OpencodeToolRules
     }
 
     /**
-     * A pattern map on a tool other than the shell: no list entry here says
-     * "edits under src/ only", so the tool takes the strictest rule in it.
+     * A pattern map on a tool other than the shell: the tool takes the
+     * strictest rule in it, except for a map that only allows below a
+     * catch-all denial ({@see readScopedGrants()}).
      *
      * @param array<array-key, mixed> $rules
      */
@@ -195,10 +207,69 @@ final class OpencodeToolRules
             $decision = self::decisionOf($rule) ?? 'ask';
             $strictest = self::RANK[$decision] > self::RANK[$strictest] ? $decision : $strictest;
         }
+        $everything = array_filter(array_keys($rules), static fn (int|string $pattern): bool => trim((string) $pattern, '* ') === '');
+        if ($strictest === 'allow' && $this->base === 'deny' && $everything === [] && !in_array(strtolower($tool), self::NOT_TOOLS, true)) {
+            $this->readScopedGrants($tool, array_map(strval(...), array_keys($rules)));
+
+            return;
+        }
         if (!in_array(strtolower($tool), self::NOT_TOOLS, true)) {
             $this->warn(sprintf('permission.%s had pattern rules (%s) — collapsed to "%s"', $tool, self::quoted($rules), $strictest));
         }
         $this->decide($tool, $strictest);
+    }
+
+    /**
+     * The patterns a tool is allowed by where everything else is denied. Two
+     * maps for one tool (`edit` and `write`) leave what both allow.
+     *
+     * @param list<string> $patterns
+     */
+    private function readScopedGrants(string $tool, array $patterns): void
+    {
+        $lost = [];
+        foreach (self::toolsNamed($tool, 'allow') as $name) {
+            $declarations = [];
+            foreach ($patterns as $pattern) {
+                $declaration = self::scopedDeclaration($name, trim($pattern));
+                if ($declaration === null) {
+                    $lost[$pattern] = $pattern;
+                } else {
+                    $declarations[] = $declaration;
+                }
+            }
+            $this->scopes[$name] = isset($this->scopes[$name])
+                ? array_values(array_intersect($this->scopes[$name], $declarations))
+                : $declarations;
+        }
+        if ($lost !== []) {
+            $this->warn(sprintf('permission.%s allows %s, which no pattern here can express — left denied', $tool, implode(', ', $lost)));
+        }
+        $this->decide($tool, 'allow');
+    }
+
+    /** `$name($pattern)` when it allows no more here than the pattern does there, else null. */
+    private static function scopedDeclaration(string $name, string $pattern): ?string
+    {
+        $byPath = in_array($name, self::SCOPED_BY_PATH, true);
+        if (!$byPath && !in_array($name, self::SCOPED_BY_VALUE, true)) {
+            return null;
+        }
+        // opencode matches the path as seen from the project. A rule here is
+        // also tried on the absolute path, so a pattern that could match the
+        // directories above the project (`*test*`) would allow too much; only
+        // `*.md`, a plain ending of the file's name, cannot.
+        if ($byPath && (preg_match('#^(/|~|\$HOME)|(^|/)\.\.(/|$)#', $pattern) === 1
+            || (preg_match('/^[*?]/', $pattern) === 1 && preg_match('#^\*+[^*?/]+$#', $pattern) !== 1))) {
+            return null;
+        }
+        // `domain:` is a dialect of our own.
+        if ($name === 'WebFetch' && str_starts_with($pattern, 'domain:')) {
+            return null;
+        }
+        $declaration = $name . '(' . addcslashes($pattern, '\\[') . ')';
+
+        return PermissionRule::patternRejectionReason($declaration) === null ? $declaration : null;
     }
 
     /** @param array<array-key, mixed> $rules */
@@ -303,6 +374,7 @@ final class OpencodeToolRules
                 $this->decisions = array_filter($this->decisions, static fn (string $d): bool => $d === 'deny');
                 $this->shell = $this->shell === null ? null : [...$this->shell, 'allow' => [], 'exclusive' => true];
                 $this->foreignWildcards = [];
+                $this->scopes = [];
             }
             $this->base = $this->base === null || self::RANK[$decision] > self::RANK[$this->base] ? $decision : $this->base;
 
@@ -371,6 +443,7 @@ final class OpencodeToolRules
         if ($roster) {
             $names = array_map(strval(...), array_keys($this->decisions, 'allow', true));
             $names = $this->listed === null ? $names : array_values(array_intersect($names, $this->listed));
+            $names = array_merge(...array_map(fn (string $name): array => $this->scopes[$name] ?? [$name], $names));
             $asked = array_keys($this->decisions, 'ask', true);
             if ($asked !== []) {
                 $this->warn(sprintf('asks before %s, and refuses everything it does not name — left out', implode(', ', $asked)));
