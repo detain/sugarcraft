@@ -8,19 +8,19 @@ namespace SugarCraft\Animation;
  * Pure-PHP GIF89a encoder with dirty-rectangle frame differencing.
  *
  * Ported from the candy-vcr PhpGifEncoder lineage (the family's host-
- * invariant GIF89a assembly: histogram-quantized per-frame Local Colour
+ * invariant GIF89a assembly: histogram-quantized per-frame Local Color
  * Tables, integer-keyed LZW trie, NETSCAPE looping extension) and lifted
  * into the library so every GIF producer in the fleet shares one tested
  * implementation. The byte layout is deliberately lineage-faithful:
  *
- *  - header `GIF89a` + packed size + `\x70\x00\x00` (no Global Colour
- *    Table; colour resolution 8),
+ *  - header `GIF89a` + packed size + `\x70\x00\x00` (no Global Color
+ *    Table; color resolution 8),
  *  - a NETSCAPE2.0 looping application extension whenever the loop count
  *    is anything but 1 (0 = loop forever, the loop count field says so;
  *    omitting the block is the "play once" spelling),
  *  - per frame: Graphic Control Extension (delay in hundredths of a
  *    second, no disposal, no transparency), an Image Descriptor, a
- *    256-entry Local Colour Table, and 8-bit LZW image data terminated
+ *    256-entry Local Color Table, and 8-bit LZW image data terminated
  *    by the zero-length sub-block.
  *
  * DIFFERENCING (the SA-P3-2 headline). Consecutive frames are compared at
@@ -34,8 +34,8 @@ namespace SugarCraft\Animation;
  * forces whole-frame rects for A/B testing and for consumers that want
  * seek-friendly output.
  *
- * Palette order is a pure function of the frame's colour multiset (count
- * DESC, RGB ASC — a total order), and dropped colours snap to the nearest
+ * Palette order is a pure function of the frame's color multiset (count
+ * DESC, RGB ASC — a total order), and dropped colors snap to the nearest
  * survivor with ties resolved to the lowest index, so the same raster
  * emits the same bytes on every host (the [ci-fix F4] invariant the
  * lineage carried).
@@ -191,8 +191,8 @@ final class GifEncoder
             $map = self::mapToPalette($counts, $palette);
 
             // What a decoder will actually SHOW after this frame paints: when
-            // every observed colour survived its own palette (the count<=256
-            // shortcut) that is the raw raster; otherwise the dropped colours
+            // every observed color survived its own palette (the count<=256
+            // shortcut) that is the raw raster; otherwise the dropped colors
             // snapped to survivors and the DISPLAYED raster is the snapped one.
             // Differencing compares these post-snap rasters, never the raw
             // pixels: a raw-unchanged pixel whose snap changed between the

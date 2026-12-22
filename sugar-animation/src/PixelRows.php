@@ -87,7 +87,7 @@ final class PixelRows
      * The whole raster as a flat row-major list of 0xRRGGBB ints, from
      * either image kind. Alpha is stripped exactly like the lineage did:
      * a truecolor pixel contributes its low 24 stored bits, a palette
-     * pixel its colour-table resolution (via imagecolorsforindex, the
+     * pixel its color-table resolution (via imagecolorsforindex, the
      * per-entry map cache — the walk's colors were decided at allocation).
      *
      * @return list<int>
@@ -123,7 +123,7 @@ final class PixelRows
     }
 
     /**
-     * Packed colour (0xRRGGBB) of one pixel of a colorRows line.
+     * Packed color (0xRRGGBB) of one pixel of a colorRows line.
      */
     public static function colorAt(string $line, int $x): int
     {

@@ -17,6 +17,8 @@ namespace SugarCraft\Animation;
  * players keep using `$cells`. The capture is opt-in at decode time
  * ({@see Decoder::decodeBytes()}) so plain playback pays no extra memory.
  *
+ * Mirrors chicle's full-canvas frame representation (chicle-gif-loader.c `guint8 *` pixels); the cell-grid value object is original SugarCraft work (2026-12-21).
+ *
  * @phpstan-type RgbCell array{0:int,1:int,2:int}
  */
 final class Frame

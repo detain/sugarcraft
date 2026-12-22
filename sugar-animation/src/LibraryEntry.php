@@ -22,6 +22,8 @@ namespace SugarCraft\Animation;
  * setters (dated 2026-12-21): this carrier ships none, so the seven
  * positional inputs stay hand-carried and an omitted field is an
  * `ArgumentCountError` at the mint rather than drift.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class LibraryEntry
 {

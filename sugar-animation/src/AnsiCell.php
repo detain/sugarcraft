@@ -16,6 +16,8 @@ namespace SugarCraft\Animation;
  * blit cells standalone into cell grids whose `put()` sets a cell's entire
  * style at once, so an inherited background or attribute a source run
  * omitted would otherwise silently vanish from the painted cell.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class AnsiCell
 {

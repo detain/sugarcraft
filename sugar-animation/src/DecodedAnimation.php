@@ -38,6 +38,8 @@ namespace SugarCraft\Animation;
  *    stop reasons — they throw before any animation exists. A
  *    `DecodedAnimation` only ever describes a walk that was allowed to run.
  *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
+ *
  * @see Decoder::decodeFile() and {@see Decoder::decodeBytesWithMeta()} —
  *      the production mints (path ingress and bytes ingress,
  *      sugar-animation-017).

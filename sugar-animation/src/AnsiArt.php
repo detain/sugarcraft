@@ -23,7 +23,7 @@ use RuntimeException;
  * every row and every frame — exactly like a real terminal: a `ESC[97m` run
  * that follows `ESC[91;40m` means white-on-BLACK, not white-on-default. Each
  * {@see AnsiCell} therefore stores the fully RESOLVED canonical style
- * (attributes + foreground + background) active at that cell, serialised in
+ * (attributes + foreground + background) active at that cell, serialized in
  * the fixed order documented on {@see self::canonicalSgr()}. Consumers blit
  * cells standalone into cell grids (a Surface paints a whole-cell style in
  * one shot), so a partial delta run would silently drop the inherited
@@ -61,7 +61,7 @@ use RuntimeException;
  * Deliberately NOT done: grapheme clustering. The corpus is strictly
  * codepoint-per-cell (box-drawing, half/full blocks, and ASCII), and the
  * generating renderer wrote one SGR run per cell region — clustering would
- * merge adjacent same-colour codepoints that a terminal paints separately.
+ * merge adjacent same-color codepoints that a terminal paints separately.
  * Consequently {@see self::width()} counts CODEPOINTS, not painted columns: a
  * wide glyph (CJK, emoji) occupies two columns on a real terminal but one cell
  * here, so `fromString("漢字漢字")` reports width 4 for a picture that paints 8
@@ -71,6 +71,8 @@ use RuntimeException;
  *
  * Immutable fixed document: all state is built in {@see fromString()} and
  * never mutated afterwards; no `with*()` surface is meaningful for artwork.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class AnsiArt
 {
@@ -100,7 +102,7 @@ final class AnsiArt
     public const MAX_CELLS = 200_000;
 
     /**
-     * Attribute name -> SGR code in canonical (ascending) serialisation
+     * Attribute name -> SGR code in canonical (ascending) serialization
      * order; the single source for {@see self::canonicalSgr()}'s ladder.
      */
     private const ATTR_CODES = [
@@ -517,8 +519,8 @@ final class AnsiArt
 
     /**
      * The ECMA-48 SGR state a cell inherits: attribute flags plus optional
-     * foreground/background colours. A colour is either a palette index
-     * (0-15, the 16-colour + bright-16 range) or an RGB triple; null means
+     * foreground/background colors. A color is either a palette index
+     * (0-15, the 16-color + bright-16 range) or an RGB triple; null means
      * "terminal default".
      *
      * @return array{attrs: array<string, bool>, fg: ?array, bg: ?array}
@@ -537,10 +539,10 @@ final class AnsiArt
 
     /**
      * Apply one `ESC[<params>m` run to the cumulative state (ECMA-48 SGR
-     * subset: the codes the corpus uses plus the standard on/off and colour
+     * subset: the codes the corpus uses plus the standard on/off and color
      * family). Semicolon and colon sub-parameter forms of 38/48 are both
      * honoured. Unknown, out-of-range, or truncated parameters are ignored
-     * gracefully — the state is never corrupted, matching terminal behaviour.
+     * gracefully — the state is never corrupted, matching terminal behavior.
      * A run carrying an ECMA-48 private-parameter byte (0x3C-0x3F: `< = > ?`)
      * is a private sequence a terminal ignores, so the WHOLE run is dropped
      * without touching the state (SA-S27, -008) — never coerced to code 0.
@@ -593,14 +595,14 @@ final class AnsiArt
         for ($i = 0, $n = count($parts); $i < $n; $i++) {
             $sub = $parts[$i];
             $code = $sub[0] ?? 0;
-            $coloured = count($sub) > 1; // colon form: whole colour spec lives in $sub
+            $coloured = count($sub) > 1; // colon form: whole color spec lives in $sub
 
             if ($coloured && ($code === 38 || $code === 48 || $code === 58)) {
                 $state = self::applyExtendedColor($state, $code, $sub, colon: true);
                 continue;
             }
             if (!$coloured && ($code === 38 || $code === 48 || $code === 58)) {
-                // Semicolon form: the colour spec rides the FOLLOWING parts.
+                // Semicolon form: the color spec rides the FOLLOWING parts.
                 $spec = [];
                 $kind = $parts[$i + 1][0] ?? null;
                 if ($kind === 5 && isset($parts[$i + 2])) {
@@ -613,7 +615,7 @@ final class AnsiArt
                     // terminals bind EVERY remaining parameter to the
                     // 38/48/58 request and apply nothing — re-reading the
                     // leftovers as standalone codes would turn a missing
-                    // colour index into a stray blink.
+                    // color index into a stray blink.
                     break;
                 }
                 $i += count($spec); // skip consumed spec parts
@@ -631,8 +633,8 @@ final class AnsiArt
     }
 
     /**
-     * A single SGR code with no colour payload: resets (0), attribute on
-     * (1-9), attribute off (21-29), palette colours (30-37/90-97,
+     * A single SGR code with no color payload: resets (0), attribute on
+     * (1-9), attribute off (21-29), palette colors (30-37/90-97,
      * 40-47/100-107) and defaults (39/49). Everything else (fonts,
      * ideograms, 59 underline-default, 6 rapid-blink folded into blink
      * excluded, ...) is ignored gracefully.
@@ -685,8 +687,8 @@ final class AnsiArt
     /**
      * 38/48 (and 58, consumed-then-discarded so its payload can never be
      * misread as plain codes) in the `;5;n`/`;2;r;g;b` semicolon form or the
-     * `:5:n`/`:2:Cs:r:g:b` colon form. The colon direct-colour syntax per
-     * ITU T.416 carries a colourspace identifier between the kind and the
+     * `:5:n`/`:2:Cs:r:g:b` colon form. The colon direct-color syntax per
+     * ITU T.416 carries a colorspace identifier between the kind and the
      * triple (usually empty: `38:2::r:g:b`); the semicolon form does not,
      * so the two spellings read the triple at different offsets. A colon
      * triple without the Cs slot is malformed (the byte is not optional in
@@ -700,7 +702,7 @@ final class AnsiArt
      */
     private static function applyExtendedColor(array $state, int $code, array $spec, bool $colon = false): array
     {
-        $target = $code === 38 ? 'fg' : ($code === 48 ? 'bg' : null); // 58: underline colour — consumed, not modelled
+        $target = $code === 38 ? 'fg' : ($code === 48 ? 'bg' : null); // 58: underline color — consumed, not modelled
         $kind = $spec[1] ?? null;
 
         if ($kind === 5 && isset($spec[2])) {
@@ -719,7 +721,7 @@ final class AnsiArt
         if ($kind === 2) {
             // Colon payload layout: Cs at index 2, triple at 3..5; the Cs
             // byte is NOT red — reading it as the first component shifts
-            // every colon colour one slot (real emulators show rgb(12,34,56)
+            // every colon color one slot (real emulators show rgb(12,34,56)
             // for '38:2::12:34:56', not rgb(0,12,34)).
             $first = $colon ? 3 : 2;
             if (isset($spec[$first], $spec[$first + 1], $spec[$first + 2])) {
@@ -734,15 +736,15 @@ final class AnsiArt
             }
         }
 
-        return $state; // malformed extended-colour spec: ignored
+        return $state; // malformed extended-color spec: ignored
     }
 
     /**
-     * Canonical serialisation of a resolved SGR state: one `ESC[…m` run with
+     * Canonical serialization of a resolved SGR state: one `ESC[…m` run with
      * active attributes in ascending code order (1,2,3,4,5,7,8,9), then the
      * foreground, then the background. Palette 0-7 use 3X/4X, bright 8-15
      * use 9X/10X, anything deeper uses `38;5;n` / `48;5;n`; RGB uses
-     * `38;2;r;g;b` / `48;2;r;g;b`. The fully-default state serialises to ''
+     * `38;2;r;g;b` / `48;2;r;g;b`. The fully-default state serializes to ''
      * so default cells keep the empty-prefix round-trip property.
      *
      * @param array $state
@@ -772,7 +774,7 @@ final class AnsiArt
      * @param array $color ['palette'=>i] | ['indexed'=>i] | ['rgb'=>[r,g,b]]
      * @param int $base   normal palette base code (30 / 40)
      * @param int $bright bright palette base code (90 / 100)
-     * @param int $ext    extended-colour selector code (38 / 48)
+     * @param int $ext    extended-color selector code (38 / 48)
      */
     private static function canonicalColor(array $color, int $base, int $bright, int $ext): string
     {

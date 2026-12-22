@@ -12,6 +12,8 @@ use SugarCraft\Core\Msg;
  * by {@see Player::update()} — the sugar-animation twin of chicle's
  * run_watch re-stat cycle (tools/chafa/chafa.c:896-940), lifted from a
  * g_usleep busy-loop into the event loop the TEA runtime already owns.
+ *
+ * Mirrors chicle run_watch (tools/chafa/chafa.c:896-940) as a one-shot poll message; original SugarCraft work (2026-12-21).
  */
 final class WatchMsg implements Msg
 {

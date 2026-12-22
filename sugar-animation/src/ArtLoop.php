@@ -24,6 +24,8 @@ use InvalidArgumentException;
  * guard). For a total value object like this one, re-validation on every
  * derivative is the cheaper contract to keep than a second set of guards
  * inside the mutate path.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class ArtLoop
 {

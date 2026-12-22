@@ -107,7 +107,7 @@ SGR state, accumulated ECMA-48-style across rows and frames like a real
 terminal) per codepoint — that hosts paint into any surface, or replay
 verbatim via `AnsiArt::sgrText()`. `ArtLibrary` catalogs a directory of
 `logo-<slug>[-skinny][-anim]-<16|256|tc>-<WxH>.ansi` files and resolves a slug
-at the terminal's detected colour depth with a kind/depth cascade (wide form
+at the terminal's detected color depth with a kind/depth cascade (wide form
 preferred; the depth leg falls back per the cascade described under
 Terminal support). `ArtLoop` is pure pacing math:
 no timers, `frameAt(elapsedSeconds)` maps wall-clock offset to frame index.
@@ -173,9 +173,9 @@ Caveat: parsed cells keep C0 control bytes that were not part of an escape seque
 ## GIF encoding (GifEncoder / GifFrame)
 
 `GifEncoder` is the family's pure-PHP GIF89a writer (ported from candy-vcr's
-PhpGifEncoder lineage): histogram-quantized per-frame local colour tables,
+PhpGifEncoder lineage): histogram-quantized per-frame local color tables,
 an integer-keyed LZW trie, and the NETSCAPE2.0 looping extension. Output is
-host-invariant — palette order is a pure function of the frame's colour
+host-invariant — palette order is a pure function of the frame's color
 multiset (count DESC, RGB ASC), so the same rasters emit the same bytes on
 every machine, which is what makes the golden pins safe.
 

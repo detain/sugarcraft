@@ -324,7 +324,7 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
 <tr><td><code>static fromDir(string $dir, bool $includeSkinny = false): self</code></td><td>Index every matching art file in <code>$dir</code>. Unparsable names are skipped silently — a logo directory accumulates scratch files, and the catalog should degrade to the valid subset rather than fail the whole app.</td></tr>
-<tr><td><code>static profileTag(ColorProfile $profile): string</code></td><td>Map a detected terminal colour profile onto this corpus&#039;s depth tags.</td></tr>
+<tr><td><code>static profileTag(ColorProfile $profile): string</code></td><td>Map a detected terminal color profile onto this corpus&#039;s depth tags.</td></tr>
 <tr><td><code>withManifest(string $jsonlPath): self</code></td><td>Attach per-slug description/tags from a <code>logos.jsonl</code> manifest to a COPY of this catalog.</td></tr>
 <tr><td><code>mergeManifest(string $jsonlPath): self</code></td><td>Attach per-slug description/tags from a <code>logos.jsonl</code> manifest to THIS catalog, in place.</td></tr>
 <tr><td><code>slugs(): array</code></td><td></td></tr>
@@ -455,7 +455,7 @@ echo $art-&gt;sgrText(0), PHP_EOL; // animated files: pick a frame index</code><
 </tbody>
 </table>
 <h4 id="api-sugarcraft-animation-renderer"><code>Renderer</code> <small>final class</small></h4>
-<p>Render a Frame as ANSI-coloured cells.</p>
+<p>Render a Frame as ANSI-colored cells.</p>
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>

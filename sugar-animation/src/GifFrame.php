@@ -12,9 +12,11 @@ namespace SugarCraft\Animation;
  * conversion, and the dirty-rect bookkeeping, so a frame built from a GD
  * image and one built from a flat list are interchangeable and encode
  * byte-identically. Alpha is stripped at the door (the low 24 stored bits
- * of a truecolor pixel, the colour-table resolution of a palette pixel) —
+ * of a truecolor pixel, the color-table resolution of a palette pixel) —
  * the same semantics the candy-vcr PhpGifEncoder lineage had: the GIF
  * output carries no per-pixel transparency.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (candy-vcr PhpGifEncoder lineage; 2026-12-21).
  */
 final class GifFrame
 {
@@ -96,7 +98,7 @@ final class GifFrame
      * Reads the whole raster through {@see PixelRows::colors()} in one bulk
      * BMP pass (SA-P3-2: no per-pixel imagecolorat download). The alpha
      * stripping matches the lineage exactly: truecolor pixels contribute
-     * their low 24 stored bits, palette pixels their colour-table
+     * their low 24 stored bits, palette pixels their color-table
      * resolution — the same values PhpGifEncoder read per pixel through
      * imagecolorat & 0xffffff after imagepalettetotruecolor.
      */

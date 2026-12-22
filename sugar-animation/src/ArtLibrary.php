@@ -26,15 +26,17 @@ use SugarCraft\Core\Util\ColorProfile;
  * this library. The one in-place survivor is the `@deprecated`
  * {@see mergeManifest()} alias, kept byte-identical for its existing callers
  * until 1.0.0.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class ArtLibrary
 {
     /**
      * Depth fallback order when the requested rung is absent: ADJACENT-FIRST
-     * on the 16 → 256 → tc colour-depth line. Consumers paint each cell's SGR
+     * on the 16 → 256 → tc color-depth line. Consumers paint each cell's SGR
      * string verbatim (candy-top's Surface::put writes the stored prefix
      * unchanged), so a request that cannot be met exactly should drift one
-     * rung away, not jump two — a 16-colour terminal handed raw tc art prints
+     * rung away, not jump two — a 16-color terminal handed raw tc art prints
      * wrong, while the curated 256 downgrade still lands. From the middle rung
      * either neighbour is one step away; the richer 256→tc leg goes first
      * because up-grading never breaks a terminal that already speaks 256.
@@ -140,7 +142,7 @@ final class ArtLibrary
     }
 
     /**
-     * Map a detected terminal colour profile onto this corpus's depth tags.
+     * Map a detected terminal color profile onto this corpus's depth tags.
      *
      * The parameter type binds sugar-core's `@deprecated` CP-22 projection
      * enum by design; CALIBER_LEARNINGS.md `[rider:cp22-projection-bind]`
@@ -152,7 +154,7 @@ final class ArtLibrary
         return match ($profile) {
             ColorProfile::TrueColor => 'tc',
             ColorProfile::Ansi256 => '256',
-            default => '16', // Ansi, Ascii and NoTty all fall back to the 16-colour renders
+            default => '16', // Ansi, Ascii and NoTty all fall back to the 16-color renders
         };
     }
 

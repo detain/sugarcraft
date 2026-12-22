@@ -77,6 +77,8 @@ use SugarCraft\Core\Util\Width;
  * Keys: space — pause/resume.  ←/→ — manual step.  d — toggle preset.
  * q / Esc / Ctrl+C — quit (SA-P1, audit 047: the full bound set, mirroring
  * the README table — update() honors every row of it).
+ *
+ * Mirrors namzug16/gifterm (animation semantics) and chicle (cadence, `--watch` polling); the TEA Model shape is original SugarCraft work (2026-12-21).
  */
 final class Player implements Model
 {

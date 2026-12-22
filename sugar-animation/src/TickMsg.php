@@ -16,6 +16,8 @@ use SugarCraft\Core\Msg;
  * time on the message instead of through the constructor's `now:` seam,
  * which now exists only for the {@see Player::restoreForScheduleMemo()}
  * entry.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class TickMsg implements Msg
 {

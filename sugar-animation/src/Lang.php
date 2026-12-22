@@ -13,6 +13,8 @@ use SugarCraft\Core\I18n\Lang as BaseLang;
  * `'animation'` namespace baked in. Translated strings live in
  * {@see ../lang/en.php}.
  *
+ * Mirrors nothing upstream — the house per-lib Lang facade idiom; original SugarCraft work (2026-12-21).
+ *
  * @extends BaseLang
  */
 final class Lang extends BaseLang

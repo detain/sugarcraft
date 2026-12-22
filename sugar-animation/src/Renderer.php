@@ -8,7 +8,7 @@ use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Tty\PosixBackend;
 
 /**
- * Render a {@see Frame} as ANSI-coloured cells.
+ * Render a {@see Frame} as ANSI-colored cells.
  *
  * Two presets:
  *   - `solid`    — every cell is a plain space painted with the cell's RGB
@@ -27,6 +27,8 @@ use SugarCraft\Core\Util\Tty\PosixBackend;
  * S-X06 dated exemption (2026-12-17): two constructor inputs, so
  * `withSize()` hand-carries `new self(...)` instead of a named `mutate()` —
  * below the seven-input threshold, and a dropped field is an arity error.
+ *
+ * Mirrors nothing upstream — original SugarCraft work; the solid/density cell painting follows chafa's ANSI output idiom (2026-12-21).
  */
 final class Renderer
 {
@@ -310,14 +312,14 @@ final class Renderer
         if ($preset->isDensity()) {
             return Ansi::CSI . '38;2;' . $r . ';' . $g . ';' . $b . 'm' . $this->rampGlyph($r, $g, $b);
         }
-        // Solid block — full-cell colour fill via 24-bit truecolor escape.
+        // Solid block — full-cell color fill via 24-bit truecolor escape.
         // Concatenation emits the same bytes sprintf(%d) did for int args
         // (SA-P3-2: no per-cell format parse).
         return Ansi::CSI . '48;2;' . $r . ';' . $g . ';' . $b . 'm ';
     }
 
     /**
-     * Density ramp glyph for a colour. 0.299r + 0.587g + 0.114b is the
+     * Density ramp glyph for a color. 0.299r + 0.587g + 0.114b is the
      * standard luminance weight; the arithmetic is byte-identical to the
      * pre-SA-P3-2 inline form (same float ops, same round, same ramp).
      */

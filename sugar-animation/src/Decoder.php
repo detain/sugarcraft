@@ -38,6 +38,8 @@ namespace SugarCraft\Animation;
  *
  * Disposal methods are tracked per-frame and passed to {@see Frame}
  * so callers can render correctly when animating.
+ *
+ * Mirrors namzug16/gifterm (GIF→cell-grid playback walk), namzug16/libnsgif gif.c (loop-extension semantics) and chicle (frame-delay inheritance); the ext-gd implementation is original SugarCraft work (2026-12-21).
  */
 final class Decoder
 {
@@ -953,11 +955,11 @@ final class Decoder
     /**
      * Pack a palette frame image into RGBA bytes — the static-fallback twin
      * of {@see self::grabCanvasRgba()}: the transparent index becomes
-     * (0,0,0,0), every other pixel is its palette colour at alpha 255.
+     * (0,0,0,0), every other pixel is its palette color at alpha 255.
      *
      * SA-D3 -013: same row packing; the palette is stable inside a frame,
      * so index→RGB resolves through a lazily-filled map — the same trick
-     * the compositing loop uses for its packed-colour lookup.
+     * the compositing loop uses for its packed-color lookup.
      */
     private static function grabPaletteRgba(\GdImage $img): string
     {
@@ -1078,7 +1080,7 @@ final class Decoder
         // tells the reader an LCT follows, so writing the LCT ahead of it puts
         // palette bytes where GD expects a block introducer: depending on
         // those bytes GD either rejects the frame or decodes it with garbage
-        // colours (GIF89a §20-21: descriptor, then LCT, then data).
+        // colors (GIF89a §20-21: descriptor, then LCT, then data).
         if ($offset > 0 && ord($bytes[$offset]) === 0x2C) {
             // E-01: re-emit the descriptor with the CLIPPED rect parseHeader()
             // stored, not the declared bytes — copying them through is how a

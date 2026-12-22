@@ -38,6 +38,8 @@ namespace SugarCraft\Animation;
  *
  * Immutable value object: mint once per (frames, fixedFps) identity and
  * read it as often as the clock ticks.
+ *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  */
 final class AnimationSchedule
 {

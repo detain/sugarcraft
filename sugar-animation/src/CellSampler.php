@@ -20,8 +20,8 @@ namespace SugarCraft\Animation;
  * window arithmetic was previously re-derived with four integer divisions
  * per cell per frame), and a rect resample touches only the cells whose
  * sampling window intersects the dirty rect. Cells outside are carried —
- * the canvas pixels under them did not move, so the colours previously
- * averaged from them are exactly the colours a full sweep would produce.
+ * the canvas pixels under them did not move, so the colors previously
+ * averaged from them are exactly the colors a full sweep would produce.
  * Correctness therefore rests on one invariant, held by the walk:
  * `resampleRect` is called with a superset of every canvas pixel written
  * since the last yield.
@@ -31,12 +31,14 @@ namespace SugarCraft\Animation;
  * shared one, so already-emitted frames keep their bytes by PHP's
  * copy-on-write value semantics.
  *
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
+ *
  * @internal The grid is a walk implementation detail — {@see Decoder} owns
  *           the only production caller. Public so tests can drive it.
  */
 final class CellSampler
 {
-    /** @var list<list<int>> packed cell colour (0xRRGGBB), -1 = terminal background */
+    /** @var list<list<int>> packed cell color (0xRRGGBB), -1 = terminal background */
     private array $packed;
 
     /** @var list<list<array{int,int,int}|null>> row structs handed to frames; rebuilt per dirty row only */
@@ -104,7 +106,7 @@ final class CellSampler
      * Re-sample only the cells whose window intersects the inclusive canvas
      * rect [$rx0,$ry0]–[$rx1,$ry1]. The rect must be a superset of the
      * pixels written since the last call — cells outside are carried
-     * untouched, so an under-inclusive rect would emit stale colours; an
+     * untouched, so an under-inclusive rect would emit stale colors; an
      * over-inclusive one only costs work, never correctness.
      */
     public function resampleRect(\GdImage $canvas, int $rx0, int $ry0, int $rx1, int $ry1): void
@@ -190,7 +192,7 @@ final class CellSampler
     }
 
     /**
-     * Rebuild one row's {@see Frame} structs from its packed colours.
+     * Rebuild one row's {@see Frame} structs from its packed colors.
      *
      * @return list<array{int,int,int}|null>
      */
