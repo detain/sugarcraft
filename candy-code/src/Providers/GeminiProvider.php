@@ -105,7 +105,7 @@ final readonly class GeminiProvider implements ProviderInterface, RebindsModel, 
      *        heartbeat (the two-parameter seam stays legal — the extra
      *        positional argument is simply ignored), yields decoded
      *        GenerateContentResponse documents.
-     * @param array<string, array{0: float, 1: float}|array<string, mixed>> $modelPrices Operator rate overrides, raw-id or family keyed.
+     * @param array<string, mixed> $modelPrices Operator rate overrides, raw-id or family keyed.
      * @param int|null $thinkingBudget Gemini `thinkingConfig.thinkingBudget`
  * ((b), the same value the factory already parses for
      *        vertex): -1 asks for dynamic thinking, 0 turns it off (Flash

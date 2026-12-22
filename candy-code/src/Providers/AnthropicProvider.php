@@ -108,7 +108,7 @@ final readonly class AnthropicProvider implements ProviderInterface, MarksPrompt
      *        heartbeat (review fix — a two-parameter seam stays
      *        legal, the extra positional argument is simply ignored), yields
      *        decoded SSE events.
-     * @param array<string, array{0: float, 1: float}|array<string, mixed>> $modelPrices Operator rate overrides, raw-id or family keyed.
+     * @param array<string, mixed> $modelPrices Operator rate overrides, raw-id or family keyed.
      * @param int|null $thinkingBudget CTX-1: extended-thinking budget
      *        in tokens, boundary-parsed by
      *        {@see ProviderFactory::configuredAnthropicThinkingBudget()} —

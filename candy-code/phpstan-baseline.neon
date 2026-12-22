@@ -1489,12 +1489,6 @@ parameters:
 			path: src/Providers/CustomProvider.php
 
 		-
-			message: '#^Call to function is_array\(\) with array\<0\|1\|string, mixed\> will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Providers/GeminiProvider.php
-
-		-
 			message: '#^Constant SugarCraft\\Code\\Providers\\GeminiProvider\:\:PUBLISHER_ANTHROPIC is unused\.$#'
 			identifier: classConstant.unused
 			count: 1
@@ -1583,12 +1577,6 @@ parameters:
 			identifier: return.unusedType
 			count: 1
 			path: src/Providers/SglangProvider.php
-
-		-
-			message: '#^Call to function is_array\(\) with array\{input\?\: float\|int, output\?\: float\|int\} will always evaluate to true\.$#'
-			identifier: function.alreadyNarrowedType
-			count: 1
-			path: src/Providers/VertexProvider.php
 
 		-
 			message: '#^PHPDoc tag @var with type object is not subtype of native type Google\\Api\\HttpBody\.$#'
