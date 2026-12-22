@@ -2862,7 +2862,12 @@
             "scope": "read",
             "idempotent": false,
             "params": {
-                "type": "object"
+                "type": "object",
+                "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    }
+                }
             },
             "result": {
                 "type": "object",
@@ -2967,6 +2972,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "path": {
                         "type": "string",
                         "maxLength": 4096
@@ -3112,6 +3120,9 @@
             "params": {
                 "type": "object",
                 "properties": {
+                    "sessionId": {
+                        "$ref": "#/$defs/SessionId"
+                    },
                     "query": {
                         "type": "string",
                         "maxLength": 4096,

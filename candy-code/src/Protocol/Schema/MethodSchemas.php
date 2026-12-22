@@ -807,6 +807,7 @@ final class MethodSchemas
             ],
             'fs.search' => [
                 Schema::object([
+                    ...$sid,
                     'query' => Schema::string(4096)->describe('The partial typed after `@`; empty lists the front of the project.'),
                     'limit' => Schema::integer(1, FsMethods::SEARCH_MAX_LIMIT)->describe('Rows to return, best-ranked first; capped at '.FsMethods::SEARCH_MAX_LIMIT.'.'),
                     'showHidden' => Schema::boolean()->describe('Consider dot-files in the non-git fallback walk (a git listing is whatever git tracks, hidden included).'),
@@ -832,12 +833,12 @@ final class MethodSchemas
                     'omittedLines' => Schema::integer(0)->describe('Patch lines dropped by the checkpoint diff bound; always 0 on the git path.'),
                 ], ['ref', 'diff', 'truncated', 'checkpoints', 'omittedLines']),
             ],
-            'files.changed' => [$empty, Schema::object([
+            'files.changed' => [Schema::object($sid), Schema::object([
                 'items' => Schema::arrayOf(Schema::object(['path' => Schema::string(), 'status' => Schema::string(), 'from' => Schema::string()->nullable()], ['path', 'status'])),
                 'truncated' => Schema::boolean(),
             ], ['items', 'truncated'])],
             'files.read' => [
-                Schema::object(['path' => Schema::string(4096), 'offset' => Schema::integer(0), 'limit' => Schema::integer(1)], ['path']),
+                Schema::object([...$sid, 'path' => Schema::string(4096), 'offset' => Schema::integer(0), 'limit' => Schema::integer(1)], ['path']),
                 Schema::object([
                     'path' => Schema::string(),
                     'size' => Schema::integer(0),

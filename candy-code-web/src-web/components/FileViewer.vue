@@ -18,7 +18,8 @@ import { t } from '../lib/i18n'
  * sanitized content's length, which is shorter when the read carried
  * invalid UTF-8 bytes.
  */
-const props = defineProps<{ path: string }>()
+/** The path is in that session's project; without one, in the server's own. */
+const props = defineProps<{ path: string; sessionId?: string | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 /** Bytes asked for per read; the server caps each read at 1 MiB. */
@@ -47,7 +48,7 @@ async function load(startOffset: number): Promise<void> {
   loading.value = true
   error.value = null
   try {
-    const answer = await connection.request('files.read', { path: props.path, offset: startOffset, limit: READ_LIMIT_BYTES })
+    const answer = await connection.request('files.read', { ...(props.sessionId ? { sessionId: props.sessionId } : {}), path: props.path, offset: startOffset, limit: READ_LIMIT_BYTES })
     if (mine !== seq) return
     if (startOffset === 0) text.value = answer.content
     else text.value += answer.content

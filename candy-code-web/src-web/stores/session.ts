@@ -558,10 +558,11 @@ function setup(sessionId: string) {
 
   /**
    * `fs.search` for the composer's @-mention popup (WEB-5b): workspace file
-   * names ranked against the partial, jailed server-side to the project root.
+   * names ranked against the partial, jailed server-side to the root of the
+   * session's project, which another directory's process may serve.
    */
   async function searchFiles(query: string, limit = 12): Promise<string[]> {
-    const answer = await connection.request('fs.search', query === '' ? { limit } : { query, limit })
+    const answer = await connection.request('fs.search', { sessionId, ...(query === '' ? {} : { query }), limit })
     return answer.matches
   }
 

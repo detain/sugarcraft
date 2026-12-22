@@ -75,7 +75,7 @@ async function load(): Promise<void> {
   loading.value = true
   error.value = null
   const [changed, diff] = await Promise.allSettled([
-    connection.request('files.changed', {}),
+    connection.request('files.changed', panels.sessionId === null ? {} : { sessionId: panels.sessionId }),
     connection.request('files.diff', diffParams()),
   ])
   if (mine !== loadSeq) return
@@ -191,7 +191,7 @@ onMounted(() => void load())
           <button type="button" class="view" :data-testid="`changed-view-${item.path}`" :title="t('web.panels.changes_view_title')" @click="viewerPath = item.path">{{ t('web.panels.changes_view') }}</button>
         </li>
       </ul>
-      <FileViewer v-if="viewerPath !== null" :path="viewerPath" @close="viewerPath = null" />
+      <FileViewer v-if="viewerPath !== null" :path="viewerPath" :session-id="panels.sessionId" @close="viewerPath = null" />
       <p v-if="diffTruncated" class="warn" data-testid="diff-truncated">{{ t('web.panels.changes_truncated_diff') }}</p>
       <!-- The stub precedes the untracked line in this chain: a refused diff is not an untracked file. -->
       <p v-if="diffError" class="error" role="alert" data-testid="changes-diff-error">{{ diffError }}</p>

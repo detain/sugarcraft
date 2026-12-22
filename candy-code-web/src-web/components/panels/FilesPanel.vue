@@ -68,7 +68,7 @@ onMounted(() => void search())
         <button type="button" class="row" :class="{ on: viewing === path }" :data-testid="`files-row-${path}`" @click="open(path)">{{ path }}</button>
       </li>
     </ul>
-    <FileViewer v-if="viewing !== null" :path="viewing" @close="viewing = null" />
+    <FileViewer v-if="viewing !== null" :path="viewing" :session-id="sessionId" @close="viewing = null" />
   </div>
 </template>
 

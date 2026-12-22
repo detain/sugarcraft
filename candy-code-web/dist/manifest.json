@@ -4,7 +4,7 @@
     "name": "i18n"
   },
   "index.html": {
-    "file": "assets/index-BvVdx9gs.js",
+    "file": "assets/index-BBko-0i_.js",
     "name": "index",
     "src": "index.html",
     "isEntry": true,
@@ -12,7 +12,7 @@
       "_i18n-ChNYgsXf.js"
     ],
     "css": [
-      "assets/index-C0KXAgRm.css"
+      "assets/index-pBj6176C.css"
     ]
   },
   "src-web/sw.ts": {

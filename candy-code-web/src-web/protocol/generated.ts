@@ -778,7 +778,9 @@ export interface Methods {
   }
   /** The workspace's changed and untracked files. */
   "files.changed": {
-    params: Record<string, unknown>
+    params: {
+      sessionId?: SessionId
+    }
     result: {
       items: ({
         path: string
@@ -813,6 +815,7 @@ export interface Methods {
   /** A file under the project root, read-only and size-capped. */
   "files.read": {
     params: {
+      sessionId?: SessionId
       path: string
       offset?: number
       limit?: number
@@ -857,6 +860,7 @@ export interface Methods {
   /** Workspace file names ranked against a partial (the web composer @-mention popup); jailed to the project root. */
   "fs.search": {
     params: {
+      sessionId?: SessionId
       /** The partial typed after `@`; empty lists the front of the project. */
       query?: string
       /** Rows to return, best-ranked first; capped at 100. */

@@ -86,6 +86,29 @@ final class FilesDiffCheckpointTest extends TestCase
         self::assertStringContainsString('-base', $answer['diff'], 'the HEAD diff still shows the worktree against HEAD');
     }
 
+    public function testBelowTheTopOfARepositoryOnlyTheRootsOwnChangesAreShown(): void
+    {
+        \mkdir($this->repo . '/app');
+        \file_put_contents($this->repo . '/app/own.txt', "one\n");
+        $this->gitAt('add', '.');
+        $this->gitAt('commit', '-q', '-m', 'app');
+        \file_put_contents($this->repo . '/app/own.txt', "two\n");
+        \file_put_contents($this->repo . '/app/new.txt', "new\n");
+        \file_put_contents($this->repo . '/file.txt', "beside the root\n");
+        \file_put_contents($this->repo . '/beside.txt', "beside the root\n");
+        $this->diffHub->closeAll();
+        $top = $this->repo;
+        $this->repo .= '/app';
+        $this->serveCheckpointRepo($this->store);
+        $this->repo = $top;
+
+        $client = $this->diffClient();
+        $diff = $client->call('files.diff')['diff'];
+        self::assertStringContainsString('+two', $diff);
+        self::assertStringNotContainsString('beside', $diff);
+        self::assertSame(['app/own.txt', 'app/new.txt'], \array_column($client->call('files.changed')['items'], 'path'));
+    }
+
     public function testACheckpointResolvesTheSameBaseTheTerminalCounts(): void
     {
         $older = $this->checkpointAfterEdit("one\n", 'first prompt');

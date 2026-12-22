@@ -225,7 +225,7 @@ describe('ChangesPanel base selector (C-TUI-2.g)', () => {
     const wrapper = mount(ChangesPanel)
     await flushPromises()
     expect(wire.sent('files.diff').at(-1)?.params).toEqual({ sessionId: 's-1' })
-    expect(wire.sent('files.changed').at(-1)?.params).toEqual({}) // the changed-list never takes a base
+    expect(wire.sent('files.changed').at(-1)?.params).toEqual({ sessionId: 's-1' }) // its project, and never a base
     await wire.answer('files.changed', CHANGED)
     await wire.answer('files.diff', headDiff({ checkpoints: 2 }))
     await flushPromises()

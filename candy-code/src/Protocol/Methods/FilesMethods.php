@@ -40,6 +40,12 @@ final class FilesMethods
      */
     private const CHECKPOINT_SCAN = 1000;
 
+    /**
+     * Keeps git to the root it runs in, which may be a directory of a larger
+     * repository, as a checkpoint's diff is. Paths stay the repository's own.
+     */
+    private const INSIDE_ROOT = ['--', '.'];
+
     private function __construct()
     {
     }
@@ -82,7 +88,7 @@ final class FilesMethods
         if (\preg_match(self::REF_PATTERN, $ref) !== 1 || \str_starts_with($ref, '-')) {
             throw RpcError::invalidParams('ref is not a git revision');
         }
-        $captured = self::git($call)->capture(self::MAX_DIFF_BYTES, 'diff', '--no-color', '--no-ext-diff', $ref, '--');
+        $captured = self::git($call)->capture(self::MAX_DIFF_BYTES, 'diff', '--no-color', '--no-ext-diff', $ref, ...self::INSIDE_ROOT);
         self::refuseFailure($captured);
 
         return [
@@ -186,7 +192,7 @@ final class FilesMethods
     /** @return array<string, mixed> */
     private static function changed(CallContext $call, Params $params): array
     {
-        $captured = self::git($call)->capture(self::MAX_DIFF_BYTES, 'status', '--porcelain=v1', '-z', '--untracked-files=all');
+        $captured = self::git($call)->capture(self::MAX_DIFF_BYTES, 'status', '--porcelain=v1', '-z', '--untracked-files=all', ...self::INSIDE_ROOT);
         self::refuseFailure($captured);
 
         $items = [];
