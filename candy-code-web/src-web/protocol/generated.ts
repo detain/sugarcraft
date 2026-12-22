@@ -1025,6 +1025,8 @@ export interface Methods {
       remember?: "session" | "project" | "user"
       /** on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question */
       scope?: "file" | "dir"
+      /** on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user's words; without it the note is passed on as a plain reason. Ignored by a question relayed from a background run */
+      byUser?: boolean
       /** required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking's: `ask_reissued`); ignored by every other question */
       askToken?: string
       /** A retry with the same key gets the original answer (5 min). */
@@ -2229,6 +2231,8 @@ export interface Events {
     note?: string
     cancelled?: boolean
     scope?: "file" | "dir"
+    /** true on a reject a person made; absent on one the program made (a timeout, no approver) and on one whose client did not say. */
+    byUser?: boolean
   }
   /** A question was answered or cancelled (permission.resolved for every client) — a background session's relayed question included, cancelled when its session settled unanswered. */
   "permission.settled": {

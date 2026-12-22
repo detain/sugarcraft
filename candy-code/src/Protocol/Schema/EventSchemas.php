@@ -170,6 +170,7 @@ final class EventSchemas
                 'note' => Schema::string(),
                 'cancelled' => Schema::boolean(),
                 'scope' => Schema::enum(['file', 'dir']),
+                'byUser' => Schema::boolean()->describe('true on a reject a person made; absent on one the program made (a timeout, no approver) and on one whose client did not say.'),
             ], ['askId']),
             E::SUBAGENT_STARTED => $subagent,
             E::SUBAGENT_PROGRESS => $subagent,

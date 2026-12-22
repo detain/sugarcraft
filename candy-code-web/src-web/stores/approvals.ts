@@ -121,7 +121,7 @@ export const useApprovalsStore = defineStore('approvals', () => {
       // A question relayed from a background run names its asking; the
       // server refuses an answer that does not echo it.
       const token = ask.askToken !== undefined ? { askToken: ask.askToken } : {}
-      const result = await connection.request('permission.respond', { sessionId: ask.sessionId, askId: ask.askId, reply, ...token, ...options })
+      const result = await connection.request('permission.respond', { sessionId: ask.sessionId, askId: ask.askId, reply, ...(reply === 'reject' ? { byUser: true } : {}), ...token, ...options })
       remove(ask.askId)
       return respondNotice(result)
     } catch (failure) {

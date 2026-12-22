@@ -3168,7 +3168,7 @@ final class Chat implements Model
             } elseif ($remembers) {
                 $cleared['policySessionGrants'] = ($this->policySessionGrants ?? PolicyPathGrants::new())->withSubjects($ask->policyScope ?? [], $scope ?? '');
             }
-            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '');
+            $ask->reply($reply, $note === '' ? null : $note, $scope ?? '', byUser: true);
             if ($remembers) {
                 $notice = $persist && $persistPatterns !== [] ? [Message::notice($this->persistPermissionRules($persistPatterns))]
                     : $rememberedNotice;

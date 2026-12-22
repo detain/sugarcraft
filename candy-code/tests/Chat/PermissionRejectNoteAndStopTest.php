@@ -49,6 +49,7 @@ final class PermissionRejectNoteAndStopTest extends TestCase
 
         self::assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
         self::assertSame('use git stash', $ask->resolution()?->note);
+        self::assertTrue($ask->resolution()?->byUser, 'the person at this terminal refused');
         self::assertNull($answered->pendingPermission());
         self::assertSame('', $answered->inputBuf, 'the note was sent, so the box is empty');
         self::assertTrue($answered->inFlight, 'a refusal with a note lets the model carry on');

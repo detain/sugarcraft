@@ -166,6 +166,33 @@ final class PermissionFirstWinsTest extends TestCase
     }
 
     /**
+     * The model is told "the user rejected this call" only when the client
+     * said that a person did: a bridge refuses on its own too, and an older
+     * client says nothing about it.
+     */
+    public function testOnlyAClientThatSaysSoRefusesAsAPerson(): void
+    {
+        [$a, , $sessionId] = $this->twoClientsOnARunningTurn();
+        $person = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'make deploy']);
+        $silent = $this->fixture->backend->ask('c2', 'Bash', ['command' => 'make clean']);
+        $cascaded = $this->fixture->backend->ask('c3', 'Write', ['file_path' => 'prod.env']);
+        $this->fixture->run(0.08);
+
+        $a->call('permission.respond', ['sessionId' => $sessionId, 'askId' => $silent->askId, 'reply' => 'reject', 'note' => 'refused: bob is not an approver']);
+        $a->call('permission.respond', ['sessionId' => $sessionId, 'askId' => $person->askId, 'reply' => 'reject', 'byUser' => true, 'cascade' => true]);
+        $this->fixture->run(0.08);
+
+        self::assertFalse($silent->resolution()?->byUser);
+        self::assertTrue($person->resolution()?->byUser);
+        self::assertFalse($cascaded->resolution()?->byUser, 'the server wrote that refusal and its reason');
+        $byUser = [];
+        foreach ($a->events('permission.resolved') as $event) {
+            $byUser[$event['data']['askId']] = $event['data']['byUser'] ?? null;
+        }
+        self::assertSame([$silent->askId => null, $person->askId => true, $cascaded->askId => null], $byUser);
+    }
+
+    /**
      * `remember: "project"` stays refused (permission rules are user-tier
      * only) and leaves the question open. Since C-SEC-6.c `remember: "user"`
      * is NOT refused here any more — a hosted answer can save now — so that
@@ -239,6 +266,7 @@ final class PermissionFirstWinsTest extends TestCase
 
         self::assertSame(PermissionReply::Reject, $ask->resolution()?->reply);
         self::assertSame('timed out after 0.05 s', $ask->resolution()?->note);
+        self::assertFalse($ask->resolution()?->byUser, 'a timer refused, not a person');
         self::assertSame('reject', $a->events('permission.resolved')[0]['data']['reply'] ?? null);
     }
 

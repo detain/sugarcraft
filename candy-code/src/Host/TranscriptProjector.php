@@ -512,6 +512,7 @@ final class TranscriptProjector
                 'note' => $event->note !== '' ? $event->note : null,
                 'cancelled' => $event->cancelled ?: null,
                 'scope' => $event->scope !== '' ? $event->scope : null,
+                'byUser' => $event->byUser ?: null,
             ], static fn (mixed $value): bool => $value !== null), $sessionId, $turnId),
             $event instanceof SubAgentActivity => SessionEvent::new(
                 match ($event->op) {

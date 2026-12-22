@@ -570,6 +570,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                     $resolution->askId,
                     $resolution->cancelled ? PermissionReply::Reject : ($resolution->reply ?? PermissionReply::Reject),
                     $resolution->note,
+                    byUser: $resolution->byUser,
                 )->then(null, static function (): void {
                     // Another client answered first (`already_resolved`), or
                     // the turn is gone: either way there is nothing to answer.
@@ -710,7 +711,7 @@ final class RemoteBackend implements InteractiveTurn, ObservesReasoning
                         $ask->cancel($note);
                     } else {
                         $scope = in_array($data['scope'] ?? null, ['file', 'dir'], true) ? (string) $data['scope'] : '';
-                        $ask->reply($remote, $note, $scope);
+                        $ask->reply($remote, $note, $scope, ($data['byUser'] ?? null) === true);
                     }
 
                     return;

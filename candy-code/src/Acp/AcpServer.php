@@ -457,6 +457,7 @@ final class AcpServer
             $askId,
             AcpPermissionBridge::reply($result),
             AcpPermissionBridge::isCancelled($result) ? 'the editor cancelled the prompt' : null,
+            byUser: AcpPermissionBridge::choseReject($result),
         );
     }
 

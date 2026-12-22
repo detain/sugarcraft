@@ -106,6 +106,22 @@ final class AcpPermissionBridgeTest extends TestCase
             array_map(static fn ($resolution) => $resolution->reply, $this->acp->backend->settled),
         );
         self::assertSame('the editor cancelled the prompt', $this->acp->backend->settled[0]->note);
+        self::assertSame(
+            [false, false, false],
+            array_map(static fn ($resolution) => $resolution->byUser, $this->acp->backend->settled),
+            'nobody chose any of these refusals',
+        );
+    }
+
+    public function testTheRejectOptionPickedInTheEditorIsAPersonsRefusal(): void
+    {
+        $this->acp->backend->ask('c1', 'Bash', ['command' => 'one']);
+        $this->acp->server->tick();
+
+        $this->acp->respond($this->acp->requests(AcpPermissionBridge::METHOD)[0]['id'], ['outcome' => ['outcome' => 'selected', 'optionId' => 'reject']]);
+
+        self::assertSame(PermissionReply::Reject, $this->acp->backend->settled[0]->reply);
+        self::assertTrue($this->acp->backend->settled[0]->byUser);
     }
 
     public function testAnAnswerToNothingWeAskedIsIgnored(): void

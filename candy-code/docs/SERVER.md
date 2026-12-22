@@ -783,11 +783,15 @@ is not listed at all.
 A question a turn's gate or hook asks is a durable `permission.requested`
 event: every client following the session sees it. Any client holding the
 `approve` scope may answer with `permission.respond {sessionId, askId, reply:
-"once"|"always"|"reject", note?, cascade?, remember?, scope?}`. **The first valid
+"once"|"always"|"reject", note?, cascade?, remember?, scope?, byUser?}`. **The first valid
 answer wins**; a later one is refused `-32009` `already_resolved`, with the
 winning answer in `data.resolved`. The answer reaches exactly the call that was
 asked about — the `askId` is a hash of the call's id, tool and arguments.
 
+- `byUser: true` on a `reject` says that a person refused: the model reads
+  "the user rejected this call", with the `note` as the user's own words.
+  Without it, and on every refusal the server makes itself (the ask timeout,
+  the 30-minute expiry, a cascade), the note is passed on as a plain reason.
 - `always` is remembered for the session, for every later turn, and also
   answers the session's other open questions that what it remembered covers
   (listed in the answer's `cascaded`) — the same scope as the TUI's `a`

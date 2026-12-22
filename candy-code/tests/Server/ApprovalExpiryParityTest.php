@@ -41,7 +41,7 @@ final class ApprovalExpiryParityTest extends TestCase
         $ask = $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm build.log'], askedAt: $agedAt);
         $this->fixture->run(0.08);
 
-        $late = $a->request('permission.respond', ['sessionId' => $sessionId, 'askId' => $ask->askId, 'reply' => 'once']);
+        $late = $a->request('permission.respond', ['sessionId' => $sessionId, 'askId' => $ask->askId, 'reply' => 'reject', 'byUser' => true]);
         self::assertSame(ErrorCode::NotFound->value, $late['error']['code']);
         self::assertSame('ask_expired', $late['error']['data']['kind']);
         self::assertSame($ask->askId, $late['error']['data']['askId']);
@@ -57,6 +57,7 @@ final class ApprovalExpiryParityTest extends TestCase
         self::assertCount(1, $resolved, 'every watcher hears the expiry settle');
         self::assertSame('reject', $resolved[0]['data']['reply']);
         self::assertSame(self::EXPIRED_NOTE, $resolved[0]['data']['note'] ?? null);
+        self::assertArrayNotHasKey('byUser', $resolved[0]['data'], 'the clock refused, not the client whose late answer found it out');
     }
 
     public function testAFreshQuestionIsStillAnsweredAndAnOlderOneNeverSqueaksThrough(): void

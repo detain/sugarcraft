@@ -64,11 +64,13 @@ describe('approvals across sessions', () => {
 
     const answered = approvals.respond(approvals.all[0]!, 'once', { cascade: true })
     expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ sessionId: 's1', askId: 'k1', reply: 'once', cascade: true })
+    expect(wire.sent('permission.respond').pop()?.params).not.toHaveProperty('byUser')
     wire.answer('permission.respond', { applied: true, reply: 'once' })
     await answered
     expect(approvals.all.map((item) => item.askId)).toEqual(['k2'])
 
     const late = approvals.respond(approvals.all[0]!, 'reject')
+    expect(wire.sent('permission.respond').pop()?.params).toMatchObject({ askId: 'k2', reply: 'reject', byUser: true })
     wire.socket.fail(-32009, 'already_resolved')
     await late
     expect(approvals.total).toBe(0)

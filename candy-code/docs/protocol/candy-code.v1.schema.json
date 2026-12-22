@@ -3714,6 +3714,10 @@
                         ],
                         "description": "on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question"
                     },
+                    "byUser": {
+                        "type": "boolean",
+                        "description": "on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user's words; without it the note is passed on as a plain reason. Ignored by a question relayed from a background run"
+                    },
                     "askToken": {
                         "type": "string",
                         "maxLength": 64,
@@ -7459,6 +7463,10 @@
                             "file",
                             "dir"
                         ]
+                    },
+                    "byUser": {
+                        "type": "boolean",
+                        "description": "true on a reject a person made; absent on one the program made (a timeout, no approver) and on one whose client did not say."
                     }
                 },
                 "required": [

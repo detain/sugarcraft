@@ -36,11 +36,12 @@ use SugarCraft\Code\Tools\ToolCall;
  * | Direction           | `kind`      | Fields                                              |
  * |---------------------|-------------|-----------------------------------------------------|
  * | member → turn child | `ask`       | `askId`, `call{id,name,arguments}`, `reason`, `askedBy` |
- * | turn child → member | `ask_reply` | `askId`, `reply` (`once`/`always`/`reject`/null), `feedback` |
+ * | turn child → member | `ask_reply` | `askId`, `reply` (`once`/`always`/`reject`/null), `feedback`, optional `byUser` |
  *
  * The reply carries the turn child's {@see ApprovalVerdict} EXACTLY — a
  * question nobody answered stays unanswered (`Permission required:`), and a
- * refusal's feedback is passed on as already labelled, never relabelled.
+ * refusal's feedback is passed on as already labelled, never relabelled, with
+ * `byUser` when a person refused.
  *
  * ONE QUESTION AT A TIME PER MEMBER. A member's asks are raised by its own
  * runtime's gate, which settles calls one by one before it forks anything, so
@@ -189,6 +190,7 @@ final class PermissionAskRelay
             'askId' => $askId,
             'reply' => $verdict->reply?->value,
             'feedback' => $verdict->feedback,
+            ...($verdict->byUser ? ['byUser' => true] : []),
         ]);
     }
 
@@ -227,6 +229,7 @@ final class PermissionAskRelay
             // The frame's feedback is the settled verdict's, already labelled.
             PermissionReply::Once => ApprovalVerdict::onceRelayed($feedback),
             PermissionReply::Always => ApprovalVerdict::always(),
+            PermissionReply::Reject => ApprovalVerdict::rejectRelayed($feedback, ($frame['byUser'] ?? null) === true),
             default => ApprovalVerdict::reject($feedback),
         };
     }

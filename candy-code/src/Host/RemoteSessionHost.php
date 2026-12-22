@@ -761,10 +761,11 @@ final class RemoteSessionHost
     /**
      * `permission.respond`: answer the open question $askId. The first answer
      * any client gives wins; a later one is refused `already_resolved`.
+     * $byUser says a person refused; the server claims no person without it.
      *
      * @return PromiseInterface<array<string, mixed>>
      */
-    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null): PromiseInterface
+    public function answerPermission(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false): PromiseInterface
     {
         return $this->call('permission.respond', \array_filter([
             'sessionId' => $this->requireSession(),
@@ -772,6 +773,7 @@ final class RemoteSessionHost
             'reply' => $reply->value,
             'note' => $note !== null && $note !== '' ? $note : null,
             'scope' => $scope !== null && $scope !== '' ? $scope : null,
+            'byUser' => $byUser ?: null,
         ], static fn (mixed $value): bool => $value !== null));
     }
 

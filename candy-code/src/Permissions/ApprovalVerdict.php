@@ -47,12 +47,13 @@ final readonly class ApprovalVerdict
      *                                   ({@see fromReply()}), which only a
      *                                   question tool reads.
      * @param bool             $byUser   a person refused, as opposed to a
-     *                                   headless run or a dead channel
+     *                                   timeout, a headless run or a dead
+     *                                   channel
      */
     private function __construct(
         public ?PermissionReply $reply,
         public string $feedback = '',
-        private bool $byUser = false,
+        public bool $byUser = false,
     ) {
     }
 
@@ -97,6 +98,15 @@ final readonly class ApprovalVerdict
         return new self(PermissionReply::Reject, self::userNote($note), byUser: true);
     }
 
+    /**
+     * Refuse the call as a relay carried the refusal home: feedback already
+     * labelled by the verdict it was read from, and who refused beside it.
+     */
+    public static function rejectRelayed(string $feedback, bool $byUser): self
+    {
+        return new self(PermissionReply::Reject, trim($feedback), $byUser);
+    }
+
     /** Nobody answered — the question outlived whoever could have. */
     public static function unanswered(string $reason = ''): self
     {
@@ -135,9 +145,10 @@ final readonly class ApprovalVerdict
     /**
      * The settlement the frame channel delivered to the turn child.
      *
-     * The note on a `reject` is the user's, EXCEPT the one refusal the child
-     * writes itself — a parallel Task grandchild that has no channel of its
-     * own — which is a reason, not a person speaking.
+     * The note on a `reject` is the user's only when the settlement says a
+     * person refused. A timeout, an expired question, a run with nobody to ask
+     * and an answer from a client that does not say who gave it all carry a
+     * reason instead, and the model reads it as one.
      */
     public static function fromResolution(PermissionResolved $resolution): self
     {
@@ -145,7 +156,7 @@ final readonly class ApprovalVerdict
             return self::unanswered($resolution->note);
         }
 
-        if ($resolution->reply === PermissionReply::Reject && $resolution->note === ChildChannel::GRANDCHILD_REFUSAL) {
+        if ($resolution->reply === PermissionReply::Reject && !$resolution->byUser) {
             return self::reject($resolution->note);
         }
 

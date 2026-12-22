@@ -97,6 +97,17 @@ final class AcpPermissionBridge
         return PermissionReply::tryFrom($outcome['optionId']) ?? PermissionReply::Reject;
     }
 
+    /**
+     * Whether $result is the reject option itself, picked in the editor. A
+     * cancelled or unreadable answer refuses the call too, but nobody chose it.
+     */
+    public static function choseReject(mixed $result): bool
+    {
+        return \is_array($result) && \is_array($result['outcome'] ?? null)
+            && ($result['outcome']['outcome'] ?? null) === 'selected'
+            && ($result['outcome']['optionId'] ?? null) === PermissionReply::Reject->value;
+    }
+
     /** Whether $result is the client's "the prompt was cancelled" answer. */
     public static function isCancelled(mixed $result): bool
     {

@@ -807,8 +807,9 @@ final class SessionHost
      * for every later turn. Returns how the question was settled, or null
      * when no open question has that id — it was answered already (see
      * {@see resolution()}), cancelled with its turn, or never asked here.
+     * $byUser is set by a caller that knows a person gave the answer.
      */
-    public function answer(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null): ?PermissionResolved
+    public function answer(string $askId, PermissionReply $reply, ?string $note = null, ?string $scope = null, bool $byUser = false): ?PermissionResolved
     {
         $ask = $this->pendingAsks[$askId] ?? null;
         if ($ask === null) {
@@ -821,7 +822,7 @@ final class SessionHost
         if ($reply !== PermissionReply::Always) {
             $policyScope = '';
         }
-        if (!$ask->reply($reply, $note, $policyScope)) {
+        if (!$ask->reply($reply, $note, $policyScope, $byUser)) {
             return null;
         }
         if ($ask->isPolicyAsk() && $reply === PermissionReply::Always) {

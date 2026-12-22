@@ -318,6 +318,7 @@ final class MethodSchemas
                     'cascade' => Schema::boolean(),
                     'remember' => Schema::enum(['session', 'project', 'user']),
                     'scope' => Schema::enum(['file', 'dir'])->describe('on an always to a protect-files policy question: file answers for that file alone, dir for everything under the matched protected directory; both are session grants, never saved; ignored by every other question'),
+                    'byUser' => Schema::boolean()->describe('on a reject: true when a person refused. The model is then told that the user rejected the call, and the note is passed on as the user\'s words; without it the note is passed on as a plain reason. Ignored by a question relayed from a background run'),
                     'askToken' => Schema::string(64)->describe('required on an answer to a question relayed from a background run: the `askToken` its `permission.asked` carried (missing: `ask_token_required`; an earlier asking\'s: `ask_reissued`); ignored by every other question'),
                 ], ['sessionId', 'askId', 'reply']),
                 Schema::object([

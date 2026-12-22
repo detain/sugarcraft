@@ -39,6 +39,12 @@ final readonly class PermissionResolved
      *                                    every other resolution. Session
      *                                    grants only: it records what the
      *                                    answer covered, nothing is saved.
+     * @param bool             $byUser    a person refused. False on every
+     *                                    refusal the program made itself (a
+     *                                    timeout, nobody to ask) and on one
+     *                                    whose sender did not say, so the
+     *                                    model is never told that a user
+     *                                    decided something no user saw.
      */
     public function __construct(
         public string $askId,
@@ -46,12 +52,14 @@ final readonly class PermissionResolved
         public string $note = '',
         public bool $cancelled = false,
         public string $scope = '',
+        public bool $byUser = false,
     ) {
     }
 
-    public static function replied(string $askId, PermissionReply $reply, string $note = '', string $scope = ''): self
+    public static function replied(string $askId, PermissionReply $reply, string $note = '', string $scope = '', bool $byUser = false): self
     {
-        return new self($askId, $reply, $note, false, $scope);
+        // Only a refusal says who made it: a permitting answer reads the same either way.
+        return new self($askId, $reply, $note, false, $scope, $byUser && $reply === PermissionReply::Reject);
     }
 
     public static function cancelled(string $askId, string $note = ''): self

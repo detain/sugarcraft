@@ -138,7 +138,7 @@ final class PermissionMethods
             ]);
         }
 
-        $resolution = $host->answer($askId, $reply, $note, $scope);
+        $resolution = $host->answer($askId, $reply, $note, $scope, $params->bool('byUser'));
         if ($resolution === null) {
             $previous = $host->resolution($askId);
             if ($previous !== null) {

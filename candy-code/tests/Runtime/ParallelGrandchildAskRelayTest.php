@@ -108,6 +108,28 @@ final class ParallelGrandchildAskRelayTest extends TestCase
         self::assertSame('', PermissionAskRelay::verdictFromReply(['reply' => 'once'])->feedback);
     }
 
+    /** A bare "no" has no words to carry, so who refused has to cross the relay on its own. */
+    public function testWhoRefusedCrossesTheRelay(): void
+    {
+        $approver = static fn (ToolCall $call): ApprovalVerdict => $call->arguments()['path'] === 'a.txt'
+            ? ApprovalVerdict::rejectedByUser('')
+            : ApprovalVerdict::reject('timed out after 30 s');
+
+        $results = $this->run2(self::member('task_a', 'a.txt', true), self::member('task_b', 'b.txt', true), $approver);
+
+        $this->assertSame('task_a: the user rejected this call: Write a.txt? [forked]', $results[0]->content());
+        $this->assertSame('task_b: Write b.txt? — timed out after 30 s [forked]', $results[1]->content());
+    }
+
+    public function testARefusalThatDoesNotSayWhoMadeItClaimsNoPerson(): void
+    {
+        $silent = PermissionAskRelay::verdictFromReply(['reply' => 'reject', 'feedback' => '']);
+        $unreadable = PermissionAskRelay::verdictFromReply(['reply' => 'maybe', 'feedback' => '', 'byUser' => true]);
+
+        self::assertSame('Write a.txt?', $silent->denialMessage('Write a.txt?'));
+        self::assertSame('Write a.txt?', $unreadable->denialMessage('Write a.txt?'), 'an answer nobody can read is nobody\'s decision');
+    }
+
     public function testAnUnansweredQuestionStaysUnansweredInTheMember(): void
     {
         $approver = static fn (): ApprovalVerdict => ApprovalVerdict::unanswered('the turn ended');
@@ -266,17 +288,18 @@ final class ParallelGrandchildAskRelayTest extends TestCase
      * gate-only question about writing $path and reports what it was told,
      * and whether it ran forked.
      */
-    private static function member(string $name, string $path): Tool
+    private static function member(string $name, string $path, bool $asRefusal = false): Tool
     {
         $parent = getmypid();
         $inherited = static fn (): ApprovalVerdict => ApprovalVerdict::reject('inherited');
 
-        return new class ($name, $path, $parent, $inherited) implements Tool, ParallelSafe, ExemptFromParallelDeadline, RelaysPermissionAsks {
+        return new class ($name, $path, $parent, $inherited, $asRefusal) implements Tool, ParallelSafe, ExemptFromParallelDeadline, RelaysPermissionAsks {
             public function __construct(
                 private string $name,
                 private string $path,
                 private int|false $parent,
                 private \Closure $approver,
+                private bool $asRefusal,
             ) {
             }
 
@@ -305,6 +328,9 @@ final class ParallelGrandchildAskRelayTest extends TestCase
                 if ($verdict->feedback === 'inherited') {
                     return new ToolResult(toolCallId: (string) ($args['id'] ?? ''), content: $this->name . ': inherited ' . $where);
                 }
+                if ($this->asRefusal) {
+                    return new ToolResult(toolCallId: (string) ($args['id'] ?? ''), content: "{$this->name}: {$verdict->denialMessage("Write {$this->path}?")} {$where}");
+                }
                 $reply = $verdict->reply?->value ?? 'unanswered';
 
                 return new ToolResult(toolCallId: (string) ($args['id'] ?? ''), content: "{$this->name}: {$reply} {$verdict->feedback} {$where}");
@@ -317,7 +343,7 @@ final class ParallelGrandchildAskRelayTest extends TestCase
 
             public function withPermissionApprover(\Closure $approver): Tool
             {
-                return new self($this->name, $this->path, $this->parent, $approver);
+                return new self($this->name, $this->path, $this->parent, $approver, $this->asRefusal);
             }
         };
     }

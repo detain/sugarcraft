@@ -223,7 +223,7 @@ final class AskUserToolTest extends TestCase
                 $asked = $frame;
                 $body = \serialize($frame);
                 \fwrite($child, \pack('N', \strlen($body)) . $body);
-                $reply = \serialize(['kind' => ChildChannel::ASK_REPLY, 'askId' => $frame['askId'], 'reply' => 'reject', 'note' => '2']);
+                $reply = \serialize(['kind' => ChildChannel::ASK_REPLY, 'askId' => $frame['askId'], 'reply' => 'reject', 'note' => '2', 'byUser' => true]);
                 \fwrite($parent, \pack('N', \strlen($reply)) . $reply);
             },
             ForkChannelEofIsUnansweredTest::drain(),

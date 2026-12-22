@@ -498,11 +498,14 @@ final class PendingAsk
      * @param string $scope which answer an `always` on a protect-files
      *                      policy question was: `file` or `dir`; empty (and
      *                      ignored) on every other question
+     * @param bool   $byUser a person gave this answer; left out by a refusal
+     *                      the program makes itself, whose $note is then a
+     *                      reason and not the user's words
      *
      * @return bool false when the question was already settled — answered
      *              before, or cancelled with the turn — and nothing was sent
      */
-    public function reply(PermissionReply $reply, ?string $note = null, string $scope = ''): bool
+    public function reply(PermissionReply $reply, ?string $note = null, string $scope = '', bool $byUser = false): bool
     {
         if ($reply === PermissionReply::Always && !$this->offers($reply)) {
             $reply = PermissionReply::Once;
@@ -512,7 +515,7 @@ final class PendingAsk
             $scope = '';
         }
 
-        return $this->settleWith(PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? ''), $scope));
+        return $this->settleWith(PermissionResolved::replied($this->askId, $reply, ChildChannel::clipNote($note ?? ''), $scope, $byUser));
     }
 
     /**

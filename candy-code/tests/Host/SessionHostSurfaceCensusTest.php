@@ -80,6 +80,9 @@ final class SessionHostSurfaceCensusTest extends TestCase
      * `queueIds()` list is not), taking it to 110 methods and 44 public
      * signatures.
      *
+     * `answer()` took a trailing `$byUser` (whether a person refused), so its
+     * two rows differ from the pre-split ones by that parameter.
+     *
      * A split that COPIES instead of MOVES cannot hide: PHP lets a class
      * method shadow a same-named trait method silently, so the body count
      * across the composition unit is pinned too - one `function <name>(`
@@ -246,7 +249,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  private announceSessionStatus(string \$status): void hidden\n",
             "  private announceSteer(string \$steerId): void hidden\n",
             "  private announceTranscriptRow(SugarCraft\\Code\\Message \$row): void hidden\n",
-            "  public answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null): ?SugarCraft\\Code\\Events\\PermissionResolved public\n",
+            "  public answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false): ?SugarCraft\\Code\\Events\\PermissionResolved public\n",
             "  private appendCommandRow(string \$text, bool \$error = false): void hidden\n",
             "  private appendMessageRow(SugarCraft\\Code\\Message \$row): void hidden\n",
             "  public appendNotice(string \$text): void public\n",
@@ -346,7 +349,7 @@ final class SessionHostSurfaceCensusTest extends TestCase
             "  public workspace(): SugarCraft\\Code\\Host\\WorkspaceContext public\n",
             "PUBLIC_SIGNATURES 44\n",
             "  announce(SugarCraft\\Code\\Host\\SessionEvent \$event): ?SugarCraft\\Code\\Host\\SessionEvent\n",
-            "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
+            "  answer(string \$askId, SugarCraft\\Code\\Permissions\\PermissionReply \$reply, ?string \$note = null, ?string \$scope = null, bool \$byUser = false): ?SugarCraft\\Code\\Events\\PermissionResolved\n",
             "  appendNotice(string \$text): void\n",
             "  cancel(?string \$turnId = null): bool\n",
             "  cancelSoft(): bool\n",

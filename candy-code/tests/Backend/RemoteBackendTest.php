@@ -228,7 +228,7 @@ final class RemoteBackendTest extends TestCase
         self::assertCount(1, $asked);
 
         $browser = $this->fixture->client('browser');
-        $browser->call('permission.respond', ['sessionId' => $sessionId, 'askId' => $serverAsk->askId, 'reply' => 'reject', 'note' => 'not now']);
+        $browser->call('permission.respond', ['sessionId' => $sessionId, 'askId' => $serverAsk->askId, 'reply' => 'reject', 'note' => 'not now', 'byUser' => true]);
         self::assertTrue($this->until(static function () use (&$resolved): bool {
             return $resolved !== [];
         }), 'the other client\'s answer never came down here');
@@ -238,7 +238,41 @@ final class RemoteBackendTest extends TestCase
         self::assertCount(1, $resolved);
         self::assertSame(PermissionReply::Reject, $resolved[0]->reply);
         self::assertSame('not now', $resolved[0]->note);
+        self::assertTrue($resolved[0]->byUser, 'who refused comes down with the answer');
         self::assertCount(1, $this->fixture->backend->settled, 'nothing was answered twice');
+    }
+
+    /**
+     * The turn on the server tells its model who refused, so the attached
+     * terminal has to say when it was the person at it.
+     */
+    public function testARefusalHereTellsTheServerWhetherAPersonMadeIt(): void
+    {
+        $host = $this->attached();
+        $asked = [];
+        RemoteBackend::new($host)->completeInteractive([Message::user('clean up')], null, null, static function (object $e) use (&$asked): void {
+            if ($e instanceof PermissionAsked) {
+                $asked[] = $e;
+            }
+        })->then(null, static function (): void {
+            // Still running when the test ends; the teardown's close rejects it.
+        });
+        self::assertTrue($this->until(fn (): bool => $this->fixture->backend->isRunning()));
+        $this->fixture->backend->ask('c1', 'Bash', ['command' => 'rm -r build']);
+        $this->fixture->backend->ask('c2', 'Bash', ['command' => 'rm -r dist']);
+        self::assertTrue($this->until(static function () use (&$asked): bool {
+            return \count($asked) === 2;
+        }), 'the questions never came up here');
+
+        $asked[0]->ask->reply(PermissionReply::Reject, 'keep it', byUser: true);
+        $asked[1]->ask->reply(PermissionReply::Reject, 'the turn this question belonged to was abandoned');
+        self::assertTrue($this->until(fn (): bool => \count($this->fixture->backend->settled) === 2), 'the answers never reached the server');
+
+        $byUser = [];
+        foreach ($this->fixture->backend->settled as $resolution) {
+            $byUser[$resolution->note] = $resolution->byUser;
+        }
+        self::assertSame(['keep it' => true, 'the turn this question belonged to was abandoned' => false], $byUser);
     }
 
     public function testEscapeEscapeCancelsTheServersTurn(): void

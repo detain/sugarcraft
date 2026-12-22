@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Backend;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Backend\ChildChannel;
+use SugarCraft\Code\Backend\PendingAsk;
 use SugarCraft\Code\Events\PermissionAsked;
 use SugarCraft\Code\Events\ToolFinished;
 use SugarCraft\Code\Message;
@@ -48,6 +49,29 @@ final class ChildChannelVerdictTest extends TestCase
 
     public function testARejectionsNoteReachesTheModelThroughTheForkedTurn(): void
     {
+        $content = $this->refusedTurn(static fn (PendingAsk $ask): bool => $ask->reply(PermissionReply::Reject, 'edit b.txt instead', byUser: true));
+
+        self::assertStringStartsWith(DenialKind::Refused->value . ' the user rejected this call', $content);
+        self::assertStringContainsString('the user said: edit b.txt instead', $content, 'the note never reached the result the model reads');
+    }
+
+    /**
+     * A timeout, an expiry or a run with nobody to ask refuses the call too,
+     * and so does a client that does not say who answered. The model must not
+     * read any of them as a decision, or as words, of the user.
+     */
+    public function testARefusalNoPersonMadeDoesNotClaimOneThroughTheForkedTurn(): void
+    {
+        $content = $this->refusedTurn(static fn (PendingAsk $ask): bool => $ask->reply(PermissionReply::Reject, 'timed out after 30 s'));
+
+        self::assertStringStartsWith(DenialKind::Refused->value, $content);
+        self::assertStringContainsString('timed out after 30 s', $content);
+        self::assertStringNotContainsString('the user', $content);
+    }
+
+    /** What the model reads of the one call of a turn whose question $answer settled as a refusal. */
+    private function refusedTurn(\Closure $answer): string
+    {
         if (!\function_exists('pcntl_fork') || !\function_exists('pcntl_waitpid')) {
             self::markTestSkipped('the channel lives on completeAsync()\'s fork, which needs ext-pcntl.');
         }
@@ -58,10 +82,10 @@ final class ChildChannelVerdictTest extends TestCase
                 [Message::user('go')],
                 null,
                 null,
-                static function (object $event) use (&$events): void {
+                static function (object $event) use (&$events, $answer): void {
                     $events[] = $event;
                     if ($event instanceof PermissionAsked) {
-                        $event->ask->reply(PermissionReply::Reject, 'edit b.txt instead');
+                        $answer($event->ask);
                     }
                 },
             ),
@@ -71,9 +95,8 @@ final class ChildChannelVerdictTest extends TestCase
         self::assertTrue($state['settled']);
         $finished = array_values(array_filter($events, static fn (object $e): bool => $e instanceof ToolFinished));
         self::assertCount(1, $finished);
-        $content = $finished[0]->result->content();
-        self::assertStringStartsWith(DenialKind::Refused->value, $content);
-        self::assertStringContainsString('the user said: edit b.txt instead', $content, 'the note never reached the result the model reads');
         self::assertSame(DenialKind::Refused, $finished[0]->result->denial());
+
+        return $finished[0]->result->content();
     }
 }
