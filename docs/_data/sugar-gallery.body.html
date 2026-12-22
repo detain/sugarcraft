@@ -12,8 +12,8 @@ $grid = PosterGrid::new(cardWidth: 16, posterHeight: 9)
     -&gt;withViewport(60, 12)
     -&gt;withReset(total: 40)
     -&gt;withItems([
-        0 =&gt; new PosterCard(id: '1', title: 'The Matrix'),
-        1 =&gt; new PosterCard(id: '2', title: 'Heat'),
+        0 =&gt; PosterCard::new(id: '1', title: 'The Matrix'),
+        1 =&gt; PosterCard::new(id: '2', title: 'Heat'),
     ]);
 
 echo $grid-&gt;render(focused: true);</code></pre>
@@ -77,7 +77,7 @@ echo $rail->render($railWidth, focused: true, cardWidth: 16, posterHeight: 9);</
     <h3 style="margin-top: 24px;">Render one tile with PosterCard</h3>
     <pre class="code"><code class="language-php">use SugarCraft\Gallery\PosterCard;
 
-$card = new PosterCard(id: '42', title: 'The Matrix', posterUrl: $url);
+$card = PosterCard::new(id: '42', title: 'The Matrix', posterUrl: $url);
 $card = $card->withPoster($renderedAnsi);   // attach when the async render lands
 $card = $card->withSafePoster($fromCache);  // …or sweep untrusted bytes: SGR stays, controls go
 $card = $card->withProgress(0.6);           // optional continue-watching bar
