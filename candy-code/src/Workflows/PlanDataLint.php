@@ -47,20 +47,107 @@ final class PlanDataLint
     /** Whether the stage looked at is the first that is still to run. */
     private bool $first = false;
 
-    private function __construct(private readonly PlanSurroundings $around, private readonly ?int $width) {}
+    /** @param array<string, ?Workflow> $included */
+    private function __construct(private readonly PlanSurroundings $around, private readonly ?int $width, private readonly array $included = []) {}
 
-    /** @return list<array{severity: string, stage: string, message: string}> */
-    public static function findings(Workflow $workflow, PlanSurroundings $around): array
+    /**
+     * @param array<string, ?Workflow> $included the workflow each `uses:` stage runs, null for one that is not known
+     * @return list<array{severity: string, stage: string, message: string}>
+     */
+    public static function findings(Workflow $workflow, PlanSurroundings $around, array $included = []): array
     {
-        $lint = new self($around, $workflow->maxConcurrent > 0 ? $workflow->maxConcurrent : null);
+        return self::walked($workflow, $around, $included)->findings;
+    }
+
+    /** @param array<string, ?Workflow> $included */
+    private static function walked(Workflow $workflow, PlanSurroundings $around, array $included = []): self
+    {
+        $lint = new self($around, $workflow->maxConcurrent > 0 ? $workflow->maxConcurrent : null, $included);
         foreach (array_values($workflow->stages) as $i => $stage) {
             if (is_array($stage)) {
                 $lint->first = $i === $around->carried;
                 $lint->stage($stage, (string) ($stage['name'] ?? 'unknown'));
             }
         }
+        $lint->result($workflow);
 
-        return $lint->findings;
+        return $lint;
+    }
+
+    /** What `result:` reads, held against the answers it reads it from. */
+    private function result(Workflow $workflow): void
+    {
+        $result = $workflow->result;
+        if (is_string($result)) {
+            $this->schemaPointers(WorkflowAnswer::LABEL, [$result]);
+            if (!str_contains($result, '{{')) {
+                $this->add(false, WorkflowAnswer::LABEL, 'the result says the same after every run, because it reads no stage. Write result: {stage: <name>}, or a text with a token like {{<name>.output}}.');
+            }
+
+            return;
+        }
+        if ($result === null || $result['pointer'] === '') {
+            return;
+        }
+        $source = $this->before[$result['stage']] ?? [];
+        $shapes = $this->listShapes($result['stage']);
+        $fits = static fn (string $try): bool => array_filter($shapes, static fn (array $shape): bool => self::undeclared($shape, JsonPointer::tokens($try), true) === null) !== [];
+        if ($this->isPlainText($source, $shapes) || $shapes === [[]]) {
+            $this->add(false, WorkflowAnswer::LABEL, "result reads \"{$result['pointer']}\" of \"{$result['stage']}\", which declares no outputSchema and answers in plain text, so the run would end without a result. Write result: {stage: {$result['stage']}}, or give \"{$result['stage']}\" an outputSchema with that member.");
+        } elseif ($shapes !== [] && !$fits($result['pointer'])) {
+            [$leaf, $declared, $before] = self::undeclared($shapes[0], JsonPointer::tokens($result['pointer']), true) ?? ['', [], []];
+            $near = NearestName::of($leaf, $declared);
+            $meant = AnswerShapes::meant($source, $result['pointer'], $fits) ?? ($near === null ? null : '/' . implode('/', [...$before, $near]));
+            $this->add(false, WorkflowAnswer::LABEL, "result reads \"{$leaf}\", which the answer of \"{$result['stage']}\" does not have there, so the run would end without a result. " . match (true) {
+                $meant !== null => "Did you mean \"{$meant}\"?",
+                $declared === [] => 'The value there has no members.',
+                default => 'It has: ' . implode(', ', $declared) . '.',
+            });
+        }
+    }
+
+    /**
+     * What is known of the result of $workflow, for the stage that includes
+     * it: [[]] for a text, [] when nothing is.
+     *
+     * @return list<array<array-key, mixed>>
+     */
+    private static function shapesOfResult(Workflow $workflow): array
+    {
+        $result = $workflow->result;
+        $token = is_string($result) ? WorkflowAnswer::loneToken($result) : null;
+        if (is_string($result) && $token === null) {
+            return [[]];
+        }
+        $lint = self::walked($workflow, new PlanSurroundings());
+        [$name, $pointer] = $token ?? [$result['stage'] ?? '', $result['pointer'] ?? ''];
+        $pointer = $token !== null && in_array($pointer, ['output', 'results'], true) ? '' : $pointer;
+        $shapes = $lint->listShapes($name);
+        if (PointerSpread::isSpread($pointer)) {
+            return [];
+        }
+        $reached = [];
+        foreach ($shapes as $shape) {
+            $there = self::schemaAt($shape, JsonPointer::tokens($pointer));
+            if (!is_array($there)) {
+                return [];
+            }
+            $reached[] = $there;
+        }
+
+        return $reached;
+    }
+
+    /**
+     * Whether $source is agents none of which answers in JSON.
+     *
+     * @param array<array-key, mixed> $source
+     * @param list<array<array-key, mixed>> $shapes
+     */
+    private function isPlainText(array $source, array $shapes): bool
+    {
+        return in_array($source['type'] ?? null, ['stage', 'parallel'], true) && !isset($source['uses']) && !isset($source['loop']['accumulate']) && array_filter($shapes) === []
+            && array_filter(is_array($source['tasks'] ?? null) ? $source['tasks'] : [], static fn (mixed $task): bool => !$task instanceof WorkflowTask || $task->outputSchema !== null) === [];
     }
 
     /** @param array<array-key, mixed> $stage */
@@ -237,7 +324,21 @@ final class PlanDataLint
         }
     }
 
-    /** @param list<string> $texts */
+    private static function withoutResult(Workflow $inner): string
+    {
+        return "the workflow \"{$inner->name}\" declares no result:, so all that comes back is how each of its stages went, and";
+    }
+
+    private static function resultToAdd(Workflow $inner): string
+    {
+        $names = array_column(array_filter($inner->stages, is_array(...)), 'name');
+
+        return "Give {$inner->name} a top-level `result: {stage: " . ($names === [] ? '<stage>' : $names[array_key_last($names)]) . '}`.';
+    }
+
+    /**
+     * @param list<string> $texts
+     */
     private function schemaPointers(string $stage, array $texts): void
     {
         $seen = [];
@@ -248,6 +349,11 @@ final class PlanDataLint
                     continue;
                 }
                 $seen[$token] = true;
+                $inner = $this->included[$name] ?? null;
+                if ($inner !== null && $inner->result === null) {
+                    $this->add(false, $stage, "{$token} reads a member of a JSON answer, but " . self::withoutResult($inner) . ' the braces are passed on as they are. ' . self::resultToAdd($inner));
+                    continue;
+                }
                 if (array_unique($this->schemas[$name] ?? [null], SORT_REGULAR) === [[]]) {
                     // Without a JSON answer there is no member to mean, so a file is the capture.
                     $right = in_array($pointer, ['path', 'file'], true) ? "{{{$name}.capture}}" : PlanTokenLint::corrected("{$name}.{$pointer}", [$name], []);
@@ -393,8 +499,15 @@ final class PlanDataLint
      */
     private function listPointer(string $stage, array $source, array $shapes, string $name, string $pointer, string $where): void
     {
-        if (in_array($source['type'] ?? null, ['stage', 'parallel'], true) && !isset($source['loop']['accumulate']) && array_filter($shapes) === []
-            && array_filter(is_array($source['tasks'] ?? null) ? $source['tasks'] : [], static fn (mixed $task): bool => !$task instanceof WorkflowTask || $task->outputSchema !== null) === []) {
+        if (isset($source['uses'])) {
+            $inner = $this->included[$name] ?? null;
+            if ($inner !== null && $inner->result === null) {
+                $this->add(false, $stage, "{$where} \"{$pointer}\" reads the answer of \"{$name}\", but " . self::withoutResult($inner) . ' this stage would fail once "' . $name . '" is paid for. ' . self::resultToAdd($inner));
+
+                return;
+            }
+        }
+        if ($this->isPlainText($source, $shapes)) {
             $this->add(false, $stage, "{$where} \"{$pointer}\" reads a JSON answer, but \"{$name}\" declares no outputSchema and answers in plain text, so this stage would fail once \"{$name}\" is paid for. Give \"{$name}\" an outputSchema with that list.");
 
             return;
@@ -556,6 +669,13 @@ final class PlanDataLint
         switch ($stage['type'] ?? null) {
             case 'stage':
             case 'parallel':
+                if (isset($stage['uses'])) {
+                    $inner = $this->included[$name] ?? null;
+                    foreach ($inner === null || $inner->result === null ? [] : self::shapesOfResult($inner) as $shape) {
+                        $this->schemas[$name][] = $shape;
+                    }
+                    break;
+                }
                 $declared = $tasks($stage['tasks'] ?? [$stage['task'] ?? null]);
                 $numbered = $stage['type'] === 'parallel' || count($declared) > 1;
                 foreach ($declared as $i => $task) {

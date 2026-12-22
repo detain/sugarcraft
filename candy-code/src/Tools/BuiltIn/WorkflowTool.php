@@ -22,6 +22,7 @@ use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolResult;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
+use SugarCraft\Code\Workflows\WorkflowAnswer;
 use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowGrammarGlossary;
@@ -712,7 +713,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
         return new ToolResult(
             $toolCallId,
-            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens, $preview?->line()),
+            $foregroundNote . self::report($workflow, $result, $lint, $executor->dispatchLog(), $captures, $budget, $workflow->maxTokens, $preview?->line(), WorkflowAnswer::store($result->result, $workflows->runRecordDirectory(), $result->workflowId)),
             !$result->isSuccess(),
         );
     }
@@ -929,7 +930,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     {
         $captures = self::captureEveryStage($recordDirectory, $workflow, $result);
 
-        return self::report($workflow, $result, null, [], $captures, $budget, $workflow->maxTokens);
+        return self::report($workflow, $result, null, [], $captures, $budget, $workflow->maxTokens, null, WorkflowAnswer::store($result->result, $recordDirectory, $result->workflowId));
     }
 
     /**
@@ -1021,8 +1022,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
      *
      * @param array<string, array{agent: string, forked: bool, why: ?string}> $dispatchLog
      * @param array<string, string> $captures stage name => capture path
+     * @param ?string $resultFile the file that holds the run's result, when it is a long one
      */
-    private static function report(Workflow $workflow, WorkflowResult $result, ?WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null, ?string $resumed = null): string
+    private static function report(Workflow $workflow, WorkflowResult $result, ?WorkflowLinter $lint, array $dispatchLog = [], array $captures = [], ?int $budget = null, ?int $maxTokens = null, ?string $resumed = null, ?string $resultFile = null): string
     {
         $stageCount = count($workflow->stages);
         // The plan's own ceiling holds for the run ID, a budget for this call,
@@ -1108,8 +1110,15 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             'carried' => $result->stagesCarried,
             'budget' => $ceiling === null ? null : ['tokens' => $ceiling, 'spent' => $spent],
             'announcements' => $result->announcements,
-            'stages' => $stages,
         ];
+        if ($result->result !== null) {
+            $whole = strlen($result->result->text()) <= WorkflowAnswer::INLINE;
+            $document['result'] = $whole ? $result->result->value : $result->result->shown(WorkflowAnswer::MESSAGE, $resultFile ?? 'the output of the stage it comes from');
+            if (!$whole && $resultFile !== null) {
+                $document['resultFile'] = $resultFile;
+            }
+        }
+        $document['stages'] = $stages;
 
         $json = json_encode($document, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION);
 

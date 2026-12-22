@@ -102,6 +102,7 @@ final class WorkflowLinter
         $planRows = [];
 
         self::checkWorkflowLevel($workflow, $findings);
+        $included = self::includedWorkflows($workflow, $resolver);
 
         $producers = [];   // resultKey => 1-based stage ordinal (the @results fold's keys)
         $failedProducers = [];   // P1-3: minSuccess stage name => 1-based stage ordinal (`{{X.failed}}` writers)
@@ -125,6 +126,9 @@ final class WorkflowLinter
             // Past the type guard, $stage is necessarily an array: a non-array
             // yields '' here, which SUPPORTED_TYPES rejects with a continue.
             self::collectProducers($type, $stageName, $stage, $ordinal, $producers, $outputs, $findings);
+            if (array_key_exists($stageName, $included) && ($included[$stageName] === null || $included[$stageName]->result !== null)) {
+                self::noteProducer($producers, $stageName, $ordinal, $stageName, $findings);
+            }
             if (self::checkMinSuccess($type, $stageName, $stage, $workflow, $findings)) {
                 $failedProducers[$stageName] = $ordinal;
             }
@@ -160,6 +164,10 @@ final class WorkflowLinter
             }
         }
 
+        if (is_string($workflow->result)) {
+            self::checkInterpolation($workflow->result, WorkflowAnswer::LABEL, $ordinal + 1, $producers, $outputs, $seedContext, $findings);
+        }
+
         // C11: include-compose edges — cycles and too-deep chains are errors
         // here, before the run that would refuse them burns a single agent.
         self::checkIncludes($workflow, $findings, $resolver);
@@ -168,7 +176,7 @@ final class WorkflowLinter
         self::checkBudgetAndAnnounce($workflow, $findings);
         $findings = [
             ...$findings,
-            ...PlanDataLint::findings($workflow, $around),
+            ...PlanDataLint::findings($workflow, $around, $included),
             ...PlanCaptureLint::findings($workflow), ...PlanEndingLint::findings($workflow),
             ...(new PlanCommandLint($around->gate, $around->hooks, $around->root, $around->limits))->findings($workflow, $around->carried, $around->contextIsFinal),
             ...PlanLedgerLint::findings($workflow), ...PlanPromptLint::findings($workflow, $around->root),
@@ -181,6 +189,30 @@ final class WorkflowLinter
         }
 
         return new self($workflow->name, $findings, $planRows);
+    }
+
+    /**
+     * The workflow each `uses:` stage runs, null for one that cannot be known
+     * here; {@see checkIncludes()} says why.
+     *
+     * @param ?callable(string):(?Workflow) $resolver
+     * @return array<string, ?Workflow>
+     */
+    private static function includedWorkflows(Workflow $workflow, ?callable $resolver): array
+    {
+        $included = [];
+        foreach ($workflow->stages as $stage) {
+            if (!is_array($stage) || !is_string($stage['uses'] ?? null) || !is_string($stage['name'] ?? null)) {
+                continue;
+            }
+            try {
+                $included[$stage['name']] = $resolver === null || $stage['uses'] === $workflow->name ? null : $resolver($stage['uses']);
+            } catch (WorkflowLoadException|WorkflowNotFoundException) {
+                $included[$stage['name']] = null;
+            }
+        }
+
+        return $included;
     }
 
     /**

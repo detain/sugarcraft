@@ -199,7 +199,7 @@ trait DrivesPlansTrait
     protected function lint(string|Workflow $plan, array $context = []): array
     {
         $workflow = \is_string($plan) ? $this->plans()->fromYamlString($plan, 'plan') : $plan;
-        $lint = WorkflowLinter::lint($workflow, $context, around: new PlanSurroundings($context, root: $this->root));
+        $lint = WorkflowLinter::lint($workflow, $context, resolver: fn (string $name): Workflow => $this->plans()->load($name), around: new PlanSurroundings($context, root: $this->root));
 
         return array_map(static fn (array $f): string => "{$f['severity']} [{$f['stage']}] {$f['message']}", $lint->findings);
     }

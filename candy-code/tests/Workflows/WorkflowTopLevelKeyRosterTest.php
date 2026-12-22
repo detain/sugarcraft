@@ -24,7 +24,7 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
 
     public function testAnUnknownTopLevelKeyIsRefusedNamingItAndTheSupportedSet(): void
     {
-        $this->assertRefused("name: r\nmaxTokens: 5\n" . self::STAGES, 'unknown top-level key "maxTokens" (it belongs under the top-level config:); supported keys: name, description, config, schemas, stages');
+        $this->assertRefused("name: r\nmaxTokens: 5\n" . self::STAGES, 'unknown top-level key "maxTokens" (it belongs under the top-level config:); supported keys: name, description, config, schemas, stages, result');
     }
 
     public function testAnUnknownConfigKeyIsRefusedNamingItAndTheSupportedSet(): void
@@ -118,7 +118,7 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
 
         self::assertSame('Workflow file (plan) has 13 keys that are not read where they stand:', array_shift($lines));
         self::assertSame([
-            '- has unknown top-level key "stage" (did you mean "stages"?); supported keys: name, description, config, schemas, stages',
+            '- has unknown top-level key "stage" (did you mean "stages"?); supported keys: name, description, config, schemas, stages, result',
             '- stage \'a\' has unknown key "tolls" (did you mean "tools"?)',
             '- stage \'b\' task #1 has unknown keys "retrys" (did you mean "retries"?), "capture" (it belongs on the stage)',
             '- stage \'b\' task #2 has unknown key "type" (did you mean "agent"?)',

@@ -25,8 +25,8 @@ final class OptionalAndAlwaysTest extends TestCase
 {
     use DrivesPlansTrait;
 
-    private const NOTE = "  - {name: note, type: command, always: true, command: [sh, -c, 'echo \"\$1 | \$2\" >> notes', sh, '{{run.status}}', '{{run.error}}']}\n";
-    private const SCHEMA = 'outputSchema: {type: object, properties: {sha: {type: string}, list: {type: array}}}';
+    private const LAST_NOTE = "  - {name: note, type: command, always: true, command: [sh, -c, 'echo \"\$1 | \$2\" >> notes', sh, '{{run.status}}', '{{run.error}}']}\n";
+    private const LANDED = 'outputSchema: {type: object, properties: {sha: {type: string}, list: {type: array}}}';
 
     /** What the closing command wrote, a line a run. */
     private function notes(): string
@@ -71,7 +71,7 @@ final class OptionalAndAlwaysTest extends TestCase
     {
         $this->answers = ['find' => AgentStatus::Failed];
         $yaml = $this->plan(
-            '  - {name: find, prompt: find, optional: true, ' . self::SCHEMA . "}\n"
+            '  - {name: find, prompt: find, optional: true, ' . self::LANDED . "}\n"
             . "  - {name: each, type: parallel, from: {stage: find, pointer: /list}, prompt: 'each {{item}}'}\n"
             . "  - {name: guarded, prompt: guarded, when: {stage: find, pointer: /sha, matches: '/./'}}\n"
             . "  - {name: size, type: command, command: [cat, '{{find.capture}}']}\n"
@@ -144,7 +144,7 @@ final class OptionalAndAlwaysTest extends TestCase
     public function testAnOptionalStepLetsItsItemGoOn(): void
     {
         $this->answers = ['note a' => AgentStatus::Failed];
-        $yaml = $this->plan("  - {name: each, type: map, from: {context: rows}, steps: [{name: work, prompt: 'work {{item}}'}, {name: note, prompt: 'note {{item}}', optional: true, " . self::SCHEMA . "}, {name: end, prompt: 'end {{item}} [{{prevResult}}] [{{note.output}}] [{{note.sha}}]'}]}\n");
+        $yaml = $this->plan("  - {name: each, type: map, from: {context: rows}, steps: [{name: work, prompt: 'work {{item}}'}, {name: note, prompt: 'note {{item}}', optional: true, " . self::LANDED . "}, {name: end, prompt: 'end {{item}} [{{prevResult}}] [{{note.output}}] [{{note.sha}}]'}]}\n");
 
         $result = $this->runPlan($yaml, ['rows' => ['a']]);
 
@@ -173,7 +173,7 @@ final class OptionalAndAlwaysTest extends TestCase
     public function testAClosingStageRunsAfterAFailure(): void
     {
         $this->answers = ['build' => AgentStatus::Failed];
-        $yaml = $this->plan("  - {name: first, prompt: first}\n  - {name: build, prompt: build}\n  - {name: ship, prompt: ship}\n  - {name: say, always: true, prompt: 'say {{run.status}} {{first.output}} [{{ship.output}}] [{{ship.sha}}]'}\n" . self::NOTE);
+        $yaml = $this->plan("  - {name: first, prompt: first}\n  - {name: build, prompt: build}\n  - {name: ship, prompt: ship}\n  - {name: say, always: true, prompt: 'say {{run.status}} {{first.output}} [{{ship.output}}] [{{ship.sha}}]'}\n" . self::LAST_NOTE);
 
         $result = $this->runPlan($yaml);
 
@@ -189,7 +189,7 @@ final class OptionalAndAlwaysTest extends TestCase
     public function testInARunThatGoesWellItIsAStageLikeAnyOther(): void
     {
         $this->answers = ['lint' => AgentStatus::Failed];
-        $result = $this->runPlan($this->plan("  - {name: first, prompt: first}\n" . self::NOTE . "  - {name: lint, optional: true, prompt: lint}\n  - {name: last, prompt: 'last {{note.output}}{{run.status}}'}\n" . str_replace('name: note', 'name: again', self::NOTE)));
+        $result = $this->runPlan($this->plan("  - {name: first, prompt: first}\n" . self::LAST_NOTE . "  - {name: lint, optional: true, prompt: lint}\n  - {name: last, prompt: 'last {{note.output}}{{run.status}}'}\n" . str_replace('name: note', 'name: again', self::LAST_NOTE)));
 
         self::assertSame('completed', $result->status->value, self::why($result));
         self::assertSame('last running', $this->prompts()[2]);
@@ -201,7 +201,7 @@ final class OptionalAndAlwaysTest extends TestCase
     {
         $this->answers = ['build' => AgentStatus::Failed, 'say' => AgentStatus::Failed];
 
-        $result = $this->runPlan($this->plan("  - {name: build, prompt: build}\n  - {name: say, always: true, prompt: say}\n" . self::NOTE));
+        $result = $this->runPlan($this->plan("  - {name: build, prompt: build}\n  - {name: say, always: true, prompt: say}\n" . self::LAST_NOTE));
 
         self::assertSame(['build' => 'failed', 'say' => 'failed', 'note' => 'completed'], self::statuses($result));
         self::assertSame('build', $result->firstFailure()?->stageName);
@@ -234,7 +234,7 @@ final class OptionalAndAlwaysTest extends TestCase
     {
         $this->answers = ['say' => AgentStatus::Failed];
 
-        $result = $this->runPlan($this->plan("  - {name: build, prompt: build}\n  - {name: say, always: true, prompt: say}\n" . self::NOTE));
+        $result = $this->runPlan($this->plan("  - {name: build, prompt: build}\n  - {name: say, always: true, prompt: say}\n" . self::LAST_NOTE));
 
         self::assertSame('failed', $result->status->value);
         self::assertStringStartsWith("failed | stage 'say': ", $this->notes());
@@ -269,7 +269,7 @@ final class OptionalAndAlwaysTest extends TestCase
 
     public function testAClosingStageRunsWhenTheBudgetIsSpent(): void
     {
-        $yaml = "config: {maxTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n" . self::NOTE);
+        $yaml = "config: {maxTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n" . self::LAST_NOTE);
 
         $paused = $this->runPlan($yaml);
 
@@ -286,7 +286,7 @@ final class OptionalAndAlwaysTest extends TestCase
     /** The reserve is a sum too: what does not fit into it does not start. */
     public function testTheReserveIsBounded(): void
     {
-        $yaml = "config: {maxTokens: 15, finalTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, type: map, from: {context: rows}, chunk: 1, steps: [{name: t, prompt: 'say {{item}}'}]}\n" . self::NOTE);
+        $yaml = "config: {maxTokens: 15, finalTokens: 15}\n" . $this->plan("  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, type: map, from: {context: rows}, chunk: 1, steps: [{name: t, prompt: 'say {{item}}'}]}\n" . self::LAST_NOTE);
         $yaml = str_replace('from: {context: rows}, chunk: 1,', 'from: {context: rows, chunk: 1},', $yaml);
 
         $this->runPlan($yaml, ['rows' => [1, 2, 3, 4]]);
@@ -329,7 +329,7 @@ final class OptionalAndAlwaysTest extends TestCase
     #[DataProvider('cancels')]
     public function testAClosingStageRunsAfterACancel(string $at, array $asked): void
     {
-        file_put_contents($this->root . '/workflows/saved.yaml', "name: saved\nstages:\n  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n" . self::NOTE);
+        file_put_contents($this->root . '/workflows/saved.yaml', "name: saved\nstages:\n  - {name: a, prompt: a}\n  - {name: b, prompt: b}\n  - {name: c, prompt: c}\n  - {name: say, always: true, prompt: 'say {{run.status}}'}\n" . self::LAST_NOTE);
         $cancel = CancellationSource::new();
         $this->observer = static function (string $reached) use ($cancel, $at): void {
             if ($reached === "run {$at}") {

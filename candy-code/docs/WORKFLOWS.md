@@ -130,6 +130,8 @@ stages:                          # a LIST, never a map
         prompt: Apply the style findings from {{lint.output}} …
         tools: [Read, Edit, Grep]
         retries: 0               # per agent in a parallel stage
+
+result: "{{lint.output}}"        # optional; what the run answers with (default: the last stage's output)
 ```
 
 Defaults are `Workflow`'s own: `maxConcurrent` unset (the default width, below
@@ -140,7 +142,7 @@ agents finish unless the plan, a preset or a setting (`subagentTimeoutSeconds`,
 `subagentMaxTurns`) bounds it.
 
 **Both maps have a closed roster.** The top-level keys are exactly `name`,
-`description`, `config`, `schemas`, `stages`
+`description`, `config`, `schemas`, `stages`, `result`
 (`WorkflowRegistry::YAML_WORKFLOW_KEYS`), and `config:` takes exactly
 `timeout`, `maxConcurrent`, `maxAgents`, `maxTokens`, `maxCost`,
 `finalTokens`, `stopOnFirstFailure` (`WorkflowRegistry::YAML_CONFIG_KEYS`). Any other key
@@ -148,7 +150,7 @@ fails the load on every door (a saved file, the `Workflow` tool's `plan`, a
 `uses:` include, headless):
 
 ```
-Workflow file <src> has unknown top-level key "<key>"; supported keys: name, description, config, schemas, stages
+Workflow file <src> has unknown top-level key "<key>"; supported keys: name, description, config, schemas, stages, result
 Workflow file <src> "config" has unknown key "<key>"; supported keys: timeout, maxConcurrent, maxAgents, maxTokens, maxCost, finalTokens, stopOnFirstFailure
 ```
 
@@ -1110,13 +1112,56 @@ panel instead:
 - PHP: `TaskBuilder::votes()`, `lenses()` and `quorum()`; the cross-key law
   runs at `build()`.
 
+### `result:` is what a run answers with
+
+```yaml
+stages:
+  - {name: find, prompt: "Find bugs in {{path}}", outputSchema: {$ref: findings}}
+  - name: verify
+    prompt: "Keep those that are real: {{find.output}}"
+    outputSchema: {type: object, properties: {confirmed: {type: array}}, required: [confirmed]}
+  - {name: file, prompt: "Write them to BUGS.md: {{verify.output}}"}
+result: {stage: verify, pointer: /confirmed}
+```
+
+`result:` stands at the top level, beside `stages:`, and is one value:
+
+| Written | The run answers with |
+|---|---|
+| `{stage: verify, pointer: /confirmed}` | the value at that place of the stage's JSON answer: a list, an object or a single value. `*` stands for every entry of a list, as in [`from:`](#one-list-out-of-many-answers-) |
+| `{stage: report}` or `report` | the stage's whole answer, as JSON when it has an `outputSchema`, else its text |
+| `"{{report.output}}"`, `"{{count.n}} bugs: {{report.output}}"` | the text, with the same tokens as a prompt. A text that is one token and nothing else keeps the type of what it names, so `"{{verify.confirmed}}"` is the list |
+| nothing | the output of the last stage that completed; optional stages that failed and stages with `always: true` do not count |
+
+- **Who gets it.** The `Workflow` tool and the report of a background run have it as
+  `result` in their JSON document, whole up to 32 KiB; a longer one is cut there and
+  `resultFile` names the file that holds all of it. The message of a background run
+  carries it up to 8 KiB, and the path of the file beyond that. `/workflow run` shows
+  it, `candy-code workflow run` prints it last, and with `--format json` it is
+  `result.result`, whole.
+- **A run that did not complete** has no result, except one that reads a stage with
+  `always: true`: `result: "{{report.output}}"` then is what that report says about the
+  failure. A paused run has none until it is resumed and completes.
+- **When there is nothing at the place it names** the run still completes, has no
+  result and announces why. The lint warns when it can see that beforehand, and a
+  stage that does not exist is refused when the file is loaded.
+- **Several values** are the answer of one stage that puts them together:
+  `result: {stage: summary}`.
+- PHP: `->result(['stage' => 'verify', 'pointer' => '/confirmed'])` or
+  `->result('{{report.output}}')`, after the stages; the value is
+  `WorkflowResult::$result`, a `WorkflowAnswer`.
+
 ### `uses:` / `with:` compose one workflow into another
 
 `uses:` arms a stage with the name of another workflow. The stage runs that
 workflow — all of its stages, in order — as its body, and settles as exactly
-ONE outer stage row labelled with the outer stage's own name; the inner run's
-detail rides the row's output as one `name: status` line per inner stage, and
-every agent it dispatched bills the outer run's token and cost totals.
+ONE outer stage row labelled with the outer stage's own name. The stage answers
+with the [`result:`](#result-is-what-a-run-answers-with) the inner workflow declares:
+`{{draft.output}}` is it, and when it is a JSON answer `{{draft.sha}}`,
+`when: {stage: draft, pointer: …}` and `from: {stage: draft, pointer: …}` read it.
+A workflow that declares none leaves one `name: status` line per inner stage, and
+the lint says so where a later stage wants more.
+Every agent it dispatched bills the outer run's token and cost totals.
 
 ```yaml
 name: ship-notes
@@ -1904,12 +1949,13 @@ Beside the author's lines, the engine makes seven **mandatory** announcements
 | ceiling | `config.maxAgents` refused a dispatch (once per run) | `Stage 'b': agent ceiling reached (1): 1 agent dispatched and a stage needed 2 more` |
 | messages | a stage is over (or the run, for a stage an edited plan dropped) and nobody took over a message to an agent whose work was lost, or one came after its agent's last step | `Stage 'fix': messages sent to fix (round 2) were lost with the work of an earlier agent, …; its transcript names them, so send again what still holds` / `Stage 'fix': messages sent to fix came after the agent's last step, so nobody acted on them; its transcript names them` |
 | optional | a stage or a map step with `optional: true` failed and the run went on | `Stage 'scan' failed and is optional, so the run goes on without it: …` / `Stage 'each': the optional step 'note' failed for 2 of 9 items, which went on without it: …` |
+| result | the run's `result:` names a place where there is nothing, or not everywhere | `The run has no result: the answer of stage 'verify' has nothing at "/confirmed"` |
 | command-retry | a `type: command` with `retries:` failed and runs again | `Command 'clone' failed (command exited with code 128: …); running it again, retry 1 of 2` |
 
 Every line lands on `WorkflowResult::$announcements` (also on a paused or
 failed result) in the order made. A host can stream them as they happen:
 `WorkflowEngine::setAnnouncementSink(\Closure)` is called with `($line,
-['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'optional'|'command-retry'|'review-round',
+['kind' => 'announce'|'truncation'|'casualties'|'budget'|'ceiling'|'messages'|'optional'|'result'|'command-retry'|'review-round',
 'stage' => ?string, 'workflowId' => string])`; a sink that throws is ignored, and with
 no sink the run is unchanged apart from the result field. When a run ends, each
 stage whose agents were refused three or more `Bash` calls by its own `tools:`
@@ -2681,7 +2727,8 @@ With `--format json` (or the global `--output-format json`) the verb emits one
 schema-versioned document: `verb` `workflow`, the `action`, and a `result` of
 `{workflow, status, stages: [{name, status, output, error, attempts}], totals:
 {tokens, cost, duration_ms}, session_id}`, `optional: true` on the row of an optional
-stage that failed and `closing: true` on one that ran because the run was ending, plus `lint` when the pre-run lint
+stage that failed and `closing: true` on one that ran because the run was ending, `result` when the
+run has [one](#result-is-what-a-run-answers-with), plus `lint` when the pre-run lint
 found anything (above). `session_id` is honestly `null`: this verb mints no
 chat session.
 
@@ -2875,7 +2922,8 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
     is **kept at every terminal**, stamped `completed`, `failed`,
     `cancelled` or `paused`;
   - `<runId>.plan` — the plan YAML and the seed context, as JSON;
-  - `<runId>.stages/<n>-<stage>.txt` — the capture files (below).
+  - `<runId>.stages/<n>-<stage>.txt` — the capture files (below), and
+    `result.json` or `result.md` there for a result of more than 8 KiB.
 
   Old runs, a plan's and a saved workflow's alike, are deleted when a new one
   starts: record, plan, captures, item and progress journals, report, stage transcripts and
@@ -3039,6 +3087,7 @@ stage(s) did not run.` when the run stopped early, and a fenced
 {"status": "completed", "runId": "plan-1a2b3c4d-1", "carried": 0,
  "budget": {"tokens": 500000, "spent": 5120},
  "announcements": [],
+ "result": {"callers": ["src/A.php"]},
  "stages": [{"name": "survey", "status": "completed", "error": null,
              "attempts": 1, "tokens": 5120, "cost": 0.0123,
              "capture": "…/.running/plan-1a2b3c4d-1.stages/0-survey.txt",
@@ -3055,6 +3104,10 @@ stage(s) did not run.` when the run stopped early, and a fenced
   [announcements](#announce-and-the-runs-announcements), which also stream
   onto the call's live activity line while it runs.
 
+- `result` is what the run answers with, the plan's
+  [`result:`](#result-is-what-a-run-answers-with) or the last stage's output; it is
+  absent when there is none. Past 32 KiB it is the first 8 KiB and `resultFile` names
+  the file with all of it.
 - `attempts` is the most tries any one agent of the stage took (0 for a stage
   refused before dispatch); `tokens` and `cost` sum the stage's agents.
 - `data` appears when **every** task the stage declares (a plain stage, a
@@ -3204,7 +3257,8 @@ and `when()`/`loop()`/`minSuccess()`/`announce()` attach to the stage added last
 `from:` as an array in any of the three source shapes, validated by the same
 `WorkflowBuilder::fromSource()` law the loader uses; `map()` builds a map stage
 from `mapStep()`/`mapVerification()` entries; `maxConcurrent()`,
-`maxAgents()`, `maxTokens()` and `maxCost()` set the rails. Only `schemas:` has no builder spelling — share a
+`maxAgents()`, `maxTokens()` and `maxCost()` set the rails, and `result()` names what
+the run answers with. Only `schemas:` has no builder spelling — share a
 PHP variable instead. `WorkflowEngine` substitutes defaults for whatever a task
 leaves unset when it builds the `SubAgent`:
 `$task->timeout ?? config.timeout ?? subagentTimeoutSeconds` seconds (0, no bound, when all three are unset), `$task->retries ?? 0`,

@@ -29,6 +29,7 @@ final class WorkflowKeyRemedy
         'ignorefailures' => ['optional'], 'canfail' => ['optional'], 'mayfail' => ['optional'], 'softfail' => ['optional'], 'besteffort' => ['optional'], 'tolerate' => ['optional'],
         'alwaysrun' => ['always'], 'runalways' => ['always'], 'finally' => ['always'], 'final' => ['always'], 'onfailure' => ['always'], 'onerror' => ['always'], 'cleanup' => ['always'], 'teardown' => ['always'],
         'finalbudget' => ['finalTokens'], 'reservetokens' => ['finalTokens'], 'reserve' => ['finalTokens'], 'finalreserve' => ['finalTokens'],
+        'output' => ['result'], 'outputs' => ['result'], 'return' => ['result'], 'returns' => ['result'], 'results' => ['result'], 'answer' => ['result'], 'returnvalue' => ['result'],
         'timeoutseconds' => ['timeout'], 'concurrency' => ['chunk', 'maxConcurrent'], 'parallelism' => ['chunk', 'maxConcurrent'],
     ];
 

@@ -1,0 +1,59 @@
+# confirmed-findings — a workflow that answers with a list.
+#
+# Pattern: `result:`. Whoever starts the run gets the confirmed findings as a JSON
+# list, not the text of the last stage and not a list of stages.
+#
+# Parameters:
+#   - path: the file or directory to look at.
+#
+# Run it:
+#   candy-code workflow run confirmed-findings --param path=src
+#   Workflow tool: {"workflow": "confirmed-findings", "context": {"path": "src"}}
+#
+# In another workflow:
+#   - {name: bugs, uses: confirmed-findings, with: {path: src}}
+#   - {name: fix, type: parallel, from: {stage: bugs, pointer: ""}, prompt: "Fix {{item.claim}} in {{item.file}}"}
+
+name: confirmed-findings
+description: Find defects, confirm each one, and answer with the list of those that are real.
+
+schemas:
+  findings:
+    type: object
+    properties:
+      findings:
+        type: array
+        items:
+          type: object
+          properties:
+            file: {type: string}
+            claim: {type: string}
+          required: [file, claim]
+    required: [findings]
+  confirmed:
+    type: object
+    properties:
+      confirmed:
+        type: array
+        items:
+          type: object
+          properties:
+            file: {type: string}
+            claim: {type: string}
+          required: [file, claim]
+    required: [confirmed]
+
+stages:
+  - name: find
+    prompt: "Read {{path}} and list the defects you see, each with its file and one sentence."
+    tools: [Read, Grep, Glob]
+    outputSchema: {$ref: findings}
+
+  - name: verify
+    prompt: >
+      Check each of these claims in the code and keep only the ones that are true:
+      {{find.output}}
+    tools: [Read, Grep, Glob]
+    outputSchema: {$ref: confirmed}
+
+result: {stage: verify, pointer: /confirmed}

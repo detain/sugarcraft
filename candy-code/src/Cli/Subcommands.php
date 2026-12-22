@@ -7888,6 +7888,9 @@ final class Subcommands
         if ($failure !== null && $failure->error !== null) {
             echo '  error: ', $failure->error, \PHP_EOL;
         }
+        if ($result->result !== null) {
+            echo \PHP_EOL, $result->result->text(), \PHP_EOL;
+        }
 
         return $exit;
     }
@@ -7951,6 +7954,10 @@ final class Subcommands
         // announcement-free document is unchanged.
         if ($result->announcements !== []) {
             $doc['announcements'] = $result->announcements;
+        }
+        // Whole, whatever its size: this document is for a program.
+        if ($result->result !== null) {
+            $doc['result'] = $result->result->value;
         }
 
         return $doc;

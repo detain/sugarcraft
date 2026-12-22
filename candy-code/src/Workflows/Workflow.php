@@ -75,6 +75,8 @@ final readonly class Workflow
      * @param ?float                $maxCost             Hard run-wide USD ceiling (P1-7, `config.maxCost`); null = none.
      * @param int                   $finalTokens         What a stage with `always: true` may still spend when a ceiling is
      *                                                    reached (`config.finalTokens`); 0 = its agents do not start then.
+     * @param string|array{stage: string, pointer: string}|null $result What the run answers with ({@see WorkflowAnswer}); null = the
+     *                                                    output of its last stage.
      */
     public function __construct(
         public string         $name,
@@ -88,6 +90,7 @@ final readonly class Workflow
         public ?int           $maxTokens = null,
         public ?float         $maxCost = null,
         public int            $finalTokens = ClosingStages::TOKENS,
+        public string|array|null $result = null,
     ) {}
 
     /**
@@ -163,6 +166,7 @@ final readonly class Workflow
             maxTokens: $this->maxTokens,
             maxCost: $this->maxCost,
             finalTokens: $this->finalTokens,
+            result: $this->result,
         );
     }
 }

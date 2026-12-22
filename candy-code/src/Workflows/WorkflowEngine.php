@@ -1666,7 +1666,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             return null;
         }
         $rows = array_column($settled, null, 'stageName');
-        $captures = RunTokens::capturesRead($stages);
+        $captures = RunTokens::capturesRead([...$stages, ...WorkflowAnswer::reader($workflow)]);
         foreach ($workflow->stages as $at => $stage) {
             $name = (string) ($stage['name'] ?? 'unknown');
             if (isset($stages[$at])) {
@@ -3975,6 +3975,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // P2-2: the engine rides along (a static closure keeps class scope)
         // so every snapshot carries the run's announcements so far.
         $engine = $this;
+        /** @var ?array<array-key, mixed> $lastContext what the closing stages left, once they ran */
+        $lastContext = null;
         $snapshot = static function (WorkflowStatus $status) use (
             $resolvedWorkflowId,
             $startedAt,
@@ -3982,8 +3984,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             &$stageResults,
             &$totalTokens,
             &$totalCost,
+            &$lastContext,
             $engine,
+            $workflow,
+            $closing,
         ): WorkflowResult {
+            // First, because it may have something to announce.
+            $answer = $closing !== null ? null : $engine->answerOf($workflow, $stageResults, $lastContext ?? $context, $status);
+
             return new WorkflowResult(
                 workflowId: $resolvedWorkflowId,
                 status: $status,
@@ -3994,14 +4002,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 startedAt: $startedAt,
                 completedAt: new \DateTimeImmutable(),
                 announcements: $engine->announcements,
+                result: $answer,
             );
         };
 
         $liveToken = ++$this->liveRunSequence;
         $reserve = null;
         // The run ends as $ended: run what is still to come of its `always` stages.
-        $close = function (WorkflowStatus $ended, int $from) use ($workflow, $closing, $captureId, $resolvedWorkflowId, &$context, &$stageResults, &$totalTokens, &$totalCost): void {
+        $close = function (WorkflowStatus $ended, int $from) use ($workflow, $closing, $captureId, $resolvedWorkflowId, &$context, &$stageResults, &$totalTokens, &$totalCost, &$lastContext): void {
             $last = $this->runClosingStages($workflow, $from, $ended, $context, $stageResults, $resolvedWorkflowId, $captureId, $closing);
+            $lastContext = $last?->context;
             foreach ($last->stageResults ?? [] as $row) {
                 $stageResults[] = $row->asClosing();
             }
@@ -4042,7 +4052,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             if ($closing === null) {
                 unset($context[self::ABSENT_CONTEXT_KEY]);
             }
-            $gathered = PointerSpread::gathered($workflow->stages);
+            $reading = [...$workflow->stages, ...WorkflowAnswer::reader($workflow)];
+            $gathered = PointerSpread::gathered($reading);
             foreach ($stageResults as $row) {
                 if ($row->tolerated) {
                     $context = self::withAbsent($context, $workflow, $row->stageName);
@@ -4051,9 +4062,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     $context = self::withGathered($context, $row->stageName, array_map(static fn (AgentResult $agent): array => ['result' => $agent, 'schema' => true], $row->agents), true);
                 }
             }
-            $capturesRead = RunTokens::capturesRead($workflow->stages);
+            $capturesRead = RunTokens::capturesRead($reading);
             $context = $this->withCarriedCaptures($context, $capturesRead, $workflow, $stageResults, $captureId);
-            if (RunTokens::reads($workflow->stages, 'dir')) {
+            if (RunTokens::reads($reading, 'dir')) {
                 PrivateDir::ensure($this->runTokens['dir'], 'the workflow run directory');
             }
 
@@ -4294,7 +4305,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         // C4: inside the do-body on purpose — a looped uses
                         // stage re-dispatches the included workflow per round.
                         if (array_key_exists('uses', $stage)) {
-                            $stageResult = $this->executeRecordedInclude($stage, $context, $workflow, $stageStartedAt, $liveToken, $loadPath === null ? null : fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false));
+                            $stageResult = $this->executeRecordedInclude($stage, $context, $workflow, $stageStartedAt, $dispatched, $liveToken, $loadPath === null ? null : fn () => $this->writePauseFile($interruptId, $snapshot(WorkflowStatus::Running), $loadPath, false));
                         } elseif ($stageType === 'stage') {
                             $stageResult = $this->executeStage($stage, $context, $dispatched, $workflow->timeout);
                         } elseif ($stageType === 'map' || $stageType === 'parallel') {
@@ -4832,6 +4843,85 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
+     * What a run that ended as $ended has to say ({@see WorkflowAnswer}).
+     *
+     * @param list<StageResult> $rows
+     * @param array<array-key, mixed> $context
+     */
+    private function answerOf(Workflow $workflow, array $rows, array $context, WorkflowStatus $ended): ?WorkflowAnswer
+    {
+        $completed = $ended === WorkflowStatus::Completed;
+        if (!$completed && (!in_array($ended, [WorkflowStatus::Failed, WorkflowStatus::Cancelled], true) || !WorkflowAnswer::survivesFailure($workflow))) {
+            return null;
+        }
+        $typed = is_array($context[self::TYPED_RESULTS_CONTEXT_KEY] ?? null) ? $context[self::TYPED_RESULTS_CONTEXT_KEY] : [];
+        $spec = $workflow->result;
+        if ($spec === null) {
+            return WorkflowAnswer::ofLastStage($workflow, $rows, $typed);
+        }
+
+        // The answers themselves: a prompt may get only the head of a captured one.
+        $said = [];
+        foreach ($rows as $row) {
+            if (!$row->tolerated && $row->status !== WorkflowStatus::Skipped) {
+                $said[$row->stageName] = (string) $row->output;
+            }
+        }
+        $token = is_string($spec) ? WorkflowAnswer::loneToken($spec) : null;
+        if ($token !== null && $token[1] === 'output' && array_key_exists($token[0], $said)) {
+            $spec = ['stage' => $token[0], 'pointer' => ''];
+        } elseif ($token !== null && is_string($typed[$token[0]] ?? null) && !in_array($token[1], ['output', 'capture', 'failed', 'votes'], true)) {
+            $hit = JsonPointer::resolveJson($typed[$token[0]], $token[1] === 'results' ? '' : $token[1]);
+            if ($hit['found'] && $hit['value'] !== null) {
+                return new WorkflowAnswer($hit['value']);
+            }
+        }
+        if (is_string($spec)) {
+            foreach ($workflow->stages as $stage) {
+                $name = (string) ($stage['name'] ?? 'unknown');
+                if (!array_key_exists($name, $said)) {
+                    $context = self::withoutAnswerOf($context, $stage);
+                }
+                $context[$name . '.output'] = $said[$name] ?? '';
+            }
+            $run = $this->runTokens;
+            $this->runTokens['status'] = $ended->value;
+            $this->runTokens['error'] = ClosingStages::error($rows, $ended);
+            try {
+                $text = $this->interpolateContext($spec, $context);
+            } finally {
+                $this->runTokens = $run;
+            }
+            if (trim($text) !== '') {
+                return new WorkflowAnswer($text);
+            }
+            $why = 'what it reads is empty';
+        } else {
+            $row = $typed[$spec['stage']] ?? null;
+            $hit = is_string($row) ? PointerSpread::resolveJson($row, $spec['pointer']) : null;
+            if ($hit !== null && $hit['found'] && $hit['value'] !== null) {
+                if ($hit['missing'] > 0) {
+                    $this->announce("The result leaves out {$hit['missing']} of {$hit['entries']} entries, which have nothing at \"{$spec['pointer']}\"", 'result', null);
+                }
+
+                return new WorkflowAnswer($hit['value']);
+            }
+            $text = $said[$spec['stage']] ?? '';
+            if ($spec['pointer'] === '' && trim($text) !== '') {
+                return new WorkflowAnswer($text);
+            }
+            $why = match (true) {
+                trim($text) === '' => "stage '{$spec['stage']}' left no answer",
+                $row === null => "stage '{$spec['stage']}' answered in plain text, which has nothing at \"{$spec['pointer']}\"",
+                default => "the answer of stage '{$spec['stage']}' has nothing at \"{$spec['pointer']}\"",
+            };
+        }
+        $this->announce("The run has no result: {$why}", 'result', null);
+
+        return null;
+    }
+
+    /**
      * The whole-workflow pre-flight, extracted from
      * {@see runGuardedFromWorkflow()}'s head: a stage that declares a refused
      * tool must not cost four stages of real agent work first. See
@@ -4918,14 +5008,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<string, mixed> $stage        The uses stage ('uses' string, 'with' string map).
      * @param array<string, mixed> $context      The OUTER run context — `with:` values interpolate here.
      * @param Workflow             $workflow     The workflow this stage belongs to (chain member).
+     * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched gets the inner result as this stage's answer
      * @return StageResult One row: outer stage name, inner agents for the
-     *         totals, one `name: status` line per inner stage as output.
+     *         totals, and as output the inner workflow's `result:`, or one
+     *         `name: status` line per inner stage when it declares none.
      */
     private function executeIncludedWorkflow(
         array $stage,
         array $context,
         Workflow $workflow,
         \DateTimeImmutable $stageStartedAt,
+        array &$dispatched,
     ): StageResult {
         /** @var string $includedName */
         $includedName = $stage['uses'];
@@ -4951,9 +5044,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         // with: is the inner run's START context, interpolated in the OUTER
         // scope — {{b.output}} in a `with:` value reads the outer's settled
-        // stages. Nothing flows back out: inner stage names never enter the
-        // outer context (v1; this stage's own capture carries the folded
-        // "name: status" rows only, never the inner agents' answer text).
+        // stages. Inner stage names never enter the outer context: what
+        // comes back is the `result:` the inner workflow declares, or else
+        // one "name: status" line for each of its stages.
         $innerContext = [];
 
         foreach (($stage['with'] ?? []) as $key => $value) {
@@ -5016,10 +5109,21 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 : sprintf('included workflow "%s" failed', $includedName),
         };
 
+        $output = implode("\n", $lines);
+        if ($error === null && $inner->result !== null) {
+            // What the workflow answers with stands for it, as an agent's answer does.
+            $output = $innerResult->result?->text() ?? '';
+            $dispatched[] = [
+                'key' => (string) ($stage['name'] ?? 'unknown'),
+                'result' => new AgentResult(agentId: '', status: AgentStatus::Completed, output: $output),
+                'schema' => $innerResult->result?->isTyped() === true,
+            ];
+        }
+
         return new StageResult(
             stageName: $stage['name'] ?? 'unknown',
             status: $error === null ? WorkflowStatus::Completed : WorkflowStatus::Failed,
-            output: implode("\n", $lines),
+            output: $output,
             error: $error,
             agents: $agents,
             startedAt: $stageStartedAt,
@@ -8874,16 +8978,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param array<array-key, mixed> $context
      * @param ?\Closure(): void $write rewrites the run record; null for a run that keeps none
      */
-    private function executeRecordedInclude(array $stage, array $context, Workflow $workflow, \DateTimeImmutable $stageStartedAt, int|string $liveToken, ?\Closure $write): StageResult
+    private function executeRecordedInclude(array $stage, array $context, Workflow $workflow, \DateTimeImmutable $stageStartedAt, array &$dispatched, int|string $liveToken, ?\Closure $write): StageResult
     {
         if ($this->usesChain !== []) {
-            return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt);
+            return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt, $dispatched);
         }
         $journal = $this->liveRuns[$liveToken]['itemJournal'] ?? null;
         $journal?->detach();
         $this->includingWriter = $write === null || $journal === null ? null : new LedgerWriter($write, $journal);
         try {
-            return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt);
+            return $this->executeIncludedWorkflow($stage, $context, $workflow, $stageStartedAt, $dispatched);
         } finally {
             $this->includingWriter = null;
             if ($this->budgetStop === null && $this->runCancellation?->isCancelled() !== true) {

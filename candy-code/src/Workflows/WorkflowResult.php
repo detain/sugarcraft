@@ -32,6 +32,8 @@ final readonly class WorkflowResult
      *                                         run's record without dispatching (0 for every other run).
      * @param int               $tokensBefore  What the calls before this resume of a Workflow-tool run used: a ceiling
      *                                         of the run counts it, {@see $totalTokens} does not (0 for every other run).
+     * @param ?WorkflowAnswer   $result        What the run has to say in the end; null when it has nothing, as a run that
+     *                                         did not complete.
      */
     public function __construct(
         public string                $workflowId,
@@ -45,6 +47,7 @@ final readonly class WorkflowResult
         public array                 $announcements = [],
         public int                   $stagesCarried = 0,
         public int                   $tokensBefore = 0,
+        public ?WorkflowAnswer       $result = null,
     ) {}
 
     /** P1-8: this result with $count leading stages marked as carried from a record. */

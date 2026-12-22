@@ -144,7 +144,7 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
   wrong type, a duplicate name, a broken regex or a misplaced key fails the load naming
   every offending key, what it probably meant and the supported keys, and nothing is spent. A typo such as `config: {maxToken: …}`
   is a load error, not a silent "no ceiling". The top level takes only `name`, `description`,
-  `config`, `schemas`, `stages`; `config:` only `timeout`, `maxConcurrent`, `maxAgents`,
+  `config`, `schemas`, `stages`, `result`; `config:` only `timeout`, `maxConcurrent`, `maxAgents`,
   `maxTokens`, `maxCost`, `stopOnFirstFailure` (a real boolean: `'yes'` or `1` is refused).
 
 ## 4. Stage shapes
@@ -165,8 +165,10 @@ stages:                       # a LIST; names unique, [a-zA-Z_][a-zA-Z0-9_]* to 
 - `uses:` loads `<project>/.candy-code/workflows/<name>.yaml`, then `~/.candy-code/workflows/<name>.yaml`
   or `<name>.php` (the user tier also runs PHP workflows; the project tier is YAML only);
   a name in neither is a lint error. The included run sees **only** its `with:` values (strings,
-  interpolated in this plan's scope), not this plan's context, and nothing flows back except the
-  stage's result.
+  interpolated in this plan's scope), not this plan's context, and what comes back is the
+  `result:` that workflow declares at its top level (`result: {stage: verify, pointer: /confirmed}` or
+  a text): `{{sub.output}}`, `{{sub.sha}}`, `from: {stage: sub, pointer: ""}`. Without one only
+  `name: status` lines come back.
 - `dryRun` resolves presets: the table's Agents/Tools/Model columns show what each step will
   really run as, and a model the provider cannot serve shows as `asked → session model` with a
   warning (the run goes ahead on the session's model; map the name under `modelAliases`).

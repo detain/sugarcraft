@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Support\NearestName;
 use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
 use SugarCraft\Code\Workflows\ReviewFix\ReviewVerdictSchema;
 
@@ -54,6 +55,9 @@ final class WorkflowBuilder
     private ?int $maxTokens = null;
 
     private int $finalTokens = ClosingStages::TOKENS;
+
+    /** @var string|array{stage: string, pointer: string}|null */
+    private string|array|null $result = null;
     private ?float $maxCost = null;
     private ?int $timeout = null;
     private bool $stopOnFirstFailure = false;
@@ -1498,6 +1502,62 @@ final class WorkflowBuilder
     }
 
     /**
+     * What the run answers with: a text with tokens (`'{{report.output}}'`),
+     * the name of a stage, or `['stage' => 'verify', 'pointer' => '/confirmed']`.
+     * Without it that is the output of the last stage.
+     *
+     * @param string|array<array-key, mixed> $result
+     */
+    public function result(string|array $result): self
+    {
+        $this->result = self::resultSpec($result, array_values(array_map(static fn (array $stage): string => (string) ($stage['name'] ?? ''), $this->stages)));
+
+        return $this;
+    }
+
+    /**
+     * The one law for the PHP and the YAML spelling of a result.
+     *
+     * @param list<string> $stages the names of the workflow's stages
+     * @return string|array{stage: string, pointer: string}
+     */
+    public static function resultSpec(mixed $result, array $stages): string|array
+    {
+        $example = 'result: {stage: ' . ($stages === [] ? '<stage>' : $stages[array_key_last($stages)]) . '}';
+        if (is_string($result)) {
+            if (trim($result) === '') {
+                throw new \InvalidArgumentException("\"result\" is empty; delete it for the output of the last stage, or write `{$example}`");
+            }
+
+            return in_array(trim($result), $stages, true) ? ['stage' => trim($result), 'pointer' => ''] : $result;
+        }
+        if (!is_array($result) || $result === [] || array_is_list($result)) {
+            throw new \InvalidArgumentException('"result" must be a map with a stage, or a text, got ' . (is_array($result) ? ($result === [] ? 'nothing' : 'a list') : get_debug_type($result)) . "; write `{$example}`");
+        }
+        $unknown = array_diff(array_keys($result), WorkflowRegistry::YAML_RESULT_KEYS);
+        if ($unknown !== []) {
+            // `outputs: {sha: "{{build.sha}}"}` is how others return several.
+            $named = array_values(array_filter(array_map(static fn (mixed $value): ?array => is_string($value) ? WorkflowAnswer::loneToken($value) : null, $result), static fn (?array $token): bool => $token !== null && in_array($token[0], $stages, true)));
+            throw new \InvalidArgumentException('"result" has unknown ' . (count($unknown) === 1 ? 'key ' : 'keys ') . '"' . implode('", "', $unknown) . '"; supported keys: ' . implode(', ', WorkflowRegistry::YAML_RESULT_KEYS)
+                . '. A result is one value: write `' . ($named === [] ? $example : "result: {stage: {$named[0][0]}}") . '` for the whole answer of a stage, and let that stage put together what belongs to it');
+        }
+        $stage = $result['stage'] ?? null;
+        if (!is_string($stage) || trim($stage) === '') {
+            throw new \InvalidArgumentException("\"result\" needs the name of a stage; write `{$example}`");
+        }
+        $pointer = $result['pointer'] ?? '';
+        if (!is_string($pointer) || !JsonPointer::isWellFormed($pointer)) {
+            throw new \InvalidArgumentException('"result" pointer must be an RFC 6901 pointer like "/confirmed", got ' . (is_string($pointer) ? "\"{$pointer}\"" : get_debug_type($pointer)));
+        }
+        if (!in_array($stage, $stages, true)) {
+            $meant = NearestName::of($stage, $stages);
+            throw new \InvalidArgumentException("\"result\" reads \"{$stage}\", which is no stage of this workflow. " . ($meant === null ? 'Its stages are: ' . implode(', ', $stages) : "Did you mean `result: {stage: {$meant}" . ($pointer === '' ? '' : ", pointer: {$pointer}") . '}`?'));
+        }
+
+        return ['stage' => $stage, 'pointer' => $pointer];
+    }
+
+    /**
      * Assemble and return the immutable Workflow value object.
      */
     public function build(): Workflow
@@ -1513,6 +1573,7 @@ final class WorkflowBuilder
             maxTokens: $this->maxTokens,
             maxCost: $this->maxCost,
             finalTokens: $this->finalTokens,
+            result: $this->result,
         );
     }
 }

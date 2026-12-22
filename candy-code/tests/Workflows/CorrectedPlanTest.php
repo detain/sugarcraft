@@ -20,6 +20,8 @@ use SugarCraft\Code\Workflows\PlanLedgerLint;
 use SugarCraft\Code\Workflows\PlanPromptLint;
 use SugarCraft\Code\Workflows\PlanSurroundings;
 use SugarCraft\Code\Workflows\PlanTokenLint;
+use SugarCraft\Code\Workflows\Workflow;
+use SugarCraft\Code\Workflows\WorkflowBuilder;
 use SugarCraft\Code\Workflows\WorkflowKeyAudit;
 use SugarCraft\Code\Workflows\WorkflowKeyRemedy;
 use SugarCraft\Code\Workflows\WorkflowLinter;
@@ -167,6 +169,35 @@ final class CorrectedPlanTest extends TestCase
         yield 'status in the middle' => ["  - {name: a, prompt: 'p {{run.status}}'}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on it'];
         yield 'condition on the run' => ["  - {name: a, always: true, prompt: p, when: {stage: run, equals: failed}}\n", 'stage: run,', 'stage: run, pointer: /status,', [], 'Write pointer: /status beside it'];
         yield 'reserve for nobody' => ["  - {name: a, prompt: p}\nconfig: {finalTokens: 5}\n", 'name: a,', 'name: a, always: true,', [], 'write always: true on the stage it is meant for'];
+
+        yield 'result under another name' => [$find . "outputs: '{{find.output}}'\n", 'outputs', 'result', [], 'did you mean "result"'];
+        yield 'result of several' => [self::TYPED . "result: {sha: '{{typed.sha}}'}\n", "result: {sha: '{{typed.sha}}'}", 'result: {stage: typed}'];
+        yield 'result of nobody' => [$find . "result: {stage: fidn}\n", 'result: {stage: fidn}', 'result: {stage: find}'];
+        yield 'result of no stage' => [$find . "result: {pointer: /x}\n", 'result: {pointer: /x}', 'result: {stage: find}'];
+        yield 'result that is a list' => [$find . "result: [find]\n", 'result: [find]', 'result: {stage: find}'];
+        yield 'empty result' => [$find . "result: ''\n", "result: ''", 'result: {stage: find}'];
+        yield 'member of a result' => [self::TYPED . "result: {stage: typed, pointer: /shaa}\n", '/shaa', '/sha'];
+        yield 'member of a plain result' => [$find . "result: {stage: find, pointer: /sha}\n", 'result: {stage: find, pointer: /sha}', 'result: {stage: find}'];
+        yield 'result that reads nothing' => [$find . "result: done\n", 'result: done', 'result: {stage: find}', [], 'Write result: {stage: <name>}'];
+        yield 'token in a result' => [$find . "result: '{{fidn.output}}'\n", '{{fidn.output}}', '{{find.output}}'];
+    }
+
+    /** What an included workflow is to say is written into its own file. */
+    public function testAnIncludedWorkflowWithTheResultOfferedIsClean(): void
+    {
+        $file = $this->root . '/libs/sub.yaml';
+        $plan = "  - {name: sub, uses: sub}\n  - {name: use, prompt: '{{sub.sha}}'}\n";
+        file_put_contents($file, "name: sub\nstages:\n" . self::TYPED);
+        try {
+            $said = $this->said($plan, []);
+            self::assertCount(1, $said);
+            self::assertStringContainsString('Give sub a top-level `result: {stage: typed}`.', $said[0]);
+            file_put_contents($file, "result: {stage: typed}\n", \FILE_APPEND);
+
+            self::assertSame([], $this->said($plan, []));
+        } finally {
+            unlink($file);
+        }
     }
 
     /**
@@ -239,6 +270,6 @@ final class CorrectedPlanTest extends TestCase
             return [$refusal->getMessage()];
         }
 
-        return array_column(WorkflowLinter::lint($workflow, $context, around: new PlanSurroundings($context, root: $this->root, gate: $gate))->findings, 'message');
+        return array_column(WorkflowLinter::lint($workflow, $context, resolver: fn (string $name): Workflow => (new WorkflowRegistry($this->root . '/libs'))->load($name), around: new PlanSurroundings($context, root: $this->root, gate: $gate))->findings, 'message');
     }
 }

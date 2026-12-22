@@ -15,6 +15,8 @@ final class AnswerShapes
     /** What other tools write for "every entry" in the place of `*`. */
     private const STARS = ['[*]', '[]', '-', '**', '#'];
 
+    private const TEXT = ['type' => 'string'];
+
     private function __construct() {}
 
     /**
@@ -38,14 +40,14 @@ final class AnswerShapes
                 }
                 $data = self::ofStep($step);
                 $steps[$step['name']] = self::object(
-                    ['status' => ['type' => 'string'], 'output' => ['type' => 'string'], 'error' => ['type' => 'string'], 'votes' => [], 'agents' => [], 'optional' => ['type' => 'boolean']]
+                    ['status' => self::TEXT, 'output' => self::TEXT, 'error' => self::TEXT, 'votes' => [], 'agents' => [], 'optional' => ['type' => 'boolean']]
                     + ($data === null ? [] : ['data' => $data]),
                 );
             }
 
             return [self::object([
                 'items' => ['type' => 'array', 'items' => self::object([
-                    'key' => [], 'index' => ['type' => 'integer'], 'status' => ['type' => 'string'], 'steps' => self::object($steps), 'error' => ['type' => 'string'],
+                    'key' => [], 'index' => ['type' => 'integer'], 'status' => self::TEXT, 'steps' => self::object($steps), 'error' => self::TEXT,
                 ])],
                 'matched' => ['type' => 'integer'],
                 'dropped' => ['type' => 'array'],

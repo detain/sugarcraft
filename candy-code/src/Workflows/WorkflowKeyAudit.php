@@ -108,6 +108,10 @@ final class WorkflowKeyAudit
         if (is_array($data['config'] ?? null)) {
             $this->check($data['config'], '"config"', WorkflowRegistry::YAML_CONFIG_KEYS);
         }
+        // One with other keys is `outputs:` as others know it, for which the parser has a better answer.
+        if (is_array($data['result'] ?? null) && array_key_exists('stage', $data['result'])) {
+            $this->check($data['result'], '"result"', WorkflowRegistry::YAML_RESULT_KEYS);
+        }
         foreach (self::maps($data['stages'] ?? null) as $i => $stage) {
             $this->stage($stage, is_string($stage['name'] ?? null) && $stage['name'] !== '' ? "stage '{$stage['name']}'" : 'stage #' . ($i + 1));
         }

@@ -21,6 +21,7 @@ use SugarCraft\Code\Workflows\PlanSurroundings;
 use SugarCraft\Code\Workflows\RunContextValue;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
+use SugarCraft\Code\Workflows\WorkflowAnswer;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowEngineInterface;
 use SugarCraft\Code\Workflows\WorkflowLinter;
@@ -589,6 +590,10 @@ final class WorkflowCommand implements HostCommand
         $closing = array_map(static fn (StageResult $stage): string => $stage->stageName, array_filter($result->stageResults, static fn (StageResult $stage): bool => $stage->closing));
         if ($closing !== []) {
             $response .= "\n\n" . Lang::t('host.workflow.report.closing', ['stages' => implode(', ', $closing)]);
+        }
+
+        if ($result->result !== null) {
+            $response .= "\n\n" . Lang::t('host.workflow.report.result') . "\n\n" . $result->result->shown(WorkflowAnswer::INLINE);
         }
 
         // P2-2: the run's announcements — `announce:` lines and the

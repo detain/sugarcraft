@@ -63,7 +63,10 @@ final class WorkflowRegistry
      * for the rider law. A key outside it is refused at load naming it and
      * this set — `maxToken:` beside `config:` used to load as nothing at all.
      */
-    public const YAML_WORKFLOW_KEYS = ['name', 'description', 'config', 'schemas', 'stages'];
+    public const YAML_WORKFLOW_KEYS = ['name', 'description', 'config', 'schemas', 'stages', 'result'];
+
+    /** The keys of a top-level `result:` map. */
+    public const YAML_RESULT_KEYS = ['stage', 'pointer'];
 
     /**
      * C6 (wf-impl): the `config:` keys this loader reads. A typo here was the
@@ -1877,6 +1880,16 @@ final class WorkflowRegistry
                     );
                 }
                 $builder = $builder->maxCost($cost);
+            }
+        }
+
+        if (array_key_exists('result', $data)) {
+            try {
+                $builder = $builder->result(is_string($data['result']) || is_array($data['result'])
+                    ? $data['result']
+                    : throw new \InvalidArgumentException('"result" must be a map with a stage, or a text, got ' . get_debug_type($data['result'])));
+            } catch (\InvalidArgumentException $e) {
+                throw new WorkflowLoadException("Workflow file {$yamlPath} {$e->getMessage()}", 0, $e);
             }
         }
 

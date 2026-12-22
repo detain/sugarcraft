@@ -138,7 +138,7 @@ final class BackgroundWorkflowRun
     }
 
     /**
-     * The compact summary: headline, a line per stage, the failures, what the
+     * The compact summary: headline, the run's result, a line per stage, the failures, what the
      * run announced, the report path and how to resume.
      */
     public static function summary(Workflow $workflow, WorkflowResult $result, ?string $reportPath, string $recordDirectory): string
@@ -153,6 +153,12 @@ final class BackgroundWorkflowRun
             $result->totalCost,
             $result->workflowId,
         )];
+        if ($result->result !== null) {
+            $file = WorkflowAnswer::store($result->result, $recordDirectory, $result->workflowId);
+            $lines[] = 'Result:';
+            $lines[] = $result->result->shown(WorkflowAnswer::MESSAGE, $file ?? $reportPath ?? '');
+            $lines[] = 'Stages:';
+        }
         foreach ($result->stageResults as $stage) {
             $ok = 0;
             $tokens = 0;
