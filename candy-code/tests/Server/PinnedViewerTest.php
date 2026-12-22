@@ -21,6 +21,7 @@ use SugarCraft\Code\Protocol\ServerContext;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
+use SugarCraft\Code\Usage;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 
@@ -158,6 +159,28 @@ final class PinnedViewerTest extends TestCase
 
         $this->owner->call('schedules.set', $add);
         self::assertContains('hourly', $names(), 'a writer that is not pinned adds one');
+    }
+
+    public function testTheWholeLedgerIsToItThatOfItsSessions(): void
+    {
+        foreach ([[$this->session, 5], [$this->session, 6], [$this->other, 100]] as [$sessionId, $tokens]) {
+            self::assertTrue($this->fixture->store->appendUsageRecord($sessionId, Usage::new($tokens, 0.5), 'model-of-' . $sessionId));
+        }
+        $all = static fn (WireClient $client, array $with = []): array => $client->call('usage.rollup', ['scope' => 'all'] + $with);
+
+        $pinned = $this->pinned([Scope::Read]);
+        foreach ([[], ['sessionId' => $this->session], ['days' => 7], ['sessions' => [$this->session, $this->other]]] as $with) {
+            $told = $all($pinned, $with);
+            self::assertSame([2, 11], [$told['totals']['calls'], $told['totals']['totalTokens']]);
+            self::assertSame(['model-of-' . $this->session], array_column($told['models'], 'model'));
+            self::assertSame(['model-of-' . $this->session], array_column($told['days'], 'model'));
+        }
+        self::assertSame(0, $all($pinned, ['sessions' => [$this->other]])['totals']['calls'], 'what a client asks for takes away, and adds nothing');
+
+        self::assertSame(111, $all($this->client('two', 'viewer', [Scope::Read], [$this->session, $this->other]))['totals']['totalTokens']);
+        self::assertSame(111, $all($this->client('every', 'viewer', [Scope::Read]))['totals']['totalTokens']);
+        self::assertSame(111, $all($this->owner)['totals']['totalTokens']);
+        self::assertSame(11, $all($this->owner, ['sessions' => [$this->session]])['totals']['totalTokens'], 'as a gateway asks for its pinned client');
     }
 
     // ── fixtures ────────────────────────────────────────────────────────

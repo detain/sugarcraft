@@ -62,7 +62,8 @@ final class UsageMethods
     {
         $scope = $params->enum('scope', ['session', 'all']);
         SessionProject::known($call, $params);
-        $sessionId = $scope === 'session' ? SessionMethods::sessionId($params) : null;
+        // Of a client pinned to sessions, "all" are those.
+        $sessions = $scope === 'session' ? SessionMethods::sessionId($params) : $call->sight($params)->sessions();
         $windowDays = null;
         if ($params->has('days')) {
             $asked = $params->int('days');
@@ -78,7 +79,7 @@ final class UsageMethods
             return self::answer([], [], false, 'no durable ledger store is open here', $retentionDays);
         }
 
-        $facts = UsageHostCommand::rollupFacts($store, $sessionId, $windowDays, $scope === 'all');
+        $facts = UsageHostCommand::rollupFacts($store, $sessions, $windowDays, $scope === 'all');
         if ($facts['days'] === null || $facts['models'] === null) {
             return self::answer([], [], false, (string) $facts['reason'], $retentionDays);
         }

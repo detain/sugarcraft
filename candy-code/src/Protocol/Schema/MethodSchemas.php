@@ -1131,7 +1131,8 @@ final class MethodSchemas
             'usage.rollup' => [
                 Schema::object([
                     'sessionId' => Schema::ref(D::SESSION_ID)->describe('Required when scope is "session" (the ledger half of the answer is that session\'s rows); ignored for scope "all".'),
-                    'scope' => Schema::enum(['session', 'all'])->describe('"session" folds one session\'s rows; "all" spans every session the durable ledger holds — the same pair `/usage` and `/usage all` answer.'),
+                    'scope' => Schema::enum(['session', 'all'])->describe('"session" folds one session\'s rows; "all" spans every session the durable ledger holds — the same pair `/usage` and `/usage all` answer — or, for a viewer pinned to sessions, those.'),
+                    'sessions' => $sessions,
                     'days' => Schema::enum([7, 30])->describe('Trim to the last N whole UTC days inclusive of today; omitted spans the whole ledger. Anything but 7 or 30 is refused, never folded into the whole history.'),
                 ], ['scope']),
                 Schema::object([

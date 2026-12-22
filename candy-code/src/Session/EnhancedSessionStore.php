@@ -3898,8 +3898,8 @@ final class EnhancedSessionStore
     /**
      * The durable ledger folded by DAY and MODEL — the rollup OBS-3's
      * `/usage` answers from. Days come back newest-first, models
-     * alphabetically inside a day; `$sessionId` narrows to one session and
-     * null spans every session the table holds. Rows written before the
+     * alphabetically inside a day; `$sessionId` narrows to one session, or to
+     * several, and null spans every session the table holds. Rows written before the
      * model was threaded carry a null model and group together under it —
      * the renderer says so honestly rather than inventing a name.
      *
@@ -3915,9 +3915,11 @@ final class EnhancedSessionStore
      * blind group, and the `≥` law (SES-1) says so wherever the group's
      * dollars are printed.
      *
+     * @param string|list<string>|null $sessionId
+     *
      * @return list<array{day: string, model: ?string, calls: int, totalTokens: int, costUsd: float, unpriced: bool}>
      */
-    public function usageDayModelRollups(?string $sessionId = null, ?int $windowDays = null): array
+    public function usageDayModelRollups(string|array|null $sessionId = null, ?int $windowDays = null): array
     {
         $clause = self::usageWindowClause($sessionId, $windowDays);
         $stmt = $this->pdo->prepare('
@@ -3950,9 +3952,11 @@ final class EnhancedSessionStore
      * trims exactly as {@see usageDayModelRollups()} does, so the totals
      * row, the model table and the day grid answer for one window.
      *
+     * @param string|list<string>|null $sessionId
+     *
      * @return list<array{model: ?string, calls: int, totalTokens: int, costUsd: float, unpriced: bool}>
      */
-    public function usageModelRollups(?string $sessionId = null, ?int $windowDays = null): array
+    public function usageModelRollups(string|array|null $sessionId = null, ?int $windowDays = null): array
     {
         $clause = self::usageWindowClause($sessionId, $windowDays);
         $stmt = $this->pdo->prepare('
@@ -3986,9 +3990,11 @@ final class EnhancedSessionStore
      * written before attribution existed — groups together under it rather
      * than being invented a name.
      *
+     * @param string|list<string>|null $sessionId
+     *
      * @return list<array{source: ?string, calls: int, totalTokens: int, delegatedTokens: int, costUsd: float, unpriced: bool}>
      */
-    public function usageSourceRollups(?string $sessionId = null, ?int $windowDays = null): array
+    public function usageSourceRollups(string|array|null $sessionId = null, ?int $windowDays = null): array
     {
         $clause = self::usageWindowClause($sessionId, $windowDays);
         $stmt = $this->pdo->prepare('
@@ -4028,9 +4034,11 @@ final class EnhancedSessionStore
      * behind a writer). A transaction the caller already holds on this
      * connection is the snapshot the caller meant; ride it, never nest.
      *
+     * @param string|list<string>|null $sessionId
+     *
      * @return array{days: list<array{day: string, model: ?string, calls: int, totalTokens: int, costUsd: float, unpriced: bool}>, models: list<array{model: ?string, calls: int, totalTokens: int, costUsd: float, unpriced: bool}>, sources: list<array{source: ?string, calls: int, totalTokens: int, delegatedTokens: int, costUsd: float, unpriced: bool}>}
      */
-    public function usageRollups(?string $sessionId = null, ?int $days = null): array
+    public function usageRollups(string|array|null $sessionId = null, ?int $days = null): array
     {
         $ownTransaction = false;
         try {
@@ -4079,13 +4087,19 @@ final class EnhancedSessionStore
      * keep the clause empty — the byte-identical SQL every pre-window row of
      * this store answered from.
      *
+     * @param string|list<string>|null $sessionId
+     *
      * @return array{where: string, params: list<string|int>}
      */
-    private static function usageWindowClause(?string $sessionId, ?int $windowDays): array
+    private static function usageWindowClause(string|array|null $sessionId, ?int $windowDays): array
     {
         $conditions = [];
         $params = [];
-        if ($sessionId !== null) {
+        if (\is_array($sessionId)) {
+            // SQLite reads `IN ()` as no row at all, which is what no session has.
+            $conditions[] = 'session_id IN (' . implode(', ', array_fill(0, \count($sessionId), '?')) . ')';
+            $params = $sessionId;
+        } elseif ($sessionId !== null) {
             $conditions[] = 'session_id = ?';
             $params[] = $sessionId;
         }

@@ -148,9 +148,11 @@ final class UsageHostCommand implements HostCommand
      * method, so no two surfaces can print different grids, different
      * totals, or different reasons for the same ledger at the same instant.
      *
+     * @param string|list<string>|null $sessionId one session, several, or null for every one
+     *
      * @return array<string, mixed>
      */
-    public static function rollupFacts(EnhancedSessionStore $store, ?string $sessionId, ?int $windowDays, bool $scopeAll): array
+    public static function rollupFacts(EnhancedSessionStore $store, string|array|null $sessionId, ?int $windowDays, bool $scopeAll): array
     {
         try {
             $rollups = $store->usageRollups($sessionId, $windowDays);

@@ -61,7 +61,7 @@ final class ClientSight
     public const MADE_OF_ROWS = ['session.export', 'workflow.runs'];
 
     /** The methods whose answer is about every session unless the `sessions` param says which. */
-    private const ACROSS_SESSIONS = ['session.list'];
+    private const ACROSS_SESSIONS = ['session.list', 'usage.rollup'];
 
     /** Methods about the server's directories and nothing else: refused to a viewer whatever its scopes. */
     private const ABOUT_DIRECTORIES = ['fs.listDirs'];
@@ -151,6 +151,12 @@ final class ClientSight
     public function isPinned(): bool
     {
         return $this->sessions !== null;
+    }
+
+    /** @return list<string>|null the sessions this client is about; null is every session */
+    public function sessions(): ?array
+    {
+        return $this->sessions;
     }
 
     /**

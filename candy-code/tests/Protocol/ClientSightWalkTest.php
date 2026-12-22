@@ -44,6 +44,7 @@ use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tools\ToolResult;
+use SugarCraft\Code\Usage;
 use SugarCraft\Code\Workflows\StepLabel;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
@@ -459,7 +460,7 @@ final class ClientSightWalkTest extends TestCase
                 $told[$method] = ($told[$method] ?? false) || \str_contains((string) \json_encode($this->owner->request($method, $with)), self::FOREIGN);
             }
         }
-        self::assertSame(['bg.list', 'permission.pending', 'schedules.list', 'session.list', 'session.shares'], \array_keys(\array_filter($told)), 'the owner is told, so there was something to keep from the viewer');
+        self::assertSame(['bg.list', 'permission.pending', 'schedules.list', 'session.list', 'session.shares', 'usage.rollup'], \array_keys(\array_filter($told)), 'the owner is told, so there was something to keep from the viewer');
         self::assertSame([true, true, true], [$walked[ServerMethods::HELLO]['resume'] ?? null, $walked['client.viewing']['sessionIds'] ?? null, $walked['client.viewing']['foreground'] ?? null], 'the keys of a map, the items of a list, a name of its own');
 
         // Following a session shows in what is heard later.
@@ -698,6 +699,7 @@ final class ClientSightWalkTest extends TestCase
         $this->owner->call('session.send', ['sessionId' => $session, 'text' => self::FOREIGN]);
         $this->fixture->run();
         $this->owner->call('session.share', ['sessionId' => $session]);
+        $this->fixture->store->appendUsageRecord($session, Usage::new(8, 0.1), self::FOREIGN);
         $this->fixture->backend->ask('their-call', 'Bash', ['command' => self::FOREIGN]);
         $this->fixture->run(0.08);
         self::assertSame([$session], \array_column($this->owner->call('permission.pending', ['sessionId' => $session])['items'], 'sessionId'));
