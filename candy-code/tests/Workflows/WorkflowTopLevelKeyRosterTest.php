@@ -129,9 +129,68 @@ final class WorkflowTopLevelKeyRosterTest extends TestCase
             '- stage \'e\' step #2 has unknown key "maxTokens" (it belongs under the top-level config:)',
             '- stage \'f\' agent #1 has unknown key "agent" (did you mean "type"?)',
         ], array_map(static fn (string $line, int $i): string => $i === 0 ? $line : explode('; supported keys', $line)[0], $lines, array_keys($lines)));
-        self::assertStringEndsWith('; supported keys: name, type, when, announce, command, timeout, cwd, retries; it also carries "steps", which only a type: map stage reads', $lines[4]);
-        self::assertStringEndsWith('it also carries "reviewers", which only a type: review-fix stage or step reads', $lines[5]);
+        self::assertStringEndsWith('; supported keys: name, type, when, announce, command, timeout, cwd, retries; it also carries "steps", which only a type: map stage reads (delete it; this stage runs its one command and nothing else)', $lines[4]);
+        self::assertStringContainsString('it also carries "reviewers", which only a type: review-fix stage or step reads (delete it, or write the whole loop: ', $lines[5]);
         self::assertStringNotContainsString('reviewers, ', $lines[1], 'a plain stage is not offered the keys of another type');
+    }
+
+    /** @return iterable<string, array{string, string}> a stage with a key of another shape, the stage to write */
+    public static function misplaced(): iterable
+    {
+        yield 'a command without its type' => ['{name: a, command: "make test", timeout: 5}', '`- {"name":"a","type":"command","command":["make","test"],"timeout":5}`'];
+        yield 'a command beside a prompt' => ['{name: a, command: [make], cwd: libs, prompt: p}', '`- {"name":"a","type":"command","command":["make"],"cwd":"libs"}` and leave the agent with its prompt: in a stage of its own'];
+        yield 'a directory for an agent' => ['{name: a, prompt: p, cwd: libs}', 'delete it and name the directory in the prompt, or let a command run there: `- {"name":"a","type":"command","command":["<program>"],"cwd":"libs"}`'];
+        yield 'a loop key' => ['{name: a, prompt: p, reviewers: []}', 'delete it, or write the whole loop: `- {"name":"a","type":"review-fix",'];
+        yield 'an agent in a command' => ['{name: a, type: command, command: [make], prompt: p}', 'or move the agent to a stage of its own: `- {"name":"a_agent","prompt":"<what it is to do>"}`'];
+        yield 'agents in a step' => ['{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p, parallel: true}]}', 'write each agent as a step of its own: `- {"name":"s","prompt":"<what it is to do>"}`'];
+    }
+
+    #[DataProvider('misplaced')]
+    public function testAKeyOfAnotherShapeIsAnsweredWithTheStageToWrite(string $stage, string $right): void
+    {
+        $this->assertRefused("name: r\nstages:\n  - {$stage}\n", $right);
+        preg_match('/`- (\{.*?\})`/', $right . '"}],"fixer":{"prompt":"p"}}`', $line);
+        if (json_decode($line[1] ?? '', true) !== null) {
+            self::assertCount(1, $this->registry()->fromYamlString("name: r\nstages:\n  - {$line[1]}\n")->stages);
+        }
+    }
+
+    /** @return iterable<string, array{string, string}> a plan with a key or type of another shape, what the refusal says of it */
+    public static function advised(): iterable
+    {
+        $plan = static fn (string $stage): string => "name: r\nstages:\n  - {$stage}\n";
+        yield 'a list of items' => [$plan('{name: a, prompt: p, from: {context: xs}}'), 'write `type: parallel` beside it'];
+        yield 'steps alone' => [$plan('{name: a, steps: [{name: s, prompt: p}]}'), 'write `type: map` and `from: {context: <key that holds the items>}` beside it'];
+        yield 'a command of a map' => [$plan('{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p}], command: [make]}'), 'make it one of the steps: `- {"name":"command","type":"command","command":["make"]}`'];
+        yield 'steps without a map' => [$plan('{name: a, from: {context: xs}, steps: [{name: s, prompt: p}]}'), 'write `type: map` beside it'];
+        yield 'one agent has no others' => [$plan('{name: a, prompt: p, minSuccess: 1}'), 'delete it, for there is one agent here'];
+        yield 'a loop without its type' => [$plan('{name: a, reviewers: [{name: x, prompt: p}], fixer: {prompt: p}}'), 'write `type: review-fix` beside it'];
+        yield 'capture of a command' => [$plan('{name: a, type: command, command: [make], capture: true}'), 'delete it; `{{a.output}}` is what the command printed'];
+        yield 'cache of a command' => [$plan('{name: a, type: command, command: [make], cache: true}'), 'is reached); delete it'];
+        yield 'capture of a step' => [$plan('{name: a, type: map, from: {context: xs}, steps: [{name: s, prompt: p, capture: true}]}'), 'move it up to the stage, beside steps:'];
+        yield 'a workflow in a step' => [$plan('{name: a, type: map, from: {context: xs}, steps: [{name: s, uses: x}]}'), 'give it a stage of its own'];
+        yield 'a command as a line' => [$plan('{name: a, type: command, command: "make test | tail"}'), 'write `command: ["bash","-c","make test | tail"]`'];
+        yield 'agent_type' => [$plan('{name: a, prompt: p, agent_type: coder}'), '"agent_type" (did you mean "agent"?)'];
+        yield 'agent_type of a lane' => [$plan('{name: a, type: parallel, agents: [{agent_type: coder, prompt: p}]}'), '"agent_type" (did you mean "type"?)'];
+        yield 'steps of a document' => ["name: r\nsteps: []\nstages: [{name: a, prompt: p}]\n", '"steps" (did you mean "stages"?)'];
+        yield 'instructions' => [$plan('{name: a, instructions: p}'), '"instructions" (did you mean "prompt"?)'];
+        yield 'needs' => [$plan('{name: a, prompt: p, needs: [b]}'), '"needs" (delete it: stages run in the order they are written'];
+        yield 'dependsOn' => [$plan('{name: a, prompt: p, dependsOn: b}'), '"dependsOn" (delete it: stages run in the order they are written'];
+        yield 'context of a workflow' => [$plan('{name: a, uses: x, context: {b: 1}}'), '"context" (did you mean "with"?)'];
+        yield 'items' => [$plan('{name: a, prompt: p, items: [1]}'), '"items" (one agent per item is `type: parallel` with `from: {context: <key>}`'];
+        yield 'items of a map' => [$plan('{name: a, type: map, items: [1], steps: [{name: s, prompt: p}]}'), '"items" (did you mean "from"?)'];
+        yield 'run of a command' => [$plan('{name: a, type: command, run: make}'), '"run" (did you mean "command"?)'];
+        yield 'run alone' => [$plan('{name: a, run: make}'), '"run" (a stage that runs a command has `type: command`'];
+        yield 'maxRounds' => [$plan('{name: a, type: review-fix, reviewers: [], fixer: {prompt: p}, maxRounds: 3}'), '"maxRounds" (did you mean "max"?)'];
+        yield 'type: foreach' => [$plan('{name: a, type: foreach, prompt: p}'), 'One agent per item is `type: parallel` with from:'];
+        yield 'type: shell' => [$plan('{name: a, type: shell, prompt: p}'), 'A command is `type: command`'];
+    }
+
+    /** What other tools call it, and what its place reads ({@see \SugarCraft\Code\Workflows\WorkflowKeyRemedy}). */
+    #[DataProvider('advised')]
+    public function testAKeyOfAnotherToolIsAnsweredWithOurs(string $plan, string $says): void
+    {
+        $this->assertRefused($plan, $says);
     }
 
     private function assertRefused(string $yaml, string $needle): void

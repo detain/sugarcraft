@@ -156,7 +156,9 @@ tasks and steps included, so one correction is enough. A key close to one that i
 read there says so (`(did you mean "maxTokens"?)`), and a key that belongs
 elsewhere says where: `(it belongs under the top-level config:)`, `(it belongs on
 the stage)`, `(only a type: review-fix stage or step reads it)`. The supported keys
-listed are those of that stage's own type.
+listed are those of that stage's own type. A name another tool uses is answered
+with ours (`instructions` with `prompt`, `needs` with the order of the stages),
+and a key or a `type:` of another shape of stage with the stage to write.
 
 **`config.stopOnFirstFailure`** is the PHP builder's
 `->stopOnFirstFailure()` spelled in YAML. It is a strict boolean like

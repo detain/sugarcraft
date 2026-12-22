@@ -243,7 +243,9 @@ final class WorkflowKeyAudit
                 continue;
             }
             if (in_array($key, $misplaced, true)) {
-                $keys[] = [$key, 'misplaced', $why ?? 'which only ' . (self::owner($key) ?? 'another stage type') . ' reads'];
+                $keys[] = [$key, 'misplaced', $why === null
+                    ? 'which only ' . (self::owner($key) ?? 'another stage type') . ' reads (' . WorkflowKeyRemedy::onStage($key, $map) . ')'
+                    : "{$why} (" . WorkflowKeyRemedy::onStep($key, $map) . ')'];
             } elseif (!in_array($key, $known, true)) {
                 $keys[] = [$key, 'unknown', self::hint($key, $supported)];
             }
@@ -257,6 +259,10 @@ final class WorkflowKeyAudit
     private static function hint(string $key, array $supported): string
     {
         $owner = self::owner($key);
+        $alias = WorkflowKeyRemedy::alias($key, $supported);
+        if ($alias !== null) {
+            return $alias;
+        }
         if ($owner !== null) {
             return " (only {$owner} reads it)";
         }

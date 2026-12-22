@@ -17,6 +17,9 @@ final class CommandStart
 {
     private const OPERATOR = '/^(?:\|\|?|&&?|;|[012]?>{1,2}(?:&[012]|.+)?|<{1,3}|&>.*)$/';
 
+    /** What only a shell gives a meaning. */
+    private const SHELL_ONLY = '/[|&;<>$`"\'\\\\*?()#~]/';
+
     /** Programs that are given such words on purpose. */
     private const TAKES_OPERATORS = ['find', 'expr', 'test', '[', 'xargs', 'echo', 'printf', 'grep', 'egrep', 'rg', 'awk', 'jq'];
 
@@ -45,6 +48,22 @@ final class CommandStart
         return self::words($argv) ?? ($root === null ? null : self::missing($argv, $cwd, $root, $mayBeMade));
     }
 
+    /**
+     * The words of a command written as one line; a line only a shell can read
+     * is handed to one.
+     *
+     * @return list<string>
+     */
+    public static function argv(string $line): array
+    {
+        $line = trim($line);
+        if (preg_match(self::SHELL_ONLY, (string) preg_replace('/\{\{[^{}]*\}\}/', 'x', $line)) === 1) {
+            return ['bash', '-c', $line];
+        }
+
+        return preg_split('/\s+(?![^{}]*\}\})/', $line) ?: [$line];
+    }
+
     /** @param list<string> $argv */
     private static function words(array $argv): ?string
     {
@@ -52,7 +71,7 @@ final class CommandStart
         $plain = (string) preg_replace('/\{\{[^{}]*\}\}/', 'x', $program);
         if (preg_match('/\s/', $plain) === 1 && !is_file($program)) {
             return '"' . $program . '" is one word, and there is no program of that name. Write command: '
-                . self::json(preg_match('/[|&;<>$`"\'\\\\*?()#~]/', $plain) === 1 ? ['bash', '-c', self::joined($argv)] : [...self::split($program), ...\array_slice($argv, 1)]) . '.';
+                . self::json(\count($argv) === 1 || preg_match(self::SHELL_ONLY, $plain) !== 1 ? [...self::argv($program), ...\array_slice($argv, 1)] : ['bash', '-c', self::joined($argv)]) . '.';
         }
         if (preg_match('/^[A-Za-z_]\w*=/', $program) === 1) {
             return "\"{$program}\" sets a variable only in a shell; here it is taken for the program. Write command: " . self::json(['env', ...$argv]) . '.';
@@ -125,12 +144,6 @@ final class CommandStart
                 : substr(CommandStageRunner::commandLine(['x', $word]), 2),
             $argv,
         ));
-    }
-
-    /** @return list<string> $line at its spaces, a `{{token}}` kept whole */
-    private static function split(string $line): array
-    {
-        return preg_split('/\s+(?![^{}]*\}\})/', trim($line)) ?: [$line];
     }
 
     /** @param list<string> $argv */

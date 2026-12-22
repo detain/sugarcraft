@@ -125,9 +125,7 @@ final class PlanPromptLint
         if (preg_match('/<[\w -]+>/', $command, $blank) === 1) {
             return "{$why} This one cannot be a command stage yet, because no token holds {$blank[0]}: a word of a command can be an earlier stage's whole output ({{name.output}}), a member of its JSON answer ({{name.member}}) or a value of the context ({{key}}). Have the program find it, use a fixed value, or have an earlier stage answer it.";
         }
-        $argv = preg_match('/[|&;<>$`"\'\\\\*?()#~]/', (string) preg_replace('/\{\{[^{}]*\}\}/', '', $command)) === 1
-            ? ['bash', '-c', $command]
-            : (preg_split('/\s+(?![^{}]*\}\})/', $command) ?: [$command]);
+        $argv = CommandStart::argv($command);
         $stage = ['name' => $place['name'] ?? $task->name ?? 'run', 'type' => 'command', 'command' => $argv]
             + ($task->timeout === null ? [] : ['timeout' => $task->timeout]);
         $line = json_encode($stage, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);

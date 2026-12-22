@@ -1533,14 +1533,14 @@ final class WorkflowRegistry
                 // a pipeline list is named, never silently dropped (rider law).
                 if (!$isParallel && $stageType !== 'map' && array_key_exists('from', $stage)) {
                     throw new WorkflowLoadException(
-                        "{$where} carries \"from\", which only a parallel or map stage can fan out"
+                        "{$where} carries \"from\", which only a parallel or map stage can fan out; " . WorkflowKeyRemedy::onStage('from', $stage)
                     );
                 }
                 // P1-2: `steps:` is the map body; anywhere else it names
                 // nothing the stage would run.
                 if ($stageType !== 'map' && array_key_exists('steps', $stage)) {
                     throw new WorkflowLoadException(
-                        "{$where} carries \"steps\", which only a \"type: map\" stage runs"
+                        "{$where} carries \"steps\", which only a \"type: map\" stage runs; " . WorkflowKeyRemedy::onStage('steps', $stage)
                     );
                 }
                 // The loop's own keys name nothing on any other shape.
@@ -1548,7 +1548,7 @@ final class WorkflowRegistry
                     foreach (self::REVIEW_FIX_ONLY_KEYS as $loopKey) {
                         if (array_key_exists($loopKey, $stage)) {
                             throw new WorkflowLoadException(
-                                "{$where} carries \"{$loopKey}\", which only a \"type: review-fix\" stage reads"
+                                "{$where} carries \"{$loopKey}\", which only a \"type: review-fix\" stage reads; " . WorkflowKeyRemedy::onStage($loopKey, $stage)
                             );
                         }
                     }
@@ -1557,12 +1557,12 @@ final class WorkflowRegistry
                 // else it names nothing the stage would run.
                 if ($stageType !== 'command' && array_key_exists('command', $stage)) {
                     throw new WorkflowLoadException(
-                        "{$where} carries \"command\", which only a \"type: command\" stage runs"
+                        "{$where} carries \"command\", which only a \"type: command\" stage runs; " . WorkflowKeyRemedy::onStage('command', $stage)
                     );
                 }
                 if ($stageType !== 'command' && array_key_exists('cwd', $stage)) {
                     throw new WorkflowLoadException(
-                        "{$where} carries \"cwd\", which only a \"type: command\" stage reads (an agent works in the session's root, or in its own tree with \"isolation: worktree\")"
+                        "{$where} carries \"cwd\", which only a \"type: command\" stage reads (an agent works in the session's root, or in its own tree with \"isolation: worktree\"); " . WorkflowKeyRemedy::onStage('cwd', $stage)
                     );
                 }
                 // P1-3: partial-failure tolerance is a fan-out affordance —
@@ -1570,7 +1570,7 @@ final class WorkflowRegistry
                 // `uses:`, whose body is another workflow's stages).
                 if (array_key_exists('minSuccess', $stage) && ((!$isParallel && $stageType !== 'map') || array_key_exists('uses', $stage))) {
                     throw new WorkflowLoadException(
-                        "{$where} carries \"minSuccess\", which only a parallel or map stage can tolerate failures with"
+                        "{$where} carries \"minSuccess\", which only a parallel or map stage can tolerate failures with; " . WorkflowKeyRemedy::onStage('minSuccess', $stage)
                     );
                 }
                 // S3: the capture flag is stage-scoped like `parallel:` — a
@@ -1654,18 +1654,18 @@ final class WorkflowRegistry
                     foreach (['tasks', 'agents', 'task', 'verifier', 'stages'] as $body) {
                         if (array_key_exists($body, $stage)) {
                             throw new WorkflowLoadException(
-                                "{$where} carries \"{$body}\", which a type: command stage cannot (its body is the \"command\" list)"
+                                "{$where} carries \"{$body}\", which a type: command stage cannot (its body is the \"command\" list); " . WorkflowKeyRemedy::onStage($body, $stage)
                             );
                         }
                     }
                     if ($capture) {
                         throw new WorkflowLoadException(
-                            "{$where} carries \"capture\", which a type: command stage cannot (its stdout is the row itself)"
+                            "{$where} carries \"capture\", which a type: command stage cannot (its stdout is the row itself); " . WorkflowKeyRemedy::onStage('capture', $stage)
                         );
                     }
                     if ($cache) {
                         throw new WorkflowLoadException(
-                            "{$where} carries \"cache\", which a type: command stage cannot (a command re-runs every time it is reached)"
+                            "{$where} carries \"cache\", which a type: command stage cannot (a command re-runs every time it is reached); " . WorkflowKeyRemedy::onStage('cache', $stage)
                         );
                     }
                     // `timeout` and `retries` are task keys too; every other
@@ -1673,7 +1673,7 @@ final class WorkflowRegistry
                     foreach (array_diff(self::YAML_TASK_KEYS, ['name'], CommandOptions::KEYS) as $taskKey) {
                         if (array_key_exists($taskKey, $stage)) {
                             throw new WorkflowLoadException(
-                                "{$where} carries \"{$taskKey}\", which a type: command stage cannot (no agent runs in it; beside \"command\" it reads " . implode(', ', CommandOptions::KEYS) . ', when and announce)'
+                                "{$where} carries \"{$taskKey}\", which a type: command stage cannot (no agent runs in it; beside \"command\" it reads " . implode(', ', CommandOptions::KEYS) . ', when and announce); ' . WorkflowKeyRemedy::onStage($taskKey, $stage)
                             );
                         }
                     }
@@ -2095,7 +2095,7 @@ final class WorkflowRegistry
         throw new WorkflowLoadException(
             "{$where} declares type: {$type}; supported stage types are "
             . implode(', ', $supported)
-            . ", and {$last} — the same list the engine dispatches on"
+            . ", and {$last} — the same list the engine dispatches on" . WorkflowKeyRemedy::type($type)
         );
     }
 
@@ -2927,7 +2927,7 @@ final class WorkflowRegistry
             foreach (WorkflowKeyAudit::NOT_ON_A_STEP as $stageOnly) {
                 if (array_key_exists($stageOnly, $step)) {
                     throw new WorkflowLoadException(
-                        "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task, one verification sub-stage or one command list)"
+                        "{$at} carries \"{$stageOnly}\", which a map step cannot (a step is one task, one verification sub-stage or one command list); " . WorkflowKeyRemedy::onStep($stageOnly, $step)
                     );
                 }
             }
@@ -3525,6 +3525,7 @@ final class WorkflowRegistry
             throw new WorkflowLoadException(
                 "{$where} \"command\" must be a non-empty list of non-empty strings, got "
                 . ($value === null ? 'nothing' : get_debug_type($value))
+                . (is_string($value) && trim($value) !== '' ? '; write `command: ' . json_encode(CommandStart::argv($value), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . '`' : '')
             );
         }
 
