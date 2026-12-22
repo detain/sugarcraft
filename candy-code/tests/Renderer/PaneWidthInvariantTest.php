@@ -129,9 +129,10 @@ final class PaneWidthInvariantTest extends TestCase
      *
      * - `prose` / `long word` go through SugarMarkdown's paragraph wrap, which the
      *   width now switches on.
-     * - `fenced code` / `wide table` are the ones SugarMarkdown deliberately does
-     *   NOT wrap ("they have their own width semantics"), so they are what
-     *   proves threading the width in is not on its own the fix.
+     * - `fenced code` is the one SugarMarkdown deliberately does NOT wrap ("they
+     *   have their own width semantics"), so it is what proves threading the
+     *   width in is not on its own the fix. `wide table` folds inside its
+     *   columns, see {@see testATableAndACodeBlockKeepTheirShapeInTheFrame()}.
      * - `cjk` / `emoji` are double-width cells, where a byte- or
      *   character-counting fitter passes and a cell-counting one is required.
      *
@@ -305,6 +306,36 @@ final class PaneWidthInvariantTest extends TestCase
             self::proseRows(Renderer::render($streaming), $text),
             'a streaming reply must already be wrapped the way the settled one will be',
         );
+    }
+
+    public function testATableAndACodeBlockKeepTheirShapeInTheFrame(): void
+    {
+        $code = ["def greet(name):", '    for i in range(2):', "        print('é', name)"];
+        $reply = "```python\n" . implode("\n", $code) . "\n```\n\n"
+            . "| Option | When to use it | Cost |\n|---|---|---:|\n"
+            . '| inline | Small helpers that only one caller needs, 日本語の挨拶 and all, that nobody will ever '
+            . "want to test on their own | 1 |\n| queue | Slow work | 340 |\n";
+
+        foreach ([52, 80, 120, 200] as $cols) {
+            foreach ([
+                'settled' => new Chat(history: [Message::user('q'), Message::assistant($reply)], rows: 60, cols: $cols),
+                'streaming' => new Chat(history: [Message::user('q')], inFlight: true, streamingText: $reply, rows: 60, cols: $cols),
+            ] as $state => $chat) {
+                $rows = array_map(rtrim(...), explode("\n", self::plain($chat->view())));
+
+                $at = array_search($code[0], $rows, true);
+                self::assertIsInt($at, "$state at $cols columns: the code starts at column 0");
+                self::assertSame($code, \array_slice($rows, $at, 3), "$state at $cols columns: indentation");
+
+                // The input box further down has two rules of its own.
+                $table = array_values(array_filter($rows, static fn (string $row): bool => str_starts_with($row, '│') && !str_starts_with($row, '│ >')));
+                self::assertGreaterThanOrEqual(4, \count($table));
+                foreach ($table as $row) {
+                    self::assertSame(4, preg_match_all('/[│┼]/u', $row), "$state at $cols columns: $row");
+                    self::assertSame(Width::string($table[0]), Width::string($row));
+                }
+            }
+        }
     }
 
     /**

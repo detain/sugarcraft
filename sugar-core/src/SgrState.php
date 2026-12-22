@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Core;
 
 use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Parser;
 use SugarCraft\Core\Util\Token;
 
 /**
@@ -392,6 +393,45 @@ final class SgrState
     {
         return ($this->isDefault() ? '' : Ansi::reset())
             . ($this->hasOpenLink() ? self::osc8('') : '');
+    }
+
+    /**
+     * The rows of one wrapped text, each made self-contained: styling and a
+     * hyperlink still open at the end of a row are closed there and opened
+     * again at the start of the next. `Width::wrapAnsi()` keeps escapes in
+     * place but does not balance them, so a caller that puts something beside
+     * a row (a table border, a neighbor cell) needs this first.
+     *
+     * Rows that inherit nothing and leave nothing open come back unchanged.
+     * Unlike {@see apply()} on a single state, a reset inside a row does not
+     * end the link here: a terminal keeps it open until its closing OSC 8, so
+     * `[**bold** text](url)` cut after the bold still needs the close.
+     *
+     * @param  list<string> $rows
+     * @return list<string>
+     */
+    public static function balanceRows(array $rows): array
+    {
+        if (!str_contains(implode('', $rows), "\x1b")) {
+            return $rows;
+        }
+
+        $sgr = self::initial();
+        $link = self::initial();
+        $parser = new Parser();
+        $out = [];
+        foreach ($rows as $row) {
+            $open = $sgr->toPrefix() . ($link->hasOpenLink() ? self::osc8($link->linkUri) : '');
+            foreach ($parser->parse($row) as $token) {
+                $sgr->applyCsi($token);
+                $link->applyOsc($token);
+            }
+            $out[] = $open . $row
+                . ($sgr->isDefault() ? '' : Ansi::reset())
+                . ($link->hasOpenLink() ? self::osc8('') : '');
+        }
+
+        return $out;
     }
 
     /**

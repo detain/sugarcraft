@@ -16,9 +16,9 @@ Plain paragraph with [1mbold[0m, [3mitalic[0m, [9mstrike[0m and inline cod
 ────────────────────────────────────────
 
 <?php
-     [3m// a comment about the value[0m         
-$count = 42;        
+[3m// a comment about the value[0m
+$count = 42;
 $label = "text";
- [1mfunction[0m greet(string $name): string { [1mreturn[0m "hi {$name}"; }
+[1mfunction[0m greet(string $name): string { [1mreturn[0m "hi {$name}"; }
 
 plain fenced block

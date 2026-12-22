@@ -16,9 +16,9 @@ Plain paragraph with bold, italic, strike and inline code, plus a ]8;;https://e
 ────────────────────────────────────────
 
 <?php
-     // a comment about the value         
-$count = 42;        
+// a comment about the value
+$count = 42;
 $label = "text";
- function greet(string $name): string { return "hi {$name}"; }
+function greet(string $name): string { return "hi {$name}"; }
 
 plain fenced block

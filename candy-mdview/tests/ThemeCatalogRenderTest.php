@@ -16,6 +16,8 @@ use SugarCraft\MdView\RenderCommand;
  * sugar-markdown's Theme::catalogByName(). The goldens under
  * tests/fixtures/themes were rendered before the lookup moved, so a
  * catalog that drifts from the old per-name factories fails here.
+ * Their fenced block was rendered again when sugar-markdown stopped
+ * padding the lines of a highlighted fence; nothing else in them changed.
  */
 final class ThemeCatalogRenderTest extends TestCase
 {

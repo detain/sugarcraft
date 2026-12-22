@@ -290,4 +290,35 @@ final class TableTest extends TestCase
         // Cap 5, 2-space gap → 3 content cells, scaled 6:1 → 2 and 1 (floor).
         $this->assertSame('ab   ', $out);
     }
+
+    /** A cell with several lines is as wide as its widest line, not as all of them together. */
+    public function testAMultiLineCellIsMeasuredByItsWidestLine(): void
+    {
+        $this->assertSame(
+            "┌──────┬─────┐\n"
+            . "│ ab   │ one │\n"
+            . "│ 日本 │     │\n"
+            . "│ e\u{301}    │     │\n"
+            . "├──────┼─────┤\n"
+            . "│ x    │  y  │\n"
+            . "│      │  zz │\n"
+            . "└──────┴─────┘",
+            Table::new()
+                ->headers("ab\n日本\ne\u{301}", 'one')
+                ->row('x', " y\r\n zz")
+                ->border(Border::normal())
+                ->render(),
+        );
+    }
+
+    public function testStylingOpenAcrossACellBreakNeverReachesTheBorder(): void
+    {
+        $this->assertSame(
+            "┌────┬───┐\n"
+            . "│ \x1b[31mab\x1b[0m │ x │\n"
+            . "│ \x1b[0m\x1b[31mc\x1b[0m  │   │\n"
+            . "└────┴───┘",
+            Table::new()->row("\x1b[31mab\nc\x1b[0m", 'x')->border(Border::normal())->render(),
+        );
+    }
 }

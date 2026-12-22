@@ -275,6 +275,10 @@ $styled = Table::new()
 echo $styled;
 ```
 
+A cell may hold several lines: the column is as wide as the widest of them,
+the row as tall as its tallest cell, and styling left open at a line break is
+carried to the cell's next line without touching the border.
+
 ## Trees & lists
 
 ```php

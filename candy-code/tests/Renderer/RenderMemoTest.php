@@ -447,10 +447,9 @@ final class RenderMemoTest extends TestCase
      * The same scaling law the brief asked for (8x content, <=3x time),
      * counted rather than timed: idle repaint frames of an open-tail reply
      * do no counted work at all, and the same at either fence size. Growth
-     * frames of a single unclosed fence stay whole-tail renders until
-     * SugarMarkdown stops padding every fenced line to the block's widest
-     * row - a splice there would not be byte-identical (cl-4 FIX-B probe:
-     * appending a longer line REWRITES the earlier rows' padding bytes).
+     * frames of a single unclosed fence stay whole-tail renders: a later line
+     * can re-tokenise the ones above it, so a splice would not be
+     * byte-identical.
      * Counted work, the house shape of
      * {@see self::testAWarmFrameIsMuchCheaperThanAColdOne()}.
      */
@@ -1760,7 +1759,8 @@ final class RenderMemoTest extends TestCase
             . "```php\n# not a heading inside a fence\n\n# still not\n```\n\n"
             . "## Second\n\n- item one\n- item two\n\n  continued item\n\n"
             . "# After a list\n\n> quote line\n> more\n\n"
-            . "# After a quote\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+            . "# After a quote\n\n| a | b |\n|---|---|\n| 1 | 2 |\n"
+            . "| long | many words in **one cell that** do not fit a narrow pane 文字 and `more` besides, so it wraps |\n\n"
             . "<div>\n\n# inside html?\n\n</div>\n\n"
             . "# CJK 文字\n\n文字文字文字 " . str_repeat('word ', 30) . "\n\n"
             . "    indented code\n\n# Refs\n\nSee [the ref] and ![an image][ref] and [missing].\n\n"
@@ -1780,7 +1780,7 @@ final class RenderMemoTest extends TestCase
         $raw = Sanitize::stripZoneSentinels($partial);
 
         try {
-            $body = rtrim((new Markdown($theme->markdown, wrapWidth: $width))->render($raw));
+            $body = rtrim((new Markdown($theme->markdown, wrapWidth: $width, tableColumnWrap: true))->render($raw));
         } catch (\Throwable) {
             // A partial cut inside a UTF-8 sequence: CommonMark rejects it.
             $body = (new ReflectionMethod(Renderer::class, 'untrusted'))->invoke(null, $raw);

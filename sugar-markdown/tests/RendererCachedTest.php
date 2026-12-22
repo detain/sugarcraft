@@ -43,6 +43,16 @@ final class RendererCachedTest extends TestCase
         $this->assertNotSame(Renderer::cached($theme, 40), Renderer::cached($theme, null));
     }
 
+    public function testTheWrappingTableModeIsPartOfTheKey(): void
+    {
+        $theme = Theme::dark();
+
+        $this->assertNotSame(Renderer::cached($theme, 40), Renderer::cached($theme, 40, true));
+        $this->assertSame(Renderer::cached($theme, 40, true), Renderer::cached($theme, 40, true));
+        $this->assertTrue(Renderer::cached($theme, 40, true)->tableColumnWrap);
+        $this->assertFalse(Renderer::cached($theme, 40)->tableColumnWrap);
+    }
+
     public function testEqualButDistinctThemesGetDistinctRenderers(): void
     {
         // Identity, not value: the cache must never hand a renderer built

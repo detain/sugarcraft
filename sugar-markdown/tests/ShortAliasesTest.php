@@ -64,6 +64,7 @@ final class ShortAliasesTest extends TestCase
     {
         yield 'baseURL' => ['withBaseURL', 'baseURL', 'https://example.com/', "[a](rel)\n"];
         yield 'inline-table-links' => ['withInlineTableLinks', 'inlineTableLinks', false, "| a | b |\n|---|---|\n| [x](https://e.com) | y |\n"];
+        yield 'table-column-wrap' => ['withTableColumnWrap', 'tableColumnWrap', true, "| alpha | beta |\n|-------|------|\n| one   | two  |\n"];
         yield 'table-column-budget' => ['withTableColumnBudget', 'tableColumnBudget', true, "| alpha | beta |\n|-------|------|\n| one   | two  |\n"];
         yield 'fence-column-budget' => ['withFenceColumnBudget', 'fenceColumnBudget', true, "```\nlong line of code that would overflow a narrow pane\n```\n"];
         yield 'preserved-new-lines' => ['withPreservedNewLines', 'preservedNewLines', true, "one\n\ntwo\n\n\nthree\n"];

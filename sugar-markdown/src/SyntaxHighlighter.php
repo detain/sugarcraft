@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace SugarCraft\Markdown;
 
+use SugarCraft\Markdown\Render\LinePainter;
 use SugarCraft\Markdown\Style\StyleCascade;
 
 use SugarCraft\Core\Syntax\RegexHighlighter;
 use SugarCraft\Core\Syntax\TokenKind;
+use SugarCraft\Style\Style;
 
 /**
  * Lightweight regex-based syntax highlighter for fenced code blocks.
@@ -58,17 +60,21 @@ final class SyntaxHighlighter
      * @param bool $lineNumbers When true, each line is prefixed with its 1-based
      *                          line number styled using the theme's comment slot,
      *                          joined to the code by {@see GUTTER_SEPARATOR}.
+     * @param int|null $slabWidth Widest a code block with a background is filled to
+     *                          (null = its widest line). Pass the pane width so one
+     *                          over-long line does not push the fill of every
+     *                          other line past the pane.
      */
-    public static function highlight(string $code, string $language, Theme $theme, bool $lineNumbers = false): string
+    public static function highlight(string $code, string $language, Theme $theme, bool $lineNumbers = false, ?int $slabWidth = null): string
     {
         // DoS guard: skip tokenisation for oversized input and fall back
         // to the plain code-block style, exactly as the unknown-language
         // path does below. Keeps highlighting a bounded-cost operation.
         if (strlen($code) > self::MAX_HIGHLIGHT_BYTES) {
-            return $theme->codeBlock?->render($code) ?? $code;
+            return LinePainter::block($theme->codeBlock, $code, $slabWidth);
         }
 
-        $highlighted = self::renderSpans($code, $language, $theme);
+        $highlighted = LinePainter::frame($theme->codeBlock, self::renderSpans($code, $language, $theme), $slabWidth);
 
         if (!$lineNumbers) {
             return $highlighted;
@@ -91,36 +97,43 @@ final class SyntaxHighlighter
 
     /**
      * Delegate tokenisation to sugar-core's pure lexer, then style each span
-     * via the matching {@see Theme} slot. Byte-for-byte equivalent to the old
-     * inline tokeniser: a {@see TokenKind::Plain} span (gap/tail text, or the
-     * whole input for an unknown language / degraded regex) styles through the
-     * base code-block slot; a classified span styles through its slot with the
-     * same base/raw fallback chain.
+     * via the matching {@see Theme} slot: a {@see TokenKind::Plain} span
+     * (gap/tail text, or the whole input for an unknown language / degraded
+     * regex) through the base code-block slot, a classified span through its
+     * own slot over that base. Spans are painted line by line, because a span
+     * may hold newlines and its last line continues into the next span
+     * ({@see LinePainter}). With the SGR stripped, the result is the source.
      */
     private static function renderSpans(string $code, string $language, Theme $theme): string
     {
-        $spans = (new RegexHighlighter())->tokenize($code, $language);
-
-        $base = $theme->codeBlock ?? null;
-        $out  = '';
-        foreach ($spans as $span) {
-            $style = match ($span->kind) {
-                TokenKind::Comment     => $theme->comment,
-                TokenKind::StringToken => $theme->string,
-                TokenKind::Keyword     => $theme->keyword,
-                TokenKind::Number      => $theme->number,
-                TokenKind::Plain       => null,
-            };
-            if ($style !== null && $base !== null) {
-                // The block base carries the pane-wide background/faint; a
-                // token colour rides on top of it instead of replacing it
-                // (M21 - no patchy band across the highlighted fence).
-                $out .= StyleCascade::merge($base, $style)->render($span->text);
-            } else {
-                $out .= $style?->render($span->text) ?? ($base?->render($span->text) ?? $span->text);
-            }
+        $base = LinePainter::textStyle($theme->codeBlock);
+        // One merge per token kind, not one per span: a fence repeats four
+        // kinds over thousands of spans.
+        $styles = [];
+        $out = '';
+        foreach ((new RegexHighlighter())->tokenize($code, $language) as $span) {
+            $style = $styles[$span->kind->name] ??= self::styleFor($span->kind, $theme, $base);
+            $out .= LinePainter::paint($style, $span->text);
         }
 
         return $out;
+    }
+
+    /**
+     * The block base carries the pane-wide background/faint; a token color
+     * rides on top of it instead of replacing it (M21 - no patchy band across
+     * the highlighted fence).
+     */
+    private static function styleFor(TokenKind $kind, Theme $theme, Style $base): Style
+    {
+        $style = match ($kind) {
+            TokenKind::Comment     => $theme->comment,
+            TokenKind::StringToken => $theme->string,
+            TokenKind::Keyword     => $theme->keyword,
+            TokenKind::Number      => $theme->number,
+            TokenKind::Plain       => null,
+        };
+
+        return $style === null ? $base : StyleCascade::merge($base, $style);
     }
 }

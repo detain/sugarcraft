@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace SugarCraft\Markdown\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
+use SugarCraft\Markdown\Renderer;
 use SugarCraft\Markdown\SyntaxHighlighter;
 use SugarCraft\Markdown\Theme;
 use SugarCraft\Style\Style;
@@ -903,5 +907,125 @@ final class SyntaxHighlighterTest extends TestCase
         // negative assertion below is meaningful, not vacuous.
         $this->assertStringNotContainsString("\x1b[93m", $out);
         self::assertNumberStyled('1', SyntaxHighlighter::highlight('x = 1;', 'php', $theme));
+    }
+
+    /** @return iterable<string, array{string, string}> one multi-line sample per lexer family */
+    public static function indentedSources(): iterable
+    {
+        yield 'php' => ['php', "<?php\nfunction greet(string \$n): string\n{\n    return sprintf('Hi, %s', \$n); // 42\n}\n\n/* a\n * b\n */"];
+        yield 'js' => ['js', "function f(x) {\n  const s = `a\n    b`;\n  return x + 1; // done\n}"];
+        yield 'ts' => ['ts', "interface A {\n  n: number;\n}\nconst a: A = { n: 1 };"];
+        yield 'json' => ['json', "{\n  \"a\": [\n    1,\n    true\n  ]\n}"];
+        yield 'python' => ['python', "def f(x):\n    if x:\n        return 'é'  # note\n    return None"];
+        yield 'go' => ['go', "func main() {\n\tfmt.Println(\"x\")\n\treturn\n}"];
+        yield 'bash' => ['bash', "if [ -f x ]; then\n  echo \"hi\" # note\nfi"];
+        yield 'sql' => ['sql', "SELECT id,\n       'x' AS y\n  FROM t -- note\n WHERE id = 3"];
+        yield 'rust' => ['rust', "fn main() {\n    let s = \"日本語\";\n    // note\n}"];
+        yield 'java' => ['java', "class A {\n    int n = 1;\n    /* c\n       d */\n}"];
+        yield 'c' => ['c', "int main(void)\n{\n    return 0;\n}"];
+        yield 'cpp' => ['cpp', "class A {\n  public:\n    int n = 0;\n};"];
+        yield 'ruby' => ['ruby', "def f\n  puts 'x' # note\nend"];
+        yield 'yaml' => ['yaml', "a:\n  - b: true\n    c: \"d\" # note"];
+        yield 'html' => ['html', "<div>\n  <p class=\"x\">\n    t <!-- a\n    b -->\n  </p>\n</div>"];
+        yield 'css' => ['css', "p {\n  color: red; /* a\n    b */\n}"];
+        yield 'unknown' => ['nope', "a\n    b\n\n  c"];
+    }
+
+    #[DataProvider('indentedSources')]
+    public function testTheTextOfAHighlightedBlockIsTheSource(string $language, string $code): void
+    {
+        foreach (['ansi', 'dark', 'dracula'] as $name) {
+            $theme = Theme::byName($name);
+            $slab = $theme->codeBlock->getBackground() !== null || $theme->codeBlock->isReverse();
+            $text = Ansi::strip(SyntaxHighlighter::highlight($code, $language, $theme));
+
+            // A style expands tabs to four cells, which has a fixed width.
+            $this->assertSame(
+                str_replace("\t", '    ', $code),
+                $slab ? implode("\n", array_map(rtrim(...), explode("\n", $text))) : $text,
+                "$language under $name",
+            );
+        }
+    }
+
+    public function testAPlainRunThatSpansLinesIsNotPaddedInFrontOfTheNextToken(): void
+    {
+        $this->assertSame(
+            "\x1b[2m<?php\x1b[0m\n"
+            . "\x1b[1;2m\x1b[95mfunction\x1b[0m\x1b[2m f()\x1b[0m\n"
+            . "\x1b[2m{\x1b[0m\n"
+            . "\x1b[2m    \x1b[0m\x1b[1;2m\x1b[95mreturn\x1b[0m\x1b[2m \x1b[0m\x1b[2m\x1b[93m1\x1b[0m\x1b[2m;\x1b[0m\n"
+            . "\x1b[2m}\x1b[0m",
+            SyntaxHighlighter::highlight("<?php\nfunction f()\n{\n    return 1;\n}", 'php', self::themed()),
+        );
+    }
+
+    private static function slabTheme(): Theme
+    {
+        return Theme::fromJsonString('{"codeBlock": {"background": "#000080"}}');
+    }
+
+    public function testABlockWithABackgroundStaysOneRectangle(): void
+    {
+        $theme = self::slabTheme();
+        $code = "if x:\n    return '日本'\n";
+
+        $widths = static fn (string $out): array => array_map(Width::string(...), explode("\n", $out));
+        $this->assertSame([17, 17, 17], $widths(SyntaxHighlighter::highlight($code, 'python', $theme)));
+        // An over-long line is left alone and does not push the others out.
+        $this->assertSame([10, 17, 10], $widths(SyntaxHighlighter::highlight($code, 'python', $theme, slabWidth: 10)));
+    }
+
+    public function testLineNumbersSitInFrontOfUnpaddedLines(): void
+    {
+        $this->assertSame(
+            "1 │ if x:\n2 │     return 1",
+            Ansi::strip(SyntaxHighlighter::highlight("if x:\n    return 1", 'python', self::themed(), true)),
+        );
+    }
+
+    public function testAnOversizedBlockKeepsItsLinesUnpadded(): void
+    {
+        $code = str_repeat("ab\n    c\n", 120_000);
+
+        $this->assertSame($code, Ansi::strip(SyntaxHighlighter::highlight($code, 'php', self::themed())));
+    }
+
+    /**
+     * The rows a streaming fence has already shown must not change when a
+     * longer row arrives below them.
+     */
+    public function testRowsAlreadyShownDoNotChangeWhileAFenceGrows(): void
+    {
+        $lines = explode("\n", "<?php\nfunction f(): int\n{\n    \$long = 'a much longer line than the others';\n    return 1;\n}");
+        $renderer = new Renderer(self::themed(), 60);
+        $shown = [];
+        for ($n = 1; $n <= \count($lines); $n++) {
+            $rows = explode("\n", $renderer->render("```php\n" . implode("\n", \array_slice($lines, 0, $n)) . "\n```"));
+            $this->assertSame($shown, \array_slice($rows, 0, \count($shown)), "after line $n");
+            $shown = $rows;
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function softWrappedInlines(): iterable
+    {
+        yield 'bold' => ["**a\nlonger** z", "a\nlonger z"];
+        yield 'italic' => ["*a\nlonger* z", "a\nlonger z"];
+        yield 'strike' => ["~~longer\na~~ z", "longer\na z"];
+        yield 'link' => ["[longer\na](http://e.x) z", "longer\na (http://e.x) z"];
+        yield 'image alt' => ["![longer\na](http://e.x) z", "longer\na (http://e.x) z"];
+    }
+
+    /** The same padding used to open a gap after any styled run that held a line break. */
+    #[DataProvider('softWrappedInlines')]
+    public function testAStyledRunWithALineBreakLeavesNoGapBehindIt(string $markdown, string $expected): void
+    {
+        // The paragraph around it is still a block, padded after its text.
+        $rows = explode("\n", Ansi::strip(Renderer::ansi()->render($markdown)));
+
+        $this->assertSame($expected, implode("\n", array_map(rtrim(...), $rows)));
     }
 }

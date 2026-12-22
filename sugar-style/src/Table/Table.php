@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Style\Table;
 
 use SugarCraft\Style\Lang;
+use SugarCraft\Core\SgrState;
 use SugarCraft\Core\Util\Width;
 use SugarCraft\Style\Align;
 use SugarCraft\Style\Border;
@@ -26,6 +27,11 @@ use SugarCraft\Style\Style;
  *
  * Column widths auto-fit to the widest cell. Each cell gets one space of
  * padding on either side. Per-column alignment defaults to {@see Align::Left}.
+ *
+ * A cell may hold several lines. Its column is as wide as its widest line, its
+ * row is as tall as its tallest cell, and shorter cells are filled with blank
+ * lines. Styling that is open at the end of a line is closed there and opened
+ * again on the cell's next line, so it never colors a border or a neighbor.
  */
 final class Table
 {
@@ -255,7 +261,7 @@ final class Table
         $widths = array_fill(0, $colCount, 0);
         foreach (array_merge([$this->headers], $bodyRows) as $row) {
             foreach ($row as $i => $cell) {
-                $widths[$i] = max($widths[$i], Width::string($cell));
+                $widths[$i] = max($widths[$i], self::cellWidth($cell));
             }
         }
 
@@ -409,15 +415,17 @@ final class Table
                 if ($lines === []) {
                     $lines = [''];
                 }
+                // A callback may hand back a line that still holds breaks.
+                $lines = self::cellLines(implode("\n", $lines));
             } else {
-                $lines = [$cell];
+                $lines = self::cellLines($cell);
             }
             foreach ($lines as $k => $line) {
                 if (Width::string($line) > $colWidth) {
                     $lines[$k] = Width::truncateAnsi($line, $colWidth);
                 }
             }
-            $cellLines[$i] = $lines;
+            $cellLines[$i] = \count($lines) > 1 ? SgrState::balanceRows($lines) : $lines;
             $height = max($height, count($lines));
         }
 
@@ -444,6 +452,23 @@ final class Table
             $physical[] = $left . implode($colSep, $cells) . $right;
         }
         return implode("\n", $physical);
+    }
+
+    /** @return non-empty-list<string> the physical lines of a cell */
+    private static function cellLines(string $cell): array
+    {
+        return explode("\n", str_replace("\r\n", "\n", $cell));
+    }
+
+    /**
+     * Cells a column needs for $cell: its widest line. `Width::string()` over
+     * the whole cell would add its lines up, because a newline is zero cells.
+     */
+    private static function cellWidth(string $cell): int
+    {
+        return str_contains($cell, "\n")
+            ? max(array_map(Width::string(...), self::cellLines($cell)))
+            : Width::string($cell);
     }
 
     /** @param list<string> $row @return list<string> */

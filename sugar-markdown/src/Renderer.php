@@ -12,6 +12,7 @@ use SugarCraft\Markdown\Render\ParagraphBatch;
 use SugarCraft\Markdown\Render\SectionStream;
 use SugarCraft\Markdown\Style\StyleCascade;
 use SugarCraft\Markdown\Style\StyleSheet;
+use SugarCraft\Core\SgrState;
 use SugarCraft\Core\Util\Ansi;
 use SugarCraft\Core\Util\Sanitize;
 use SugarCraft\Core\Util\Width;
@@ -161,6 +162,9 @@ final class Renderer
     public readonly bool $inlineTableLinks;
     public readonly bool $tableColumnBudget;
 
+    /** Share the width out over a table's columns and wrap inside them ({@see withTableColumnWrap()}). */
+    public readonly bool $tableColumnWrap;
+
     /** Clip rendered fence lines at the available width ({@see withFenceColumnBudget()}). */
     public readonly bool $fenceColumnBudget;
     public readonly bool $preservedNewLines;
@@ -214,6 +218,22 @@ final class Renderer
     /** The sheet {@see $cascadeMemo} was built against, null before the first. */
     private ?StyleSheet $cascadeMemoSheet = null;
 
+    /** Ceiling on {@see $cellMemo}; a fuller memo starts over. */
+    private const CELL_MEMO_LIMIT = 2048;
+
+    /** Longest cell source {@see $cellMemo} keeps, so its size stays bounded in bytes too. */
+    private const CELL_MEMO_MAX_BYTES = 2048;
+
+    /**
+     * Cells {@see wrapCell()} has wrapped, keyed by everything the result
+     * depends on besides the theme, which is fixed for this instance. A table
+     * that is still arriving is rendered again for every chunk; its finished
+     * cells are answered from here, so a chunk pays for the cell it changed.
+     *
+     * @var array<string, string>
+     */
+    private array $cellMemo = [];
+
     /** Caller cascade supplied by {@see withStyleSheet()}; null = fresh base per render (unset or cleared). */
     private readonly ?StyleSheet $styleSheetOverride;
 
@@ -248,6 +268,7 @@ final class Renderer
         ?StyleSheet $styleSheetOverride = null,
         bool $lineNumbers = false,
         array $folds = [],
+        bool $tableColumnWrap = false,
     ) {
         $this->theme = $theme ?? Theme::ansi();
         $this->bundle = new ParserBundle();
@@ -264,6 +285,7 @@ final class Renderer
         $this->tableWrap = $tableWrap;
         $this->inlineTableLinks = $inlineTableLinks;
         $this->tableColumnBudget = $tableColumnBudget;
+        $this->tableColumnWrap = $tableColumnWrap;
         $this->preservedNewLines = $preservedNewLines;
         $this->expandEmoji = $expandEmoji;
         $this->sanitize = $sanitize;
@@ -432,17 +454,19 @@ final class Renderer
      * every frame (a TUI pane, a chat transcript) gets one parser, one
      * Environment and one stylesheet for the whole session instead of paying
      * for them per frame (rank 39). Null $theme means {@see Theme::ansi()};
-     * null $width means no wrapping.
+     * null $width means no wrapping. $tableColumnWrap is
+     * {@see withTableColumnWrap()}; deriving it from a shared renderer instead
+     * would build a new renderer on every frame.
      *
      * Entries are keyed by the theme object's identity, so two equal themes
      * that are distinct objects get distinct renderers. Only the most recent
      * {@see CACHE_LIMIT} pairs are kept; an evicted renderer stays valid for
      * whoever still holds it.
      */
-    public static function cached(?Theme $theme = null, ?int $width = null): self
+    public static function cached(?Theme $theme = null, ?int $width = null, bool $tableColumnWrap = false): self
     {
         $theme ??= Theme::ansi();
-        $key = spl_object_id($theme) . ':' . ($width ?? 'off');
+        $key = spl_object_id($theme) . ':' . ($width ?? 'off') . ($tableColumnWrap ? ':wrap' : '');
         if (isset(self::$cache[$key])) {
             // Refresh recency: move the entry to the end of the array.
             $renderer = self::$cache[$key];
@@ -451,7 +475,7 @@ final class Renderer
 
             return $renderer;
         }
-        $renderer = new self($theme, $width);
+        $renderer = new self($theme, $width, tableColumnWrap: $tableColumnWrap);
         self::$cache[$key] = $renderer;
         if (count(self::$cache) > self::CACHE_LIMIT) {
             array_shift(self::$cache);
@@ -838,8 +862,8 @@ final class Renderer
      * NOTE: this wraps EACH CELL at the full `wrapWidth`, so it does
      * not bound the table itself — a three-column table can still render
      * roughly three times pane-wide with its border rows wrapping. For a
-     * width-bounded table pair it with {@see withTableColumnBudget()}, the
-     * knob that actually solves "table too wide".
+     * width-bounded table use {@see withTableColumnWrap()}, which keeps all
+     * of the text, or {@see withTableColumnBudget()}, which clips it.
      */
     public function withTableWrap(bool $on = true): self
     {
@@ -873,10 +897,11 @@ final class Renderer
      * cell is then CLIPPED to its column budget. Default off — legacy
      * `withTableWrap` per-cell full-width reflow is untouched.
      *
-     * When both are on, the budget wins over the wrap: the sugar-style
-     * table's column metrics sum a wrapped multi-line cell's lines, so a
-     * reflowed cell would re-inflate the very border rows the budget exists
-     * to bound. Clipping keeps one physical line per cell, which is exactly
+     * When both are on, the budget wins over the wrap: that wrap folds each
+     * cell at the full wrap width, which does nothing for a cell already
+     * clipped to its column. To keep the text instead of clipping it, use
+     * {@see withTableColumnWrap()}, which wins over both. Clipping keeps one
+     * physical line per cell, which is exactly
      * the shape a horizontal-scroll follow-up wants — a genuinely wide
      * table keeps bounded geometry in sugar-markdown and regains the clipped
      * bytes by scrolling in the consumer, not by reflow. A budget-clipped
@@ -886,6 +911,29 @@ final class Renderer
     public function withTableColumnBudget(bool $on = true): self
     {
         return $this->mutate(tableColumnBudget: $on);
+    }
+
+    /**
+     * Fit a table into the word-wrap width without losing text: share the
+     * width out over the columns, wrap each cell inside its own column, and
+     * let the row grow taller. Default off. Wins over {@see withTableWrap()}
+     * and {@see withTableColumnBudget()}; without a wrap width it does
+     * nothing. No single upstream mirror: glamour's WithTableWrap wraps
+     * through lipgloss' table resizer, which sizes columns its own way.
+     *
+     * Every column that fits in an equal share keeps its natural width, and
+     * the columns that do not split what is left evenly. A column that had to
+     * be cut is always drawn at its full share. Together these keep a table
+     * still while it streams in: once a column has reached its share, more
+     * text in it adds lines below and moves nothing beside or above it.
+     *
+     * The borders and one cell per column (two where a column holds wide
+     * characters) are a floor. A table with so many columns that the floor
+     * alone is wider than the pane still renders wider than the pane.
+     */
+    public function withTableColumnWrap(bool $on = true): self
+    {
+        return $this->mutate(tableColumnWrap: $on);
     }
 
     /**
@@ -1099,6 +1147,11 @@ final class Renderer
         return $this->withTableColumnBudget($on);
     }
 
+    public function tableColumnWrap(bool $on = true): self
+    {
+        return $this->withTableColumnWrap($on);
+    }
+
     public function fenceColumnBudget(bool $on = true): self
     {
         return $this->withFenceColumnBudget($on);
@@ -1164,6 +1217,7 @@ final class Renderer
         bool $styleSheetOverrideSet = false,
         ?bool $lineNumbers = null,
         ?array $folds = null,
+        ?bool $tableColumnWrap = null,
     ): self {
         $derived = new self(
             $theme            ?? $this->theme,
@@ -1180,6 +1234,7 @@ final class Renderer
             $styleSheetOverrideSet ? $styleSheetOverride : $this->styleSheetOverride,
             $lineNumbers      ?? $this->lineNumbers,
             $folds            ?? $this->folds,
+            $tableColumnWrap  ?? $this->tableColumnWrap,
         );
         // The parser depends on nothing a builder can change, so the derived
         // renderer reuses this family's parser instead of building its own.
@@ -1307,8 +1362,8 @@ final class Renderer
             $node instanceof ThematicBreak => $this->theme->rule->render(
                 str_repeat($this->theme->horizontalRuleGlyph, $this->ruleLength())
             ) . "\n\n",
-            $node instanceof Strong        => $this->theme->bold->render($this->renderChildren($node)),
-            $node instanceof Emphasis      => $this->theme->italic->render($this->renderChildren($node)),
+            $node instanceof Strong        => Render\LinePainter::paint($this->theme->bold, $this->renderChildren($node)),
+            $node instanceof Emphasis      => Render\LinePainter::paint($this->theme->italic, $this->renderChildren($node)),
             $node instanceof Strikethrough => $this->renderStrike($node),
             $node instanceof Code          => $this->renderCode($node),
             $node instanceof Link          => $this->renderLink($node),
@@ -1559,7 +1614,7 @@ final class Renderer
         if ($this->sanitize) {
             $literal = self::stripControls($literal);
         }
-        return $this->theme->codeBlock->render($literal) . "\n\n";
+        return Render\LinePainter::block($this->theme->codeBlock, $literal, $this->slabWidth()) . "\n\n";
     }
 
     private function isPlainStyle(Style $s): bool
@@ -1571,7 +1626,7 @@ final class Renderer
     {
         $body = $this->renderChildren($node);
         $style = $this->theme->strike ?? Style::new()->strikethrough();
-        return $style->render($body);
+        return Render\LinePainter::paint($style, $body);
     }
 
     private function renderImage(Image $node): string
@@ -1585,7 +1640,7 @@ final class Renderer
             // imageText paints the visible alt-text when set; otherwise
             // fall through to image. Mirrors charmbracelet/glamour.ImageText slot.
             $textStyle = $this->theme->imageText ?? $imageStyle;
-            $rendered = $textStyle->render($alt);
+            $rendered = Render\LinePainter::paint($textStyle, $alt);
         }
         // An empty destination carries no ' ()' noise (n4); the visible
         // suffix loses the bytes no terminal can render (m3) — the full Cf
@@ -1785,7 +1840,7 @@ final class Renderer
         // independent of the withSanitize() toggle.
         $literal = self::stripControls($node->getLiteral());
         $style = $this->theme->htmlSpan ?? Style::new();
-        return $style->render($literal);
+        return Render\LinePainter::paint($style, $literal);
     }
 
     private function renderParagraph(Paragraph $node): string
@@ -1947,10 +2002,16 @@ final class Renderer
         // route through the syntax highlighter; unknown languages
         // also fall through to the plain code-block style.
         $rendered = $lang === ''
-            ? $this->theme->codeBlock->render($body)
-            : SyntaxHighlighter::highlight($body, $lang, $this->theme, $this->lineNumbers);
+            ? Render\LinePainter::block($this->theme->codeBlock, $body, $this->slabWidth())
+            : SyntaxHighlighter::highlight($body, $lang, $this->theme, $this->lineNumbers, $this->slabWidth());
 
         return $this->clipFenceToWidth($rendered);
+    }
+
+    /** How far a code block's background may be filled: the text room of the current block. */
+    private function slabWidth(): ?int
+    {
+        return $this->wrapWidth === null ? null : $this->blockStack->availableWidth($this->wrapWidth);
     }
 
     /**
@@ -2252,7 +2313,7 @@ final class Renderer
             && $text !== '' && $text !== $url
             && str_starts_with(strtolower($url), 'mailto:')
         ) {
-            $styledText = $linkText->render($text);
+            $styledText = Render\LinePainter::paint($linkText, $text);
             return $hyperlinks ? Ansi::hyperlink($url, $styledText) : $styledText;
         }
 
@@ -2280,7 +2341,7 @@ final class Renderer
                 : $rendered;
         }
 
-        $styledText = $linkText->render($text);
+        $styledText = Render\LinePainter::paint($linkText, $text);
         // Refused and accepted targets share one visible spelling, minus the
         // invisible bytes (m3); empty destinations stay silent (n4).
         $visible = $url === '' ? '' : ' (' . str_replace(self::INVISIBLE_URL_BYTES, '', $url) . ')';
@@ -2339,9 +2400,13 @@ final class Renderer
             }
         }
 
-        $budgets = ($this->tableColumnBudget && $this->wrapWidth !== null && $sections !== [])
-            ? $this->tableColumnBudgets($sections)
-            : null;
+        $wrapInColumns = $this->tableColumnWrap && $this->wrapWidth !== null && $sections !== [];
+        $budgets = match (true) {
+            $wrapInColumns => $this->tableColumnShares($sections),
+            $this->tableColumnBudget && $this->wrapWidth !== null && $sections !== []
+                => $this->tableColumnBudgets($sections),
+            default => null,
+        };
 
         $headers = [];
         $rows    = [];
@@ -2351,6 +2416,10 @@ final class Renderer
                 ? $this->theme->tableHeader
                 : $this->theme->tableCell;
             foreach ($cells as $i => $body) {
+                if ($wrapInColumns) {
+                    $cells[$i] = $this->wrapCell($body, $budgets[$i], $isHeader, $aligns[$i] ?? null);
+                    continue;
+                }
                 if ($budgets !== null) {
                     // Budget clips at the column width — a wrapped cell
                     // would inflate the table's column metrics past any
@@ -2381,8 +2450,9 @@ final class Renderer
         // geometry is untouched and styled runs keep their bytes: the
         // spaces land outside the SGR sequence, never inside a cell.
         // A document with no alignment markers never enters this branch.
-        if (in_array(TableCell::ALIGN_RIGHT, $aligns, true)
-            || in_array(TableCell::ALIGN_CENTER, $aligns, true)
+        // Wrapped cells are aligned already: each was fitted to a known width.
+        if (!$wrapInColumns && (in_array(TableCell::ALIGN_RIGHT, $aligns, true)
+            || in_array(TableCell::ALIGN_CENTER, $aligns, true))
         ) {
             $widths = [];
             foreach ([...$rows, $headers] as $cells) {
@@ -2430,6 +2500,94 @@ final class Renderer
             return $body;
         }
         return implode("\n", array_map($pad, explode("\n", $body)));
+    }
+
+    /**
+     * One cell wrapped inside its column: at most $width cells per line, all
+     * text kept, every line self-contained, and aligned as the column asks.
+     * The first line is padded to the full width, which holds the column at
+     * its share whatever the wrapped lines happen to measure.
+     */
+    private function wrapCell(string $body, int $width, bool $isHeader, ?string $align): string
+    {
+        $key = $width . ($isHeader ? 'h' : 'b') . $align . ':' . $body;
+        if (isset($this->cellMemo[$key])) {
+            return $this->cellMemo[$key];
+        }
+
+        $style = $isHeader ? $this->theme->tableHeader : $this->theme->tableCell;
+        $lines = SgrState::balanceRows(explode("\n", Render\TokenWrap::wrap($body, $width)));
+        if ($style !== null) {
+            $lines = array_map(static fn (string $line): string => Render\LinePainter::paint($style, $line), $lines);
+        }
+        $lines[0] = match ($align) {
+            TableCell::ALIGN_RIGHT, TableCell::ALIGN_CENTER => $lines[0],
+            default => Width::padRight($lines[0], $width),
+        };
+
+        $cell = $this->padAlignedCell(implode("\n", $lines), $width, $align);
+        if (strlen($body) <= self::CELL_MEMO_MAX_BYTES) {
+            if (count($this->cellMemo) >= self::CELL_MEMO_LIMIT) {
+                $this->cellMemo = [];
+            }
+            $this->cellMemo[$key] = $cell;
+        }
+
+        return $cell;
+    }
+
+    /**
+     * Content widths for {@see withTableColumnWrap()}. A column whose natural
+     * width is at most an equal share of the room keeps it; the others split
+     * the rest evenly, the first of them taking the odd cells. Narrowest
+     * first, so that what a narrow column leaves over reaches the wide ones.
+     *
+     * Not proportional like {@see tableColumnBudgets()}: there, one long cell
+     * squeezes a two-character column to nothing, and every character that
+     * streams into any cell moves every column.
+     *
+     * @param list<array{0: list<string>, 1: bool}> $sections raw cell text per row
+     * @return array<int, int> one width per column
+     */
+    private function tableColumnShares(array $sections): array
+    {
+        $natural = [];
+        $floor = [];
+        foreach ($sections as [$cells]) {
+            foreach ($cells as $i => $cell) {
+                foreach (explode("\n", $cell) as $line) {
+                    $natural[$i] = max($natural[$i] ?? 0, Width::string($line));
+                }
+                // One cell cannot hold a wide character, so a column that may
+                // carry one never goes below two.
+                $floor[$i] = max($floor[$i] ?? 1, preg_match('/[^\x00-\x7f]/', $cell) === 1 ? 2 : 1);
+            }
+        }
+        $columns = count($natural);
+        // The same frame tableColumnBudgets() charges, against the room this
+        // block really has inside a quote or a list.
+        $room = $this->blockStack->availableWidth($this->wrapWidth) - (3 * $columns + 1);
+
+        asort($natural);
+        $shares = [];
+        $left = $columns;
+        foreach ($natural as $i => $width) {
+            $share = intdiv(max(0, $room), $left);
+            if ($width > $share) {
+                break;
+            }
+            $shares[$i] = $width;
+            $room -= $width;
+            $left--;
+        }
+        $odd = $left > 0 ? max(0, $room) % $left : 0;
+        for ($i = 0; $i < $columns; $i++) {
+            if (!isset($shares[$i])) {
+                $shares[$i] = max($floor[$i], intdiv(max(0, $room), $left) + ($odd-- > 0 ? 1 : 0));
+            }
+        }
+
+        return $shares;
     }
 
     /**

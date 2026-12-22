@@ -16,9 +16,9 @@ Plain paragraph with [1mbold[0m, [3mitalic[0m, [9m[38;2;255;135;215mstrike
 [38;2;255;135;215m────────────────────────────────────────[0m
 
 [2m<?php[0m
-[2m     [0m[2;3m[38;2;255;135;215m// a comment about the value[0m[2m         [0m
-[2m$count = [0m[2m[38;2;255;215;175m42[0m[2m;        [0m
+[2;3m[38;2;255;135;215m// a comment about the value[0m
+[2m$count = [0m[2m[38;2;255;215;175m42[0m[2m;[0m
 [2m$label = [0m[2m[38;2;175;255;135m"text"[0m[2m;[0m
-[2m [0m[1;2m[38;2;255;95;210mfunction[0m[2m greet(string $name): string { [0m[1;2m[38;2;255;95;210mreturn[0m[2m [0m[2m[38;2;175;255;135m"hi {$name}"[0m[2m; }[0m
+[1;2m[38;2;255;95;210mfunction[0m[2m greet(string $name): string { [0m[1;2m[38;2;255;95;210mreturn[0m[2m [0m[2m[38;2;175;255;135m"hi {$name}"[0m[2m; }[0m
 
 [2mplain fenced block[0m

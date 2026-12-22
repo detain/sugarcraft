@@ -713,11 +713,11 @@ final class Renderer
      * 34 ms per idle frame at a 32 KB open code fence, on top of a
      * quadratically growing preview. An unchanged partial replays from the
      * cache; a grown one recomputes it. (The growth frames themselves stay
-     * whole-tail renders on purpose: SugarMarkdown pads every fenced line to the
-     * block's widest line, so a later line REWRITES earlier rows' bytes and no
-     * incremental splice can be byte-identical - the append-stability probes
-     * behind cl-4 FIX-B. Making growth frames incremental is a SugarMarkdown
-     * seam, not a Renderer one.)
+     * whole-tail renders on purpose: a later line can still restyle earlier
+     * rows - a closing quote or comment mark re-tokenises a fence, a longer
+     * cell widens a table column, a theme with a code background fills every
+     * row to the widest - so no splice made here can be byte-identical. Making
+     * growth frames incremental is a SugarMarkdown seam, not a Renderer one.)
      *
      * @var array{theme: \WeakReference<\SugarCraft\Markdown\Theme>, width: int, consumed: string, stream: SectionStream, bodies: string, preview: array{src: string, out: string}|null}|null
      */
@@ -4469,8 +4469,9 @@ final class Renderer
      *
      * This is the invariant half of the width fix, and it exists because
      * threading the width into SugarMarkdown is NOT sufficient. `withWordWrap()`
-     * wraps paragraphs, blockquotes and list items and deliberately leaves
-     * code blocks and tables alone ("they have their own width semantics" —
+     * wraps paragraphs, blockquotes and list items, and `withTableColumnWrap()`
+     * folds table cells inside their columns, but code blocks are left alone
+     * ("they have their own width semantics" —
      * `SugarCraft\Markdown\Renderer::withWordWrap()`), and a fenced code block
      * carrying a 150-column line is ordinary output for a coding agent. So the
      * pane width has to be enforced over the finished bytes as well as
@@ -5923,7 +5924,9 @@ final class Renderer
         // terminal: SugarMarkdown's word wrap is opt-in and off by default
         // (`SugarCraft\Markdown\Renderer::__construct()` nulls a non-positive
         // width), so with no width every paragraph came out on one line.
-        $md = Markdown::cached($theme->markdown, $width);
+        // Tables ignore that width unless told to wrap inside their columns;
+        // the pane fitter would then break their finished rows apart.
+        $md = Markdown::cached($theme->markdown, $width, true);
         // Built once per frame, not once per turn: the labels depend only on
         // the theme, and styling them per turn was a fixed cost on every row
         // of a long transcript (audit 15b-10).
@@ -6484,7 +6487,7 @@ final class Renderer
         // renderAssistantTurn(): the model's raw text can smuggle
         // U+E000/U+E001 into the frame and break the mouse-zone scan.
         $raw = Sanitize::stripZoneSentinels($partial);
-        $md = Markdown::cached($theme->markdown, $width);
+        $md = Markdown::cached($theme->markdown, $width, true);
 
         try {
             $body = rtrim(self::streamingMarkdown($md, $theme, $width, $raw));

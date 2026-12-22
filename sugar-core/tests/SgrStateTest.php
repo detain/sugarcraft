@@ -309,6 +309,33 @@ final class SgrStateTest extends TestCase
         $this->assertTrue($s->isDefault());
     }
 
+    public function testBalanceRowsClosesAndReopensStylingPerRow(): void
+    {
+        $this->assertSame(
+            ["\x1b[1mone\x1b[0m", "\x1b[0;1mtwo\x1b[0m", 'three'],
+            SgrState::balanceRows(["\x1b[1mone", "two\x1b[0m", 'three']),
+        );
+    }
+
+    /** An SGR reset leaves a hyperlink open in the terminal, so the row still has to close it. */
+    public function testBalanceRowsKeepsALinkOpenPastASgrReset(): void
+    {
+        $open = "\x1b]8;;http://e.x\x1b\\";
+        $close = "\x1b]8;;\x1b\\";
+
+        $this->assertSame(
+            ["{$open}\x1b[1mbold\x1b[0m{$close}", "{$open}text{$close} after"],
+            SgrState::balanceRows(["{$open}\x1b[1mbold\x1b[0m", "text{$close} after"]),
+        );
+    }
+
+    public function testBalanceRowsLeavesSelfContainedRowsAlone(): void
+    {
+        foreach ([['a', '', '日本'], ["\x1b[31ma\x1b[0m", 'b'], []] as $rows) {
+            $this->assertSame($rows, SgrState::balanceRows($rows));
+        }
+    }
+
     /** Reflection peek at the private bg field for exactness. */
     private function readField(SgrState $s, string $field): string
     {

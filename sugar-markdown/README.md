@@ -37,6 +37,7 @@ composer require sugarcraft/sugar-markdown
 > | `$tableWrap` | `withTableWrap()` | `tableWrap()` |
 > | `$inlineTableLinks` | `withInlineTableLinks()` | `inlineTableLinks()` |
 > | `$tableColumnBudget` | `withTableColumnBudget()` | `tableColumnBudget()` |
+> | `$tableColumnWrap` | `withTableColumnWrap()` | `tableColumnWrap()` |
 > | `$preservedNewLines` | `withPreservedNewLines()` | `preservedNewLines()` |
 > | `$expandEmoji` | `withEmoji()` | `emoji()` |
 > | `$sanitize` | `withRawControlChars()` — canonical door; `withSanitize()` — documented alias | `rawControlChars()` / `sanitize()` |
@@ -414,8 +415,9 @@ echo $reflow->renderAt(40); // same tree, narrower wrap, nothing re-parsed
   while word wrapping is off; once a wrap width is set the rule clamps
   to the current block's available width, so nested breaks never
   overshoot the frame (2026-11, SM-S47). `withTableWrap(true)` wraps each
-  cell at the *full* wrap width — pair it with `withTableColumnBudget()`
-  to bound the whole table geometry.
+  cell at the *full* wrap width, so it does not bound the table. Two
+  options do: `withTableColumnWrap()` wraps each cell inside its own
+  column and keeps all of the text, `withTableColumnBudget()` clips it.
 - The streaming channel keeps a section that waits on a link-reference
   definition in memory (source plus first render) until the definition
   or the end of input arrives; see Streaming above. A held section
@@ -743,7 +745,9 @@ $renderer = (new Renderer(Theme::dark()))
     ->withBaseURL('https://docs.example.com/')  // prefix relative links
     ->withTableWrap(true)            // wrap text inside table cells
     ->withInlineTableLinks(false)    // cells drop BOTH (url) + envelope
-    ->withTableColumnBudget(true)    // scale table columns into the wrap
+    ->withTableColumnBudget(true)    // scale table columns into the wrap, clip cells
+    ->withTableColumnWrap(true)      // or: share out the wrap, fold text inside
+                                     // each column (wins over the two above)
     ->withFenceColumnBudget(true)    // clip fenced lines to the wrap
     ->withLineNumbers(true)          // number highlighted fence lines
                                      // (gutter consumes the fence budget)
@@ -780,17 +784,18 @@ once.
 
 ### API at a glance
 
-- Constructors / factories: the full 14-slot signature —
+- Constructors / factories: the full 15-slot signature —
   `new Renderer(?Theme $theme = null, ?int $wrapWidth = null,
   bool $emitHyperlinks = true, ?string $baseUrl = null,
   bool $tableWrap = false, bool $inlineTableLinks = true,
   bool $tableColumnBudget = false, bool $preservedNewLines = false,
   bool $expandEmoji = false, bool $sanitize = true,
   bool $fenceColumnBudget = false, ?StyleSheet $styleSheetOverride = null,
-  bool $lineNumbers = false, array $folds = [])`;
+  bool $lineNumbers = false, array $folds = [],
+  bool $tableColumnWrap = false)`;
   plus `Renderer::ansi()`, `Renderer::plain()`, `Renderer::ascii()`,
   `Renderer::fromEnvironment()`, one-shot `Renderer::renderMarkdown($md, ?Theme)`,
-  and the shared per-frame renderer `Renderer::cached($theme, $width)`.
+  and the shared per-frame renderer `Renderer::cached($theme, $width, $tableColumnWrap)`.
 - Channels: `render()` (whole string), `stream()` (chunk generator),
   `renderSection()` (per-section — the `parseSection()` /
   `renderParsedSection()` pair behind the streaming family is

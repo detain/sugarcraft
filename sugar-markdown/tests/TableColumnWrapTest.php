@@ -1,0 +1,219 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Markdown\Tests;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Core\Util\Ansi;
+use SugarCraft\Core\Util\Width;
+use SugarCraft\Markdown\Renderer;
+use SugarCraft\Markdown\Theme;
+
+/**
+ * `withTableColumnWrap()` fits a table into the wrap width by folding each
+ * cell inside its own column, so no text is lost and no row is wider than
+ * the pane.
+ */
+final class TableColumnWrapTest extends TestCase
+{
+    private const TABLE = "| Option | When to use it | Cost |\n|---|---|---:|\n"
+        . "| `inline` | Small helpers that only one caller needs, and that nobody will want to test on their own | 1 |\n"
+        . "| **service** | Shared **behavior such as greeting, 日本語の挨拶, or cafe\u{301}s** with [a link that is long enough](http://example.com/a/b) combining marks | 12 |\n"
+        . "| queue | Slow work | 340 |\n";
+
+    private static function renderer(?int $width, string $theme = 'plain'): Renderer
+    {
+        return (new Renderer(Theme::byName($theme), $width))->withTableColumnWrap();
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function widths(): iterable
+    {
+        foreach ([24, 40, 52, 92, 120] as $width) {
+            yield "$width columns" => [$width];
+        }
+    }
+
+    #[DataProvider('widths')]
+    public function testEveryRowFitsAndKeepsItsColumnRules(int $width): void
+    {
+        foreach (['plain', 'ansi', 'dracula'] as $theme) {
+            $rows = explode("\n", self::renderer($width, $theme)->render(self::TABLE));
+            $rules = null;
+            foreach ($rows as $row) {
+                $this->assertSame($width, Width::string($row), "$theme: every row is exactly the pane width");
+                $text = Ansi::strip($row);
+                if (!str_starts_with($text, '│')) {
+                    continue;
+                }
+                $at = [];
+                foreach (explode('│', str_replace('┼', '│', $text)) as $part) {
+                    $at[] = ($at === [] ? 0 : end($at) + 1) + Width::string($part);
+                }
+                $rules ??= $at;
+                $this->assertSame($rules, $at, "$theme: the rules stay in their columns");
+            }
+        }
+    }
+
+    #[DataProvider('widths')]
+    public function testNoCellTextIsLost(int $width): void
+    {
+        $columns = [];
+        foreach (explode("\n", Ansi::strip(self::renderer($width, 'ansi')->render(self::TABLE))) as $row) {
+            if (str_starts_with($row, '│') && !str_contains($row, '┼')) {
+                foreach (\array_slice(explode('│', $row), 1, 3) as $i => $cell) {
+                    $columns[$i] = ($columns[$i] ?? '') . $cell;
+                }
+            }
+        }
+        $squash = static fn (string $text): string => (string) preg_replace('/\s+/u', '', $text);
+
+        $this->assertSame('Optioninlineservicequeue', $squash($columns[0]));
+        $this->assertSame(
+            $squash("When to use it Small helpers that only one caller needs, and that nobody will want to test on their own "
+                . "Shared behavior such as greeting, 日本語の挨拶, or cafe\u{301}s with a link that is long enough (http://example.com/a/b) combining marks Slow work"),
+            $squash($columns[1]),
+        );
+        $this->assertSame('Cost112340', $squash($columns[2]));
+    }
+
+    public function testBytesAtFortyColumns(): void
+    {
+        $this->assertSame(
+            "╭──────────────────────────────────────╮\n"
+            . "│ Option  │ When to use it      │ Cost │\n"
+            . "│─────────┼─────────────────────┼──────│\n"
+            . "│ inline  │ Small helpers that  │    1 │\n"
+            . "│         │ only one caller     │      │\n"
+            . "│         │ needs, and that     │      │\n"
+            . "│         │ nobody will want to │      │\n"
+            . "│         │ test on their own   │      │\n"
+            . "│ service │ Shared behavior     │   12 │\n"
+            . "│         │ such as greeting,   │      │\n"
+            . "│         │ 日本語の挨拶, or    │      │\n"
+            . "│         │ cafe\u{301}s with \x1b]8;;http://example.com/a/b\x1b\\a link\x1b]8;;\x1b\\   │      │\n"
+            . "│         │ \x1b]8;;http://example.com/a/b\x1b\\that is long enough\x1b]8;;\x1b\\ │      │\n"
+            . "│         │ (http://example.com │      │\n"
+            . "│         │ /a/b) combining     │      │\n"
+            . "│         │ marks               │      │\n"
+            . "│ queue   │ Slow work           │  340 │\n"
+            . "╰──────────────────────────────────────╯",
+            self::renderer(40)->render(self::TABLE),
+        );
+    }
+
+    /** Styling and a link that cross a cut are closed before the rule and opened again after it. */
+    public function testAStyledRunAcrossACutStopsAtTheRule(): void
+    {
+        $this->assertSame(
+            "╭────────────────╮\n"
+            . "│ k │ v          │\n"
+            . "│───┼────────────│\n"
+            . "│ a │ \x1b[1m日本 cafe\u{301}\x1b[0m  │\n"
+            . "│   │ \x1b[0;1mx\x1b[0m          │\n"
+            . "╰────────────────╯",
+            self::renderer(18, 'ansi')->render("| k | v |\n|---|---|\n| a | **日本 cafe\u{301} x** |\n"),
+        );
+
+        $rows = explode("\n", self::renderer(20, 'ansi')->render("| k | v |\n|---|---|\n| a | [one two three four](http://e.x) |\n"));
+        foreach ($rows as $row) {
+            $this->assertSame(0, substr_count($row, "\x1b]8;") % 2, 'every row closes the link it opens');
+        }
+        $this->assertSame(2, substr_count(implode('', $rows), "\x1b]8;;http://e.x\x1b\\"), 'one link over two rows');
+    }
+
+    public function testAWideCharacterThatDoesNotFitMovesDownWhole(): void
+    {
+        // Two columns of three cells: each holds one wide character per line.
+        $this->assertSame(
+            "╭───────────╮\n"
+            . "│ 日  │ e\u{301}e\u{301}e\u{301} │\n"
+            . "│ 本  │ e\u{301}   │\n"
+            . "│─────┼─────│\n"
+            . "│ 語  │ x   │\n"
+            . "╰───────────╯",
+            self::renderer(13)->render("| 日本 | e\u{301}e\u{301}e\u{301}e\u{301} |\n|---|---|\n| 語 | x |\n"),
+        );
+    }
+
+    public function testATableInsideAQuoteOrAListFitsToo(): void
+    {
+        $quote = (string) preg_replace('/^/m', '> ', rtrim(self::TABLE));
+        $list = "1. item\n\n" . preg_replace('/^/m', '   ', rtrim(self::TABLE));
+        foreach ([$quote, $list] as $markdown) {
+            foreach (explode("\n", self::renderer(50)->render($markdown)) as $row) {
+                $this->assertLessThanOrEqual(50, Width::string($row), $row);
+            }
+        }
+    }
+
+    public function testATableThatFitsIsUntouched(): void
+    {
+        $markdown = "| a | b |\n|---|--:|\n| one | 2 |\n| t | 33 |\n";
+
+        $this->assertSame((new Renderer(Theme::ansi(), 60))->render($markdown), self::renderer(60, 'ansi')->render($markdown));
+    }
+
+    public function testWithoutAWrapWidthTheOptionDoesNothing(): void
+    {
+        $this->assertSame((new Renderer(Theme::plain()))->render(self::TABLE), self::renderer(null)->render(self::TABLE));
+    }
+
+    public function testTheOptionIsOffByDefaultAndWinsOverTheClippingBudget(): void
+    {
+        $this->assertFalse((new Renderer())->tableColumnWrap);
+        $this->assertFalse(self::renderer(40)->withTableColumnWrap(false)->tableColumnWrap);
+        $this->assertSame(
+            self::renderer(40)->render(self::TABLE),
+            self::renderer(40)->withTableWrap()->withTableColumnBudget()->render(self::TABLE),
+        );
+    }
+
+    /**
+     * A streaming table is rendered again as each piece arrives. Once a column
+     * has reached its share, a longer cell must only add lines below: the
+     * rows already on screen stay where they are.
+     */
+    public function testFinishedRowsStayPutWhileALaterRowGrows(): void
+    {
+        $head = "| Option | When to use it | Cost |\n|---|---|---:|\n"
+            . "| inline | Small helpers that only one caller needs, and nothing else | 100 |\n";
+        $renderer = self::renderer(52, 'ansi');
+        $finished = \array_slice(explode("\n", $renderer->render($head)), 0, -1);
+
+        $row = '| svc | Shared **behavior** such as a greeting that several commands need and a queue does not';
+        for ($cut = 3; $cut <= \strlen($row); $cut++) {
+            $rows = explode("\n", $renderer->render($head . substr($row, 0, $cut)));
+            $this->assertSame($finished, \array_slice($rows, 0, \count($finished)), 'after ' . substr($row, 0, $cut));
+        }
+    }
+
+    /** The work half of the above: a finished cell is wrapped once, not once per chunk. */
+    public function testAGrowingTableWrapsOnlyTheCellThatChanged(): void
+    {
+        $renderer = self::renderer(52);
+        $memo = new \ReflectionProperty(Renderer::class, 'cellMemo');
+        $renderer->render(self::TABLE);
+        $before = $memo->getValue($renderer);
+        $renderer->render(self::TABLE . "| new | growing cell | 5 |\n");
+
+        $added = array_diff_key($memo->getValue($renderer), $before);
+        $this->assertCount(3, $added, 'one entry per cell of the new row');
+        $this->assertSame($before, array_intersect_key($memo->getValue($renderer), $before));
+    }
+
+    public function testMoreColumnsThanThePaneCanHoldKeepOneCellEach(): void
+    {
+        $cells = str_repeat('| ab ', 12) . "|\n";
+        $out = self::renderer(20)->render($cells . str_repeat('|---', 12) . "|\n" . $cells);
+
+        // 12 columns need 3 x 12 + 1 frame cells before any text: the floor
+        // of one cell per column is wider than the pane and is what is drawn.
+        foreach (explode("\n", $out) as $row) {
+            $this->assertSame(49, Width::string($row));
+        }
+    }
+}

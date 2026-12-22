@@ -30,7 +30,7 @@ final class PreservedNewLinesTest extends TestCase
         yield 'a run after a single break stays in place' => ["a\n\nb\n\n\nc", "a\n\nb\n\n\nc"];
         yield 'whitespace-only lines are blank' => ["a\n  \n\t\nb", "a\n\n\nb"];
         yield 'CRLF source' => ["a\r\n\r\n\r\nb", "a\n\n\nb"];
-        yield 'blank lines inside a fence are the fence\'s' => ["```\nc\n\n\nd\n```\n\n\ne", "c\n \n \nd\n\n\ne"];
+        yield 'blank lines inside a fence are the fence\'s' => ["```\nc\n\n\nd\n```\n\n\ne", "c\n\n\nd\n\n\ne"];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('runs')]
