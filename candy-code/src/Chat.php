@@ -3113,6 +3113,10 @@ final class Chat implements Model
         if ($request === null) {
             return [$this, null];
         }
+        if ($this->flow->scopeEdit !== null) {
+            // Answered from elsewhere while its scope is typed here.
+            return $this->closingScopeEditor()->answerPermission($reply, $note, $scope, $persist);
+        }
 
         // What `always` remembers, named before the prompt comes down: the
         // one transcript row that says what was allowed, and where to undo it.
@@ -3801,7 +3805,10 @@ final class Chat implements Model
     /** This Chat with the scope editor closed and the draft it held back in the box. */
     private function closingScopeEditor(): self
     {
-        $draft = $this->flow->scopeEdit['draft'] ?? '';
+        if ($this->flow->scopeEdit === null) {
+            return $this;
+        }
+        $draft = $this->flow->scopeEdit['draft'];
 
         return $this->mutate(['permissionScopeEdit' => null])->withInputBuf(\is_string($draft) ? $draft : '');
     }
@@ -4424,7 +4431,7 @@ final class Chat implements Model
             }
             $this->flow->deferred?->resolve(null);
 
-            return [$this->mutate([
+            return [$this->closingScopeEditor()->mutate([
                 'pendingPermission' => null,
                 'permissionStage' => PermissionPromptStage::Armed,
                 'permissionDeferred' => null,

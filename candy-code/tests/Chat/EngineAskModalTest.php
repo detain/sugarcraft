@@ -11,6 +11,7 @@ use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg;
 use SugarCraft\Core\Msg\KeyMsg;
+use SugarCraft\Core\Msg\PasteMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Backend\EngineBackend;
 use SugarCraft\Code\Backend\PendingAsk;
@@ -26,6 +27,7 @@ use SugarCraft\Code\Permissions\PermissionReply;
 use SugarCraft\Code\Permissions\SessionPermissionMemo;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\App\PermissionReplyMsg;
 use SugarCraft\Code\App\ToolEventPumpMsg;
 use SugarCraft\Code\Tools\Tool;
 use SugarCraft\Code\Tools\ToolCall;
@@ -164,6 +166,28 @@ final class EngineAskModalTest extends TestCase
 
         self::assertNull($down->pendingPermission());
         self::assertTrue($ask->resolution()?->cancelled);
+    }
+
+    /** The scope is typed into the draft box: however its question goes away, the draft it held back returns. */
+    public function testAQuestionThatGoesAwayWhileItsScopeIsEditedGivesTheDraftBack(): void
+    {
+        foreach (['settled', 'answered'] as $how) {
+            [$asking, $ask, $inbox] = $this->asking('Bash', ['command' => 'git status']);
+            [$drafted] = $asking->update(new PasteMsg('my draft'));
+            [$editing] = $drafted->update(new KeyMsg(KeyType::Char, 'e'));
+            [$editing] = $editing->update(new KeyMsg(KeyType::Char, 'z'));
+            self::assertSame(PermissionPromptStage::EditingScope, $editing->permissionStage(), 'fixture');
+            self::assertStringEndsWith('z', $editing->inputBuf, 'fixture');
+
+            if ($how === 'settled') {
+                $ask->cancel(\SugarCraft\Code\Backend\ChildChannel::PARENT_GONE);
+                $inbox[] = [self::GENERATION, $ask->resolution()];
+            }
+            [$down] = $editing->update($how === 'settled' ? new ToolEventPumpMsg() : new PermissionReplyMsg(PermissionReply::Once));
+
+            self::assertNull($down->pendingPermission(), $how);
+            self::assertSame('my draft', $down->inputBuf, $how);
+        }
     }
 
     public function testASettlementForAnotherQuestionLeavesTheModalUp(): void

@@ -567,7 +567,7 @@ candy-code/tests/Workflows/StageOutputSchemaTest.php	1.392	19
 candy-code/tests/Chat/BudgetCommandTest.php	1.389	48
 candy-code/tests/Session/SessionQueryTest.php	1.388	15
 candy-code/tests/Backend/CancelSoftStopsAtBoundaryTest.php	1.385	4
-candy-code/tests/Chat/EngineAskModalTest.php	1.384	12
+candy-code/tests/Chat/EngineAskModalTest.php	1.384	14
 candy-code/tests/Tui/OverlayVeilTest.php	1.384	33
 candy-code/tests/Tools/BuiltIn/MemoryToolTest.php	1.380	9
 candy-code/tests/Workflows/StageArgumentScopedGrantTest.php	1.380	6
