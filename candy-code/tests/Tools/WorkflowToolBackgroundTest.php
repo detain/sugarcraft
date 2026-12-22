@@ -20,6 +20,7 @@ use SugarCraft\Code\Permissions\PermissionAction;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Permissions\PermissionRule;
+use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Providers\CompleteResponse;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tools\Tool;
@@ -140,6 +141,27 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertStringContainsString('known only at run time', (string) $reason("[make, '{{target}}']"));
         self::assertNull($reason('[git, status]'), 'read-only, allowed everywhere');
         self::assertNull($reason('[touch, x]'), 'refused here and there');
+    }
+
+    /** @return iterable<string, array{PermissionMode, ?string, string, ?string}> the session's mode, what the supervisor names to its daemons, the command, why it stays */
+    public static function daemonModes(): iterable
+    {
+        yield 'auto, a daemon of its own default' => [PermissionMode::Auto, null, '[make, test]', null];
+        yield 'auto, a daemon that asks' => [PermissionMode::Auto, 'default', '[make, test]', "stage \"s\" runs `make test`, which only this session's auto mode, not the background's default, allows"];
+        yield 'auto, a daemon that asks, a command that reads' => [PermissionMode::Auto, 'default', '[git, status]', null];
+        yield 'auto, a daemon that asks, a line filled in later' => [PermissionMode::Auto, 'default', "[make, '{{t}}']", "stage \"s\" runs a command that is known only at run time, and this session's auto mode, not the background's default, may be what allows it"];
+        yield 'bypass is taken over' => [PermissionMode::BypassPermissions, 'default', '[make, test]', null];
+        yield 'default, a looser daemon' => [PermissionMode::Default, 'auto', '[make, test]', null];
+    }
+
+    /** @dataProvider daemonModes */
+    public function testACommandTheDaemonsOwnModeRefusesStaysInTheTurn(PermissionMode $mode, ?string $spawnMode, string $command, ?string $why): void
+    {
+        $gate = new PermissionGate($mode, [], new SafetyClassifier());
+        $engine = WorkflowTool::backgroundEngine(EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate($gate), $this->root());
+        $plan = (new WorkflowRegistry())->fromYamlString("stages:\n  - {name: s, type: command, command: {$command}}\n");
+
+        self::assertSame($why, $engine->askFreeReason($plan, $spawnMode));
     }
 
     public function testADryRunNeverLeavesTheTurn(): void

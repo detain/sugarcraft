@@ -100,7 +100,7 @@ final class WorkflowDaemonControl
         } catch (\Throwable) {
             return null;
         }
-        if (WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry)->askFreeReason($workflow) !== null) {
+        if (WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry)->askFreeReason($workflow, $supervisor->spawnPermissionMode()) !== null) {
             return null;
         }
 
@@ -134,7 +134,7 @@ final class WorkflowDaemonControl
             }
             $workflow = $registry->fromYamlString($found['text'], $found['path']);
             $engine = WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry);
-            if ($engine->askFreeReason($workflow) !== null) {
+            if ($engine->askFreeReason($workflow, $supervisor->spawnPermissionMode()) !== null) {
                 return null;
             }
             $engine->setSession($context->sessionId);

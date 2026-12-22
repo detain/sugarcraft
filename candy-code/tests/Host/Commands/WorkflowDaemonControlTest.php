@@ -18,6 +18,9 @@ use SugarCraft\Code\Host\Commands\CommandResult;
 use SugarCraft\Code\Host\Commands\WorkflowCommand;
 use SugarCraft\Code\Host\Commands\WorkflowDaemonControl;
 use SugarCraft\Code\Lang;
+use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Permissions\PermissionMode;
+use SugarCraft\Code\Permissions\SafetyClassifier;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tests\Support\ScriptedProvider;
 use SugarCraft\Code\Tests\Support\SleeperChild;
@@ -187,6 +190,29 @@ final class WorkflowDaemonControlTest extends TestCase
         self::assertSame([], glob($this->savedWorkflows() . '/.running/*.plan') ?: [], 'no plan run was claimed');
     }
 
+    /** @return iterable<string, array{string, CommandEffectKind}> the user's config, where the run goes */
+    public static function configuredModes(): iterable
+    {
+        yield 'none configured' => ['{}', CommandEffectKind::Async];
+        yield 'one that asks, which the daemon launches in' => ['{"permissionMode": "default"}', CommandEffectKind::OccupyTurn];
+    }
+
+    /**
+     * A session switched to auto runs `make`; a daemon that would refuse it is not given the run.
+     *
+     * @dataProvider configuredModes
+     */
+    public function testACommandTheDaemonWouldRefuseIsRunHere(string $config, CommandEffectKind $where): void
+    {
+        $this->saved('ship.yaml', "name: ship\nstages:\n  - {name: a, type: command, command: [make, test]}\n");
+        file_put_contents(\dirname($this->savedWorkflows()) . '/config.json', $config);
+        $context = $this->context(new BackgroundSupervisor(tempRoot: $this->dir), gate: new PermissionGate(PermissionMode::Auto, [], new SafetyClassifier()));
+
+        $result = (new WorkflowCommand())->run($context, '/workflow run ship');
+
+        self::assertSame($where, $result->effects[0]->kind ?? null, self::lastRow($result));
+    }
+
     private function savedWorkflows(): string
     {
         return $this->dir . '/home/.candy-code/workflows';
@@ -228,12 +254,14 @@ final class WorkflowDaemonControlTest extends TestCase
     }
 
     /** @param list<Tool> $tools */
-    private function context(BackgroundSupervisor $supervisor, array $tools = []): CommandContext
+    private function context(BackgroundSupervisor $supervisor, array $tools = [], ?PermissionGate $gate = null): CommandContext
     {
+        $backend = EngineBackend::new(new ScriptedProvider([]), 'm')->withTools($tools)->withSessionId('conv-1');
+
         return CommandContext::new(
             sessionId: 'conv-1',
             root: $this->dir,
-            backend: EngineBackend::new(new ScriptedProvider([]), 'm')->withTools($tools)->withSessionId('conv-1'),
+            backend: $gate === null ? $backend : $backend->withPermissionGate($gate),
             workflowEngine: $this->engine(),
             backgroundSupervisor: $supervisor,
         );

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Background;
 
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Permissions\PermissionGate;
 use SugarCraft\Code\Permissions\PermissionMode;
 
@@ -60,14 +61,47 @@ final class DelegatedPermissionGate
         }
 
         if ($asked->isStricterThan($gate->mode())) {
-            return $backend->withPermissionGate(new PermissionGate(
-                $asked,
-                $gate->rules(),
-                null,
-                'the session that started ' . $starter,
-            ));
+            // With its classifier: under `auto` a gate without one refuses
+            // every command.
+            return $backend->withPermissionGate($gate->relaunchedIn($asked, 'the session that started ' . $starter));
         }
 
         return $backend;
+    }
+
+    /**
+     * The mode a daemon nobody names one to launches in, '' for its default.
+     * It inherits the environment and reads the settings files; the flags of
+     * this launch are not its own ({@see BackgroundSessionRunner::backend()}).
+     */
+    private static function launchMode(): string
+    {
+        $env = getenv('CANDY_CODE_PERMISSION_MODE');
+        if (is_string($env) && $env !== '') {
+            return $env;
+        }
+        try {
+            $configured = Bootstrap::permissionConfig()['permissionMode'] ?? '';
+        } catch (\Throwable) {
+            // The daemon refuses to launch on such a file, whatever is guessed here.
+            return '';
+        }
+
+        return is_string($configured) ? $configured : '';
+    }
+
+    /**
+     * The gate a daemon started by a session under $session would end up
+     * with, as {@see clamp()} makes it: the user's rules without this
+     * session's answers, under the stricter of both modes.
+     *
+     * @param ?string $spawnMode the mode the supervisor names to its daemons ({@see BackgroundSupervisor::spawnPermissionMode()})
+     */
+    public static function foresee(PermissionGate $session, ?string $spawnMode = null): PermissionGate
+    {
+        $own = PermissionMode::tryFrom($spawnMode ?? self::launchMode());
+        $asked = $session->mode();
+
+        return $session->relaunchedIn($own === null || $asked->isBypass() ? $asked : $asked->stricterOf($own));
     }
 }

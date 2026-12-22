@@ -24,15 +24,17 @@ use SugarCraft\Code\ToolCall;
  * when that is stricter.
  *
  * A COMMAND STAGE NEVER ASKS. A question about its command is a refusal, here
- * and in the daemon alike. What differs is what the user has answered: an
- * "always" of this session, or a skill's grant for this turn, is not in the
- * daemon's gate, so a command that runs only because of one stays here.
+ * and in the daemon alike. What differs is the gate: the daemon's has no
+ * "always" of this session and no skill's grant for this turn, and a launch
+ * configured stricter keeps its own mode. A command that runs only under the
+ * gate here stays here.
  */
 final class PlanAskRisk
 {
     /**
      * @param list<Tool> $tools the session's tools
      * @param ?PermissionGate $gate the session's gate
+     * @param ?PermissionGate $daemon the gate the daemon would judge commands by ({@see \SugarCraft\Code\Background\DelegatedPermissionGate::foresee()})
      * @param \Closure(WorkflowTask): ?PermissionGate $gateOf the gate the task's agent carries
      * @param \Closure(string): Workflow $include an included plan, its presets merged
      */
@@ -42,6 +44,7 @@ final class PlanAskRisk
         private readonly \Closure $gateOf,
         private readonly \Closure $include,
         private readonly ?string $root = null,
+        private readonly ?PermissionGate $daemon = null,
     ) {}
 
     /** Why $workflow (its presets merged) could ask, naming the stage; null when it cannot. */
@@ -138,19 +141,25 @@ final class PlanAskRisk
     /** @param array<array-key, mixed> $command */
     private function commandRisk(array $command): ?string
     {
-        if ($this->gate === null || ($this->gate->sessionRules() === [] && !$this->gate->hasTurnGrants())) {
+        $answers = $this->gate !== null && ($this->gate->sessionRules() !== [] || $this->gate->hasTurnGrants());
+        $elsewhere = $this->daemon ?? $this->gate?->withSessionRules([])->withTurnGrants([], []);
+        $stricter = $elsewhere !== null && $elsewhere->mode() !== $this->gate?->mode();
+        if ($this->gate === null || $elsewhere === null || (!$answers && !$stricter)) {
             return null;
         }
+        $only = $stricter
+            ? "this session's {$this->gate->mode()->value} mode, not the background's {$elsewhere->mode()->value},"
+            : 'an answer you gave in this session';
         $line = CommandStageRunner::literalLine($command);
         if ($line === null) {
-            return 'runs a command that is known only at run time, and an answer you gave in this session may be what allows it';
+            return "runs a command that is known only at run time, and {$only} may be what allows it";
         }
         $call = new ToolCall(Bash::NAME, ['command' => $line]);
-        $elsewhere = $this->gate->withSessionRules([])->withTurnGrants([], []);
 
-        return $this->gate->foresee($call, $this->root) === PermissionDecision::Allow
+        return $this->gate->foresee($call, $this->root) !== PermissionDecision::Deny
+            && $this->gate->foresee($call, $this->root) !== PermissionDecision::Ask
             && $elsewhere->foresee($call, $this->root) !== PermissionDecision::Allow
-                ? "runs `{$line}`, which only an answer you gave in this session allows"
+                ? "runs `{$line}`, which only {$only} allows"
                 : null;
     }
 }

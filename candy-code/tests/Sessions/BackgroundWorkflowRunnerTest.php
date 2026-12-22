@@ -397,6 +397,14 @@ final class BackgroundWorkflowRunnerTest extends TestCase
         self::assertSame(PermissionMode::Plan, DelegatedPermissionGate::clamp($at(PermissionMode::BypassPermissions), 'plan', 'x')->permissionGate()?->mode(), 'a stricter session governs');
         self::assertSame(PermissionMode::Plan, DelegatedPermissionGate::clamp($at(PermissionMode::Plan), 'default', 'x')->permissionGate()?->mode(), 'a looser session does not widen');
         self::assertSame(PermissionMode::BypassPermissions, DelegatedPermissionGate::clamp($at(PermissionMode::Default), 'bypass-permissions', 'x')->permissionGate()?->mode(), 'bypass is inherited');
+        $auto = DelegatedPermissionGate::clamp(EngineBackend::new(new ScriptedProvider([]), 'm')->withPermissionGate(
+            new PermissionGate(PermissionMode::BypassPermissions, [], new \SugarCraft\Code\Permissions\SafetyClassifier()),
+        ), 'auto', 'x')->permissionGate();
+        self::assertSame(PermissionMode::Auto, $auto?->mode());
+        self::assertNull($auto->toggledFrom(), 'there is no looser mode to go back to');
+        $make = new \SugarCraft\Code\ToolCall('Bash', ['command' => 'make test']);
+        self::assertSame(\SugarCraft\Code\Permissions\PermissionDecision::Allow, $auto->evaluate($make), 'auto judges with its classifier');
+        self::assertSame(\SugarCraft\Code\Permissions\PermissionDecision::Allow, DelegatedPermissionGate::foresee(new PermissionGate(PermissionMode::Auto, [], new \SugarCraft\Code\Permissions\SafetyClassifier()))->evaluate($make));
         $unchanged = $at(PermissionMode::Default);
         self::assertSame($unchanged, DelegatedPermissionGate::clamp($unchanged, '', 'x'), 'no session mode changes nothing');
     }

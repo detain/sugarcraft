@@ -591,7 +591,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $wantBackground = ($background ?? $this->backgroundDefault) && $this->backgroundSupervisor !== null;
         $foregroundNote = '';
         if ($wantBackground) {
-            $why = $workflows->askFreeReason($workflow);
+            $why = $workflows->askFreeReason($workflow, $this->backgroundSupervisor->spawnPermissionMode());
             if ($why === null) {
                 $recordDirectory = $workflows->runRecordDirectory();
                 $launch = new WorkflowBackgroundLaunch($this->backgroundSupervisor, $this->backgroundDirectory, $this->backgroundSpawner);

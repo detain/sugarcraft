@@ -7788,7 +7788,7 @@ public static function useMaxCost(?string $maxCost): void
      *
      * @throws PermissionConfigException when either file exists and cannot be used
      */
-    private static function permissionConfig(): array
+    public static function permissionConfig(): array
     {
         // trustedConfigDirPath(), NOT userConfigPath(): the two resolve to the
         // same file whenever this user's home is knowable, and when it is not

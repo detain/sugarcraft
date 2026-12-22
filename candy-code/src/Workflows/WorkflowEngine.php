@@ -32,6 +32,7 @@ use SugarCraft\Code\Agents\StagePreset;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Background\DelegatedPermissionGate;
 use SugarCraft\Code\Hooks\HookContext;
 use SugarCraft\Code\Hooks\HookDispatcher;
 use SugarCraft\Code\Permissions\PermissionAction;
@@ -1169,8 +1170,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
     /**
      * Why $workflow could put a permission question on this engine, or null
      * when none of its stages can: {@see PlanAskRisk}.
+     *
+     * @param ?string $spawnMode the permission mode the supervisor names to its daemons, null when it names none
      */
-    public function askFreeReason(Workflow $workflow): ?string
+    public function askFreeReason(Workflow $workflow, ?string $spawnMode = null): ?string
     {
         $merged = function (Workflow $plan): Workflow {
             $applied = $this->applyPresets($plan);
@@ -1189,6 +1192,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->stageGate(...),
             fn (string $name): Workflow => $merged($this->registry->load($name)),
             $this->environmentRoot,
+            $this->permissionGate === null ? null : DelegatedPermissionGate::foresee($this->permissionGate, $spawnMode),
         ))->reason($workflow);
     }
 

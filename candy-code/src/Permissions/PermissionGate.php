@@ -393,6 +393,16 @@ final class PermissionGate
     }
 
     /**
+     * This gate's rules, classifier and reviewer in a process of their own
+     * under $mode: no session answer, no turn grant and no mode to go back to
+     * comes with them.
+     */
+    public function relaunchedIn(PermissionMode $mode, ?string $source = null): self
+    {
+        return new self($mode, $this->rules, $this->classifier, $source ?? $this->modeSource, $this->reviewer);
+    }
+
+    /**
      * The mode the session was LAUNCHED in, however often it was switched
      * since. `/permissions mode` may switch back to `bypass-permissions` or
      * `dont-ask` only when the launch chose it: an in-session switch that
