@@ -49,6 +49,29 @@ final class FanOutSource
         return null;
     }
 
+    /**
+     * The items of $list the stage takes: the first of each key, up to `max`.
+     *
+     * @param list<mixed> $list
+     * @param array<array-key, mixed> $from
+     * @return list<mixed>
+     */
+    public static function admitted(array $list, array $from): array
+    {
+        if (is_string($from['key'] ?? null)) {
+            $seen = [];
+            $list = array_values(array_filter($list, static function (mixed $item) use ($from, &$seen): bool {
+                $key = (string) self::scalar(JsonPointer::resolve($item, $from['key'])['value'] ?? null);
+                $first = !isset($seen[$key]);
+                $seen[$key] = true;
+
+                return $first;
+            }));
+        }
+
+        return is_int($from['max'] ?? null) ? array_slice($list, 0, $from['max']) : $list;
+    }
+
     /** A JSON value's kind, for a refusal: "an object", "a string", "null", … */
     public static function kind(mixed $value): string
     {

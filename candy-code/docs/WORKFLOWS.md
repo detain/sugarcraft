@@ -2715,7 +2715,10 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   a resume is refused, naming the keys and the stages that would run again,
   unless the call says `restart: true`. A key that only unfinished stages read
   costs nothing, and a map stage the run stopped in keeps its settled items when
-  the list it walks grows or shrinks, since each item is known by its value. The
+  the list it walks grows, is reordered or has unfinished items edited, since each
+  item is known by its value (the order of an object's members is not part of it).
+  Finished items the new list no longer holds as they were, edited or gone, are
+  named in the same refusal. The
   run keeps its ID, its record and stored
   plan are rewritten, re-run stages re-expand their `from:` fan-outs, and
   the result's totals (and any `budget`) count only **this call's** live

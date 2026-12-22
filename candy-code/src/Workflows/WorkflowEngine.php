@@ -2103,6 +2103,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         [$carry, $prior, $changed] = $this->resumeCredit($workflow, $data, $context);
         $inside = PlanResumeInside::of($stages[$carry] ?? null, $prior, $data, $context);
         $lost = [];
+        $unmatched = [];
         $because = null;
         if ($changed !== []) {
             // The same resume had the context not changed, to name the difference.
@@ -2113,6 +2114,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $kept = PlanResumeInside::of($stages[$full] ?? null, $fullPrior, $data, $context);
             if ($kept !== null && ($full > $carry || $inside === null)) {
                 $lost[] = "what `{$nameOf($full)}` had done";
+            } elseif ($full === $carry) {
+                $unmatched = PlanResumeInside::unmatched($stages[$carry] ?? null, $prior, $storedContext, $context);
             }
             $reads = $changed === null || !is_array($stages[$carry] ?? null) ? [] : ContextKeyReads::of($stages[$carry], $changed);
             if ($lost !== []) {
@@ -2124,7 +2127,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $because = 'its declaration changed';
         }
 
-        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null);
+        return new PlanResumePreview($runId, $carry, count($stages), $nameOf($carry), $because, $inside, $changed ?? [], $lost, $changed !== null, $unmatched);
     }
 
     /**

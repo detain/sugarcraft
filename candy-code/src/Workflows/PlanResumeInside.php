@@ -40,6 +40,36 @@ final class PlanResumeInside
     }
 
     /**
+     * The items $stage had finished that its `from: {context: ...}` list no
+     * longer holds as they were: changed, or gone.
+     *
+     * @param mixed $stage the stage the run stopped in
+     * @param array<string, mixed> $prior the seed the resume starts from
+     * @param array<array-key, mixed> $before the context the run had
+     * @param array<array-key, mixed> $now the context of the resume
+     * @return list<string> their names
+     */
+    public static function unmatched(mixed $stage, array $prior, array $before, array $now): array
+    {
+        $key = \is_array($stage) ? ($stage['from']['context'] ?? null) : null;
+        $ledger = $prior['mapProgress'] ?? null;
+        if (!\is_string($key) || !\is_array($ledger) || ($ledger['stage'] ?? null) !== ($stage['name'] ?? null) || !\is_string($ledger['hash'] ?? null)) {
+            return [];
+        }
+        $list = static fn (mixed $value): array => \is_array($value) && array_is_list($value) ? FanOutSource::admitted($value, $stage['from']) : [];
+        [$had, $has] = [$list($before[$key] ?? null), $list($now[$key] ?? null)];
+        if (($stage['type'] ?? null) !== 'map') {
+            // A parallel stage's rows are known by what the agent was asked;
+            // the item it was asked about is the one at the same place.
+            foreach (\is_array($ledger['items'] ?? null) ? $ledger['items'] : [] as $at => $row) {
+                $ledger['items'][$at] = array_replace((array) $row, ['item' => MapItemLedger::itemIdentity($had[$at] ?? null)]);
+            }
+        }
+
+        return MapItemLedger::unmatched($ledger, $has, $had);
+    }
+
+    /**
      * @param array<array-key, mixed> $stage
      * @param array<string, mixed> $prior
      * @param array<string, mixed> $data
@@ -69,7 +99,8 @@ final class PlanResumeInside
         $total = \is_array($all) ? \count($all) : (\is_array($stage['tasks'] ?? null) ? \count($stage['tasks']) : null);
         $list = $context[$stage['from']['context'] ?? ''] ?? null;
         if (\is_array($list) && array_is_list($list)) {
-            $total = min(\count($list), \is_int($stage['from']['max'] ?? null) ? $stage['from']['max'] : \PHP_INT_MAX);
+            $list = FanOutSource::admitted($list, $stage['from']);
+            $total = \count($list);
             if ($map) {
                 // The list may be another one now; what it no longer holds is not carried.
                 $ledger = MapItemLedger::seed($ledger, $name, (int) ($ledger['stageIndex'] ?? 0), (int) ($ledger['round'] ?? 1), (string) $ledger['hash'], $list);

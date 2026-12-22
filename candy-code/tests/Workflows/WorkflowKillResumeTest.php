@@ -720,7 +720,8 @@ final class WorkflowKillResumeTest extends TestCase
         $abc = ['a', 'b', 'c'];
         yield 'the same list' => ['do {{item}}', ['xs' => $abc], ['xs' => $abc], '0 of 1 stage carried; `rows` resumes with 1 of 3 items settled; first live stage: `rows`', null, ['do b', 'do c']];
         yield 'a longer list' => ['do {{item}}', ['xs' => $abc], ['xs' => ['z', ...$abc]], '0 of 1 stage carried; `rows` resumes with 1 of 4 items settled; first live stage: `rows`', null, ['do z', 'do b', 'do c']];
-        yield 'a list without the settled item' => ['do {{item}}', ['xs' => $abc], ['xs' => ['b', 'c']], '0 of 1 stage carried; first live stage: `rows`', null, ['do b', 'do c']];
+        yield 'a list without the settled item' => ['do {{item}}', ['xs' => $abc], ['xs' => ['b', 'c']], '0 of 1 stage carried; 1 finished item of `rows` is not in the new list: a; first live stage: `rows`', '1 finished item of `rows` is not in the new list: a.', ['do b', 'do c']];
+        yield 'an empty list' => ['do {{item}}', ['xs' => $abc], ['xs' => []], '0 of 1 stage carried; 1 finished item of `rows` is not in the new list: a; first live stage: `rows`', 'one that is gone would be left out of the result', []];
         yield 'a key each item reads' => [
             'do {{item}} {{how}}', ['xs' => $abc, 'how' => 'x'], ['xs' => $abc, 'how' => 'y'],
             '0 of 1 stage carried; first live stage: `rows` (it reads the changed context key "how")', 'what `rows` had done', ['do a y', 'do b y', 'do c y'],
@@ -744,6 +745,41 @@ final class WorkflowKillResumeTest extends TestCase
         $lost === null ? self::assertNull($preview->refusal()) : self::assertStringContainsString($lost, (string) $preview->refusal());
 
         $resumed = $this->engine()->resumePlan($runId, context: $after);
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($dispatched, $this->prompts());
+    }
+
+    /** @return iterable<string, array{string, list<array<string, mixed>>, list<string>, list<string>}> the stage, the new list, the finished items it no longer has, what the resume dispatches */
+    public static function changedItems(): iterable
+    {
+        $map = 'type: map, from: {context: xs, key: /id}, steps: [{name: s, prompt: "do {{item.id}}"}]';
+        yield 'members in another order' => [$map, [['n' => 1, 'id' => 'a'], ['n' => 1, 'id' => 'b'], ['n' => 1, 'id' => 'c']], [], ['do c']];
+        yield 'items in another order' => [$map, [['id' => 'c', 'n' => 1], ['id' => 'b', 'n' => 1], ['id' => 'a', 'n' => 1]], [], ['do c']];
+        yield 'one finished item edited' => [$map, [['id' => 'a', 'n' => 2], ['id' => 'b', 'n' => 1], ['id' => 'c', 'n' => 1]], ['a'], ['do a', 'do c']];
+        yield 'an unfinished item edited' => [$map, [['id' => 'a', 'n' => 1], ['id' => 'b', 'n' => 1], ['id' => 'c', 'n' => 2]], [], ['do c']];
+        yield 'every item has a new member' => [$map, [['id' => 'a', 'n' => 1, 'x' => 0], ['id' => 'b', 'n' => 1, 'x' => 0], ['id' => 'c', 'n' => 1, 'x' => 0]], ['a', 'b'], ['do a', 'do b', 'do c']];
+        yield 'a finished item behind a lower max' => [str_replace('key: /id', 'key: /id, max: 3', $map), [['id' => 'z', 'n' => 1], ['id' => 'y', 'n' => 1], ['id' => 'a', 'n' => 1], ['id' => 'b', 'n' => 1]], ['b'], ['do z', 'do y']];
+        $parallel = 'type: parallel, from: {context: xs, key: /id}, prompt: "do {{item.id}} {{item.n}}"';
+        yield 'agents side by side, one item edited' => [$parallel, [['id' => 'b', 'n' => 1], ['id' => 'a', 'n' => 2], ['id' => 'c', 'n' => 1]], ['rows_a'], ['do a 2', 'do c 1']];
+    }
+
+    /**
+     * @dataProvider changedItems
+     * @param list<array<string, mixed>> $list
+     * @param list<string> $gone
+     * @param list<string> $dispatched
+     */
+    public function testAFinishedItemIsKnownByWhatItSaysAndNamedWhenTheNewListHasItNot(string $stage, array $list, array $gone, array $dispatched): void
+    {
+        $plan = "name: rows\nconfig: {maxConcurrent: 1}\nstages:\n  - {name: rows, {$stage}}\n";
+        $runId = $this->runKilledAt($plan, str_contains($stage, 'map') ? 'item-recorded' : 'agent-recorded', 2, ['xs' => [['id' => 'a', 'n' => 1], ['id' => 'b', 'n' => 1], ['id' => 'c', 'n' => 1]]]);
+        unlink($this->root . '/prompts');
+
+        $preview = $this->engine()->resumePreview($runId, context: ['xs' => $list]);
+        self::assertSame($gone, $preview?->unmatched);
+        $gone === [] ? self::assertNull($preview->refusal()) : self::assertStringContainsString('of `rows` ' . (count($gone) === 1 ? 'is' : 'are') . ' not in the new list: ' . implode(', ', $gone), (string) $preview->refusal());
+
+        $resumed = $this->engine()->resumePlan($runId, context: ['xs' => $list]);
         self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
         self::assertSame($dispatched, $this->prompts());
     }

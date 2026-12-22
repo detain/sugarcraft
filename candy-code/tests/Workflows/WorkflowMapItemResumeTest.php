@@ -524,4 +524,19 @@ final class WorkflowMapItemResumeTest extends TestCase
 
         return new WorkflowEngine($this->registry, new AgentWorkerPool(1, $executor));
     }
+
+    /** A row of a version for which the order of an item's members counted is taken over, and then known by the present identity. */
+    public function testARowOfAnOlderVersionIsKeptUnderThePresentIdentity(): void
+    {
+        $item = ['path' => 'src/x.php', 'id' => 'a'];
+        $row = ['item' => hash('sha256', '{"path":"src/x.php","id":"a"}'), 'index' => 0, 'status' => 'completed', 'steps' => []];
+        $stored = ['stage' => 'rows', 'stageIndex' => 0, 'round' => 1, 'hash' => 'h', 'items' => [$row]];
+
+        $seeded = MapItemLedger::seed($stored, 'rows', 0, 1, 'h', ['new', $item]);
+
+        self::assertSame([1], array_keys($seeded['items']));
+        self::assertSame(MapItemLedger::itemIdentity(['id' => 'a', 'path' => 'src/x.php']), $seeded['items'][1]['item']);
+        self::assertSame([], MapItemLedger::unmatched($stored, [$item], [$item]));
+        self::assertNotNull(MapItemLedger::finishedRow($stored, 'rows', 0, $item, [], static fn (): string => ''));
+    }
 }

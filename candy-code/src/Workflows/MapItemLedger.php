@@ -84,6 +84,16 @@ final class MapItemLedger
             }
         }
         $identities = array_map(self::itemIdentity(...), $items);
+        foreach ($items as $index => $item) {
+            // A row an older version wrote is known by the order its members had.
+            $older = self::orderedIdentity($item);
+            if ($older !== $identities[$index] && isset($rows[$older])) {
+                foreach ($rows[$older] as $at => $row) {
+                    $rows[$identities[$index]][$at] ??= array_replace($row, ['item' => $identities[$index]]);
+                }
+                unset($rows[$older]);
+            }
+        }
         $moved = [];
         foreach ($identities as $index => $identity) {
             if (isset($rows[$identity][$index])) {
@@ -107,13 +117,33 @@ final class MapItemLedger
     }
 
     /**
-     * The identity of one item value: a changed value earns no credit. A byte
+     * The identity of one item value: a changed value earns no credit, the
+     * order an object's members are written in is no change. A byte
      * that is not UTF-8 counts as what the run record puts in its place
      * ({@see Utf8Scrub}), so a board row read back from it is the same item. A
      * text, such as a file name, is its own bytes: a resume reads it from the
      * disk, and two names that differ in such a byte are two files.
      */
     public static function itemIdentity(mixed $item): string
+    {
+        return self::orderedIdentity(self::sorted($item));
+    }
+
+    /** $value with the members of every object in it in one order. */
+    private static function sorted(mixed $value): mixed
+    {
+        if (!is_array($value)) {
+            return $value;
+        }
+        if (!array_is_list($value)) {
+            ksort($value, SORT_STRING);
+        }
+
+        return array_map(self::sorted(...), $value);
+    }
+
+    /** The identity older versions gave an item, in which the order of its members counts. */
+    private static function orderedIdentity(mixed $item): string
     {
         if (is_string($item) && !mb_check_encoding($item, 'UTF-8')) {
             return hash('sha256', $item);
@@ -128,6 +158,40 @@ final class MapItemLedger
         } catch (\JsonException) {
             return '';
         }
+    }
+
+    /**
+     * The settled rows of $ledger that belong to none of $items, by what
+     * people know them as: their key, their text, else their place.
+     *
+     * @param array<array-key, mixed> $ledger an item ledger as recorded
+     * @param list<mixed> $items the list as it is now
+     * @param list<mixed> $before the list the rows were made from
+     * @return list<string>
+     */
+    public static function unmatched(array $ledger, array $items, array $before): array
+    {
+        $rows = array_filter(is_array($ledger['items'] ?? null) ? $ledger['items'] : [], self::isSettled(...));
+        $kept = self::seed(['items' => $rows] + $ledger, (string) $ledger['stage'], (int) ($ledger['stageIndex'] ?? 0), (int) ($ledger['round'] ?? 1), (string) $ledger['hash'], $items);
+        $left = [];
+        foreach ($kept['items'] as $row) {
+            $left[(string) $row['item']] = ($left[(string) $row['item']] ?? 0) + 1;
+        }
+        $lost = [];
+        foreach ($rows as $index => $row) {
+            $item = $before[$index] ?? null;
+            $identity = (string) ($row['item'] ?? '');
+            if ($item !== null && $identity === self::orderedIdentity($item)) {
+                $identity = self::itemIdentity($item);
+            }
+            if (($left[$identity] ?? 0) > 0) {
+                $left[$identity]--;
+                continue;
+            }
+            $lost[] = (string) ($row['key'] ?? FanOutSource::scalar($item) ?? 'item ' . ((int) $index + 1));
+        }
+
+        return $lost;
     }
 
     /** Whether a stored item row settled completed, so the item carries whole. */
@@ -173,7 +237,7 @@ final class MapItemLedger
     public static function finishedRow(mixed $ledger, string $stage, int $index, mixed $item, array $steps, \Closure $hash): ?array
     {
         $row = is_array($ledger) && ($ledger['stage'] ?? null) === $stage && is_array($ledger['items'] ?? null) ? ($ledger['items'][$index] ?? null) : null;
-        if (!is_array($row) || !is_string($row['item'] ?? null) || $row['item'] === '' || $row['item'] !== self::itemIdentity($item)) {
+        if (!is_array($row) || !is_string($row['item'] ?? null) || $row['item'] === '' || !in_array($row['item'], [self::itemIdentity($item), self::orderedIdentity($item)], true)) {
             return null;
         }
         $settled = self::isSettled($row) ? $row : self::finishedBySteps($row, array_column($steps, null, 'name'), $hash);

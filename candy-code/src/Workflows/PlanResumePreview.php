@@ -20,6 +20,7 @@ final readonly class PlanResumePreview
      * @param list<string> $changedKeys the context keys that differ from the run's
      * @param list<string> $lost what the run has finished and the changed context repeats
      * @param bool $keysKnown false for a run of a version that did not record which keys it had
+     * @param list<string> $unmatched finished items of $next that the changed list does not hold as they were
      */
     public function __construct(
         public string $runId,
@@ -31,6 +32,7 @@ final readonly class PlanResumePreview
         public array $changedKeys = [],
         public array $lost = [],
         public bool $keysKnown = true,
+        public array $unmatched = [],
     ) {}
 
     /** One line: "2 of 3 stages carried; `drive` resumes with 98 of 188 items settled; first live stage: `drive`". */
@@ -45,6 +47,9 @@ final readonly class PlanResumePreview
         if ($this->inside !== null) {
             $parts[] = "`{$this->next}` {$this->inside}";
         }
+        if ($this->unmatched !== []) {
+            $parts[] = $this->unmatchedItems();
+        }
         $parts[] = "first live stage: `{$this->next}`" . ($this->because === null ? '' : " ({$this->because})");
 
         return implode('; ', $parts);
@@ -53,10 +58,20 @@ final readonly class PlanResumePreview
     /** Why a resume that would repeat finished work is not started, and what to write instead; null when it repeats none. */
     public function refusal(): ?string
     {
-        if ($this->lost === []) {
+        if ($this->lost === [] && $this->unmatched === []) {
             return null;
         }
         $keys = implode(', ', array_map(static fn (string $key): string => "\"{$key}\"", $this->changedKeys));
+
+        if ($this->lost === []) {
+            return sprintf(
+                'the context differs from the one run %s was started with in %s, and %s. An item that was changed would run again, side effects included; one that is gone would be left out of the result. '
+                . 'Hand those items over as they were, leave "context" out to go on with the stored one, or pass restart: true to go on without them.',
+                $this->runId,
+                $keys,
+                $this->unmatchedItems(),
+            );
+        }
 
         return sprintf(
             'the context differs from the one run %s was started with%s, and finished work was done with the old value: %s would run again, side effects included. '
@@ -65,6 +80,22 @@ final readonly class PlanResumePreview
             $this->keysKnown ? " in {$keys}" : ' (it does not say in which keys)',
             implode(', ', $this->lost),
             $this->keysKnown ? ", hand {$keys} over unchanged" : '',
+        );
+    }
+
+    private function unmatchedItems(): string
+    {
+        $count = count($this->unmatched);
+        $names = array_map(static fn (string $name): string => mb_strimwidth($name, 0, 60, '…'), array_slice($this->unmatched, 0, 20));
+
+        return sprintf(
+            '%d finished item%s of `%s` %s not in the new list: %s%s',
+            $count,
+            $count === 1 ? '' : 's',
+            (string) $this->next,
+            $count === 1 ? 'is' : 'are',
+            implode(', ', $names),
+            $count > count($names) ? ', and ' . ($count - count($names)) . ' more' : '',
         );
     }
 }
