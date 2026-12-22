@@ -9,6 +9,7 @@ use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Protocol\Methods\ServerMethods;
 use SugarCraft\Code\Server\Ws\Connection;
+use SugarCraft\Code\Share\ShareStore;
 use SugarCraft\Code\Support\HomeDirectory;
 
 /**
@@ -438,9 +439,35 @@ final class ClientSight
             $answer['items'] = \array_map(self::withoutItsDirectory(...), $answer['items']);
         }
 
-        return (array) (\in_array($method, self::ANSWERS_WITH_CONTENT, true)
+        $shown = (array) (\in_array($method, self::ANSWERS_WITH_CONTENT, true)
             ? self::placesIn($root, $answer)
             : self::withoutPlaces($root, $answer));
+
+        return $method === 'session.shares' ? self::withLinks($shown, $answer) : $shown;
+    }
+
+    /**
+     * $shown with the page of each share as $answer names it: `/s/<token>` is
+     * an address of this server, not a file on it, and useless when cut.
+     *
+     * @param array<array-key, mixed> $shown
+     * @param array<array-key, mixed> $answer
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function withLinks(array $shown, array $answer): array
+    {
+        foreach (\is_array($answer['items'] ?? null) ? $answer['items'] : [] as $i => $row) {
+            $path = ((array) $row)['path'] ?? null;
+            if (!\is_string($path) || \preg_match('~\A/' . ShareStore::URL_PREFIX . '/\w+\z~', $path) !== 1) {
+                continue;
+            }
+            $shown['items'][$i] = $row instanceof \stdClass
+                ? (object) (['path' => $path] + (array) $shown['items'][$i])
+                : ['path' => $path] + $shown['items'][$i];
+        }
+
+        return $shown;
     }
 
     /** A listed session or prompt without the directory it runs in. */

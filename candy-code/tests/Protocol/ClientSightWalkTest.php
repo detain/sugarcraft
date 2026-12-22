@@ -30,6 +30,7 @@ use SugarCraft\Code\Protocol\EventType;
 use SugarCraft\Code\Protocol\RpcError;
 use SugarCraft\Code\Protocol\Schema\EventSchemas;
 use SugarCraft\Code\Protocol\Schema\ProtocolSchema;
+use SugarCraft\Code\Protocol\MethodSpec;
 use SugarCraft\Code\Protocol\Scope;
 use SugarCraft\Code\Server\ServerConfig;
 use SugarCraft\Code\Server\Workspace\ConnectionTarget;
@@ -48,8 +49,10 @@ use SugarCraft\Code\Workflows\WorkflowRunLease;
  * Every event type and every read method there is, walked: neither a call that
  * waits for its answer, nor one that was refused, nor what was said when
  * refusing it reaches a client without the `approve` scope, and no directory
- * of the server reaches a viewer. Both walks are over the catalogues, so one
- * added later fails here until somebody says what it holds.
+ * of the server reaches a viewer. Both walks are over the catalogues, and one
+ * added later fails here until somebody says what it holds: an event because
+ * nothing describes it ({@see sampleOf()}), a method because it is not listed
+ * ({@see WALKED}).
  */
 final class ClientSightWalkTest extends TestCase
 {
@@ -64,6 +67,63 @@ final class ClientSightWalkTest extends TestCase
 
     /** A place that is neither below the project nor below the home. */
     private const ELSEWHERE = '/opt/owners-disk/shared';
+
+    /**
+     * The read methods the walk calls, and what each answers with. One that is
+     * new belongs here, called so that it answers ({@see converse()} makes the
+     * params it needs), before {@see ClientSight} may be believed to hold it.
+     */
+    private const WALKED = [
+        'agents.list' => 'the running delegations, with the calls in their activity',
+        'agents.subtree' => 'the same of one run and those below it',
+        'agents.transcript' => 'every call of a delegated run and its result',
+        'audio.status' => 'a transcription, by its job',
+        'bg.list' => 'background sessions: prompt, directory, last line',
+        'bg.output' => 'what a background session printed',
+        'checkpoints.changes' => 'the files a turn changed, with their diffs',
+        'checkpoints.list' => 'the points a session can go back to',
+        'client.viewing' => 'nothing',
+        'command.list' => 'names and descriptions',
+        'context.sources' => 'instruction files by path, and the largest rows of the transcript',
+        'files.changed' => 'file names',
+        'files.diff' => 'a diff',
+        'files.read' => 'a file of the project',
+        'fs.listDirs' => 'the directories of the server',
+        'fs.search' => 'file names',
+        'generate.status' => 'a picture or a video being made, by its job',
+        'mcp.resources' => 'what the MCP servers offer',
+        'media.fetch' => 'a stored picture or video',
+        'memory.list' => 'notes',
+        'memory.log' => 'the history of the notes',
+        'memory.search' => 'notes',
+        'permission.pending' => 'the questions that are open',
+        'permission.rules' => 'the rules and grants, as patterns',
+        'push.vapidKey' => 'a public key',
+        'server.health' => 'figures',
+        'server.hello' => 'the root, the limits, and snapshots of the sessions resumed',
+        'server.info' => 'versions and the root',
+        'server.strings' => 'the texts of the interface',
+        'session.export' => 'the transcript as one text',
+        'session.get' => 'the transcript',
+        'session.list' => 'titles, directories, and what a search was found in',
+        'session.queue' => 'the prompts that wait',
+        'session.shares' => 'the links of the pages published',
+        'session.subscribe' => 'the transcript, and the questions that are open',
+        'session.unsubscribe' => 'nothing',
+        'settings.get' => 'the settings, some of which are paths',
+        'settings.schema' => 'their descriptions',
+        'shells.list' => 'the command lines of shells in the background',
+        'shells.output' => 'what one of them printed',
+        'todo.get' => 'the agent\'s list',
+        'tool.output' => 'the result of one call',
+        'usage.rollup' => 'figures by session',
+        'workflow.list' => 'names and descriptions',
+        'workflow.runs' => 'runs, with a text made of rows',
+        'workflow.status' => 'one run',
+        'workflow.steps' => 'the steps of a run, with their calls',
+        'workflow.transcript' => 'every call of a step and its result',
+        'workspace.list' => 'the directories that are open',
+    ];
 
     /**
      * The read methods that answer with an error here, and which: what they
@@ -288,6 +348,9 @@ final class ClientSightWalkTest extends TestCase
         $reader = WireClient::open($this->fixture->dispatcher, 'reader', $principal, $scopes, 'tok');
         $reader->hello();
         $params = $this->converse();
+
+        $read = \array_values(\array_map(static fn (MethodSpec $spec): string => $spec->name, \array_filter(Dispatcher::methods()->all(), static fn (MethodSpec $spec): bool => $spec->scope === Scope::Read)));
+        self::assertEqualsCanonicalizing(\array_keys(self::WALKED), $read, 'a read method nobody has described');
 
         $refused = [];
         foreach (Dispatcher::methods()->all() as $spec) {

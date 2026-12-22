@@ -7,9 +7,11 @@ namespace SugarCraft\Code\Tests\Protocol;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Host\TranscriptStore;
 use SugarCraft\Code\Message;
+use SugarCraft\Code\Protocol\ClientSight;
 use SugarCraft\Code\Protocol\ErrorCode;
 use SugarCraft\Code\Share\ShareStore;
 use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
+use SugarCraft\Code\Tests\Server\Support\WireClient;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 
 /**
@@ -148,6 +150,23 @@ final class ShareMethodsTest extends TestCase
             self::assertGreaterThanOrEqual(time(), (int) $row['expiresAt'], 'only live rows are listed');
         }
         self::assertNotContains($other['token'], array_column($rows, 'token'), "another session's share is not listed");
+    }
+
+    /** The link of a page is no directory of the server: whoever may list the shares gets one that opens. */
+    public function testAViewerGetsTheWholeLinkOfAShare(): void
+    {
+        $token = $this->fixture->client()->call('session.share', ['sessionId' => $this->seedSession('ses3-view', [Message::user('mine')], 'Alpha /srv/notes/a.txt')])['token'];
+        $viewer = WireClient::open($this->fixture->dispatcher, 'viewer', 'viewer', ['read'], 'tok');
+        $viewer->hello();
+
+        $row = $viewer->call('session.shares')['items'][0];
+        self::assertSame('/s/' . $token, $row['path']);
+        self::assertSame('Alpha …/a.txt', $row['sessionName'], 'what does name a place is still cut');
+
+        // As the gateway relays it from another directory's host, and with a path that is none of these.
+        $relayed = (object) ['items' => [(object) ['token' => $token, 'path' => '/s/' . $token], (object) ['path' => '/s/../srv/notes/a.txt']]];
+        $shown = ClientSight::ofConnection($viewer->connection)->answer('session.shares', $relayed, null);
+        self::assertSame(['/s/' . $token, '…/a.txt'], \array_column(\array_map(static fn (object $item): array => (array) $item, $shown->items), 'path'));
     }
 
     public function testSharesWithoutSessionIdListsEverySessionsLiveShares(): void
