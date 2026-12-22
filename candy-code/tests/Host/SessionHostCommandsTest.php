@@ -154,6 +154,28 @@ final class SessionHostCommandsTest extends TestCase
         self::assertSame(TurnTicket::STARTED, $this->host()->submit('/etc/hosts looks wrong')->admitted);
     }
 
+    public function testAPathAndADoubleSlashAreMessagesWhileATurnRunsOnTheServer(): void
+    {
+        $host = $this->host(backend: new class () implements \SugarCraft\Code\Backend {
+            public function complete(array $history, ?callable $onToken = null, ?callable $onEvent = null): Message
+            {
+                return Message::assistant('unused');
+            }
+
+            public function completeAsync(array $history, ?callable $onToken = null, ?\SugarCraft\Async\CancellationSource $cancellation = null, ?callable $onEvent = null): \React\Promise\PromiseInterface
+            {
+                return (new \React\Promise\Deferred())->promise();
+            }
+        });
+        $host->submit('first');
+        self::assertTrue($host->isBusy());
+
+        foreach (['/etc/hosts looks wrong', '/home/x/y.php:12', '//modle'] as $text) {
+            self::assertNotSame(TurnTicket::REFUSED, $host->submit($text)->admitted, $text);
+        }
+        self::assertSame(TurnTicket::REFUSED, $host->submit('/modle')->admitted);
+    }
+
     /** The session's grants come back with it, and `/permissions revoke` takes one back for good. */
     public function testAHostStartsFromTheSessionsGrantsAndRevokeSavesTheChange(): void
     {

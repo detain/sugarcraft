@@ -9,6 +9,7 @@ use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend\EchoBackend;
 use SugarCraft\Code\Chat;
+use SugarCraft\Code\Chat\QueuedPrompt;
 use SugarCraft\Code\Commands\CommandLoader;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Role;
@@ -248,6 +249,21 @@ final class UnknownSlashCommandTest extends TestCase
         $this->assertTrue($next->inFlight, "{$draft} must go to the model as before");
         $added = $this->added($next);
         $this->assertSame($draft, $added[0]->content, 'and verbatim, as the prompt it is');
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('draftsThatAreNotCommandShaped')]
+    public function testTheSameWordsAreAMessageWhileATurnRuns(string $draft): void
+    {
+        $chat = $this->chat($draft);
+        $busy = (new \ReflectionMethod($chat, 'mutate'))->invoke($chat, ['inFlight' => true]);
+
+        [$sent] = $busy->update(new KeyMsg(KeyType::Enter));
+        $this->assertSame('', $sent->inputBuf, 'taken, not refused');
+        $this->assertSame([$draft], $sent->queuedPrompts());
+
+        $this->assertTrue($busy->queueOwnsTab());
+        [$held] = $busy->update(new KeyMsg(KeyType::Tab));
+        $this->assertSame([QueuedPrompt::FOLLOWUP], array_map(static fn($entry): string => $entry->kind, $held->queuedEntries()));
     }
 
     public function testAClaimedNameDecliningItsArgumentStaysProse(): void

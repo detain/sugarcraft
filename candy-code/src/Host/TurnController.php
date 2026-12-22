@@ -18,9 +18,11 @@ use SugarCraft\Code\CommandParser;
 use SugarCraft\Code\Commands\BangShell;
 use SugarCraft\Code\Commands\CommandShellPosture;
 use SugarCraft\Code\Commands\CommandSpec;
+use SugarCraft\Code\Commands\Specs\BuiltInCommand;
 use SugarCraft\Code\Commands\Specs\BuiltInCommands;
 use SugarCraft\Code\Commands\Specs\MidTurnPolicy;
 use SugarCraft\Code\Commands\ShellProvenance;
+use SugarCraft\Code\Commands\UnknownCommand;
 use SugarCraft\Code\Context\Compaction\StateSummaryTemplate;
 use SugarCraft\Code\Context\ContextCompactor;
 use SugarCraft\Code\Hooks\HookContext;
@@ -317,6 +319,8 @@ final class TurnController
      *   to corrupt — and asking about the work while it happens is the point.
      * - A command file or MCP prompt ($customCommand, the caller's lookup) is a
      *   PROMPT, so it is queued behind the turn like one.
+     * - Slash text that an idle session sends to the model ({@see isSlashProse()}:
+     *   `/etc/hosts is broken`, `//text`, `/exit now`) is a message here too.
      * - Every other `/`-prefixed draft, and the bare `mcp auth …` spelling,
      *   follows its built-in's {@see MidTurnPolicy} for the form typed
      *   ({@see commandPolicy()}): show forms run now, `/compact`, `/model` and
@@ -350,7 +354,7 @@ final class TurnController
             return self::ROUTE_SIDE_QUESTION;
         }
 
-        if (str_starts_with($text, '/') || self::isBareMcpAuthCommand($text)) {
+        if (self::isBareMcpAuthCommand($text) || (str_starts_with($text, '/') && !self::isSlashProse($text))) {
             return match (self::commandPolicy($text)) {
                 MidTurnPolicy::Run => self::ROUTE_RUN_COMMAND,
                 MidTurnPolicy::Queue => self::ROUTE_QUEUE_COMMAND,
@@ -376,21 +380,39 @@ final class TurnController
      * ({@see \SugarCraft\Code\Commands\Specs\BuiltInCommand::midTurnFor()}): a
      * command may run its show forms and queue the forms that change things.
      * The bare `mcp auth …` form is judged as the `/mcp` it dispatches to.
-     * {@see MidTurnPolicy::Refuse} for a spelling no built-in accepts (an
-     * unknown `/word`, `/exit now`).
+     * {@see MidTurnPolicy::Refuse} for a spelling no built-in accepts.
      */
     public static function commandPolicy(string $text): MidTurnPolicy
     {
         if (self::isBareMcpAuthCommand($text)) {
             return BuiltInCommands::forSpelling('mcp')?->midTurnFor($text) ?? MidTurnPolicy::Refuse;
         }
+
+        return self::builtInNamedBy($text)?->midTurnFor($text) ?? MidTurnPolicy::Refuse;
+    }
+
+    /**
+     * Whether the slash text $text is a message and not a command: no built-in
+     * takes it, and it is no slip for one either. The rule of the idle door
+     * ({@see UnknownCommand::in()}), so a running turn does not change what a
+     * line means. Command files and skills are not asked for here: their names
+     * have the shape of a command, which is no message.
+     */
+    public static function isSlashProse(string $text): bool
+    {
+        return str_starts_with($text, '/') && self::builtInNamedBy($text) === null && UnknownCommand::in($text, []) === null;
+    }
+
+    /** The built-in that would run the slash draft $text, or null. */
+    private static function builtInNamedBy(string $text): ?BuiltInCommand
+    {
         $parsed = (new CommandParser())->parse($text);
         if ($parsed === null || !str_starts_with($text, '/' . $parsed->name)) {
-            return MidTurnPolicy::Refuse;
+            return null;
         }
         $command = BuiltInCommands::forSpelling($parsed->name);
 
-        return $command !== null && $command->accepts($text, $parsed->name) ? $command->midTurnFor($text) : MidTurnPolicy::Refuse;
+        return $command !== null && $command->accepts($text, $parsed->name) ? $command : null;
     }
 
     /**

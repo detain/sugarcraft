@@ -137,9 +137,8 @@ trait SessionCommands
         $text = trim('/' . $name . ' ' . trim($args));
 
         if ($this->isBusy()) {
-            // `$options` is never consulted for a '/'-prefixed name before
-            // the table classifies it, so the default here cannot change the
-            // verdict — the table is what it is for the keyboard's door.
+            // The default `$options` cannot change the verdict: they choose
+            // only how a message is delivered, and this door sends none.
             $route = $this->turns()->midTurnRoute($text, $this->isWorkflowControl($text), SubmitOptions::new());
             if ($route === TurnController::ROUTE_QUEUE_COMMAND) {
                 // The same admission the keyboard and `session.send` go

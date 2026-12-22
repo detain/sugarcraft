@@ -323,7 +323,7 @@ trait HandlesPromptQueue
 
         return $this->inFlight
             && $draft !== ''
-            && (!str_starts_with($draft, '/') || $this->queuesMidTurn($draft))
+            && (!str_starts_with($draft, '/') || $this->isSlashMessage($draft) || $this->queuesMidTurn($draft))
             && $this->keyHelp === null
             && $this->flow->pendingPermission === null
             && $this->palette === null
@@ -332,6 +332,12 @@ trait HandlesPromptQueue
             && $this->historySearch === null
             && !$this->slashMenuOwnsTab()
             && !$this->mentionOwnsTab();
+    }
+
+    /** Whether $draft starts with a slash and is a message all the same: a path, `//text`. */
+    private function isSlashMessage(string $draft): bool
+    {
+        return \SugarCraft\Code\Host\TurnController::isSlashProse($draft) && $this->resolveCustomCommand($draft) === null;
     }
 
     /** Whether the `/` draft $draft is a command the queue holds mid-turn. */
@@ -358,7 +364,7 @@ trait HandlesPromptQueue
         return $this->enqueuePrompt(
             $text,
             $expanded !== $this->inputBuf,
-            str_starts_with($text, '/') ? QueuedPrompt::COMMAND : QueuedPrompt::FOLLOWUP,
+            str_starts_with($text, '/') && !$this->isSlashMessage($text) ? QueuedPrompt::COMMAND : QueuedPrompt::FOLLOWUP,
         );
     }
 

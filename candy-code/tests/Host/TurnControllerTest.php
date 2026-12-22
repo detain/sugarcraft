@@ -74,7 +74,11 @@ final class TurnControllerTest extends TestCase
         self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/no-such-command', false, $enter), 'an unknown command is refused, not queued');
         self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/review-pr 12', false, $enter, customCommand: true), 'a command file is a prompt, queued');
         self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('/btw', false, $enter, customCommand: true), 'a btw.md claims the name and is a prompt');
-        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/exit now', false, $enter), 'only the bare spelling quits');
+        foreach (['/exit now', '/etc/hosts is broken', '/home/x/y.php:12 fails', '//modle', '/ or \\', '/foo/bar/g', '/2fa'] as $message) {
+            self::assertSame(TurnController::ROUTE_STEER, $turns->midTurnRoute($message, false, $enter), "{$message} is a message, as it is when idle");
+            self::assertSame(TurnController::ROUTE_QUEUE, $turns->midTurnRoute($message, false, $enter->withDelivery(QueueMode::Followup)));
+        }
+        self::assertSame(TurnController::ROUTE_REFUSE_COMMAND, $turns->midTurnRoute('/modle gpt-5', false, $enter), 'a slip is not');
         self::assertSame(TurnController::ROUTE_RUN_COMMAND, $turns->midTurnRoute('mcp auth list', false, $enter), 'the bare mcp spelling is judged as /mcp: its list shows');
         self::assertSame(TurnController::ROUTE_QUEUE_COMMAND, $turns->midTurnRoute('mcp auth add https://x.test', false, $enter), 'and a change waits');
         self::assertSame(TurnController::ROUTE_RUN_COMMAND, $turns->midTurnRoute('/shells output 2', false, $enter), 'a show form of a mixed command answers now');

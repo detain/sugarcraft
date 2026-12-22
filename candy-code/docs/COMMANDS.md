@@ -647,6 +647,8 @@ the turn is a `/workflow run` or `/workflow resume`: `/workflow pause <id>` and
 and neither touches the history (pause writes the pause file, status reads
 state). The run keeps its turn; its report says **paused** when it stops.
 `/btw` runs mid-turn too, during any turn: see below.
+Text that starts with a slash but is no command (`/etc/hosts is broken`, `//text`)
+is a message mid-turn as well as idle; a mistyped command is refused in both.
 
 One name reaches a handler with no leading slash at all: a draft whose first two
 words are `mcp auth` is routed to `Chat::handleMcpAuthCommand()` ahead of the parse,
