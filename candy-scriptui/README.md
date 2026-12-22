@@ -747,6 +747,12 @@ control. The honest ladder:
 - On native Windows `spin` refuses up front (exit `1`, localized
   sentence): the `/dev/null` stdio, FFI signalling and group-kill
   ladder have no Windows backend. The other commands are unaffected.
+- On native Windows the interactive commands need stdout or stderr on the
+  console. With both redirected they refuse as they do elsewhere without a
+  controlling terminal, a scheduled task or a service included. A task or
+  service that leaves one of the two alone has a hidden console there, which
+  Windows gives no reliable sign of, and the command waits for a key: redirect
+  both (`> log 2>&1`).
 - `ext-pcntl` is also what maps SIGINT/SIGTERM to the conventional
   `130`/`143` exits with graceful child teardown; without it signals
   take the default disposition (see `suggest` in composer.json).
