@@ -144,6 +144,7 @@ final class MouseModalGuardTest extends TestCase
 
         self::assertNull($cmd, 'a refused click runs nothing — the second element is part of the answer');
         self::assertNull($typed->palette(), 'Ctrl+P was always refused here — the prompt arm outranks it');
+        self::assertNull($clicked->palette(), 'and no click opens it under a prompt either');
         self::assertSame($idle->currentSessionId(), $clicked->currentSessionId(), 'and the click must now be refused the same way');
         self::assertNotNull($clicked->pendingPermission(), 'the prompt is still the thing on screen');
         self::assertSame(

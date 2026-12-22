@@ -30,8 +30,11 @@ use SugarCraft\Core\Subscriptions;
  * keeps the frame on screen, a turned glyph or a new digit is written into
  * the frame already painted, and only a figure that outgrew its cells lays
  * the shell out again. The background-run poll keeps its own two seconds, and
- * a tick reads no file, saves nothing and does not work the subscriptions
- * out again.
+ * a tick reads no file itself and saves nothing. While a run is going, the
+ * subscriptions are not worked out again after it either
+ * ({@see \SugarCraft\Code\App\SubscriptionMemo}). When only a figure on
+ * screen keeps the clock going (a `/bg` session, a shell) they are: no run
+ * in the registry says when that work is over, so a tick may be what shows it.
  *
  * SUBSCRIBING A NEW VIEW. There is nothing to register, and a view must not
  * bring a timer of its own. Draw with the clock and the view moves with
