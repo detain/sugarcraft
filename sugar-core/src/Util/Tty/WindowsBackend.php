@@ -293,16 +293,23 @@ final class WindowsBackend implements Backend
             // CONOUT$ by name through CreateFile; the FFI CONIN$ handle above
             // stays for ReadConsoleInputW, and the FFI CONOUT$ one is closed
             // because nothing reads it. The php://fd arm remains for the
-            // injected FakeKernel32 (Linux CI), where fopen('CONOUT$', 'wb')
-            // would create a file of that name in the working directory.
+            // injected FakeKernel32 (Linux CI), where opening 'CONOUT$'
+            // would look for a file of that name in the working directory.
+            //
+            // Both are opened for reading AND writing, because Program hands
+            // them to a child it runs (an editor) as its stdin and stdout.
+            // /dev/tty opened one way serves a child there, a terminal's mode
+            // and size do not depend on it. A console handle must be readable
+            // to be asked for its mode or size, and stream_isatty() asks too;
+            // the shell's own console handles have both rights.
             if (self::$testKernel32 === null && \PHP_OS_FAMILY === 'Windows') {
                 $k->closeHandle($conout);
-                $fin  = @fopen('CONIN$', 'rb');
-                $fout = @fopen('CONOUT$', 'wb');
+                [$in, $out] = ['CONIN$', 'CONOUT$'];
             } else {
-                $fin  = @fopen('php://fd/' . $conin, 'rb');
-                $fout = @fopen('php://fd/' . $conout, 'wb');
+                [$in, $out] = ['php://fd/' . $conin, 'php://fd/' . $conout];
             }
+            $fin  = @fopen($in, 'r+b');
+            $fout = @fopen($out, 'r+b');
 
             if ($fin === false || $fout === false) {
                 if ($fin !== false) {

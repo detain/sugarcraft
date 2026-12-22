@@ -442,6 +442,10 @@ final class WindowsBackendTest extends TestCase
         [$fin, $fout] = $handles;
         $this->assertIsResource($fin);
         $this->assertIsResource($fout);
+        // A child gets them as its stdin and stdout, and a console handle that
+        // cannot be read refuses to tell its mode and size.
+        $this->assertSame('r+b', \stream_get_meta_data($fin)['mode']);
+        $this->assertSame('r+b', \stream_get_meta_data($fout)['mode']);
 
         WindowsBackend::resetStaticState();
     }
