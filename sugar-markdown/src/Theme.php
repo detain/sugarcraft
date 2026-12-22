@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Markdown;
 
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\Palettes;
 use SugarCraft\Style\Style;
 
@@ -20,6 +21,8 @@ final class Theme
      * same fully-readonly value object. Themes are immutable, so sharing is
      * invisible to callers and lets Renderer::renderMarkdown() bundle-cache
      * its per-theme parse environment by object identity.
+     *
+     * One instance per name and ambient color profile ({@see memoKey()}).
      *
      * @var array<string, self>
      */
@@ -339,8 +342,8 @@ final class Theme
      */
     public static function ansi(): self
     {
-        if (isset(self::$stockInstances['ansi'])) {
-            return self::$stockInstances['ansi'];
+        if (isset(self::$stockInstances[self::memoKey('ansi')])) {
+            return self::$stockInstances[self::memoKey('ansi')];
         }
 
         $accent  = Color::hex('#ff5f87'); // pink
@@ -351,7 +354,7 @@ final class Theme
         $green   = Color::ansi(10);
         $grey    = Color::ansi(8);
 
-        return self::$stockInstances['ansi'] = new self(
+        return self::$stockInstances[self::memoKey('ansi')] = new self(
             heading1:   Style::new()->bold()->foreground($accent),
             heading2:   Style::new()->bold()->foreground($cyan),
             heading3:   Style::new()->bold()->foreground($yellow),
@@ -379,12 +382,12 @@ final class Theme
      * ## Accessibility). Useful for snapshot tests. */
     public static function plain(): self
     {
-        if (isset(self::$stockInstances['plain'])) {
-            return self::$stockInstances['plain'];
+        if (isset(self::$stockInstances[self::memoKey('plain')])) {
+            return self::$stockInstances[self::memoKey('plain')];
         }
 
         $s = Style::new();
-        return self::$stockInstances['plain'] = new self(
+        return self::$stockInstances[self::memoKey('plain')] = new self(
             heading1: $s, heading2: $s, heading3: $s,
             heading4: $s, heading5: $s, heading6: $s,
             paragraph: $s, bold: $s, italic: $s,
@@ -423,15 +426,15 @@ final class Theme
      */
     public static function ascii(): self
     {
-        if (isset(self::$stockInstances['ascii'])) {
-            return self::$stockInstances['ascii'];
+        if (isset(self::$stockInstances[self::memoKey('ascii')])) {
+            return self::$stockInstances[self::memoKey('ascii')];
         }
 
         $bold   = Style::new()->bold();
         $italic = Style::new()->italic();
         $under  = Style::new()->underline();
         $plain  = Style::new();
-        return self::$stockInstances['ascii'] = new self(
+        return self::$stockInstances[self::memoKey('ascii')] = new self(
             heading1: $bold, heading2: $bold, heading3: $bold,
             heading4: $bold, heading5: $bold, heading6: $bold,
             paragraph:  $plain,
@@ -526,8 +529,19 @@ final class Theme
      */
     private const BUNDLED_THEMES = ['solarized', 'monokai', 'github'];
 
-    /** @var array<string, self>|null */
-    private static ?array $catalog = null;
+    /** @var array<string, array<string, self>> {@see memoKey()} => the catalog built under it */
+    private static array $catalog = [];
+
+    /**
+     * The key a shared theme is kept under: a Style remembers the color
+     * profile it was built under ({@see Style::defaultProfile()}), so a theme
+     * built before a program learned what its terminal shows must not be handed
+     * out after. It would paint 24-bit color under NO_COLOR.
+     */
+    private static function memoKey(string $name): string
+    {
+        return $name . '|' . (Style::defaultProfile() ?? ColorProfile::TrueColor)->name;
+    }
 
     /**
      * Names already announced by {@see fromEnvironment()} as unknown —
@@ -542,13 +556,14 @@ final class Theme
      * Every named theme this package ships, keyed by slug: the stock roster
      * ({@see names()}) followed by the bundled glamour-style files
      * (`solarized`, `monokai`, `github`). Each entry is loaded once and the
-     * same instance is returned on every call.
+     * same instance is returned on every call under one color profile.
      *
      * @return array<string, self>
      */
     public static function catalog(): array
     {
-        if (self::$catalog === null) {
+        $key = self::memoKey('');
+        if (!isset(self::$catalog[$key])) {
             $catalog = [];
             foreach (self::names() as $name) {
                 $catalog[$name] = self::requireName($name);
@@ -556,10 +571,10 @@ final class Theme
             foreach (self::BUNDLED_THEMES as $slug) {
                 $catalog[$slug] = self::fromFile(dirname(__DIR__) . '/themes/' . $slug . '.json');
             }
-            self::$catalog = $catalog;
+            self::$catalog[$key] = $catalog;
         }
 
-        return self::$catalog;
+        return self::$catalog[$key];
     }
 
     /**
@@ -701,8 +716,8 @@ final class Theme
      */
     public static function dark(): self
     {
-        if (isset(self::$stockInstances['dark'])) {
-            return self::$stockInstances['dark'];
+        if (isset(self::$stockInstances[self::memoKey('dark')])) {
+            return self::$stockInstances[self::memoKey('dark')];
         }
 
         $h = Color::hex('#ff5fd2');     // bright magenta
@@ -712,7 +727,7 @@ final class Theme
         $green  = Color::ansi(10);
         $grey   = Color::hex('#8a8a8a');
 
-        return self::$stockInstances['dark'] = new self(
+        return self::$stockInstances[self::memoKey('dark')] = new self(
             heading1:   Style::new()->bold()->foreground($h),
             heading2:   Style::new()->bold()->foreground($cyan),
             heading3:   Style::new()->bold()->foreground($yellow),
@@ -747,8 +762,8 @@ final class Theme
      */
     public static function light(): self
     {
-        if (isset(self::$stockInstances['light'])) {
-            return self::$stockInstances['light'];
+        if (isset(self::$stockInstances[self::memoKey('light')])) {
+            return self::$stockInstances[self::memoKey('light')];
         }
 
         $h = Color::hex('#9c4dff');      // deep purple
@@ -758,7 +773,7 @@ final class Theme
         $green  = Color::hex('#005f00');
         $grey   = Color::hex('#5f5f5f');
 
-        return self::$stockInstances['light'] = new self(
+        return self::$stockInstances[self::memoKey('light')] = new self(
             heading1:   Style::new()->bold()->foreground($h),
             heading2:   Style::new()->bold()->foreground($cyan),
             heading3:   Style::new()->bold()->foreground($yellow),
@@ -792,8 +807,8 @@ final class Theme
      */
     public static function dracula(): self
     {
-        if (isset(self::$stockInstances['dracula'])) {
-            return self::$stockInstances['dracula'];
+        if (isset(self::$stockInstances[self::memoKey('dracula')])) {
+            return self::$stockInstances[self::memoKey('dracula')];
         }
 
         // Named hex sourced from sugar-core Palettes SSOT (byte-identical to
@@ -808,7 +823,7 @@ final class Theme
         $yel  = Color::hex(Palettes::DRACULA['yellow']);
         $com  = Color::hex(Palettes::DRACULA['comment']);
 
-        return self::$stockInstances['dracula'] = new self(
+        return self::$stockInstances[self::memoKey('dracula')] = new self(
             heading1:   Style::new()->bold()->foreground($pink),
             heading2:   Style::new()->bold()->foreground($purp),
             heading3:   Style::new()->bold()->foreground($cyan),
@@ -842,8 +857,8 @@ final class Theme
      */
     public static function tokyoNight(): self
     {
-        if (isset(self::$stockInstances['tokyoNight'])) {
-            return self::$stockInstances['tokyoNight'];
+        if (isset(self::$stockInstances[self::memoKey('tokyoNight')])) {
+            return self::$stockInstances[self::memoKey('tokyoNight')];
         }
 
         $bg     = Color::hex('#1a1b26');
@@ -856,7 +871,7 @@ final class Theme
         $red    = Color::hex('#f7768e');
         $com    = Color::hex('#565f89');
 
-        return self::$stockInstances['tokyoNight'] = new self(
+        return self::$stockInstances[self::memoKey('tokyoNight')] = new self(
             heading1:   Style::new()->bold()->foreground($red),
             heading2:   Style::new()->bold()->foreground($org),
             heading3:   Style::new()->bold()->foreground($green),
@@ -890,8 +905,8 @@ final class Theme
      */
     public static function pink(): self
     {
-        if (isset(self::$stockInstances['pink'])) {
-            return self::$stockInstances['pink'];
+        if (isset(self::$stockInstances[self::memoKey('pink')])) {
+            return self::$stockInstances[self::memoKey('pink')];
         }
 
         $hot = Color::hex('#ff5fd2');
@@ -900,7 +915,7 @@ final class Theme
         $cream= Color::hex('#ffd7af');
         $green= Color::hex('#afff87');
 
-        return self::$stockInstances['pink'] = new self(
+        return self::$stockInstances[self::memoKey('pink')] = new self(
             heading1:   Style::new()->bold()->foreground($hot),
             heading2:   Style::new()->bold()->foreground($rose),
             heading3:   Style::new()->bold()->foreground($lav),

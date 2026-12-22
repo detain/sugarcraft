@@ -393,11 +393,16 @@ final class Theme
         // still needs no key of its own: both call sites pick it in the same
         // branch that picks the palette, so the palette colours already
         // separate them, and the projection's other inputs — the chrome
-        // claims, the background, the fill — are all in this key. Nothing here
-        // reads the clock or the environment, so a hit is
-        // byte-identical to a miss.
+        // claims, the background, the fill — are all in this key. The ambient
+        // color profile is in it because a Style keeps the profile it was
+        // built under, and the markdown half is made of Styles: the terminal is
+        // asked for its profile at the first frame, after launch code has
+        // already read a theme, and a hit on that one painted 24-bit code
+        // blocks under NO_COLOR. Nothing here reads the clock or the
+        // environment, so a hit is byte-identical to a miss.
         $key = implode('|', [
             $name,
+            Style::defaultProfile()->name ?? '',
             $background->toHex(),
             $background->ansiIndex ?? -1,
             $sprinkles->background->toHex(),

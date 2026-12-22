@@ -7,7 +7,10 @@ namespace SugarCraft\Code\Tests\Tui;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Code\App\App;
+use SugarCraft\Code\Chat;
+use SugarCraft\Code\Message;
 use SugarCraft\Code\Providers\ProviderInterface;
+use SugarCraft\Code\Renderer as ChatRenderer;
 use SugarCraft\Code\Tui\Renderer;
 use SugarCraft\Style\Style;
 
@@ -124,6 +127,26 @@ final class AmbientColorProfileTest extends TestCase
         // Text and structure survive: the frame is still the full 120x40 shell.
         self::assertStringContainsString('welcome to candycode', strtolower($frame));
         self::assertStringContainsString('▢ chat', $frame);
+    }
+
+    /**
+     * Launch code reads a theme before the first frame asks the terminal what
+     * it can show, so a theme built before the answer must not outlive it.
+     */
+    public function testAReplysMarkdownFollowsTheProfileThatArrivedAfterItsTheme(): void
+    {
+        $reply = "Text `code` and [a link](http://example.com)\n\n```php\nfunction f(int \$a) { return 'x'; } // note\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n> quote";
+        foreach (['dark', 'light', 'dracula', 'tokyoNight', 'ansi'] as $theme) {
+            Style::setDefaultProfile(null);
+            $chat = (new Chat(history: [Message::assistant($reply)]))->withThemeName($theme)->withSize(90, 40);
+            self::assertStringContainsString('38;2;', ChatRenderer::render($chat), "{$theme}: the control frame is in color");
+
+            Style::setDefaultProfile(ColorProfile::Ascii);
+            self::assertSame([], self::colourSgrTokens(ChatRenderer::render($chat)), "{$theme} without color");
+
+            Style::setDefaultProfile(ColorProfile::Ansi);
+            self::assertDoesNotMatchRegularExpression('/[34]8[;:][25][;:]/', ChatRenderer::render($chat), "{$theme} on 16 colors");
+        }
     }
 
     public function testNoTtyAmbientFrameCarriesNoEscapeAtAll(): void

@@ -61,7 +61,7 @@ final class StyleCascadeMemoTest extends TestCase
             $this->assertSame($first, StyleSheet::base());
         }
 
-        $this->assertSame($first, (new ReflectionProperty(StyleSheet::class, 'base'))->getValue());
+        $this->assertContains($first, (new ReflectionProperty(StyleSheet::class, 'base'))->getValue());
     }
 
     public function testARepeatedLookupOnOneSheetHandsBackTheSameStyleObject(): void

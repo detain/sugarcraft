@@ -39,8 +39,13 @@ final class StyleSheet
      */
     private array $resolved = [];
 
-    /** The shared base sheet {@see base()} hands out. */
-    private static ?self $base = null;
+    /**
+     * The shared base sheets {@see base()} hands out, by the ambient color
+     * profile their styles were built under.
+     *
+     * @var array<string, self>
+     */
+    private static array $base = [];
 
     private function __construct() {}
 
@@ -54,7 +59,7 @@ final class StyleSheet
     {
         // Immutable and theme-independent, so every render shares one sheet
         // instead of rebuilding it per document (rank 39).
-        return self::$base ??= self::buildBase();
+        return self::$base[Style::defaultProfile()->name ?? ''] ??= self::buildBase();
     }
 
     private static function buildBase(): self

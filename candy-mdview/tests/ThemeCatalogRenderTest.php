@@ -98,15 +98,15 @@ final class ThemeCatalogRenderTest extends TestCase
     public function testStockNamesNeverLoadTheBundledThemeFiles(): void
     {
         $cache = new \ReflectionProperty(Theme::class, 'catalog');
-        $cache->setValue(null, null);
+        $cache->setValue(null, []);
 
         foreach (['ansi', 'ascii', 'plain', 'no', 'notty', 'auto-no', 'dark', 'light', 'dracula', 'tokyo-night', 'tokyonight', 'pink'] as $name) {
             RenderCommand::pickTheme($name);
         }
-        self::assertNull($cache->getValue(), 'stock names must answer from their factories, not catalog()');
+        self::assertSame([], $cache->getValue(), 'stock names must answer from their factories, not catalog()');
 
         RenderCommand::pickTheme('solarized');
-        self::assertIsArray($cache->getValue(), 'a bundled slug is the one place the catalog is read');
+        self::assertNotSame([], $cache->getValue(), 'a bundled slug is the one place the catalog is read');
     }
 
     public function testCliAliasesAreNotCatalogNames(): void

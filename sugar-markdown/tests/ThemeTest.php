@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Markdown\Tests;
 
 use SugarCraft\Core\Util\Color;
+use SugarCraft\Core\Util\ColorProfile;
 use SugarCraft\Core\Util\Palettes;
 use SugarCraft\Markdown\Renderer;
 use SugarCraft\Markdown\StyleGuide;
@@ -828,5 +829,31 @@ final class WarningReadingStreamTest
             'atime' => $now,
             'ctime' => $now,
         ];
+    }
+
+    /**
+     * A Style remembers the profile it was built under, so the shared themes
+     * are shared per profile: a program that reads a theme first and learns
+     * its terminal's profile later must not keep the full-color one.
+     */
+    public function testSharedThemesFollowTheAmbientColorProfile(): void
+    {
+        $doc = "Text `code`\n\n```php\nfunction f() { return 'x'; }\n```\n";
+        foreach ([...Theme::names(), 'solarized', 'monokai', 'github'] as $name) {
+            $before = Theme::catalogByName($name);
+            self::assertNotNull($before);
+
+            [$plain, $sixteen] = array_map(
+                static fn (ColorProfile $profile): string => Style::withDefaultProfile(
+                    $profile,
+                    static fn (): string => Renderer::renderMarkdown($doc, Theme::catalogByName($name)),
+                ),
+                [ColorProfile::Ascii, ColorProfile::Ansi],
+            );
+
+            self::assertDoesNotMatchRegularExpression('/\x1b\[[0-9;]*(?:3[0-8]|4[0-8]|9[0-7])[;m]/', $plain, "{$name} without color");
+            self::assertDoesNotMatchRegularExpression('/[34]8;[25];/', $sixteen, "{$name} on 16 colors");
+            self::assertSame($before, Theme::catalogByName($name), "{$name}: still one instance per profile");
+        }
     }
 }
