@@ -103,6 +103,19 @@ intercept.
   in the plain and sticky paths; thumb/track runes pass a sanitize + one-cell
   door at ingress — a control byte, embedded newline or multi-cell rune is
   refused by name
+- **Height-stable scrollbar chrome** — an armed viewport paints its thumb/track column
+  at the FULL frame height from the first frame, so a pane never grows a row of chrome
+  when content arrives (finding-050); a document with no lines is pure track, because a
+  thumb can only represent lines that exist. The bar-off faces keep the streaming row
+  count, and `renderedLineCount()` mirrors both laws
+- **More-content hint** — a bar-OFF frame whose bottom row is not the document's last
+  line reserves that row's final cell for `…` (`Viewport::DEFAULT_MORE_HINT`), so "lines
+  remain below" is legible without arming a column. It marks nothing on a fitting frame,
+  nothing on the last page of a scrolled one, and nothing under a sticky footer (whose
+  region already shows the tail), so every no-overflow frame keeps the bytes it always
+  painted. `withMoreHint('>')` themes it, `withMoreHint('')` opts out to the pre-hint
+  bytes, and any other value passes the same sanitize + one-cell door as the scrollbar
+  runes — the marked row still measures exactly `width()` cells
 
 ### Scrollbar
 - **The API** — `Scrollbar::vertical()` / `Scrollbar::horizontal()` build a bar;
@@ -110,7 +123,8 @@ intercept.
   `SugarCraft\Forms\Scrollbar\ScrollbarState` or its array shape
   `['total' => n, 'position' => row, 'viewport' => visibleRows]`; a `Viewport`
   composes one through `withVerticalScrollbar()` and paints it when `showScrollbar()`
-  is on (see Viewport above)
+  is on (see Viewport above); that column IS an armed frame's more-content signal, so
+  the bottom-row `…` hint rides the bar-off faces only and the two never double up
 - **Theming** — `withThumbChar()` / `withTrackChar()` set the runes (sanitized,
   exactly one cell — the door refuses anything control-bearing, multi-codepoint
   or wider by name), and `withArrows(bool)` toggles the end caps (vertical only —
@@ -381,16 +395,23 @@ what the door automates.
 Every `view()` row is exactly `width()` cells — plain, sticky and
 scrollbar faces alike (long rows are clamped, short ones right-padded; a
 left scroll drops cells first, then the clamp applies). The row COUNT
-follows the DOCUMENT, not the face: a document longer than the frame
-paints exactly `height` rows on every face (the sticky face pads its
-regions; the streaming window is full), while a document that FITS the
-frame paints `min(height, lines left)` rows — a 1-line document in a
-10-row frame paints 1 row — even with sticky regions armed, because
-nothing scrolled out means the streaming frame answers (finding-052).
-Toggling `withStickyHeader()`/`withStickyFooter()` can therefore change
-the count a pane emits; never size sibling chrome off a sticky
-assumption — ask `renderedLineCount()`, which answers the rows `view()`
-actually emits, pinned against both faces.
+follows the FACE, then the document. The scrollbar face pads its window
+to the frame, so a bar-on `Viewport` paints exactly `height` rows on
+EVERY document — an empty or one-line one included — which is what keeps
+its chrome from popping into existence as content arrives (finding-050).
+The bar-off faces follow the document: a document longer than the frame
+paints exactly `height` rows (the sticky face pads its regions; the
+streaming window is full), while a document that FITS the frame paints
+`min(height, lines left)` rows — a 1-line document in a 10-row frame
+paints 1 row — even with sticky regions armed, because nothing scrolled
+out means the streaming frame answers (finding-052). Toggling
+`withStickyHeader()`/`withStickyFooter()` or `showScrollbar()` can
+therefore change the count a pane emits; never size sibling chrome off a
+sticky assumption — ask `renderedLineCount()`, which answers the rows
+`view()` actually emits, pinned against every face. A bar-OFF frame with
+lines still below its bottom row marks that row's last cell with the
+more-content hint (`…`, themed by `withMoreHint()`) — the lighter twin of
+the armed column.
 
 
 ```php

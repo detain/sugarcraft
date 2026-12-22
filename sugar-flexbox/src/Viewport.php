@@ -29,27 +29,38 @@ final readonly class Viewport implements Model
 {
     use Mutable;
 
+    /**
+     * The default "lines remain below this frame" hint (finding-050): the
+     * rune the bottom row reserves its last cell for. An ASCII host swaps it
+     * through {@see self::withMoreHint()}, `''` turns it off.
+     */
+    public const DEFAULT_MORE_HINT = '…';
+
     private FormsViewport $inner;
     private int $stickyHeader;
     private int $stickyFooter;
     private ?Viewport $syncedViewport;
+    private string $moreHint;
 
     /**
      * @param FormsViewport        $inner        canonical forms viewport holding content + dimensions
      * @param int                 $stickyHeader rows pinned to the top
      * @param int                 $stickyFooter rows pinned to the bottom
      * @param Viewport|null       $syncedViewport scroll-sync partner
+     * @param string              $moreHint     bottom-row more-content hint ('' disables it)
      */
     private function __construct(
         FormsViewport $inner,
         int $stickyHeader = 0,
         int $stickyFooter = 0,
         ?Viewport $syncedViewport = null,
+        string $moreHint = self::DEFAULT_MORE_HINT,
     ) {
         $this->inner = $inner;
         $this->stickyHeader = $stickyHeader;
         $this->stickyFooter = $stickyFooter;
         $this->syncedViewport = $syncedViewport;
+        $this->moreHint = $moreHint;
     }
 
     /** Construct with default dimensions (80×24). */
@@ -225,7 +236,9 @@ final readonly class Viewport implements Model
      * scrollbar frames normalise every row to width() cells. Same slice and
      * horizontal law as the delegate, then the shared clamp-and-pad so all
      * three faces honour one row-width contract. Row COUNT stays the
-     * streaming face's: min(height, lines left), not padded to height.
+     * streaming face's: min(height, lines left), not padded to height — the
+     * scrollbar face is the height-stable one, and this face's bottom row may
+     * carry the more-content hint (finding-050).
      */
     private function renderPlain(): string
     {
@@ -239,24 +252,25 @@ final readonly class Viewport implements Model
             }
             $out[] = $this->padRight($line, $width);
         }
-        return implode("\n", $out);
+        // The streaming face knows WHICH document line its last row shows, so
+        // it can say whether any line sits below the frame (finding-050).
+        $lastPainted = max(0, $this->inner->yOffset) + count($out) - 1;
+        return implode("\n", $this->markMoreContent($out, $lastPainted));
     }
 
     /**
-     * Plain (non-sticky) window with the scrollbar column, width-invariant.
+     * Plain (non-sticky) window with the scrollbar column: width-invariant
+     * AND height-stable.
      *
-     * Mirrors the delegate's window slice and horizontal law, then hands the
-     * rows to paintScrollbar(), which clamps each body to the reserved
-     * budget, appends the column rune, and normalizes every row to exactly
-     * width() cells.
+     * Mirrors the delegate's window slice and horizontal law, pads the window
+     * out to the frame height, then hands the rows to paintScrollbar(), which
+     * clamps each body to the reserved budget, appends the column rune, and
+     * normalizes every row to exactly width() cells.
      */
     private function renderWithScrollbarPlain(): string
     {
         $lines = $this->inner->lines;
         $total = count($lines);
-        if ($total === 0) {
-            return '';
-        }
         $window = array_slice($lines, max(0, $this->inner->yOffset), $this->inner->height);
         if ($this->inner->xOffset > 0) {
             $xOffset = $this->inner->xOffset;
@@ -265,6 +279,15 @@ final readonly class Viewport implements Model
                 $window,
             );
         }
+        // HEIGHT-stable chrome (finding-050): pad the window to the frame
+        // BEFORE painting, so the column exists from the first frame and an
+        // armed pane never grows taller as content arrives — the pop the
+        // finding names. Blank rows need no width here; paintScrollbar pads
+        // every body to the reserved budget itself. The retired
+        // `if ($total === 0) return '';` hop goes with it: it painted nothing
+        // at all for a 0-line document, and was unreachable through the
+        // public API anyway (the delegate seeds lines: ['']).
+        $window = $this->padLines($window, $this->inner->height, 0);
         return $this->paintScrollbar($window, $total);
     }
 
@@ -369,7 +392,15 @@ final readonly class Viewport implements Model
             return $this->paintScrollbar($combined, $total);
         }
 
-        return implode("\n", $combined);
+        // Which document line owns the bottom row decides the more-content
+        // hint (finding-050): a footer region paints the document's TAIL, so
+        // its last row is the last line and nothing sits below it; with no
+        // footer the middle window's last row answers.
+        $lastPainted = $footerCount > 0
+            ? $total - 1
+            : $middleStart + count($middleLines) - 1;
+
+        return implode("\n", $this->markMoreContent($combined, $lastPainted));
     }
 
     /**
@@ -407,6 +438,37 @@ final readonly class Viewport implements Model
         return array_slice($lines, 0, $count);
     }
 
+    /**
+     * Reserve the bottom row's last cell for the more-content hint.
+     *
+     * The hint closes finding-050's "no DEFAULT affordance": a bar-off
+     * overflow frame used to paint rows byte-identical to a fitting frame, so
+     * nothing said lines remained below it. It marks ONLY when a document
+     * line actually sits below the last painted row — never on a fitting
+     * frame, never on the last page of a scrolled one, never on a sticky
+     * frame whose footer region already shows the tail — which is what keeps
+     * every no-overflow frame byte-identical. The cell is RESERVED, not
+     * stolen: the body clamps to width-1 first, so the marked row still
+     * measures exactly width() cells and the row-width law holds.
+     *
+     * @param list<string> $rows             rows already padded to full width
+     * @param int          $lastPaintedIndex the document line the last row shows
+     * @return list<string>
+     */
+    private function markMoreContent(array $rows, int $lastPaintedIndex): array
+    {
+        if ($this->moreHint === '' || $rows === [] || $this->inner->width <= 0) {
+            return $rows;
+        }
+        if ($lastPaintedIndex >= $this->inner->totalLineCount() - 1) {
+            return $rows;
+        }
+        $last = count($rows) - 1;
+        [$fitted, $visual] = CellPad::fit($rows[$last], $this->inner->width - 1);
+        $rows[$last] = CellPad::pad($fitted, $visual, $this->inner->width - 1, 'right') . $this->moreHint;
+        return $rows;
+    }
+
     /** @return int cells a scrollbar column needs: the widest configured rune, at least 1 */
     private function scrollbarColumnCells(): int
     {
@@ -431,16 +493,27 @@ final readonly class Viewport implements Model
      */
     private static function assertScrollbarRune(string $rune, string $what): string
     {
+        return self::assertOneCellRune($rune, $what, 'scrollbar column arithmetic');
+    }
+
+    /**
+     * The one-cell check {@see self::assertScrollbarRune()} and the
+     * more-content hint door share: sanitize, then refuse anything that is
+     * not exactly one codepoint measuring exactly one terminal cell.
+     */
+    private static function assertOneCellRune(string $rune, string $what, string $breaks): string
+    {
         $clean = \SugarCraft\Core\Util\Sanitize::untrusted($rune);
         $cells = \SugarCraft\Core\Util\Width::string($clean);
         $codepoints = mb_strlen($clean, 'UTF-8');
         if ($cells !== 1 || $codepoints !== 1) {
             throw new \InvalidArgumentException(sprintf(
-                'The %s must be a single sanitized rune measuring one terminal cell; received %s (measuring %d cell(s) over %d codepoint(s)). A control byte, embedded newline or multi-cell rune corrupts the scrollbar column arithmetic.',
+                'The %s must be a single sanitized rune measuring one terminal cell; received %s (measuring %d cell(s) over %d codepoint(s)). A control byte, embedded newline or multi-cell rune corrupts the %s.',
                 $what,
                 json_encode($rune, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_UNICODE),
                 $cells,
                 $codepoints,
+                $breaks,
             ));
         }
         return $clean;
@@ -464,9 +537,12 @@ final readonly class Viewport implements Model
 
         // Correct thumb proportions relative to window size (not document size).
         // The thumb is a fraction of the window that represents the viewport.
+        // No lines means nothing to represent: the column is pure TRACK. The
+        // old max(1, ...) forced a thumb cell onto an empty document, which
+        // read as "you are here" over a frame of nothing (finding-050).
         $thumbHeight = $total > 0 && $rendered > 0
             ? max(1, (int) round($rendered * ($rendered / $total)))
-            : max(1, $rendered);
+            : 0;
         $maxThumbStart = max(0, $rendered - $thumbHeight);
 
         $maxOffset = max(0, $total - $this->inner->height);
@@ -673,6 +749,33 @@ final readonly class Viewport implements Model
     }
 
     /**
+     * Theme the bottom-row "lines remain below" hint (finding-050).
+     *
+     * The hint rides every bar-OFF frame whose bottom row is not the
+     * document's last line, reserving that row's final cell; the armed face
+     * needs none, because its thumb/track column already carries the
+     * proportion. The default is {@see self::DEFAULT_MORE_HINT} and `''`
+     * opts out, restoring the pre-hint bytes exactly. Any other value passes
+     * the same sanitize + one-cell door as the scrollbar runes, so a control
+     * byte or a wide rune cannot push the marked row past width().
+     */
+    public function withMoreHint(string $hint): self
+    {
+        if ($hint === '') {
+            return $this->mutate(['moreHint' => '']);
+        }
+        return $this->mutate([
+            'moreHint' => self::assertOneCellRune($hint, 'more-content hint rune', 'row-width law of the marked frame'),
+        ]);
+    }
+
+    /** The themed hint: {@see self::DEFAULT_MORE_HINT} until {@see self::withMoreHint()} moves it, `''` when off. */
+    public function moreHint(): string
+    {
+        return $this->moreHint;
+    }
+
+    /**
      * Attach the lib's own {@see Scrollbar} component and render it.
      *
      * The parameter previously type-hinted the shadowing `use` import of the
@@ -757,14 +860,19 @@ final readonly class Viewport implements Model
      * and the offset door clamps every seek into range. Neither law is
      * pinned against the other, so a host stacking sibling panes asks THIS
      * query instead of trusting the coincidence. The branches mirror
-     * view()'s dispatch exactly — sticky armed AND a document longer than
-     * the frame paints exactly height rows (padLines fills each region to
-     * its share); every other shape is the streaming window — and the suite
-     * pins the answer against the real explode(view()) count on every face.
+     * view()'s dispatch exactly — the scrollbar face pads its window to the
+     * frame, so it answers height on EVERY document (finding-050 made that
+     * chrome height-stable), and sticky armed AND a document longer than the
+     * frame paints exactly height rows (padLines fills each region to its
+     * share); every other shape is the streaming window — and the suite pins
+     * the answer against the real explode(view()) count on every face.
      */
     public function renderedLineCount(): int
     {
         $height = $this->inner->getHeight();
+        if ($this->inner->showScrollbar) {
+            return $height;
+        }
         $total  = $this->inner->totalLineCount();
         if (($this->stickyHeader === 0 && $this->stickyFooter === 0) || $total <= $height) {
             return min($height, max(0, $total - max(0, $this->inner->yOffset())));

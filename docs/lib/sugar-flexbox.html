@@ -387,6 +387,8 @@ $vp = Viewport::fromContent($document, width: 80, height: 20)
 <tr><td><code>showScrollbar(bool $on = true): self</code></td><td>Toggle the scrollbar column on/off.</td></tr>
 <tr><td><code>withScrollbar(bool $on = true): self</code></td><td>BC forwarder for the pre-rename toggle name.</td></tr>
 <tr><td><code>withScrollbarRunes(string $thumb, string $track): self</code></td><td>Set the sticky path&#039;s thumb/track runes. Both pass the one-cell door (self::assertScrollbarRune()) before the delegate sees them.</td></tr>
+<tr><td><code>withMoreHint(string $hint): self</code></td><td>Theme the bottom-row &quot;lines remain below&quot; hint (finding-050).</td></tr>
+<tr><td><code>moreHint(): string</code></td><td>The themed hint: self::DEFAULT_MORE_HINT until self::withMoreHint() moves it, <code>&#039;&#039;</code> when off.</td></tr>
 <tr><td><code>withVerticalScrollbar(Scrollbar $scrollbar): self</code></td><td>Attach the lib&#039;s own Scrollbar component and render it.</td></tr>
 <tr><td><code>withSmoothScroll(bool $enable = true): self</code></td><td></td></tr>
 <tr><td><code>lineUp(int $n = 1): self</code></td><td></td></tr>

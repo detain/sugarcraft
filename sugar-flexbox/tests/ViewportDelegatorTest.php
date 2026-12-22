@@ -347,6 +347,89 @@ final class ViewportDelegatorTest extends TestCase
         $this->assertSame($clean->view(), $decorated->view(), 'the door stores the sanitized runes');
     }
 
+    // ---- FBX-S32: the more-content hint door (finding-050) -------------
+
+    public function testMoreHintDefaultsToTheEllipsisAndOptsOutToThePreHintBytes(): void
+    {
+        $content = implode("\n", array_map(
+            static fn (int $n): string => 'line ' . $n,
+            range(1, 30),
+        ));
+        $vp = Viewport::fromContent($content, 20, 6);
+        $this->assertSame(Viewport::DEFAULT_MORE_HINT, $vp->moreHint(), 'the default is the shipped hint');
+
+        $rows = explode("\n", $vp->view());
+        $this->assertSame(str_pad('line 6', 19) . Viewport::DEFAULT_MORE_HINT, $rows[5], 'the overflow frame marks its bottom row');
+
+        // '' is the opt-out, and it is EXACTLY the frame the lib shipped
+        // before the affordance existed — the default-churn escape hatch.
+        $off = $vp->withMoreHint('');
+        $this->assertSame('', $off->moreHint());
+        $preHint = implode("\n", array_map(
+            static fn (string $l): string => str_pad($l, 20),
+            array_map(static fn (int $n): string => 'line ' . $n, range(1, 6)),
+        ));
+        $this->assertSame($preHint, $off->view(), "withMoreHint('') restores the pre-hint bytes");
+        $this->assertNotSame($vp, $off, 'the hint door stays immutable');
+    }
+
+    public function testMoreHintThemesTheCellAndRefusesAnythingNotOneCell(): void
+    {
+        $content = implode("\n", array_map(
+            static fn (int $n): string => 'line ' . $n,
+            range(1, 30),
+        ));
+        $ascii = Viewport::fromContent($content, 20, 6)->withMoreHint('>');
+        $this->assertSame('>', $ascii->moreHint());
+        $this->assertSame(str_pad('line 6', 19) . '>', explode("\n", $ascii->view())[5]);
+
+        // The same one-cell door as the scrollbar runes, by name.
+        foreach (["\u{6771}", '…>', "a\nb", "\x07", "\t"] as $bad) {
+            $threw = false;
+            try {
+                Viewport::fromContent($content, 20, 6)->withMoreHint($bad);
+            } catch (\InvalidArgumentException $e) {
+                $threw = true;
+                $this->assertStringContainsString('more-content hint rune', $e->getMessage());
+            }
+            $this->assertTrue(
+                $threw,
+                'the hint door must refuse ' . json_encode($bad, JSON_INVALID_UTF8_SUBSTITUTE),
+            );
+        }
+    }
+
+    public function testEscapeDecoratedHintIsSanitizedAtTheDoorLikeTheRunes(): void
+    {
+        // The door sanitizes before it measures, so an escape-decorated
+        // single-cell hint stores its clean bytes — the hint can never smuggle
+        // color past the Trust boundary the README states for cells.
+        $content = implode("\n", array_map(
+            static fn (int $n): string => 'line ' . $n,
+            range(1, 30),
+        ));
+        $decorated = Viewport::fromContent($content, 20, 6)->withMoreHint("\e[31m…\e[0m");
+        $this->assertSame(Viewport::DEFAULT_MORE_HINT, $decorated->moreHint());
+        $this->assertSame(
+            Viewport::fromContent($content, 20, 6)->view(),
+            $decorated->view(),
+        );
+    }
+
+    public function testArmedFaceCarriesTheBarNotTheHint(): void
+    {
+        // One affordance per frame: with the bar armed the thumb/track column
+        // IS the more-content signal, so the bottom row keeps its full body
+        // width and no hint cell appears.
+        $content = implode("\n", array_map(
+            static fn (int $n): string => 'line ' . $n,
+            range(1, 30),
+        ));
+        $armed = Viewport::fromContent($content, 20, 6)->showScrollbar(true);
+        $this->assertStringNotContainsString(Viewport::DEFAULT_MORE_HINT, $armed->view());
+        $this->assertStringContainsString('│', $armed->view(), 'the track column is the armed frame\'s hint');
+    }
+
     public function testWellFormedBarFrameStaysByteIdenticalToTheDelegateLaw(): void
     {
         // Short rows + 1-cell runes: the wrapper defence must not move a

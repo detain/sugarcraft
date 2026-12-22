@@ -553,13 +553,21 @@ final class StickyViewportTest extends TestCase
 
     public function testStickyHeaderOnlyAndFooterOnlySliceToo(): void
     {
+        // FBX-S32 (finding-050) moved ONE byte of this pin: the header-only
+        // frame scrolls, its bottom row shows line 3 and line 4 still sits
+        // below it, so the default more-content hint reserves that row's last
+        // cell. The footer-only twin is unchanged because its footer region
+        // paints the document's tail — nothing remains below, nothing marks.
         $headerOnly = Viewport::fromContent(self::horizontalContent(), 10, 4)
             ->withStickyHeader(1)
             ->withXOffset(9);
         $this->assertSame(
-            "---------0\n---------1\n---------2\n---------3",
+            "---------0\n---------1\n---------2\n---------…",
             $headerOnly->view(),
         );
+        foreach (explode("\n", $headerOnly->view()) as $i => $line) {
+            $this->assertSame(10, \SugarCraft\Core\Util\Width::string($line), "row $i");
+        }
 
         $footerOnly = Viewport::fromContent(self::horizontalContent(), 10, 3)
             ->withStickyFooter(1)
@@ -613,6 +621,100 @@ final class StickyViewportTest extends TestCase
         // Widths unify; the row COUNT does not (a 1-line doc paints 1 row).
         $this->assertCount(1, explode("\n", Viewport::fromContent('hi', 6, 5)->view()));
         $this->assertSame('hi    ', Viewport::fromContent('hi', 6, 5)->view());
+    }
+
+    // ---- FBX-S32: height-stable armed chrome (finding-050) -------------
+
+    public function testArmedChromeIsHeightStableFromTheFirstFrame(): void
+    {
+        // The chrome pop: an armed pane used to paint ONE row for an empty or
+        // short document and grow to `height` rows as content arrived, so the
+        // same box jumped under a host that streamed lines in. The armed face
+        // now pads to the frame — the track/thumb column exists from the
+        // first row of chrome, whatever the document holds.
+        $armed = Viewport::new(10, 4)->showScrollbar();
+        $rows = explode("\n", $armed->view());
+        $this->assertCount(4, $rows, 'an armed empty document still paints the column at full height');
+        $this->assertSame(4, $armed->renderedLineCount(), 'the query mirrors the paint on the armed face');
+        foreach ($rows as $i => $row) {
+            $this->assertSame(10, \SugarCraft\Core\Util\Width::string($row), "row $i");
+        }
+
+        // The before/after byte pin the seat asks for: growing the SAME box
+        // from empty to a full-height document moves the BODY cells only; the
+        // chrome column is already there, row for row, in both frames.
+        $grown = $armed->withContent("l1\nl2\nl3\nl4");
+        $before = explode("\n", $armed->view());
+        $after = explode("\n", $grown->view());
+        $this->assertCount(count($before), $after, 'no chrome pop: the row count is the frame height in both');
+        $this->assertSame(
+            array_map(static fn (string $r): string => mb_substr($r, -1, 1, 'UTF-8'), $before),
+            array_map(static fn (string $r): string => mb_substr($r, -1, 1, 'UTF-8'), $after),
+            'the chrome column is the same shape before and after content arrives',
+        );
+    }
+
+    public function testBarOffFacesKeepTheStreamingRowCount(): void
+    {
+        // The pad belongs to the armed face alone: bar-off, a 1-line document
+        // in a 5-row frame still paints 1 row and answers 1 (the FBX-43
+        // streaming law StickyViewportTest::testPlainRowCountStaysStreaming
+        // pins, and the renderedLineCount mirror below).
+        $this->assertCount(1, explode("\n", Viewport::fromContent('hi', 6, 5)->showScrollbar(false)->view()));
+        $this->assertSame(1, Viewport::fromContent('hi', 6, 5)->showScrollbar(false)->renderedLineCount());
+    }
+
+    // ---- FBX-S32: the default more-content hint (finding-050) ----------
+
+    public function testOverflowFrameMarksItsBottomRowAndFittingFramesDoNot(): void
+    {
+        // Polarity 1 — overflow: line 5 sits below the 4-row window, so the
+        // bottom row reserves its last cell for the hint.
+        $overflow = Viewport::fromContent("l1\nl2\nl3\nl4\nl5", 10, 4);
+        $rows = explode("\n", $overflow->view());
+        $this->assertSame('l4' . str_repeat(' ', 7) . '…', $rows[3]);
+        $this->assertStringNotContainsString('…', $rows[0], 'the hint is the bottom row, not every row');
+
+        // Polarity 2 — a fitting document has nothing below it: byte-identical
+        // to the pre-hint frame (the acceptance's "existing frames unchanged
+        // when no overflow"), which the opt-out pin below also proves.
+        $fits = Viewport::fromContent("l1\nl2\nl3", 10, 4);
+        $this->assertSame(
+            "l1        \nl2        \nl3        ",
+            $fits->view(),
+        );
+
+        // Polarity 3 — scrolled to the last line, the hint releases the cell.
+        $bottom = $overflow->gotoBottom();
+        $this->assertStringNotContainsString('…', $bottom->view(), 'the last page needs no "more" signal');
+    }
+
+    public function testHintReservesACellSoEveryRowStillMeasuresWidth(): void
+    {
+        // Reserve, not steal: the marked row's body clamps to width-1 before
+        // the hint lands, so the row-width law holds even when the bottom
+        // line is wider than the frame.
+        $content = implode("\n", array_map(
+            static fn (int $n): string => str_repeat('x', 20) . $n,
+            range(1, 6),
+        ));
+        $vp = Viewport::fromContent($content, 10, 4);
+        foreach (explode("\n", $vp->view()) as $i => $row) {
+            $this->assertSame(10, \SugarCraft\Core\Util\Width::string($row), "row $i");
+        }
+        $rows = explode("\n", $vp->view());
+        $this->assertSame('xxxxxxxxx…', $rows[3], 'one content cell gives way to the hint, never a second one');
+    }
+
+    public function testStickyFooterOwnedTailIsNeverMarked(): void
+    {
+        // The footer region paints the document's last line, so a sticky
+        // frame with a footer has nothing "below" its bottom row even while
+        // the middle window still has rows to show.
+        $vp = Viewport::fromContent("l1\nl2\nl3\nl4\nl5", 10, 4)
+            ->withStickyHeader(1)
+            ->withStickyFooter(1);
+        $this->assertStringNotContainsString('…', $vp->view());
     }
 
     // ---- renderedLineCount: the emitted-row query (FBX-S31, finding-049) --
