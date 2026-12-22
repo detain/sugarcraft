@@ -172,8 +172,8 @@ final class WorkflowMethods
         [$runId, $feed] = self::feed($call, $params);
         $runs = $call->server->runs();
         $cursor = $params->int('cursor', 0, 0);
-        $steps = \array_values($runs->stepRows($runId, $feed));
-        $page = \array_slice($steps, $cursor, HostRuns::STEPS_PER_PAGE);
+        $steps = $feed->steps();
+        $page = $runs->stepRows(\array_slice($steps, $cursor, HostRuns::STEPS_PER_PAGE));
         $next = $cursor + \count($page);
 
         return ['run' => $runs->runRow($runId, $feed), 'items' => $page, 'cursor' => $next, 'more' => $next < \count($steps)];

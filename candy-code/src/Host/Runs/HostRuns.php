@@ -57,8 +57,10 @@ final class HostRuns
     /** A run nobody drives any more that never said how it ended. */
     private const INTERRUPTED = 'interrupted';
 
-    /** @var array<string, array{feed: WorkflowStepFeed, session: string, run: array<string, mixed>, steps: array<string, array<string, mixed>>}> by run id, the one asked for last at the end */
+    /** @var array<string, array{feed: WorkflowStepFeed, session: string, revision: int, run: array<string, mixed>}> by run id, with what was reported last; the one asked for last at the end */
     private array $followed = [];
+
+    private int $rowsBuilt = 0;
 
     /** @param \Closure(string, array<string, mixed>): bool $emit */
     private function __construct(
@@ -79,24 +81,29 @@ final class HostRuns
         return new self($workspace, $registry instanceof AgentLiveRegistry ? $registry : AgentLiveRegistry::new(), $emit);
     }
 
-    /** One background poll: fold what the runs wrote, and report the steps that changed. */
+    /**
+     * One background poll: fold what the runs wrote, and report the steps that
+     * changed. A run that wrote nothing costs a look at its journal's size and,
+     * while it works, at its lease; one that did, the rows of the steps it wrote about.
+     */
     public function poll(): void
     {
         $this->sync();
         foreach ($this->followed as $runId => $followed) {
             $runId = (string) $runId;
-            $followed['feed']->poll();
-            $run = $this->runRow($runId, $followed['feed']);
-            $steps = $this->stepRows($runId, $followed['feed']);
-            $changed = array_values(array_filter(
-                $steps,
-                static fn (array $step): bool => ($followed['steps'][$step['stepId']] ?? null) !== $step,
-            ));
+            $feed = $followed['feed'];
+            $feed->poll();
+            $moved = $feed->revision() !== $followed['revision'];
+            if (!$moved && ($feed->ended() !== '' || self::status($runId, $feed) === $followed['run']['status'])) {
+                continue;
+            }
+            $run = $this->runRow($runId, $feed);
+            $changed = $this->stepRows($feed->takeChanged());
+            $this->followed[$runId]['revision'] = $feed->revision();
             if ($changed === [] && $run === $followed['run']) {
                 continue;
             }
             $this->followed[$runId]['run'] = $run;
-            $this->followed[$runId]['steps'] = $steps;
             foreach ($changed === [] ? [[]] : array_chunk($changed, self::STEPS_PER_PAGE) as $chunk) {
                 if (!($this->emit)($followed['session'], ['runId' => $runId, 'run' => $run, 'steps' => $chunk])) {
                     unset($this->followed[$runId]);
@@ -202,11 +209,12 @@ final class HostRuns
         }
         $feed = WorkflowStepFeed::forRun($directory, $runId)->drain();
         // What is reported from here on is what changes after this answer.
+        $feed->takeChanged();
         $this->followed[$runId] = [
             'feed' => $feed,
             'session' => $sessionId,
+            'revision' => $feed->revision(),
             'run' => $this->runRow($runId, $feed),
-            'steps' => $this->stepRows($runId, $feed),
         ];
         $this->forgetOne($runId);
 
@@ -250,15 +258,11 @@ final class HostRuns
     public function runRow(string $runId, WorkflowStepFeed $feed): array
     {
         $states = $feed->stageStates();
-        $status = $feed->ended();
-        if ($status === '') {
-            $status = WorkflowEngine::isDriven(\dirname($feed->path()), $runId, $feed->name()) ? WorkflowStep::RUNNING : self::INTERRUPTED;
-        }
 
         return [
             'runId' => $runId,
             'name' => TranscriptPage::scrub($feed->name()),
-            'status' => $status,
+            'status' => self::status($runId, $feed),
             'stages' => array_map(static fn (string $stage): array => [
                 'name' => TranscriptPage::scrub($stage),
                 'status' => $states[$stage]['status'] ?? 'pending',
@@ -268,17 +272,35 @@ final class HostRuns
         ];
     }
 
-    /**
-     * Every step of run $runId as a client sees it, in the order they started.
-     *
-     * @return array<string, array<string, mixed>> by step id
-     */
-    public function stepRows(string $runId, WorkflowStepFeed $feed): array
+    /** How run $runId ended, or whether anybody still drives it. */
+    private static function status(string $runId, WorkflowStepFeed $feed): string
     {
+        return match (true) {
+            $feed->ended() !== '' => $feed->ended(),
+            WorkflowEngine::isDriven(\dirname($feed->path()), $runId, $feed->name()) => WorkflowStep::RUNNING,
+            default => self::INTERRUPTED,
+        };
+    }
+
+    /** Step rows made so far, for a client or to report a change. */
+    public function rowsBuilt(): int
+    {
+        return $this->rowsBuilt;
+    }
+
+    /**
+     * $steps as a client sees them.
+     *
+     * @param list<WorkflowStep> $steps
+     * @return list<array<string, mixed>>
+     */
+    public function stepRows(array $steps): array
+    {
+        $this->rowsBuilt += \count($steps);
         $rows = [];
-        foreach ($feed->steps() as $step) {
+        foreach ($steps as $step) {
             $refusal = RunMessenger::stepRefusal($step);
-            $rows[$step->id] = [
+            $rows[] = [
                 'stepId' => $step->id,
                 'kind' => $step->kind,
                 'stage' => TranscriptPage::scrub($step->label->stage),

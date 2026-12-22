@@ -1135,8 +1135,9 @@ and times, whether it keeps a transcript and whether it takes a message.
 like `agents.message`; a command reads none, and a step that is over cannot be
 continued. Once asked for, a run is followed: `workflow.progress` carries the
 steps that changed, and the run, while the session is open. The server follows
-the eight runs asked for last, and the event is not stored, so a client that
-reconnects asks again.
+a run to its end, and of those that are over the eight asked for last, since a
+run can be resumed. The event is not stored, so a client that reconnects asks
+again.
 
 **Memory and todos.** `memory.list|search|add|edit|delete` are `/memory` over
 the wire, per scope (`user`, `project`, `agent`). `todo.get` answers the

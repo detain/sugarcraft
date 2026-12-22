@@ -37,6 +37,9 @@ final class WorkflowStepFeed
     /** Whether the run has no process any more, as of the last poll. */
     private bool $writerGone = false;
 
+    /** What {@see $writerGone} was when the changes were last taken. */
+    private bool $takenGone = false;
+
     private function __construct(
         private readonly WorkflowJournalCursor $cursor,
     ) {
@@ -159,6 +162,24 @@ final class WorkflowStepFeed
     public function steps(): array
     {
         return $this->fold->steps($this->writerGone);
+    }
+
+    /**
+     * The steps that may have changed since the last call; on the first, every
+     * step. For one reader, since what it takes the next one does not get.
+     *
+     * @return list<WorkflowStep>
+     */
+    public function takeChanged(): array
+    {
+        $ids = $this->fold->takeTouched();
+        if ($this->writerGone !== $this->takenGone) {
+            // Those without an end read as interrupted now, or run again.
+            $this->takenGone = $this->writerGone;
+            $ids = array_values(array_unique([...$ids, ...$this->fold->running()]));
+        }
+
+        return $this->fold->stepsOf($ids, $this->writerGone);
     }
 
     /** The step $id names, by step id or agent id; null when there is none. */

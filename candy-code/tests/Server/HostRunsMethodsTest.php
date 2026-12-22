@@ -281,6 +281,35 @@ final class HostRunsMethodsTest extends TestCase
         self::assertSame('completed', end($events)['data']['run']['status'], 'the first client hears that the run is over');
     }
 
+    /** The server's loop waits for a poll, so a run with many steps must not make each one long. */
+    public function testAPollMakesTheRowsOfTheStepsThatChangedAndOfNoOther(): void
+    {
+        $this->client->call('session.subscribe', ['sessionId' => $this->session]);
+        $this->startRun();
+        for ($n = 1; $n <= 40; $n++) {
+            $this->journal->agentStarted("step-{$n}", 'port', null, self::label("item {$n}"));
+        }
+        $this->steps();
+        $runs = $this->fixture->context->runs();
+        $made = $runs->rowsBuilt();
+
+        $runs->poll();
+        self::assertSame(0, $runs->rowsBuilt() - $made, 'nothing moved');
+
+        $this->journal->agentSettled('step-7', 'port', WorkflowStep::COMPLETED, 1, 0.0, null, null, self::label('item 7'));
+        $runs->poll();
+        self::assertSame(1, $runs->rowsBuilt() - $made);
+
+        // Its process is gone: every step that still ran is over, and the one that had ended is not touched.
+        WorkflowRunLease::release($this->engine->runRecordDirectory(), $this->run);
+        $runs->poll();
+        self::assertSame(40, $runs->rowsBuilt() - $made);
+        $runs->poll();
+        self::assertSame(40, $runs->rowsBuilt() - $made);
+        $last = array_column($this->progress(), 'data')[1];
+        self::assertSame(['interrupted', 39], [$last['run']['status'], \count(array_filter($last['steps'], static fn (array $s): bool => $s['status'] === WorkflowStep::INTERRUPTED))]);
+    }
+
     /** Looking at other runs, however many, does not cost a run that still works its end. */
     public function testARunThatStillWorksIsFollowedToItsEndWhateverElseIsAskedFor(): void
     {

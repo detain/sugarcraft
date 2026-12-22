@@ -57,6 +57,12 @@ final class WorkflowJournalFold
      */
     private array $agents = [];
 
+    /** @var array<string, true> ids of the agents that run */
+    private array $running = [];
+
+    /** @var array<string, true> ids of the agents a line changed since {@see takeTouched()} */
+    private array $touched = [];
+
     private string $lastError = '';
 
     private string $ended = '';
@@ -143,7 +149,27 @@ final class WorkflowJournalFold
 
     public function hasRunning(): bool
     {
-        return \in_array(WorkflowStep::RUNNING, array_column($this->agents, 'status'), true);
+        return $this->running !== [];
+    }
+
+    /** @return list<string> ids of the agents that run */
+    public function running(): array
+    {
+        return array_map('strval', array_keys($this->running));
+    }
+
+    /**
+     * The ids of the agents a line changed since the last call, each once, in
+     * the order they changed.
+     *
+     * @return list<string>
+     */
+    public function takeTouched(): array
+    {
+        $touched = array_map('strval', array_keys($this->touched));
+        $this->touched = [];
+
+        return $touched;
     }
 
     /**
@@ -154,12 +180,24 @@ final class WorkflowJournalFold
      */
     public function steps(bool $writerGone = false): array
     {
+        return $this->stepsOf(array_map('strval', array_keys($this->agents)), $writerGone);
+    }
+
+    /**
+     * The steps of agents $ids, in that order.
+     *
+     * @param list<string> $ids
+     * @return list<WorkflowStep>
+     */
+    public function stepsOf(array $ids, bool $writerGone = false): array
+    {
         $steps = [];
-        foreach ($this->agents as $id => $agent) {
+        foreach ($ids as $id) {
+            $agent = $this->agents[$id];
             [$tokens, $cost] = self::spend($agent);
             $steps[] = new WorkflowStep(
-                id: $agent['transcript'] === null ? (string) $id : basename($agent['transcript'], '.jsonl'),
-                agentId: (string) $id,
+                id: $agent['transcript'] === null ? $id : basename($agent['transcript'], '.jsonl'),
+                agentId: $id,
                 label: $agent['label'],
                 name: $agent['name'],
                 kind: $agent['kind'],
@@ -261,7 +299,7 @@ final class WorkflowJournalFold
                 $agent['status'] = WorkflowStep::RUNNING;
                 $agent['settledAt'] = null;
             }
-            $this->agents[$id] = $agent;
+            $this->keep($id, $agent);
 
             return true;
         }
@@ -286,7 +324,7 @@ final class WorkflowJournalFold
                 $this->lastError = $agent['error'];
             }
         }
-        $this->agents[$id] = $agent;
+        $this->keep($id, $agent);
 
         return true;
     }
@@ -302,11 +340,24 @@ final class WorkflowJournalFold
 
     private function interruptRunning(?float $at): void
     {
-        foreach ($this->agents as $id => $agent) {
-            if ($agent['status'] === WorkflowStep::RUNNING) {
-                $this->agents[$id]['status'] = WorkflowStep::INTERRUPTED;
-                $this->agents[$id]['settledAt'] = $at;
-            }
+        foreach ($this->running() as $id) {
+            $this->keep($id, ['status' => WorkflowStep::INTERRUPTED, 'settledAt' => $at] + $this->agents[$id]);
+        }
+    }
+
+    /**
+     * @param array{label: StepLabel, name: string, kind: string, status: string, attempt: int, model: string,
+     *     spend: array<int, array{0: int, 1: float}>, total: ?array{0: int, 1: float}, error: ?string, transcript: ?string,
+     *     startedAt: ?float, settledAt: ?float, wave: int, leg: int} $agent
+     */
+    private function keep(string $id, array $agent): void
+    {
+        $this->agents[$id] = $agent;
+        $this->touched[$id] = true;
+        if ($agent['status'] === WorkflowStep::RUNNING) {
+            $this->running[$id] = true;
+        } else {
+            unset($this->running[$id]);
         }
     }
 
