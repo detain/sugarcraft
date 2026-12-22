@@ -52,7 +52,7 @@ Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
 
 ```json
 {"plan": "<yaml>", "context": {"files": ["src/A.php", "src/B.php"], "spec": "docs/brief.md"},
- "dryRun": false, "budget": 400000, "resumeFrom": "plan-1a2b3c4d-1"}
+ "dryRun": false, "resumeFrom": "plan-1a2b3c4d-1"}
 ```
 
 - `context` values may be any JSON: strings, numbers, booleans, **arrays and objects**. Pass a
@@ -61,8 +61,9 @@ Worked, lint-clean versions of each ship in this tool's `examples/workflows/`
 - **The plan is linted before anything runs.** Lint errors refuse the call with nothing
   dispatched; warnings ride the result. `dryRun: true` lints and returns the expanded stage
   table without dispatching — use it whenever a plan has more than a few stages or a big fan-out.
-- `budget` is a token ceiling for this call; the tighter of it and `config.maxTokens` wins, and a
-  dispatch at or past it pauses the run (resume with a larger `budget`).
+- `budget` is an optional token ceiling for this call. A run has none by default: pass one only when
+  the user names it ("+500k"). The tighter of it and `config.maxTokens` wins, and a dispatch at or
+  past it pauses the run (resume with a larger `budget`).
 - The result is a headline, any lint warnings, one line per failed stage, then a JSON block
   `{status, runId, carried, budget, announcements, stages:[{name, status, error, attempts, tokens, cost, carried?, data?|output?, capture?, dispatch?}]}`.
   - `data` is a schema'd stage's decoded answer, present when every task of the stage has an
@@ -111,8 +112,8 @@ config:                       # optional
   maxConcurrent: 8            # width; unset = min(16, CPUs-2); 0 = no cap (lint warns)
   timeout: 1800               # seconds PER STAGE (default: none), shared by that stage's agents
   maxAgents: 300              # run-wide dispatch ceiling (default 1000); retries, rounds, votes count
-  maxTokens: 400000           # hard token ceiling; a dispatch at or past it PAUSES the run
-  maxCost: 5.00               # hard USD ceiling; same behaviour
+                              # maxTokens / maxCost: hard token / USD ceilings, none by default; only when
+                              # the user names one. A dispatch at or past one PAUSES the run
   stopOnFirstFailure: false   # true: a parallel/map stage stops at its first casualty (minSuccess stages exempt)
 schemas:                      # optional; named JSON Schemas, used as outputSchema: {$ref: findings}
   findings:
@@ -338,8 +339,8 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
   round added. Dedup is against *seen*, not *confirmed*, or rejected items come back every round.
 - Every agent must be schema'd and its `pointer` must hold an array. `{dry: N}` requires
   `accumulate` and should be below `max`.
-- Loop-until-budget: `until: {budgetBelow: 50000}`. It only means something with a token ceiling
-  (`config.maxTokens` or the tool's `budget`); otherwise the loop runs to `max`.
+- Loop-until-budget: `until: {budgetBelow: 50000}`. Only for a run whose user named a token
+  ceiling (`config.maxTokens` or the tool's `budget`); otherwise the loop runs to `max`.
 - A looped fan-out replays round 1's item list, except a queue map, which takes the rows ready as
   each round starts; resume re-runs a loop from round 1, but goes on after the last
   settled round of an `accumulate` loop and in the round a queue map was in.
@@ -369,7 +370,7 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
 - The result is `{verdict: clean|exhausted|stalled|budget-item|failed, clean, rounds, findings,
   deferred, history, tokens}`; read it with `pointer: /clean`. An unclean end fails the step
   under `onExhausted: fail`, so in a map the item becomes a casualty. `budget: {tokens: N}` caps
-  one loop. Resume continues at the next round with its history.
+  one loop, again only when the user names a limit. Resume continues at the next round with its history.
 
 ## 9. Interpolation and writing prompts
 
@@ -401,10 +402,12 @@ N times", so judge the result downstream. `{{previous}}` exists from round 2.
 - **Width.** Default `min(16, CPUs-2)` agents (map: item chains) in flight per stage. A fan-out
   over 4096 items is refused; narrow it or set `max:`. A `max:` cut is recorded and announced.
   **Never cap silently**: if you sample or take the top N, say what was dropped.
-- **Budgets.** Set `maxTokens`/`maxCost` on anything with loops or large fan-outs. A dispatch (or
+- **Bounds.** Loops and fan-outs are bounded by `max:`, `maxAgents` (default 1000 dispatches) and
+  `minSuccess`, not by money: a run has no token or cost ceiling by default. Set `maxTokens`,
+  `maxCost` or the tool's `budget` only when the user names one ("+500k", "at most $5"). A dispatch (or
   retry) that would start at or past a ceiling doesn't start: the run **pauses**, and resuming
   under a raised ceiling (or a bigger tool `budget`) continues it. One in-flight wave can
-  overshoot by its own cost. `maxAgents` (default 1000) is a separate dispatch backstop.
+  overshoot by its own cost.
 - **Fail-fast across stages.** The run stops at the first stage that fails. Inside a fan-out or
   map, `minSuccess` tolerates casualties instead of losing 199 good results to one timeout.
 - **Writers.** Parallel writers need disjoint files (a `from:` with `key:` dedups the list) *or*
@@ -432,7 +435,6 @@ failure modes identical voters miss.
 
 ```yaml
 name: review-diff
-config: {maxTokens: 600000}
 schemas:
   findings:
     type: object
@@ -544,7 +546,8 @@ only failures at `high` behind a `when:`) compose from the same keys.
 5. Is every claim that matters verified by ≥2 independent votes or lenses?
 6. Do writers have disjoint files or worktrees? Are retries only on idempotent agents and commands?
 7. Is `Bash` argument-scoped, and does every stage have an explicit, minimal `tools:` list?
-8. Are width, `max:`, `minSuccess`, `maxTokens`/`maxCost` set, and is every cap announced?
+8. Are width, `max:`, `minSuccess` set, and is every cap announced? Is there a token or cost
+   ceiling only if the user named one?
 9. Are names `snake_case` so `{{name.results}}` resolves? Do fan-outs read `/items` after an
    accumulate loop?
 10. Does every review-fix loop have `max:` or `stall:`, read-only reviewers and a fixer that can

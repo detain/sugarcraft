@@ -42,4 +42,17 @@ final class ExampleWorkflowsLintTest extends TestCase
         // Vacuity floor: four YAML examples plus deep-research.php.
         self::assertGreaterThanOrEqual(5, $linted);
     }
+
+    /** What ships is what a model copies, and a ceiling is for the user to name. */
+    public function testNoShippedWorkflowSetsATokenOrCostCeiling(): void
+    {
+        foreach (['/examples/workflows', '/workflows'] as $dir) {
+            $registry = new WorkflowRegistry(dirname(__DIR__, 2) . $dir);
+            foreach ($registry->list() as $name) {
+                $workflow = $registry->load($name);
+                self::assertNull($workflow->maxTokens, "{$dir}/{$name} sets config.maxTokens");
+                self::assertNull($workflow->maxCost, "{$dir}/{$name} sets config.maxCost");
+            }
+        }
+    }
 }

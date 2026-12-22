@@ -37,9 +37,9 @@
 #     disagreement the stage tolerates before the run stops.
 #   - "report" runs at effort: low; it only formats. Its input is the map's
 #     JSON item document (input as: results).
-#   - config.maxTokens is a hard ceiling: a dispatch that would start past it
-#     PAUSES the run instead (resume after raising it). config.maxAgents
-#     bounds dispatches; the panel alone is 3 votes per finding.
+#   - config.maxAgents bounds dispatches; the panel alone is 3 votes per
+#     finding. There is no token ceiling: a run has none unless its user
+#     names one.
 #   - tools: [] means NO tools (a schema'd agent still answers through
 #     StructuredOutput); leaving tools out means the session's tools. The
 #     read-only stages grant [Read] so they can open what they judge.
@@ -52,7 +52,6 @@ description: >
 
 config:
   timeout: 1800
-  maxTokens: 1500000
   maxAgents: 800
 
 schemas:

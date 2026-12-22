@@ -133,6 +133,22 @@ final class WorkflowToolDescriptionDriftTest extends TestCase
         $this->assertSame('string', $schema['properties']['resumeFrom']['type']);
     }
 
+    /** A model that is shown a ceiling sets one, and its user did not ask for that. */
+    public function testNothingAModelReadsSuggestsACeilingTheUserDidNotName(): void
+    {
+        $skill = (string) file_get_contents(\dirname(__DIR__, 2) . '/src/Skills/BuiltIn/workflow-authoring/SKILL.md');
+        preg_match_all('/^```\w*\n(.*?)^```/ms', $skill, $blocks);
+        $this->assertGreaterThan(5, \count($blocks[1]));
+        foreach ($blocks[1] as $block) {
+            $this->assertDoesNotMatchRegularExpression('/\b(?:maxTokens|maxCost|"budget")\s*:\s*\d/', $block);
+        }
+        $this->assertStringContainsString('a run has no token or cost ceiling by default', $skill);
+
+        $tool = new WorkflowTool();
+        $this->assertStringContainsString('A run has no token or cost ceiling by default.', $tool->description());
+        $this->assertStringContainsString('only when the user names a limit', $tool->inputSchema()['properties']['budget']['description']);
+    }
+
     public function testDryRunIsInTheInputSchema(): void
     {
         $schema = (new WorkflowTool())->inputSchema();

@@ -42,7 +42,6 @@ description: >
 
 config:
   timeout: 1800
-  maxTokens: 1200000
 
 schemas:
   notes:

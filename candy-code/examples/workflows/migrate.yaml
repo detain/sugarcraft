@@ -55,7 +55,6 @@ config:
   timeout: 3600
   maxConcurrent: 4
   maxAgents: 400
-  maxTokens: 2000000
 
 schemas:
   sites:

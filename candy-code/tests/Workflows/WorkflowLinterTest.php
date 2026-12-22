@@ -480,7 +480,7 @@ final class WorkflowLinterTest extends TestCase
         self::assertStringContainsString('the fixer cannot write the checkout', $noisy);
         self::assertStringContainsString('the fixer has retries', $noisy);
         self::assertStringContainsString('stall 3 is not below max 3', $noisy);
-        self::assertStringContainsString('warning [loose] unbounded: no max, stall, budget or config.maxTokens, so only maxAgents (1000) stops this loop', $noisy);
+        self::assertStringContainsString('warning [loose] unbounded: only maxAgents (1000) stops this loop. Bound it with max: or stall:.', $noisy);
         self::assertStringContainsString('error [outside] {{findings}} is set only inside a type: review-fix loop', $noisy);
         self::assertStringContainsString('{{reviews}} is set only inside a type: review-fix loop', $noisy);
     }

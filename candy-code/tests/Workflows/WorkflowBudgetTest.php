@@ -10,7 +10,10 @@ use SugarCraft\Code\Agents\AgentStatus;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\ExecutorInterface;
 use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Config\Settings\SettingsSchema;
 use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Workflows\ReviewFix\ReviewFixSpec;
 use SugarCraft\Code\Workflows\Tasks;
 use SugarCraft\Code\Workflows\Workflow;
 use SugarCraft\Code\Workflows\WorkflowBuilder;
@@ -19,6 +22,7 @@ use SugarCraft\Code\Workflows\WorkflowLinter;
 use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowStatus;
+use SugarCraft\Code\Workflows\WorkflowTask;
 
 /**
  * wf-impl P1-7: `config.maxTokens` / `config.maxCost` are HARD ceilings
@@ -264,10 +268,40 @@ final class WorkflowBudgetTest extends TestCase
 
         $lint = WorkflowLinter::lint($workflow);
         self::assertStringContainsString('until {budgetBelow: N} reads the tokens left', $lint->renderFindings());
-        self::assertStringContainsString('{{budget.remaining}} resolves only when the run has a token ceiling', $lint->renderFindings());
+        self::assertStringContainsString('{{budget.remaining}} resolves only when the user gave the run a token ceiling', $lint->renderFindings());
         $capped = WorkflowLinter::lint(new Workflow('w', 'd', $workflow->stages, maxTokens: 10))->renderFindings();
         self::assertStringNotContainsString('budgetBelow', $capped, 'a ceiling silences both budget warnings');
         self::assertStringNotContainsString('budget.remaining', $capped);
+    }
+
+    /** Nothing sets a ceiling by itself, so no amount spent pauses the run or is held against one. */
+    public function testARunHasNoCeilingUnlessSomebodySetsOne(): void
+    {
+        $this->tokensPerAgent = 50_000_000;
+        $this->costPerAgent = 900.0;
+        $this->failing = ['work'];
+        $workflow = $this->registry->fromYamlString(
+            "name: free\nstages:\n  - {name: dig, prompt: 'dig {{round}}', loop: {max: 4, until: {stage: dig, contains: DONE}}}\n"
+            . "  - {name: work, prompt: work}\n  - {name: one, prompt: one, always: true}\n  - {name: two, prompt: two, always: true}\n",
+        );
+
+        $result = $this->engine()->runWorkflow($workflow);
+
+        self::assertNull($workflow->maxTokens);
+        self::assertNull($workflow->maxCost);
+        self::assertSame(['dig 1', 'dig 2', 'dig 3', 'dig 4', 'work', 'one', 'two'], $this->prompts, 'the closing stages have no limit either');
+        self::assertSame(WorkflowStatus::Failed, $result->status);
+        self::assertSame([], preg_grep('/budget|ceiling/i', $result->announcements));
+        self::assertDoesNotMatchRegularExpression('/budget|ceiling|maxTokens|maxCost/i', WorkflowLinter::lint($workflow)->renderFindings());
+    }
+
+    /** The other places a ceiling could come from by itself. */
+    public function testNoOtherLimitOnSpendHasADefault(): void
+    {
+        $cap = SettingsSchema::byKey(Bootstrap::MAX_COST_SETTING);
+        self::assertNotNull($cap);
+        self::assertNull($cap->default);
+        self::assertNull((new ReviewFixSpec([new WorkflowTask('r', 'review')], new WorkflowTask('f', 'fix')))->budgetTokens);
     }
 
     public function testTheLinterRefusesAHandBuiltNonPositiveCeiling(): void

@@ -534,12 +534,12 @@ final class WorkflowLinter
             $scan($stage);
             $until = is_array($stage['loop']['until'] ?? null) ? $stage['loop']['until'] : null;
             if ($noCeiling && $until !== null && self::hasLeaf($until, 'budgetBelow')) {
-                self::add($findings, 'warning', $stageName, 'until {budgetBelow: N} reads the tokens left under the run\'s token ceiling, and this plan sets no config.maxTokens; unless the run is handed a token budget the clause never holds and the loop runs to max.');
+                self::add($findings, 'warning', $stageName, 'until {budgetBelow: N} reads the tokens left under a token ceiling, and a run has one only when its user names it; without one the clause never holds and the loop runs to max.');
             }
         }
 
         if ($noCeiling && $budgetToken) {
-            self::add($findings, 'warning', 'workflow', '{{budget.remaining}} resolves only when the run has a token ceiling (config.maxTokens or a run budget); without one it stays verbatim in the prompt.');
+            self::add($findings, 'warning', 'workflow', '{{budget.remaining}} resolves only when the user gave the run a token ceiling; without one it stays verbatim in the prompt.');
         }
     }
 
@@ -1329,7 +1329,7 @@ final class WorkflowLinter
             self::add($findings, 'warning', $label, 'the fixer has retries; a fixer that edits files is not safe to run twice on a failure.');
         }
         if ($spec->max === null && $spec->stall === null && $spec->budgetTokens === null && ($workflow === null || $workflow->maxTokens === null)) {
-            self::add($findings, 'warning', $label, 'unbounded: no max, stall, budget or config.maxTokens, so only maxAgents (' . ($workflow === null ? Workflow::DEFAULT_MAX_AGENTS : $workflow->maxAgents) . ') stops this loop.');
+            self::add($findings, 'warning', $label, 'unbounded: only maxAgents (' . ($workflow === null ? Workflow::DEFAULT_MAX_AGENTS : $workflow->maxAgents) . ') stops this loop. Bound it with max: or stall:.');
         }
         if ($spec->stall !== null && $spec->max !== null && $spec->stall >= $spec->max) {
             self::add($findings, 'warning', $label, "stall {$spec->stall} is not below max {$spec->max}, so max always ends the loop first.");

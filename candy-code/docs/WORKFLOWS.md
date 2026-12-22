@@ -263,8 +263,14 @@ Three rails keep one plan from forking a machine's worth of agents.
 `maxAgents` counts dispatches; these two count spend. `config.maxTokens` is a
 whole number of tokens `>= 1`; `config.maxCost` is a positive number of USD
 (an int, a float, or a numeric string — `"config.maxCost" must be a positive
-number of USD, got …` otherwise). Both default to no ceiling. The PHP
-builder spells them `->maxTokens(int)` and `->maxCost(float)`.
+number of USD, got …` otherwise). The PHP builder spells them
+`->maxTokens(int)` and `->maxCost(float)`.
+
+**A run has no token or cost ceiling by default.** Nothing in candy-code sets
+one, and the lint does not ask for one: they are there for a limit you name.
+What bounds a loop or a fan-out is `max:`, `maxAgents` and `minSuccess`.
+Without a ceiling a run never pauses over money, its reports mention no
+budget, and stages with `always: true` run without a token limit.
 
 - **What counts.** Every settled agent result adds its tokens and cost to the
   run's spend — failed attempts included — and so do rows a `cache:` door
@@ -1646,7 +1652,7 @@ default) fails the step: in a map the item becomes a casualty, is listed in
 the verdict and moves on. A run ceiling (`maxAgents`, `maxTokens`, `maxCost`)
 stops a loop like any dispatch, and a budget stop pauses the run. A loop with
 no `max`, `stall` or `budget` and no `config.maxTokens` is bounded only by
-`maxAgents`, and the linter warns about it. `loop:` does not combine with
+`maxAgents`, and the linter warns about it: give it a `max:` or a `stall:`. `loop:` does not combine with
 `review-fix` and is refused at load, as are `from`, `minSuccess` and the other
 shapes' bodies.
 
@@ -2994,7 +3000,8 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   edited copy into the project and pass that as `workflow: <path>` with
   `resumeFrom`. A resume that changes the plan rewrites the file, one that does
   not leaves it alone, and deleting the run deletes it.
-- **`budget: N` caps this call's tokens.** A whole number `>= 1` (otherwise
+- **`budget: N` caps this call's tokens.** Optional; without it, and without
+  a ceiling in the plan, there is none. A whole number `>= 1` (otherwise
   `Error: "budget" must be a whole number of tokens, at least 1.`), passed
   as the run's `budgetTokens`: the effective ceiling is the tighter of it and
   the plan's `config.maxTokens`. A dispatch at or past it does not start and

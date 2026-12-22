@@ -265,7 +265,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             . '`output` is prose with its middle elided — past ' . self::STAGE_CAPTURED_INLINE_MAX_BYTES . ' bytes when a '
             . '`capture` file holds the full output (the marker names it), past ' . self::STAGE_OUTPUT_MAX_BYTES . ' bytes otherwise; '
             . 'a schema\'d stage decodes to `data` only when no capture was written, and there it is never clipped. '
-            . '`budget: N` caps this call\'s token spend (the tighter of it and `config.maxTokens` wins; a dispatch past it pauses the run). '
+            . 'A run has no token or cost ceiling by default. Set `budget: N`, `config.maxTokens` or `config.maxCost` only when the user names one ("+500k", "at most $5"); '
+            . '`max:`, `maxAgents` and `minSuccess` are what bounds loops and fan-outs. `budget: N` caps this call\'s token spend (the tighter of it and `config.maxTokens` wins; a dispatch past it pauses the run). '
             . 'Every run returns a `runId`; to iterate, edit the plan and call again with `resumeFrom: <runId>`: the longest unchanged '
             . 'prefix of stages is carried from the record at no cost, the first changed stage and everything after it run live '
             . '(omit `context` to reuse the run\'s; one that changes a key a finished stage read is refused unless `restart: true`). '
@@ -313,7 +314,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 'budget' => [
                     'type' => 'integer',
                     'minimum' => 1,
-                    'description' => 'A token budget for this call (e.g. 500000 for a user\'s "+500k"): a dispatch at or past it does not '
+                    'description' => 'Optional, and only when the user names a limit: a token budget for this call (500000 for a user\'s "+500k"). Leave it out otherwise; a run has none by default. A dispatch at or past it does not '
                         . 'start and the run pauses, resumable with a larger budget. The tighter of it and the plan\'s `config.maxTokens` wins.',
                 ],
                 'resumeFrom' => [
