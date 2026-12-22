@@ -102,10 +102,14 @@ final class SubAgentTranscriptLog
         $root ??= self::defaultRoot() ?? throw new \RuntimeException('no owned home directory to keep a sub-agent transcript in');
 
         return new self(
-            rtrim($root, '/')
-            . '/' . self::segment($parentSessionId)
-            . '/' . self::segment($agentId) . '.jsonl',
+            self::directoryFor($parentSessionId, $root) . '/' . self::segment($agentId) . '.jsonl',
         );
+    }
+
+    /** The directory under $root the transcripts of one session or run are in. */
+    public static function directoryFor(string $parentSessionId, string $root): string
+    {
+        return rtrim($root, '/') . '/' . self::segment($parentSessionId);
     }
 
     /**
@@ -200,6 +204,28 @@ final class SubAgentTranscriptLog
     public function status(string $status, string $outcome, ?string $error): bool
     {
         return $this->append(self::T_STATUS, ['status' => $status, 'outcome' => $outcome, 'error' => $error]);
+    }
+
+    /**
+     * Whether the log's last line says the run ended. What a parent asks
+     * before it writes the end of a run whose process may have been killed.
+     */
+    public function endsWithStatus(): bool
+    {
+        $size = is_link($this->path) ? false : @filesize($this->path);
+        $handle = $size === false ? false : @fopen($this->path, 'rb');
+        if ($handle === false) {
+            return false;
+        }
+        try {
+            fseek($handle, max(0, $size - self::MAX_LINE_BYTES));
+            $tail = rtrim((string) stream_get_contents($handle), "\n");
+        } finally {
+            fclose($handle);
+        }
+        $item = json_decode(substr($tail, (int) strrpos("\n" . $tail, "\n")), true);
+
+        return \is_array($item) && ($item['t'] ?? null) === self::T_STATUS;
     }
 
     /**

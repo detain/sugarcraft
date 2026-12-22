@@ -300,21 +300,29 @@ final class EngineExecutor implements ForksAskFreeAgents
             return $this->runAgent($agent, $request, $onToken, $onToolStarted);
         }
 
-        $observer->started($agent);
-        $result = $this->runAgent(
-            $agent,
-            $request,
-            $onToken,
-            static function (ToolStarted $event) use ($observer, $agent, $onToolStarted): void {
-                $observer->toolStarted($agent, $event);
-                if ($onToolStarted !== null) {
-                    $onToolStarted($event);
-                }
-            },
-            static function (ToolFinished $event) use ($observer, $agent): void {
-                $observer->toolFinished($agent, $event);
-            },
-        );
+        $observer->started($agent, $this->engine?->model() ?? '');
+        try {
+            $result = $this->runAgent(
+                $agent,
+                $request,
+                $onToken,
+                static function (ToolStarted $event) use ($observer, $agent, $onToolStarted): void {
+                    $observer->toolStarted($agent, $event);
+                    if ($onToolStarted !== null) {
+                        $onToolStarted($event);
+                    }
+                },
+                static function (ToolFinished $event) use ($observer, $agent): void {
+                    $observer->toolFinished($agent, $event);
+                },
+            );
+        } catch (\Throwable $e) {
+            // The pool turns this into a failed result, too late for a forked
+            // child to say how its agent ended.
+            $observer->settled($agent, new AgentResult(agentId: $agent->id, status: AgentStatus::Failed, error: $e, completedAt: new \DateTimeImmutable()));
+
+            throw $e;
+        }
         $observer->settled($agent, $result);
 
         return $result;

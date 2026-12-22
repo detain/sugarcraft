@@ -18,6 +18,32 @@ use SugarCraft\Code\Support\LineAppends;
  * agents are working, finished or failed, and what they spent — the stage
  * progress a workflow row shows instead of only its start and its end.
  *
+ * THE LINES. Every line has `e` (its kind) and `t` (Unix time, milliseconds).
+ * A reader ignores what it does not know, and every field added later is
+ * optional, so journals of older versions still read.
+ *
+ *  - `run`    a leg of the run began: `run` (its id), `name` (the workflow's),
+ *             `stages` (their names in order), `session` (the session that
+ *             started the run; absent when none is known). A resume writes
+ *             another one. `carried: true` marks the copy a rotation puts at
+ *             the top of the fresh file, which is not a new leg.
+ *  - `stage`  a stage started or settled: `stage`, `status` (`started` or its
+ *             end), `round` (its `loop:` round), `error`.
+ *  - `agent`  a stage agent, or a command, started an attempt or ended one:
+ *             `agent` (its id), `name` (the task's name, else its step's),
+ *             `status` (`running`, or `completed`, `failed`, `timed_out`,
+ *             `stopped`), `transcript` (path, or null), `attempt` (from 1),
+ *             `model`, `kind` (`command`; absent for an agent), and which piece
+ *             of the run it is: `stage`, `item`, `index`, `step`, `role`,
+ *             `round`, `stageRound` ({@see StepLabel}). An end adds `tokens`,
+ *             `cost` and `error`. `by: engine` marks an end the engine wrote
+ *             for an agent whose process may have been killed before it could;
+ *             its `tokens` and `cost` cover every attempt.
+ *  - `end`    the leg ended: `status`, `tokens`, `cost`.
+ *
+ * {@see WorkflowStepFeed} reads them back as steps and {@see
+ * WorkflowProgressTail} as counts; neither needs a caller to know the lines.
+ *
  * WHO WRITES. The engine's stage lifecycle (started, completed, failed) via
  * {@see sink()}, and every stage agent's start and settle via
  * {@see WorkflowAgentObserver}, from whichever process runs the agent —
@@ -48,6 +74,9 @@ final class WorkflowProgressJournal
     /** An error head is clipped to this many characters. */
     public const ERROR_MAX = 240;
 
+    /** The `by` of an agent's end the engine wrote, not the process that ran the agent. */
+    public const BY_ENGINE = 'engine';
+
     public const E_RUN = 'run';
     public const E_STAGE = 'stage';
     public const E_AGENT = 'agent';
@@ -59,9 +88,9 @@ final class WorkflowProgressJournal
     }
 
     /**
-     * The journal of run $runId, kept in the run-record directory $recordDirectory.
+     * The journal of run $runId (a plan run's or a saved workflow's), kept in the run-record directory $recordDirectory.
      *
-     * @throws \InvalidArgumentException when $runId is not a plan run id
+     * @throws \InvalidArgumentException when $runId is not a run id
      */
     public static function forRun(string $recordDirectory, string $runId): self
     {
@@ -73,10 +102,10 @@ final class WorkflowProgressJournal
         return new self($path);
     }
 
-    /** @throws \InvalidArgumentException when $runId is not a plan run id */
+    /** @throws \InvalidArgumentException when $runId is not a run id */
     public static function pathFor(string $recordDirectory, string $runId): string
     {
-        return rtrim($recordDirectory, '/') . '/' . WorkflowRunId::assertValid($runId) . self::SUFFIX;
+        return rtrim($recordDirectory, '/') . '/' . WorkflowRunId::assertRun($runId) . self::SUFFIX;
     }
 
     public function path(): string
@@ -105,12 +134,25 @@ final class WorkflowProgressJournal
         ]);
     }
 
-    public function agentStarted(string $agentId, string $name, ?string $transcript = null): bool
+    /** The agent $agentId began attempt $attempt. */
+    public function agentStarted(string $agentId, string $name, ?string $transcript = null, ?StepLabel $label = null, int $attempt = 1, string $model = '', string $kind = WorkflowStep::KIND_AGENT): bool
     {
-        return $this->append(self::E_AGENT, ['agent' => $agentId, 'name' => $name, 'status' => 'running', 'transcript' => $transcript]);
+        return $this->append(self::E_AGENT, [
+            'agent' => $agentId,
+            'name' => $name,
+            'status' => WorkflowStep::RUNNING,
+            'transcript' => $transcript,
+        ] + self::identity($label, $attempt, $model, $kind));
     }
 
-    public function agentSettled(string $agentId, string $name, string $status, int $tokens, float $cost, ?string $error = null, ?string $transcript = null): bool
+    /**
+     * Attempt $attempt of agent $agentId ended.
+     *
+     * @param bool $byEngine the engine writes for an agent whose own process
+     *        may not have: a second line for the same attempt is expected, and
+     *        its spend is every attempt's together
+     */
+    public function agentSettled(string $agentId, string $name, string $status, int $tokens, float $cost, ?string $error = null, ?string $transcript = null, ?StepLabel $label = null, int $attempt = 1, string $model = '', string $kind = WorkflowStep::KIND_AGENT, bool $byEngine = false): bool
     {
         return $this->append(self::E_AGENT, [
             'agent' => $agentId,
@@ -120,7 +162,22 @@ final class WorkflowProgressJournal
             'cost' => $cost,
             'error' => $error === null ? null : self::clip($error),
             'transcript' => $transcript,
-        ]);
+        ] + self::identity($label, $attempt, $model, $kind) + ($byEngine ? ['by' => self::BY_ENGINE] : []));
+    }
+
+    /**
+     * The part of an agent line that says which piece of the run it is. Every
+     * line repeats it, so an end still names its step after the rotation took
+     * the start away. Only what says something is written.
+     *
+     * @return array<string, string|int>
+     */
+    private static function identity(?StepLabel $label, int $attempt, string $model, string $kind): array
+    {
+        return ($label?->toArray() ?? [])
+            + ['attempt' => max(1, $attempt)]
+            + ($model === '' ? [] : ['model' => $model])
+            + ($kind === WorkflowStep::KIND_AGENT ? [] : ['kind' => $kind]);
     }
 
     public function runEnded(string $status, int $tokens, float $cost): bool
@@ -156,7 +213,10 @@ final class WorkflowProgressJournal
             clearstatcache(true, $this->path);
             $size = @filesize($this->path);
             if ($lock !== null && $size !== false && $size > self::MAX_BYTES && !is_link($this->path)) {
-                @rename($this->path, $this->path . '.1');
+                $header = $this->header();
+                if (@rename($this->path, $this->path . '.1') && $header !== null) {
+                    LineAppends::append($this->path, $header . "\n");
+                }
             }
 
             return LineAppends::append($this->path, $line . "\n");
@@ -166,6 +226,36 @@ final class WorkflowProgressJournal
                 fclose($lock);
             }
         }
+    }
+
+    /**
+     * The journal's newest `run` line, marked as a copy, for the top of the
+     * fresh file: two rotations on, the run would otherwise have lost its
+     * name, its stages and its session. Null when there is none.
+     */
+    private function header(): ?string
+    {
+        $handle = @fopen($this->path, 'rb');
+        if ($handle === false) {
+            return null;
+        }
+        $header = null;
+        try {
+            while (($line = fgets($handle)) !== false) {
+                if (str_starts_with($line, '{"e":"' . self::E_RUN . '"')) {
+                    $header = $line;
+                }
+            }
+        } finally {
+            fclose($handle);
+        }
+        $event = $header === null ? null : json_decode($header, true);
+        if (!is_array($event)) {
+            return null;
+        }
+        $line = json_encode($event + ['carried' => true], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRESERVE_ZERO_FRACTION);
+
+        return $line === false ? null : $line;
     }
 
     /**

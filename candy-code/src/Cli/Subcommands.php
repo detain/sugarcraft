@@ -7588,7 +7588,7 @@ final class Subcommands
         );
 
         try {
-            $result = $engine->run($name, $context);
+            $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->run($name, $context));
         } catch (\Throwable $e) {
             return self::workflowRefused($asJson, 'run', $name, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }
@@ -7725,15 +7725,38 @@ final class Subcommands
             self::emitDocument([
                 'verb'   => 'workflow',
                 'action' => 'status',
-                'result' => ['workflow' => $name, 'status' => $status->value, 'session_id' => null],
+                'result' => ['workflow' => $name, 'status' => $status->value, 'progress' => self::workflowProgressDoc($engine, $name), 'session_id' => null],
             ]);
 
             return NonInteractive::EXIT_OK;
         }
 
-        echo Lang::t('cli.workflow.status_heading', ['name' => $name, 'status' => $status->value]), \PHP_EOL;
+        echo Lang::t('cli.workflow.status_heading', ['name' => $name, 'status' => $status->value]),
+            \SugarCraft\Code\Host\Commands\WorkflowCommand::progressLine($engine, $name), \PHP_EOL;
 
         return NonInteractive::EXIT_OK;
+    }
+
+    /**
+     * Where the run stands, for `workflow status --format json`; null when it
+     * left no progress journal.
+     *
+     * @return array{stage: string, stage_index: int, stage_count: int, running: int, completed: int, failed: int, tokens: int, cost: float}|null
+     */
+    private static function workflowProgressDoc(\SugarCraft\Code\Workflows\WorkflowEngine $engine, string $name): ?array
+    {
+        $progress = $engine->runProgress($name);
+
+        return $progress === null ? null : [
+            'stage' => $progress->stage,
+            'stage_index' => $progress->stageIndex,
+            'stage_count' => $progress->stageCount,
+            'running' => $progress->running,
+            'completed' => $progress->ok,
+            'failed' => $progress->failed,
+            'tokens' => $progress->tokens,
+            'cost' => $progress->costUsd,
+        ];
     }
 
     /**
@@ -7755,7 +7778,7 @@ final class Subcommands
         );
 
         try {
-            $result = $engine->resume($id);
+            $result = \SugarCraft\Code\Workflows\WorkflowFeedAttachment::around($engine, static fn (): \SugarCraft\Code\Workflows\WorkflowResult => $engine->resume($id));
         } catch (\Throwable $e) {
             return self::workflowRefused($asJson, 'resume', $id, $e->getMessage(), $e instanceof \SugarCraft\Code\Workflows\WorkflowNotFoundException);
         }

@@ -179,6 +179,8 @@ final readonly class SubAgentActivity
      * @param string|null $transcriptLog the run's JSONL transcript path (P-C1).
      * @param string|null $parentSessionId the delegating turn's session (P-C1).
      * @param string|null $childSessionId the child session the finished run became (P-C1).
+     * @param string|null $workflowRunId the workflow run this row is, when it is one.
+     * @param string|null $workflowJournal that run's progress journal, for {@see \SugarCraft\Code\Workflows\WorkflowStepFeed}.
      */
     public function __construct(
         public string $op,
@@ -205,6 +207,8 @@ final readonly class SubAgentActivity
         public ?string $parentSessionId = null,
         public ?string $childSessionId = null,
         public string $askedModel = '',
+        public ?string $workflowRunId = null,
+        public ?string $workflowJournal = null,
     ) {}
 
     /**
@@ -261,6 +265,8 @@ final readonly class SubAgentActivity
             'parentSessionId' => $this->parentSessionId,
             'childSessionId' => $this->childSessionId,
             'askedModel' => $this->askedModel,
+            'workflowRunId' => $this->workflowRunId,
+            'workflowJournal' => $this->workflowJournal,
         ];
     }
 
@@ -310,6 +316,8 @@ final readonly class SubAgentActivity
             transcriptLog: self::optionalText($frame['transcriptLog'] ?? null, 4096),
             parentSessionId: self::optionalText($frame['parentSessionId'] ?? null, 256),
             childSessionId: self::optionalText($frame['childSessionId'] ?? null, 256),
+            workflowRunId: self::optionalText($frame['workflowRunId'] ?? null, 256),
+            workflowJournal: self::optionalText($frame['workflowJournal'] ?? null, 4096),
         );
     }
 

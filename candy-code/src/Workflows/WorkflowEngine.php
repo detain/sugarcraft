@@ -570,7 +570,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * Fired once with the Workflow-tool run ID as soon as the run is claimed,
      * before any stage executes ({@see setRunStartedSink()}).
      *
-     * @var ?\Closure(string): void
+     * @var ?\Closure(string, Workflow): void
      */
     private ?\Closure $runStartedSink = null;
 
@@ -742,7 +742,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
          * hands it over after construction — {@see bindHookDispatcher()}.
          */
         private ?HookDispatcher $hookDispatcher = null,
-    ) {}
+    ) {
+        $this->stepScope = new StepScope();
+    }
 
     /**
      * M-11 (cc-fix-1111): the run-level write signal threaded through every
@@ -815,6 +817,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $this->foldStageWriteSignal($result);
         $this->spentTokens += $result->tokensUsed;
         $this->spentCost += $result->costUsd;
+        $this->agentObserver?->settledInParent($result);
     }
 
     /**
@@ -1615,7 +1618,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // failed start never leaves this process holding the run.
         try {
             $this->prunePlanRuns($runId);
-            $this->runStartedSink?->__invoke($runId);
+            $this->runStartedSink?->__invoke($runId, $workflow);
 
             return $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $context, 0, [], $cancellation));
         } finally {
@@ -1706,7 +1709,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
             $this->storePlan($runId, $planYaml, $context);
             $this->planRuns[$runId] = true;
-            $this->runStartedSink?->__invoke($runId);
+            $this->runStartedSink?->__invoke($runId, $workflow);
 
             return $this->underBudget(
                 $budgetTokens,
@@ -2054,13 +2057,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
     }
 
     /**
-     * Tell the caller a Workflow-tool run's ID the moment it exists, while the
-     * run is still in flight. The ID otherwise reaches the caller only in the
+     * Tell the caller a run's ID, and the workflow it runs, the moment the ID
+     * exists, while the run is still in flight. The ID otherwise reaches the caller only in the
      * final result, so a process killed mid-run (the model path exits 143 with
      * no pause record) would leave the user nothing to resume by. The plan is
-     * stored at claim time, so the ID is resumable from this point on.
+     * stored at claim time, so the ID is resumable from this point on. A saved
+     * workflow's run is announced too, a resumed one under the ID it had.
      *
-     * @param ?\Closure(string): void $sink
+     * @param ?\Closure(string, Workflow): void $sink
      */
     public function setRunStartedSink(?\Closure $sink): void
     {
@@ -2474,6 +2478,36 @@ final class WorkflowEngine implements WorkflowEngineInterface
         }
 
         return $recorded;
+    }
+
+    /**
+     * Where the run $identifier names (a run ID or a workflow name) stands,
+     * from its progress journal: the stage in flight, its agents and the
+     * whole run's spend, settled stages or not. {@see status()} says only
+     * whether it runs. Null when the run left no journal (one from before
+     * runs had them).
+     */
+    public function runProgress(string $identifier): ?WorkflowProgress
+    {
+        $token = $this->liveRunFor($identifier);
+        if ($token !== null) {
+            $runId = $this->liveRuns[$token]['workflowId'];
+        } else {
+            $file = $this->pauseFileFor($identifier);
+            $key = $this->runKeyFor($identifier);
+            $recorded = $file === null ? null : (self::readOwnJson($file)['workflowId'] ?? null);
+            $runId = is_string($recorded) ? $recorded : ($key === null ? $identifier : $this->resultsByName[$key]->workflowId);
+        }
+        if (!WorkflowRunId::isRun($runId)) {
+            return null;
+        }
+        $progress = WorkflowProgressTail::fromOldest(WorkflowProgressJournal::pathFor($this->runRecordDirectory(), $runId))->drain();
+        if ($progress->isEmpty()) {
+            return null;
+        }
+
+        // A killed run's journal still has agents that never ended.
+        return $this->status($identifier) === WorkflowStatus::Running ? $progress : $progress->withoutRunning();
     }
 
     /**
@@ -3160,6 +3194,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->modelAliases = null;
             $this->announceRunId = $resolvedWorkflowId;
             $this->announceStage = null;
+            if ($loadPath !== null && !isset($this->planRuns[$interruptId])) {
+                // A plan run was announced when it was claimed.
+                $this->runStartedSink?->__invoke($resolvedWorkflowId, $workflow);
+            }
         }
 
         // P1-6: resolve and merge every `preset:` before anything else looks
@@ -3439,6 +3477,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     // per round, matching what the executor will see.
                     $this->announceStageStarted($resolvedWorkflowId, (string) ($stage['name'] ?? 'unknown'), $round);
                     $this->announceStage = (string) ($stage['name'] ?? 'unknown');
+                    $this->stepScope->stage($this->announceStage, $round);
 
                     // Every agent the stage ran is recorded by the executor as each
                     // settles — an executor that throws AFTER one ran still bills it.
@@ -3467,7 +3506,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         } elseif ($stageType === 'pipeline') {
                             $stageResult = $this->executePipelineStage($stage, $context, $dispatched, $workflow->maxConcurrent, $workflow->timeout);
                         } elseif ($stageType === 'command') {
-                            $stageResult = $this->executeCommandStage($stage, $context, $dispatched, $workflow->timeout, $stageStartedAt);
+                            $stageResult = $this->observedCommand($stage, $context, function () use ($stage, $context, &$dispatched, $workflow, $stageStartedAt): StageResult {
+                                return $this->executeCommandStage($stage, $context, $dispatched, $workflow->timeout, $stageStartedAt);
+                            });
                         } elseif ($stageType === 'verification') {
                             $stageResult = $this->executeVerificationStage($stage, $context, $dispatched, $workflow->timeout, null, $votes);
                         } else {
@@ -4912,6 +4953,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 effort: $task->effort,
                 // C6: a declared `tools: []` runs with NO tools, on every executor.
                 toolless: $task->declaresNoTools(),
+                step: $this->stepScope->label($stageName, $multi ? 'task ' . ($i + 1) : '', task: $task->name),
             );
 
             // Build CompleteRequest
@@ -5067,6 +5109,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 effort: $task->effort,
                 // C6: a declared `tools: []` runs with NO tools, on every executor.
                 toolless: $task->declaresNoTools(),
+                step: $this->stepScope->label($stageName, step: (string) $nestedStageName, task: $task->name),
             );
 
             $request = new CompleteRequest(
@@ -5217,6 +5260,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             effort: $task->effort,
             // C6: a declared `tools: []` runs with NO tools, on every executor.
             toolless: $task->declaresNoTools(),
+            step: $this->stepScope->label($stageName, 'task', task: $task->name),
         );
 
         $taskRequest = new CompleteRequest(
@@ -5303,6 +5347,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 effort: $verifier->effort,
                 // C6: a declared `tools: []` runs with NO tools, on every executor.
                 toolless: $verifier->declaresNoTools(),
+                step: $this->stepScope->label($stageName, 'verifier', $verifierAttempts === [] ? null : count($verifierAttempts) + 1, task: $verifier->name),
             );
             $maxRetriesForAttempt = max(0, $maxAttempts - 1 - $attemptsUsed);
 
@@ -5492,6 +5537,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                     effort: $verifier->effort,
                     // C6: a declared `tools: []` runs with NO tools, on every executor.
                     toolless: $verifier->declaresNoTools(),
+                    step: $this->stepScope->label($stageName, $label($k), $round === 1 ? null : $round, task: $verifier->name),
                 );
                 $subAgents[] = $subAgent;
                 $resultKeys[$subAgent->id] = ['key' => $baseKey . '_' . ($k + 1), 'schema' => $verifier->outputSchema !== null];
@@ -5615,6 +5661,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         $pool = $this->dispatching($pool->withTimeBudget(self::remainingBudget($stageTimeout, $stageClock)));
 
         $this->reserveAgents(count($subAgents));
+        $this->agentObserver?->dispatching($subAgents);
 
         $results = $this->agentManager !== null
             ? $this->agentManager->executeAll($subAgents, $defaultRequest, $pool, $grantResolver)
@@ -5625,6 +5672,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $agentResults[] = $agentResult;
             $this->noteSettled($agentResult);
         }
+        $this->agentObserver?->dispatched($subAgents);
         $dispatched = [...$dispatched, ...self::recordsInDeclarationOrder($resultKeys, $agentResults)];
 
         return self::declaredOutcomes($resultKeys, $agentResults);
@@ -5647,6 +5695,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function dispatchOne(SubAgent $subAgent, CompleteRequest $request, AgentWorkerPool $pool): AgentResult
     {
         $this->reserveAgents(1);
+        $this->agentObserver?->dispatching([$subAgent]);
 
         if ($this->agentManager === null) {
             // P1-2: inside a map stage every dispatch takes the pool's batch
@@ -6275,6 +6324,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 effort: $task->effort,
                 // C6: a declared `tools: []` runs with NO tools, on every executor.
                 toolless: $task->declaresNoTools(),
+                step: $dynamic
+                    ? $this->stepScope->itemLabel($stageName, $itemValues[$agentIndex - 1] ?? null, $task->name, $agentIndex - 1)
+                    : $this->stepScope->label($stageName, count($tasks) > 1 ? 'task ' . $agentIndex : '', task: $task->name),
             );
             $subAgents[] = $subAgent;
             $agentGrants[$subAgent->id] = $agentGrant;
@@ -6344,6 +6396,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         // P0-3: the whole wave is reserved against config.maxAgents before
         // any of it forks — a wave that would cross the ceiling forks none.
         $this->reserveAgents(count($subAgents));
+        $this->agentObserver?->dispatching($subAgents);
 
         // C4: every agent runs on its OWN declared grant — on the pool path
         // directly, and on the manager path as the fallback a registry-less
@@ -6368,6 +6421,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // NEXT stage's render sees whether anything in this wave wrote.
             $this->noteSettled($agentResult);
         }
+        $this->agentObserver?->dispatched($subAgents);
         $dispatched = [...$dispatched, ...self::recordsInDeclarationOrder($resultKeys, $agentResults)];
 
         // Build StageResult from all agent results
@@ -6466,11 +6520,17 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         $loop = new ReviewFixLoop(
             reviewWave: function (array $tasks, array $roundContext) use ($stageName, $stageTimeout, $stageClock, &$dispatched): array {
-                return $this->dispatchTaskWave($stageName . '_review', $tasks, $roundContext, $stageTimeout, $stageClock, $dispatched);
+                return $this->dispatchTaskWave($stageName, $stageName . '_review', $tasks, $roundContext, $stageTimeout, $stageClock, $dispatched);
             },
-            dispatch: function (WorkflowTask $task, array $roundContext, string $fallback) use ($stageTimeout, $stageClock, &$dispatched): array {
+            dispatch: function (WorkflowTask $task, array $roundContext, string $fallback) use ($stageName, $stageTimeout, $stageClock, &$dispatched): array {
                 $records = [];
-                $settled = $this->executeStage(['name' => $fallback, 'type' => 'stage', 'tasks' => [$task]], $roundContext, $records, $stageTimeout, $stageClock);
+                // The fallback name is "<stage>_judge" or "<stage>_fix".
+                $scope = $this->stepScope->fix($this->stepScope->label($stageName, substr($fallback, strlen($stageName) + 1), (int) ($roundContext['round'] ?? 1), task: $task->name));
+                try {
+                    $settled = $this->executeStage(['name' => $fallback, 'type' => 'stage', 'tasks' => [$task]], $roundContext, $records, $stageTimeout, $stageClock);
+                } finally {
+                    $this->stepScope->leave($scope);
+                }
                 $dispatched = [...$dispatched, ...$records];
                 $record = $records[0] ?? null;
                 $result = $record['result'] ?? new AgentResult(agentId: $fallback, status: AgentStatus::Failed, error: new \RuntimeException((string) ($settled->error ?? 'the agent did not run')));
@@ -6562,7 +6622,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * @param list<array{key: string, result: AgentResult, schema: bool}> $dispatched
      * @return list<array{0: string, 1: ?AgentResult}>
      */
-    private function dispatchTaskWave(string $label, array $tasks, array $context, ?int $stageTimeout, int $stageClock, array &$dispatched): array
+    private function dispatchTaskWave(string $stage, string $label, array $tasks, array $context, ?int $stageTimeout, int $stageClock, array &$dispatched): array
     {
         $subAgents = [];
         $resultKeys = [];
@@ -6594,6 +6654,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 permissionGate: $this->stageGate($task),
                 effort: $task->effort,
                 toolless: $task->declaresNoTools(),
+                step: $this->stepScope->label($stage, 'reviewer ' . ($i + 1), (int) ($context['round'] ?? 1), task: $task->name),
             );
             $subAgents[] = $subAgent;
             $grants[$subAgent->id] = $grant;
@@ -6867,6 +6928,37 @@ final class WorkflowEngine implements WorkflowEngineInterface
             startedAt: $startedAt,
             completedAt: $completedAt,
         );
+    }
+
+    /**
+     * Run a command stage or step through $run and tell the run's observer
+     * what was run and how it ended, as an agent's executor does for an agent.
+     *
+     * @param array<array-key, mixed> $stage
+     * @param array<array-key, mixed> $context
+     * @param \Closure(): StageResult $run
+     */
+    private function observedCommand(array $stage, array $context, \Closure $run): StageResult
+    {
+        if ($this->agentObserver === null) {
+            return $run();
+        }
+        $name = (string) ($stage['name'] ?? 'command');
+        $argv = array_map(
+            fn (string $part): string => $this->interpolateContext($part, $context),
+            array_map('strval', is_array($stage['command'] ?? null) ? array_values($stage['command']) : []),
+        );
+        $settle = $this->agentObserver->commandStarted($name, $this->stepScope->label($name, 'command'), $argv);
+        try {
+            $result = $run();
+        } catch (\Throwable $e) {
+            $settle(false, '', $e->getMessage());
+
+            throw $e;
+        }
+        $settle($result->isSuccess(), (string) ($result->output ?? ($result->agents[0] ?? null)?->output), $result->error);
+
+        return $result;
     }
 
     /**
@@ -7211,7 +7303,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                         }
                     };
                     // A full closure: the chain must see $halt flip while it runs.
-                    $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep): array {
+                    $fiber = new \Fiber(function () use ($steps, $context, $items, $keys, $i, $isGlob, $workflow, $stageClock, &$halt, $priorSteps, $onStep, $stageName, $round): array {
+                        $this->stepScope->item($stageName, $items[$i], $keys[$i], $i, $round);
+
                         return $this->runMapItem($steps, $context, $items, $keys[$i], $i, $isGlob, $workflow->timeout, $stageClock, $halt, $priorSteps, $onStep);
                     });
                     try {
@@ -7432,7 +7526,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 $stepType = (string) ($step['type'] ?? '');
                 $result = match ($stepType) {
                     'verification' => $this->executeVerificationStage($step, $itemContext, $records, $stageTimeout, $stageClock, $votes),
-                    'command' => $this->executeCommandStage($step, $itemContext, $records, $stageTimeout),
+                    'command' => $this->observedCommand($step, $itemContext, function () use ($step, $itemContext, &$records, $stageTimeout): StageResult {
+                        return $this->executeCommandStage($step, $itemContext, $records, $stageTimeout);
+                    }),
                     // A loop mid-way through its rounds resumes from the ledger's
                     // running row; each settled round is flushed to it as it lands.
                     'review-fix' => $this->executeReviewFixStage($step, $itemContext, $records, $stageTimeout, $stageClock, MapItemLedger::runningRounds($priorSteps, $name, $stepHash), $onStep === null ? null : static function (ReviewFixState $state) use ($onStep, $ledgerSteps, $name, $stepHash): void {
@@ -9681,6 +9777,29 @@ final class WorkflowEngine implements WorkflowEngineInterface
     public function setProgressSink(?\Closure $sink): void
     {
         $this->progressSink = $sink;
+    }
+
+    /** Names the piece of the run each agent is, where the agent is built. */
+    private readonly StepScope $stepScope;
+
+    /** Who hears every agent dispatched and settled here in the parent; null for nobody. */
+    private ?WorkflowAgentObserver $agentObserver = null;
+
+    /**
+     * Report this run's agents to $observer, in the engine and in the
+     * executor that runs them ({@see EngineExecutor::attachObserver()}); null
+     * detaches. Both seats are needed: the executor may run an agent in a
+     * forked child, which can write what the agent did but never that it was
+     * killed, so the engine writes the end of an agent that could not.
+     */
+    public function setAgentObserver(?WorkflowAgentObserver $observer): void
+    {
+        $this->agentObserver = $observer;
+        foreach ([$this->pool->forkedExecutor(), $this->pool->executor()] as $executor) {
+            if ($executor instanceof EngineExecutor) {
+                $executor->attachObserver($observer);
+            }
+        }
     }
 
     /**

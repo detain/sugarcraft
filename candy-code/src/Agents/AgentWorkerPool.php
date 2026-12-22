@@ -707,6 +707,7 @@ final class AgentWorkerPool
                 }
 
                 $this->beginAttempt($agent->id);
+                $agent->attempt = $this->attemptLog[$agent->id]['attempts'];
                 $this->active[$agent->id] = $agent;
 
                 // Build a per-agent request from the agent's task field so that
@@ -1104,7 +1105,7 @@ final class AgentWorkerPool
      */
     private static function withTimeout(SubAgent $agent, int $timeout): SubAgent
     {
-        return new SubAgent(
+        $copy = new SubAgent(
             id: $agent->id,
             agent: $agent->agent,
             task: $agent->task,
@@ -1133,7 +1134,11 @@ final class AgentWorkerPool
             effort: $agent->effort,
             toolless: $agent->toolless,
             askedModel: $agent->askedModel,
+            step: $agent->step,
         );
+        $copy->attempt = $agent->attempt;
+
+        return $copy;
     }
 
     /**
@@ -1189,7 +1194,7 @@ final class AgentWorkerPool
         // there is no queue to put the agent back on, so it is simply run again.
         $log = ['attempts' => 0, 'tokens' => 0, 'cost' => 0.0, 'startedAt' => null];
         while (true) {
-            $log['attempts']++;
+            $agent->attempt = ++$log['attempts'];
             $result = $this->executeInline($executor, $agent, $request, $deadlineNs);
             if (!$this->retryAllowed($agent, $result, $log['attempts'], $deadlineNs, $log['tokens'], $log['cost'])) {
                 return self::foldAttempts(

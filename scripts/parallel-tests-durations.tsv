@@ -734,6 +734,7 @@ candy-code/tests/App/AgentWindowViewportTest.php	0.716	12
 candy-code/tests/Commands/ShareLocalExportTest.php	0.707	8
 candy-code/tests/Backend/StepPressureCheckTest.php	0.705	5
 candy-code/tests/Providers/ProviderTuningSettingsTest.php	0.702	11
+candy-code/tests/Workflows/WorkflowStepFeedTest.php	0.700	16
 candy-code/tests/Host/TurnControllerTest.php	0.693	18
 candy-code/tests/Support/ToolIpcFilesTest.php	0.690	28
 candy-code/tests/Agents/ForeignAgentPresetRegistryTest.php	0.689	47
@@ -882,6 +883,7 @@ candy-code/tests/Backend/EngineBackendWithModelTest.php	0.407	7
 candy-code/tests/Tools/ReadLedgerStalenessTest.php	0.405	20
 candy-code/tests/Support/ToolOutputSpillTest.php	0.400	16
 candy-code/tests/Background/LaneTailTest.php	0.400	6
+candy-code/tests/Host/Commands/LocalWorkflowRunTest.php	0.400	3
 candy-code/tests/Chat/InterimNarrationKeptTest.php	0.395	4
 candy-code/tests/Agents/SystemPromptMemoTest.php	0.393	5
 candy-code/tests/Support/AtomicFileWriterTest.php	0.391	7

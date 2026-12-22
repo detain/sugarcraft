@@ -125,6 +125,14 @@ final readonly class AgentLiveState
          * back, so the run is not over; until then nothing about it moves.
          */
         public bool $stalled = false,
+        /**
+         * The workflow run this row is, and its progress journal, when it is
+         * one: what a view of the run's steps opens
+         * ({@see \SugarCraft\Code\Workflows\WorkflowStepFeed}). Null for a
+         * sub-agent run.
+         */
+        public ?string $workflowRunId = null,
+        public ?string $workflowJournal = null,
     ) {
     }
 
@@ -255,6 +263,8 @@ final readonly class AgentLiveState
             // first fold still reaches the run on its next beat.
             'color' => $this->color ?? ($colorResolver !== null ? ($colorResolver)($activity->name) : null),
             'phases' => self::phasesOf($stats) ?? $this->phases,
+            'workflowRunId' => $activity->workflowRunId ?? $this->workflowRunId,
+            'workflowJournal' => $activity->workflowJournal ?? $this->workflowJournal,
         ]);
     }
 

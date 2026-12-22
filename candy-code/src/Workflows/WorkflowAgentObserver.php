@@ -16,7 +16,8 @@ use SugarCraft\Code\Events\ToolStarted;
  * run's {@see WorkflowProgressJournal} when each starts and settles, and a
  * {@see SubAgentTranscriptLog} per agent under the run id
  * (`~/.candy-code/subagents/<runId>/<agentId>.jsonl`) holding its task, its
- * tool calls and their results, and its answer.
+ * tool calls and their results, and its answer. A command stage or step
+ * leaves the same two things, the command being its one tool call.
  *
  * WHY. Before this a stage agent left no trace but the final run record: a
  * failed or phantom item of a 200-agent run could not be examined at all,
@@ -24,15 +25,29 @@ use SugarCraft\Code\Events\ToolStarted;
  * -r`. The transcript is the per-item evidence; the journal line names its
  * path, so a progress reader can link a row to the agent's whole story.
  *
- * Attached to the {@see \SugarCraft\Code\Agents\EngineExecutor} that runs the
- * stage agents. It travels into the forked members of a parallel stage with
- * the executor, and every write is a best-effort line append, so a lost line
- * never costs the run.
+ * TWO SEATS. Attached to the {@see \SugarCraft\Code\Agents\EngineExecutor}
+ * that runs the stage agents, it travels into the forked members of a
+ * parallel stage with the executor and hears each start, call and end
+ * there. Attached to the {@see WorkflowEngine} too ({@see
+ * WorkflowEngine::setAgentObserver()} does both), it hears every agent
+ * dispatched and settled in the parent: a child that was killed or crashed
+ * wrote no end, and without the engine's word for it the agent would look
+ * alive for ever.
+ *
+ * Every write is a best-effort line append, so a lost line never costs the run.
  */
 final class WorkflowAgentObserver
 {
     /** @var array<string, SubAgentTranscriptLog> */
     private array $logs = [];
+
+    /** @var array<string, SubAgent> dispatched by the engine and not settled yet, by id */
+    private array $dispatched = [];
+
+    /** @var array<string, int> the attempt of each dispatched agent whose end was written in THIS process */
+    private array $settledHere = [];
+
+    private string $sessionModel = '';
 
     /**
      * @param ?string $transcriptScope the directory segment the transcripts are kept under (the run id);
@@ -51,11 +66,16 @@ final class WorkflowAgentObserver
         return $this->journal;
     }
 
-    public function started(SubAgent $agent): void
+    /** @param string $sessionModel the model an agent that asks for none runs on */
+    public function started(SubAgent $agent, string $sessionModel = ''): void
     {
-        $log = $this->log($agent);
+        $this->sessionModel = $sessionModel;
+        $log = $this->logs[$agent->id] = $this->logFor($agent->id);
+        if ($log === null) {
+            unset($this->logs[$agent->id]);
+        }
         $log?->user($agent->task);
-        $this->journal?->agentStarted($agent->id, $agent->agent->name, $log?->path());
+        $this->journal?->agentStarted($agent->id, self::name($agent), $log?->path(), $agent->step, $agent->attempt, $this->model($agent));
     }
 
     public function toolStarted(SubAgent $agent, ToolStarted $event): void
@@ -71,36 +91,137 @@ final class WorkflowAgentObserver
     public function settled(SubAgent $agent, AgentResult $result): void
     {
         $log = $this->logs[$agent->id] ?? null;
-        $error = $result->error?->getMessage();
         if ($log !== null) {
             $output = trim((string) $result->output);
             if ($output !== '') {
                 $log->assistant($output);
             }
-            $log->status($result->status->value, $result->isSuccess() ? 'complete' : 'failed', $error);
+            self::end($log, $result);
         }
+        $this->journalEnd($agent, $result, $log);
+        if (isset($this->dispatched[$agent->id])) {
+            $this->settledHere[$agent->id] = $agent->attempt;
+        }
+        unset($this->logs[$agent->id]);
+    }
+
+    /**
+     * The engine is about to hand $agents to its pool.
+     *
+     * @param list<SubAgent> $agents
+     */
+    public function dispatching(array $agents): void
+    {
+        foreach ($agents as $agent) {
+            $this->dispatched[$agent->id] = $agent;
+        }
+    }
+
+    /**
+     * The engine has the final result of a dispatched agent. When it did not
+     * complete, its end is written here unless this process wrote it: the
+     * agent's own process may have been killed before it could. A child that
+     * did write one makes this the second line for the attempt, which every
+     * reader expects.
+     */
+    public function settledInParent(AgentResult $result): void
+    {
+        $agent = $this->dispatched[$result->agentId] ?? null;
+        $here = $this->settledHere[$result->agentId] ?? null;
+        unset($this->dispatched[$result->agentId], $this->settledHere[$result->agentId]);
+        // Attempt 0 never ran: there is no start for an end to answer.
+        if ($agent === null || $result->isSuccess() || $agent->attempt === 0 || $here === $agent->attempt) {
+            return;
+        }
+        $log = $this->logFor($agent->id);
+        if ($log !== null && !$log->endsWithStatus()) {
+            self::end($log, $result);
+        }
+        $this->journalEnd($agent, $result, $log, true);
+    }
+
+    /**
+     * The pool is done with $agents: any that started and never came back
+     * with a result (a stopped wave drops them) was stopped.
+     *
+     * @param list<SubAgent> $agents
+     */
+    public function dispatched(array $agents): void
+    {
+        foreach ($agents as $agent) {
+            if (isset($this->dispatched[$agent->id])) {
+                $this->settledInParent(new AgentResult(
+                    agentId: $agent->id,
+                    status: AgentStatus::Stopped,
+                    error: new \RuntimeException('stopped before it produced a result'),
+                    completedAt: new \DateTimeImmutable(),
+                ));
+            }
+        }
+    }
+
+    /**
+     * A command stage or step runs $argv.
+     *
+     * @param list<string> $argv
+     * @return \Closure(bool, string, ?string): void what to call when it ended: whether it succeeded, its output, its error
+     */
+    public function commandStarted(string $name, StepLabel $label, array $argv): \Closure
+    {
+        $id = $name . '-command-' . uniqid(getmypid() . '_', true);
+        $log = $this->logFor($id);
+        $log?->toolCall($id, 'Bash', ['command' => implode(' ', $argv)]);
+        $this->journal?->agentStarted($id, $label->name(), $log?->path(), $label, kind: WorkflowStep::KIND_COMMAND);
+
+        return function (bool $ok, string $output, ?string $error) use ($id, $label, $log): void {
+            $log?->toolResult($id, 'Bash', $ok, $ok || $error === null ? $output : trim($output . "\n" . $error));
+            $log?->status($ok ? 'completed' : 'failed', $ok ? 'complete' : 'failed', $error);
+            $this->journal?->agentSettled($id, $label->name(), $ok ? 'completed' : 'failed', 0, 0.0, $error, $log?->path(), $label, kind: WorkflowStep::KIND_COMMAND);
+        };
+    }
+
+    private function journalEnd(SubAgent $agent, AgentResult $result, ?SubAgentTranscriptLog $log, bool $byEngine = false): void
+    {
+        $error = $result->error?->getMessage();
         $this->journal?->agentSettled(
             $agent->id,
-            $agent->agent->name,
-            $result->status === AgentStatus::Completed && $error === null ? 'completed' : $result->status->value,
+            self::name($agent),
+            // Completed with an error is a success to nobody.
+            $result->status === AgentStatus::Completed && $error !== null ? AgentStatus::Failed->value : $result->status->value,
             $result->tokensUsed,
             $result->costUsd,
             $error,
             $log?->path(),
+            $agent->step,
+            $agent->attempt,
+            $this->model($agent),
+            byEngine: $byEngine,
         );
-        unset($this->logs[$agent->id]);
     }
 
-    private function log(SubAgent $agent): ?SubAgentTranscriptLog
+    private static function end(SubAgentTranscriptLog $log, AgentResult $result): void
+    {
+        $log->status($result->status->value, $result->isSuccess() ? 'complete' : 'failed', $result->error?->getMessage());
+    }
+
+    private static function name(SubAgent $agent): string
+    {
+        return $agent->step === null ? $agent->agent->name : $agent->step->name();
+    }
+
+    /** The model it really runs on once that is known, else the one asked for, else the session's ('' in a process that ran no agent). */
+    private function model(SubAgent $agent): string
+    {
+        return $agent->runModel !== '' ? $agent->runModel : ($agent->model ?? $this->sessionModel);
+    }
+
+    private function logFor(string $id): ?SubAgentTranscriptLog
     {
         if ($this->transcriptScope === null || $this->transcriptScope === '') {
             return null;
         }
         $root = $this->transcriptRoot ?? SubAgentTranscriptLog::defaultRoot();
-        if ($root === null) {
-            return null;
-        }
 
-        return $this->logs[$agent->id] = SubAgentTranscriptLog::forRun($this->transcriptScope, $agent->id, $root);
+        return $root === null ? null : SubAgentTranscriptLog::forRun($this->transcriptScope, $id, $root);
     }
 }

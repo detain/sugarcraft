@@ -19,6 +19,13 @@ final class WorkflowRunId
 {
     public const PATTERN = '/^plan-[0-9a-f]{8}-[1-9][0-9]{0,9}$/D';
 
+    /**
+     * A saved workflow's run id, `<workflow name>-<8 hex>` as the engine
+     * mints it. The name is the user's own, so the pattern only refuses what
+     * would not be one harmless file name.
+     */
+    private const SAVED_PATTERN = '/^(?!.*\.\.)[^\/\\\\\x00-\x1f\x7f.][^\/\\\\\x00-\x1f\x7f]{0,180}-[0-9a-f]{8}$/D';
+
     private function __construct()
     {
     }
@@ -33,6 +40,27 @@ final class WorkflowRunId
     {
         if (!self::isValid($runId)) {
             throw new \InvalidArgumentException(sprintf("'%s' is not a Workflow-tool run ID (they read plan-<8 hex>-<n>)", self::printable($runId)));
+        }
+
+        return $runId;
+    }
+
+    /**
+     * Whether $runId names a run of either kind, a Workflow-tool plan's or a
+     * saved workflow's: the check for the files both keep (the progress
+     * journal, the transcripts). What only a plan run has — a lease, a staged
+     * resume, a daemon — is still asked with {@see isValid()}.
+     */
+    public static function isRun(string $runId): bool
+    {
+        return self::isValid($runId) || preg_match(self::SAVED_PATTERN, $runId) === 1;
+    }
+
+    /** @throws \InvalidArgumentException when $runId is not a run id of either kind */
+    public static function assertRun(string $runId): string
+    {
+        if (!self::isRun($runId)) {
+            throw new \InvalidArgumentException(sprintf("'%s' is not a workflow run ID", self::printable($runId)));
         }
 
         return $runId;

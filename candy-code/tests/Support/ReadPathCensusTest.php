@@ -231,6 +231,9 @@ final class ReadPathCensusTest extends TestCase
         'Agents/Live/AgentTranscriptTail.php|fopen' => [
             'CALLER_SUPPLIED — a sub-agent transcript log; AgentManager::recordChildSession() and BackgroundRunProjection open one only after SubAgentTranscriptLog::isLogPath() held it under the transcript root',
         ],
+        'Agents/Live/SubAgentTranscriptLog.php|fopen' => [
+            'SELF_LOCATED — endsWithStatus(): the last line of the log this object writes, to see whether the run already said it ended',
+        ],
         'Agents/Live/SessionMailbox.php|file_get_contents' => [
             'OWNED_HOME — take() reads one mail file whose name already matched FILE_PATTERN inside the session\'s own '
                 . 'directory under `~/.candy-code/session-mail`, a home HomeDirectory::owned() established as this '
@@ -1813,15 +1816,16 @@ final class ReadPathCensusTest extends TestCase
             'NAMES_ONLY — readPauseLedger(): lists the pause directory to match a ledger whose '
                 . 'workflowId equals the requested identifier; nothing is read through the listing',
         ],
-        'Workflows/WorkflowProgressJournal.php|fopen' => [
-            'SELF_LOCATED — lock(): opens (`c`) the journal\'s own `.lock` beside it to flock the '
-                . 'rotation; nothing is read through the handle',
-        ],
-        'Workflows/WorkflowProgressTail.php|fopen' => [
-            'SELF_LOCATED — poll(): a run\'s own `.running/<runId>.progress.jsonl` journal, named '
-                . 'by the session tag the launch wrote and shape-checked by '
+        'Workflows/WorkflowJournalCursor.php|fopen' => [
+            'SELF_LOCATED — read(): a run\'s own `.running/<runId>.progress.jsonl` journal (or its `.1`), named '
+                . 'by the engine\'s record directory or by the session tag the launch wrote and shape-checked by '
                 . 'WorkflowRunProjection::journalPath(); read in bounded whole lines and folded as '
                 . 'data, a malformed line skipped',
+        ],
+        'Workflows/WorkflowProgressJournal.php|fopen' => [
+            'SELF_LOCATED — header(): the journal\'s own first lines, for the `run` line a rotation repeats',
+            'SELF_LOCATED — lock(): opens (`c`) the journal\'s own `.lock` beside it to flock the '
+                . 'rotation; nothing is read through the handle',
         ],
         'Workflows/WorkflowResumeRequest.php|file_get_contents' => [
             'SELF_LOCATED — take(): the `.running/<runId>.resume.json` a resume staged (0600) for '

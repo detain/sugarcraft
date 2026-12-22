@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Agents;
 
 use SugarCraft\Code\Permissions\PermissionGate;
+use SugarCraft\Code\Workflows\StepLabel;
 
 final class SubAgent
 {
@@ -122,6 +123,13 @@ final class SubAgent
     public int $priority = 0;
 
     /**
+     * Which try at this run is executing, from 1; 0 until the first one. The
+     * pool sets it before each dispatch, so what a retried run writes down
+     * can say which attempt wrote it.
+     */
+    public int $attempt = 0;
+
+    /**
      * Where the run works (roadmap 4.9; honored by workflow stages since 4.10):
      * {@see Isolation::Worktree} gives it a git worktree of its own —
      * {@see \SugarCraft\Code\Tools\BuiltIn\TaskTool} for delegated runs and
@@ -224,6 +232,9 @@ final class SubAgent
         // another model ($model, or the session's); seeds {@see $askedModel}
         // so the row pairs the two from the start, and the fork carries it.
         string $askedModel = '',
+        // Which piece of a workflow this run is (stage, item, step, round),
+        // for the run's journal; null outside a workflow.
+        public readonly ?StepLabel $step = null,
     ) {
         $this->askedModel = $askedModel;
         $this->isolation = $isolation ?? $agent->isolation ?? Isolation::None;

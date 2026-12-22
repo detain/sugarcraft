@@ -75,6 +75,8 @@ final class EventSchemas
             'transcriptLog' => Schema::string()->nullable(),
             'parentSessionId' => Schema::string()->nullable(),
             'childSessionId' => Schema::string()->nullable(),
+            'workflowRunId' => Schema::string()->nullable(),
+            'workflowJournal' => Schema::string()->nullable(),
         ], ['id', 'op']);
         $summary = Schema::ref(D::SESSION_SUMMARY);
 

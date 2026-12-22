@@ -34,6 +34,11 @@ use SugarCraft\Code\Workflows\WorkflowProgressTail;
  * chip ({@see \SugarCraft\Code\Tui\WorkflowChip}) and the `/tasks`
  * workflows group without another read.
  *
+ * RUNS IN THIS PROCESS. A saved workflow's run (`/workflow run`) has no
+ * session: whoever drives it opens its row with {@see openLocal()}, asks for
+ * its progress with {@see pollLocal()} and ends it with {@see closeLocal()}.
+ * The row, the chip and {@see progress()} are the same as a daemon run's.
+ *
  * Opening and closing: `OP_STARTED` on first sighting (which makes the
  * registry state RUNNING, so the chip counts it) and `OP_FINISHED` when the
  * session settles or goes, with the outcome read from the session status the
@@ -68,6 +73,9 @@ final class WorkflowRunProjection
     /** @var array<string, WorkflowProgressTail> the journal tails of the followed runs, by session id */
     private array $tails = [];
 
+    /** @var array<string, ?string> the starting session of each run in {@see $runs} that this process executes, by row id */
+    private array $local = [];
+
     /** Reads made by tails of runs no longer followed. */
     private int $retiredReads = 0;
 
@@ -92,7 +100,7 @@ final class WorkflowRunProjection
      */
     public function sync(AgentLiveRegistry $registry, ?\SugarCraft\Code\Background\BackgroundSupervisor $supervisor): bool
     {
-        if ($supervisor === null || ($this->runs === [] && $supervisor->activeSessions() === [])) {
+        if ($supervisor === null || (\count($this->runs) === \count($this->local) && $supervisor->activeSessions() === [])) {
             return false;
         }
 
@@ -121,7 +129,7 @@ final class WorkflowRunProjection
         }
 
         $folded = false;
-        foreach (array_keys($this->runs) as $id) {
+        foreach (array_keys(array_diff_key($this->runs, $this->local)) as $id) {
             $session = $supervisor->session($id);
             $settled = $session === null || !$session->isActive() || $session->isSettled();
             $registry->noteStalled($id, $session?->status === BackgroundSessionStatus::Stalled);
@@ -135,16 +143,85 @@ final class WorkflowRunProjection
             }
             if ($settled) {
                 $registry->apply($this->finish($id, $session));
-                unset($this->runs[$id]);
-                if (isset($this->tails[$id])) {
-                    $this->retiredReads += $this->tails[$id]->reads();
-                    unset($this->tails[$id]);
-                }
+                $this->forget($id);
                 $folded = true;
             }
         }
 
         return $folded;
+    }
+
+    private function forget(string $id): void
+    {
+        unset($this->runs[$id], $this->local[$id]);
+        if (isset($this->tails[$id])) {
+            $this->retiredReads += $this->tails[$id]->reads();
+            unset($this->tails[$id]);
+        }
+    }
+
+    /**
+     * Open the row of run $runId, which this process executes. The row's id
+     * is the run id.
+     *
+     * @param ?string $sessionId the session it was started from
+     */
+    public function openLocal(AgentLiveRegistry $registry, string $runId, string $workflowName, string $journal, ?string $sessionId): void
+    {
+        // A run resumed under its old id is a new row: the finished one stays finished.
+        $id = $runId;
+        for ($n = 2; isset($this->runs[$id]) || $registry->get($id) !== null; $n++) {
+            $id = $runId . '#' . $n;
+        }
+        $registry->advance();
+        $this->runs[$id] = [
+            'name' => self::WORKFLOW_TAG,
+            'description' => self::WORKFLOW_TAG . ': ' . $workflowName,
+            'task' => $workflowName,
+            'startedAt' => $registry->now(),
+            'runId' => $runId,
+            'seq' => 0,
+        ];
+        $this->local[$id] = $sessionId;
+        $this->tails[$id] = WorkflowProgressTail::at($journal);
+        $registry->apply($this->frame($id, SubAgentActivity::OP_STARTED, null));
+    }
+
+    /** Fold what run $runId's journal gained into its row; one `stat` when it gained nothing. */
+    public function pollLocal(AgentLiveRegistry $registry, string $runId): bool
+    {
+        $id = $this->localRow($runId);
+        if ($id === null || !$this->tails[$id]->poll()) {
+            return false;
+        }
+        $registry->advance();
+        $registry->apply($this->frame($id, SubAgentActivity::OP_PROGRESS, null));
+
+        return true;
+    }
+
+    /** End run $runId's row with $outcome, one of the `SubAgentActivity::OUTCOME_*`. */
+    public function closeLocal(AgentLiveRegistry $registry, string $runId, string $outcome, ?string $error = null): void
+    {
+        $id = $this->localRow($runId);
+        if ($id === null) {
+            return;
+        }
+        $this->tails[$id]->poll();
+        $registry->advance();
+        $registry->apply($this->frame($id, SubAgentActivity::OP_FINISHED, null, $outcome, $error));
+        $this->forget($id);
+    }
+
+    private function localRow(string $runId): ?string
+    {
+        foreach (array_keys($this->local) as $id) {
+            if ($this->runs[$id]['runId'] === $runId) {
+                return (string) $id;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -263,7 +340,7 @@ final class WorkflowRunProjection
         $run = $this->runs[$id];
         $seq = $run['seq'] + 1;
         $this->runs[$id]['seq'] = $seq;
-        $parent = $session?->parentSessionId();
+        $parent = $session?->parentSessionId() ?? $this->local[$id] ?? null;
         $progress = isset($this->tails[$id]) ? $this->tails[$id]->snapshot() : null;
         $summary = $progress === null ? '' : \SugarCraft\Code\Tui\WorkflowChip::progressText($progress);
 
@@ -285,6 +362,8 @@ final class WorkflowRunProjection
             error: $error,
             transcriptLog: '',
             parentSessionId: $parent,
+            workflowRunId: $run['runId'],
+            workflowJournal: isset($this->tails[$id]) ? $this->tails[$id]->path() : null,
         );
     }
 

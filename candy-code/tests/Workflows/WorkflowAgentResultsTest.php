@@ -864,10 +864,11 @@ final class WorkflowAgentResultsTest extends TestCase
                 continue;
             }
 
-            // Three label-derivation surfaces, not dispatched prompts: the
+            // Four label-derivation surfaces, not dispatched prompts: the
             // per-item resource binding resolving a `resource:` name template (it
             // picks a lock name from the item context), the command stage
-            // resolving argv parts against the stage context, and a queue map
+            // resolving argv parts against the stage context (and again, to
+            // name the command in the run's journal), and a queue map
             // writing a settled row's note back to the plan board — the join
             // belongs to dispatched task prompts, and the command stage's gate
             // consult binds the joined argv string for rule enforcement instead.
@@ -893,7 +894,7 @@ final class WorkflowAgentResultsTest extends TestCase
         self::assertSame(8, $joined, 'eight prompt paths resolve the join before interpolating (P1-4 adds the verifier-panel vote, the review-fix reviewer wave the eighth)');
         self::assertSame(1, $carried, 'exactly one surface is join-less by design');
         self::assertSame(1, $announced, 'the announce: template is the one non-prompt interpolation');
-        self::assertSame(3, $derived, 'the resource-name, command-argv and queue-note derivations are the three label-only interpolations');
+        self::assertSame(4, $derived, 'the resource-name, command-argv (run and journaled) and queue-note derivations are the four label-only interpolations');
     }
 
     private function removeDirectory(string $dir): void

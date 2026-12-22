@@ -60,10 +60,10 @@ final class WorkflowRunSidecars
      */
     private static function removeTranscripts(string $runId, ?string $root): void
     {
-        if ($root === null || $root === '' || !WorkflowRunId::isValid($runId)) {
+        if ($root === null || $root === '' || !WorkflowRunId::isRun($runId)) {
             return;
         }
-        $dir = rtrim($root, '/') . '/' . $runId;
+        $dir = SubAgentTranscriptLog::directoryFor($runId, $root);
         if (is_link($dir)) {
             @unlink($dir);
 

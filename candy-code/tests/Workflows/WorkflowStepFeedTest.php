@@ -1,0 +1,489 @@
+<?php
+
+declare(strict_types=1);
+
+namespace SugarCraft\Code\Tests\Workflows;
+
+use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Agents\Agent;
+use SugarCraft\Code\Agents\AgentResult;
+use SugarCraft\Code\Agents\AgentStatus;
+use SugarCraft\Code\Agents\AgentWorkerPool;
+use SugarCraft\Code\Agents\EngineExecutor;
+use SugarCraft\Code\Agents\Live\SubAgentTranscriptLog;
+use SugarCraft\Code\Agents\SubAgent;
+use SugarCraft\Code\Backend\EngineBackend;
+use SugarCraft\Code\Providers\CompleteRequest;
+use SugarCraft\Code\Providers\CompleteResponse;
+use SugarCraft\Code\Tests\Support\ScriptedProvider;
+use SugarCraft\Code\Tests\Workflows\Support\ReviewFixHarness;
+use SugarCraft\Code\Workflows\StepLabel;
+use SugarCraft\Code\Workflows\StepScope;
+use SugarCraft\Code\Workflows\WorkflowAgentObserver;
+use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
+use SugarCraft\Code\Workflows\WorkflowJournalCursor;
+use SugarCraft\Code\Workflows\WorkflowJournalFold;
+use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowProgressTail;
+use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResult;
+use SugarCraft\Code\Workflows\WorkflowStep;
+use SugarCraft\Code\Workflows\WorkflowStepFeed;
+
+/**
+ * A run's journal read back as its steps: every agent and command says which
+ * piece of the run it is, and none looks alive once it cannot be.
+ */
+final class WorkflowStepFeedTest extends TestCase
+{
+    private ReviewFixHarness $h;
+
+    protected function setUp(): void
+    {
+        $this->h = new ReviewFixHarness();
+    }
+
+    protected function tearDown(): void
+    {
+        $this->h->cleanUp();
+    }
+
+    // ── what the engine writes ─────────────────────────────────────────────
+
+    public function testEveryKindOfAgentIsLabelledWithItsPlaceInThePlan(): void
+    {
+        $this->h->rules = ['review' => ReviewFixHarness::sequence(ReviewFixHarness::verdict([['major', 'x']]), ReviewFixHarness::verdict([])), 'judge' => ReviewFixHarness::sequence(ReviewFixHarness::verdict([['major', 'x']]), ReviewFixHarness::verdict([]))];
+        $feed = $this->runFeed(<<<'YAML'
+            name: every
+            stages:
+              - {name: plain, agent: coder, prompt: go}
+              - name: list
+                tasks:
+                  - {agent: coder, name: first, prompt: a}
+                  - {agent: coder, prompt: b}
+              - name: line
+                type: pipeline
+                stages:
+                  - {name: cut, agent: coder, prompt: c}
+                  - {name: sew, agent: coder, prompt: d}
+              - name: fan
+                parallel: true
+                agents:
+                  - {type: coder, name: left, prompt: e}
+                  - {type: coder, prompt: f}
+              - name: each
+                parallel: true
+                from: {context: xs}
+                agent: coder
+                prompt: 'g {{item}}'
+              - name: check
+                type: verification
+                task: {agent: coder, prompt: h}
+                verifier: {agent: coder, prompt: i, votes: 2, lenses: [speed, safety]}
+              - name: polish
+                type: review-fix
+                max: 3
+                reviewers: [{name: r1, prompt: review one}, {prompt: review two}]
+                judge: {prompt: judge}
+                fixer: {prompt: fix}
+            YAML);
+
+        self::assertSame('completed', $feed->ended(), $feed->progress()->lastError);
+        self::assertSame(
+            [
+                'plain' => ['stage' => 'plain'],
+                'first' => ['stage' => 'list', 'role' => 'task 1'],
+                'list' => ['stage' => 'list', 'role' => 'task 2'],
+                'cut' => ['stage' => 'line', 'step' => 'cut'],
+                'sew' => ['stage' => 'line', 'step' => 'sew'],
+                'left' => ['stage' => 'fan', 'role' => 'task 1'],
+                'fan' => ['stage' => 'fan', 'role' => 'task 2'],
+                'each' => ['stage' => 'each', 'item' => 'b', 'index' => 1],
+                'check' => ['stage' => 'check', 'role' => 'vote 2 (safety)'],
+            ],
+            self::byName(array_filter($feed->steps(), static fn (WorkflowStep $s): bool => $s->label->stage !== 'polish')),
+            'a task the plan does not name is called by its step, not by its agent type',
+        );
+        self::assertContains(['stage' => 'check', 'role' => 'task'], self::labels($feed));
+        self::assertContains(['stage' => 'each', 'item' => 'a', 'index' => 0], self::labels($feed));
+        self::assertSame(
+            [
+                ['stage' => 'polish', 'role' => 'reviewer 1'],
+                ['stage' => 'polish', 'role' => 'reviewer 2'],
+                ['stage' => 'polish', 'role' => 'judge'],
+                ['stage' => 'polish', 'role' => 'fix'],
+                ['stage' => 'polish', 'role' => 'reviewer 1', 'round' => 2],
+                ['stage' => 'polish', 'role' => 'reviewer 2', 'round' => 2],
+                ['stage' => 'polish', 'role' => 'judge', 'round' => 2],
+            ],
+            array_values(array_filter(self::labels($feed), static fn (array $l): bool => $l['stage'] === 'polish')),
+        );
+    }
+
+    public function testAMapsStepsNameTheirItemAndRoundThoughTheirChainsInterleave(): void
+    {
+        $this->h->rules = [
+            'review b round 1' => static fn (): string => ReviewFixHarness::verdict([['major', 'x']]),
+            'review' => static fn (): string => ReviewFixHarness::verdict([]),
+        ];
+        $feed = $this->runFeed(<<<'YAML'
+            name: lanes
+            stages:
+              - name: drive
+                type: map
+                from: {context: xs}
+                steps:
+                  - {name: impl, prompt: 'impl {{item}}', tools: []}
+                  - name: polish
+                    type: review-fix
+                    max: 3
+                    reviewers: [{prompt: 'review {{item}} round {{round}}', tools: []}]
+                    fixer: {prompt: 'fix {{item}}', tools: []}
+                  - {name: say, type: command, command: [echo, 'did {{item}}']}
+            YAML, engine: $this->engine(fork: \function_exists('pcntl_fork')));
+
+        self::assertSame('completed', $feed->ended(), $feed->progress()->lastError);
+        $of = static fn (string $item): array => array_values(array_map(
+            static fn (WorkflowStep $s): string => $s->label->index . ' ' . $s->label->step . ' ' . $s->label->role . ' ' . $s->label->round,
+            array_filter($feed->steps(), static fn (WorkflowStep $s): bool => $s->label->item === $item && $s->label->stage === 'drive'),
+        ));
+        self::assertSame(['0 impl  1', '0 polish reviewer 1 1', '0 say command 1'], $of('a'));
+        self::assertSame(['1 impl  1', '1 polish reviewer 1 1', '1 polish fix 1', '1 polish reviewer 1 2', '1 say command 1'], $of('b'));
+    }
+
+    public function testALoopedStagesRoundIsKeptBesideAnInnerLoops(): void
+    {
+        $this->h->rules = ['review' => static fn (): string => ReviewFixHarness::verdict([])];
+        $feed = $this->runFeed(<<<'YAML'
+            name: loops
+            stages:
+              - {name: again, prompt: go, loop: {max: 2, until: {stage: again, equals: never}}}
+              - name: both
+                type: map
+                from: {context: xs, max: 1}
+                loop: {max: 2, until: {stage: both, equals: never}}
+                steps:
+                  - {name: polish, type: review-fix, reviewers: [{prompt: review}], fixer: {prompt: fix}}
+            YAML);
+
+        self::assertSame([
+            ['stage' => 'again'],
+            ['stage' => 'again', 'round' => 2],
+            ['stage' => 'both', 'item' => 'a', 'index' => 0, 'step' => 'polish', 'role' => 'reviewer 1'],
+            ['stage' => 'both', 'item' => 'a', 'index' => 0, 'step' => 'polish', 'role' => 'reviewer 1', 'stageRound' => 2],
+        ], self::labels($feed));
+    }
+
+    public function testACommandStageIsAStepWithItsCommandAndOutput(): void
+    {
+        $feed = $this->runFeed(<<<'YAML'
+            name: cmds
+            stages:
+              - {name: say, type: command, command: [echo, '{{greeting}} there']}
+              - {name: break, type: command, command: ['false']}
+            YAML, ['greeting' => 'hello']);
+
+        self::assertCount(2, $feed->steps());
+        [$say, $break] = $feed->steps();
+        self::assertSame([WorkflowStep::KIND_COMMAND, 'say', 'completed'], [$say->kind, $say->name, $say->status]);
+        self::assertSame([WorkflowStep::KIND_COMMAND, 'break', 'failed'], [$break->kind, $break->name, $break->status]);
+        self::assertStringContainsString('exited with code 1', (string) $break->error);
+        $items = \SugarCraft\Code\Agents\Live\AgentTranscriptTail::readAll((string) $say->transcript);
+        self::assertSame(['tool_call', 'tool_result', 'status'], array_column($items, 't'));
+        self::assertSame('echo hello there', $items[0]['args']['command']);
+        self::assertStringContainsString('hello there', $items[1]['content']);
+        self::assertSame(0, $feed->progress()->running + $feed->progress()->ok + $feed->progress()->failed, 'a command is not an agent');
+    }
+
+    public function testAnAgentWhoseProcessIsKilledStillEnds(): void
+    {
+        if (!\function_exists('pcntl_fork') || !\function_exists('posix_kill')) {
+            self::markTestSkipped('needs pcntl_fork() and posix_kill()');
+        }
+        $parent = getmypid();
+        $provider = new ScriptedProvider([static function () use ($parent): never {
+            // Never the test's own process, should the fork not have happened.
+            if (getmypid() === $parent) {
+                throw new \RuntimeException('not forked');
+            }
+            posix_kill((int) getmypid(), 9);
+            exit(1);
+        }]);
+        $engine = new WorkflowEngine($this->h->registry, new AgentWorkerPool(2, forkedExecutor: new EngineExecutor(EngineBackend::new($provider, 'm')->withTools([]))));
+
+        $feed = $this->runFeed("name: killed\nstages:\n  - {name: doomed, prompt: go}\n", engine: $engine);
+
+        $steps = $feed->steps();
+        self::assertCount(1, $steps);
+        self::assertSame('failed', $steps[0]->status, 'the engine wrote the end the child could not');
+        self::assertNotNull($steps[0]->error);
+        self::assertSame('m', $steps[0]->model);
+        self::assertTrue(SubAgentTranscriptLog::at((string) $steps[0]->transcript)->endsWithStatus(), 'and its transcript says so too');
+    }
+
+    public function testARunThatThrowsClosesItsJournalAndLeavesNoObserverBehind(): void
+    {
+        $engine = $this->h->engine();
+        $this->h->registry->register($this->h->registry->fromYamlString("name: boom\nstages:\n  - {name: one, prompt: go}\n"));
+        $path = null;
+        try {
+            WorkflowFeedAttachment::around($engine, static function () use ($engine): WorkflowResult {
+                $engine->run('boom');
+
+                throw new \LogicException('after the run began');
+            }, static function (string $runId, $workflow, string $journal) use (&$path): void {
+                $path = $journal;
+            }, $this->h->dir . '/subagents');
+            self::fail('the exception is the caller\'s to see');
+        } catch (\LogicException) {
+        }
+
+        self::assertSame('failed', WorkflowStepFeed::at((string) $path)->drain()->ended());
+        $before = file_get_contents((string) $path);
+        $engine->run('boom');
+        self::assertSame($before, file_get_contents((string) $path), 'the next run on the same engine writes nothing here');
+    }
+
+    // ── what the reader makes of it ────────────────────────────────────────
+
+    public function testARetriedAgentIsOneStepOnItsLastAttemptWithTheSpendOfAll(): void
+    {
+        $journal = $this->journal();
+        $label = new StepLabel('fix', item: 'auth', index: 3, step: 'impl');
+        $journal->agentStarted('i-1', 'impl', '/t/i-1.jsonl', $label, 1, 'big');
+        $journal->agentSettled('i-1', 'impl', 'failed', 100, 0.1, 'no', '/t/i-1.jsonl', $label, 1, 'big');
+        $journal->agentStarted('i-1', 'impl', '/t/i-1.jsonl', $label, 2, 'big');
+
+        $feed = WorkflowStepFeed::at($journal->path())->drain();
+        self::assertTrue($feed->steps()[0]->isRunning());
+        self::assertSame(2, $feed->steps()[0]->attempt);
+
+        $journal->agentSettled('i-1', 'impl', 'completed', 50, 0.05, null, '/t/i-1.jsonl', $label, 2, 'big');
+        $revision = $feed->revision();
+        self::assertTrue($feed->poll());
+        self::assertGreaterThan($revision, $feed->revision());
+        $steps = $feed->steps();
+        self::assertCount(1, $steps);
+        self::assertSame(['completed', 2, 150, null, 'big'], [$steps[0]->status, $steps[0]->attempt, $steps[0]->tokens, $steps[0]->error, $steps[0]->model]);
+        self::assertEquals($label, $steps[0]->label);
+        self::assertSame('i-1', $feed->step('i-1')?->id);
+        self::assertSame([1, 0], [$feed->progress()->ok, $feed->progress()->failed], 'one agent, whatever it took');
+    }
+
+    public function testASecondEndForAnAttemptAddsNeitherAnAgentNorItsTokens(): void
+    {
+        $journal = $this->journal();
+        $journal->stage('s', 'started', 1);
+        $journal->agentStarted('a', 's', attempt: 2);
+        $journal->agentSettled('a', 's', 'timed_out', 70, 0.0, 'child', attempt: 2);
+        // The engine's figure covers the 30 tokens of attempt 1 as well.
+        $journal->agentSettled('a', 's', 'failed', 100, 0.0, 'engine', attempt: 2, byEngine: true);
+
+        $progress = WorkflowProgressTail::at($journal->path())->drain();
+        self::assertSame([0, 0, 1, 100], [$progress->running, $progress->ok, $progress->failed, $progress->tokens]);
+        $step = WorkflowStepFeed::at($journal->path())->drain()->steps()[0];
+        self::assertSame(['timed_out', 'child', 100], [$step->status, $step->error, $step->tokens], 'the agent\'s own word stands');
+    }
+
+    public function testAStepWithNoEndIsInterruptedOnceNobodyCanBeRunningIt(): void
+    {
+        $journal = $this->journal();
+        $journal->runStarted('plan-00000001-1', 'demo', ['s']);
+        $journal->agentStarted('a', 's');
+        $feed = WorkflowStepFeed::at($journal->path())->drain();
+        self::assertTrue($feed->steps()[0]->isRunning());
+        self::assertSame(WorkflowStep::INTERRUPTED, $feed->steps(writerGone: true)[0]->status, 'the caller knows the process is gone');
+
+        // A later leg of the run, with no end line of the killed one.
+        $journal->runStarted('plan-00000001-1', 'demo', ['s']);
+        $journal->agentStarted('b', 's');
+        $feed->drain();
+        self::assertSame([WorkflowStep::INTERRUPTED, WorkflowStep::RUNNING], array_map(static fn (WorkflowStep $s): string => $s->status, $feed->steps()));
+
+        $journal->runEnded('cancelled', 0, 0.0);
+        $feed->drain();
+        self::assertSame(WorkflowStep::INTERRUPTED, $feed->step('b')?->status);
+        self::assertSame(0, $feed->progress()->running);
+    }
+
+    public function testRotationKeepsTheRunsHeaderAndEachEndsLabel(): void
+    {
+        $journal = $this->journal();
+        $journal->runStarted('plan-00000001-1', 'demo', ['s', 't']);
+        $label = new StepLabel('s', item: 'x', index: 0);
+        $journal->agentStarted('a', 's', label: $label);
+        for ($turn = 0; $turn < 2; $turn++) {
+            file_put_contents($journal->path(), str_repeat(' ', WorkflowProgressJournal::MAX_BYTES) . "\n", FILE_APPEND);
+            $journal->stage('s', 'started', $turn + 1);
+        }
+        $journal->agentSettled('a', 's', 'completed', 5, 0.0, label: $label);
+
+        $feed = WorkflowStepFeed::at($journal->path())->drain();
+        self::assertSame(['demo', ['s', 't'], 'plan-00000001-1'], [$feed->name(), $feed->stages(), $feed->runId()], 'two rotations took the first header away');
+        self::assertEquals($label, $feed->steps()[0]->label);
+        self::assertSame('completed', $feed->steps()[0]->status, 'the copied header is not a new leg');
+    }
+
+    public function testTheFeedStartsInTheRotatedGeneration(): void
+    {
+        $journal = $this->journal();
+        $journal->agentStarted('old', 's');
+        rename($journal->path(), $journal->path() . '.1');
+        $journal->agentStarted('new', 's');
+
+        self::assertSame(['old', 'new'], array_column(WorkflowStepFeed::at($journal->path())->drain()->steps(), 'agentId'));
+        self::assertSame(1, WorkflowProgressTail::at($journal->path())->drain()->running, 'a tail that only follows starts at the current file');
+        self::assertSame(2, WorkflowProgressTail::fromOldest($journal->path())->drain()->running);
+    }
+
+    /** The lines older versions wrote carry neither label, attempt, kind nor model. */
+    public function testAJournalFromBeforeLinesWereLabelledStillReads(): void
+    {
+        $path = $this->h->dir . '/plan-00000001-1.progress.jsonl';
+        file_put_contents($path, implode("\n", [
+            '{"e":"run","t":1.0,"run":"plan-00000001-1","name":"audit-fleet","stages":["audit"]}',
+            '{"e":"stage","t":1.1,"stage":"audit","status":"started","round":1,"error":null}',
+            '{"e":"agent","t":1.2,"agent":"audit-1_a.1","name":"audit","status":"running","transcript":"/t/plan-00000001-1/audit-1_a.1.jsonl"}',
+            '{"e":"agent","t":2.0,"agent":"audit-1_a.1","name":"audit","status":"failed","tokens":10,"cost":0.0,"error":"no","transcript":"/t/plan-00000001-1/audit-1_a.1.jsonl"}',
+            '{"e":"agent","t":2.1,"agent":"audit-1_a.1","name":"audit","status":"running","transcript":"/t/plan-00000001-1/audit-1_a.1.jsonl"}',
+            '{"e":"agent","t":3.0,"agent":"audit-1_a.1","name":"audit","status":"completed","tokens":20,"cost":0.5,"error":null,"transcript":"/t/plan-00000001-1/audit-1_a.1.jsonl"}',
+            '{"e":"later","t":4.0,"what":"a kind of line this version does not know"}',
+        ]) . "\n");
+
+        $feed = WorkflowStepFeed::at($path)->drain();
+        self::assertCount(1, $feed->steps());
+        $step = $feed->steps()[0];
+        self::assertTrue($step->label->isEmpty());
+        self::assertSame(['audit-1_a.1', 'audit', 'completed', 2, 30, 0.5, 1.2, 3.0], [$step->id, $step->name, $step->status, $step->attempt, $step->tokens, $step->costUsd, $step->startedAt, $step->settledAt]);
+        self::assertSame('audit 1/1 · 1 ok · 30 tokens', $feed->progress()->summary());
+        self::assertSame('', $feed->session());
+    }
+
+    public function testTheCursorReadsBoundedWholeLinesFromTheOldestOne(): void
+    {
+        $path = $this->h->dir . '/run.progress.jsonl';
+        file_put_contents($path . '.1', "{\"n\":1}\n{\"n\":2}\n");
+        file_put_contents($path, "{\"n\":3}\nnot json\n{\"n\":4");
+
+        $cursor = WorkflowJournalCursor::fromOldest($path);
+        self::assertSame([['n' => 1]], $cursor->read(10), 'a window ends on its last whole line');
+        self::assertSame([['n' => 2]], $cursor->read(10));
+        self::assertSame([['n' => 3]], $cursor->read(100), 'then the current file, without the line still being written');
+        self::assertSame([], $cursor->read(100));
+        self::assertSame([['n' => 3]], WorkflowJournalCursor::at($path)->read(100));
+    }
+
+    public function testEachFiberHasItsOwnPlaceInThePlan(): void
+    {
+        $scope = new StepScope();
+        $scope->stage('drive', 1);
+        $labels = [];
+        $chain = static function (string $item, int $index) use ($scope, &$labels): void {
+            $scope->item('drive', $item, null, $index, 1);
+            \Fiber::suspend();
+            $labels[] = $scope->label('impl')->toArray();
+        };
+        $fibers = [new \Fiber($chain), new \Fiber($chain)];
+        $fibers[0]->start('a', 0);
+        $fibers[1]->start('b', 1);
+        $fibers[0]->resume();
+        $fibers[1]->resume();
+
+        self::assertSame([['stage' => 'drive', 'item' => 'a', 'index' => 0, 'step' => 'impl'], ['stage' => 'drive', 'item' => 'b', 'index' => 1, 'step' => 'impl']], $labels);
+        self::assertSame(['stage' => 'drive'], $scope->label('drive')->toArray(), 'outside them the stage has no item');
+    }
+
+    public function testAnUnknownOrMalformedLineChangesNothing(): void
+    {
+        $fold = new WorkflowJournalFold();
+        foreach ([['e' => 'later'], ['e' => 'agent'], ['e' => 'agent', 'agent' => 7], ['e' => 'stage'], []] as $line) {
+            self::assertFalse($fold->add($line));
+        }
+        self::assertSame([], $fold->steps());
+        self::assertTrue($fold->progress()->isEmpty());
+    }
+
+    public function testAnAgentThatNeverStartedLeavesNoEnd(): void
+    {
+        $journal = $this->journal();
+        $observer = new WorkflowAgentObserver($journal);
+        $agent = new SubAgent('a', new Agent(name: 'x', description: '', prompt: '', model: 'm', provider: 'p', tools: [], skillNames: [], hooks: [], isActive: true), 'go');
+        $observer->dispatching([$agent]);
+        $observer->settledInParent(new AgentResult(agentId: 'a', status: AgentStatus::Stopped));
+        self::assertFileDoesNotExist($journal->path());
+
+        $agent->attempt = 1;
+        $observer->dispatching([$agent]);
+        $observer->dispatched([$agent]);
+        self::assertSame('stopped', WorkflowStepFeed::at($journal->path())->drain()->steps()[0]->status, 'one that did, and was dropped with its wave, was stopped');
+    }
+
+    // ── helpers ────────────────────────────────────────────────────────────
+
+    private function journal(): WorkflowProgressJournal
+    {
+        return WorkflowProgressJournal::forRun($this->h->dir, 'plan-00000001-1');
+    }
+
+    /** @param array<string, mixed> $context */
+    private function runFeed(string $yaml, array $context = [], ?WorkflowEngine $engine = null): WorkflowStepFeed
+    {
+        $workflow = $this->h->registry->fromYamlString($yaml);
+        $this->h->registry->register($workflow);
+        $engine ??= $this->engine();
+        $path = null;
+        WorkflowFeedAttachment::around(
+            $engine,
+            static fn (): WorkflowResult => $engine->run($workflow->name, ['xs' => ['a', 'b'], 'never' => 'no'] + $context),
+            static function (string $runId, $started, string $journal) use (&$path): void {
+                $path = $journal;
+            },
+            $this->h->dir . '/subagents',
+        );
+        self::assertNotNull($path, 'a saved workflow\'s run is announced');
+
+        return WorkflowStepFeed::at($path)->drain();
+    }
+
+    /** The harness's rules behind the real executor, which is what tells the observer about an agent. */
+    private function engine(bool $fork = false): WorkflowEngine
+    {
+        $rules = $this->h->rules;
+        $answer = static function (CompleteRequest $request) use ($rules): CompleteResponse {
+            foreach ($request->messages as $message) {
+                $text = $message->content();
+                foreach ($rules as $prefix => $rule) {
+                    if (str_starts_with($text, $prefix)) {
+                        return new CompleteResponse(content: $rule($text));
+                    }
+                }
+            }
+
+            return new CompleteResponse(content: 'ok');
+        };
+        $backend = EngineBackend::new(new ScriptedProvider([$answer]), 'm')->withTools([]);
+
+        return new WorkflowEngine($this->h->registry, new AgentWorkerPool(2, new EngineExecutor($backend, forkAskFree: $fork)));
+    }
+
+    /** @return list<array<string, string|int>> */
+    private static function labels(WorkflowStepFeed $feed): array
+    {
+        return array_map(static fn (WorkflowStep $s): array => $s->label->toArray(), $feed->steps());
+    }
+
+    /**
+     * @param iterable<WorkflowStep> $steps
+     * @return array<string, array<string, string|int>> the last label under each name
+     */
+    private static function byName(iterable $steps): array
+    {
+        $out = [];
+        foreach ($steps as $step) {
+            $out[$step->name] = $step->label->toArray();
+        }
+
+        return $out;
+    }
+}

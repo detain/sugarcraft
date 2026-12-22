@@ -111,6 +111,10 @@ final class SubAgentFrameCodecTest extends TestCase
             // The name spoken to the model ladder when it answered with
             // another: '' on a beat that carries no separate ask.
             'askedModel' => '',
+            // A workflow run's beat: the run, and the journal a view of its
+            // steps reads.
+            'workflowRunId' => null,
+            'workflowJournal' => null,
         ], $frame, 'the literal wire keys are the protocol — renaming one silently orphans the other side');
     }
 

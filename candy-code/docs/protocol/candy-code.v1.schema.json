@@ -7829,6 +7829,18 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "workflowRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "workflowJournal": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -7974,6 +7986,18 @@
                             "string",
                             "null"
                         ]
+                    },
+                    "workflowRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "workflowJournal": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
                     }
                 },
                 "required": [
@@ -8115,6 +8139,18 @@
                         ]
                     },
                     "childSessionId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "workflowRunId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "workflowJournal": {
                         "type": [
                             "string",
                             "null"

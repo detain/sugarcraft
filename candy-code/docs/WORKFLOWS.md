@@ -1952,6 +1952,13 @@ four `as:` shapes:
 /workflow lint <name|file>
 ```
 
+`/workflow status <id>` says, under the status word, where the run stands: the
+stage in flight, its agents running, done and failed, and the whole run's
+tokens so far, an unfinished stage's included. `candy-code workflow status`
+prints the same line, and its JSON document has them under `result.progress`
+(`stage`, `stage_index`, `stage_count`, `running`, `completed`, `failed`,
+`tokens`, `cost`; `null` for a run that left no progress journal).
+
 `/workflow lint <name|file>` runs the static `WorkflowLinter` over a plan
 WITHOUT dispatching — it never starts the engine and never pauses. It reports
 errors first as `- severity [stage] message`, then a verdict line
@@ -2566,9 +2573,14 @@ and an optional `resumeFrom` run ID:
   `.running/<runId>.report.md` (0600) beside the record.
 - **Its progress is visible while it runs.** The run appends a progress
   journal, `.running/<runId>.progress.jsonl` (stage starts and ends, each
-  stage agent's start and settle with its spend; rotated at 2 MiB), and every
-  stage agent keeps a transcript under `~/.candy-code/subagents/<runId>/` —
-  in the foreground too. The transcripts are kept as long as the run's record:
+  stage agent's and command's start and settle with its spend; rotated at
+  2 MiB), and every stage agent keeps a transcript under
+  `~/.candy-code/subagents/<runId>/` — in the foreground too, and for
+  `/workflow run` and `candy-code workflow run` as well. Every agent line says
+  which piece of the run it is: its `stage`, and where they apply its `item`
+  (with its `index`), `step`, `role` (`reviewer 2`, `judge`, `fix`,
+  `verifier`), `round` and `attempt`, with the `model` it runs on. An agent
+  whose process is killed still gets an end line, written by the engine. The transcripts are kept as long as the run's record:
   the hourly sweep of ended sessions' transcripts leaves them alone, and they
   go when the record is pruned (or, with `sessionRetentionDays` set, when they
   age past it). The TUI folds the journal into the run's row in the

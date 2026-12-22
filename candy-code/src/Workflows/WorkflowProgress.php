@@ -33,6 +33,12 @@ final readonly class WorkflowProgress
     ) {
     }
 
+    /** This progress with nobody working: the run's process is known to be gone. */
+    public function withoutRunning(): self
+    {
+        return new self(...array_merge(get_object_vars($this), ['running' => 0]));
+    }
+
     /** Whether the journal said anything yet. */
     public function isEmpty(): bool
     {

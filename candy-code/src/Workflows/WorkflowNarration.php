@@ -31,6 +31,10 @@ final class WorkflowNarration
 
     private readonly string $id;
 
+    private ?string $runId = null;
+
+    private ?string $journal = null;
+
     /**
      * @param ?\Closure(SubAgentActivity): void $emit
      */
@@ -50,6 +54,16 @@ final class WorkflowNarration
         return function (string $line, array $meta): void {
             $this->say($line);
         };
+    }
+
+    /**
+     * Every beat from here on names run $runId and its journal, so whoever
+     * shows the row can open the run's steps ({@see WorkflowStepFeed}).
+     */
+    public function tracks(string $runId, string $journal): void
+    {
+        $this->runId = $runId;
+        $this->journal = $journal;
     }
 
     /**
@@ -92,6 +106,8 @@ final class WorkflowNarration
                 items: $items,
                 outcome: $outcome,
                 error: $error === null || $error === '' ? null : mb_strcut($error, 0, SubAgentActivity::MAX_TEXT_BYTES, 'UTF-8'),
+                workflowRunId: $this->runId,
+                workflowJournal: $this->journal,
             ));
         } catch (\Throwable) {
             // Narration is display data; it must never break the run.

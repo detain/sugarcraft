@@ -15,6 +15,7 @@ use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Message;
 use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
+use SugarCraft\Code\Tui\WorkflowChip;
 use SugarCraft\Code\Workflows\RunContextValue;
 use SugarCraft\Code\Workflows\StageResult;
 use SugarCraft\Code\Workflows\Workflow;
@@ -66,7 +67,7 @@ final class WorkflowCommand implements HostCommand
         return match ($command) {
             'run' => self::start($engine, $inputText, $args, $context),
             'pause' => WorkflowDaemonControl::pause($context, $inputText, trim($args)) ?? self::pause($engine, $inputText, $args),
-            'resume' => WorkflowDaemonControl::resume($context, $inputText, trim($args), self::registryFor($context)) ?? self::resume($engine, $inputText, $args),
+            'resume' => WorkflowDaemonControl::resume($context, $inputText, trim($args), self::registryFor($context)) ?? self::resume($engine, $inputText, $args, $context),
             'status' => self::status($engine, $inputText, $args, $context),
             'list' => self::list($engine, $inputText),
             'lint' => self::lintCommand($inputText, $args, $context),
@@ -280,9 +281,12 @@ final class WorkflowCommand implements HostCommand
 
         // Built here, started by the driver's FIRST timer tick. Everything
         // inside runs off the main stack.
-        $fiber = new \Fiber(static function () use ($engine, $workflowName, $context, $cancellation, $lintWarnings) {
+        $local = LocalWorkflowRun::on($engine, $commandContext);
+        $fiber = new \Fiber(static function () use ($engine, $workflowName, $context, $cancellation, $lintWarnings, $local) {
             try {
-                return self::withLintWarnings(self::describeWorkflowResult($workflowName, $engine->run($workflowName, $context, $cancellation)), $lintWarnings);
+                $result = $local->execute(static fn (): WorkflowResult => $engine->run($workflowName, $context, $cancellation));
+
+                return self::withLintWarnings(self::describeWorkflowResult($workflowName, $result), $lintWarnings);
             } catch (\Throwable $e) {
                 // One catch, where there used to be three arms
                 // ({@see \SugarCraft\Code\Workflows\WorkflowNotFoundException}, {@see \SugarCraft\Code\Workflows\WorkflowLoadException},
@@ -299,7 +303,7 @@ final class WorkflowCommand implements HostCommand
         // with it. Released when drive() settles, on both the success and the
         // error path -- both resolve, neither rejects.
         return CommandResult::echo($inputText)->withEffect(
-            CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber), $cancellation),
+            CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber, onStep: $local->step(...)), $cancellation),
         );
     }
 
@@ -634,7 +638,7 @@ final class WorkflowCommand implements HostCommand
      * and a `/workflow run` typed in that window is refused rather than
      * interleaved.
      */
-    public static function drive(\Fiber $fiber, float $interval = self::STEP_INTERVAL_SECONDS): PromiseInterface
+    public static function drive(\Fiber $fiber, float $interval = self::STEP_INTERVAL_SECONDS, ?\Closure $onStep = null): PromiseInterface
     {
         $deferred = new Deferred();
         $loop = Loop::get();
@@ -642,7 +646,7 @@ final class WorkflowCommand implements HostCommand
 
         $timer = $loop->addPeriodicTimer(
             $interval,
-            static function () use ($fiber, $loop, &$timer, $deferred): void {
+            static function () use ($fiber, $loop, &$timer, $deferred, $onStep): void {
                 try {
                     $fiber->isStarted() ? $fiber->resume() : $fiber->start();
                 } catch (\Throwable $e) {
@@ -653,6 +657,10 @@ final class WorkflowCommand implements HostCommand
                 }
 
                 if (!$fiber->isTerminated()) {
+                    if ($onStep !== null) {
+                        $onStep();
+                    }
+
                     return;
                 }
 
@@ -726,7 +734,7 @@ final class WorkflowCommand implements HostCommand
      * result was; the heading now comes from {@see describeWorkflowResult()}.
      *
      */
-    public static function resume(WorkflowEngineInterface $engine, string $inputText, string $args): CommandResult
+    public static function resume(WorkflowEngineInterface $engine, string $inputText, string $args, ?CommandContext $context = null): CommandResult
     {
         $workflowId = trim($args);
 
@@ -738,9 +746,12 @@ final class WorkflowCommand implements HostCommand
         $cancellation = CancellationSource::new();
 
         // Static for the reason start()'s fiber is: it outlives the Chat that typed it.
-        $fiber = new \Fiber(static function () use ($engine, $workflowId, $cancellation) {
+        $local = LocalWorkflowRun::on($engine, $context);
+        $fiber = new \Fiber(static function () use ($engine, $workflowId, $cancellation, $local) {
             try {
-                return self::describeWorkflowResult($workflowId, $engine->resume($workflowId, $cancellation), resumed: true);
+                $result = $local->execute(static fn (): WorkflowResult => $engine->resume($workflowId, $cancellation));
+
+                return self::describeWorkflowResult($workflowId, $result, resumed: true);
             } catch (\Throwable $e) {
                 // WorkflowNotRunningException (nothing paused under that id),
                 // WorkflowNotFoundException (the definition is gone) and the
@@ -751,8 +762,26 @@ final class WorkflowCommand implements HostCommand
 
         // A resumed run is a turn exactly as a fresh one is; see start().
         return CommandResult::echo($inputText)->withEffect(
-            CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber), $cancellation),
+            CommandEffect::occupyTurn(static fn (): PromiseInterface => self::drive($fiber, onStep: $local->step(...)), $cancellation),
         );
+    }
+
+    /**
+     * Where a run stands beyond its status word — the stage in flight, its
+     * agents, the tokens so far — or '' when the run left no journal. The
+     * stage ledger knows settled stages only, so a run eighty minutes into
+     * its first stage used to look as if nothing had happened.
+     */
+    public static function progressLine(WorkflowEngineInterface $engine, string $workflowId): string
+    {
+        try {
+            $progress = $engine instanceof WorkflowEngine ? $engine->runProgress($workflowId) : null;
+        } catch (\Throwable) {
+            return '';
+        }
+        $text = $progress === null ? '' : WorkflowChip::progressText($progress);
+
+        return $text === '' ? '' : "\n" . Lang::t('host.workflow.status_progress', ['progress' => $text]);
     }
 
     /**
@@ -770,7 +799,8 @@ final class WorkflowCommand implements HostCommand
         try {
             $status = $engine->status($workflowId);
 
-            $text = Lang::t('host.workflow.status', ['id' => $workflowId, 'status' => $status->value]);
+            $text = Lang::t('host.workflow.status', ['id' => $workflowId, 'status' => $status->value])
+                . self::progressLine($engine, $workflowId);
 
             // C14: a PAUSED run's own ledger file carries the per-stage plan
             // the enum line hides — durations, spend, tokens, attempts. The

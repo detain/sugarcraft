@@ -2315,6 +2315,8 @@ export interface Events {
     transcriptLog?: string | null
     parentSessionId?: string | null
     childSessionId?: string | null
+    workflowRunId?: string | null
+    workflowJournal?: string | null
   }
   /** A delegated sub-agent made progress. */
   "subagent.progress": {
@@ -2348,6 +2350,8 @@ export interface Events {
     transcriptLog?: string | null
     parentSessionId?: string | null
     childSessionId?: string | null
+    workflowRunId?: string | null
+    workflowJournal?: string | null
   }
   /** A delegated sub-agent started. */
   "subagent.started": {
@@ -2381,6 +2385,8 @@ export interface Events {
     transcriptLog?: string | null
     parentSessionId?: string | null
     childSessionId?: string | null
+    workflowRunId?: string | null
+    workflowJournal?: string | null
   }
   /** A Todo call rewrote the session's todo list; carries the whole list. */
   "todo.updated": {

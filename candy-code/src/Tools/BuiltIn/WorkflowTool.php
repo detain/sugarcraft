@@ -36,9 +36,8 @@ use SugarCraft\Code\Workflows\WorkflowRegistry;
 use SugarCraft\Code\Workflows\WorkflowResult;
 use SugarCraft\Code\Workflows\WorkflowStatus;
 use SugarCraft\Code\Workflows\WorkflowTask;
-use SugarCraft\Code\Workflows\WorkflowAgentObserver;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
-use SugarCraft\Code\Workflows\WorkflowProgressJournal;
+use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
 use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use Symfony\Component\Yaml\Yaml;
 
@@ -632,21 +631,13 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             // Announced when the run is claimed, because a killed process never reaches
             // the result that carries this ID. The TUI sees it on the Workflow row's
             // live line (the narration channel, the only transcript-side surface this
-            // tool has); -p sees it on stderr via Log::raw. The run's stage
-            // agents keep their transcripts and its progress journal from here
-            // on, in the foreground exactly as in the daemon.
-            $recordDirectory = $workflows->runRecordDirectory();
-            $stageNames = self::stageNamesOf($workflow);
-            $workflowName = $workflow->name;
-            $workflows->setRunStartedSink(static function (string $runId) use ($narration, $workflows, $executor, $recordDirectory, $workflowName, $stageNames): void {
-                $journal = WorkflowProgressJournal::forRun($recordDirectory, $runId);
-                $journal->runStarted($runId, $workflowName, $stageNames);
-                $workflows->setProgressSink($journal->sink());
-                $executor->attachObserver(new WorkflowAgentObserver($journal, $runId));
+            // tool has); -p sees it on stderr via Log::raw.
+            $onStarted = static function (string $runId, Workflow $started, string $journal) use ($narration): void {
                 $line = sprintf('workflow run %s started (resume: candy-code workflow resume %s)', $runId, $runId);
+                $narration->tracks($runId, $journal);
                 $narration->say($line);
                 Log::raw($line);
-            });
+            };
             $narration->started();
         }
 
@@ -662,9 +653,15 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }
 
         try {
-            $result = $resumeFrom === null
-                ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget)
-                : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget);
+            // The stage agents keep their transcripts and the run its progress
+            // journal in the foreground exactly as in the daemon.
+            $result = WorkflowFeedAttachment::around(
+                $workflows,
+                static fn (): WorkflowResult => $resumeFrom === null
+                    ? $workflows->runPlan($workflow, (string) $plan, $context, null, $budget)
+                    : $workflows->resumePlan($resumeFrom, $workflow, (string) $plan, $contextGiven ? $context : null, null, $budget),
+                $onStarted ?? null,
+            );
         } catch (WorkflowNotRunningException $e) {
             $narration?->finished(SubAgentActivity::OUTCOME_FAILED, $e->getMessage());
 
@@ -682,8 +679,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         }, $result->firstFailure()?->error);
 
         $captures = self::captureEveryStage($workflows->runRecordDirectory(), $workflow, $result);
-        WorkflowProgressJournal::forRun($workflows->runRecordDirectory(), $result->workflowId)
-            ->runEnded($result->status->value, $result->totalTokens, $result->totalCost);
 
         return new ToolResult(
             $toolCallId,
@@ -790,23 +785,6 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     public static function toolNamesOf(EngineBackend $engine): array
     {
         return array_values(array_map(static fn (Tool $tool): string => $tool->name(), $engine->tools()));
-    }
-
-    /**
-     * The plan's stage names in order, for its progress journal.
-     *
-     * @return list<string>
-     */
-    private static function stageNamesOf(Workflow $workflow): array
-    {
-        $names = [];
-        foreach ($workflow->stages as $stage) {
-            if (is_array($stage) && is_string($stage['name'] ?? null)) {
-                $names[] = $stage['name'];
-            }
-        }
-
-        return $names;
     }
 
     /**

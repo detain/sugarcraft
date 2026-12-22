@@ -70,7 +70,7 @@ final class BackgroundWorkflowRun
         }
         $root = $this->workingDirectory !== '' ? $this->workingDirectory : null;
         $registry = $this->registry($root);
-        [$workflows, $executor] = WorkflowTool::backgroundEngineWith($this->backend, $this->workingDirectory, $registry);
+        [$workflows] = WorkflowTool::backgroundEngineWith($this->backend, $this->workingDirectory, $registry);
         $recordDirectory = $workflows->runRecordDirectory();
 
         try {
@@ -80,23 +80,25 @@ final class BackgroundWorkflowRun
         }
 
         try {
-            $journal = WorkflowProgressJournal::forRun($recordDirectory, $runId);
-            $executor->attachObserver(new WorkflowAgentObserver($journal, $runId, $this->transcriptRoot));
-            $workflows->setProgressSink($journal->sink());
             if ($signalPause !== null) {
                 $workflows->setSignalPauseHandler($signalPause);
             }
 
+            $workflow = null;
             try {
-                [$workflow, $planYaml, $context] = $this->planToRun($registry, $recordDirectory, $runId, $resumeToken);
-                $journal->runStarted($runId, $workflow->name, self::stageNames($workflow));
-                $result = $workflows->resumePlan($runId, $workflow, $planYaml, $context, null, $budget);
-            } catch (\Throwable $e) {
-                $journal->runEnded(self::OUTCOME_FAILED, 0, 0.0);
+                $result = WorkflowFeedAttachment::around(
+                    $workflows,
+                    function () use ($workflows, $registry, $recordDirectory, $runId, $resumeToken, $budget, &$workflow): WorkflowResult {
+                        [$workflow, $planYaml, $context] = $this->planToRun($registry, $recordDirectory, $runId, $resumeToken);
 
+                        return $workflows->resumePlan($runId, $workflow, $planYaml, $context, null, $budget);
+                    },
+                    transcriptRoot: $this->transcriptRoot,
+                    runId: $runId,
+                );
+            } catch (\Throwable $e) {
                 return self::failed($runId, $e->getMessage());
             }
-            $journal->runEnded($result->status->value, $result->totalTokens, $result->totalCost);
         } finally {
             WorkflowRunLease::release($recordDirectory, $runId);
         }
@@ -218,19 +220,6 @@ final class BackgroundWorkflowRun
         } catch (\Throwable) {
             return $this->workflowsPath === null ? new WorkflowRegistry() : new WorkflowRegistry($this->workflowsPath);
         }
-    }
-
-    /** @return list<string> */
-    private static function stageNames(Workflow $workflow): array
-    {
-        $names = [];
-        foreach ($workflow->stages as $stage) {
-            if (is_array($stage) && is_string($stage['name'] ?? null)) {
-                $names[] = $stage['name'];
-            }
-        }
-
-        return $names;
     }
 
     private static function writePrivate(string $path, string $bytes): bool
