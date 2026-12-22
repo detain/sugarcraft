@@ -203,6 +203,17 @@ final readonly class UserPrompts
     }
 
     /**
+     * Whether $content opens as {@see carryRow()} writes it, whoever wrote it. A
+     * version that knows no record of the row drops it when it saves, so such an
+     * assistant row may hold the only copy of what the user asked: a compaction
+     * keeps it whole, as text ({@see isCarryRow()} still refuses its words).
+     */
+    public static function opensAsCarryRow(string $content): bool
+    {
+        return preg_match('/\A(?:\[\d+x\] )*\[summary\] (?:\[\d+x\] )*' . preg_quote(self::HEADING, '/') . ' \(\d+\):\n/', $content) === 1;
+    }
+
+    /**
      * Whether $row, a host or engine row or a compaction's wire row, is one
      * {@see carryRow()} wrote. The harness's record on it decides: a reply, a
      * typed message or a file can hold the same text, and what the row says is

@@ -348,6 +348,45 @@ final class CompactionServiceParityTest extends TestCase
         self::assertStringContainsString($brief, implode("\n", array_map(static fn (Message $m): string => $m->content, Message::agentVisible($again))), 'the old row is still read, as text');
     }
 
+    /**
+     * An older version saves the row without its record. More than the bound on
+     * earlier summaries, and maybe the only copy of what the user asked: every
+     * later compaction keeps it whole, and still takes none of it for their words.
+     */
+    public function testACarryRowThatLostItsRecordIsKeptWhole(): void
+    {
+        $compact = static fn (array $history): array => CompactionService::new()->compactedHistory(
+            ContextCompactor::new(),
+            '/compact',
+            $history,
+            [],
+            static fn (): int => 200_000,
+            static fn (array $rows): int => 0,
+        );
+        $rows = [];
+        for ($i = 1; $i <= 31; $i++) {
+            $rows[] = Message::user("Rule {$i}: " . str_repeat("keep part {$i} as it is. ", 40));
+            $rows[] = Message::assistant("noted {$i}");
+        }
+        $unmarked = array_map(
+            static fn (Message $m): Message => UserPrompts::isCarryRow($m) ? $m->withOrigin(null) : $m,
+            $compact($rows),
+        );
+        $lost = array_values(array_filter($unmarked, static fn (Message $m): bool => UserPrompts::opensAsCarryRow($m->content)));
+        self::assertCount(1, $lost);
+        self::assertGreaterThan(StateSummaryTemplate::MAX_CHARS, \strlen($lost[0]->content));
+
+        $history = $unmarked;
+        for ($round = 1; $round <= 3; $round++) {
+            $history = $compact([...$history, Message::user("newer {$round}"), ...self::exchanges(12)]);
+            $contents = array_map(static fn (Message $m): string => $m->content, Message::agentVisible($history));
+            self::assertSame(1, \count(array_keys($contents, $lost[0]->content, true)), "round {$round}: whole, and once");
+            $theirs = array_values(array_filter(Message::agentVisible($history), UserPrompts::isCarryRow(...)));
+            self::assertCount(1, $theirs);
+            self::assertStringNotContainsString('Rule 1:', $theirs[0]->content, 'nothing vouches for its words');
+        }
+    }
+
     public function testTheSummaryRequestResolvesToTheServicesParseOfTheReply(): void
     {
         $service = CompactionService::new();

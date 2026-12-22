@@ -1072,10 +1072,10 @@ final class ContextCompactor
 
             $origin = is_array($msg) && is_string($msg['origin'] ?? null) ? $msg['origin'] : null;
 
-            if ($origin === RowOrigin::Carried->value) {
+            if ($origin === RowOrigin::Carried->value || self::isUnmarkedCarryRow((string) $role, (string) $content)) {
                 // No reply to anything, wherever it stands: it neither answers
                 // nor closes the open pair.
-                $pairs[] = ['user' => '', 'assistant' => $content, 'standalone' => true, 'role' => $role, 'origin' => $origin];
+                $pairs[] = ['user' => '', 'assistant' => $content, 'standalone' => true, 'role' => $role] + ($origin === null ? [] : ['origin' => $origin]);
             } elseif ($role === 'user' && $origin !== RowOrigin::Harness->value) {
                 // Save previous pair if exists
                 if ($currentPair !== null) {
@@ -1625,6 +1625,13 @@ final class ContextCompactor
                     $userPrompts[] = ['role' => 'assistant', 'content' => (string) $content, 'origin' => RowOrigin::Carried->value];
                     continue;
                 }
+                if (self::isUnmarkedCarryRow((string) $role, (string) $content)) {
+                    // Perhaps the only copy of what the user asked, so it is
+                    // neither clipped nor counted against the bound on earlier
+                    // summaries. Nothing says so for certain: it stays text.
+                    $summaries[] = ['role' => 'assistant', 'content' => (string) $content];
+                    continue;
+                }
                 $state = Compaction\StateSummaryTemplate::fromRow((string) $content);
                 if ($state !== null) {
                     $previousState = $state; // merged into the new block below
@@ -1778,6 +1785,12 @@ final class ContextCompactor
         $count = preg_match('/\[\d+x\] /', $m[0], $c) === 1 ? $c[0] : '';
 
         return Compaction\StateSummaryTemplate::carriedStepSummary(Compaction\StateSummaryTemplate::ROW_PREFIX . $count . $body);
+    }
+
+    /** Whether a row reads as one that carries the user's messages; its caller has ruled out a recorded one. */
+    private static function isUnmarkedCarryRow(string $role, string $content): bool
+    {
+        return $role === 'assistant' && Compaction\UserPrompts::opensAsCarryRow($content);
     }
 
     /** How many rows a {@see foldedSummaryRow()} line counts, or null when $content is not one. */
