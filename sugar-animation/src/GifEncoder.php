@@ -40,7 +40,7 @@ namespace SugarCraft\Animation;
  * emits the same bytes on every host (the [ci-fix F4] invariant the
  * lineage carried).
  *
- * No upstream counterpart — original SugarCraft work (candy-vcr lineage).
+ * No upstream counterpart — original SugarCraft work (candy-vcr lineage; 2026-12-21).
  */
 final class GifEncoder
 {

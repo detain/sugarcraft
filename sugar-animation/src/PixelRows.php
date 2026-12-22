@@ -38,7 +38,7 @@ namespace SugarCraft\Animation;
  * {@see CellSampler} and {@see Decoder::grabCanvasRgba()} keep their
  * byte-exact `imagecolorat()` sweeps on purpose.
  *
- * Mirrors nothing upstream — original SugarCraft work.
+ * Mirrors nothing upstream — original SugarCraft work (2026-12-21).
  *
  * @internal Encoder/walk implementation detail; public so tests can pin it.
  */

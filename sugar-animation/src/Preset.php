@@ -19,7 +19,7 @@ namespace SugarCraft\Animation;
  * string spelling of the two values and are accepted anywhere a Preset is:
  * {@see self::normalize()} is the coercion seam at every public boundary.
  *
- * Original SugarCraft work — no charmbracelet antecedent; the two-value
+ * Original SugarCraft work (2026-12-21) — no charmbracelet antecedent; the two-value
  * vocabulary is this package's own (chafa speaks `--anim-fps`/format flags,
  * not preset names).
  */
