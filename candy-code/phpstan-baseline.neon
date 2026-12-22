@@ -115,12 +115,6 @@ parameters:
 			path: src/Agents/TeamManager.php
 
 		-
-			message: '#^Strict comparison using \=\=\= between string and false will always evaluate to false\.$#'
-			identifier: identical.alwaysFalse
-			count: 1
-			path: src/Agents/WorktreeManager.php
-
-		-
 			message: '#^Expression on left side of \?\? is not nullable\.$#'
 			identifier: nullCoalesce.expr
 			count: 1
@@ -2011,12 +2005,6 @@ parameters:
 			path: src/Tools/BuiltIn/TaskTool.php
 
 		-
-			message: '#^If condition is always false\.$#'
-			identifier: if.alwaysFalse
-			count: 1
-			path: src/Tools/BuiltIn/TaskTool.php
-
-		-
 			message: '#^Strict comparison using \=\=\= between '''' and '''' will always evaluate to true\.$#'
 			identifier: identical.alwaysTrue
 			count: 1
@@ -2025,7 +2013,7 @@ parameters:
 		-
 			message: '#^Unreachable statement \- code above always terminates\.$#'
 			identifier: deadCode.unreachable
-			count: 2
+			count: 1
 			path: src/Tools/BuiltIn/TaskTool.php
 
 		-

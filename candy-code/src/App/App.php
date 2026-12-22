@@ -6563,7 +6563,7 @@ final class App implements Model, RevisionCapable
             return [$this->withError(Lang::t('tui.app.pane_none_focused_dock')), null];
         }
 
-        $pane = $name !== null ? Pane::tryFrom($name) : null;
+        $pane = Pane::tryFrom($name);
 
         if ($pane === null || !$pane->dockable()) {
             return [$this->withError(Lang::t('tui.app.pane_not_dockable', ['name' => $name])), null];
