@@ -5243,8 +5243,8 @@ final class Renderer
      *
      * A frame-wide input that differs (the context string, the compaction
      * boundary, the compressed sections, the registry or the chat) takes
-     * nothing. A changed history takes the blocks above the first changed
-     * row, and above the activity run around it, whose summary row sits at
+     * nothing. A changed history takes the blocks above the first row that
+     * changed, went or came back, and above the activity run around it, whose summary row sits at
      * the run's first member and changes when a member is appended. A live
      * block (a running call or group) is painted again with everything below
      * it. The rest is per block, through the layout's indexes: a changed
@@ -5269,9 +5269,18 @@ final class Renderer
 
         $reuse = $count;
         if ($layout->history !== $history) {
-            $changed = self::firstDifference($layout->history, $history);
-            $from = $changed;
-            $before = $changed - 1;
+            $from = self::firstDifference($layout->history, $history);
+            if ($layout->positions !== $plan['positions']) {
+                // A new row can take an older one off the screen
+                // ({@see StepNarration::paintedRows()}), however far above it,
+                // and one that goes can bring an older one back.
+                $from = min(
+                    $from,
+                    array_key_first(array_diff_key($layout->positions, $plan['positions'])) ?? $from,
+                    array_key_first(array_diff_key($plan['positions'], $layout->positions)) ?? $from,
+                );
+            }
+            $before = $from - 1;
             while ($before >= 0 && !isset($plan['positions'][$before])) {
                 $before--;
             }
@@ -5283,14 +5292,6 @@ final class Renderer
                 }
             }
             $reuse = self::firstBlockFrom($layout->keys, $from);
-            // A new row can take an older one off the screen
-            // ({@see StepNarration::paintedRows()}), however far above it.
-            for ($i = $layout->positions === $plan['positions'] ? $reuse : 0; $i < $reuse; $i++) {
-                if (!isset($plan['positions'][$layout->keys[$i]])) {
-                    $reuse = $i;
-                    break;
-                }
-            }
         }
         $reuse = min($reuse, $layout->firstLive);
         // A row's blocks are painted together: start at its first one.

@@ -1336,6 +1336,26 @@ final class RenderMemoTest extends TestCase
     }
 
     /**
+     * Only the newest of the "N startup warnings" rows is painted, so taking
+     * it away brings back an older one, however far up, and the other way
+     * round; both may stand inside an activity run.
+     */
+    public function testAnOlderRowComesBackWhenTheOneThatHidItIsCut(): void
+    {
+        Renderer::setTranscriptWindowCheck(true);
+        $summary = static fn (int $count): Message => Message::notice(\SugarCraft\Code\Support\LaunchWarningSummary::summaryText($count));
+        $call = static fn (string $id): Message => Message::assistant('')->withToolResults([ToolResult::ok('Bash', "out {$id}", $id)]);
+        $rows = [Message::user('one'), $call('a1'), $call('a2'), $summary(4), $call('a3'), $call('a4'), Message::user('two'), $call('b1'), $summary(7), $call('b2'), Message::assistant('done')];
+        $painted = static fn (array $history): string => Renderer::render((new Chat(history: $history))->withSize(100, 40));
+
+        foreach ([11, 8, 11, 9, 7, 9, 4, 11, 3] as $length) {
+            $view = $painted(\array_slice($rows, 0, $length));
+            self::assertSame($length >= 9, str_contains($view, '7 startup warnings'), "{$length} rows");
+            self::assertSame($length >= 4 && $length < 9, str_contains($view, '4 startup warnings'), "{$length} rows");
+        }
+    }
+
+    /**
      * The incremental zone search against a plain one over many edits: rows
      * appended, rows changed at the end and in the middle, zones appended and
      * dropped, labels that match nothing, repeat, or sit in other rows.
