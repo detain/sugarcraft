@@ -120,6 +120,7 @@ final class ProtocolSchema
             '$defs' => \array_map(static fn (Schema $schema): array => $schema->toArray(), Definitions::all()),
             'methods' => $methods,
             'events' => $events,
+            'spelled' => SpelledCharacters::document(),
         ];
     }
 

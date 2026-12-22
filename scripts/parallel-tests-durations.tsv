@@ -450,6 +450,7 @@ candy-code/tests/Session/SessionSearchUnavailableTest.php	2.221	4
 candy-code/tests/Integration/SystemPromptWiringTest.php	2.214	14
 candy-code/tests/Session/SessionLiveLockHolderTest.php	2.205	5
 candy-code/tests/LSP/LspCacheTest.php	2.205	18
+candy-code/tests/Protocol/SpelledCharactersTest.php	2.200	2
 candy-code/tests/Context/EnvironmentBlockSubdirectoryTest.php	2.181	5
 candy-code/tests/Sessions/BackgroundShellWallFallbackTest.php	2.176	3
 candy-code/tests/Server/HelloMediaFlagsTest.php	2.168	5

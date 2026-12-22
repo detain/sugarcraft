@@ -14,8 +14,8 @@
 // schema uses a narrow subset of JSON Schema (type, properties, required,
 // items, enum, oneOf, $ref to $defs, additionalProperties), and the output
 // also needs the protocol's own maps — method => {params, result},
-// event => data, the scopes and the durable flags — which a generic tool
-// does not know about. The output is deterministic: schema order, no dates.
+// event => data, the scopes, the durable flags and the characters a prompt
+// spells out — which a generic tool does not know about. The output is deterministic: schema order, no dates.
 
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, relative, resolve } from 'node:path'
@@ -224,6 +224,17 @@ export function generate(schema, schemaLabel) {
     push(`  ${key(name)}: { durable: ${event.durable === true}, scope: ${literal(event.scope)} },`)
   }
   push('}')
+  if (schema.spelled !== undefined) {
+    const { description, ranges, emoji, samples } = schema.spelled
+    push('')
+    push(doc(description, '').trimEnd() || undefined)
+    push(`export const SPELLED: { readonly ranges: readonly (readonly [number, number])[]; readonly emoji: string } = ${literal({ ranges, emoji })}`)
+    push('')
+    push('/** Texts as code points, and how the server spells them: what `lib/visibleText.ts` is tested with. */')
+    push('export const SPELLED_SAMPLES: readonly { readonly codes: readonly number[]; readonly shown: string }[] = [')
+    for (const sample of samples) push(`  ${literal(sample)},`)
+    push(']')
+  }
 
   return lines.filter((line) => line !== undefined).join('\n') + '\n'
 }

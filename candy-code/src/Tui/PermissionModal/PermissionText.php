@@ -61,8 +61,8 @@ final class PermissionText
         . '\x{FEFF}\x{FFA0}\x{FFF0}-\x{FFFB}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}]'
         . '|(?<!' . self::EMOJI . ')(?<![#*0-9](?=.\x{20E3}))[\x{FE0E}\x{FE0F}]/u';
 
-    /** A character that can be an emoji. Not `\p{Extended_Pictographic}`: PCRE2 before 10.40 refuses the whole pattern. */
-    private const EMOJI = '[\p{So}\x{203C}\x{2049}\x{2139}\x{2194}-\x{21AA}\x{25FD}\x{25FE}\x{3030}\x{303D}\x{1F3FB}-\x{1F3FF}]';
+    /** A character that can be an emoji. Not `\p{Extended_Pictographic}`: PCRE2 before 10.40 refuses the whole pattern. Public: the browser's card spells by the same rule ({@see \SugarCraft\Code\Protocol\Schema\SpelledCharacters}). */
+    public const EMOJI = '[\p{So}\x{203C}\x{2049}\x{2139}\x{2194}-\x{21AA}\x{25FD}\x{25FE}\x{3030}\x{303D}\x{1F3FB}-\x{1F3FF}]';
 
     /** The fewest rows an elided command takes: its head, the count, its tail. */
     public const COMMAND_MIN_ROWS = 3;
