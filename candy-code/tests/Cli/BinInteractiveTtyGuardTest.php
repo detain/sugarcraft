@@ -73,6 +73,32 @@ final class BinInteractiveTtyGuardTest extends TestCase
         $this->assertStringNotContainsString("\x1b", $stderr . $stdout, 'the refusal is a usage line, not ANSI');
     }
 
+    /**
+     * A terminal on stdin alone, the output in a file, and no controlling
+     * terminal to draw on: the program painted into the file and waited for a
+     * key. (On Windows a scheduled task has this shape, its stdin is the
+     * hidden console.)
+     */
+    public function testATerminalOnStdinAloneIsRefusedWhenNoTerminalCanBeOpened(): void
+    {
+        if (HostProc::windows() || !\is_executable('/usr/bin/setsid')) {
+            $this->markTestSkipped('needs setsid(1) to start without a controlling terminal');
+        }
+        $bin = \dirname(__DIR__, 2) . '/bin/candy-code';
+        // script(1) is the terminal; setsid takes it away as the controlling
+        // one and leaves it on stdin.
+        $this->minimalEnv([]);
+        $err = $this->tempHome . '/err';
+        $out = $this->tempHome . '/out';
+        $report = $this->runUnderPty('/usr/bin/setsid -w timeout -s KILL 10 env CANDY_CODE_NO_OPCACHE=1 '
+            . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($bin)
+            . ' >' . \escapeshellarg($out) . ' 2>' . \escapeshellarg($err) . '; echo "exit=$?"');
+
+        $this->assertStringContainsString('exit=2', $report);
+        $this->assertStringContainsString('stdout is redirected and no terminal can be opened', (string) \file_get_contents($err));
+        $this->assertSame('', \file_get_contents($out), 'nothing is painted into the file');
+    }
+
     // =========================================================================
     // v2:MAJOR-3 — a piped STDIN must never become the keyboard
     // =========================================================================

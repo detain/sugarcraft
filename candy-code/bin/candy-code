@@ -589,8 +589,18 @@ if ($args->promptRequested || $args->batch) {
 // only when NEITHER stream is a tty — a script feeding stdin to an operator's
 // live terminal (or capturing only stdout while a ctty exists) still launches,
 // because one real terminal side is enough for the renderer to own.
-if (!\stream_isatty(\STDIN) && !\stream_isatty(\STDOUT)) {
-    \fwrite(\STDERR, "candy-code: interactive mode needs a terminal; stdin and stdout are both redirected.\nUse `-p \"prompt\"` for one-shot output or `candy-code serve` for the headless server; `candy-code --help` lists every path.\n");
+// Without a ctty a terminal on stdin is not that side: the frames would land in
+// the redirected stdout and the run would wait for a key nobody can see to
+// press. (A scheduled task on Windows, `candy-code > log 2>&1`: its stdin is
+// the task's hidden console.)
+$interactiveRefusal = match (true) {
+    \stream_isatty(\STDOUT) => null,
+    !\stream_isatty(\STDIN) => 'stdin and stdout are both redirected',
+    \SugarCraft\Core\Util\Tty::openTty() === null => 'stdout is redirected and no terminal can be opened',
+    default => null,
+};
+if ($interactiveRefusal !== null) {
+    \fwrite(\STDERR, "candy-code: interactive mode needs a terminal; {$interactiveRefusal}.\nUse `-p \"prompt\"` for one-shot output or `candy-code serve` for the headless server; `candy-code --help` lists every path.\n");
 
     exit(2);
 }
