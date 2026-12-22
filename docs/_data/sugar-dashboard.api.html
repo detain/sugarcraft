@@ -1717,7 +1717,7 @@
 <table class="api-table">
 <thead><tr><th>Method</th><th>Summary</th></tr></thead>
 <tbody>
-<tr><td><code>__construct(private readonly string $text, private readonly int $speed = 1, private readonly bool $leftToRight = true, private readonly ?Color $textColor = null, private readonly bool $fadeEdges = true, private readonly int $offset = 0)</code></td><td></td></tr>
+<tr><td><code>__construct(private readonly string $text, private readonly int $speed = 1, private readonly bool $leftToRight = true, private readonly ?Color $textColor = null, private readonly bool $fadeEdges = false, private readonly int $offset = 0)</code></td><td></td></tr>
 <tr><td><code>static new(string $text): self</code></td><td>Create a new marquee with the given text.</td></tr>
 <tr><td><code>static fast(string $text): self</code></td><td>Create a fast marquee.</td></tr>
 <tr><td><code>static slow(string $text): self</code></td><td>Create a slow marquee.</td></tr>
@@ -1725,7 +1725,7 @@
 <tr><td><code>innerSize(): array</code></td><td>Calculate the natural dimensions of this marquee.</td></tr>
 <tr><td><code>render(?int $frame = null): string</code></td><td>Render the marquee at a specific frame.</td></tr>
 <tr><td><code>nextFrame(): self</code></td><td>Advance the marquee to the next frame.</td></tr>
-<tr><td><code>withSpeed(int $speed): self</code></td><td>Set the scroll speed.</td></tr>
+<tr><td><code>withSpeed(int $speed): self</code></td><td>Set the scroll speed in cells per frame.</td></tr>
 <tr><td><code>withDirection(bool $leftToRight): self</code></td><td>Set scroll direction.</td></tr>
 <tr><td><code>withTextColor(?Color $color): self</code></td><td>Set the text color.</td></tr>
 <tr><td><code>withFadeEdges(bool $fade): self</code></td><td>Enable or disable edge fading.</td></tr>
