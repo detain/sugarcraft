@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { duration, oneLine } from '../lib/format'
+import { duration, oneLine, stateName } from '../lib/format'
 import { t } from '../lib/i18n'
 import { runStatus, statusIcon } from '../stores/agents/tree'
 import type { SessionRun, TreeRow } from '../stores/sessionTree'
@@ -57,7 +57,7 @@ function childCount(run: SessionRun): string {
       <a class="run" :class="{ active: row.key === activeKey }" :href="href(row.run, row.sessionId)" tabindex="-1" :title="row.run.description || row.run.agent" @click.prevent="emit('open', row)">
         <span class="icon" :class="runStatus(row.run.status)" aria-hidden="true">{{ row.run.kind === 'workflow' && row.run.status !== 'running' ? '⛭' : statusIcon(runStatus(row.run.status)) }}</span>
         <span class="what"><span v-if="row.run.agent" class="agent">{{ row.run.agent }}</span> {{ oneLine(row.run.description, 120) }}</span>
-        <span class="meta"><span class="sr-only">{{ row.run.status }}</span> {{ elapsed(row.run, now) }}</span>
+        <span class="meta"><span class="sr-only">{{ stateName(row.run.status) }}</span> {{ elapsed(row.run, now) }}</span>
       </a>
     </template>
     <button v-else type="button" class="load" :class="row.kind" tabindex="-1" @click="emit('load', row)">{{ row.kind === 'more' ? t('web.chrome.sidebar.nested_more', { n: row.left ?? 0 }) : t('web.chrome.sidebar.nested_failed') }}</button>

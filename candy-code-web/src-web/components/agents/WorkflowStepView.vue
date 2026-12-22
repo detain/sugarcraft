@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { t } from '../../lib/i18n'
-import { money, tokens } from '../../lib/format'
+import { money, stateName, tokens } from '../../lib/format'
 import { useAgentsStore, type MessageMode, type RunTarget } from '../../stores/agents/agents'
 import type { WorkflowStep } from '../../stores/agents/workflowSteps'
 import { useConnectionStore } from '../../stores/connection'
@@ -35,7 +35,7 @@ function send(text: string, mode?: MessageMode) {
       <button type="button" class="link back" data-testid="workflow-step-back" @click="emit('close')">← {{ t('web.agents.steps_back') }}</button>
       <h3>{{ step.label || step.agent }}</h3>
       <p class="figures">
-        {{ step.status }}<template v-if="step.model"> · {{ step.model }}</template> · {{ tokens(step.tokens) }} tok<template v-if="step.cost > 0"> · {{ money(step.cost) }}</template>
+        {{ stateName(step.status) }}<template v-if="step.model"> · {{ step.model }}</template> · {{ tokens(step.tokens) }} tok<template v-if="step.cost > 0"> · {{ money(step.cost) }}</template>
       </p>
       <p v-if="step.error" class="error">{{ step.error }}</p>
     </header>

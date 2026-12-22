@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { stateName } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useWorkflowsStore, parseVars, type WorkflowRun } from '../../stores/agents/workflows'
 import { useConnectionStore } from '../../stores/connection'
@@ -158,9 +159,9 @@ function label(run: WorkflowRun): string {
     <ul class="runs">
       <li v-for="(run, i) in runs" :key="rowKey(run, i)" :data-status="run.status" :data-source="run.source" data-testid="workflow-runitem">
         <button type="button" class="head" :aria-expanded="opened === rowKey(run, i)" @click="opened = opened === rowKey(run, i) ? null : rowKey(run, i)">
-          <span class="status" :class="run.status">{{ run.status }}</span>
+          <span class="status" :class="run.status">{{ stateName(run.status) }}</span>
           <span class="name">{{ label(run) }}</span>
-          <span class="source">{{ run.source === 'tool' ? t('web.panels.wf_source_tool') : '/workflow' }}</span>
+          <span class="source">{{ run.source === 'tool' ? t('web.panels.wf_source_tool') : t('web.panels.wf_source_command') }}</span>
         </button>
         <WorkflowProgressLine v-if="run.running && run.workflowId" :session-id="sessionId" :run-id="run.workflowId" />
         <div v-if="opened === rowKey(run, i)" class="body">

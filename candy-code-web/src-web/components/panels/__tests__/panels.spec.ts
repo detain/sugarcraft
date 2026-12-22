@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory } from 'vue-router'
+import { resetWebStrings, setWebStrings } from '../../../lib/i18n'
 import { createAppRouter } from '../../../router'
 import { useBackgroundStore } from '../../../stores/agents/background'
 import { usePanelsStore, type PanelName } from '../../../stores/agents/panels'
@@ -11,6 +12,7 @@ import { useSessionsStore } from '../../../stores/sessions'
 import BackgroundPanel from '../BackgroundPanel.vue'
 import CommandPalette from '../CommandPalette.vue'
 import MemoryPanel from '../MemoryPanel.vue'
+import RulesPanel from '../RulesPanel.vue'
 import SidePanels from '../SidePanels.vue'
 import TodoPanel from '../TodoPanel.vue'
 import WorkflowPanel from '../WorkflowPanel.vue'
@@ -223,6 +225,34 @@ describe('WorkflowPanel', () => {
     await wrapper.find('form.start').trigger('submit')
     await flushPromises()
     expect(wire.sent('workflow.run').pop()?.params).toMatchObject({ sessionId: 's1', name: 'review', vars: { branch: 'main' } })
+  })
+})
+
+describe('the states in the panels', () => {
+  it('are told in the language of the page, and so is where a workflow came from', async () => {
+    setWebStrings({
+      'web.state.running': 'läuft', 'web.state.timed_out': 'Zeit überschritten', 'web.state.in_progress': 'in Arbeit',
+      'web.panels.wf_source_command': 'Befehl /workflow', 'web.chrome.status.mode': 'Modus: {mode}', 'web.state.unknown': 'unbekannt',
+    })
+    try {
+      await wire.connect(() => useBackgroundStore())
+      await wire.answer('bg.list', { items: [{ bgId: 'b1', name: 'quiet', task: 'read', status: 'timed_out', createdAt: '2026-10-17 00:00:01', outputBytes: 0, adopted: false }] })
+      const background = mount(BackgroundPanel, { props: { sessionId: null }, global: { plugins: [pinia] } })
+      const workflows = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+      const todos = mount(TodoPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+      const rules = mount(RulesPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
+      await flushPromises()
+      await wire.answer('workflow.runs', { items: [{ source: 'command', name: 'survey', status: 'running', running: false, workflowId: 'w1' }] })
+      await wire.answer('todo.get', { items: [{ content: 'test it', status: 'in_progress' }] })
+
+      expect(background.find('[data-testid="bg-item"] .status').text()).toBe('Zeit überschritten')
+      expect(workflows.find('[data-testid="workflow-runitem"] .status').text()).toBe('läuft')
+      expect(workflows.find('[data-testid="workflow-runitem"] .source').text()).toBe('Befehl /workflow')
+      expect(todos.find('[data-testid="todo-item"] .sr-only').text()).toBe('(in Arbeit)')
+      expect(rules.find('[data-testid="rules-mode"]').text()).toBe('Modus: unbekannt')
+    } finally {
+      resetWebStrings()
+    }
   })
 })
 

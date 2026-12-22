@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
-import { money, oneLine, tokens } from '../../lib/format'
+import { money, oneLine, stateName, tokens } from '../../lib/format'
 import { useWorkflowStepsStore, type WorkflowStep } from '../../stores/agents/workflowSteps'
 import { useWorkflowsStore } from '../../stores/agents/workflows'
 import { useConnectionStore } from '../../stores/connection'
@@ -78,7 +78,7 @@ async function pause(): Promise<void> {
     <header>
       <button type="button" class="link back" data-testid="workflow-run-back" @click="emit('close')">← {{ t('web.agents.back') }}</button>
       <h3>{{ run?.name || runId }}</h3>
-      <p v-if="run" class="figures">{{ answered ?? run.status }}</p>
+      <p v-if="run" class="figures">{{ stateName(answered ?? run.status) }}</p>
       <div v-if="canWrite && pausable && run?.status === 'running' && answered !== 'paused'" class="controls">
         <button type="button" data-testid="workflow-run-pause" :disabled="pausing" @click="pause">{{ t('web.panels.wf_pause') }}</button>
       </div>
@@ -87,14 +87,14 @@ async function pause(): Promise<void> {
     <p v-if="run && stages.length === 0" class="figures">{{ t('web.agents.steps_none') }}</p>
     <ol class="stages">
       <li v-for="stage in stages" :key="stage.name" data-testid="workflow-stage" :data-stage="stage.name" :data-status="stage.status">
-        <p class="stage"><span aria-hidden="true">{{ stepIcon(stage.status) }}</span> {{ stage.name }} <span class="figures">{{ stage.status }}</span></p>
+        <p class="stage"><span aria-hidden="true">{{ stepIcon(stage.status) }}</span> {{ stage.name }} <span class="figures">{{ stateName(stage.status) }}</span></p>
         <p v-if="stage.error" class="error">{{ stage.error }}</p>
         <ul v-if="stage.steps.length > 0" class="steps">
           <li v-for="one in stage.steps" :key="one.stepId">
             <button type="button" class="step" :data-status="one.status" :data-step-id="one.stepId" data-testid="workflow-step" @click="stepId = one.stepId">
               <span class="icon" :class="one.status" aria-hidden="true">{{ stepIcon(one.status) }}</span>
               <span class="name">{{ label(one) }}</span>
-              <span class="figures">{{ one.status }}<template v-if="one.model"> · {{ one.model }}</template><template v-if="one.tokens > 0"> · {{ tokens(one.tokens) }} tok</template><template v-if="one.cost > 0"> · {{ money(one.cost) }}</template></span>
+              <span class="figures">{{ stateName(one.status) }}<template v-if="one.model"> · {{ one.model }}</template><template v-if="one.tokens > 0"> · {{ tokens(one.tokens) }} tok</template><template v-if="one.cost > 0"> · {{ money(one.cost) }}</template></span>
               <span v-if="one.error" class="error">{{ oneLine(one.error, 140) }}</span>
             </button>
           </li>

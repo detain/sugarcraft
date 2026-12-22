@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { stateName } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { visibleText } from '../../lib/visibleText'
 import { useConnectionStore } from '../../stores/connection'
@@ -293,7 +294,7 @@ watch(() => props.sessionId, (id) => void context.load(id), { immediate: true })
       <section data-testid="context-mcp">
         <h3>MCP</h3>
         <p class="meta">
-          <span data-testid="context-mcp-status">{{ context.sources.mcp.status }}</span>
+          <span data-testid="context-mcp-status">{{ stateName(context.sources.mcp.status) }}</span>
           <span v-if="context.sources.mcp.error"> — {{ context.sources.mcp.error }}</span>
         </p>
         <ul v-if="mcpProjectRows.length > 0">

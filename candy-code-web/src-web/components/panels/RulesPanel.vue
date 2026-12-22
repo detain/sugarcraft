@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { stateName } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import type { MethodResult, PermissionMode } from '../../protocol/generated'
 import { useConnectionStore } from '../../stores/connection'
@@ -122,7 +123,7 @@ onMounted(() => void load())
 <template>
   <div class="rules-panel" data-testid="rules-panel">
     <div class="head">
-      <span class="mode" data-testid="rules-mode">mode: {{ mode ?? 'unknown' }}</span>
+      <span class="mode" data-testid="rules-mode">{{ t('web.chrome.status.mode', { mode: mode ?? stateName('unknown') }) }}</span>
       <span v-if="modeSource" class="src" data-testid="rules-source" :title="modeSource">{{ modeSource }}</span>
       <button type="button" class="link" data-testid="rules-reload" :disabled="loading" @click="load">{{ t('web.panels.reload') }}</button>
     </div>

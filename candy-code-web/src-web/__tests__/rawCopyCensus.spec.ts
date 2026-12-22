@@ -40,7 +40,6 @@ const ROOT = resolve(process.cwd(), 'src-web')
 const KNOWN_RAWS = [
   "src-web/components/panels/GeneratePanel.vue|script|Image generation and video generation are not enabled on this server.",
   "src-web/components/panels/GeneratePanel.vue|script|This server does not report media capability, so generation is not offered.",
-  "src-web/components/panels/ProcessesSection.vue|script|No output yet.",
   "src-web/components/panels/UsagePanel.vue|text|Sessions kept day",
   "src-web/components/settings/SettingsView.vue|script|Saved setting to",
   "src-web/lib/dictation.ts|ts|Dictation is already running.",
@@ -154,7 +153,8 @@ describe('raw-copy census (MA-17)', () => {
     // set-equality leg above stays exact, so this tightens the ratchet, never loosens it.
     // 2026-12-22: 42, the reducer's own rows and the panels' last sentences are catalog keys.
     // 2026-12-22: 41, the lost connection is told from the catalog.
-    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(41)
+    // 2026-12-22: 40, the panels name every state from the catalog.
+    expect(KNOWN_RAWS.length).toBeGreaterThanOrEqual(40)
   })
 
   test('the shipped tree matches the frozen offender roster exactly', () => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ansiSegments } from '../../lib/ansi'
+import { stateName } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import type { BackgroundShell } from '../../protocol/generated'
 import { useShellsStore } from '../../stores/agents/shells'
@@ -177,7 +178,7 @@ function outputText(shellId: string): string {
   const body = [held.stdout, held.stderr].filter((part: string) => part !== '').join('\n')
   if (body !== '') return (held.skippedBytes > 0 ? `… ${held.skippedBytes} older bytes skipped\n` : '') + body
 
-  return held.loading ? 'Loading…' : held.error ?? 'No output yet.'
+  return held.loading ? t('web.panels.bg_loading') : held.error ?? t('web.panels.bg_no_output')
 }
 
 function tailSegments(shellId: string) {
@@ -213,7 +214,7 @@ function ageText(seconds: number): string {
       <ul v-else>
         <li v-for="shell in shells.items" :key="shell.shellId" :data-state="shell.state" data-testid="proc-item">
           <button type="button" class="head" :aria-expanded="expanded === shell.shellId" :data-testid="`proc-head-${shell.shellId}`" @click="toggle(shell)">
-            <span class="status" :class="shell.state">{{ shell.state }}</span>
+            <span class="status" :class="shell.state">{{ stateName(shell.state) }}</span>
             <span class="name">{{ shell.label }}</span>
             <span class="meta">{{ settleText(shell) }}<template v-if="shell.expired"> {{ t('web.panels.proc_expired') }}</template> · {{ ageText(shell.ageSeconds) }}</span>
           </button>

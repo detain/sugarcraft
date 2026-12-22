@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
-import { ago, spendLabel, tokens } from '../../lib/format'
+import { ago, spendLabel, stateName, tokens } from '../../lib/format'
 import type { BackgroundSession, PermissionMode } from '../../protocol/generated'
 import { isSettled, useBackgroundStore } from '../../stores/agents/background'
 import ProcessesSection from './ProcessesSection.vue'
@@ -121,7 +121,7 @@ function toggle(session: BackgroundSession): void {
     <ul class="items">
       <li v-for="session in background.items" :key="session.bgId" :data-status="session.status" data-testid="bg-item">
         <button type="button" class="head" :aria-expanded="expanded === session.bgId" @click="toggle(session)">
-          <span class="status" :class="session.status">{{ session.status.replace('_', ' ') }}</span>
+          <span class="status" :class="session.status">{{ stateName(session.status) }}</span>
           <span class="name">{{ session.name || session.task }}</span>
           <span v-if="background.isOwn(session)" class="mode" data-testid="bg-own">{{ t('web.panels.bg_this_session') }}</span>
           <span v-if="spawnMode" class="mode" :class="{ bypass: isBypassClass }" data-testid="bg-mode">{{ t('web.chrome.status.mode', { mode: spawnMode }) }}</span>

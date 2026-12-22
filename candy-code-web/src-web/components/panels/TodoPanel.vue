@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
+import { stateName } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useTodosStore } from '../../stores/agents/todos'
 
@@ -30,7 +31,7 @@ function mark(status: string): string {
         <li v-for="(item, i) in list.items" :key="i" :class="item.status" :data-status="item.status" data-testid="todo-item">
           <span class="mark" aria-hidden="true">{{ mark(item.status) }}</span>
           <span class="text">{{ item.content }}</span>
-          <span class="sr-only">({{ item.status.replace('_', ' ') }})</span>
+          <span class="sr-only">({{ stateName(item.status) }})</span>
         </li>
       </ol>
     </template>

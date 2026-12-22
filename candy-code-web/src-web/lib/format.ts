@@ -1,7 +1,7 @@
 /** Small display helpers shared by the cards and the status bar. */
 
 import type { SessionSummary, Usage } from '../protocol/generated'
-import { t } from './i18n'
+import { t, type WebStringKey } from './i18n'
 
 /** The one argument that says what a tool call does, for its card header. */
 export function keyArgument(args: Record<string, unknown>): string {
@@ -43,6 +43,45 @@ export function sessionStatus(status: SessionSummary['status']): string {
     case 'closed':
       return ''
   }
+}
+
+const STATES: Readonly<Record<string, WebStringKey>> = {
+  absent: 'web.state.absent',
+  cancelled: 'web.state.cancelled',
+  completed: 'web.state.completed',
+  denied: 'web.state.denied',
+  done: 'web.state.done',
+  draft: 'web.state.draft',
+  empty: 'web.state.empty',
+  error: 'web.state.error',
+  failed: 'web.state.failed',
+  finished: 'web.state.finished',
+  in_progress: 'web.state.in_progress',
+  interrupted: 'web.state.interrupted',
+  lost: 'web.state.lost',
+  orphaned: 'web.state.orphaned',
+  paused: 'web.state.paused',
+  pending: 'web.state.pending',
+  queued: 'web.state.queued',
+  refused: 'web.state.refused',
+  resuming: 'web.state.resuming',
+  running: 'web.state.running',
+  skipped: 'web.state.skipped',
+  stalled: 'web.state.stalled',
+  stopped: 'web.state.stopped',
+  streaming: 'web.state.streaming',
+  timed_out: 'web.state.timed_out',
+  trusted: 'web.state.trusted',
+  unknown: 'web.state.unknown',
+  // How a sub-agent and a workflow's stage put the same.
+  complete: 'web.state.completed',
+  started: 'web.state.running',
+}
+
+/** The state of a run, a task or a call, in words; one this page does not know yet as the server names it. */
+export function stateName(state: string): string {
+  const key = Object.hasOwn(STATES, state) ? STATES[state] : undefined
+  return key === undefined ? state.replaceAll('_', ' ') : t(key)
 }
 
 export function duration(ms: number | undefined): string {

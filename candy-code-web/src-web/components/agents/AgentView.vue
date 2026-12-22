@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { t } from '../../lib/i18n'
-import { money, tokens } from '../../lib/format'
+import { money, stateName, tokens } from '../../lib/format'
 import { useAgentsStore, type ControlVerb, type MessageMode } from '../../stores/agents/agents'
 import { isLive, statusIcon, takesControl, type AgentRun } from '../../stores/agents/tree'
 import { useConnectionStore } from '../../stores/connection'
@@ -67,7 +67,7 @@ async function control(verb: ControlVerb): Promise<void> {
       <h3><span class="icon" :class="run.status" aria-hidden="true">{{ statusIcon(run.status) }}</span> {{ run.name }}</h3>
       <p v-if="run.description || run.task" class="task">{{ run.description || run.task }}</p>
       <p class="figures">
-        {{ run.status }}<template v-if="run.maxSteps > 0"> · {{ t('web.agents.step_count', {step: run.step, max: run.maxSteps}) }}</template> · {{ tokens(run.tokens) }} tok<template v-if="run.cost > 0"> · {{ money(run.cost) }}</template><template v-if="run.model"> · {{ run.model }}</template>
+        {{ stateName(run.status) }}<template v-if="run.maxSteps > 0"> · {{ t('web.agents.step_count', {step: run.step, max: run.maxSteps}) }}</template> · {{ tokens(run.tokens) }} tok<template v-if="run.cost > 0"> · {{ money(run.cost) }}</template><template v-if="run.model"> · {{ run.model }}</template>
       </p>
       <p v-if="run.error" class="error">{{ run.error }}</p>
       <div v-if="canWrite" class="controls">

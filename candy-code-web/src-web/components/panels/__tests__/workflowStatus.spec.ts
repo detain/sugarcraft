@@ -144,12 +144,12 @@ describe('WorkflowPanel and a run of the background', () => {
   const SCOPES = { principal: { kind: 'owner', scopes: ['read', 'write'] } }
 
   it('has every word of a row in the reader\'s language', async () => {
-    setWebStrings({ 'web.panels.wf_unnamed_plan': 'Plan des Modells', 'web.panels.wf_unnamed': 'Ablauf', 'web.panels.wf_source_tool': 'Workflow-Tool' })
+    setWebStrings({ 'web.panels.wf_unnamed_plan': 'Plan des Modells', 'web.panels.wf_unnamed': 'Ablauf', 'web.panels.wf_source_tool': 'Workflow-Tool', 'web.panels.wf_source_command': 'Befehl', 'web.state.completed': 'fertig', 'web.state.running': 'läuft' })
     await wire.connect(() => useWorkflowsStore(), SCOPES)
     const wrapper = mount(WorkflowPanel, { props: { sessionId: 's1' }, global: { plugins: [pinia] } })
     await flushPromises()
     await wire.answer('workflow.runs', { items: [{ ...BG, name: '' }, { source: 'command', name: '', status: 'completed', running: false }] })
-    expect(wrapper.findAll('[data-testid="workflow-runitem"] .head').map((head) => head.text())).toEqual(['completedAblauf/workflow', 'runningPlan des ModellsWorkflow-Tool'])
+    expect(wrapper.findAll('[data-testid="workflow-runitem"] .head').map((head) => head.text())).toEqual(['fertigAblaufBefehl', 'läuftPlan des ModellsWorkflow-Tool'])
     resetWebStrings()
   })
 

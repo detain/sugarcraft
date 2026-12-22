@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { diffStats, parseUnifiedDiff } from '../lib/diff'
-import { duration, keyArgument } from '../lib/format'
+import { duration, keyArgument, stateName } from '../lib/format'
 import { stripTerminalSequences } from '../lib/ansi'
 import { t } from '../lib/i18n'
 import { playing } from '../lib/playMedia'
@@ -117,11 +117,11 @@ function humaniseDenialKind(kind: string): string {
       <!-- CW-UXB-F1: the glyph is paint; the status word is the truth. The raw
            token joins the collapsed accessible name so running/done/denied/
            interrupted/error stay distinct to a screen reader (house idiom:
-           TodoPanel.vue and StatusBar.vue announce raw state words in sr-only).
+           TodoPanel.vue and StatusBar.vue announce their states in sr-only).
            The live-region flip mirrors SessionTile.vue's focused toggle: 'off'
            until the row settles interrupted, when the flip-on re-read is the
            announcement the transcript deliberately never makes. -->
-      <span class="sr-only" :aria-live="item.status === 'interrupted' ? 'polite' : 'off'" data-testid="tool-status">{{ item.status }}</span>
+      <span class="sr-only" :aria-live="item.status === 'interrupted' ? 'polite' : 'off'" data-testid="tool-status">{{ stateName(item.status) }}</span>
       <span class="name">{{ item.name }}</span>
       <span class="arg">{{ summary }}</span>
       <span v-if="stats" class="stats"><span class="plus">+{{ stats.added }}</span> <span class="minus">−{{ stats.removed }}</span></span>

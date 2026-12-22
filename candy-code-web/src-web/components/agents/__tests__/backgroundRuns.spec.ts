@@ -131,7 +131,7 @@ describe('a workflow row', () => {
       items: [step('docs', { status: 'completed', refusal: 'finished', acceptsMessages: false }), step('tests'), step('make', { stage: 'build', kind: 'command', agent: 'make', hasTranscript: false, refusal: 'command', acceptsMessages: false })],
     })
     expect(wrapper.findAll('[data-testid="workflow-stage"]').map((stage) => [stage.attributes('data-stage'), stage.findAll('[data-testid="workflow-step"]').length])).toEqual([['port', 3], ['check', 0]])
-    expect(wrapper.find('[data-stage="port"] .stage').text(), 'a stage that works looks it').toBe('● port started')
+    expect(wrapper.find('[data-stage="port"] .stage').text(), 'a stage that works looks it').toBe('● port running')
     expect(wrapper.find('[data-step-id="make"] .name').text(), 'a step of an included workflow says which').toBe('build · make')
 
     await wrapper.find('[data-step-id="tests"]').trigger('click')
