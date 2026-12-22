@@ -56,7 +56,7 @@ final class DirectClient
     public static function sent(ServerRequestInterface $request, ?\Closure $sockets = null): bool
     {
         $params = $request->getServerParams();
-        $peer = ClientAddress::normalise((string) ($params['REMOTE_ADDR'] ?? ''));
+        $peer = self::address($params['REMOTE_ADDR'] ?? '');
         if ($peer === '' || !ClientAddress::inAny($peer, ClientAddressGuard::LOOPBACK)) {
             return false;
         }
@@ -69,9 +69,15 @@ final class DirectClient
         return SocketOwner::isOwn(
             $peer,
             (int) ($params['REMOTE_PORT'] ?? 0),
-            ClientAddress::normalise((string) ($params['SERVER_ADDR'] ?? '')),
+            self::address($params['SERVER_ADDR'] ?? ''),
             (int) ($params['SERVER_PORT'] ?? 0),
             $sockets,
         ) !== false;
+    }
+
+    /** ReactPHP names an IPv6 end of a connection as in a URL, `[::1]`. */
+    private static function address(mixed $param): string
+    {
+        return ClientAddress::normalise(\trim((string) $param, '[]'));
     }
 }

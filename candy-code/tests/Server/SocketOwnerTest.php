@@ -57,14 +57,16 @@ final class SocketOwnerTest extends TestCase
         if (!\function_exists('posix_geteuid') || \pack('S', 1) !== "\x01\x00") {
             self::markTestSkipped('needs a uid to compare with, on a little-endian machine');
         }
-        $sent = static fn (int $port, ?\Closure $tables): bool => DirectClient::sent(new ServerRequest('GET', '/ws', serverParams: [
-            'REMOTE_ADDR' => '127.0.0.1', 'REMOTE_PORT' => $port, 'SERVER_ADDR' => '127.0.0.1', 'SERVER_PORT' => 7420,
+        $sent = static fn (int $port, ?\Closure $tables, string $address = '127.0.0.1'): bool => DirectClient::sent(new ServerRequest('GET', '/ws', serverParams: [
+            'REMOTE_ADDR' => $address, 'REMOTE_PORT' => $port, 'SERVER_ADDR' => $address, 'SERVER_PORT' => 7420,
         ]), $tables);
         $asMe = static fn (string $table): string => \str_replace('  1000  ', '  ' . \posix_geteuid() . '  ', self::tables($table));
         $asOther = static fn (string $table): string => \str_replace('  1000  ', '  ' . (\posix_geteuid() + 1) . '  ', self::tables($table));
 
         self::assertTrue($sent(40001, $asMe));
         self::assertFalse($sent(40001, $asOther));
+        self::assertTrue($sent(40004, $asMe, '[::1]'), 'as ReactPHP writes an IPv6 address');
+        self::assertFalse($sent(40004, $asOther, '[::1]'));
         self::assertTrue($sent(40001, static fn (): string => ''), 'where nobody can tell, the address and the headers decide');
     }
 
