@@ -26,6 +26,12 @@ namespace SugarCraft\Code\Workflows;
  * both (`base` here, `itemJournal` there). Killed between writing the record and
  * dropping the journal it replaces, the two names differ, and what the journal
  * says is already in the record.
+ *
+ * NOT ALONE. A saved workflow's record is named for the workflow, so two runs of
+ * it share the record and this file, and each write or end of one takes both
+ * from the other. A line in a file that is gone, or that continues a record
+ * that is no longer there, saves nothing: {@see append()} then asks for the
+ * record, and the latest of the runs to get further is the one on the disk.
  */
 final class ItemJournal
 {
@@ -43,12 +49,15 @@ final class ItemJournal
 
     private int $limit = self::MIN_BYTES;
 
+    /** @var ?array<string, int> which file the record was when {@see rebase()} was told of it */
+    private ?array $record = null;
+
     /** @var array<int, array<string, mixed>> what a reader of the record and this file knows of each item */
     private array $known = [];
 
     private readonly string $path;
 
-    public function __construct(string $recordFile)
+    public function __construct(private readonly string $recordFile)
     {
         $this->path = self::pathFor($recordFile);
     }
@@ -69,12 +78,13 @@ final class ItemJournal
      *
      * @param array<int, array<string, mixed>> $items
      */
-    public function rebase(string $base, array $items, int $recordBytes): void
+    public function rebase(string $base, array $items): void
     {
         $this->drop();
         $this->base = $base;
         $this->known = $items;
-        $this->limit = max(self::MIN_BYTES, $recordBytes);
+        $this->record = $this->identity();
+        $this->limit = max(self::MIN_BYTES, $this->record['size'] ?? 0);
     }
 
     /** Remove the file, for a record that says it all; nothing is written until the next {@see rebase()}. */
@@ -102,15 +112,15 @@ final class ItemJournal
 
     /**
      * Put down item $index as it now stands. False asks the caller to write the
-     * record instead: there is none to continue, the journal has outgrown it,
-     * or the line could not be written.
+     * record instead: there is none to continue, another run replaced or removed
+     * it, the journal has outgrown it, or the line could not be written.
      *
      * @param array<string, mixed> $row its ledger row ({@see MapItemLedger})
      * @param array{dispatched: int, tokens: int, cost: float} $spent the whole run's, so far
      */
     public function append(int $index, array $row, array $spent): bool
     {
-        if ($this->base === null || $this->bytes >= $this->limit) {
+        if ($this->base === null || $this->bytes >= $this->limit || !$this->continuesTheRecord()) {
             return false;
         }
         $line = $this->encode(self::change($this->known[$index] ?? null, $row) + ['i' => $index] + $spent);
@@ -197,6 +207,22 @@ final class ItemJournal
         );
 
         return ['row' => $row, 'steps' => $new] + ($whole ? ['whole' => true] : []);
+    }
+
+    private function continuesTheRecord(): bool
+    {
+        return $this->record !== null
+            && $this->record === $this->identity()
+            && ($this->handle === null || (fstat($this->handle)['nlink'] ?? 1) > 0);
+    }
+
+    /** @return ?array<string, int> null when there is no record */
+    private function identity(): ?array
+    {
+        clearstatcache(true, $this->recordFile);
+        $stat = @stat($this->recordFile);
+
+        return $stat === false ? null : array_intersect_key($stat, ['ino' => 1, 'size' => 1, 'mtime' => 1, 'ctime' => 1]);
     }
 
     private function open(): bool

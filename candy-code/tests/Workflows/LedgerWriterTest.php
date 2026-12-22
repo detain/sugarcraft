@@ -166,7 +166,7 @@ final class LedgerWriterTest extends TestCase
             }
             $base = ItemJournal::newBase();
             $bytes = file_put_contents($this->record, json_encode(['mapProgress' => ['items' => $this->items], 'itemJournal' => $base]));
-            $journal->rebase($base, $this->items, (int) $bytes);
+            $journal->rebase($base, $this->items);
             ++$this->writes;
             $this->written += (int) $bytes;
         }, $journal, fn (): int => $this->nowMs * 1_000_000);

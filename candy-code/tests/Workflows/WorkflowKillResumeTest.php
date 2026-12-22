@@ -211,6 +211,44 @@ final class WorkflowKillResumeTest extends TestCase
         self::assertSame(3, $resumed->totalTokens, 'two before the kill, one after it');
     }
 
+    /** Both keep their progress under the workflow's name, and the first to end takes its files along. */
+    public function testARunGoesOnKeepingItsItemsWhenAnotherRunOfItsWorkflowEnds(): void
+    {
+        file_put_contents($this->root . '/workflows/sweep.yaml', str_replace(['glob: "files/*.txt"', '{{path}}'], ['context: rows', '{{item}}'], self::SWEEP_PLAN));
+        $this->interfere = function (string $reached): void {
+            if ($reached === 'run work c') {
+                $this->engine()->run('sweep', ['rows' => ['x', 'y']]);
+                file_put_contents($this->root . '/left', implode(',', glob($this->root . '/workflows/.running/sweep*') ?: []));
+            }
+        };
+        $this->killedAt(static fn (WorkflowEngine $engine): WorkflowResult => $engine->run('sweep', ['rows' => range('a', 'f')]), 'run work e');
+        self::assertSame('', file_get_contents($this->root . '/left'), 'the short run had taken the record');
+        unlink($this->root . '/prompts');
+
+        $resumed = $this->engine()->resume('sweep');
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['work e', 'work f'], $this->prompts());
+    }
+
+    public function testARunThatFailsLeavesThePauseOfAnotherRunOfItsWorkflow(): void
+    {
+        file_put_contents($this->root . '/workflows/release.yaml', self::RELEASE_PLAN);
+        $this->failures = ['build 2' => 1];
+        $this->observer = function (string $reached): void {
+            if ($reached === 'run build 2') {
+                self::assertSame(WorkflowStatus::Paused, $this->engine()->run('release', ['version' => '1'], budgetTokens: 1)->status);
+            }
+        };
+
+        self::assertSame(WorkflowStatus::Failed, $this->engine()->run('release', ['version' => '2'])->status);
+        $this->observer = null;
+        $resumed = $this->engine()->resume('release');
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame(['build 2', 'build 1', 'ship 1 ok'], $this->prompts());
+    }
+
     /** @dataProvider ledgerAges */
     public function testLooseningMinSuccessRunsOnlyTheItemThatFailed(bool $older): void
     {

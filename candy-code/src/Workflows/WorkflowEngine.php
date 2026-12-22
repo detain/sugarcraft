@@ -2398,14 +2398,16 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
         // A pause requested during this resume rewrote (or withdrew) the file
         // itself, and that file is the newer truth. Otherwise the file is the
-        // one this call consumed.
-        if (!$pauseRequested && is_file($pauseFile) && !@unlink($pauseFile) && is_file($pauseFile)) {
+        // one this call consumed, unless another run of the workflow has
+        // written it since.
+        $consumed = !$pauseRequested && !self::isRecordOfAnotherRun($pauseFile, $result->workflowId);
+        if ($consumed && is_file($pauseFile) && !@unlink($pauseFile) && is_file($pauseFile)) {
             throw new \RuntimeException(
                 "Workflow '{$workflowId}' finished ({$result->status->value}) but its pause file "
                 . "'{$pauseFile}' could not be removed, so it would still read as paused"
             );
         }
-        if (!$pauseRequested) {
+        if ($consumed) {
             @unlink(ItemJournal::pathFor($pauseFile));
         }
 
@@ -3051,8 +3053,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $file->write($data);
         }
         if ($journalBase !== null) {
-            clearstatcache(true, $path);
-            $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : [], (int) @filesize($path));
+            $journal?->rebase($journalBase, is_array($data['mapProgress']['items'] ?? null) ? $data['mapProgress']['items'] : []);
         } else {
             $journal?->drop();
         }
@@ -3069,7 +3070,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
     private function settleRecord(string $key, WorkflowResult $result, ?string $loadPath): void
     {
         if (!isset($this->planRuns[$key])) {
-            $this->withdrawPauseRecord($key);
+            $this->withdrawPauseRecord($key, $result->workflowId);
 
             return;
         }
@@ -3085,16 +3086,28 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * Withdraw the O1 per-stage resilience record at a clean terminal state
      * (completed / failed / cancelled with no pause standing). A vanished
      * file is success: an explicit resume() may have consumed it in the
-     * meantime, and the run's remembered result then carries the truth.
+     * meantime, and the run's remembered result then carries the truth. So is
+     * one that by now is another run's of the same workflow: that run needs it.
      */
-    private function withdrawPauseRecord(string $key): void
+    private function withdrawPauseRecord(string $key, string $runId): void
     {
         $pauseFile = $this->getPauseFilePath($key);
+        if (self::isRecordOfAnotherRun($pauseFile, $runId)) {
+            return;
+        }
 
         if (is_file($pauseFile)) {
             @unlink($pauseFile);
         }
         @unlink(ItemJournal::pathFor($pauseFile));
+    }
+
+    /** Whether the record $file, which is named for the workflow, was last written by a run other than $runId. */
+    private static function isRecordOfAnotherRun(string $file, string $runId): bool
+    {
+        $owner = WorkflowRecordFacts::of($file)['workflowId'] ?? null;
+
+        return is_string($owner) && $owner !== $runId;
     }
 
     /**
