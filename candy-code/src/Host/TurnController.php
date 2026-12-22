@@ -1397,8 +1397,9 @@ final class TurnController
         $attemptCompactor = $compaction->attemptCompactor($compactor, $history)->withExchangeSummaries($summaries + [
             StateSummaryTemplate::SUMMARY_KEY => CompactionService::heuristicState($history)->render(),
         ]);
-        $compactedWire = CompactionService::withUserPrompts($attemptCompactor->compact($wireHistory), $history, $tokenLimit, $attemptCompactor);
-        $savedPercentage = $attemptCompactor->savingsPercentage();
+        $condensed = $attemptCompactor->compact($wireHistory);
+        $compactedWire = CompactionService::withUserPrompts($condensed, $history, $tokenLimit, $attemptCompactor);
+        $savedPercentage = CompactionService::savings($attemptCompactor, $wireHistory, $condensed, $compactedWire);
 
         if ($savedPercentage > 0) {
             $compactedHistory = CompactionService::messagesFromWire($compactedWire, $history);

@@ -200,12 +200,14 @@ what you typed instead (`Context\Compaction\UserPrompts`): every prompt and
 mid-turn message in the condensed part goes into one row beside the state block,
 and after a step summary below it. Rows the harness wrote itself (turn state,
 background results, `/goal` follow-ups, reminders) are not among them; each row records who wrote it
-(`Context\RowOrigin`). A row of carried messages that lost that record, because an
-older version saved the session, is kept whole but is not read as your words. They may take 10% of the context window, at most 20,000
+(`Context\RowOrigin`). They may take 10% of the context window, at most 20,000
 tokens. Past that the first message and the newest ones stay, a message too long
 for its share keeps its start and end, and each cut is marked where it was made,
 with the refs `Recall` can bring back while the rows are still in the
-conversation. A later compaction takes the row in and adds to it.
+conversation. A later compaction takes the row in and adds to it. A row of carried
+messages that lost its record, because an older version saved the session, is kept
+as text and is not read as your words; all such rows together get the same limit,
+with the same marks where something was cut.
 
 **Rows are hidden, not deleted.** Compaction marks the condensed rows as
 display-only: they stay in your transcript (and in the saved session), the

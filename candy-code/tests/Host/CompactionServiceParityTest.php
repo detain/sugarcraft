@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tests\Host;
 use PHPUnit\Framework\TestCase;
 use React\Promise\PromiseInterface;
 use SugarCraft\Core\AsyncCmd;
+use SugarCraft\Code\Util\TokenEstimate;
 use SugarCraft\Core\KeyType;
 use SugarCraft\Core\Msg\KeyMsg;
 use SugarCraft\Code\Backend;
@@ -351,9 +352,10 @@ final class CompactionServiceParityTest extends TestCase
     /**
      * An older version saves the row without its record. More than the bound on
      * earlier summaries, and maybe the only copy of what the user asked: every
-     * later compaction keeps it whole, and still takes none of it for their words.
+     * later compaction keeps it whole while it fits its limit, and still takes none
+     * of it for their words.
      */
-    public function testACarryRowThatLostItsRecordIsKeptWhole(): void
+    public function testACarryRowThatLostItsRecordIsKeptWholeWhileItFits(): void
     {
         $compact = static fn (array $history): array => CompactionService::new()->compactedHistory(
             ContextCompactor::new(),
@@ -385,6 +387,78 @@ final class CompactionServiceParityTest extends TestCase
             self::assertCount(1, $theirs);
             self::assertStringNotContainsString('Rule 1:', $theirs[0]->content, 'nothing vouches for its words');
         }
+    }
+
+    /**
+     * Each save by such a version leaves one more of these rows, so together they
+     * get what the recorded one gets. Otherwise a few of them fill a small window
+     * and the next prompt is refused, however often the session is compacted.
+     *
+     * @dataProvider unrecordedCarryRows
+     */
+    public function testCarryRowsThatLostTheirRecordShareOneLimit(int $saves, int $window, int $newer): void
+    {
+        $compact = static fn (array $history, int $limit): array => CompactionService::new()->compactedHistory(
+            ContextCompactor::new(),
+            '',
+            $history,
+            [],
+            static fn (): int => $limit,
+            static fn (array $rows): int => 0,
+        );
+        $prompts = static function (string $round, int $count): array {
+            $rows = [];
+            for ($i = 1; $i <= $count; $i++) {
+                $rows[] = Message::user(str_pad("Round {$round} rule {$i}: ", 3_000, "keep part {$i} as it is. "));
+                $rows[] = Message::assistant("noted {$i}");
+            }
+
+            return $rows;
+        };
+        $texts = static fn (array $history): array => array_values(array_filter(
+            Message::agentVisible($history),
+            static fn (Message $m): bool => UserPrompts::opensAsCarryRow($m->content) && !UserPrompts::isCarryRow($m),
+        ));
+
+        // Written while the session had a large window.
+        $history = [];
+        for ($save = 1; $save <= $saves; $save++) {
+            $history = array_map(
+                static fn (Message $m): Message => UserPrompts::isCarryRow($m) ? $m->withOrigin(null) : $m,
+                $compact([...$history, ...$prompts("s{$save}", 30)], 200_000),
+            );
+        }
+        self::assertCount(min(2, $saves), $texts($history), 'the last save\'s, and what the ones before it left');
+        $history = [...$history, ...$prompts('new', $newer)];
+
+        $chat = new Chat(history: $history, inputBuf: 'go on', backend: self::window($window));
+        [$next] = $chat->update(new KeyMsg(KeyType::Enter, ''));
+        self::assertTrue($next->inFlight, 'the next prompt is accepted');
+        self::assertCount(1, $texts($next->history), 'and what it is sent with is the shortened row');
+
+        $again = $history;
+        foreach ([1, 2] as $round) {
+            $again = $compact([...$again, ...self::exchanges()], $window);
+            self::assertFalse(ContextCompactor::new()->shouldCompactForeground(CompactionService::compactionWire($again), $window));
+            $held = $texts($again);
+            self::assertCount(1, $held);
+            self::assertLessThan(UserPrompts::budgetFor($window) + 500, TokenEstimate::ofText($held[0]->content));
+            self::assertStringContainsString('Round s1 rule 1: ', $held[0]->content, 'the first message');
+            self::assertStringContainsString("Round s{$saves} rule 20: ", $held[0]->content, 'and the newest: the ten after it were still rows of their own');
+            self::assertMatchesRegularExpression('/^\[messages \d+-\d+ were left out to save space\]$/m', $held[0]->content, 'the gap is stated');
+            self::assertSame($held[0]->content, ($first ??= $held[0])->content, "round {$round}: cut once, not a little more each time");
+            foreach (array_filter(Message::agentVisible($again), UserPrompts::isCarryRow(...)) as $theirs) {
+                self::assertStringNotContainsString('Round s1 ', $theirs->content, 'nothing vouches for its words');
+            }
+        }
+    }
+
+    /** @return iterable<string, array{int, int, int}> */
+    public static function unrecordedCarryRows(): iterable
+    {
+        yield 'two saves in a window of 32,000' => [2, 32_000, 30];
+        yield 'three saves in a window of 64,000' => [3, 64_000, 30];
+        yield 'nothing else left to condense' => [2, 32_000, 0];
     }
 
     public function testTheSummaryRequestResolvesToTheServicesParseOfTheReply(): void

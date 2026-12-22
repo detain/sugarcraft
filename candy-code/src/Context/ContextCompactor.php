@@ -723,7 +723,7 @@ final class ContextCompactor
         // Stage 3: group similar consecutive exchanges
         $summarized = $this->groupSimilarExchanges($summarized);
 
-        $this->lastSavingsPercentage = $this->calculateSavingsPercentage($messages, [...$summarized, ...$preserved]);
+        $this->lastSavingsPercentage = $this->savingsBetween($messages, [...$summarized, ...$preserved]);
 
         return [...$summarized, ...$preserved];
     }
@@ -1628,7 +1628,9 @@ final class ContextCompactor
                 if (self::isUnmarkedCarryRow((string) $role, (string) $content)) {
                     // Perhaps the only copy of what the user asked, so it is
                     // neither clipped nor counted against the bound on earlier
-                    // summaries. Nothing says so for certain: it stays text.
+                    // summaries. Nothing says so for certain: it stays text. The
+                    // host, which knows the window, bounds all of them together
+                    // ({@see \SugarCraft\Code\Host\CompactionService::withUserPrompts()}).
                     $summaries[] = ['role' => 'assistant', 'content' => (string) $content];
                     continue;
                 }
@@ -1962,7 +1964,7 @@ final class ContextCompactor
      * @param array<array{role:string,content:string}> $original
      * @param array<array{role:string,content:string}> $compacted
      */
-    private function calculateSavingsPercentage(array $original, array $compacted): int
+    public function savingsBetween(array $original, array $compacted): int
     {
         $originalTokens = $this->countTokens($original);
         $compactedTokens = $this->countTokens($compacted);

@@ -115,6 +115,53 @@ final class UserPromptsTest extends TestCase
         $this->assertSame(2, $typed->total, 'pasted by the user it is one message of theirs');
     }
 
+    public function testRowsWithoutTheMarkAreCutTogetherAndEveryCutIsStated(): void
+    {
+        $row = static fn (string ...$texts): string => (string) UserPrompts::fromRows(array_map(Message::user(...), $texts))->carryRow();
+        $older = $row('Never push.', str_repeat('old words ', 400));
+        $newer = $row(str_repeat('new words ', 400), 'Tag the release.');
+
+        $this->assertSame([$newer, $older], UserPrompts::unrecordedWithin([$newer, $older], 5_000), 'as they are while they fit');
+
+        [$held] = $cut = UserPrompts::unrecordedWithin([$newer, $older], 300);
+        $this->assertCount(1, $cut);
+        $this->assertTrue(UserPrompts::opensAsCarryRow($held));
+        $this->assertStringContainsString("<user-prompt n=\"1\" bytes=\"11\">\nNever push.\n", $held);
+        $this->assertStringContainsString("<user-prompt n=\"4\" bytes=\"16\">\nTag the release.\n", $held);
+        $this->assertStringContainsString('[message 2 was left out to save space]', $held);
+        $this->assertStringContainsString('bytes of this message were cut here to save space', $held);
+        $this->assertSame($cut, UserPrompts::unrecordedWithin($cut, 300), 'cut once');
+
+        [$none] = UserPrompts::unrecordedWithin([$newer, $older], 0);
+        $this->assertStringEndsWith("\n[messages 1-4 were left out to save space]", $none, 'even with no room it says so');
+        $this->assertSame([$none], UserPrompts::unrecordedWithin([$none], 0));
+    }
+
+    /** @dataProvider changedRows */
+    public function testARowThatDoesNotReadBackIsCutAsOneText(string $body): void
+    {
+        $row = '[summary] ' . UserPrompts::HEADING . " (2):\n" . $body . "\n" . str_repeat('and more ', 400) . 'to the end';
+
+        $this->assertSame([$row], UserPrompts::unrecordedWithin([$row], 5_000));
+        [$held] = UserPrompts::unrecordedWithin([$row], 300);
+
+        $this->assertStringContainsString("(1):\n", $held);
+        $this->assertStringContainsString($body, $held);
+        $this->assertStringContainsString('bytes of this message were cut here to save space', $held);
+        $this->assertStringContainsString('to the end', $held);
+        $this->assertSame([$held], UserPrompts::unrecordedWithin([$held], 300), 'and reads back from then on');
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function changedRows(): iterable
+    {
+        yield 'no messages at all' => ['Plain words.'];
+        yield 'a count past the end' => ["<user-prompt n=\"1\" bytes=\"999999999999\">\nNever push.\n</user-prompt>"];
+        yield 'a count that is short' => ["<user-prompt n=\"1\" bytes=\"5\">\nNever push.\n</user-prompt>"];
+        yield 'numbers out of order' => ["<user-prompt n=\"2\" bytes=\"1\">\na\n</user-prompt>\n<user-prompt n=\"1\" bytes=\"1\">\nb\n</user-prompt>"];
+        yield 'a tag that is not one' => ['<user-prompt n="x">'];
+    }
+
     public function testACarryRowNeverDropsWhatWasAlreadyCollected(): void
     {
         $row = static fn (string ...$texts): Message => Message::assistant((string) UserPrompts::fromRows(array_map(Message::user(...), $texts))->carryRow())

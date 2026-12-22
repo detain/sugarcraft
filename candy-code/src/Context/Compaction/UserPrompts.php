@@ -171,9 +171,11 @@ final readonly class UserPrompts
     /** The section as the model reads it, or '' with no message to carry. */
     public function render(): string
     {
-        if ($this->entries === []) {
-            return '';
-        }
+        return $this->entries === [] ? '' : $this->section();
+    }
+
+    private function section(): string
+    {
         $out = [self::HEADING . ' (' . $this->total . '):', self::NOTE];
         $next = 1;
         foreach ($this->entries as $entry) {
@@ -206,11 +208,46 @@ final readonly class UserPrompts
      * Whether $content opens as {@see carryRow()} writes it, whoever wrote it. A
      * version that knows no record of the row drops it when it saves, so such an
      * assistant row may hold the only copy of what the user asked: a compaction
-     * keeps it whole, as text ({@see isCarryRow()} still refuses its words).
+     * keeps it, as text ({@see unrecordedWithin()}; {@see isCarryRow()} still
+     * refuses its words).
      */
     public static function opensAsCarryRow(string $content): bool
     {
         return preg_match('/\A(?:\[\d+x\] )*\[summary\] (?:\[\d+x\] )*' . preg_quote(self::HEADING, '/') . ' \(\d+\):\n/', $content) === 1;
+    }
+
+    /**
+     * The rows that only open as a carried one ({@see opensAsCarryRow()}), held
+     * together to $budget tokens: as they are when they fit, and otherwise one
+     * row of the same form with the first and the newest of their messages and a
+     * line for each cut. Text like them, so the caller records no origin on it.
+     *
+     * A row that does not read back message by message, because something changed
+     * it, counts as one message: nothing in it is dropped without a word.
+     *
+     * @param list<string> $rows as they stand in the history: a compaction puts
+     *                           its row ahead of the earlier ones, so newest first
+     * @return list<string>
+     */
+    public static function unrecordedWithin(array $rows, int $budget): array
+    {
+        $entries = [];
+        $total = 0;
+        foreach (array_reverse(array_unique($rows)) as $row) {
+            [$read, $count, $exact] = self::read($row);
+            if (!$exact) {
+                $body = (string) preg_replace('/\A[^\n]*\n(?:' . preg_quote(self::NOTE, '/') . '\n)?/', '', $row);
+                [$read, $count] = [[['n' => 1, 'text' => $body, 'cut' => 0, 'ref' => null]], 1];
+            }
+            foreach ($read as $entry) {
+                $entries[] = ['n' => $entry['n'] + $total] + $entry;
+            }
+            $total += $count;
+        }
+        $all = new self($entries, $total);
+        $held = $all->within($budget);
+
+        return $held === $all ? $rows : [StateSummaryTemplate::ROW_PREFIX . $held->section()];
     }
 
     /**
@@ -268,21 +305,47 @@ final readonly class UserPrompts
         if (!self::isCarryRow($row) || ($row instanceof Message && $row->uiOnly)) {
             return null;
         }
-        $content = $row instanceof AssistantMessage ? $row->content() : $row->content;
+        [$entries, $total] = self::read($row instanceof AssistantMessage ? $row->content() : $row->content);
 
+        return new self($entries, $entries === [] ? $total : max($total, $entries[array_key_last($entries)]['n']));
+    }
+
+    /**
+     * The messages in a row's text, how many it says there were, and whether
+     * that is all it holds, every message in order and closed where its byte
+     * count ends.
+     *
+     * @return array{0: list<Entry>, 1: int, 2: bool}
+     */
+    private static function read(string $content): array
+    {
         $entries = [];
-        $total = preg_match('/ \((\d+)\):\n/', $content, $m) === 1 ? (int) $m[1] : 0;
-        $at = 0;
+        $total = preg_match('/ \((\d{1,9})\):\n/', $content, $m) === 1 ? (int) $m[1] : 0;
+        $close = "\n</user-prompt>";
+        $exact = true;
+        $rest = '';
+        $at = $from = $last = 0;
         while (($at = strpos($content, '<user-prompt n="', $at)) !== false) {
             if (preg_match(self::ENTRY_PATTERN, $content, $m, 0, $at) !== 1) {
+                $exact = false;
                 break;
             }
             $start = $at + \strlen($m[0]);
-            $entries[] = ['n' => (int) $m[1], 'text' => substr($content, $start, (int) $m[2]), 'cut' => (int) ($m[3] ?? 0), 'ref' => null];
-            $at = $start + (int) $m[2];
+            $end = min(\strlen($content), $start + (int) $m[2]);
+            $entries[] = ['n' => (int) $m[1], 'text' => substr($content, $start, $end - $start), 'cut' => (int) ($m[3] ?? 0), 'ref' => null];
+            $exact = $exact && (int) $m[1] > $last && (int) $m[1] <= $total && (int) ($m[3] ?? 0) < \PHP_INT_MAX
+                && substr_compare($content, $close, $end, \strlen($close)) === 0;
+            $last = (int) $m[1];
+            $rest .= substr($content, $from, $at - $from);
+            $at = $end;
+            $from = min(\strlen($content), $end + \strlen($close));
         }
+        $rest .= substr($content, $from);
+        // What is left of a whole row: its heading, the note and the gap lines.
+        $known = '/^(?:(?:\[\d+x\] |\[summary\] )*' . preg_quote(self::HEADING, '/') . ' \(\d+\):|' . preg_quote(self::NOTE, '/')
+            . '|\[messages? \d+(?:-\d+)? (?:was|were) left out to save space[^\n]*\])$/m';
 
-        return new self($entries, $entries === [] ? $total : max($total, $entries[array_key_last($entries)]['n']));
+        return [$entries, $total, $exact && trim((string) preg_replace($known, '', $rest)) === ''];
     }
 
     /** @param list<Entry> $kept */

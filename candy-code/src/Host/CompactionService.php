@@ -254,8 +254,9 @@ final class CompactionService
             $summaries[StateSummaryTemplate::SUMMARY_KEY] = self::heuristicState($baseHistory)->render();
         }
         $compactor = $attemptCompactor->withExchangeSummaries($summaries);
-        $compactedWire = self::withUserPrompts($compactor->compact($wireHistory), $baseHistory, $tokenLimit(), $compactor);
-        $savingsPercentage = $compactor->savingsPercentage();
+        $condensed = $compactor->compact($wireHistory);
+        $compactedWire = self::withUserPrompts($condensed, $baseHistory, $tokenLimit(), $compactor);
+        $savingsPercentage = self::savings($compactor, $wireHistory, $condensed, $compactedWire);
 
         $compactedHistory = self::messagesFromWire($compactedWire, $baseHistory);
 
@@ -454,6 +455,9 @@ final class CompactionService
      * count this list and {@see intraExchangeTruncation()} needs it aligned
      * with them index for index.
      *
+     * Rows that only read as such a one, their record lost, are held together to
+     * the same limit and stay text ({@see UserPrompts::unrecordedWithin()}).
+     *
      * The messages never cost the user a turn: where they alone would put the
      * result over the tier that refuses it, they take less, down to nothing.
      *
@@ -476,14 +480,32 @@ final class CompactionService
         $stillThere = array_column(array_filter($front, static fn (array $row): bool => ($row['role'] ?? '') === 'user'), 'content');
         $prompts = UserPrompts::fromRows(\array_slice($visible, 0, count($visible) - $preserved), kept: $stillThere);
         $at = StateSummaryTemplate::isStateRow((string) ($front[0]['content'] ?? '')) ? 1 : 0;
-        $build = static function (int $budget) use ($prompts, $front, $tail, $at): array {
+        $rows = [...$front, ...$tail];
+        // By place, the unchanged end included: a session with nothing new to
+        // condense hands every row back as it was. There, only a row a compaction
+        // wrote, never a reply of the model's own.
+        $unrecorded = array_filter($rows, static function (array $row, int $index) use ($front, $visible, $preserved): bool {
+            $own = $index < count($front) ? null : $visible[count($visible) - $preserved + $index - count($front)];
+
+            return ($row['role'] ?? '') === 'assistant'
+                && UserPrompts::opensAsCarryRow((string) ($row['content'] ?? ''))
+                && !UserPrompts::isCarryRow($row)
+                && ($own === null || (!$own->userVisible && $own->toolCalls === [] && $own->toolResults === []));
+        }, \ARRAY_FILTER_USE_BOTH);
+        $build = static function (int $budget) use ($prompts, $rows, $at, $unrecorded): array {
             $carried = $prompts->within($budget)->carryRow();
+            $texts = array_values(array_column($unrecorded, 'content'));
+            $held = UserPrompts::unrecordedWithin($texts, $budget);
+            if ($held !== $texts) {
+                $rows = array_diff_key($rows, \array_slice($unrecorded, 1, null, true));
+                $rows[array_key_first($unrecorded)] = ['role' => 'assistant', 'content' => $held[0]];
+                $rows = array_values($rows);
+            }
 
             return [
-                ...\array_slice($front, 0, $at),
+                ...\array_slice($rows, 0, $at),
                 ...($carried === null ? [] : [['role' => 'assistant', 'content' => $carried, 'origin' => RowOrigin::Carried->value]]),
-                ...\array_slice($front, $at),
-                ...$tail,
+                ...\array_slice($rows, $at),
             ];
         };
 
@@ -491,7 +513,7 @@ final class CompactionService
         $full = $build($budget);
         $refused = static fn (array $rows): bool => $compactor !== null && $tokenLimit > 0
             && $compactor->shouldCompactForeground($rows, $tokenLimit);
-        if ($prompts->isEmpty() || !$refused($full) || $refused($build(0))) {
+        if (($prompts->isEmpty() && $unrecorded === []) || !$refused($full) || $refused($build(0))) {
             return $full;
         }
         do {
@@ -500,6 +522,25 @@ final class CompactionService
         } while ($budget > 0 && $refused($rows));
 
         return $rows;
+    }
+
+    /**
+     * What a compaction of $before saved, in percent: what $compactor measured
+     * for $condensed, its own result, or more when {@see withUserPrompts()} then
+     * made $wire shorter still. A session whose only surplus is carried rows
+     * without a record has nothing else to save, and at 0 the result is not used.
+     *
+     * @param array<array{role:string,content:string}> $before
+     * @param array<array{role:string,content:string}> $condensed
+     * @param array<array{role:string,content:string}> $wire
+     */
+    public static function savings(ContextCompactor $compactor, array $before, array $condensed, array $wire): int
+    {
+        $measured = $compactor->savingsPercentage();
+
+        return $compactor->savingsBetween($condensed, $wire) > 0
+            ? max($measured, $compactor->savingsBetween($before, $wire))
+            : $measured;
     }
 
     /**
