@@ -113,7 +113,9 @@ down to every sub-agent regardless of what the preset asks, because bypass is
 allow-all by construction and a human who launched the session in it chose
 that for the whole tree of work; the preset's tool grants still scope which
 tools exist, and the breaker/deny-rule/policy floor still refuses. A
-background (`--resume`-daemon) delegation inherits the same way. The session's gate judges every
+background (`--resume`-daemon) delegation inherits the same way, and its daemon
+judges by the rules and the mode of the session's own launch: the file `--config`
+named and `--permission-mode` hold there too ([`BACKGROUND.md`](BACKGROUND.md#background-sessions)). The session's gate judges every
 call the sub-agent makes, exactly as it judges the caller's own; when the preset
 asks for a stricter mode, the sub-agent's own gate (`AgentManager::createSubAgent()`,
 built for that mode) judges each call as well, and both must allow it. So a
@@ -1706,7 +1708,8 @@ frozen under one answer and judged under another. Both print one launch
 notice naming what they take away (stderr and the transcript), and both are
 carried verbatim across a `/new` relaunch by `SessionRelaunch` — including
 their `=false` forms, so a wrapper can outvote an alias and the restart
-re-judges exactly what was typed.
+re-judges exactly what was typed. A background session started from such a
+launch is held to them as well.
 
 ## Sandbox
 

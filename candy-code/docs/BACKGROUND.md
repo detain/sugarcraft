@@ -166,6 +166,15 @@ separate line when the process is up.
 - A background session has no one at its terminal to answer a permission prompt. A
   call that needs approval is refused at the daemon's console approver, unless your
   permission rules already allow it. Set those rules before you start the session.
+- A background session, a `/bg` task as well as a workflow run or a background `Task`,
+  reads the settings of the launch that started it: the file `--config` named (its
+  provider, permission mode and rules, not those of `~/.candy-code/config.json`), and
+  `--restricted` and `--safe-mode` when they were given. A file that is gone by then
+  ends the session before anything runs. Work handed over by the session, a workflow
+  run, its resume or a `Task`, also starts in the mode `--permission-mode` named, and
+  never in a wider one than the session is in at that moment. An answer you gave in the
+  session, "always allow" among them, stays there
+  ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)).
 - `/fork` shares the spawn path, and `/bg` has no argument-less form. An empty `/bg`
   prints usage. It does not background the live conversation.
 - While it works, a `/bg` or `/fork` session is in the agent strip as `bg` or

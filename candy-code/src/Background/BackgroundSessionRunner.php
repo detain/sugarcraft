@@ -416,6 +416,7 @@ final class BackgroundSessionRunner
     {
         OpcacheFlags::hold();
         \SugarCraft\Code\Agents\ScratchSessions::inherit($config['sessions'] ?? null);
+        InheritedLaunch::adopt($config['launch'] ?? null);
         if ($inboxKey !== null && \preg_match('/^[0-9a-f]{64}$/D', $inboxKey) === 1) {
             AgentInbox::adoptLaunchKey((string) \hex2bin($inboxKey));
         }
@@ -1263,6 +1264,7 @@ final class BackgroundSessionRunner
      * it asks there, which is the behaviour that path wants anyway; the probe
      * is the single source of truth either way.
      *
+     * @throws \RuntimeException when the file `--config` named to the launch is gone
      * @throws PermissionConfigException when the launch's permission policy is
      *         present and unusable — the one failure the fallback cannot help
      *         with, reported by {@see self::executeTask()} as a task failure
@@ -1270,6 +1272,7 @@ final class BackgroundSessionRunner
      */
     public function backend(): Backend
     {
+        InheritedLaunch::requireConfig();
         $root = $this->workingDirectory !== '' ? $this->workingDirectory : null;
 
         if ($this->model !== '' && $this->model !== 'unknown') {

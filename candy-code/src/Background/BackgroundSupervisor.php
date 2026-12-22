@@ -1073,7 +1073,13 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
         ?string $permissionMode = null,
         ?float $permissionAskTimeout = null,
     ): PromiseInterface {
-        $permissionMode = $permissionMode ?? $this->spawnPermissionMode;
+        $permissionMode ??= $this->spawnPermissionMode;
+        if ($delegation !== null && $delegation !== []) {
+            // Work the session hands on starts in the mode `--permission-mode`
+            // named, as the session did: read from the settings file only, a
+            // stricter mode there would refuse what the session may do.
+            $permissionMode ??= \SugarCraft\Code\Cli\LaunchContext::permissionModeOverride();
+        }
         if ($permissionMode !== null && \SugarCraft\Code\Permissions\PermissionMode::tryFrom($permissionMode) === null) {
             throw new \InvalidArgumentException("not a permission mode: {$permissionMode}");
         }
@@ -1640,6 +1646,10 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
             // A run in the daemon still belongs to this session.
             'sessions' => \SugarCraft\Code\Agents\ScratchSessions::current(),
         ];
+        $launch = InheritedLaunch::pack();
+        if ($launch !== []) {
+            $config['launch'] = $launch;
+        }
         // Absent is no bound: a background session carries no default
         // timeout, so the daemon arms a deadline only when one was set.
         if ($timeoutSeconds !== null && $timeoutSeconds > 0) {

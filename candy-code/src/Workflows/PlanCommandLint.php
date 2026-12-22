@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Workflows;
 
+use SugarCraft\Code\Cli\LaunchContext;
 use SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook;
 use SugarCraft\Code\Hooks\HookDispatcher;
 use SugarCraft\Code\Permissions\PermissionAction;
@@ -238,7 +239,7 @@ final class PlanCommandLint
                 : 'no permission rule matches this line. Put it in a script file and run that.')];
         }
 
-        return [$severity, "{$refused} A command stage cannot ask. To let it run, add this to \"permissionRules\" in ~/.candy-code/config.json, which a session reads when it starts: "
+        return [$severity, "{$refused} A command stage cannot ask. To let it run, add this to \"permissionRules\" in " . (LaunchContext::configPathOverride() ?? '~/.candy-code/config.json') . ", which a session reads when it starts: "
             . json_encode(['pattern' => $rule, 'action' => 'allow'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . '.'
             . (str_starts_with($rule, 'Bash(cd ') ? ' With "cwd" the gate reads `cd ./<dir> && <command>`, so a rule for the command alone does not match.' : '')];
     }

@@ -125,6 +125,7 @@ candy-code/tests/Tools/WorkflowToolForkTest.php	7.256	8
 candy-code/tests/Server/SessionExportPagingTest.php	7.237	10
 candy-code/tests/App/UntouchedDockWidthSweepTest.php	7.233	16
 candy-code/tests/Agents/TaskListCasAndCycleTest.php	7.176	16
+candy-code/tests/Background/InheritedLaunchTest.php	7.100	9
 candy-code/tests/Observability/AsyncOtlpTransportTest.php	7.052	8
 candy-code/tests/Support/ForkedChildReaperAdoptionTest.php	7.042	6
 candy-code/tests/Tools/ShellSendTest.php	7.022	18

@@ -70,12 +70,18 @@ final class DelegatedPermissionGate
     }
 
     /**
-     * The mode a daemon nobody names one to launches in, '' for its default.
-     * It inherits the environment and reads the settings files; the flags of
-     * this launch are not its own ({@see BackgroundSessionRunner::backend()}).
+     * The mode a daemon that takes on this session's work launches in when the
+     * supervisor names none, '' for its default: `--permission-mode` of this
+     * launch ({@see BackgroundSupervisor::spawnSessionAsync()}), the
+     * environment it inherits, or the settings files this launch reads
+     * ({@see InheritedLaunch}).
      */
     private static function launchMode(): string
     {
+        $flag = \SugarCraft\Code\Cli\LaunchContext::permissionModeOverride();
+        if ($flag !== null) {
+            return $flag;
+        }
         $env = getenv('CANDY_CODE_PERMISSION_MODE');
         if (is_string($env) && $env !== '') {
             return $env;
