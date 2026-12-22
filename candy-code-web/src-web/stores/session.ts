@@ -563,7 +563,7 @@ function setup(sessionId: string) {
       }
       sentMessages.asking(key)
       const found = await lookUp([key])
-      if (found === null) throw failure.kind === 'outcome_unknown' ? unknown({ text, box }) : failure
+      if (found === null) throw failure.kind === 'outcome_unknown' ? outcomeUnknown('session.send') : failure
       if (found === 'cannot say') {
         lost(key, text, box)
         throw failure.kind === 'outcome_unknown' ? unknown({ text, box }) : failure
@@ -681,7 +681,7 @@ function setup(sessionId: string) {
     const open = mine.filter(({ key }) => sentMessages.stands(key))
     if (found === null) {
       settled = false
-      for (const message of open) say(unknownText(message))
+      if (open.length > 0) say(outcomeUnknown('session.send').message)
       return false
     }
     settled = true
@@ -723,7 +723,8 @@ function setup(sessionId: string) {
   }
 
   /**
-   * What stands on the page of a message nobody can tell about. Its text is in
+   * What stands on the page of a message this server can never tell about; one
+   * that was only not told yet is asked about again by Enter. Its text is in
    * a box as a rule, and Enter is how it goes out again; it is not where
    * something else was typed instead while the server could not be asked.
    */

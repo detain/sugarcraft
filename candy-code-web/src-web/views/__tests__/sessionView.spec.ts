@@ -105,7 +105,7 @@ describe('typing while a message is on its way', () => {
     expect(wire.sent('session.send')).toHaveLength(0)
   })
 
-  it('says of one nobody can tell about, once, where its text is and what sends it', async () => {
+  it('says of one the server failed to look up, once, that nobody knows, and not that Enter sends it', async () => {
     const wrapper = await openSession()
     await input(wrapper).setValue('hello')
     await input(wrapper).trigger('keydown', { key: 'Enter' })
@@ -124,7 +124,7 @@ describe('typing while a message is on its way', () => {
     }
     const page = wrapper.find('.dock').text()
     expect(page.match(/may or may not have been done/g)).toHaveLength(1)
-    expect(wrapper.find('[data-testid="session-error"]').text()).toMatch(/the text is back in the box, and Enter sends it/)
+    expect(page).not.toContain('Enter sends it')
     expect(useLayoutStore().draft('s1')).toBe('hello')
     expect(useSessionStore('s1').sendNotice, 'both said it').toContain('may or may not have been done')
   })
