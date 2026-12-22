@@ -22,7 +22,9 @@ namespace SugarCraft\Code\Workflows;
  *
  * `hash` is the fan-out identity ({@see FanOutIdentity}),
  * `item` the identity of the item value, and each step's `hash` its own
- * declaration — the stage-level cache law, one and two floors lower. The
+ * declaration — the stage-level cache law, one and two floors lower. Like
+ * the stages of an edited plan, the steps carry as a prefix: the first one that
+ * runs again runs every later one again ({@see stepsStanding()}). The
  * `hash`, `item`, `typedKey` and `rounds` fields are ledger-only: {@see publishedRow()}
  * strips them, so the stage's JSON document is byte-identical to a run
  * that never paused.
@@ -179,6 +181,24 @@ final class MapItemLedger
         }
 
         return $row['steps'];
+    }
+
+    /**
+     * $priorSteps while the chain still follows them, null from the first
+     * place it does not: a step added, removed, moved, or skipped by one pass
+     * and not by the other. A later step's row answers what the steps before
+     * it said, so it stands only behind the same ones.
+     *
+     * @param array<string, mixed>|null $priorSteps
+     * @return array<string, mixed>|null
+     */
+    public static function stepsStanding(?array $priorSteps, int $position, string $name, bool $skipped): ?array
+    {
+        if ($priorSteps === null || (array_keys($priorSteps)[$position] ?? null) !== $name) {
+            return null;
+        }
+
+        return (($priorSteps[$name]['status'] ?? null) === 'skipped') === $skipped ? $priorSteps : null;
     }
 
     /**

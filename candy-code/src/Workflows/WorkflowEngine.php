@@ -7611,12 +7611,14 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
 
             if (is_array($step['when'] ?? null) && !StageCondition::evaluate($step['when'], $itemContext)) {
+                $priorSteps = MapItemLedger::stepsStanding($priorSteps, count($ledgerSteps), $name, true);
                 $stepRows[$name] = ['status' => 'skipped'];
                 $ledgerSteps[$name] = $stepRows[$name];
                 continue;
             }
 
             $stepHash = self::planStageHash($step);
+            $priorSteps = MapItemLedger::stepsStanding($priorSteps, count($ledgerSteps), $name, false);
             $prior = MapItemLedger::carriedStep($priorSteps, $name, $stepHash);
             if ($prior !== null) {
                 // The step's declaration is unchanged since a previous pass
@@ -7634,6 +7636,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
             // A loop mid-way through its rounds resumes from the ledger's row;
             // each settled round goes to it as it lands.
             $rounds = MapItemLedger::recordedRounds($priorSteps, $name, $stepHash);
+            // Whatever ran after this step was given what it answered then.
+            $priorSteps = null;
             $onRound = function (ReviewFixState $state) use (&$rounds, $onStep, $ledgerSteps, $name, $stepHash): void {
                 $rounds = $state->toArray();
                 if ($onStep !== null) {

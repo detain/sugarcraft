@@ -716,6 +716,53 @@ final class WorkflowKillResumeTest extends TestCase
         ]));
     }
 
+    private const STEPS_PLAN = <<<'YAML'
+        name: steps
+        stages:
+          - name: each
+            type: map
+            from: {glob: "files/*.txt"}
+            steps:
+              - {name: a, prompt: "a"}
+              - {name: b, prompt: "b on {{a.output}}"}
+              - {name: s, prompt: "s", when: {step: a, contains: "never"}}
+              - {name: c, prompt: "c on {{prevResult}}"}
+              - {name: d, prompt: "d"}
+        YAML;
+
+    /** @return iterable<string, array{array<string, string>, list<string>}> the edit, and what the resume runs */
+    public static function stepEdits(): iterable
+    {
+        yield 'none' => [[], ['d']];
+        yield 'a middle step' => [['"b on {{a.output}}"' => '"b2 on {{a.output}}"'], ['b2 on ok', 'c on ok', 'd']];
+        yield 'a step taken out' => [['      - {name: b, prompt: "b on {{a.output}}"}' . "\n" => ''], ['c on ok', 'd']];
+        yield 'a step put in' => [['      - {name: b,' => "      - {name: n, prompt: \"n\"}\n      - {name: b,"], ['n', 'b on ok', 'c on ok', 'd']];
+        yield 'a skipped step no longer skipped' => [['contains: "never"' => 'contains: "ok"'], ['s', 'c on ok', 'd']];
+    }
+
+    /**
+     * A step's answer was made from the answers before it, so an item goes on
+     * from the first step that differs and keeps nothing after it.
+     *
+     * @dataProvider stepEdits
+     * @param array<string, string> $edit
+     * @param list<string> $dispatched
+     */
+    public function testAnItemRunsAgainFromTheFirstStepThatChanged(array $edit, array $dispatched): void
+    {
+        $this->files('a');
+        $this->failures = ['d' => 1];
+        $runId = $this->engine()->runPlan($this->plans()->fromYamlString(self::STEPS_PLAN), self::STEPS_PLAN)->workflowId;
+        unlink($this->root . '/prompts');
+        $edited = strtr(self::STEPS_PLAN, $edit);
+        self::assertSame($edit === [], $edited === self::STEPS_PLAN);
+
+        $resumed = $this->engine()->resumePlan($runId, $this->plans()->fromYamlString($edited), $edited);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($dispatched, $this->prompts());
+    }
+
     /** A budget pause is not the row's failure, so it is not written on the board as one. */
     public function testAnItemABudgetStoppedGoesBackToPendingAndResumes(): void
     {

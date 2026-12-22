@@ -1578,7 +1578,9 @@ Four rules to design around:
   pause). A resume carries
   completed items whole and continues an unfinished item at its first step
   that did not complete or whose declaration changed, with the carried steps'
-  `{{<step>.output}}` and typed rows restored. Items are matched by value,
+  `{{<step>.output}}` and typed rows restored. Every step after that one runs
+  again too, because it was given the old answer; so does every step after one
+  that was added, removed or moved. Items are matched by value,
   so a list that grew or was reordered costs only what is new. Editing the
   stage's name or what its `from:` selects drops the credit; `minSuccess`,
   `capture`, `when`, `loop`, and `chunk`, `max` and `settle` under `from:` do
