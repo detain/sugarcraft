@@ -29,8 +29,8 @@ use SugarCraft\Code\Config\Settings\UiSettings;
  * {@see AgentLiveRegistry::passed()}, never a clock: the registry's clock
  * moves only in `update()`, so a frame stays a pure function of state, and
  * the paint memo ({@see AgentLiveRegistry::paintedIsStale()}) repaints only
- * when a row actually ages out. Between turns the `code.agent-linger` tick
- * moves that clock while {@see lingering()} answers true.
+ * when a row actually ages out. Between turns one `code.agent-linger` tick
+ * moves that clock at {@see nextExpiry()}.
  *
  * BACKGROUND SESSIONS. A session's end is not a registry frame unless it is
  * a background `Task` run, so the session's end is stamped here, on the
@@ -191,29 +191,28 @@ final class AgentLinger
     }
 
     /**
-     * Whether anything listed is waiting to age out: a finished registry run
-     * or an ended background session still inside its linger. While true, the
-     * chat keeps a one-second tick that moves the registry's clock; the tick
-     * after the last one leaves drops it, so an idle session pays nothing.
+     * Seconds until the next listed row ages out (a finished registry run or
+     * an ended background session inside its linger), on the registry's
+     * stored clock, or null when none is waiting to. The chat arms one tick
+     * for that moment ({@see \SugarCraft\Code\Chat\AnimationClock}), so an
+     * ended agent costs nothing while it is listed, and an idle session pays
+     * nothing at all.
      */
-    public static function lingering(AgentLiveRegistry $live): bool
+    public static function nextExpiry(AgentLiveRegistry $live): ?float
     {
         $seconds = self::seconds();
         if ($seconds === 0) {
-            return false;
+            return null;
         }
+        $ends = array_filter(self::of($live)->sessions, static fn (?float $endedAt): bool => $endedAt !== null);
         foreach ($live->all() as $state) {
-            if ($state->isFinished() && self::runListed($live, $state, $seconds)) {
-                return true;
+            if ($state->isFinished() && $state->finishedAt !== null) {
+                $ends[] = $state->finishedAt;
             }
         }
-        foreach (self::of($live)->sessions as $endedAt) {
-            if ($endedAt !== null && !$live->passed($endedAt + $seconds)) {
-                return true;
-            }
-        }
+        $waiting = array_filter($ends, static fn (float $endedAt): bool => !$live->passed($endedAt + $seconds));
 
-        return false;
+        return $waiting === [] ? null : max(0.0, min($waiting) + $seconds - $live->animatedNow());
     }
 
     /**

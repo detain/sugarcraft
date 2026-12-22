@@ -1075,7 +1075,11 @@ model's thinking streams in full while it thinks, then folds into a collapsed
 or close it (`Ctrl+O` toggles the newest one). While it thinks, the row
 animates the registry spinner and counts turn-elapsed `M:SS`; sixty seconds
 without token growth append a `no tokens for M:SS · Esc Esc to cancel` stall
-hint (`CANDY_CODE_REDUCED_MOTION` parks the glyph but keeps the clock).
+hint (`CANDY_CODE_REDUCED_MOTION` parks the glyph but keeps the clock). Only
+the turn's own work counts: with a permission prompt or a question open the
+row reads `waiting for your answer` and both figures stand still. Every
+spinner and running clock on screen steps ten times a second, during a turn
+and while only background work runs, and nothing ticks when nothing runs.
 Any keystroke that edits the draft pulls a scrolled-up transcript frame back
 to the visible bottom; the wheel alone keeps your offset. A paste longer than
 ten lines or 2 KB collapses in the draft to a `[Pasted text #N +L lines]` chip

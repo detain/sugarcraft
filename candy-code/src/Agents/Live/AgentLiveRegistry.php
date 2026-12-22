@@ -37,15 +37,17 @@ use SugarCraft\Style\Style;
  * when that frame showed nothing that moves with the clock. So the App
  * brackets its paint with {@see beginPaint()} and {@see endPaint()}, and the
  * reads in between note what the frame depended on: the run set (by
- * {@see $version}), and the clock values it used. {@see paintedIsStale()}
- * then answers whether a later tick moved any of them.
+ * {@see $version}), and the clock's second. {@see paintedIsStale()}
+ * then answers whether a later tick moved any of them. The spinner and the
+ * elapsed figures that move by themselves are not notes of the frame:
+ * {@see AnimatedCells} keeps those and repaints them alone.
  *
  * A frame's clock reads count only when they could have reached the screen:
  * when the registry held a run still going, or when the frame showed a turn
- * in progress (its spinner and elapsed figures run on this clock whether or
- * not any agent is delegated). A frame that showed only settled runs can
- * read {@see now()} and {@see spinnerFrame()} freely (several renderers read
- * them before they know whether anything live is among their rows) without
+ * in progress (its figures run on this clock whether or not any agent is
+ * delegated). A frame that showed only settled runs can
+ * read {@see now()} freely (several renderers read
+ * it before they know whether anything live is among their rows) without
  * turning every tick into a repaint. The strip's linger check uses
  * {@see passed()}, a threshold read that only goes stale when its answer
  * flips.
@@ -65,14 +67,14 @@ final class AgentLiveRegistry
     public const SPINNER_ASCII = ['|', '/', '-', '\\'];
 
     /**
-     * Milliseconds per spinner frame: about 12 frames a second at most. S-U09:
-     * deliberately the app's own cadence, not sugar-forms' 100 ms
-     * {@see Spinner::intervalMs()} — the live strip repaints at 80 ms.
+     * Milliseconds per spinner frame: the period of the one animation clock
+     * ({@see \SugarCraft\Code\Chat\AnimationClock::TICK_SECONDS}), so every
+     * tick turns the glyph by one step.
      */
-    public const SPINNER_FRAME_MS = 80;
+    public const SPINNER_FRAME_MS = 100;
 
     /**
-     * Reduced-motion switch (review rv-a11y-4): when on, {@see frameAt()}
+     * Reduced-motion switch (review rv-a11y-4): when on, {@see nextFrame()}
      * answers one static frame and the spinner glyph never advances, while
      * elapsed-seconds movement still repaints. Gated HERE rather than at the
      * readers because every surface that draws the spinner (the transcript
@@ -129,9 +131,6 @@ final class AgentLiveRegistry
     /** {@see now()} as the paint read it, or null when it did not. */
     private ?float $paintedNow = null;
 
-    /** {@see spinnerFrame()} as the paint read it, or null when it did not. */
-    private ?int $paintedFrame = null;
-
     /** Whether a run was still going when the paint ended, so its clock reads were visible. */
     private bool $paintedLive = false;
 
@@ -171,7 +170,10 @@ final class AgentLiveRegistry
 
     private float $now;
 
-    private int $spinnerFrame;
+    private int $spinnerFrame = 0;
+
+    /** The clock when the spinner last stepped. */
+    private float $steppedAt;
 
     /**
      * @param \Closure(): float $clock seconds
@@ -179,7 +181,7 @@ final class AgentLiveRegistry
     private function __construct(private readonly \Closure $clock)
     {
         $this->now = ($clock)();
-        $this->spinnerFrame = self::frameAt($this->now);
+        $this->steppedAt = $this->now;
     }
 
     /**
@@ -372,7 +374,7 @@ final class AgentLiveRegistry
     public function advance(): bool
     {
         $now = ($this->clock)();
-        $frame = self::frameAt($now);
+        $frame = $this->nextFrame($now);
         $moved = $frame !== $this->spinnerFrame || (int) $now !== (int) $this->now;
         $this->now = $now;
         $this->spinnerFrame = $frame;
@@ -431,11 +433,17 @@ final class AgentLiveRegistry
     /** Index into {@see brailleFrames()} as of the last {@see advance()}. */
     public function spinnerFrame(): int
     {
-        if (self::$painting) {
-            $this->notesForThisPaint()->paintedFrame = $this->spinnerFrame;
-        }
-
         return $this->spinnerFrame;
+    }
+
+    /**
+     * The stored clock for a reader whose figure moves by itself
+     * ({@see AnimatedCells}): unlike {@see now()} it does not tie the whole
+     * frame to the clock.
+     */
+    public function animatedNow(): float
+    {
+        return $this->now;
     }
 
     /**
@@ -463,7 +471,7 @@ final class AgentLiveRegistry
     {
         self::$painting = false;
         foreach (self::$paintedRegistries ?? [] as $registry => $_) {
-            if ($registry->paintedNow !== null || $registry->paintedFrame !== null) {
+            if ($registry->paintedNow !== null) {
                 $registry->paintedLive = $registry->hasRunGoing();
             }
         }
@@ -520,9 +528,16 @@ final class AgentLiveRegistry
      * The glyph for spinner index $frame in the active frame set. The stored
      * index is a mod over {@see brailleFrames()}; the ASCII set is shorter and wraps
      * on its own count, so every reader must take the glyph through here
-     * rather than index a const directly.
+     * rather than index a const directly. While the App paints, the answer is
+     * the placeholder {@see AnimatedCells} turns into the current glyph.
      */
     public static function spinnerGlyph(int $frame): string
+    {
+        return AnimatedCells::spinner() ?? self::glyphAt($frame);
+    }
+
+    /** The glyph itself, also during a paint ({@see AnimatedCells::resolve()} puts it in). */
+    public static function glyphAt(int $frame): string
     {
         $frames = self::spinnerFrames();
         $count = count($frames);
@@ -545,7 +560,6 @@ final class AgentLiveRegistry
             $this->notesPaint = self::$paintNumber;
             $this->paintedVersion = null;
             $this->paintedNow = null;
-            $this->paintedFrame = null;
             $this->paintedLive = false;
             $this->paintedPending = null;
             $this->paintedPassed = null;
@@ -569,12 +583,12 @@ final class AgentLiveRegistry
             return false;
         }
 
-        return ($this->paintedNow !== null && $this->paintedNow !== $this->now)
-            || ($this->paintedFrame !== null && $this->paintedFrame !== $this->spinnerFrame);
+        // Whole seconds: every figure drawn from the clock prints them.
+        return $this->paintedNow !== null && (int) $this->paintedNow !== (int) $this->now;
     }
 
     /** Whether any run is queued or running. */
-    private function hasRunGoing(): bool
+    public function hasRunGoing(): bool
     {
         foreach ($this->states as $state) {
             if (!$state->isFinished()) {
@@ -599,13 +613,25 @@ final class AgentLiveRegistry
         return true;
     }
 
-    private static function frameAt(float $seconds): int
+    /**
+     * One step on when a frame's time has gone by since the last one. Counted
+     * per step and not read off the clock: a tick comes every frame's time
+     * give or take a few milliseconds, and a glyph taken from the time of day
+     * would stand still on one tick and skip a step on the next. The quarter
+     * off lets such a tick count, and still holds a second tab's pump, which
+     * moves the same clock in between, to the one cadence.
+     */
+    private function nextFrame(float $now): int
     {
         if (self::staticSpinner()) {
             return 0;
         }
+        if (abs($now - $this->steppedAt) * 1000 < self::SPINNER_FRAME_MS * 0.75) {
+            return $this->spinnerFrame;
+        }
+        $this->steppedAt = $now;
 
-        return intdiv((int) floor($seconds * 1000), self::SPINNER_FRAME_MS) % count(self::brailleFrames());
+        return ($this->spinnerFrame + 1) % count(self::brailleFrames());
     }
 
     /**

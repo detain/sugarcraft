@@ -121,7 +121,7 @@ final class AgentViewHeader
             }
             $elapsed = $state->elapsed($now);
             if ($elapsed !== null) {
-                $figures[] = [3, self::clock($elapsed)];
+                $figures[] = [3, AgentActivityLine::elapsed($state, $elapsed, $now)];
             }
             if ($state->tokens() > 0) {
                 $figures[] = [2, Lang::t('tui.agent.tokens', ['count' => TokenCount::compact($state->tokens())])];

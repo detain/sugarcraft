@@ -254,6 +254,7 @@ final class AgentSplitColumn
                 status: self::runStatus($run),
                 operation: self::safe($run->task),
                 elapsedSeconds: $run->elapsedSeconds(),
+                counting: $run->isCounting(),
                 tokensUsed: $run->tokensUsed,
                 costUsd: $run->costUsd,
                 contextTokens: $run->contextTokens,
@@ -308,6 +309,7 @@ final class AgentSplitColumn
                 // Telemetry keys off the RAW name — sanitising is a display
                 // concern and a sanitised key misses the map.
                 elapsedSeconds: $manager?->elapsedSeconds($name) ?? 0,
+                counting: $manager?->isCounting($name) ?? false,
                 tokensUsed: $manager?->tokensUsed($name) ?? 0,
                 costUsd: $manager?->costUsd($name) ?? 0.0,
             ),

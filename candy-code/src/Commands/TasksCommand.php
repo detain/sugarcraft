@@ -6,7 +6,9 @@ namespace SugarCraft\Code\Commands;
 
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\Agents\Live\WorkflowRunProjection;
+use SugarCraft\Code\Background\BackgroundSession;
 use SugarCraft\Code\Background\BackgroundShellRegistry;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Chat;
@@ -123,7 +125,7 @@ final class TasksCommand implements HostCommand
                 $shells[] = Lang::t('host.tasks.shell_row', [
                     'id' => (string) $row['id'],
                     'label' => Chat::reportField((string) $row['label']),
-                    'age' => self::age((int) ($row['ageSeconds'] ?? 0)),
+                    'age' => AnimatedCells::age((float) ($row['ageSeconds'] ?? 0), self::age(...)),
                 ]);
             }
         }
@@ -144,7 +146,7 @@ final class TasksCommand implements HostCommand
                         'name' => Chat::reportField(preg_replace('/^workflow:\s*/', '', $session->name) ?? $session->name),
                         'progress' => $ended ?? ($summary === '' ? Lang::t('host.tasks.workflow_starting') : Chat::reportField($summary)),
                         'session' => (string) $id,
-                        'age' => $session->elapsedDisplay(),
+                        'age' => self::sessionAge($session),
                     ]);
                     continue;
                 }
@@ -152,7 +154,7 @@ final class TasksCommand implements HostCommand
                     'id' => (string) $id,
                     'name' => Chat::reportField($session->name),
                     'state' => $ended ?? $session->status->value,
-                    'age' => $session->elapsedDisplay(),
+                    'age' => self::sessionAge($session),
                 ]);
             }
         }
@@ -171,7 +173,7 @@ final class TasksCommand implements HostCommand
                     'id' => $state->id,
                     'name' => Chat::reportField($state->name),
                     'state' => $state->status,
-                    'age' => self::age($state->startedAt === null ? 0 : (int) max(0, $now - $state->startedAt)),
+                    'age' => $state->startedAt === null ? self::age(0) : AnimatedCells::age(max(0.0, $now - $state->startedAt), self::age(...)),
                 ]);
             }
         }
@@ -221,6 +223,14 @@ final class TasksCommand implements HostCommand
         return CommandResult::reply($text, Lang::t('host.shells.stopped', ['id' => $id, 'exit' => $exit]));
     }
 
+    /** How long $session has run: counting on in the pane while it works, fixed once it settled. */
+    private static function sessionAge(BackgroundSession $session): string
+    {
+        return $session->isSettled()
+            ? $session->elapsedDisplay()
+            : AnimatedCells::age($session->elapsedSeconds(), static fn (float $seconds): string => BackgroundSession::elapsedText((int) $seconds));
+    }
+
     /**
      * Literal keys rather than a built key: the lang parity scan only sees
      * literal `Lang::t()` arguments, so a concatenated prefix looks missing.
@@ -235,8 +245,9 @@ final class TasksCommand implements HostCommand
         };
     }
 
-    private static function age(int $seconds): string
+    private static function age(float $seconds): string
     {
+        $seconds = (int) $seconds;
         if ($seconds < 60) {
             return $seconds . 's';
         }

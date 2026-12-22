@@ -13,7 +13,7 @@ use SugarCraft\Code\Chat;
 use SugarCraft\Code\Diagnostics\NoticeSink;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Host\WorkspaceContext;
-use SugarCraft\Code\App\ToolEventPumpMsg;
+use SugarCraft\Code\App\AnimationTickMsg;
 use SugarCraft\Code\Tui\AgentStrip;
 
 /**
@@ -34,15 +34,16 @@ final class IdleSubscriptionsTest extends TestCase
         self::assertNull($chat->subscriptions(), 'nothing delegated, nothing armed');
 
         $live->apply(new SubAgentActivity(SubAgentActivity::OP_STARTED, 'r1', 'explore', 'a task', 1, '', parentCallId: 'call_1'));
-        self::assertNull($chat->subscriptions(), 'a run nobody can finish between turns keeps nothing armed');
+        self::assertTrue($chat->subscriptions()?->has('code.animation') === true, 'a run still going animates, so its clock ticks');
 
         $live->apply(new SubAgentActivity(SubAgentActivity::OP_FINISHED, 'r1', 'explore', '', 2, 'done', parentCallId: 'call_1'));
         $armed = $chat->subscriptions();
         self::assertNotNull($armed, 'a finished run lingering on the strip arms the idle clock');
         self::assertTrue($armed->has('code.agent-linger'));
+        self::assertFalse($armed->has('code.animation'), 'nothing runs, so nothing steps');
 
         $this->now += AgentLinger::DEFAULT_SECONDS + 1;
-        [$ticked] = $chat->update(new ToolEventPumpMsg());
+        [$ticked] = $chat->update(new AnimationTickMsg());
 
         self::assertSame($this->now, $live->now(), 'the tick advanced the strip\'s clock');
         self::assertSame([], AgentStrip::items($live), 'and the run aged off the strip');

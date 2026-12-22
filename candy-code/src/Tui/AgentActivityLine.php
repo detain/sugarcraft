@@ -9,6 +9,7 @@ use SugarCraft\Core\Util\Width;
 use SugarCraft\Code\Agents\Live\ActivityItem;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Agents\Live\AgentLiveState;
+use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\Events\SubAgentActivity;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Theme;
@@ -81,7 +82,7 @@ final class AgentActivityLine
             $segments[] = [2, $state->toolCount === 1 ? Lang::t('tui.agent.tool_one') : Lang::t('tui.agent.tools', ['count' => $state->toolCount])];
         }
         if ($elapsed !== null) {
-            $segments[] = [3, self::clock($elapsed)];
+            $segments[] = [3, $elapsedSeconds === null ? self::elapsed($state, $elapsed, $now) : self::clock($elapsed)];
         }
         if ($state->tokens() > 0) {
             $segments[] = [1, Lang::t('tui.agent.tokens', ['count' => TokenCount::compact($state->tokens())])];
@@ -148,9 +149,7 @@ final class AgentActivityLine
     public static function glyph(AgentLiveState $state, Theme $theme, int $spinnerFrame): array
     {
         if (!$state->isFinished()) {
-            $frames = AgentLiveRegistry::brailleFrames();
-
-            return [$frames[(($spinnerFrame % count($frames)) + count($frames)) % count($frames)], $theme->assistantLabel];
+            return [AgentLiveRegistry::spinnerGlyph($spinnerFrame), $theme->assistantLabel];
         }
 
         return match ($state->outcome) {
@@ -238,6 +237,18 @@ final class AgentActivityLine
         $summary = PaneLabel::safe($summary);
 
         return $summary === '' ? $tool : $tool . ' ' . $summary;
+    }
+
+    /**
+     * A run's elapsed figure: one that counts on by itself
+     * ({@see AnimatedCells}) while the run goes, a fixed one once it ended.
+     * $elapsed is {@see AgentLiveState::elapsed()} at $now.
+     */
+    public static function elapsed(AgentLiveState $state, float $elapsed, float $now): string
+    {
+        return $state->isFinished() || $state->startedAt === null
+            ? self::clock($elapsed)
+            : AnimatedCells::since($state->startedAt, $now, self::clock(...));
     }
 
     /** `m:ss`, or `h:mm:ss` from an hour. */

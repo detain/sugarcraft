@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui;
 
+use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Util\TokenCount;
 
@@ -44,6 +45,8 @@ class AgentDisplayState
          * the two answer different questions. 0 when unknown.
          */
         public int $contextTokens = 0,
+        /** Whether the work is still going, so the elapsed figure counts on ({@see AnimatedCells}). */
+        public bool $counting = false,
     ) {}
 
     /**
@@ -59,8 +62,9 @@ class AgentDisplayState
         int $tokensUsed,
         float $costUsd,
         int $contextTokens = 0,
+        bool $counting = false,
     ): self {
-        return new self($name, $status, $operation, $elapsedSeconds, $tokensUsed, $costUsd, $contextTokens);
+        return new self($name, $status, $operation, $elapsedSeconds, $tokensUsed, $costUsd, $contextTokens, $counting);
     }
 
     /**
@@ -68,12 +72,19 @@ class AgentDisplayState
      */
     public function elapsedDisplay(): string
     {
-        if ($this->elapsedSeconds < 60) {
-            return $this->elapsedSeconds . 's';
+        return $this->counting
+            ? AnimatedCells::age($this->elapsedSeconds, static fn (float $seconds): string => self::duration((int) floor($seconds)))
+            : self::duration($this->elapsedSeconds);
+    }
+
+    private static function duration(int $elapsed): string
+    {
+        if ($elapsed < 60) {
+            return $elapsed . 's';
         }
 
-        $minutes = (int) floor($this->elapsedSeconds / 60);
-        $seconds = $this->elapsedSeconds % 60;
+        $minutes = intdiv($elapsed, 60);
+        $seconds = $elapsed % 60;
 
         if ($seconds === 0) {
             return $minutes . 'm';

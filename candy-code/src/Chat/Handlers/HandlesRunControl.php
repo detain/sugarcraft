@@ -286,6 +286,11 @@ trait HandlesRunControl
 
             return $this->pumpLiveToolEvents();
         }
+        if ($msg instanceof \SugarCraft\Code\App\AnimationTickMsg) {
+            $this->agentLive()->advance();
+
+            return [$this, null];
+        }
         if ($msg instanceof RuntimeNoticePumpMsg) {
             return $this->pumpRuntimeNotices();
         }

@@ -128,12 +128,12 @@ final class AgentLingerTest extends TestCase
         $linger->stampSettled($live, $supervisor);
         self::assertSame(600.0, $live->now(), 'the stamp read a fresh clock, not the one stored before the idle gap');
         self::assertSame(['sess_1'], self::sessionIds($linger->listedSessions($live, $supervisor, 10)), 'ended, it still shows how');
-        self::assertTrue(AgentLinger::lingering($live), 'and keeps the idle tick armed');
+        self::assertSame(10.0, AgentLinger::nextExpiry($live), 'and the idle tick waits for the moment it leaves');
 
         $this->now += 10.5;
         $live->advance();
         self::assertSame([], $linger->listedSessions($live, $supervisor, 10), 'past the linger it is gone, timed out or not');
-        self::assertFalse(AgentLinger::lingering($live));
+        self::assertNull(AgentLinger::nextExpiry($live));
     }
 
     /** @return array<string, array{0: BackgroundSessionStatus}> */
@@ -205,20 +205,27 @@ final class AgentLingerTest extends TestCase
         self::assertNull($supervisor->session('sess_linger'));
     }
 
-    public function testLingeringIsTrueOnlyWhileAFinishedRunIsInsideItsWindow(): void
+    public function testTheNextExpiryIsThatOfTheFirstListedRunToLeave(): void
     {
         $live = $this->registry();
-        self::assertFalse(AgentLinger::lingering($live), 'nothing at all');
+        self::assertNull(AgentLinger::nextExpiry($live), 'nothing at all');
 
         $live->apply(self::beat(SubAgentActivity::OP_STARTED, 'run', 1));
-        self::assertFalse(AgentLinger::lingering($live), 'a running run has no linger to wait out');
+        self::assertNull(AgentLinger::nextExpiry($live), 'a running run has no linger to wait out');
 
         $live->apply(self::beat(SubAgentActivity::OP_FINISHED, 'run', 2));
-        self::assertTrue(AgentLinger::lingering($live));
+        self::assertSame(10.0, AgentLinger::nextExpiry($live));
+
+        // Two waiting: the tick is for the one that leaves first.
+        $this->now += 4.0;
+        $live->advance();
+        $live->apply(self::beat(SubAgentActivity::OP_STARTED, 'later', 1));
+        $live->apply(self::beat(SubAgentActivity::OP_FINISHED, 'later', 2));
+        self::assertSame(6.0, AgentLinger::nextExpiry($live));
 
         $this->now += AgentLinger::DEFAULT_SECONDS + 0.5;
         $live->advance();
-        self::assertFalse(AgentLinger::lingering($live), 'the tick after the last one leaves drops it');
+        self::assertNull(AgentLinger::nextExpiry($live), 'the tick after the last one leaves drops it');
     }
 
     public function testKeptDismissalsAreOnlyThoseOfRunsStillListed(): void

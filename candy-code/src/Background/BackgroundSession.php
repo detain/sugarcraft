@@ -482,7 +482,12 @@ final class BackgroundSession
      */
     public function elapsedDisplay(): string
     {
-        $secs = $this->elapsedSeconds();
+        return self::elapsedText($this->elapsedSeconds());
+    }
+
+    /** {@see elapsedDisplay()} for any number of seconds, so a list can count it on. */
+    public static function elapsedText(int $secs): string
+    {
         if ($secs < 60) {
             return "{$secs}s";
         }

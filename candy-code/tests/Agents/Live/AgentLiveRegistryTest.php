@@ -202,13 +202,13 @@ final class AgentLiveRegistryTest extends TestCase
             return $now;
         });
         self::assertSame(10.0, $registry->now());
-        self::assertSame(5, $registry->spinnerFrame(), '10 000 ms is frame 125, which is 5 of 10');
+        self::assertSame(0, $registry->spinnerFrame(), '10 000 ms is step 100, which is 0 of 10');
 
-        $now = 10.08;
+        $now = 10.1;
         self::assertSame(10.0, $registry->now(), 'reading never touches the clock');
         self::assertTrue($registry->advance());
-        self::assertSame(10.08, $registry->now());
-        self::assertSame(6, $registry->spinnerFrame());
+        self::assertSame(10.1, $registry->now());
+        self::assertSame(1, $registry->spinnerFrame());
         self::assertFalse($registry->advance(), 'nothing a frame shows moved');
     }
 
@@ -436,12 +436,15 @@ final class AgentLiveRegistryTest extends TestCase
             $registry->now();
         });
         self::assertFalse(AgentLiveRegistry::paintedIsStale());
-        $now = 100.5;
+        $now = 100.9;
+        $registry->advance();
+        self::assertFalse(AgentLiveRegistry::paintedIsStale(), 'a figure drawn from it prints whole seconds');
+        $now = 101.0;
         $registry->advance();
         self::assertTrue(AgentLiveRegistry::paintedIsStale());
     }
 
-    /** A turn in progress shows the clock (spinner, elapsed) with no delegated run at all. */
+    /** A turn in progress shows the clock with no delegated run at all. */
     public function testAPaintShowingATurnCountsItsClockReadsWithNoRunGoing(): void
     {
         $now = 100.0;
@@ -450,16 +453,16 @@ final class AgentLiveRegistryTest extends TestCase
         });
 
         $this->paint(static function () use ($registry): void {
-            $registry->spinnerFrame();
+            $registry->now();
         }, turnShown: true);
-        $now = 100.5;
+        $now = 101.0;
         $registry->advance();
         self::assertTrue(AgentLiveRegistry::paintedIsStale());
 
         $this->paint(static function () use ($registry): void {
-            $registry->spinnerFrame();
+            $registry->now();
         });
-        $now = 101.5;
+        $now = 102.5;
         $registry->advance();
         self::assertFalse(AgentLiveRegistry::paintedIsStale(), 'the same read, outside a turn and with no run going');
     }

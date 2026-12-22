@@ -99,7 +99,7 @@ final class BackgroundTabStreamingTest extends TestCase
         // drops ids THIS list names, so the list's content is pinned here.
         $listed = (new ReflectionClass(App::class))->getConstant('FOREGROUND_ONLY_TAB_SUBSCRIPTIONS');
         self::assertIsArray($listed);
-        self::assertSame(['code.background-poll', 'code.schedule-watch', 'code.status-line'], $listed);
+        self::assertSame(['code.background-poll', 'code.schedule-watch', 'code.status-line', 'code.animation', 'code.agent-linger'], $listed);
     }
 
     public function testSettledReplyLandsInTheParkedHistoryAndRaisesUnseen(): void

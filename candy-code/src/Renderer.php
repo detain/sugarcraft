@@ -55,6 +55,10 @@ use SugarCraft\Overlay\Position;
 use SugarCraft\Overlay\Veil;
 use SugarCraft\Code\Agents\AgentManager;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\AnimatedCells;
+use SugarCraft\Code\Agents\Live\TurnClock;
+use SugarCraft\Code\Permissions\PermissionPromptStage;
+use SugarCraft\Code\App\Tabs\TabStatus;
 use SugarCraft\Code\Commands\KeyBinding;
 use SugarCraft\Code\Commands\KeyBindingRegistry;
 use SugarCraft\Code\Skills\SkillMentions;
@@ -65,6 +69,7 @@ use SugarCraft\Code\Tui\OverlayVeil;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\SessionName;
 use SugarCraft\Code\Tui\SessionPicker;
+use SugarCraft\Code\Tui\Window\WindowAttention;
 use SugarCraft\Code\Tui\SessionTabStrip;
 use SugarCraft\Code\Tui\Components\AgentDashboardPane;
 use SugarCraft\Code\Util\TokenCount;
@@ -2028,6 +2033,8 @@ final class Renderer
         // paint); the Ctrl+O key is re-noted from the chat, the one registry
         // value that is chat state rather than frame geometry.
         $drawing = self::publishedFrame()->beginNext();
+        $asked = $chat->pendingPermission();
+        $drawing->noteWaitingCall($asked === null ? null : $asked->pendingAsk->toolCallId ?? $asked->toolCall->id);
         $drawing->noteCtrlOThoughtKey($chat->latestThoughtKey());
         // One number, named once. Every producer that writes into $blocks below
         // is held to it, and fitToPane() is the backstop for the ones whose
@@ -2366,7 +2373,7 @@ final class Renderer
             $chat->cols(),
             $theme,
             $live->spinnerFrame(),
-            $live->now(),
+            $live->animatedNow(),
             Chat::mouseClicksEnabled(),
         );
         $headerRows = $agentHeader === '' ? 0 : 1;
@@ -2612,7 +2619,7 @@ final class Renderer
         }
         $drawing->setSelectableRegion($selectable);
         $lines = explode("\n", $frame);
-        $drawing->setSelectableLines($lines);
+        $drawing->setSelectableLines(array_map(AnimatedCells::plain(...), $lines));
 
         $selection = Chat::textSelection();
         if ($selection !== null && ($selection->dragging || $selection->settled)) {
@@ -3276,62 +3283,6 @@ final class Renderer
         return AgentLiveRegistry::spinnerGlyph($chat->agentLive()->spinnerFrame());
     }
 
-    /**
-     * The in-turn clock memos for the thinking row (ISS-103). Keyed loosely:
-     * a different registry identity starts a new turn, and any frame drawn
-     * with no turn in flight clears them. {@see AgentLiveRegistry}'s stored
-     * clock is the ONLY time source — the view still never reads a wall
-     * clock of its own.
-     *
-     * WHY MEMOS HERE AND NOT {@see \SugarCraft\Code\Tui\StallDetector}: the
-     * thinking row measures a per-turn SILENCE GAP — seconds since streaming
-     * text last grew — which is only observable at paint time, against the
-     * tail the previous frame saw. StallDetector is the other shape: a
-     * mutable per-agent token-RATE service (thresholdSeconds beside
-     * minTokensPerSecond) that BackgroundSupervisor feeds as roster events
-     * arrive. Reusing it would force rate semantics onto a gap measurement,
-     * and Chat — an immutable TEA model — has no field where such a service
-     * could live anyway; frame-to-frame observation belongs to the renderer,
-     * which already keeps its side-channel memos keyed the same loose way.
-     */
-    private static ?int $turnClockOwner = null;
-
-    private static ?float $turnClockStart = null;
-
-    private static ?float $turnClockLastToken = null;
-
-    private static int $turnClockTailLen = -1;
-
-    private static function noteTurnClock(Chat $chat): void
-    {
-        $live = $chat->agentLive();
-        $owner = \spl_object_id($live);
-        $now = $live->now();
-
-        if (self::$turnClockOwner !== $owner || self::$turnClockStart === null || $now < self::$turnClockStart) {
-            self::$turnClockOwner = $owner;
-            self::$turnClockStart = $now;
-            self::$turnClockLastToken = $now;
-            self::$turnClockTailLen = mb_strlen($chat->streamingText());
-
-            return;
-        }
-
-        $len = mb_strlen($chat->streamingText());
-        if ($len !== self::$turnClockTailLen) {
-            self::$turnClockTailLen = $len;
-            self::$turnClockLastToken = $now;
-        }
-    }
-
-    private static function clearTurnClock(): void
-    {
-        self::$turnClockOwner = null;
-        self::$turnClockStart = null;
-        self::$turnClockLastToken = null;
-        self::$turnClockTailLen = -1;
-    }
-
     /** Seconds → `m:ss`, switching to `h:mm:ss` past an hour (AgentActivityLine's shape). */
     private static function turnClockSpan(float $seconds): string
     {
@@ -3349,22 +3300,33 @@ final class Renderer
      * long the turn has run. After {@see THINKING_STALL_SECONDS} without a
      * single token landing, the row says so in words, because a frozen
      * spinner and a slow model look identical otherwise.
+     *
+     * With a prompt open nobody is thinking: the row says the turn waits for
+     * the user, without a spinner. {@see TurnClock} holds both figures still
+     * meanwhile, so neither counts the wait once the turn goes on.
      */
     private static function thinkingLine(Chat $chat): string
     {
-        self::noteTurnClock($chat);
+        $turn = $chat->turnClock();
+        $turn->observe($chat);
+        if (TabStatus::of($chat) === WindowAttention::Waiting) {
+            return WindowAttention::Waiting->glyph() . ' ' . Lang::t('tui.status.waiting_for_answer');
+        }
 
         $live = $chat->agentLive();
         $line = self::liveSpinner($chat) . ' ' . Lang::t('tui.chat.assistant_thinking');
+        $now = $live->animatedNow();
 
-        $elapsed = $live->now() - (self::$turnClockStart ?? $live->now());
-        if ($elapsed >= 1.0) {
-            $line .= ' · ' . self::turnClockSpan($elapsed);
+        // Whether each figure shows is a threshold read; the figure itself
+        // counts on by itself ({@see AnimatedCells}).
+        $started = $turn->startedAt() ?? $now;
+        if ($live->passed($started + 1.0)) {
+            $line .= ' · ' . AnimatedCells::since($started, $now, self::turnClockSpan(...));
         }
 
-        $silent = $live->now() - (self::$turnClockLastToken ?? $live->now());
-        if ($silent >= self::THINKING_STALL_SECONDS) {
-            $line .= ' · ' . Lang::t('tui.chat.thinking_stalled', ['gap' => self::turnClockSpan($silent)]);
+        $lastToken = $turn->lastTokenAt() ?? $now;
+        if ($live->passed($lastToken + self::THINKING_STALL_SECONDS)) {
+            $line .= ' · ' . Lang::t('tui.chat.thinking_stalled', ['gap' => AnimatedCells::since($lastToken, $now, self::turnClockSpan(...))]);
         }
 
         return $line;
@@ -3372,6 +3334,16 @@ final class Renderer
 
     /** Silence this long with no token growth turns the thinking row blunt. */
     private const THINKING_STALL_SECONDS = 60.0;
+
+    /** What Escape does in the prompt that is open, as its own rows say it. */
+    private static function promptEscapeHint(Chat $chat): string
+    {
+        return Lang::t(match (true) {
+            \in_array($chat->permissionStage(), [PermissionPromptStage::EditingScope, PermissionPromptStage::WritingNote], true) => 'tui.status.esc_back',
+            $chat->pendingPermission()?->pendingAsk?->question() !== null => 'tui.status.esc_declines',
+            default => 'tui.status.esc_rejects',
+        });
+    }
 
     /**
      * The processing hint at the widest form that fits $room columns, or its
@@ -3399,17 +3371,22 @@ final class Renderer
     {
         $step = $chat->liveStep();
 
-        if (!$chat->inFlight) {
-            self::clearTurnClock();
-        }
-
         // ISS-103: one glyph for the whole frame — the registry's stored
         // spinner state, advanced only by Chat::update's pump. A turn that
-        // never moves the row is a stall; the clock memos in
-        // {@see self::noteTurnClock()} decide that, not this glyph.
+        // never moves the row is a stall; {@see TurnClock} decides that, not
+        // this glyph.
         $spin = self::liveSpinner($chat);
 
-        if ($chat->inFlight && $chat->stopRequested()) {
+        if (TabStatus::of($chat) === WindowAttention::Waiting) {
+            // The prompt owns the keys now: its Esc rejects, it does not stop
+            // the turn.
+            $waiting = WindowAttention::Waiting->glyph() . ' ' . Lang::t('tui.status.waiting_for_answer');
+            $forms = [
+                $waiting . ' · ' . self::promptEscapeHint($chat),
+                $waiting,
+                WindowAttention::Waiting->glyph(),
+            ];
+        } elseif ($chat->inFlight && $chat->stopRequested()) {
             $stopping = $step !== null ? Lang::t('tui.status.stopping_after_step', ['step' => $step->step]) : Lang::t('tui.status.stopping');
             $forms = [
                 $spin . ' ' . $stopping . ' · ' . Lang::t('tui.status.esc_cancel_now'),
@@ -3801,13 +3778,13 @@ final class Renderer
             return null;
         });
         $read = $carrier[0] ?? null;
-        $age = $carrier === null ? null : max(0, (int) floor(($now ?? microtime(true)) - $carrier[1]));
+        $age = $carrier === null ? null : max(0.0, ($now ?? microtime(true)) - $carrier[1]);
 
         if ($read === null || $age === null) {
             return '';
         }
 
-        $ageText = self::formatCacheAge($age);
+        $ageText = AnimatedCells::age($age, static fn (float $seconds): string => self::formatCacheAge((int) floor($seconds)), work: false);
         $forms = [
             Lang::t('tui.status.cache_age', ['percent' => $read, 'age' => $ageText]),
             Lang::t('tui.status.cache', ['percent' => $read]),
@@ -8322,14 +8299,20 @@ final class Renderer
     {
         $runs = $agents === null ? [] : $agents->forCall((string) $msg->pendingToolCallId);
         $queued = $runs !== [] && array_filter($runs, static fn ($run): bool => !$run->isQueued()) === [];
+        // The call a prompt is open for runs nothing until it is answered.
+        $asked = $frame->isWaitingCall((string) $msg->pendingToolCallId);
         // ISS-103: the working row animates off the same registry frame the
         // activity lines use; no registry (a bare preview render) parks on
         // the first frame instead of a hardcoded glyph.
         $spinner = Style::new()->foreground($theme->assistantLabel)->render(
-            $queued ? '◌' : \SugarCraft\Code\Agents\Live\AgentLiveRegistry::spinnerGlyph($agents?->spinnerFrame() ?? 0),
+            match (true) {
+                $asked => WindowAttention::Waiting->glyph(),
+                $queued => '◌',
+                default => AgentLiveRegistry::spinnerGlyph($agents?->spinnerFrame() ?? 0),
+            },
         );
         $running = $spinner . ' ' . self::toolRowStyle($theme, self::isFocusedToolRow((string) $msg->pendingToolCallId, $frame))
-            ->render(Lang::t($queued ? 'tui.tool.queued' : 'tui.tool.running', ['call' => self::oneLine($msg->content)]));
+            ->render(Lang::t($asked ? 'tui.tool.waiting' : ($queued ? 'tui.tool.queued' : 'tui.tool.running'), ['call' => self::oneLine($msg->content)]));
         $running .= self::agentLines($runs, $theme, $width, $agents, $frame);
         $running .= self::previewLines((string) $msg->pendingToolCallId, $theme, $width, $images, $mosaic, $imageRows);
         $running .= self::tailLines((string) $msg->pendingToolCallId, $theme, $width);
@@ -8493,7 +8476,7 @@ final class Renderer
                 $width,
                 $theme,
                 $agents->spinnerFrame(),
-                $agents->now(),
+                $agents->animatedNow(),
                 $run->isFinished() && count($runs) === 1 ? $elapsedSeconds : null,
             );
             // Roadmap P-C2: each line opens its run's Agent View on a click.

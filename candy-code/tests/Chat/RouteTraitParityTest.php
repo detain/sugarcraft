@@ -45,6 +45,7 @@ final class RouteTraitParityTest extends TestCase
      */
     private const FROZEN_ARM_ROSTER = [
         'AgentControlMsg',
+        'AnimationTickMsg',
         'AssistantMsg',
         'AutoCommittedMsg',
         'BackgroundSessionSpawnedMsg',

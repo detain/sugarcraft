@@ -5801,10 +5801,14 @@ final class ChatTest extends TestCase
      */
     public function testEverySubscriptionProducerChatDeclaresIsSteady(): void
     {
-        $method = new \ReflectionMethod(Chat::class, 'subscriptions');
-        $lines = file((string) $method->getFileName());
-        $this->assertIsArray($lines);
-        $source = '<?php ' . implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+        // The animation ticks are declared by the clock they belong to.
+        $source = '<?php ';
+        foreach ([[Chat::class, 'subscriptions'], [\SugarCraft\Code\Chat\AnimationClock::class, 'arm']] as [$class, $name]) {
+            $method = new \ReflectionMethod($class, $name);
+            $lines = file((string) $method->getFileName());
+            $this->assertIsArray($lines);
+            $source .= implode('', array_slice($lines, $method->getStartLine() - 1, $method->getEndLine() - $method->getStartLine() + 1));
+        }
         $tokens = token_get_all($source);
 
         $producers = [];
@@ -5838,12 +5842,12 @@ final class ChatTest extends TestCase
             $producer = trim($token[1] === 'withKey' ? $args[1] : $args[2]);
             $producers[] = $producer;
             $this->assertMatchesRegularExpression(
-                '/\AChat\\\\SteadyTick::(producer|bound)\(/',
+                '/\A(Chat\\\\)?SteadyTick::(producer|bound)\(/',
                 $producer,
                 "{$token[1]}() in Chat::subscriptions() takes a producer built per call; route it through Chat\\SteadyTick",
             );
         }
-        $this->assertGreaterThanOrEqual(11, count($producers), 'the census found the ticks');
+        $this->assertGreaterThanOrEqual(12, count($producers), 'the census found the ticks');
     }
 
     public function testSteadyTickRefusesAProducerThatCapturesState(): void

@@ -295,6 +295,12 @@ final class SubAgent
         return (int) (($this->completedAt->getTimestamp() - $this->createdAt->getTimestamp()) * 1000);
     }
 
+    /** Whether {@see elapsedSeconds()} is still counting: started, and not over. */
+    public function isCounting(): bool
+    {
+        return $this->startedAt !== null && $this->completedAt === null && !$this->isComplete() && !$this->isStopped();
+    }
+
     /**
      * Wall-clock seconds this sub-agent has been (or was) executing.
      *

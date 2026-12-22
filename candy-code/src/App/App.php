@@ -28,6 +28,7 @@ use SugarCraft\Code\Agents\AgentResult;
 use SugarCraft\Code\Agents\AgentWorkerPool;
 use SugarCraft\Code\Agents\SubAgent;
 use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
+use SugarCraft\Code\Agents\Live\AnimatedCells;
 use SugarCraft\Code\App\Tabs\CloseTabMsg;
 use SugarCraft\Code\App\Tabs\CycleTabMsg;
 use SugarCraft\Code\App\Tabs\OpenTabMsg;
@@ -85,6 +86,7 @@ use SugarCraft\Code\Tui\Menu\PanelZoneComposer;
 use SugarCraft\Code\Tui\Menu\PermissionModeMenu;
 use SugarCraft\Code\Permissions\PermissionMode;
 use SugarCraft\Code\Tui\KeyboardHandler;
+use SugarCraft\Code\Chat\AnimationClock;
 use SugarCraft\Code\Tui\LoopHealth;
 use SugarCraft\Code\Tui\Pane;
 use SugarCraft\Code\Tui\PaneDragController;
@@ -229,6 +231,8 @@ final class App implements Model, RevisionCapable
         'code.background-poll',
         'code.schedule-watch',
         'code.status-line',
+        AnimationClock::SUBSCRIPTION,
+        AnimationClock::LINGER_SUBSCRIPTION,
     ];
 
     /**
@@ -279,10 +283,10 @@ final class App implements Model, RevisionCapable
      * differs from the one the last frame was rendered against, an inert
      * message repaints too ({@see LoopHealth::paintedIsStale()}).
      *
-     * The live pump is not listed, but a PARKED tab's pump tick that returns
-     * the same App is judged on what it moved instead: it keeps the revision
-     * unless it changed something the last frame read from a live-agent
-     * registry ({@see AgentLiveRegistry::paintedIsStale()}).
+     * The live pump is not listed, but a tick of it that only moved the clock
+     * (nothing waiting in the foreground's inbox, or a PARKED tab's tick that
+     * returned the same App) is judged on what it moved instead
+     * ({@see repaintForClock()}). So is every {@see AnimationTickMsg}.
      *
      * @var list<class-string<CoreMsg>>
      */
@@ -3833,14 +3837,40 @@ final class App implements Model, RevisionCapable
         // the live foreground Chat — the only place the launch's session id
         // and tab name are known. With no factory the check is a single
         // null read and the shell below runs exactly as it did before.
+        if ($msg instanceof AnimationTickMsg && $this->chat !== null) {
+            $this->chat->agentLive()->advance();
+            $this->repaintForClock();
+            // The tick that ends a linger changes what is subscribed; one
+            // that finds work going cannot.
+            if ($this->chat->agentLive()->hasRunGoing()) {
+                SubscriptionMemo::allowOnce();
+            }
+
+            return [$this, null];
+        }
+
         $parkedPump = $this->isParkedPumpTick($msg);
+        // The live pump with nothing to fold in is the same clock's tick
+        // during a turn.
+        $emptyPump = $msg instanceof ToolEventPumpMsg && $this->chat?->inFlight === true && !$this->chat->hasLiveEvents();
         HoverState::beginMessage();
         [$next, $cmd] = $this->armDeck()->updateShell($msg);
+        if ($next === $this && ($emptyPump || $parkedPump)) {
+            $this->repaintForClock();
+            if ($emptyPump && $cmd === null) {
+                SubscriptionMemo::allowOnce();
+            }
+
+            return [$this, $cmd];
+        }
         // The background poll is also when background Task runs are read
         // into the live registry: after the chat's own poll, so a session it
         // settled this tick ends its run on the same frame its result lands.
         $inner = $msg instanceof TabScopedMsg ? $msg->inner() : $msg;
         if ($inner instanceof BackgroundTickMsg) {
+            // The poll is the first thing to notice work in an idle session,
+            // so the ages it draws must start from a clock read now.
+            $next->chat?->agentLive()->advance();
             $next->projectBackgroundRuns();
         }
         // The foreground tab started, stopped or began waiting: the terminal
@@ -3858,11 +3888,8 @@ final class App implements Model, RevisionCapable
         // the memoized frame's warning until something else repainted. One
         // fresh revision when its on/off state changed clears it for a frame.
         //
-        // A parked tab's pump tick that left this App unchanged keeps the
-        // revision too, unless it moved something the last frame read from a
-        // live-agent registry. The registry is shared by every tab, so the
-        // tick advances the clock the foreground reads; but a frame with no
-        // agent running and no turn in progress does not show that clock.
+        // A tick that only moved the clock (above) is judged on what it moved
+        // instead: {@see repaintForClock()}.
         //
         // Pointer motion that moved nothing on screen (the same hover target,
         // the same lit menu row) is inert too: under all-motion reporting
@@ -3873,7 +3900,7 @@ final class App implements Model, RevisionCapable
         // highlight (and replays the floating panel, which is the menu's
         // highlight) over that frame instead of rendering again.
         if ($next === $this
-            && (!(self::isInert($msg) || HoverState::wasInert() || ($parkedPump && !AgentLiveRegistry::paintedIsStale()))
+            && (!(self::isInert($msg) || HoverState::wasInert())
                 || LoopHealth::paintedIsStale())) {
             $from = $this->revision();
             $highlightOnly = (HoverState::wasHoverChange() || HoverState::wasRowChange())
@@ -3925,10 +3952,34 @@ final class App implements Model, RevisionCapable
     }
 
     /**
+     * Repaint what the registry's clock moved since the last frame, and no
+     * more. A frame that shows nothing animated keeps its revision, so the
+     * runtime does not even ask for it. When only animated cells moved the
+     * new revision is linked to the painted frame, and {@see view()} writes
+     * them into it ({@see AnimatedCells}). Anything else the frame read that
+     * moved (a run's state, a row whose linger ended, a figure that needs
+     * another cell, the slow-UI warning) lays the shell out again.
+     */
+    private function repaintForClock(): void
+    {
+        $full = AgentLiveRegistry::paintedIsStale() || LoopHealth::paintedIsStale();
+        $moved = $full ? AnimatedCells::LAYOUT : AnimatedCells::pending();
+        if ($moved === AnimatedCells::STILL) {
+            return;
+        }
+
+        $from = $this->revision();
+        $this->bumpRevision();
+        if ($moved === AnimatedCells::CELLS) {
+            HoverFrame::chain($from, $this->revision());
+        }
+    }
+
+    /**
      * Whether $msg is a live-pump tick for a tab other than the foreground.
      *
      * What the parked tab's pump changes besides its own model is the shared
-     * registry ({@see AgentLiveRegistry::paintedIsStale()} covers that) and
+     * registry ({@see repaintForClock()} covers that) and
      * the process-wide tool-tail and preview slots. Those slots are keyed by
      * tool call, and the parked tab's calls are not rows the foreground draws;
      * a foreground row that reads a slot is a running one, whose own tab's
@@ -3951,18 +4002,13 @@ final class App implements Model, RevisionCapable
      * Every App instance gets its own revision the first time it is asked,
      * so each with*() rebuild through {@see mutate()} is a new revision.
      * {@see update()} adds the other case: a message that returns this same
-     * App gets a new revision unless it is on {@see INERT_MSGS}, or is a
-     * parked tab's pump tick that moved nothing the last frame read from a
-     * live-agent registry.
+     * App gets a new revision unless it is on {@see INERT_MSGS}, or is a tick
+     * of the clock that moved nothing on screen ({@see repaintForClock()}).
      *
-     * Time-driven glyphs keep moving because their ticks are messages that
-     * repaint. The live spinner and every elapsed figure read the
-     * registry's stored clock, which only the live pump's tick advances.
-     * The settings toast is removed by its own expiry message, and the
-     * cursor does not blink. The status-bar cache age and the Tasks pane read
-     * the wall clock in view(), but no inert message was ever their tick. A
-     * parked tab's pump tick is not theirs either: with one idle tab nothing
-     * ticks for them, and a parked tab's work does not change what they show.
+     * Everything that moves by itself, spinners and elapsed figures, reads
+     * the registry's stored clock ({@see AnimationClock}), so it moves on
+     * those ticks and never on its own. The settings toast is removed by its
+     * own expiry message, and the cursor does not blink.
      */
     public function revision(): int
     {
@@ -6938,7 +6984,7 @@ final class App implements Model, RevisionCapable
         // (TuiRenderer::setPanelBake) — the overlay splices the CURRENT
         // boxes first, so a moved highlight paints moved boxes, not the
         // cached ones.
-        return HoverFrame::view(
+        return AnimatedCells::resolve(HoverFrame::view(
             $this->revision(),
             fn (): View => $this->renderFrame(),
             fn (View $base): View => $this->hoverOverlay(TuiRenderer::replayPanels($this, $base)),
@@ -6946,7 +6992,7 @@ final class App implements Model, RevisionCapable
                 $pointer = HoverState::pointer();
                 HoverState::retarget($pointer !== null && $this->hoverShows() ? HoverTargets::at(...$pointer) : null);
             },
-        );
+        ));
     }
 
     /** The full shell render, with the per-paint seams it reads. */
@@ -6989,11 +7035,15 @@ final class App implements Model, RevisionCapable
             // whether or not an agent is running.
             AgentLiveRegistry::beginPaint(TabStatus::busy($this->chat));
             $painting = true;
+            if ($this->chat !== null) {
+                AnimatedCells::beginPaint($this->chat->agentLive());
+            }
 
             return TuiRenderer::renderView($this, $this->cols, $this->rows);
         } finally {
             if ($painting) {
                 AgentLiveRegistry::endPaint();
+                AnimatedCells::endPaint();
             }
             Renderer::setPaletteAbandoned(false);
             Renderer::setAgentView(null);
@@ -7031,6 +7081,11 @@ final class App implements Model, RevisionCapable
      * Agent View's tail.
      */
     public function subscriptions(): ?Subscriptions
+    {
+        return SubscriptionMemo::of($this, $this->declaredSubscriptions(...));
+    }
+
+    private function declaredSubscriptions(): ?Subscriptions
     {
         $subscriptions = $this->chat?->subscriptions();
 

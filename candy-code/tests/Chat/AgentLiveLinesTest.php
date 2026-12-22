@@ -48,7 +48,7 @@ final class AgentLiveLinesTest extends TestCase
         self::assertStringContainsString('└ ⠋ Grep "LoginController" routes/ · 7 tools · 0:12 · 4.1K tok', $frame);
 
         // The pump's tick moves the registry's clock — and only it does.
-        $this->now = 1000.08;
+        $this->now = 1000.1;
         self::assertStringContainsString('└ ⠋', self::plain(Renderer::render($chat)), 'rendering never reads the clock');
         [$chat] = $chat->update(new ToolEventPumpMsg());
         self::assertStringContainsString('└ ⠙ Grep', self::plain(Renderer::render($chat)));

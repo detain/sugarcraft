@@ -2174,6 +2174,10 @@ final class Chat implements Model
             Agents\Live\OrphanedRuns::of($this->agentLive())->close($this->agentLive(), $this->agentManager, $this->currentSessionId, $this->generation);
         }
 
+        if ($next instanceof self) {
+            $next->turnClock()->observe($next, $next->generation);
+        }
+
         if ($next instanceof self && $next !== $this) {
             // A route that moved to another session (picker, tab, Ctrl+Tab,
             // `/branch`, palette New session) hands the lock over BEFORE the
@@ -4135,6 +4139,18 @@ final class Chat implements Model
         return $registered instanceof \SugarCraft\Code\Agents\Live\AgentLiveRegistry
             ? $registered
             : \SugarCraft\Code\Agents\Live\AgentLiveRegistry::of($this->liveToolEvents);
+    }
+
+    /** The clock of this chat's turn, kept by the live inbox every clone shares. */
+    public function turnClock(): Agents\Live\TurnClock
+    {
+        return Agents\Live\TurnClock::of($this->liveToolEvents);
+    }
+
+    /** Whether the live inbox holds events the pump has not folded in yet. */
+    public function hasLiveEvents(): bool
+    {
+        return \count($this->liveToolEvents) > 0;
     }
 
     /**
@@ -19293,20 +19309,6 @@ final class Chat implements Model
     }
 
     /**
-     * The idle clock of the agent lists (roadmap P-B3): an ended agent stays
-     * listed for the agent-list linger ({@see \SugarCraft\Code\Agents\Live\AgentLinger})
-     * after it ended, and that clock — {@see \SugarCraft\Code\Agents\Live\AgentLiveRegistry::now()}
-     * — only moves when a {@see ToolEventPumpMsg} arrives. While a turn runs
-     * the tool-event tick sends one every {@see TOOL_EVENT_POLL_SECONDS}; once
-     * the turn ends nothing did, so an ended agent stayed listed until the
-     * next turn. One second is the lists' own resolution (their elapsed
-     * figures are whole seconds).
-     */
-    private const AGENT_LINGER_SUBSCRIPTION = 'code.agent-linger';
-
-    private const AGENT_LINGER_TICK_SECONDS = 1.0;
-
-    /**
      * The OTel span-retry tick (C-SES-4.b): declared only while the sink
      * carries a batch its endpoint refused, re-posting through
      * {@see \SugarCraft\Code\Observability\RetryingEventSink::tick()} — the
@@ -19401,16 +19403,8 @@ final class Chat implements Model
                 self::TOOL_EVENT_POLL_SECONDS,
                 Chat\SteadyTick::producer(self::TOOL_EVENT_POLL_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
             );
-        } elseif (\SugarCraft\Code\Agents\Live\AgentLinger::lingering($this->agentLive())) {
-            // Between turns, only while an ENDED agent is still listed: each
-            // tick advances the lists' clock (the ToolEventPumpMsg arm), and
-            // the reconcile after the tick that ages the last one out drops
-            // this — so an idle session that never delegated pays nothing.
-            $subscriptions = ($subscriptions ?? new \SugarCraft\Core\Subscriptions())->withTick(
-                self::AGENT_LINGER_SUBSCRIPTION,
-                self::AGENT_LINGER_TICK_SECONDS,
-                Chat\SteadyTick::producer(self::AGENT_LINGER_SUBSCRIPTION, static fn (): \SugarCraft\Core\Msg => new ToolEventPumpMsg()),
-            );
+        } elseif (!$parked) {
+            $subscriptions = Chat\AnimationClock::arm($subscriptions, $this->agentLive());
         }
 
         // The mid-session transcript seam's poll (E171). Declared on the same

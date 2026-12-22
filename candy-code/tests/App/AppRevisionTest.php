@@ -36,8 +36,8 @@ use SugarCraft\Core\View;
  * The App's view revision: sugar-core's Program skips view() while the
  * revision is unchanged. A message verified as inert, which returns the same
  * App, keeps the revision. Any other message, and every rebuild, gets a new
- * one. Time-driven glyphs still move, because the live pump's tick is never
- * inert.
+ * one. Time-driven glyphs still move: a tick of the clock gets a new revision
+ * exactly when it moved something on screen.
  *
  * The frames go through Program's own revision memo ({@see Program::renderedFrame()}).
  * A memo hit hands back the same View object, and a call to view() builds a
@@ -104,9 +104,8 @@ final class AppRevisionTest extends TestCase
         $first = $this->frame($program, $app);
         $revision = $app->revision();
 
-        // An idle pump tick changes no model field, but the pump is where
-        // the live registry's clock and the tool-tail slots move, so it is
-        // not on the inert list.
+        // Outside a turn an empty pump changes no model field, but the pump
+        // is where the tool-tail slots move, so it is not on the inert list.
         [$next] = $app->update(new ToolEventPumpMsg());
 
         self::assertSame($app, $next);
@@ -119,7 +118,7 @@ final class AppRevisionTest extends TestCase
         [$app, $program] = $this->runningAgentApp();
         self::assertStringContainsString('└ ⠋ Grep', self::plain($this->frame($program, $app)->body));
 
-        $this->now = 1000.08;
+        $this->now = 1000.1;
         [$app] = $app->update(new ToolEventPumpMsg());
 
         self::assertStringContainsString('└ ⠙ Grep', self::plain($this->frame($program, $app)->body));
@@ -272,7 +271,7 @@ final class AppRevisionTest extends TestCase
         self::assertSame($revision, $next->revision(), 'gone from the strip, it no longer ties the frame to the clock');
     }
 
-    /** The foreground's own pump tick is never judged by the paint record: it always repaints. */
+    /** A pump of the foreground's own outside a turn has events left to look for, so it always repaints. */
     public function testTheForegroundsOwnPumpTickStillRepaints(): void
     {
         [$app] = $this->sharedRegistryDeck();

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Tui\Window;
 
+use SugarCraft\Code\Agents\Live\AgentLiveRegistry;
 use SugarCraft\Code\Theme;
 use SugarCraft\Core\Util\Color;
 
@@ -37,7 +38,7 @@ enum WindowAttention: string
     /** The filled-circle resting state. */
     public const GLYPH_IDLE = "\u{25CF}";
 
-    /** The braille spinner dot. */
+    /** The braille spinner's first step. */
     public const GLYPH_WORKING = "\u{280B}";
 
     /** The hourglass. */
@@ -54,7 +55,9 @@ enum WindowAttention: string
     {
         return match ($this) {
             self::Idle => self::GLYPH_IDLE,
-            self::Working => self::GLYPH_WORKING,
+            // The live spinner: turning in the App's frame, resting on its
+            // first step ({@see GLYPH_WORKING}) in a render outside one.
+            self::Working => AgentLiveRegistry::spinnerGlyph(0),
             self::Waiting => self::GLYPH_WAITING,
             self::Unseen => self::GLYPH_UNSEEN,
             self::Failed => self::GLYPH_FAILED,

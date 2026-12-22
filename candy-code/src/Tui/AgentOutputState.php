@@ -54,6 +54,8 @@ final class AgentOutputState extends AgentDisplayState
          * per-agent roll-up, a background session).
          */
         public ?string $key = null,
+        /** See {@see AgentDisplayState::$counting}. */
+        bool $counting = false,
     ) {
         parent::__construct(
             name: $name,
@@ -63,6 +65,7 @@ final class AgentOutputState extends AgentDisplayState
             tokensUsed: $tokensUsed,
             costUsd: $costUsd,
             contextTokens: $contextTokens,
+            counting: $counting,
         );
     }
 
@@ -92,6 +95,7 @@ final class AgentOutputState extends AgentDisplayState
             totalLines: $totalLines,
             contextTokens: $display->contextTokens,
             key: $key,
+            counting: $display->counting,
         );
     }
 }

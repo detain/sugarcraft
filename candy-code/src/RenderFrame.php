@@ -136,6 +136,8 @@ final class RenderFrame
      * Same per-paint handoff as {@see $paletteAbandoned}.
      */
     private bool $agentsPaneDocked = false;
+    /** {@see noteWaitingCall()}; read off the Chat by the paint itself, so never handed to the next frame. */
+    private ?string $waitingCall = null;
     /**
      * Background jobs the shell reports as running for this paint, shown as the
      * status bar's "N bg" segment. Plain int, not a supervisor read: the
@@ -497,6 +499,17 @@ final class RenderFrame
     public function backgroundJobCount(): int
     {
         return $this->backgroundJobCount;
+    }
+
+    /** The tool call a prompt is open for, whose row waits instead of running. */
+    public function noteWaitingCall(?string $callId): void
+    {
+        $this->waitingCall = $callId;
+    }
+
+    public function isWaitingCall(string $callId): bool
+    {
+        return $callId !== '' && $callId === $this->waitingCall;
     }
 
     public function agentsPaneDocked(): bool

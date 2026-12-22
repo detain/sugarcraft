@@ -903,6 +903,18 @@ final class AgentManager
         ));
     }
 
+    /** Whether {@see elapsedSeconds()} is still counting: a run of the agent is under way. */
+    public function isCounting(string $agentName): bool
+    {
+        foreach ($this->subAgentsOf($agentName) as $run) {
+            if ($run->isCounting()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /**
      * Wall-clock seconds the named agent has been working, spanning from the
      * earliest sub-agent start to the latest activity.

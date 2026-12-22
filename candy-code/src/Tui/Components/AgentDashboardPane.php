@@ -710,6 +710,7 @@ final class AgentDashboardPane
                 // Telemetry lookups key off the RAW name — sanitising is a
                 // display concern, and a sanitised key would miss the map.
                 elapsedSeconds: $manager->elapsedSeconds($agent->name),
+                counting: $manager->isCounting($agent->name),
                 tokensUsed: $manager->tokensUsed($agent->name),
                 costUsd: $manager->costUsd($agent->name),
             ),
@@ -740,6 +741,7 @@ final class AgentDashboardPane
                 status: $run->stepCapped ? 'step_cap' : self::runStatus($run->status),
                 operation: self::safe($run->task),
                 elapsedSeconds: $run->elapsedSeconds(),
+                counting: $run->isCounting(),
                 tokensUsed: $run->tokensUsed,
                 costUsd: $run->costUsd,
                 contextTokens: $run->contextTokens,
@@ -811,6 +813,7 @@ final class AgentDashboardPane
                 status: self::sessionStatus($session->status),
                 operation: self::safe($session->task),
                 elapsedSeconds: $session->elapsedSeconds(),
+                counting: !$session->isSettled(),
                 tokensUsed: $session->tokensUsed,
                 costUsd: $session->costUsd,
             ),
