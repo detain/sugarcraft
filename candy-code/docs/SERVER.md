@@ -1425,7 +1425,9 @@ lists, the MCP clients started once per launch). So a second root runs in a
   `find` is what a person types to look for a session: those with the words in
   their name, last preview or id come first, then those with them in their
   messages. `search` looks only in the first place and `query` only in the
-  second; the two together narrow, and neither goes with `find`.
+  second; the two together narrow, and neither goes with `find`. With
+  `pinnedFirst: true` every pinned session comes before the others, in the
+  listing and in a search, however many pages there are.
   With `runs: true` each row says how many runs the session started,
   `children: {total, running}`; with `nested: true` a search also finds
   sub-agent sessions, which name theirs as `parentName`.

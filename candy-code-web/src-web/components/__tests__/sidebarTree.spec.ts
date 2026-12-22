@@ -66,11 +66,11 @@ describe('the switch', () => {
     const list = wrapper.find('[data-testid="session-list"]')
     expect(list.attributes('role')).toBeUndefined()
     expect(wrapper.find('[data-testid="expand-s1"]').exists()).toBe(false)
-    expect(wire.sent('session.list').map((frame) => frame.params)).toEqual([{ limit: 200 }])
+    expect(wire.sent('session.list').map((frame) => frame.params)).toEqual([{ limit: 200, pinnedFirst: true }])
 
     // Counting is work for the server, so it is asked for only now.
     await wrapper.find('[data-testid="show-nested"]').setValue(true)
-    expect(wire.sent('session.list').at(-1)?.params).toEqual({ limit: 200, runs: true })
+    expect(wire.sent('session.list').at(-1)?.params).toEqual({ limit: 200, pinnedFirst: true, runs: true })
     await wire.answer('session.list', { items: [session('s1', { children: { total: 3, running: 1 } })], nextCursor: null })
     expect(list.attributes('role')).toBe('tree')
     expect(wrapper.find('[data-testid="expand-s1"]').text()).toContain('3')

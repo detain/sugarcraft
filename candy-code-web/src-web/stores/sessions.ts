@@ -143,7 +143,7 @@ export const useSessionsStore = defineStore('sessions', () => {
     for (let page = 0; page < MAX_PAGES; page++) {
       const result: { items: SessionSummary[]; nextCursor: string | null } = await connection.request(
         'session.list',
-        { limit: PAGE, ...(cursor === null ? {} : { cursor }), ...counted(), ...extra },
+        { limit: PAGE, pinnedFirst: true, ...(cursor === null ? {} : { cursor }), ...counted(), ...extra },
       )
       for (const summary of result.items) into[summary.id] = summary
       cursor = result.nextCursor
@@ -451,7 +451,7 @@ export const useSessionsStore = defineStore('sessions', () => {
       searchTimer = null
       void (async () => {
         try {
-          const asked = { limit: PAGE, find: term, ...(nested ? { nested, runs: nested } : {}) }
+          const asked = { limit: PAGE, find: term, pinnedFirst: true, ...(nested ? { nested, runs: nested } : {}) }
           const found = await Promise.all([
             connection.request('session.list', asked),
             ...(showArchived.value ? [connection.request('session.list', { ...asked, archived: true })] : []),

@@ -334,6 +334,34 @@ final class SessionHubTest extends TestCase
         self::assertSame(['named'], array_column($hub->list(20, find: 'quarterly octopus')['sessions'], 'id'));
     }
 
+    public function testPinnedSessionsComeFirstOverAllPagesOfAListingAndASearch(): void
+    {
+        $pdo = new \PDO('sqlite:' . $this->store->path());
+        foreach (['a', 'b', 'c', 'd', 'e', 'f'] as $hour => $id) {
+            $this->store->createSession($id, 'p', 'm', name: 'talk ' . $id);
+            $pdo->prepare('UPDATE sessions SET updated_at = ? WHERE id = ?')->execute(["2026-01-01 0{$hour}:00:00", $id]);
+        }
+        $this->store->setPinned('a', true);
+        $this->store->setPinned('c', true);
+        $hub = SessionHub::new(WorkspaceContext::new(sessionStore: $this->store));
+
+        $walk = static function (?string $find, bool $pinnedFirst) use ($hub): array {
+            $seen = [];
+            $cursor = null;
+            do {
+                $page = $hub->list(1, $cursor, find: $find, pinnedFirst: $pinnedFirst);
+                array_push($seen, ...array_column($page['sessions'], 'id'));
+                $cursor = $page['nextCursor'];
+            } while ($cursor !== null);
+
+            return $seen;
+        };
+        foreach ([null, 'talk'] as $find) {
+            self::assertSame(['c', 'a', 'f', 'e', 'd', 'b'], $walk($find, true), (string) $find);
+            self::assertSame(['f', 'e', 'd', 'c', 'b', 'a'], $walk($find, false), (string) $find);
+        }
+    }
+
     public function testACapBelowOneIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

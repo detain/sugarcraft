@@ -148,9 +148,9 @@ const EXPORT_EXTENSIONS: Record<'markdown' | 'json' | 'text', string> = { markdo
  * A hit is a row as it was when the search ran; what the index has heard of
  * the session since (its status, a new name) goes over it.
  */
-const matching = computed<SessionSummary[]>(() => (filter.value.trim() === '' ? pinnedFirst(sessions.items) : (sessions.searchResults ?? []).map((hit) => ({ ...hit, ...sessions.byId[hit.id], snippet: hit.snippet }))))
+const matching = computed<SessionSummary[]>(() => pinnedFirst(filter.value.trim() === '' ? sessions.items : (sessions.searchResults ?? []).map((hit) => ({ ...hit, ...sessions.byId[hit.id], snippet: hit.snippet }))))
 
-/** As the terminal's list has them; a search keeps the order of its hits. */
+/** As the terminal's list has them, in a search too; else the order stays. The server sorts the same way, over the pages not loaded here. */
 function pinnedFirst(list: SessionSummary[]): SessionSummary[] {
   return [...list.filter((summary) => summary.pinned === true), ...list.filter((summary) => summary.pinned !== true)]
 }

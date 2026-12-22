@@ -234,11 +234,12 @@ final class SessionHub
      * look in one place each, and narrow when both are given.)
      *
      * With $nested a search ($query, $search or $find) also finds sub-agent
-     * sessions; the listing of everything never does.
+     * sessions; the listing of everything never does. With $pinnedFirst every
+     * pinned session it lists comes before the others, over all pages.
      *
      * @return array{sessions: list<array<string, mixed>>, nextCursor: ?string}
      */
-    public function list(int $limit = 20, ?string $cursor = null, ?string $query = null, ?bool $archived = null, ?string $search = null, bool $nested = false, ?string $find = null): array
+    public function list(int $limit = 20, ?string $cursor = null, ?string $query = null, ?bool $archived = null, ?string $search = null, bool $nested = false, ?string $find = null, bool $pinnedFirst = false): array
     {
         $store = $this->workspace->sessionStore;
         if (!$store instanceof EnhancedSessionStore || $limit < 1) {
@@ -270,13 +271,17 @@ final class SessionHub
                     ? self::found($store, $filter->withLimit(PHP_INT_MAX), $find)
                     : $store->listSessionsFiltered($filter->withBodySearch($query)->withSearch($search)->withLimit(PHP_INT_MAX)),
             );
+            if ($pinnedFirst) {
+                // The sort is stable: within each half the order stays.
+                usort($rows, static fn (array $a, array $b): int => (int) $b['pinned'] <=> (int) $a['pinned']);
+            }
             if ($cursor !== null) {
                 $ids = array_map(static fn (array $row): string => (string) ($row['id'] ?? ''), $rows);
                 $at = array_search($cursor, $ids, true);
                 $rows = $at === false ? [] : \array_slice($rows, (int) $at + 1);
             }
         } else {
-            $rows = $store->listByActivity($filter->withLimit($limit + 1), $cursor);
+            $rows = $store->listByActivity($filter->withPinnedFirst($pinnedFirst)->withLimit($limit + 1), $cursor);
         }
 
         $page = \array_slice($rows, 0, $limit);

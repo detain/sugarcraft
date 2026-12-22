@@ -77,10 +77,10 @@ code for an HttpOnly session cookie, then holds one WebSocket speaking
 [`../candy-code/docs/SERVER.md`](https://github.com/sugarcraft/candy-code/blob/master/docs/SERVER.md)
 documents the protocol and the UI).
 
-- **Sessions sidebar**: pinned sessions first, then newest first; status, and a
+- **Sessions sidebar**: pinned sessions first, however old they are, then newest first; status, and a
   badge for every question a session is waiting on (also in the tab title, and
   as an opt-in desktop notification). The filter box searches names and
-  transcripts on the server, names first, in every directory, and the archived sessions too
+  transcripts on the server, names first and pinned sessions before both, in every directory, and the archived sessions too
   while they are shown; a second filter picks one git branch. A row's menu pins,
   renames, forks, exports, archives, closes and deletes it; deleting one whose
   turn is running asks again, then stops the turn. Rows for another workspace carry a "Close

@@ -190,10 +190,11 @@ final class SessionMethods
             throw RpcError::invalidParams('find looks in names and messages both; give it without query and search');
         }
         $nested = $params->bool('nested');
+        $pinnedFirst = $params->bool('pinnedFirst');
         $sight = $call->sight($params);
         $page = $sight->isPinned()
-            ? ['sessions' => self::pinned($call, $sight, $query, $archived, $search, $nested, $find), 'nextCursor' => null]
-            : $call->server->hub()->list($limit, $cursor, $query, $archived, $search, $nested, $find);
+            ? ['sessions' => self::pinned($call, $sight, $query, $archived, $search, $nested, $find, $pinnedFirst), 'nextCursor' => null]
+            : $call->server->hub()->list($limit, $cursor, $query, $archived, $search, $nested, $find, $pinnedFirst);
 
         return [
             'items' => SessionTreeMethods::withRuns($call, \array_map(static fn (array $row): array => self::summary($call, $row), $page['sessions']), $params->bool('runs'), $sight),
@@ -207,12 +208,12 @@ final class SessionMethods
      *
      * @return list<array<string, mixed>>
      */
-    private static function pinned(CallContext $call, ClientSight $sight, ?string $query, ?bool $archived, ?string $search, bool $nested, ?string $find): array
+    private static function pinned(CallContext $call, ClientSight $sight, ?string $query, ?bool $archived, ?string $search, bool $nested, ?string $find, bool $pinnedFirst): array
     {
         $rows = [];
         $cursor = null;
         do {
-            $page = $call->server->hub()->list(200, $cursor, $query, $archived, $search, $nested, $find);
+            $page = $call->server->hub()->list(200, $cursor, $query, $archived, $search, $nested, $find, $pinnedFirst);
             foreach ($page['sessions'] as $row) {
                 if ($sight->covers((string) $row['id'])) {
                     $rows[] = $row;

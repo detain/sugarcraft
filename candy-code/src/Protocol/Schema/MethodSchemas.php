@@ -234,6 +234,7 @@ final class MethodSchemas
                     'find' => Schema::string(256)->describe('What a person types to find a session: those with it in their name, last preview or id first, then those with it in their messages. Without query and search.'),
                     'archived' => Schema::boolean()->describe('true lists ONLY archived sessions; omitted or false lists the unarchived ones (the historical law).'),
                     'nested' => Schema::boolean()->describe('With query, search or find: also find sub-agent sessions, which name their parent.'),
+                    'pinnedFirst' => Schema::boolean()->describe('Every pinned session before the others, on the first page however old it is; else the order says nothing of pins.'),
                     'runs' => Schema::boolean()->describe('Also count the runs of each session (`children`), for a client that shows them.'),
                     'root' => $root,
                     'sessions' => $sessions,

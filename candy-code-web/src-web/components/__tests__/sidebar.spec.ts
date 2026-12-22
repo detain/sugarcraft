@@ -109,7 +109,7 @@ describe('sidebar server search (C-SES-2.c)', () => {
     // Real timers: the store debounces the request by 250ms, so the frame
     // only leaves the socket after that window.
     await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(wire.sent('session.list').at(-1)?.params).toEqual({ find: 'octopus', limit: 200 })
+    expect(wire.sent('session.list').at(-1)?.params).toEqual({ find: 'octopus', limit: 200, pinnedFirst: true })
 
     wire.answer('session.list', {
       items: [{
@@ -197,6 +197,19 @@ describe('what a search says and covers', () => {
     sessions.showArchived = false
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(queries().slice(2).map((frame) => (frame.params as { archived?: boolean }).archived)).toEqual([undefined])
+  })
+
+  it('lists the pinned hits first, an archived one and one pinned meanwhile among them', async () => {
+    const { wire, wrapper, queries, sessions } = await searching(true)
+    wire.socket.answer({ items: [hit('live'), hit('other')], nextCursor: null }, queries()[0]!.id)
+    wire.socket.answer({ items: [hit('old', { archived: true, pinned: true })], nextCursor: null }, queries()[1]!.id)
+    await flush()
+    await wrapper.vm.$nextTick()
+    expect(listed(wrapper)).toEqual(['old', 'live', 'other'])
+
+    sessions.byId = { ...sessions.byId, other: { ...hit('other'), pinned: true } as unknown as (typeof sessions.byId)[string] }
+    await wrapper.vm.$nextTick()
+    expect(listed(wrapper)).toEqual(['other', 'old', 'live'])
   })
 
   it('paints what is known of a hit by now, and drops one that was deleted', async () => {

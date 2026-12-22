@@ -1292,7 +1292,8 @@ final class EnhancedSessionStore
      * many sessions there are.
      *
      * $afterId is the last id of the page before: the answer continues below
-     * it in the same order (rows of one second are ordered newest row first).
+     * it in the same order (rows of one second are ordered newest row first;
+     * with the query's `pinnedFirst`, every pinned one before the others).
      * An id that is gone answers no rows, since there is no place to continue
      * from. Body search is ranked, not ordered by activity, so it stays with
      * {@see listSessionsFiltered()}.
@@ -1303,9 +1304,11 @@ final class EnhancedSessionStore
     {
         [$where, $params] = SessionStore::queryConditions($query);
         $activity = 'COALESCE(sm.last_activity, s.updated_at)';
+        // A bare number in ORDER BY would name a column.
+        $pinned = $query->pinnedFirst ? 's.pinned' : '(0 + 0)';
         if ($afterId !== null) {
             $stmt = $this->pdo->prepare("
-                SELECT {$activity}, s.rowid FROM sessions s
+                SELECT {$pinned}, {$activity}, s.rowid FROM sessions s
                 LEFT JOIN session_meta sm ON s.id = sm.session_id
                 WHERE s.id = ?
             ");
@@ -1315,8 +1318,8 @@ final class EnhancedSessionStore
             if ($at === false) {
                 return [];
             }
-            $where[] = "({$activity}, s.rowid) < (?, ?)";
-            array_push($params, $at[0], (int) $at[1]);
+            $where[] = "({$pinned}, {$activity}, s.rowid) < (?, ?, ?)";
+            array_push($params, (int) $at[0], $at[1], (int) $at[2]);
         }
 
         $stmt = $this->pdo->prepare("
@@ -1324,11 +1327,11 @@ final class EnhancedSessionStore
             FROM sessions s
             LEFT JOIN session_meta sm ON s.id = sm.session_id
             " . ($where === [] ? '' : 'WHERE ' . implode(' AND ', $where)) . "
-            ORDER BY {$activity} DESC, s.rowid DESC
+            ORDER BY {$pinned} DESC, {$activity} DESC, s.rowid DESC
             LIMIT ?
         ");
         foreach ([...$params, $query->limit] as $i => $value) {
-            // The row-value comparison needs the rowid bound as a number.
+            // The row-value comparison needs the pin and the rowid bound as numbers.
             $stmt->bindValue($i + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
         $stmt->execute();
