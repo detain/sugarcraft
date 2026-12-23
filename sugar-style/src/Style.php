@@ -2213,10 +2213,19 @@ final class Style
      * line and then re-measured its result, this door asks
      * Width::string() (memoised) first and pays the truncation pass only
      * on lines genuinely over budget. Skipping it on a fitting line
-     * cannot change bytes: truncateAnsi()'s walk drops visible clusters
-     * ONLY after the budget is reached and copies every CSI/OSC verbatim
-     * otherwise, so its fitting-line output is the input itself. The
-     * width of a truncated line is re-measured rather than assumed to be
+     * cannot change bytes for a line carrying only CSI/OSC:
+     * truncateAnsi()'s walk drops visible clusters ONLY after the budget
+     * is reached and copies every CSI/OSC verbatim otherwise, so there
+     * its fitting-line output is the input itself. A bare ESC-Fe final
+     * (ESC \ ST, ESC P, ESC M) is the exception class:
+     * Width::string() measures it zero cells through Ansi::strip(),
+     * while truncateAnsi()'s scanner passes through ESC[ / ESC] only and
+     * charges the following byte as one visible cell (divergence
+     * documented at Width::truncateAnsi()), so on such a line the door
+     * returns the input verbatim instead of what the truncation pass
+     * would have emitted — the zero-truncation-work shape this door
+     * landed for. The width of a truncated line is re-measured rather
+     * than assumed to be
      * $max, because a wide cluster straddling the budget leaves the
      * result narrower than the cap.
      *
