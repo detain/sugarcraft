@@ -66,13 +66,18 @@ final class EgressProxyProcessTest extends TestCase
             $socket = trim((string) fgets($pipes[1]));
             self::assertTrue(self::socketAppears($socket), 'no socket at ' . $socket . ': ' . self::tail($base . '/err'));
             self::assertStringStartsWith('HTTP/1.1 403', self::askProxy($socket, "CONNECT blocked.internal:443 HTTP/1.1\r\n\r\n"));
-        } finally {
             fclose($pipes[0]);
             proc_close($process);
+            $process = null;
+            self::assertFileDoesNotExist($socket);
+            self::assertSame([], glob($long . '/*'));
+        } finally {
+            if ($process !== null) {
+                fclose($pipes[0]);
+                proc_close($process);
+            }
+            ProtocolFixture::removeTree($base);
         }
-        self::assertFileDoesNotExist($socket);
-        self::assertSame([], glob($long . '/*'));
-        ProtocolFixture::removeTree($base);
     }
 
     public function testStopKillsTheRecordedGroupAndDiscardsTheScaffold(): void
@@ -315,6 +320,9 @@ final class EgressProxyProcessTest extends TestCase
 
     private static function egressSocketReleased(string $socket, float $limitSeconds = 5.0): bool
     {
+        if (!is_readable('/proc/net/unix')) {
+            return true;
+        }
         $deadline = microtime(true) + $limitSeconds;
         while (microtime(true) < $deadline) {
             if (!self::egressSocketRegistered($socket)) {

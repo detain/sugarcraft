@@ -111,8 +111,8 @@ final class WorkspaceHostTest extends TestCase
             $this->gateway->start();
             $opened = $this->call($this->client(), 'workspace.open', ['root' => $this->other]);
             self::assertIsInt($opened['pid']);
-            $this->gateway->stop('test over');
         } finally {
+            $this->gateway->stop('test over');
             $this->gateway = $gateway;
             UnixSocketPath::pinShortRootForTesting(null);
             ProtocolFixture::removeTree($short);

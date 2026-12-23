@@ -98,6 +98,62 @@ final class UnixSocketPathTest extends TestCase
         UnixSocketPath::for('/' . str_repeat('t', 40) . '/s', 30);
     }
 
+    /** Another user could own what is there, and nobody could tell. */
+    public function testWithoutExtPosixThereIsNoShortDirectory(): void
+    {
+        $long = '/' . str_repeat('t', 120) . '/s';
+        $own = UnixSocketPath::for($long);
+        UnixSocketPath::prepare($own);
+        fclose(self::listen($own));
+        touch($own, 1);
+        UnixSocketPath::pinShortRootForTesting($this->root, uidKnown: false);
+
+        self::assertNull(UnixSocketPath::shortDir());
+        self::assertSame($this->root . '/s', UnixSocketPath::for($this->root . '/s'), 'one that fits needs none');
+        foreach ([$own, $this->root . '/candy-code-user/0123456789ab.sock'] as $path) {
+            self::assertFalse(UnixSocketPath::isTrusted($path));
+            self::assertFalse(UnixSocketPath::isFor($path, $long));
+        }
+        self::assertSame(0, UnixSocketPath::sweep());
+        self::assertFileExists($own);
+        $refusal = '';
+        try {
+            UnixSocketPath::for($long);
+        } catch (\RuntimeException $e) {
+            $refusal = $e->getMessage();
+        }
+        self::assertStringContainsString('set TMPDIR', $refusal);
+        self::assertStringContainsString('install the PHP extension posix', $refusal);
+    }
+
+    public function testADirectoryHasTheSameSocketByEachOfItsNames(): void
+    {
+        $deep = $this->root . '/' . str_repeat('d', 90 - \strlen($this->root));
+        mkdir($deep . '/state', 0o700, true);
+        symlink($deep, $this->root . '/link');
+        $here = (string) getcwd();
+        chdir($this->root);
+        try {
+            $names = array_map(UnixSocketPath::for(...), [$deep . '/state/control.sock', $this->root . '/link/state/control.sock', 'link/state/control.sock']);
+        } finally {
+            chdir($here);
+        }
+
+        self::assertSame([$names[0]], array_values(array_unique($names)));
+        self::assertSame($this->short, \dirname($names[0]));
+        self::assertTrue(UnixSocketPath::isFor($names[0], $this->root . '/link/state/control.sock'));
+        self::assertSame($this->root . '/link/s', UnixSocketPath::for($this->root . '/link/s'), 'one that fits stays as it is');
+    }
+
+    public function testARefusedConnectionIsKnownWithoutExtSockets(): void
+    {
+        self::assertSame([111, 61, 61], array_map(UnixSocketPath::connectionRefused(...), ['Linux', 'Darwin', 'BSD']));
+        fclose(self::listen($this->root . '/s'));
+
+        self::assertFalse(@stream_socket_client('unix://' . $this->root . '/s', $errno, $error, 1.0));
+        self::assertSame($errno, UnixSocketPath::connectionRefused());
+    }
+
     public function testTheSweepTakesOnlyOldSocketsNobodyListensOn(): void
     {
         mkdir($this->short, 0o700);

@@ -7,6 +7,7 @@ namespace SugarCraft\Code\Tools\Sandbox;
 use RuntimeException;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\TempDir;
 use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
 
@@ -93,7 +94,7 @@ final class EgressProxyProcess
         if ($this->process !== null) {
             return;
         }
-        $base = rtrim(sys_get_temp_dir(), '/');
+        $base = rtrim(TempDir::path(), '/');
         for ($attempt = 0; $attempt < 8; $attempt++) {
             $candidate = $base . '/cce' . substr(bin2hex(random_bytes(4)), 0, 6);
             if (@mkdir($candidate, 0700) && is_dir($candidate)) {

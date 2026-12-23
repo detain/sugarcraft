@@ -521,7 +521,9 @@ heartbeat to its buffer every few seconds, so a live session's directory never
 reaches that age. The path of a Unix socket may have 107 bytes on Linux and 103 on
 macOS. Where a long `TMPDIR` leaves too little room, the session's socket gets a
 short name, in its own directory or in the owner-only `/tmp/candy-code-<uid>`; when
-that one belongs to somebody else or is a link, the session is refused with what to do.
+that one belongs to somebody else or is a link, or without ext-posix, which tells whose
+it is, the session is refused with what to do. A command in the `bashSandbox` cannot
+write there. A relative `TMPDIR` is made absolute when candy-code starts.
 
 The answer comes back. When a session settles (completed, failed, timed out) its
 result reaches the model as a user-role message: a

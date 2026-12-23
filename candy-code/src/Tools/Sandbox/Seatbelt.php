@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\Sandbox;
 
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\UnixSocketPath;
 
 /**
  * The macOS Seatbelt write-jail the `Bash` tool runs its commands in on
@@ -340,6 +341,14 @@ final readonly class Seatbelt implements SandboxBackend
             $name = 'RO_' . $i;
             $params[$name] = JailPaths::normalise($path);
             $lines[] = '(deny file-write* (subpath (param "' . $name . '")))';
+        }
+        // The jail has this user's uid, so with /tmp writable it could put a
+        // socket of its own where candy-code looks for one of its servers.
+        // Under both names: which of them macOS matches is not documented.
+        $sockets = UnixSocketPath::shortDir();
+        foreach ($sockets === null ? [] : [$sockets, '/private' . $sockets] as $i => $path) {
+            $params['SOCKETS_' . $i] = $path;
+            $lines[] = '(deny file-write* (subpath (param "SOCKETS_' . $i . '")))';
         }
 
         if (!$this->network) {

@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
 use SugarCraft\Code\Config\LayeredSettings;
 use SugarCraft\Code\Config\Settings\SettingsSchema;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\BuiltIn\PtyRun;
@@ -217,6 +218,35 @@ final class BashSandboxTest extends TestCase
                 Bubblewrap::new('bwrap')->argv($this->root, false, $outside),
                 ['--bind', $outside, $outside],
             ));
+        }
+    }
+
+    /** The jail has this user's uid: it could listen where candy-code looks for one of its servers. */
+    public function testTheDirectoryOfTheShortSocketNamesIsHiddenOrReadOnly(): void
+    {
+        $shared = '/tmp/bss' . bin2hex(random_bytes(3));
+        mkdir($shared, 0o700);
+        UnixSocketPath::pinShortRootForTesting($shared);
+        try {
+            $directory = (string) UnixSocketPath::shortDir();
+            $jail = Bubblewrap::new('bwrap');
+            self::assertNotContains($directory, $jail->argv($this->root, false, ''), 'the private /tmp hides it');
+            self::assertNotContains($directory, $jail->argv($this->root, false, '', null, [], ['/']), 'the root of the host is never bound so');
+            self::assertFileDoesNotExist($directory);
+
+            foreach (['the root' => [$shared, []], 'its parent' => ['/tmp', []], 'a writable directory' => [$this->root, [$shared]]] as $what => [$root, $binds]) {
+                $argv = $jail->argv($root, false, '', null, [], $binds);
+                $readOnly = array_search($directory, $argv, true);
+                self::assertIsInt($readOnly, $what);
+                self::assertSame(['--ro-bind-try', $directory, $directory], \array_slice($argv, $readOnly - 1, 3), $what);
+                self::assertGreaterThan(max(array_keys($argv, '--bind', true)), $readOnly, 'the last one wins');
+                self::assertSame(0o700, fileperms($directory) & 0o777, 'there, or the jail could make it');
+            }
+            self::assertStringContainsString("'--ro-bind-try' '{$directory}'", $jail->wrap('true', $shared, false, ''));
+        } finally {
+            UnixSocketPath::pinShortRootForTesting(null);
+            @rmdir($shared . '/candy-code-' . posix_geteuid());
+            rmdir($shared);
         }
     }
 

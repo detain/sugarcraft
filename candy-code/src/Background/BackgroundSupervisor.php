@@ -15,6 +15,7 @@ use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Code\Support\ProcessTree;
 use SugarCraft\Code\Support\SafeDelete;
 use SugarCraft\Code\Support\ToolIpcFiles;
+use SugarCraft\Code\Support\TempDir;
 use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Code\Tui\StallDetector;
 use SugarCraft\Code\Tui\StallWarning;
@@ -498,7 +499,7 @@ final class BackgroundSupervisor implements SessionNotificationInterface, Sessio
     ) {
         $this->listener = $listener;
         $this->stallDetector = $stallDetector ?? new StallDetector();
-        $this->tempRoot = rtrim($tempRoot ?? sys_get_temp_dir(), '/') ?: '/';
+        $this->tempRoot = rtrim($tempRoot ?? TempDir::path(), '/') ?: '/';
         $this->indexRoot = $tempRoot === null ? self::$indexRootForTesting ?? $this->tempRoot : $this->tempRoot;
         $this->homeStamp = self::ownerStamp();
     }
@@ -2046,7 +2047,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
      */
     public static function sweepStaleIpcDirs(?string $dir = null, ?int $olderThanSeconds = null): int
     {
-        $dir ??= sys_get_temp_dir();
+        $dir ??= TempDir::path();
         // ROOTFIX: the base gate matches ToolIpcFiles::sweep().
         if (!SafeDelete::baseIsSane($dir)) {
             return 0;
@@ -2153,7 +2154,7 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             return [];
         }
         $uid = posix_getuid();
-        $dir = (rtrim($tempRoot ?? self::$indexRootForTesting ?? sys_get_temp_dir(), '/') ?: '/') . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
+        $dir = (rtrim($tempRoot ?? self::$indexRootForTesting ?? TempDir::path(), '/') ?: '/') . '/' . self::IPC_DIR_PREFIX . $uid . self::INDEX_DIR_SUFFIX;
         if (!PrivateDir::isPrivate($dir, $uid)) {
             return [];
         }
@@ -3654,10 +3655,10 @@ exit(\SugarCraft\Code\Background\BackgroundSessionRunner::main(json_decode(%s, t
             return null;
         }
 
-        // A record of an earlier candy-code has no `socket`. Its daemon listens
-        // under the long name, or under what PHP left of that.
-        $socket = $record['socket'] ?? UnixSocketPath::cut($ipc['socketPath'], $this->socketPathLimit) ?? $ipc['socketPath'];
-        if (!is_string($socket) || (isset($record['socket']) && !UnixSocketPath::isFor($socket, $ipc['socketPath']))) {
+        // A record of an earlier candy-code has no `socket`: its daemon listens
+        // under the long name, or, when PHP cut that, nowhere.
+        $socket = $record['socket'] ?? $ipc['socketPath'];
+        if (!is_string($socket) || !UnixSocketPath::isFor($socket, $ipc['socketPath'])) {
             return null;
         }
         // Where another user could have put a socket the token is not sent; the

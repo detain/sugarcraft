@@ -288,9 +288,14 @@ use SugarCraft\Code\Lang;
 use SugarCraft\Code\Support\HomeDirectory;
 use SugarCraft\Code\Support\OpcacheFlags;
 use SugarCraft\Code\Support\SessionRelaunch;
+use SugarCraft\Code\Support\TempDir;
 use SugarCraft\Code\Tui\FatalExit;
 use SugarCraft\Code\Tui\ProgramExceptionGuard;
 use SugarCraft\Image\Detect;
+
+// Before anything is started, or changes the directory: a relative TMPDIR is
+// one below this directory for all of them.
+TempDir::settle();
 
 // Pre-rename compatibility (plan_rename.md 8A): fold SUGARCRUSH_*/SUGAR_CRUSH_* // @rename-keep
 // env vars into CANDY_CODE_* and move ~/.sugar-crush (and the other legacy   // @rename-keep

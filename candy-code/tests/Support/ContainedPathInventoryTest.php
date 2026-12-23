@@ -523,7 +523,8 @@ final class ContainedPathInventoryTest extends TestCase
      * host-command shelf gates (context dump, memory export), the
      * TranscriptProjector media-store containment, the Bubblewrap `--config`
      * under-the-root refusal and its jail-cwd tmpfs re-bind (LANE-CC,
-     * 2026-11-11), and one further compare in PathJail's
+     * 2026-11-11), its question whether a writable bind reaches the short socket
+     * directory (which need not exist yet, so it is asked of the text), and one further compare in PathJail's
      * ancestor walk. All of them admit or refuse with their answer; none
      * joins the exclusion list below.
      *
@@ -669,8 +670,10 @@ final class ContainedPathInventoryTest extends TestCase
                 // undo the jail, so the compare is the refusal. LANE-CC
                 // jail-cwd (2026-11-11): the `--chdir` target sitting under
                 // the private tmpfs is re-bound read-only only when the
-                // normalised path lies under /tmp — a second compare.
-                'Tools/Sandbox/Bubblewrap.php' => 2,
+                // normalised path lies under /tmp — a second compare. The
+                // third asks whether a writable bind reaches the short socket
+                // directory, which is then bound read-only.
+                'Tools/Sandbox/Bubblewrap.php' => 3,
                 'Tui/SessionPicker.php' => 1,
                 // C4 (cc-eval workflow include/output walk): the glob
                 // fan-out re-contains every found name against the workflow
@@ -684,7 +687,7 @@ final class ContainedPathInventoryTest extends TestCase
         );
 
         unset($counts['Permissions/LinkedPolicyPaths.php'], $counts['Workflows/Queue/LockSet.php'], $counts['Agents/AgentPresetRegistry.php'], $counts['Agents/WorktreeManager.php'], $counts['Chat.php'], $counts['Permissions/PolicyPathGrants.php'], $counts['Diagnostics/TuiErrorLog.php'], $counts['Renderer.php'], $counts['Server/Http/Router.php'], $counts['Server/Http/SharePageController.php'], $counts['Skills/SkillLoader.php'], $counts['Tui/SessionPicker.php'], $counts['Tools/Concerns/BuildsUnifiedDiff.php'], $counts['Tools/FileToolConfinement.php'], $counts['Support/StartupSummary.php'], $counts['Agents/AgentRunProfile.php'], $counts['Permissions/ListedNames.php'], $counts['Permissions/RunStageFiles.php']);
-        $this->assertSame(20, array_sum($counts), 'containment spellings still by hand');
+        $this->assertSame(21, array_sum($counts), 'containment spellings still by hand');
         $this->assertCount(18, $counts, 'files still holding one');
     }
 

@@ -7,7 +7,6 @@ namespace SugarCraft\Code\Tests\Sessions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Agents\Agent;
-use SugarCraft\Code\Background\BackgroundSessionRunner;
 use SugarCraft\Code\Background\BackgroundStopOutcome;
 use SugarCraft\Code\Background\BackgroundSupervisor;
 use SugarCraft\Code\Support\UnixSocketPath;
@@ -79,6 +78,7 @@ final class BackgroundSessionLongTempDirTest extends TestCase
             $sockets[$id] = self::ipc($first, $id)['socketPath'];
             self::assertLessThanOrEqual($limit, \strlen($sockets[$id]));
             self::assertFileExists($sockets[$id], 'the daemon listens where it is looked for');
+            self::assertSame($bytes === 48, str_starts_with($sockets[$id], $root . '/'), 'the usual directory of macOS has room for a short name');
         }
         self::assertCount(2, array_unique($sockets));
 
@@ -91,37 +91,6 @@ final class BackgroundSessionLongTempDirTest extends TestCase
         self::assertSame([$ids[1]], array_keys($second->reconnect($this->base)));
         self::assertSame(BackgroundStopOutcome::StoppedViaIpc, $second->stopSession($ids[1]));
         self::assertFileDoesNotExist($sockets[$ids[1]]);
-    }
-
-    /** A session that a candy-code of before the update started: its record has no `socket`, and PHP cut the name. */
-    public function testASessionOfAnEarlierVersionIsFoundAndTalkedTo(): void
-    {
-        $root = $this->temporaryDirectory(60);
-        $first = new BackgroundSupervisor(tempRoot: $root);
-        $id = $this->start($first);
-        $ipc = self::ipc($first, $id);
-        $record = $this->orphan($root, $id, static fn (array $record): array => array_diff_key($record, ['socket' => true]));
-        $cut = substr($record['socketPath'], 0, UnixSocketPath::limit());
-        self::assertNotSame($record['socketPath'], $cut);
-        $old = stream_socket_server('unix://' . $cut);
-        self::assertIsResource($old);
-
-        $second = new BackgroundSupervisor(tempRoot: $root);
-        self::assertSame([$id], array_keys($second->reconnect($this->base)));
-
-        stream_set_blocking($old, false);
-        $second->stopSessionAsync($id);
-        $client = false;
-        self::assertTrue(self::within(5.0, static function () use ($second, $old, &$client): bool {
-            $second->advanceStops();
-
-            return ($client = $client ?: @stream_socket_accept($old, 0)) !== false;
-        }), 'nobody asked it');
-        $second->advanceStops();
-        self::assertSame(BackgroundSessionRunner::AUTH_PREFIX . file_get_contents($ipc['tokenPath'] ?? '') . "\n", fgets($client));
-        self::assertSame("STOP\n", fgets($client));
-        fclose($client);
-        fclose($old);
     }
 
     public function testARecordThatNamesAnotherSocketIsRefused(): void

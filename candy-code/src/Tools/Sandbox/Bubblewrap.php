@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tools\Sandbox;
 
 use SugarCraft\Code\Background\BackgroundSupervisor;
+use SugarCraft\Code\Support\PrivateDir;
 use SugarCraft\Code\Support\ProcessContainment;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Core\Concerns\Mutable;
 
 /**
@@ -376,7 +378,49 @@ final readonly class Bubblewrap implements SandboxBackend
         array $readOnlyBinds = [],
         array $writableBinds = [],
     ): array {
+        self::holdSocketDir($writableRoot, $writableBinds);
+
         return $this->jailArgv($writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $this->hardened(), $writableBinds);
+    }
+
+    /**
+     * The short directory of {@see UnixSocketPath} when this jail could write
+     * there, else null. The private `/tmp` hides it, unless `/tmp` itself or
+     * `/` is bound writable: the jail has this user's uid, so it could then put
+     * a socket of its own where candy-code looks for one of its servers.
+     *
+     * @param array<int, string> $writableBinds
+     */
+    private static function exposedSocketDir(string $writableRoot, array $writableBinds): ?string
+    {
+        $sockets = UnixSocketPath::shortDir();
+        // The host's root is bound as the jail's root only, never as one more directory.
+        $binds = array_diff(array_map(JailPaths::normalise(...), array_values($writableBinds)), ['', '/']);
+        foreach ($sockets === null ? [] : [JailPaths::normalise($writableRoot), ...$binds] as $bind) {
+            if (str_starts_with($sockets . '/', rtrim($bind, '/') . '/')) {
+                return $sockets;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Make that directory when the jail could: only what is there can be bound
+     * read-only.
+     *
+     * @param array<int, string> $writableBinds
+     */
+    private static function holdSocketDir(string $writableRoot, array $writableBinds): void
+    {
+        $sockets = self::exposedSocketDir($writableRoot, $writableBinds);
+        if ($sockets !== null) {
+            try {
+                PrivateDir::ensure($sockets, 'socket');
+            } catch (\RuntimeException) {
+                // Not this user's own: no socket in it is trusted, so none is lost.
+            }
+        }
     }
 
     /**
@@ -486,6 +530,10 @@ final readonly class Bubblewrap implements SandboxBackend
         foreach (array_values($readOnlyBinds) as $path) {
             array_push($argv, '--ro-bind-try', JailPaths::normalise($path), JailPaths::normalise($path));
         }
+        $sockets = self::exposedSocketDir($writableRoot, $writableBinds);
+        if ($sockets !== null && PrivateDir::isPrivate($sockets)) {
+            array_push($argv, '--ro-bind-try', $sockets, $sockets);
+        }
         // A $chdir under /tmp sits INSIDE the private tmpfs: unless something
         // re-binds it, `--chdir` names a directory that does not exist in the
         // jail and bwrap hard-fails before the command starts — the shape that
@@ -538,6 +586,8 @@ final readonly class Bubblewrap implements SandboxBackend
         array $readOnlyBinds = [],
         array $writableBinds = [],
     ): string {
+        self::holdSocketDir($writableRoot, $writableBinds);
+
         return $this->jailWrap($shellCommand, $writableRoot, $interactive, $tmpDir, $chdir, $readOnlyBinds, $this->hardened(), $writableBinds);
     }
 

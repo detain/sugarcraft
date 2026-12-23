@@ -6,6 +6,7 @@ namespace SugarCraft\Code\Tests\Tools\Sandbox;
 
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Code\Tests\Support\HomeSandboxTrait;
 use SugarCraft\Code\Tools\BuiltIn\Bash;
 use SugarCraft\Code\Tools\Sandbox\JailPaths;
@@ -262,6 +263,58 @@ final class SeatbeltTest extends TestCase
         self::assertGreaterThan($where('(param "ROOT")'), $at);
         self::assertGreaterThan($where('(param "PROTECT_0")'), $at, 'explicit binds are denied last — the caller asked most recently');
         self::assertStringContainsString('(deny file-write*', $lines[$at]);
+    }
+
+    /** The jail has this user's uid: it could listen where candy-code looks for one of its servers. */
+    public function testTheDirectoryOfTheShortSocketNamesIsDeniedAfterEveryAllow(): void
+    {
+        $common = $this->tmpDir . '/common';
+        mkdir($common . '/worktrees/wt', 0o700, true);
+        file_put_contents($common . '/HEAD', "ref: refs/heads/main\n");
+        file_put_contents($common . '/worktrees/wt/gitdir', $this->root . "/.git\n");
+        file_put_contents($this->root . '/.git', 'gitdir: ' . $common . "/worktrees/wt\n");
+        $argv = Seatbelt::new('/usr/bin/sandbox-exec')->argv($this->root, false, $this->tmpDir, null, [], [$this->tmpDir]);
+        $lines = explode("\n", $argv[2]);
+        $lastAllow = max(array_keys(preg_grep('/^\(allow file-write/', $lines) ?: []));
+        $directory = (string) UnixSocketPath::shortDir();
+
+        self::assertMatchesRegularExpression('~^/tmp/candy-code-\d+$~D', $directory);
+        foreach ([$directory, '/private' . $directory] as $i => $path) {
+            self::assertContains('SOCKETS_' . $i . '=' . $path, $argv);
+            $at = array_search('(deny file-write* (subpath (param "SOCKETS_' . $i . '")))', $lines, true);
+            self::assertIsInt($at);
+            self::assertGreaterThan($lastAllow, $at, 'last match wins');
+        }
+    }
+
+    /** What the profile says, tried: on macOS the jail runs, elsewhere it refuses and nothing runs. */
+    public function testAJailedCommandCannotTouchTheDirectoryOfTheShortSocketNames(): void
+    {
+        $shared = '/tmp/sbs' . bin2hex(random_bytes(3));
+        mkdir($shared, 0o700);
+        UnixSocketPath::pinShortRootForTesting($shared);
+        $directory = (string) UnixSocketPath::shortDir();
+        mkdir($directory, 0o700);
+        file_put_contents($directory . '/a.sock', 'ours');
+        try {
+            $content = (new Bash($this->root, sandbox: Seatbelt::new()))->execute([
+                'command' => 'cd ' . $shared . ' || exit 1; touch allowed; d=' . basename($directory) . '; echo theirs > $d/a.sock; touch $d/new; mv $d/a.sock $d/b.sock; mv $d gone; rm -f $d/a.sock; echo ran',
+                'description' => 'probe',
+            ])->content();
+            $entries = array_values(array_diff(scandir($directory) ?: [], ['.', '..']));
+
+            self::assertSame(['a.sock'], $entries, $content);
+            self::assertSame('ours', file_get_contents($directory . '/a.sock'));
+            self::assertSame(\PHP_OS_FAMILY === 'Darwin', file_exists($shared . '/allowed'), 'the rest of /tmp stays writable: ' . $content);
+        } finally {
+            UnixSocketPath::pinShortRootForTesting(null);
+            foreach ([$directory, $shared . '/gone', $shared] as $made) {
+                array_map(unlink(...), array_filter(glob($made . '/*') ?: [], is_file(...)));
+                if (is_dir($made)) {
+                    rmdir($made);
+                }
+            }
+        }
     }
 
     public function testExtraWritableBindsAreAllowedBeforeTheHatchesShut(): void

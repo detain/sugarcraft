@@ -14,6 +14,7 @@ use SugarCraft\Code\Server\StateDir;
 use SugarCraft\Code\Server\Workspace\Gateway;
 use SugarCraft\Code\Support\Daemonize;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Support\UnixSocketPath;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 use SugarCraft\Code\Tests\Support\HostFs;
@@ -211,6 +212,41 @@ final class ServeStatusStopTest extends TestCase
         return $value;
     }
 
+    /** Regression: PHP cut the path of its control socket, and by another name of the directory `serve url` looked elsewhere. */
+    public function testServeUrlReachesAServerWhoseStateDirectoryHasALongPath(): void
+    {
+        $deep = $this->base . '/' . \str_repeat('d', \max(1, 110 - \strlen($this->base)));
+        \mkdir($deep, 0o700);
+        \symlink($deep, $this->base . '/link');
+        $this->stateDir = $deep . '/state';
+        $short = (string) UnixSocketPath::shortDir();
+        $before = \is_dir($short);
+        try {
+            $started = $this->bin(['--output-format', 'json', 'serve', '--detach', '--port', '0', '--no-web']);
+            self::assertSame(0, $started['status'], $started['stderr']);
+            $login = '#^' . \preg_quote(\json_decode($started['stdout'], true)['result']['url'], '#') . '/\#code=[0-9a-f]+\n$#';
+            $socket = StateDir::existing($this->stateDir)?->controlSocketPath() ?? '';
+            self::assertSame($short, \dirname($socket));
+            self::assertFileExists($socket);
+            self::assertFileDoesNotExist($this->stateDir . '/control.sock');
+
+            foreach ([$this->stateDir, $this->base . '/link/state'] as $name) {
+                $url = $this->bin(['serve', 'url'], ['CANDY_CODE_SERVER_DIR' => $name]);
+                self::assertSame(0, $url['status'], $url['stderr']);
+                self::assertMatchesRegularExpression($login, $url['stdout']);
+            }
+            self::assertStringNotContainsString('control socket unavailable', (string) \file_get_contents($this->stateDir . '/server.log'));
+
+            $stop = $this->bin(['serve', 'stop'], ['CANDY_CODE_SERVER_DIR' => $this->base . '/link/state']);
+            self::assertSame(0, $stop['status'], $stop['stderr']);
+            self::assertFileDoesNotExist($socket);
+        } finally {
+            if (!$before) {
+                @\rmdir($short);
+            }
+        }
+    }
+
     public function testStopForceAndAStaleRecord(): void
     {
         $started = $this->bin(['serve', '--detach', '--port', '0', '--no-web']);
@@ -364,9 +400,8 @@ final class ServeStatusStopTest extends TestCase
                 'PATH' => (string) (\getenv('PATH') ?: '/usr/bin:/bin'),
                 'HOME' => $this->base . '/home',
                 'TMPDIR' => \sys_get_temp_dir(),
-                'CANDY_CODE_SERVER_DIR' => $this->stateDir,
                 'CANDY_CODE_MCP_DISABLE' => '1',
-            ] + $env,
+            ] + $env + ['CANDY_CODE_SERVER_DIR' => $this->stateDir],
         );
         self::assertIsResource($process, 'failed to spawn bin/candy-code');
         \stream_set_blocking($pipes[1], false);
