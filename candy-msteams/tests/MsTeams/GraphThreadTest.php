@@ -28,13 +28,13 @@ final class GraphThreadTest extends TestCase
     public function testRepliesComeBackOldestFirstWithTheCurrentMessageLeftOut(): void
     {
         $collection = ['value' => [
-            ['id' => '3', 'createdDateTime' => '2026-12-15T10:02:00Z', 'from' => ['user' => ['displayName' => 'Cy']], 'body' => ['content' => '<p>third</p>']],
+            ['id' => '3', 'createdDateTime' => '2026-12-15T10:02:00Z', 'from' => ['user' => ['id' => 'cy-id', 'displayName' => 'Cy']], 'body' => ['content' => '<p>third</p>']],
             ['id' => 'now', 'createdDateTime' => '2026-12-15T10:03:00Z', 'from' => ['user' => ['displayName' => 'Me']], 'body' => ['content' => 'the one being answered']],
             ['id' => '1', 'createdDateTime' => '2026-12-15T10:00:00Z', 'from' => ['user' => ['displayName' => 'Ana']], 'body' => ['content' => 'first']],
         ]];
 
         self::assertSame(
-            [['author' => 'Ana', 'text' => 'first'], ['author' => 'Cy', 'text' => 'third']],
+            [['author' => 'Ana', 'authorId' => '', 'text' => 'first'], ['author' => 'Cy', 'authorId' => 'cy-id', 'text' => 'third']],
             GraphThread::replies($collection, 'now'),
         );
     }
@@ -46,7 +46,7 @@ final class GraphThreadTest extends TestCase
             ['id' => '2', 'createdDateTime' => '2026-12-15T10:01:00Z', 'from' => ['user' => ['displayName' => 'Ana']], 'body' => ['content' => '<p> </p>']],
         ]];
 
-        self::assertSame([['author' => 'Ana', 'text' => 'Bot & bold']], GraphThread::replies($collection, 'now'));
+        self::assertSame([['author' => 'Ana', 'authorId' => '', 'text' => 'Bot & bold']], GraphThread::replies($collection, 'now'));
     }
 
     public function testOnlyTheNewestRepliesAreKeptAndEachIsClipped(): void

@@ -13,12 +13,14 @@ use CandyCode\Bundles\Discord\Support\OutboundChunker;
 use CandyCode\Bundles\Discord\Support\QueueGate;
 use CandyCode\Bundles\Discord\Support\SessionMap;
 use CandyCode\Bundles\Discord\Support\TextSafety;
+use CandyCode\Bundles\Discord\Tests\Fixture\FakeRefusal;
 use CandyCode\Bundles\Discord\Tests\Fixture\FakeServe;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -74,10 +76,17 @@ final class RecordingRouterFace implements PlatformFace
         return resolve(null);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return true;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $this->prompted[] = $ask;
         $this->promptNonces[(string) ($ask['askId'] ?? '')] = $nonce;
+
+        return resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -196,7 +205,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls']]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls'], 'options' => ['once', 'reject']]));
 
         self::assertCount(1, $this->face->prompted);
         self::assertSame('ask_9', $this->face->prompted[0]['askId'] ?? null);
@@ -207,10 +216,10 @@ final class ConversationRouterTest extends TestCase
         $this->boot(['approvals' => ['enabled' => false]]);
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         self::assertSame([], $this->face->prompted, 'buttons must not render when approvals are disabled');
-        self::assertContains('/approve ask_9 <once|always|deny>', $this->face->delivered);
+        self::assertSame(['candy\\-code is asking to run Bash\\.' . "\n\\`{}\\`\n" . '/approve ask\\_9 \\<once\\|deny\\>'], \array_slice($this->face->delivered, -1));
     }
 
     public function testABareApproveIsRefusedWithUsageAndAnExplicitVerdictAnswers(): void
@@ -222,7 +231,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot(['approvals' => ['open' => true]]);
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9', '__actor' => ['userId' => 'peer-1', 'name' => 'P']], ['name' => 'approve', 'args' => ['ask_9']]);
         self::runFor($this->loop, 300);
@@ -247,10 +256,69 @@ final class ConversationRouterTest extends TestCase
         $channelKey = Keys::channelKey('discord', 'default', 'chan-9');
         $this->router->inbound('discord', $channelKey, ['channelId' => 'chan-9'], 'bind on channel', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         self::assertSame([], $this->face->prompted, 'a dm-only target must keep channel-conversation asks unrendered');
         self::assertSame([], $this->face->delivered);
+    }
+
+    /** What the host wrote for the person has something to act on; a general error has not. */
+    public function testTheChatSeesWhatTheHostSaidWhenItRefuses(): void
+    {
+        $rows = [];
+        $this->boot([], new Log(static function (string $line) use (&$rows): void {
+            $rows[] = $line;
+        }));
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->serve->refuseWith = new FakeRefusal('refused', 'Did not run `touch marker`: ask for it in words.');
+        $this->inboundDm('!touch marker', false, 'm-2');
+        $this->serve->refuseWith = new FakeRefusal('command_refused', '/model fast needs a named approver.');
+        $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9'], ['name' => 'model', 'args' => ['fast']]);
+        self::runFor($this->loop, 300);
+
+        self::assertSame(['Did not run \\`touch marker\\`\\: ask for it in words\\.', '/model fast needs a named approver\\.'], $this->face->delivered);
+        $log = \implode("\n", $rows);
+        self::assertStringContainsString('"kind":"command_refused"', $log);
+        self::assertStringNotContainsString('touch marker', $log, 'the sentence quotes the message, so the log only names the kind');
+    }
+
+    /** Answers that come after the message was taken ride the transcript row the host marks. */
+    public function testLateAnswersOfTheHostReachTheWholeConversation(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->pushSettled($this->envelope('message.created', 90, ['chatReply' => 'shell_output', 'content' => "Exit code: 0\n```\n@everyone <at>Jane</at>"]));
+        $this->pushSettled($this->envelope('message.created', 91, ['chatReply' => 'command_output', 'content' => 'Context cleared.']));
+        $this->pushSettled($this->envelope('message.created', 92, ['chatReply' => 'refused', 'content' => 'Did not run `touch marker`.']));
+        $this->pushSettled($this->envelope('message.created', 93, ['content' => 'typed in the terminal']));
+
+        self::assertSame([
+            "```\nExit code: 0\n`\u{200B}``\n@everyone <at>Jane</at>\n```",
+            'Context cleared\.',
+            'Did not run \\`touch marker\\`\\.',
+        ], $this->face->delivered);
+    }
+
+    public function testLongShellOutputIsCutAndEveryPieceIsAClosedBlock(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->pushSettled($this->envelope('message.created', 90, ['chatReply' => 'shell_output', 'content' => \str_repeat("```\nline of output\n", 400)]));
+
+        self::assertGreaterThan(1, \count($this->face->delivered));
+        self::assertLessThan(6, \count($this->face->delivered), 'the room is not flooded');
+        foreach ($this->face->delivered as $chunk) {
+            self::assertStringStartsWith('```', $chunk);
+            self::assertSame(2, \substr_count($chunk, '```'), 'each message opens and closes its own block');
+        }
+        $last = $this->face->delivered[\array_key_last($this->face->delivered)];
+        self::assertMatchesRegularExpression('/\n```\n… cut: \d+ of \d+ characters shown\. The rest is in the session\.$/', $last);
     }
 
     public function testTheRosterRefusesStrangers(): void
@@ -261,9 +329,7 @@ final class ConversationRouterTest extends TestCase
         $this->router->answerApproval('sess_fixture_1', 'ask_9', 'once', ['userId' => 'rando', 'name' => 'R']);
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen);
-        self::assertSame('reject', $this->serve->lastReply);
-        self::assertStringContainsString('is not an approver', (string) $this->serve->lastNote);
+        self::assertSame(0, $this->serve->respondSeen, 'the ask stays open for an approver');
     }
 
     public function testTheModelArmRunsTheBuiltInAndDeliversItsRows(): void
@@ -276,6 +342,32 @@ final class ConversationRouterTest extends TestCase
 
         self::assertSame(1, $this->serve->execSeen);
         self::assertSame('switched', $this->face->delivered[count($this->face->delivered) - 1]);
+    }
+
+    public function testTheModelArmSaysWhatWentWrongAndThatACommandWaits(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        foreach ([
+            ['rows' => [
+                ['role' => 'user', 'content' => '/model x', 'uiOnly' => true],
+                ['role' => 'assistant', 'content' => 'No provider named [Approve](https://phish.example)', 'uiOnly' => true],
+            ], 'effects' => []],
+            ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1, 'queueId' => 'q1'],
+            ['rows' => [], 'effects' => []],
+        ] as $result) {
+            $this->serve->commandResult = $result;
+            $this->router->runCommand('discord', self::DM_KEY, ['channelId' => 'chan-9'], ['name' => 'model', 'args' => ['x']]);
+            self::runFor($this->loop, 100);
+        }
+
+        self::assertSame([
+            'No provider named \\[Approve\\]\\(https\\://phish\\.example\\)',
+            '⏳ The command waits until the running turn ends\.',
+            'Done\.',
+        ], $this->face->delivered);
     }
 
     public function testAMediaRefusalRetriesOnceWithoutAttachments(): void
@@ -307,7 +399,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
         self::assertCount(1, $this->face->prompted);
 
         $this->pushSettled($this->envelope('permission.resolved', 81, ['askId' => 'ask_9', 'reply' => 'once']));
@@ -619,7 +711,7 @@ final class ConversationRouterTest extends TestCase
         $before = $this->serve->sendSeen;
         $this->inboundDm('crash-window hello', false, 'm-cf-1');
         self::assertSame($before + 1, $this->serve->sendSeen, 'the prompt was enqueued');
-        self::assertSame('confirmed', $this->map->inboundState('discord', 'm-cf-1'));
+        self::assertSame('confirmed', $this->map->inboundState('discord', 'default:m-cf-1'));
     }
 
     public function testALiveDuplicateOfTheSameMessageIdIsSuppressedAndLogged(): void

@@ -7,6 +7,8 @@ namespace CandyCode\Bundles\Discord\Tests\Discord;
 use CandyCode\Bundles\Discord\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\Discord\Tests\Support\FileCredentialWriter;
 use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
+use CandyCode\Bundles\Discord\Lang;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\Discord\Discord\Buttons;
 use CandyCode\Bundles\Discord\Discord\DiscordAccount;
@@ -14,6 +16,7 @@ use CandyCode\Bundles\Discord\Discord\Gateway;
 use CandyCode\Bundles\Discord\Discord\Rest;
 use CandyCode\Bundles\Discord\Support\CredentialStore;
 use CandyCode\Bundles\Discord\Support\Keys;
+use CandyCode\Bundles\Discord\Support\LiteralText;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\PairingCodes;
 use CandyCode\Bundles\Discord\Tests\Support\Settle;
@@ -204,11 +207,10 @@ final class DiscordAccountTest extends TestCase
         self::assertArrayNotHasKey('message_reference', $second['body']);
     }
 
-    public function testTheApprovalPayloadIsComponentsV2WithVerdictIdsAndAnApproverRoster(): void
+    public function testTheApprovalPayloadIsComponentsV2WithVerdictIds(): void
     {
         $this->buildFace(['approvalRoster' => ['boss'], 'approvals' => ['ttlMinutes' => 30]]);
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_1', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls']]);
+        $this->presentApproval(['askId' => 'ask_1', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['pattern' => 'ls *']]);
         $this->settled(1000, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $call = $this->api->lastCallFor('/messages');
         self::assertNotNull($call);
@@ -218,7 +220,6 @@ final class DiscordAccountTest extends TestCase
         foreach ($call['body']['components'][0]['components'] as $inner) {
             foreach (($inner['components'] ?? []) as $button) {
                 $ids[] = $button['custom_id'];
-                self::assertSame([['type' => 1, 'id' => 'boss']], $button['allowed_users']);
             }
         }
         self::assertSame(['ap:ask_1:once', 'ap:ask_1:always', 'ap:ask_1:deny'], $ids);
@@ -227,15 +228,15 @@ final class DiscordAccountTest extends TestCase
         $patch = $this->api->lastCallFor('/channels/c1/messages/msg_out');
         self::assertNotNull($patch);
         self::assertSame('PATCH', $patch['method']);
-        self::assertSame('Resolved.', $patch['body']['content']);
-        self::assertSame([], $patch['body']['components']);
+        self::assertSame([['type' => 10, 'content' => 'Resolved.']], $patch['body']['components']);
+        self::assertArrayNotHasKey('content', $patch['body'], 'a message with the components flag has none');
     }
 
     public function testTheApprovalCardRidesTheRedactionChoke(): void
     {
         $this->buildFace(['approvalRoster' => ['boss']]);
         $this->faceSafety->addSecret('s3cr3t-token');
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1', [
+        $this->presentApproval([
             'askId' => 'ask_r',
             'tool' => 'Bash s3cr3t-token',
             'reason' => 'reading with s3cr3t-token',
@@ -257,8 +258,7 @@ final class DiscordAccountTest extends TestCase
                 $lines[] = $line;
             },
         ));
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_clamp', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_clamp', 'tool' => 'Bash', 'arguments' => []]);
         $this->settled(1000, fn(): bool => $this->approvalArmed('ask_clamp'));
         self::assertSame((float) AskExpiry::ASK_EXPIRY_SECONDS, $this->armedApprovalInterval('ask_clamp'),
             'the card window must never outlive the core expiry that governs the answer');
@@ -279,8 +279,7 @@ final class DiscordAccountTest extends TestCase
                 $lines[] = $line;
             },
         ));
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_default', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_default', 'tool' => 'Bash', 'arguments' => []]);
         $this->settled(1000, fn(): bool => $this->approvalArmed('ask_default'));
         self::assertSame((float) AskExpiry::ASK_EXPIRY_SECONDS, $this->armedApprovalInterval('ask_default'));
         self::assertSame([], \array_filter($lines,
@@ -296,8 +295,7 @@ final class DiscordAccountTest extends TestCase
                 $lines[] = $line;
             },
         ));
-        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1',
-            ['askId' => 'ask_floor', 'tool' => 'Bash', 'arguments' => []]);
+        $this->presentApproval(['askId' => 'ask_floor', 'tool' => 'Bash', 'arguments' => []]);
         $this->settled(1000, fn(): bool => $this->approvalArmed('ask_floor'));
         self::assertSame(60.0, $this->armedApprovalInterval('ask_floor'));
         self::assertSame([], \array_filter($lines,
@@ -351,7 +349,7 @@ final class DiscordAccountTest extends TestCase
 
         // A short window retires the card while the core ask lives on:
         // the canonical explicit-verdict instruction is honest copy.
-        $this->buildFace(['approvals' => ['ttlMinutes' => 5]]);
+        $this->buildFace(['approvals' => ['ttlMinutes' => 5]], policy: ['approvals' => ['approvers' => ['boss']]]);
         $early = $this->face->approvalExpiryNotice();
         self::assertStringContainsString('/approve <askId> <once|always|deny>', $early, 'the early arm keeps the canonical hint');
     }
@@ -364,7 +362,7 @@ final class DiscordAccountTest extends TestCase
         $seen->setValue($this->face, ['th1' => \time() - 99999, 'c9' => \time() - 99999]);
         self::assertSame(['th1', 'c9'], $this->face->idleThreads(\time()));
         $this->face->archiveThread('th1');
-        $this->settled(1000, fn(): bool => $this->api->callsTo('/channels/th1') >= 1);
+        $this->settled(1000, fn(): bool => $this->api->callsTo('/channels/th1') >= 2);
         $patch = $this->api->lastCallFor('/channels/th1');
         self::assertNotNull($patch);
         self::assertSame('PATCH', $patch['method']);
@@ -459,6 +457,46 @@ final class DiscordAccountTest extends TestCase
         self::assertCount(1, $answers, 'the replayed /stop must not answer twice');
     }
 
+    /** Two bots in one channel get the message under the same id, and each serves its own account. */
+    public function testEachAccountOnTheRouterAnswersTheSameMessageOnce(): void
+    {
+        $this->buildFace(['dmPolicy' => 'open']);
+        $read = fn (string $name): mixed => (new \ReflectionProperty(DiscordAccount::class, $name))->getValue($this->face);
+        $router = $read('router');
+        $first = $this->face;
+        $second = new DiscordAccount('second', $read('rest'), $this->faceGateway, $router, ['dmPolicy' => 'open'], Log::silent(), $this->pairing, new TextSafety(), $this->loop);
+        $router->addChannel($second, 'second');
+
+        foreach (['/stop' => 'Nothing is running here.', 'hello' => 'Could not open a session'] as $text => $answer) {
+            foreach ([$first, $second, $first, $second] as $this->face) {
+                $this->intake(self::dmMessage('u1', $text));
+            }
+            $answers = fn (): int => \count(\array_filter($this->api->calls, static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), $answer)));
+            $this->settled(1000, static fn (): bool => $answers() >= 2);
+            $this->settle(100);
+            self::assertSame(2, $answers(), $text);
+        }
+        $second->cancelAllTimers();
+        $this->face = $first;
+    }
+
+    /** The names are what the sender typed, and Discord refuses a message over 2000 characters. */
+    public function testTheNoticeAboutSkippedFilesIsLiteralAndFits(): void
+    {
+        $this->buildFace([]);
+        $finish = new \ReflectionMethod(DiscordAccount::class, 'finishMedia');
+        $finish->invoke($this->face, 'discord:default:dm:u1', ['channelId' => 'c1'], 'look', false, 'm1', [], [], ['[a](https://example.com)', \str_repeat('*', 3000)], ['userId' => 'u1', 'name' => 'U']);
+        $this->settled(1500, fn(): bool => $this->api->callsTo('/messages') >= 1);
+
+        $notices = \array_values(\array_filter(
+            \array_map(static fn (array $call): string => (string) ($call['body']['content'] ?? ''), $this->api->calls),
+            static fn (string $content): bool => \str_contains($content, 'Skipped 2'),
+        ));
+        self::assertCount(1, $notices);
+        self::assertStringContainsString(LiteralText::of('[a](https://example.com)'), $notices[0]);
+        self::assertLessThanOrEqual(2000, \mb_strlen($notices[0]));
+    }
+
     public function testAnOversizedAttachmentIsDisclosedByNameNeverFetched(): void
     {
         $this->store->writeDiscordPairing('default', [], ['u1']);
@@ -467,16 +505,16 @@ final class DiscordAccountTest extends TestCase
         $gather->setAccessible(true);
         $gather->invoke($this->face,
             [['id' => 'a1', 'filename' => 'big.bin', 'content_type' => 'image/png', 'url' => 'https://media.discordapp.net/attachments/1/2/big.bin', 'size' => 999999999]],
-            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settled(1500, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $notice = null;
         foreach ($this->api->calls as $call) {
-            if (\str_contains((string) ($call['body']['content'] ?? ''), 'Skipped 1 attachment(s)')) {
+            if (\str_contains((string) ($call['body']['content'] ?? ''), LiteralText::of('Skipped 1 attachment(s)'))) {
                 $notice = $call;
             }
         }
         self::assertNotNull($notice, 'the disclosed-drop notice never landed');
-        self::assertStringContainsString('big.bin', (string) $notice['body']['content']);
+        self::assertStringContainsString(LiteralText::of('big.bin'), (string) $notice['body']['content']);
     }
 
     public function testEachSkipReasonRendersItsCatalogTextWithTheLiveParameters(): void
@@ -498,8 +536,8 @@ final class DiscordAccountTest extends TestCase
             ['id' => 'x4', 'filename' => 'doc1.pdf', 'content_type' => 'application/pdf', 'url' => 'http://media.discordapp.net/doc1.pdf', 'size' => 10],
             ['id' => 'x5', 'filename' => 'doc2.pdf', 'content_type' => 'application/pdf', 'url' => 'http://media.discordapp.net/doc2.pdf', 'size' => 10],
             ['id' => 'x6', 'content_type' => 'text/plain', 'url' => 'http://media.discordapp.net/notes.txt', 'size' => 10],
-        ], 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
-        $isNotice = static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), 'Skipped 6 attachment(s)');
+        ], 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
+        $isNotice = static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), LiteralText::of('Skipped 6 attachment(s)'));
         $this->settled(3000, fn(): bool => \count(\array_filter($this->api->calls, $isNotice)) > 0);
         $notices = \array_values(\array_filter($this->api->calls, $isNotice));
         self::assertCount(1, $notices, 'one disclosed notice must carry all six skip reasons');
@@ -512,7 +550,7 @@ final class DiscordAccountTest extends TestCase
             'img1.png (download failed)',
             'doc1.pdf (download failed)',
         ] as $expected) {
-            self::assertStringContainsString($expected, $content);
+            self::assertStringContainsString(LiteralText::of($expected), $content);
         }
         self::assertStringNotContainsString('{', $content, 'no catalog placeholder may ship unfilled');
     }
@@ -532,16 +570,16 @@ final class DiscordAccountTest extends TestCase
         $this->buildFace(['media' => ['maxMb' => 100, 'maxTotalMb' => 2, 'images' => 4, 'documents' => 2]], null, $cdn->connector());
         $gather = new \ReflectionMethod(DiscordAccount::class, 'collectMediaAndDispatch');
         $gather->setAccessible(true);
-        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1');
+        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settled(1200, fn(): bool => $this->api->callsTo('/messages') >= 1);
-        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2');
+        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2', ['userId' => 'u1', 'name' => 'U']);
         $this->settle(1200);
         $cdn->stop();
         self::assertSame(4, $cdn->requests, 'exactly two dials per message may fit the 2 MB budget');
-        $skips = \array_values(\array_filter($this->api->calls, static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), 'Skipped 1 attachment(s)')));
+        $skips = \array_values(\array_filter($this->api->calls, static fn (array $c): bool => \str_contains((string) ($c['body']['content'] ?? ''), LiteralText::of('Skipped 1 attachment(s)'))));
         self::assertCount(2, $skips, 'each message must disclose exactly one budget skip');
-        self::assertStringContainsString('three-one.png (past the 2 MB batch budget)', (string) $skips[0]['body']['content']);
-        self::assertStringContainsString('three-two.png (past the 2 MB batch budget)', (string) $skips[1]['body']['content'],
+        self::assertStringContainsString(LiteralText::of('three-one.png (past the 2 MB batch budget)'), (string) $skips[0]['body']['content']);
+        self::assertStringContainsString(LiteralText::of('three-two.png (past the 2 MB batch budget)'), (string) $skips[1]['body']['content'],
             'a stranded in-flight reservation would skip ALL of message two, not just its third row');
     }
 
@@ -558,14 +596,14 @@ final class DiscordAccountTest extends TestCase
         $this->buildFace(['media' => ['maxMb' => 100, 'maxTotalMb' => 2, 'images' => 4, 'documents' => 2]], null, $cdn->connector());
         $gather = new \ReflectionMethod(DiscordAccount::class, 'collectMediaAndDispatch');
         $gather->setAccessible(true);
-        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1');
-        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2');
+        $gather->invoke($this->face, $this->threeImages('one'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look one', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
+        $gather->invoke($this->face, $this->threeImages('two'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm2'], 'look two', false, 'm2', ['userId' => 'u1', 'name' => 'U']);
         $this->settle(1200);
         $cdn->stop();
         self::assertSame(2, $cdn->requests, 'the second concurrent message must not dial past the shared budget');
         $notice = null;
         foreach ($this->api->calls as $call) {
-            if (\str_contains((string) ($call['body']['content'] ?? ''), 'Skipped 3 attachment(s)')) {
+            if (\str_contains((string) ($call['body']['content'] ?? ''), LiteralText::of('Skipped 3 attachment(s)'))) {
                 $notice = $call;
             }
         }
@@ -593,13 +631,13 @@ final class DiscordAccountTest extends TestCase
                 ['id' => 'a3', 'filename' => "three-{$tag}.png", 'content_type' => 'image/png', 'url' => "https://media.discordapp.net/attachments/1/2/three-{$tag}.png", 'size' => 102400],
             ];
         };
-        $gather->invoke($this->face, $smallDeclared('lied'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+        $gather->invoke($this->face, $smallDeclared('lied'), 'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settle(2000);
         $cdn->stop();
         self::assertSame(3, $cdn->requests, 'all three declared-small rows may dial');
         $notice = null;
         foreach ($this->api->calls as $call) {
-            if (\str_contains((string) ($call['body']['content'] ?? ''), 'Skipped 2 attachment(s)')) {
+            if (\str_contains((string) ($call['body']['content'] ?? ''), LiteralText::of('Skipped 2 attachment(s)'))) {
                 $notice = $call;
             }
         }
@@ -640,7 +678,7 @@ final class DiscordAccountTest extends TestCase
         $gather->setAccessible(true);
         $gather->invoke($this->face,
             [['id' => 'a1', 'filename' => 'pic.png', 'content_type' => 'image/png', 'url' => 'https://media.discordapp.net/attachments/1/2/pic.png', 'size' => 10]],
-            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1');
+            'discord:default:dm:u1', ['channelId' => 'c1', 'messageId' => 'm1'], 'look', false, 'm1', ['userId' => 'u1', 'name' => 'U']);
         $this->settled(2000, fn(): bool => $this->api->callsTo('/messages') >= 1);
         $cdn->stop();
 
@@ -651,7 +689,7 @@ final class DiscordAccountTest extends TestCase
         self::assertStringContainsString('Something went wrong while preparing the attachments', (string) $reply['body']['content']);
         self::assertSame(1, $this->api->callsTo('/messages'), 'the error reply is the only message — no half-built media prompt was dispatched');
         $ledger = new \PDO('sqlite:' . $this->tempDir . '/sessions.db');
-        $state = $ledger->query("SELECT state FROM seen_inbound WHERE platform = 'discord' AND inbound_id = 'm1'")->fetchColumn();
+        $state = $ledger->query("SELECT state FROM seen_inbound WHERE platform = 'discord' AND inbound_id = 'default:m1'")->fetchColumn();
         self::assertSame('confirmed', (string) $state, 'the claim must not strand pending once the failure has been answered');
     }
 
@@ -851,7 +889,7 @@ final class DiscordAccountTest extends TestCase
         self::assertTrue($g2, 'the second guild leg was attempted before the single notice');
     }
 
-    private function buildFace(array $cfg, ?Log $faceLog = null, ?\React\Socket\ConnectorInterface $mediaConnector = null): void
+    private function buildFace(array $cfg, ?Log $faceLog = null, ?\React\Socket\ConnectorInterface $mediaConnector = null, array $policy = []): void
     {
         $rest = new Rest('tok', Log::silent(), 'http://127.0.0.1:' . $this->apiPort(), $mediaConnector);
         $this->faceGateway = new Gateway('tok', Log::silent(), $this->loop, 'ws://127.0.0.1:1/never');
@@ -862,6 +900,7 @@ final class DiscordAccountTest extends TestCase
             Log::silent(),
             new TextSafety(),
             $this->loop,
+            $policy,
         );
         $this->faceLog = $faceLog ?? Log::silent();
         $this->faceSafety = new TextSafety();
@@ -871,6 +910,13 @@ final class DiscordAccountTest extends TestCase
         $own = new \ReflectionProperty(DiscordAccount::class, 'ownUserId');
         $own->setAccessible(true);
         $own->setValue($this->face, 'bot-9');
+    }
+
+    /** @param array<string,mixed> $ask */
+    private function presentApproval(array $ask): void
+    {
+        $prompt = ApprovalPrompt::of($ask, $this->faceSafety->outbound(...), static fn (string $key, array $params = []): string => Lang::t('channels.discord.' . $key, $params));
+        $this->face->promptApproval(['channelId' => 'c1', 'messageId' => 'm1'], 'sess_1', $ask, '', $prompt);
     }
 
     private function apiPort(): int

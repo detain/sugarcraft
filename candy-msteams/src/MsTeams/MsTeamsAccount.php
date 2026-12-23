@@ -5,15 +5,18 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\MsTeams\MsTeams;
 
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
 use CandyCode\Bundles\MsTeams\Bridge\PlatformFace;
 use CandyCode\Bundles\MsTeams\Bridge\StreamingFace;
 use CandyCode\Bundles\MsTeams\Support\AmbientWindow;
 use CandyCode\Bundles\MsTeams\Support\Keys;
+use CandyCode\Bundles\MsTeams\Support\LiteralText;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\MediaSniff;
 use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
 use CandyCode\Bundles\MsTeams\Support\PairingCodes;
+use CandyCode\Bundles\MsTeams\Support\QuotedLine;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
@@ -189,18 +192,18 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($conversationId === '' || $serviceUrl === '') {
             return \React\Promise\reject(new \RuntimeException('msteams deliver without a conversationReference ref'));
         }
-        $activity = [
-            'type' => 'message',
-            'from' => ['id' => $this->appId],
-            'textFormat' => 'markdown',
-            'text' => $chunk,
-        ];
+        $activity = $this->textActivity($chunk, $ref);
         $replyTo = (string) ($ref['activityId'] ?? '');
         if ($replyTo !== '') {
             $activity['replyToId'] = $replyTo;
         }
 
         return $this->rest->sendActivity($serviceUrl, $conversationId, $activity);
+    }
+
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return Cards::approvalFits($prompt);
     }
 
     /**
@@ -216,16 +219,17 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * at all. The universal same-chat `/approve` fallback needs no card —
      * it is parsed by the pipeline before the model, always.
      */
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $conversationId = (string) ($ref['conversationId'] ?? '');
         $serviceUrl = (string) ($ref['serviceUrl'] ?? '');
         if ($conversationId === '' || $serviceUrl === '') {
-            return;
+            return \React\Promise\reject(new \RuntimeException('msteams approval without a conversationReference ref'));
         }
         $roster = \array_map('strval', $this->listCfg('approvalRoster'));
-        $activity = Cards::cardActivity($this->appId, Cards::approvalCard($ask, self::approvalSummary($ask), $roster, $nonce));
-        $this->rest->sendActivity($serviceUrl, $conversationId, $activity)->then(
+        $activity = Cards::cardActivity($this->appId, Cards::approvalCard((string) ($ask['askId'] ?? ''), $prompt, $roster, $nonce));
+
+        return $this->rest->sendActivity($serviceUrl, $conversationId, $activity)->then(
             function (array $sent) use ($ask, $serviceUrl, $conversationId): void {
                 $askId = (string) ($ask['askId'] ?? '');
                 if ($askId === '') {
@@ -244,7 +248,6 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
                     },
                 );
             },
-            fn (\Throwable $e) => $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]),
         );
     }
 
@@ -362,7 +365,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
             return;
         }
-        if (!$this->router->claimInbound('msteams', $inboundId)) {
+        if (!$this->router->claimInbound('msteams', $this->account, $inboundId)) {
             $this->log->debug('msteams_activity_duplicate', ['type' => $type]);
 
             return;
@@ -423,7 +426,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             // Chat the bot was not called into is still the context its next
             // answer needs, so it is kept, but only for a conversation it serves.
             if (!$isMention && !$degraded && $this->chatIsServed($conversationId, $authorId)) {
-                $this->recordAmbient($conversationId, (string) ($from['name'] ?? $authorId), \strip_tags($content));
+                $this->recordAmbient($conversationId, (string) ($from['name'] ?? $authorId), \strip_tags($content), $authorId);
             }
 
             return;
@@ -448,6 +451,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             'tenantId' => (string) ($activity['conversation']['tenantId'] ?? ''),
         ];
 
+        $actor = ['userId' => $authorId, 'name' => (string) ($from['name'] ?? $authorId)];
         $command = Commands::parseText($content);
         if ($command !== null) {
             if ($command['name'] === 'pair') {
@@ -455,7 +459,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
                 return;
             }
-            $this->router->runCommand('msteams', $key, $ref + ['__actor' => ['userId' => $authorId, 'name' => (string) ($from['name'] ?? $authorId)]], $command);
+            $this->router->runCommand('msteams', $key, $ref + ['__actor' => $actor], $command);
 
             return;
         }
@@ -476,7 +480,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
         $root = $this->threadRoot($activity, $conversationId, $isDm);
         if ($root === null) {
-            $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments);
+            $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor);
 
             return;
         }
@@ -485,36 +489,42 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         // the message alone, and says so in the log.
         $messageId = (string) ($activity['id'] ?? '');
         $this->rest->graphGet(GraphThread::repliesUrl($root['teamId'], $root['channelId'], $root['rootId']))->then(
-            function (array $graph) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $messageId): void {
-                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $this->withThread(GraphThread::replies($graph, $messageId), $text), $isMention, $rawAttachments);
+            function (array $graph) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $messageId, $actor): void {
+                $replies = GraphThread::replies($graph, $messageId);
+                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $this->withThread($replies, $text), $isMention, $rawAttachments, $actor, \array_column($replies, 'authorId'));
             },
-            function (\Throwable $e) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments): void {
+            function (\Throwable $e) use ($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor): void {
                 $this->log->warn('msteams_thread_context_unavailable', ['error' => $e->getMessage()]);
-                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments);
+                $this->dispatchPrompt($key, $ref, $conversationId, $isDm, $text, $isMention, $rawAttachments, $actor);
             },
         );
     }
 
     /**
      * The prompt goes out once its channel-level and thread-level context are in
-     * place: the ambient window first, then the media path or a plain inbound.
+     * place: the ambient window first, then the media path or a plain inbound. The
+     * people quoted in that context are passed on beside the sender, because their
+     * words must not run with the sender's right to approve.
      *
      * @param array{serviceUrl?: string, conversationId?: string, activityId?: string, tenantId?: string} $ref
      * @param list<array<mixed>> $rawAttachments
+     * @param array{userId: string, name: string} $actor who sent the message
+     * @param list<string> $quotedAuthors user ids of the people the thread context quotes
      */
-    private function dispatchPrompt(string $key, array $ref, string $conversationId, bool $isDm, string $text, bool $isMention, array $rawAttachments): void
+    private function dispatchPrompt(string $key, array $ref, string $conversationId, bool $isDm, string $text, bool $isMention, array $rawAttachments, array $actor, array $quotedAuthors = []): void
     {
-        $text = $this->withAmbientContext($conversationId, $isDm, $text);
+        [$text, $ambientAuthors] = $this->withAmbientContext($conversationId, $isDm, $text);
+        $quotedAuthors = [...$quotedAuthors, ...$ambientAuthors];
 
         if ($rawAttachments === []) {
-            $this->router->inbound('msteams', $key, $ref, $text, $isMention);
+            $this->router->inbound('msteams', $key, $ref, $text, $isMention, actor: $actor, quotedAuthors: $quotedAuthors);
 
             return;
         }
         // docs/SPEC.md §8.7 v1 stance: platform-hosted media rides the settled batch;
         // Graph-hosted content is refused LOUD (a disclosed skip note),
         // never a silent drop, and never a dial with our token.
-        $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention);
+        $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention, $actor, $quotedAuthors);
     }
 
     /**
@@ -544,13 +554,13 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return ['teamId' => $teamId, 'channelId' => $channelId, 'rootId' => $rootId];
     }
 
-    /** @param list<array{author: string, text: string}> $replies */
+    /** @param list<array{author: string, authorId: string, text: string}> $replies */
     private function withThread(array $replies, string $text): string
     {
         if ($replies === []) {
             return $text;
         }
-        $lines = \array_map(static fn (array $row): string => $row['author'] . ': ' . $row['text'], $replies);
+        $lines = \array_map(static fn (array $row): string => QuotedLine::of($row['author'], $row['text']), $replies);
 
         return Lang::t('channels.msteams.thread.block', ['lines' => \implode("\n", $lines), 'text' => $text]);
     }
@@ -603,7 +613,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         $this->router->answerByAskId($answer['askId'], $answer['verdict'], [
             'userId' => $authorId,
             'name' => (string) ($from['name'] ?? ''),
-        ], $answer['nonce'], $key, 'card');
+        ], $answer['nonce'], $key, 'card', ['serviceUrl' => $serviceUrl, 'conversationId' => $conversationId]);
     }
 
     /**
@@ -786,30 +796,35 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return (string) ($row['policy'] ?? 'allowlist') !== 'disabled' && self::groupRowAllows($row, $authorId);
     }
 
-    private function recordAmbient(string $conversationId, string $author, string $text): void
+    private function recordAmbient(string $conversationId, string $author, string $text, string $authorId): void
     {
-        $this->ambientWindow()?->record($conversationId, $author, $text, \time());
+        $this->ambientWindow()?->record($conversationId, $author, $text, \time(), $authorId);
     }
 
     /**
      * The chat the bot skipped, handed in front of the message it was called
      * for. Entries are released as they are handed over, so one turn never
      * sees the same chat twice, and anything newer waits for the next turn.
+     *
+     * @return array{string, list<string>} the text, and the user ids of the people it now quotes
      */
-    private function withAmbientContext(string $conversationId, bool $isDm, string $text): string
+    private function withAmbientContext(string $conversationId, bool $isDm, string $text): array
     {
         $window = $isDm ? null : $this->ambientWindow();
         if ($window === null) {
-            return $text;
+            return [$text, []];
         }
         $seen = $window->snapshot($conversationId, \time());
         if ($seen === []) {
-            return $text;
+            return [$text, []];
         }
         $window->release($conversationId, \array_column($seen, 'id'));
-        $lines = \array_map(static fn (array $row): string => $row['author'] . ': ' . $row['text'], $seen);
+        $lines = \array_map(static fn (array $row): string => QuotedLine::of($row['author'], $row['text']), $seen);
 
-        return Lang::t('channels.msteams.ambient.block', ['lines' => \implode("\n", $lines), 'text' => $text]);
+        return [
+            Lang::t('channels.msteams.ambient.block', ['lines' => \implode("\n", $lines), 'text' => $text]),
+            \array_column($seen, 'authorId'),
+        ];
     }
 
     /** The approver roster (the same list that answers tool asks). An empty roster answers nobody. */
@@ -906,8 +921,10 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
      * fetch. Wire shape per entry: {name, mime, data: strict-base64}.
      *
      * @param list<mixed> $raw
+     * @param array{userId: string, name: string} $actor
+     * @param list<string> $quotedAuthors
      */
-    private function collectMediaAndDispatch(array $raw, string $key, array $ref, string $text, bool $isMention): void
+    private function collectMediaAndDispatch(array $raw, string $key, array $ref, string $text, bool $isMention, array $actor, array $quotedAuthors): void
     {
         $maxMb = (int) $this->nested('media', 'maxMb', 100);
         $maxBytes = \max(1, $maxMb) * 1048576;
@@ -973,13 +990,13 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($jobs === []) {
             // Nothing fetchable — the note leg still speaks (disclosed), and
             // the text alone may be a complete prompt.
-            $this->finishMedia($key, $ref, $text, $isMention, [], [], $notes);
+            $this->finishMedia($key, $ref, $text, $isMention, [], [], $notes, $actor, $quotedAuthors);
 
             return;
         }
 
         $promises = \array_map(static fn (array $job): PromiseInterface => $job['promise'], $jobs);
-        \React\Promise\all($promises)->then(function (array $settled) use ($key, $ref, $text, $isMention, $jobs, $notes, $maxBytes): void {
+        \React\Promise\all($promises)->then(function (array $settled) use ($key, $ref, $text, $isMention, $jobs, $notes, $maxBytes, $actor, $quotedAuthors): void {
             $images = [];
             $documents = [];
             foreach ($settled as $index => $bytes) {
@@ -1013,7 +1030,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
                     $documents[] = $entry;
                 }
             }
-            $this->finishMedia($key, $ref, $text, $isMention, $images, $documents, $notes);
+            $this->finishMedia($key, $ref, $text, $isMention, $images, $documents, $notes, $actor, $quotedAuthors);
         });
     }
 
@@ -1053,8 +1070,12 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return \is_string($attachment['content'] ?? null) ? \trim($attachment['content']) : '';
     }
 
-    /** @param list<string> $notes */
-    private function finishMedia(string $key, array $ref, string $text, bool $isMention, array $images, array $documents, array $notes): void
+    /**
+     * @param list<string> $notes
+     * @param array{userId: string, name: string} $actor
+     * @param list<string> $quotedAuthors
+     */
+    private function finishMedia(string $key, array $ref, string $text, bool $isMention, array $images, array $documents, array $notes, array $actor, array $quotedAuthors): void
     {
         if ($notes !== []) {
             $disclosed = Lang::t('channels.msteams.media.skipped', ['notes' => \implode('; ', $notes)]);
@@ -1064,7 +1085,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($text === '' && $images === [] && $documents === []) {
             return;
         }
-        $this->router->inbound('msteams', $key, $ref, $text, $isMention, null, $images, $documents);
+        $this->router->inbound('msteams', $key, $ref, $text, $isMention, null, $images, $documents, $actor, $quotedAuthors);
     }
 
     // ── membership: welcome ──
@@ -1358,7 +1379,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             if ($activityId === '') {
                 return $this->postChunks($ref, [$first, ...$chunks]);
             }
-            return $this->rest->updateActivity((string) ($ref['serviceUrl'] ?? ''), $conversationId, $activityId, $this->textActivity($first))
+            return $this->rest->updateActivity((string) ($ref['serviceUrl'] ?? ''), $conversationId, $activityId, $this->textActivity($first, $ref))
                 ->then(null, function (\Throwable $e) use ($ref, $first): PromiseInterface {
                     $this->log->warn('reply_stream_replace_failed', ['error' => $e->getMessage()]);
 
@@ -1413,13 +1434,17 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         return $tail;
     }
 
-    /** @return array<string,mixed> */
-    private function textActivity(string $text): array
+    /**
+     * @param array<string,mixed> $ref
+     *
+     * @return array<string,mixed>
+     */
+    private function textActivity(string $text, array $ref = []): array
     {
         return [
             'type' => 'message',
             'from' => ['id' => $this->appId],
-            'textFormat' => 'markdown',
+            'textFormat' => (string) ($ref[LiteralText::FORMAT] ?? 'markdown'),
             'text' => $text,
         ];
     }
@@ -1589,21 +1614,4 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
 
     /** @var list<string> mention ids from the activity currently being walked */
     private array $pendingEntityPeers = [];
-
-    /** @param array<string,mixed> $ask */
-    private static function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? '');
-        if ($tool === '') {
-            $tool = Lang::t('channels.msteams.approval.tool_fallback');
-        }
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        if (\strlen($rendered) > 400) {
-            $rendered = \substr($rendered, 0, 400) . '…';
-        }
-
-        return \trim(Lang::t('channels.msteams.approval.ask', ['tool' => $tool, 'reason' => $reason, 'rendered' => $rendered]));
-    }
 }

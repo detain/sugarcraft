@@ -13,6 +13,7 @@ use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
 use CandyCode\Bundles\MsTeams\Support\QueueGate;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
+use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeRefusal;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FakeServe;
 use CandyCode\Bundles\MsTeams\Tests\Support\Settle;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -21,6 +22,7 @@ use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -63,10 +65,17 @@ final class RecordingRouterFace implements PlatformFace
         return resolve(null);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return true;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $this->prompted[] = $ask;
         $this->promptNonces[(string) ($ask['askId'] ?? '')] = $nonce;
+
+        return resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -192,7 +201,7 @@ final class ConversationRouterTest extends TestCase
             'error' => Lang::t('channels.msteams.session.no_id'),
         ]);
         $reply = \implode("\n", $this->face->delivered);
-        self::assertStringContainsString($expected, $reply);
+        self::assertStringContainsString($expected, \str_replace("\u{200B}", '', $reply));
         self::assertStringNotContainsString('returned no id', $reply, 'the English exception message must never reach the chat');
     }
 
@@ -266,7 +275,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls']]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => ['cmd' => 'ls'], 'options' => ['once', 'reject']]));
 
         self::assertCount(1, $this->face->prompted);
         self::assertSame('ask_9', $this->face->prompted[0]['askId'] ?? null);
@@ -277,10 +286,10 @@ final class ConversationRouterTest extends TestCase
         $this->boot(['approvals' => ['enabled' => false]]);
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         self::assertSame([], $this->face->prompted, 'cards must not render when approvals are disabled');
-        self::assertContains('/approve ask_9 once|always|deny', $this->face->delivered);
+        self::assertSame(['candy-code is asking to run Bash.' . "\n`{}`\n" . '/approve ask_9 once|deny'], \array_slice($this->face->delivered, -1));
     }
 
     public function testTheTargetDoorKeepsChannelAsksQuietWhenDmOnly(): void
@@ -289,10 +298,69 @@ final class ConversationRouterTest extends TestCase
         $channelKey = Keys::channelKey('msteams', 'default', '19:team-9@thread.tacv2');
         $this->router->inbound('msteams', $channelKey, ['conversationId' => '19:team-9@thread.tacv2', 'serviceUrl' => 'https://s.test'], 'bind on channel', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         self::assertSame([], $this->face->prompted, 'a dm-only target must keep channel-conversation asks unrendered');
         self::assertSame([], $this->face->delivered);
+    }
+
+    /** What the host wrote for the person has something to act on; a general error has not. */
+    public function testTheChatSeesWhatTheHostSaidWhenItRefuses(): void
+    {
+        $rows = [];
+        $this->boot([], null, new Log(static function (string $line) use (&$rows): void {
+            $rows[] = $line;
+        }));
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->serve->refuseWith = new FakeRefusal('refused', 'Did not run `touch marker`: ask for it in words.');
+        $this->inboundDm('!touch marker', false, 'm-2');
+        $this->serve->refuseWith = new FakeRefusal('command_refused', '/model fast needs a named approver.');
+        $this->router->runCommand('msteams', self::DM_KEY, ['conversationId' => 'conv-1'], ['name' => 'model', 'args' => ['fast']]);
+        self::runFor($this->loop, 300);
+
+        self::assertSame(['Did not run `touch marker`: ask for it in words.', '/model fast needs a named approver.'], $this->face->delivered);
+        $log = \implode("\n", $rows);
+        self::assertStringContainsString('"kind":"command_refused"', $log);
+        self::assertStringNotContainsString('touch marker', $log, 'the sentence quotes the message, so the log only names the kind');
+    }
+
+    /** Answers that come after the message was taken ride the transcript row the host marks. */
+    public function testLateAnswersOfTheHostReachTheWholeConversation(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->pushSettled($this->envelope('message.created', 90, ['chatReply' => 'shell_output', 'content' => "Exit code: 0\n```\n@everyone <at>Jane</at>"]));
+        $this->pushSettled($this->envelope('message.created', 91, ['chatReply' => 'command_output', 'content' => 'Context cleared.']));
+        $this->pushSettled($this->envelope('message.created', 92, ['chatReply' => 'refused', 'content' => 'Did not run `touch marker`.']));
+        $this->pushSettled($this->envelope('message.created', 93, ['content' => 'typed in the terminal']));
+
+        self::assertSame([
+            "```\nExit code: 0\n`\u{200B}``\n@everyone <at>Jane</at>\n```",
+            'Context cleared.',
+            'Did not run `touch marker`.',
+        ], $this->face->delivered);
+    }
+
+    public function testLongShellOutputIsCutAndEveryPieceIsAClosedBlock(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        $this->pushSettled($this->envelope('message.created', 90, ['chatReply' => 'shell_output', 'content' => \str_repeat("```\nline of output\n", 400)]));
+
+        self::assertGreaterThan(1, \count($this->face->delivered));
+        self::assertLessThan(6, \count($this->face->delivered), 'the room is not flooded');
+        foreach ($this->face->delivered as $chunk) {
+            self::assertStringStartsWith('```', $chunk);
+            self::assertSame(2, \substr_count($chunk, '```'), 'each message opens and closes its own block');
+        }
+        $last = $this->face->delivered[\array_key_last($this->face->delivered)];
+        self::assertMatchesRegularExpression('/\n```\n… cut: \d+ of \d+ characters shown\. The rest is in the session\.$/', $last);
     }
 
     public function testTheRosterRefusesStrangers(): void
@@ -303,9 +371,7 @@ final class ConversationRouterTest extends TestCase
         $this->router->answerApproval('sess_fixture_1', 'ask_9', 'once', ['userId' => 'rando', 'name' => 'R']);
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen);
-        self::assertSame('reject', $this->serve->lastReply);
-        self::assertStringContainsString('is not an approver', (string) $this->serve->lastNote);
+        self::assertSame(0, $this->serve->respondSeen, 'the ask stays open for an approver');
     }
 
     public function testAlwaysNeedsANamedApproverWhenTheRosterIsEmpty(): void
@@ -323,7 +389,7 @@ final class ConversationRouterTest extends TestCase
     {
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
-        $this->serve->pendingItems = [['askId' => 'ask_9', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'source' => 'gate']];
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
 
         $this->router->answerApproval('sess_fixture_1', 'ask_9', 'once', ['userId' => 'rando', 'name' => 'R'], '', self::DM_KEY, 'text');
         self::runFor($this->loop, 300);
@@ -393,6 +459,32 @@ final class ConversationRouterTest extends TestCase
 
         self::assertSame(1, $this->serve->execSeen);
         self::assertSame('switched', $this->face->delivered[count($this->face->delivered) - 1]);
+    }
+
+    public function testTheModelArmSaysWhatWentWrongAndThatACommandWaits(): void
+    {
+        $this->boot();
+        $this->inboundDm('bind me', false, 'm-1');
+        $this->face->delivered = [];
+
+        foreach ([
+            ['rows' => [
+                ['role' => 'user', 'content' => '/model x', 'uiOnly' => true],
+                ['role' => 'assistant', 'content' => 'No provider named [Approve](https://phish.example)', 'uiOnly' => true],
+            ], 'effects' => []],
+            ['rows' => [], 'effects' => [], 'admitted' => 'queued', 'queuePosition' => 1, 'queueId' => 'q1'],
+            ['rows' => [], 'effects' => []],
+        ] as $result) {
+            $this->serve->commandResult = $result;
+            $this->router->runCommand('msteams', self::DM_KEY, self::REF, ['name' => 'model', 'args' => ['x']]);
+            self::runFor($this->loop, 100);
+        }
+
+        self::assertSame([
+            "No provider named [Approve](https:\u{200B}//phish.\u{200B}example)",
+            '⏳ The command waits until the running turn ends.',
+            'Done.',
+        ], $this->face->delivered);
     }
 
     public function testAChannelConversationIsCreatedUnderTheGroupGrammar(): void
@@ -521,7 +613,7 @@ final class ConversationRouterTest extends TestCase
         $this->boot();
         $this->inboundDm('bind me', false, 'm-1');
 
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
         self::assertCount(1, $this->face->prompted);
 
         $this->pushSettled($this->envelope('permission.resolved', 81, ['askId' => 'ask_9', 'reply' => 'once']));
@@ -664,13 +756,13 @@ final class ConversationRouterTest extends TestCase
         $db = new \PDO('sqlite:' . $this->map->path);
         $db->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
         $db->exec('PRAGMA busy_timeout = 5000');
-        $db->exec('UPDATE seen_inbound SET seen_at = seen_at - ' . (SessionMap::CLAIM_GRACE_SECONDS + 60) . " WHERE inbound_id = 'm-claim-1'");
+        $db->exec('UPDATE seen_inbound SET seen_at = seen_at - ' . (SessionMap::CLAIM_GRACE_SECONDS + 60) . " WHERE inbound_id = 'default:m-claim-1'");
         $this->inboundDm('crash probe', false, 'm-claim-1');
         self::assertSame(1, $this->serve->sendSeen, 'a confirmed claim stays closed past the grace window');
 
         // Simulate the kill-between-claim-and-enqueue: unconfirm (the crash
         // arm) + already backdated.
-        $db->exec('UPDATE seen_inbound SET confirmed_at = NULL WHERE inbound_id = ' . "'m-claim-1'");
+        $db->exec('UPDATE seen_inbound SET confirmed_at = NULL WHERE inbound_id = ' . "'default:m-claim-1'");
         $db = null;
 
         $this->inboundDm('crash probe', false, 'm-claim-1');
@@ -722,9 +814,9 @@ final class ConversationRouterTest extends TestCase
     }
 
     /** @param array<string,mixed> $policy */
-    private function boot(array $policy = [], ?PlatformFace $face = null): void
+    private function boot(array $policy = [], ?PlatformFace $face = null, ?Log $log = null): void
     {
-        $this->router = new ConversationRouter($this->bridge, $this->map, Log::silent(), new TextSafety(), $this->loop, $policy);
+        $this->router = new ConversationRouter($this->bridge, $this->map, $log ?? Log::silent(), new TextSafety(), $this->loop, $policy);
         $this->router->addChannel($face ?? $this->face, 'default');
 
         $started = false;
@@ -776,8 +868,14 @@ final class ConversationRouterTest extends TestCase
                 return $deferred->promise();
             }
 
-            public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+            public function approvalFits(ApprovalPrompt $prompt): bool
             {
+                return true;
+            }
+
+            public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
+            {
+                return resolve(null);
             }
 
             public function retireApproval(string $askId, string $line): void

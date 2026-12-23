@@ -7,6 +7,7 @@ namespace CandyCode\Bundles\MsTeams\Bridge;
 use CandyCode\Bundles\MsTeams\Candy\ServeError;
 use CandyCode\Bundles\MsTeams\MsTeams\Commands;
 use CandyCode\Bundles\MsTeams\Support\Keys;
+use CandyCode\Bundles\MsTeams\Support\LiteralText;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
@@ -16,6 +17,7 @@ use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
  * The Teams router: the shared {@see ConversationRouterCore} routing with the
@@ -27,9 +29,7 @@ use SugarCraft\Plugins\Bridge\ServeClient;
  * the `/help`, `/status` and `/cost` commands, the proactive conversation
  * memory the notify door reads, and the Teams session grammar with its
  * colon-encoded conversation ids. Approvals keep the core's roster and
- * binding walls; an answer from outside the roster is refused on the
- * permission wire without a chat line, which is why {@see refuseNonApprover()}
- * is empty here.
+ * binding walls.
  *
  * MUTABLE ON PURPOSE: it mirrors live session state.
  */
@@ -66,14 +66,6 @@ final class ConversationRouter extends ConversationRouterCore
     protected function confirmsInboundFirst(): bool
     {
         return true;
-    }
-
-    /**
-     * An answer from outside the roster gets no chat line on Teams: the ask
-     * stays visible to its real approvers and the permission wire carries the refusal.
-     */
-    protected function refuseNonApprover(string $askId): void
-    {
     }
 
     /**
@@ -256,38 +248,31 @@ final class ConversationRouter extends ConversationRouterCore
      * before it to settle (a 429 retry included), so an out-of-order platform
      * completion can never reorder the answer. Chains are per conversation,
      * so unrelated conversations never queue behind each other.
+     *
+     * A face with an open progressive placeholder takes a reply through
+     * finishReply(), whose first chunk replaces the placeholder.
      */
-    protected function deliver(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $text): void
+    protected function deliverChunks(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): PromiseInterface
     {
+        $failed = null;
         $chain = $channel->name() . '|' . (string) ($ref['conversationId'] ?? '');
         $tail = $this->deliveryTails[$chain] ?? \React\Promise\resolve(null);
-        foreach ($this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()) as $chunk) {
+        $sends = $asReply && $channel instanceof StreamingFace && $channel->hasOpenReply($ref)
+            ? [static fn () => $channel->finishReply($ref, $chunks)]
+            : \array_map(static fn (string $chunk): \Closure => static fn () => $channel->deliver($ref, $chunk), $chunks);
+        foreach ($sends as $send) {
             $tail = $tail
-                ->then(static fn () => $channel->deliver($ref, $chunk))
-                ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+                ->then($send)
+                ->then(null, function (\Throwable $e) use (&$failed): void {
+                    $failed ??= $e;
+                    $this->log->warn('deliver_failed', ['error' => $e->getMessage()]);
+                });
         }
         $this->deliveryTails[$chain] = $tail;
-    }
 
-    /**
-     * The final reply of a turn. A face with an open progressive placeholder
-     * takes the chunks through finishReply() (first chunk replaces the
-     * placeholder); everything else rides the plain chunk chain, exactly as
-     * {@see deliver()} always has.
-     */
-    protected function deliverReply(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $text): void
-    {
-        if (!$channel instanceof StreamingFace || !$channel->hasOpenReply($ref)) {
-            $this->deliver($channel, $ref, $text);
-
-            return;
-        }
-        $chain = $channel->name() . '|' . (string) ($ref['conversationId'] ?? '');
-        $tail = $this->deliveryTails[$chain] ?? \React\Promise\resolve(null);
-        $chunks = $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage());
-        $this->deliveryTails[$chain] = $tail
-            ->then(static fn () => $channel->finishReply($ref, $chunks))
-            ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+        return $tail->then(static function () use (&$failed): ?\Throwable {
+            return $failed;
+        });
     }
 
     /**
@@ -298,7 +283,7 @@ final class ConversationRouter extends ConversationRouterCore
      *
      * @return PromiseInterface<mixed>
      */
-    protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = []): PromiseInterface
+    protected function sendPrompt(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
         if ($channel instanceof StreamingFace) {
             $channel->beginReply($ref);
@@ -306,14 +291,17 @@ final class ConversationRouter extends ConversationRouterCore
 
         // A prompt the serve never admitted must NOT end as silence: the
         // placeholder closes (refresh tick stops) and the chat gets one
-        // visible line. The wire error text stays log-only (SPEC copy law:
-        // chat gets a generic per-family sentence, never the raw kind).
+        // visible line: the host's own sentence when it wrote one for the
+        // user, else a generic one. Any other wire error text stays log-only.
         // Callers do not chain on this promise, so the rejection ends here.
-        return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents)->then(
+        return $this->sendPromptOnWire($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval)->then(
             null,
             function (\Throwable $error) use ($channel, $ref, $sessionId): void {
                 if ($channel instanceof StreamingFace) {
                     $channel->abandonReply($ref);
+                }
+                if ($this->saysWhatTheHostSaid($channel, $ref, $error)) {
+                    return;
                 }
                 $this->log->warn('prompt_refused', ['session' => $sessionId, 'error' => $error->getMessage()]);
                 $this->deliver($channel, $ref, Lang::t('channels.msteams.prompt.refused'));
@@ -322,24 +310,24 @@ final class ConversationRouter extends ConversationRouterCore
     }
 
     /** @return PromiseInterface<mixed> */
-    private function sendPromptOnWire(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents): PromiseInterface
+    private function sendPromptOnWire(\SugarCraft\Plugins\Bridge\PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images, array $documents, ApprovalRight $approval): PromiseInterface
     {
         if ($images === [] && $documents === []) {
-            return $this->serve->send($sessionId, $fenced, $delivery)->then(
+            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(
                 fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]),
             );
         }
 
-        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents)->then(
+        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
             fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]),
-            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery): PromiseInterface {
+            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
                 if (!$this->isMediaRefusal($error)) {
                     throw $error;
                 }
                 $this->log->warn('media_refused', ['session' => $sessionId, 'kind' => $error instanceof ServeError ? $error->kind : 'unknown']);
                 $this->deliver($channel, $ref, Lang::t('channels.msteams.media.refused'));
 
-                return $this->serve->send($sessionId, $fenced, $delivery);
+                return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval);
             },
         );
     }
@@ -372,30 +360,6 @@ final class ConversationRouter extends ConversationRouterCore
         }
 
         return \array_values($seen);
-    }
-
-    /**
-     * command.exec returns {rows: [{role, content, uiOnly}], effects: []}
-     * (CommandResult::toArray). uiOnly rows are transcript chrome for the
-     * TUI — the channel gets the human text, joined.
-     *
-     * @param array<string,mixed> $result
-     */
-    protected function commandResultText(array $result): string
-    {
-        $parts = [];
-        foreach ((array) ($result['rows'] ?? []) as $row) {
-            if (!\is_array($row) || (bool) ($row['uiOnly'] ?? false)) {
-                continue;
-            }
-            $content = \trim((string) ($row['content'] ?? ''));
-            if ($content !== '') {
-                $parts[] = $content;
-            }
-        }
-        $text = \implode("\n\n", $parts);
-
-        return $text === '' ? Lang::t('channels.msteams.turn.done') : $text;
     }
 
     /**
@@ -490,6 +454,17 @@ final class ConversationRouter extends ConversationRouterCore
             : parent::failureReason($e);
     }
 
+    protected function asLiteral(array $ref, string $text): array
+    {
+        return [LiteralText::address($ref), LiteralText::of($text)];
+    }
+
+    /** Teams documents code blocks for this format alone, and that it takes no HTML. In `markdown` a link or a picture in the output would be live. */
+    protected function codeBlockAddress(array $ref): array
+    {
+        return [LiteralText::FORMAT => 'extendedmarkdown'] + $ref;
+    }
+
     /**
      * The catalog key a core-relative key names. Each key is spelled out here, so the
      * catalog guard sees every key the router asks for; an unlisted key falls back to
@@ -513,6 +488,8 @@ final class ConversationRouter extends ConversationRouterCore
             'queue.usage' => 'channels.msteams.queue.usage',
             'turn.error' => 'channels.msteams.turn.error',
             'turn.error_unknown' => 'channels.msteams.turn.error_unknown',
+            'turn.done' => 'channels.msteams.turn.done',
+            'command.queued' => 'channels.msteams.command.queued',
             'turn.spend_cap' => 'channels.msteams.turn.spend_cap',
             'approve.resolved_once' => 'channels.msteams.approve.resolved_once',
             'approve.resolved_always' => 'channels.msteams.approve.resolved_always',
@@ -523,7 +500,17 @@ final class ConversationRouter extends ConversationRouterCore
             'approval.is_question' => 'channels.msteams.approval.is_question',
             'approval.refused' => 'channels.msteams.approval.refused',
             'approval.not_yours' => 'channels.msteams.approval.not_yours',
+            'approval.asks' => 'channels.msteams.approval.asks',
+            'approval.cut' => 'channels.msteams.approval.cut',
+            'approval.inexact' => 'channels.msteams.approval.inexact',
+            'approval.no_always' => 'channels.msteams.approval.no_always',
+            'approval.not_shown_whole' => 'channels.msteams.approval.not_shown_whole',
+            'approval.not_on_offer' => 'channels.msteams.approval.not_on_offer',
+            'approval.own_words' => 'channels.msteams.approval.own_words',
+            'approval.reason' => 'channels.msteams.approval.reason',
+            'approval.scope' => 'channels.msteams.approval.scope',
             'replay.gap' => 'channels.msteams.replay.gap',
+            'reply.cut' => 'channels.msteams.reply.cut',
             'media.refused' => 'channels.msteams.media.refused',
             'prompt.failed' => 'channels.msteams.prompt.failed',
             default => 'channels.msteams.' . $key,

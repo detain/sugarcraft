@@ -6,6 +6,7 @@ namespace CandyCode\Bundles\Discord\Bridge;
 
 use CandyCode\Bundles\Discord\Candy\ServeError;
 use CandyCode\Bundles\Discord\Lang;
+use CandyCode\Bundles\Discord\Support\LiteralText;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\OutboundChunker;
 use CandyCode\Bundles\Discord\Support\SessionMap;
@@ -13,6 +14,7 @@ use CandyCode\Bundles\Discord\Support\TextSafety;
 use React\EventLoop\LoopInterface;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 /**
  * The Discord router: the shared {@see ConversationRouterCore} routing with the
@@ -110,7 +112,7 @@ final class ConversationRouter extends ConversationRouterCore
      * the ask resolves by the host's own default when its ttl lapses. With
      * a roster or the explicit open opt-in the core walls run unchanged.
      */
-    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text', array $answerRef = []): void
     {
         if ($this->approvalsFailClosed) {
             $this->log->warn('approval_answer_closed', ['ask' => $askId, 'actor' => (string) ($actor['userId'] ?? ''), 'verdict' => $verdict]);
@@ -126,7 +128,19 @@ final class ConversationRouter extends ConversationRouterCore
             return;
         }
 
-        parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+        parent::answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
+    }
+
+    /** What is always refused is not offered either: a prompt has no buttons and no `/approve` line then. */
+    public function approvalsClosed(): ?string
+    {
+        return $this->approvalsFailClosed ? $this->t('approval.closed') : null;
+    }
+
+    /** In the fail-closed posture nobody answers, so nobody's message carries a right to. */
+    protected function approvalRight(string $userId): ApprovalRight
+    {
+        return $this->approvalsFailClosed ? ApprovalRight::None : parent::approvalRight($userId);
     }
 
     /** Chat-safe reason (015): a ServeError renders by kind, everything else keeps its message. */
@@ -170,28 +184,9 @@ final class ConversationRouter extends ConversationRouterCore
         return \array_values($seen);
     }
 
-    /**
-     * command.exec returns {rows: [{role, content, uiOnly}], effects: []}
-     * (CommandResult::toArray). uiOnly rows are transcript chrome for the
-     * TUI — the channel gets the human text, joined.
-     *
-     * @param array<string,mixed> $result
-     */
-    protected function commandResultText(array $result): string
+    protected function asLiteral(array $ref, string $text): array
     {
-        $parts = [];
-        foreach ((array) ($result['rows'] ?? []) as $row) {
-            if (!\is_array($row) || (bool) ($row['uiOnly'] ?? false)) {
-                continue;
-            }
-            $content = \trim((string) ($row['content'] ?? ''));
-            if ($content !== '') {
-                $parts[] = $content;
-            }
-        }
-        $text = \implode("\n\n", $parts);
-
-        return $text === '' ? 'Done.' : $text;
+        return [$ref, LiteralText::of($text)];
     }
 
     /**
@@ -217,6 +212,8 @@ final class ConversationRouter extends ConversationRouterCore
             'queue.usage' => 'channels.discord.queue.usage',
             'turn.error' => 'channels.discord.turn.error',
             'turn.error_unknown' => 'channels.discord.turn.error_unknown',
+            'turn.done' => 'channels.discord.turn.done',
+            'command.queued' => 'channels.discord.command.queued',
             'turn.spend_cap' => 'channels.discord.turn.spend_cap',
             'approve.resolved_once' => 'channels.discord.approve.resolved_once',
             'approve.resolved_always' => 'channels.discord.approve.resolved_always',
@@ -228,7 +225,17 @@ final class ConversationRouter extends ConversationRouterCore
             'approval.closed' => 'channels.discord.approval.closed',
             'approval.refused' => 'channels.discord.approval.refused',
             'approval.not_yours' => 'channels.discord.approval.not_yours',
+            'approval.asks' => 'channels.discord.approval.asks',
+            'approval.cut' => 'channels.discord.approval.cut',
+            'approval.inexact' => 'channels.discord.approval.inexact',
+            'approval.no_always' => 'channels.discord.approval.no_always',
+            'approval.not_shown_whole' => 'channels.discord.approval.not_shown_whole',
+            'approval.not_on_offer' => 'channels.discord.approval.not_on_offer',
+            'approval.own_words' => 'channels.discord.approval.own_words',
+            'approval.reason' => 'channels.discord.approval.reason',
+            'approval.scope' => 'channels.discord.approval.scope',
             'replay.gap' => 'channels.discord.replay.gap',
+            'reply.cut' => 'channels.discord.reply.cut',
             'media.refused' => 'channels.discord.media.refused',
             'prompt.failed' => 'channels.discord.prompt.failed',
             default => 'channels.discord.' . $key,

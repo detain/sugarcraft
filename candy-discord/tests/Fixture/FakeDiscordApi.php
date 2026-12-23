@@ -30,6 +30,9 @@ final class FakeDiscordApi
      */
     public ?int $failNextWith = null;
 
+    /** Header lines served with the next failNextWith status, each ending in CRLF. */
+    public string $failHeaders = '';
+
     /** Body served with the next failNextWith status (default '{}'). */
     public ?string $failBody = null;
 
@@ -116,7 +119,7 @@ final class FakeDiscordApi
             if ($this->failNextWith !== null) {
                 $status = $this->failNextWith;
                 $this->failNextWith = null;
-                $connection->end($this->frame($status, $this->failBody ?? '{}'));
+                $connection->end($this->frame($status, $this->failBody ?? '{}', $this->failHeaders));
 
                 return;
             }
@@ -136,7 +139,7 @@ final class FakeDiscordApi
         });
     }
 
-    private function frame(int $status, string $body): string
+    private function frame(int $status, string $body, string $headers = ''): string
     {
         $reason = match ($status) {
             201 => 'Created',
@@ -145,7 +148,7 @@ final class FakeDiscordApi
         };
 
         return "HTTP/1.1 {$status} {$reason}\r\nContent-Type: application/json\r\nContent-Length: "
-            . \strlen($body) . "\r\nConnection: close\r\n\r\n" . $body;
+            . \strlen($body) . "\r\nConnection: close\r\n{$headers}\r\n" . $body;
     }
 
     private function respond(string $method, string $path): string

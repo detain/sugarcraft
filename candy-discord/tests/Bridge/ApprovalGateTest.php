@@ -8,8 +8,8 @@
  * prove the gate: a button/card answer must carry the per-ask nonce
  * minted at presentation AND arrive in the ask's own conversation; a
  * text /approve must arrive in that conversation (its sender passed the
- * account's dmPolicy/guild floor upstream); a configured roster still
- * rejects first on the wire; retirement clears the nonce so a stale card
+ * account's dmPolicy/guild floor upstream); an answer from outside a
+ * configured roster is ignored first; retirement clears the nonce so a stale card
  * cannot double-answer; and the documented post-restart /approve
  * recovery still binds through the session's own conversation.
  *
@@ -37,6 +37,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -77,12 +78,19 @@ final class GatedRouterFace implements PlatformFace
         return resolve(null);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return true;
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $this->prompted[] = $ask;
         $askId = (string) ($ask['askId'] ?? '');
         $this->promptNonces[$askId] = $nonce;
         $this->promptRefs[$askId] = (string) ($ref['channelId'] ?? '');
+
+        return resolve(null);
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -138,8 +146,12 @@ final class ApprovalGateTest extends TestCase
 
     public function testThePayloadCarriesTheNonceInEveryCustomId(): void
     {
-        $payload = Buttons::approvalPayload(['askId' => 'ask_9', 'tool' => 'Bash'], 'summary', [], 'cafebabe01');
-        $buttons = $payload['components'][0]['components'][1]['components'];
+        $payload = Buttons::approvalPayload('ask_9', ApprovalPrompt::of(
+            ['tool' => 'Bash', 'arguments' => ['command' => 'ls'], 'options' => ['once', 'always', 'reject'], 'alwaysScope' => ['tool' => 'Bash', 'pattern' => 'ls *']],
+            static fn (string $text): string => $text,
+            static fn (string $key, array $params = []): string => $key,
+        ), 'cafebabe01');
+        $buttons = \array_slice($payload['components'][0]['components'], -1)[0]['components'];
         self::assertCount(3, $buttons);
         foreach ($buttons as $button) {
             self::assertSame(1, \preg_match('#^ap:ask_9:(once|always|deny):cafebabe01$#', (string) $button['custom_id']), 'every button carries the per-ask nonce: ' . (string) $button['custom_id']);
@@ -241,20 +253,26 @@ final class ApprovalGateTest extends TestCase
         self::assertContainsRefusal();
     }
 
-    public function testAConfiguredRosterStillRejectsFirstOnTheWire(): void
+    public function testAnAnswerFromOutsideTheRosterIsIgnoredAndTheApproverCanStillAnswer(): void
     {
         $nonce = $this->presentAsk(['approvals' => ['approvers' => ['boss']]]);
 
-        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'rando', 'name' => 'R'], $nonce, self::DM_KEY, 'button');
+        foreach (['once', 'reject'] as $verdict) {
+            $this->router->answerByAskId('ask_9', $verdict, ['userId' => 'rando', 'name' => 'R'], $nonce, self::DM_KEY, 'button');
+        }
         self::runFor($this->loop, 300);
 
-        self::assertSame(1, $this->serve->respondSeen, 'the pre-existing roster wall keeps its ask-resolving reject shape');
-        self::assertSame('reject', $this->serve->lastReply);
-        self::assertStringContainsString('is not an approver', (string) $this->serve->lastNote);
-        self::assertNotEmpty(
+        self::assertSame(0, $this->serve->respondSeen, 'the host never hears of it, so the ask stays open');
+        self::assertCount(
+            1,
             \array_filter($this->face->delivered, static fn (string $d): bool => \str_contains($d, 'This approval is not yours to answer.')),
-            'the roster wall must answer visibly (candy-discord-045): same ephemeral posture as the binding wall',
+            'the person is told, and once',
         );
+
+        $this->router->answerByAskId('ask_9', 'once', ['userId' => 'boss', 'name' => 'B'], $nonce, self::DM_KEY, 'button');
+        self::runFor($this->loop, 300);
+        self::assertSame(1, $this->serve->respondSeen);
+        self::assertSame('once', $this->serve->lastReply);
     }
 
     public function testARosteredInsiderStillNeedsNonceAndBinding(): void
@@ -276,7 +294,12 @@ final class ApprovalGateTest extends TestCase
         // recovery admits only in the explicitly opted-in open posture.
         $this->bootRouter(['approvals' => ['open' => true]]);
         $this->inboundDm('bind me', false, 'm-1');
-        $this->serve->pendingItems = [['askId' => 'ask_restart', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'source' => 'gate']];
+        $this->serve->pendingItems = [['askId' => 'ask_restart', 'sessionId' => 'sess_fixture_1', 'tool' => 'Bash', 'arguments' => ['command' => 'touch marker'], 'options' => ['once', 'reject'], 'source' => 'gate']];
+
+        $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
+        self::runFor($this->loop, 300);
+        self::assertSame(0, $this->serve->respondSeen, 'the first answer only shows what it would run');
+        self::assertStringContainsString('touch marker', \implode('', $this->face->delivered));
 
         $this->router->answerApproval('sess_fixture_1', 'ask_restart', 'once', ['userId' => 'peer-1', 'name' => 'P'], '', self::DM_KEY, 'text');
         self::runFor($this->loop, 300);
@@ -421,7 +444,7 @@ final class ApprovalGateTest extends TestCase
         }
         $this->bootRouter($policy);
         $this->inboundDm('bind me', false, 'm-1');
-        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]));
+        $this->pushSettled($this->envelope('permission.requested', 80, ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]));
         self::assertCount(1, $this->face->prompted);
 
         return $this->face->promptNonces['ask_9'] ?? '';
@@ -509,7 +532,7 @@ final class ApprovalGateTest extends TestCase
             }
             $lines = \file($file->getPathname());
             foreach ($lines as $index => $line) {
-                if (\strpos((string) $line, '->rest->send(') === false) {
+                if (\preg_match('~->rest->(?:send\(|post\(.*/messages")~', (string) $line) !== 1) {
                     continue;
                 }
                 $window = \implode("\n", \array_slice($lines, \max(0, $index - 5), 6));

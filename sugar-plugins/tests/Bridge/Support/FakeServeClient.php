@@ -6,6 +6,7 @@ namespace SugarCraft\Plugins\Tests\Bridge\Support;
 
 use React\Promise\PromiseInterface;
 use SugarCraft\Plugins\Bridge\ServeClient;
+use SugarCraft\Plugins\Host\ApprovalRight;
 
 use function React\Promise\reject;
 use function React\Promise\resolve;
@@ -25,7 +26,7 @@ final class FakeServeClient implements ServeClient
     /** @var list<array{method:string, params:array<string,mixed>}> */
     public array $calls = [];
 
-    /** @var list<array{sessionId:string, text:string, delivery:string, images:array, documents:array}> */
+    /** @var list<array{sessionId:string, text:string, delivery:string, images:array, documents:array, approval:string}> */
     public array $sent = [];
 
     /**
@@ -77,9 +78,9 @@ final class FakeServeClient implements ServeClient
         return resolve([]);
     }
 
-    public function send(string $sessionId, string $text, string $delivery = 'queue', ?string $idempotencyKey = null, array $images = [], array $documents = []): PromiseInterface
+    public function send(string $sessionId, string $text, string $delivery = 'queue', ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
-        $this->sent[] = ['sessionId' => $sessionId, 'text' => $text, 'delivery' => $delivery, 'images' => $images, 'documents' => $documents];
+        $this->sent[] = ['sessionId' => $sessionId, 'text' => $text, 'delivery' => $delivery, 'images' => $images, 'documents' => $documents, 'approval' => $approval->value];
         $outcome = \array_shift($this->sendOutcomes);
 
         return $outcome instanceof \Throwable ? reject($outcome) : resolve(['admitted' => true]);

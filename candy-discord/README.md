@@ -189,7 +189,10 @@ documented in the [settings reference](#settings-reference).
   posture (see [Approvers and approvals](#approvers-and-approvals)).
 
 `access.dmScope` decides how DM sessions are keyed: `per-peer` (default), `main`,
-`per-channel-peer`, or `per-account-channel-peer`.
+`per-channel-peer`, or `per-account-channel-peer`. With `main` every DM sender shares one
+session. What comes after the message was taken (a late answer, an approval, a
+reply after a restart) goes to the chat that wrote last, which may be somebody
+else's. Use it only where everybody who may write to the bot may read all of it.
 
 **Guild messages** follow `guilds.groupPolicy` (default `allowlist`) and the
 per-guild rows under `guilds.rows`. A guild with a row whose `policy` is
@@ -234,23 +237,35 @@ permission prompts and to approve pairing codes.
 - **Empty roster (the default)**: fail-closed. Every answer — `once`,
   `always` and `deny` alike — is refused in the ask's own conversation and
   the permission wire is untouched; the ask then resolves by the host's own
-  default when `approvals.ttlMinutes` lapses. The posture announces itself
+  default when `approvals.ttlMinutes` lapses. A request is still shown, but
+  without buttons and with a line that says why. The posture announces itself
   once at boot (owner ruling D-1, security branch b).
 - **Explicit open posture**: set `approvals.open: true` to opt in to the
   wide answer: any user in the conversation where the ask was presented may
   then answer `once` or `deny`; `always` is still refused ("needs a
   configured approver"). This too announces itself once at boot.
-- **Configured roster**: only the listed users can answer. Anyone else is
-  refused on the wire with `is not an approver`.
+- **Configured roster**: only the listed users can answer. An answer by anyone
+  else is ignored: the request stays open for an approver, and the person is
+  told once that it is not theirs to answer. An answer without a user id is
+  ignored the same way, in every posture.
 
 Every answer, from a button or from a text command, must carry the per-ask
 nonce minted at presentation and must arrive in the conversation the ask was
 presented in. A forged, stale or cross-conversation answer is refused and
 logged; the permission request is not touched.
 
+An approval shows the whole call or does not offer to allow it. If the call is
+too long for one message, or a secret was taken out of it, the prompt says so
+and offers only Deny: allow it in the session itself. *Always* appears only with
+what it covers. Letters that could pass for others are written as `\uXXXX`,
+and that includes the Turkish `ı` and short words made only of letters that look
+Latin, such as the Russian `как` or the Greek `και`.
+`/approve` follows the same rule, and an ask you have not
+been shown where you write is shown there first; send the line again to answer it.
+
 Approval prompts render as buttons (Approve once, Always allow, Deny) when
-`approvals.enabled` is true (the default). The buttons are a courtesy filter;
-the roster and nonce checks run server-side in the bundle. With approvals
+`approvals.enabled` is true (the default). Anyone can press
+them; the roster and nonce checks run server-side in the bundle. With approvals
 disabled, or where buttons cannot render, the ask falls back to a same-chat
 line: `/approve <askId> once|always|deny`. `approvals.ttlMinutes` (default 30,
 floor one minute, clamped to the pending-ask ceiling) bounds how long a presented
@@ -298,6 +313,9 @@ approver      /approve ask_17 once -> the pending permission is answered
 Replies are posted as normal Discord messages, split by the outbound chunker
 to fit `outbound` limits and with secrets redacted. The bundle does **not**
 stream partial output; each reply arrives as finished message chunks.
+The output of a `!` line, and the answer to a command that had to wait, arrive
+the same way and are visible to everyone in the conversation. Output longer than
+40 lines or 4000 characters is cut, with a note.
 `outbound.typing` (default true) shows the typing indicator while a turn runs.
 `outbound.suppressEmbeds` (default true) stops link previews from cluttering
 replies. Verify how your client shows typing.
@@ -345,7 +363,7 @@ when a key is absent.
 | `approvals.ttlMinutes` | `30` | How long a presented ask waits. |
 | `slash.deploy` | `true` | Register slash commands on startup. |
 | `slash.ephemeral` | `true` | Make slash replies ephemeral. |
-| `accounts` | `{}` | Per-account overrides, keyed by account name. |
+| `accounts` | `{}` | Per-account overrides, keyed by account name and written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `guilds` (the rows themselves), … The approvers can't differ by account: `approvals.approvers` is one list for the whole channel. |
 
 The full default tree (the shape the bundle sees when settings say nothing —
 see the table above for every key's meaning):
@@ -375,6 +393,7 @@ Every row is one structured line in the channel log.
 
 | Event | Meaning | First remedy |
 | --- | --- | --- |
+| `channels.discord.unknown_setting` | Nothing reads the setting this row names (the value is never logged). | Fix the spelling or its place in the tree. |
 | `channels.discord.missing_extension` | `ext-pdo_sqlite` is not loaded, so the session store cannot open (pairing rides the JSON `channels.json`). | Enable the extension and restart — nothing else starts. |
 | `channels.discord.account_without_credentials` | One named account booted without a token and was skipped (the `account` field names it). | Fill that account's `token` row in `channels.json`. |
 | `channels.discord.no_usable_accounts` | No token survived the account scan — including the plain no-credential boot (each skipped account first logs `account_without_credentials`). | Add the token(s); or leave `enabled: false` to stay dark on purpose. |
@@ -405,9 +424,11 @@ appear in any of them — they are redaction secrets.
   Add your user id under `approvals.approvers`, or set
   `approvals.open: true` if you want the conversation to answer.
 - **`/approve` says the answer was refused**: the answer came from another
-  conversation, carried a stale nonce (the card is from before a restart or
-  after the ask was already answered), or came from a user not on the roster.
-  Re-ask, or answer from the conversation the ask was presented in.
+  conversation or carried a stale nonce (the card is from before a restart or
+  after the ask was already answered). Re-ask, or answer from the conversation
+  the ask was presented in.
+- **An answer says the approval is not yours**: you are not on
+  `approvals.approvers`. The request is still open for somebody who is.
 - **`always` says it needs a configured approver**: the roster is empty. Add
   your user id under `approvals.approvers`.
 - **Slash commands do not appear**: the bot was invited without

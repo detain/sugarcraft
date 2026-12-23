@@ -17,6 +17,7 @@ use CandyCode\Bundles\MsTeams\MsTeams\TokenBroker;
 use CandyCode\Bundles\MsTeams\Support\CredentialStore;
 use CandyCode\Bundles\MsTeams\Support\Endpoint;
 use CandyCode\Bundles\MsTeams\Support\Keys;
+use CandyCode\Bundles\MsTeams\Support\KnownSettings;
 use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\PairingCodes;
 use CandyCode\Bundles\MsTeams\Support\QueueGate;
@@ -191,6 +192,9 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         $this->log = new Log(function (string $line) use ($context): void {
             ($context->log)($line);
         });
+        foreach (KnownSettings::unknownIn($cfg) as $name) {
+            $this->log->warn('channels.msteams.unknown_setting', ['setting' => $name]);
+        }
 
         if ($context->stateDir === null || $context->stateDir === '') {
             ($context->log)('channels.msteams: no state directory, nothing started');
@@ -678,18 +682,25 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
             'outbound' => $outbound,
             'media' => $media,
             'approvals' => $approvals,
-            'approvalRoster' => (array) ($approvals['approvers'] ?? []),
             // Progressive replies: an edited placeholder instead of silence.
             // Off by default, so an upgraded install behaves exactly as before.
             'streamReplies' => (bool) ($cfg['streamReplies'] ?? false),
+            // What the bot may put in front of a message: skipped group chat, thread replies.
+            'ambient' => (array) ($cfg['ambient'] ?? []),
+            'threadContext' => (array) ($cfg['threadContext'] ?? []),
         ];
 
-        // accounts.<id> rows override EVERYTHING above, per account (docs/SPEC.md §7.11
+        // accounts.<id> rows override everything above, per account (docs/SPEC.md §7.11
         // multi-account flattening — same posture as the discord bundle).
         $row = (array) (((array) ($cfg['accounts'] ?? []))[$account] ?? []);
         foreach ($row as $key => $value) {
             $face[$key] = $value;
         }
+
+        // Who approves is one list for the whole channel: the router asks that one, and a pairing
+        // approved by another would admit somebody its approvers never saw.
+        $face['approvalRoster'] = (array) ($approvals['approvers'] ?? []);
+        $face['approvals'] = ['approvers' => $face['approvalRoster']] + (array) $face['approvals'];
 
         // One trusted value for every dmPolicy comparison site downstream.
         // The fold runs AFTER the row override, since an accounts.<id> row is
@@ -703,7 +714,7 @@ final class MsTeamsChannel implements ChannelInterface, AcceptsHttpRequests, Wri
         // is not consulted). The settings help carries the sentence on the
         // host side; the log says it here so the shape is announced at
         // startup rather than discovered by accident during an ask.
-        if ((bool) (((array) ($face['approvals'] ?? []))['enabled'] ?? true)
+        if ((bool) ($approvals['enabled'] ?? true)
             && $face['approvalRoster'] === []
             && !isset($this->openRosterWarned[$account])) {
             $this->openRosterWarned[$account] = true;

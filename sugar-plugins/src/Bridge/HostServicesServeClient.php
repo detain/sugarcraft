@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Plugins\Bridge;
 
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Host\ApprovalRight;
 use SugarCraft\Plugins\Host\HostServices;
 
 use function React\Promise\reject;
@@ -98,6 +99,7 @@ final class HostServicesServeClient implements ServeClient
                 (string) ($params['sessionId'] ?? ''),
                 (string) ($params['name'] ?? ''),
                 (string) ($params['args'] ?? ''),
+                (string) ($params['approval'] ?? ApprovalRight::None->value),
             )),
             'session.get' => $this->settle($method, $this->host->sessionSnapshot(
                 (string) ($params['sessionId'] ?? ''),
@@ -113,9 +115,9 @@ final class HostServicesServeClient implements ServeClient
         return $this->settle('session.subscribe', $this->host->subscribeSession($sessionId, $afterSeq, $cursor));
     }
 
-    public function send(string $sessionId, string $text, string $delivery = 'queue', ?string $idempotencyKey = null, array $images = [], array $documents = []): PromiseInterface
+    public function send(string $sessionId, string $text, string $delivery = 'queue', ?string $idempotencyKey = null, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
-        return $this->settle('session.send', $this->host->sendTurn($sessionId, $text, $delivery, $idempotencyKey, $images, $documents));
+        return $this->settle('session.send', $this->host->sendTurn($sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval->value));
     }
 
     public function createSession(?string $name = null, ?string $permissionMode = null): PromiseInterface

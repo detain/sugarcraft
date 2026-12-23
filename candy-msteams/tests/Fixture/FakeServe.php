@@ -70,6 +70,18 @@ final class FakeServe implements HostServices
 
     public string $lastDelivery = '';
 
+    /** @var list<array{text: string, delivery: string, approval: string}> every session.send, in order */
+    public array $sends = [];
+
+    /** @var list<array{name: string, args: string, approval: string}> every command.exec, in order */
+    public array $execs = [];
+
+    /** @var array<string,mixed>|null what command.exec answers with, while set */
+    public ?array $commandResult = null;
+
+    /** What every session.send and command.exec is refused with, while set. */
+    public ?\Throwable $refuseWith = null;
+
     public bool $lastHasMedia = false;
 
     public int $lastImageCount = 0;
@@ -226,12 +238,20 @@ final class FakeServe implements HostServices
         return resolve(null);
     }
 
-    public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents): PromiseInterface
+    /**
+     * The right is recorded as `not said` when the caller left it out: the host reads that as the
+     * lowest one, which would hide that nobody passed it on.
+     */
+    public function sendTurn(string $sessionId, string $text, string $delivery, ?string $idempotencyKey, array $images, array $documents, string $approval = 'not said'): PromiseInterface
     {
         $this->sendSeen++;
         $this->seenText = $text;
         $this->lastIdempotencyKey = $idempotencyKey;
         $this->lastDelivery = $delivery;
+        $this->sends[] = ['text' => $text, 'delivery' => $delivery, 'approval' => $approval];
+        if ($this->refuseWith !== null) {
+            return reject($this->refuseWith);
+        }
         $this->lastHasMedia = $images !== [] || $documents !== [];
         $this->lastImageCount = \count($images);
         $this->lastDocumentCount = \count($documents);
@@ -286,11 +306,19 @@ final class FakeServe implements HostServices
         ]);
     }
 
-    public function execCommand(string $sessionId, string $name, string $args): PromiseInterface
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'not said'): PromiseInterface
     {
         $this->execSeen++;
+        $this->execs[] = ['name' => $name, 'args' => $args, 'approval' => $approval];
+        if ($this->refuseWith !== null) {
+            return reject($this->refuseWith);
+        }
 
-        return resolve(['rows' => [['role' => 'system', 'content' => 'switched', 'uiOnly' => false]], 'effects' => []]);
+        // Both rows of the host's ordinary answer are `uiOnly`.
+        return resolve($this->commandResult ?? ['rows' => [
+            ['role' => 'user', 'content' => \trim('/' . $name . ' ' . $args), 'uiOnly' => true],
+            ['role' => 'assistant', 'content' => 'switched', 'uiOnly' => true],
+        ], 'effects' => []]);
     }
 
     public function pendingPermissions(): PromiseInterface

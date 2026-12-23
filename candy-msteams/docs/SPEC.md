@@ -19,8 +19,41 @@ surface.
 
 ## §6.4 — Inbound text is untrusted
 
-Text arriving from the platform is untrusted input: it never executes as
-command grammar, and it rides the prompt fence like any other payload.
+Text arriving from the platform is untrusted input. It rides the
+prompt fence like any other payload, and what the host reads in it as a
+command, a leading `!`, a mention or a host command, is the host's to judge.
+
+Every prompt and command goes to the host with the right of the person who
+sent it: `named` (on the approver list), `open` (nobody is named, so anyone
+served may answer once) or `none`. The host judges by that word, so it is
+worked out for each message. A prompt with words of several people carries the
+lowest right among them: a collected batch, quoted group chat, thread replies.
+An author nobody can name counts as `none`.
+Each quoted message is one line, `name: text`: line breaks, control characters
+and direction marks become a space, and the name has no colon and at most 64
+characters, so nobody can write a line for somebody else.
+
+What the host refuses with a sentence for the person (a command that needs a
+named approver, a `!` line a rule denies) reaches the chat as that sentence.
+Any other failure gets a general line, and its text stays in the log.
+A refusal or an error quotes what somebody typed, so nothing in it may turn into
+a link, a mention or formatting: it is sent in Teams' `plain` format, with addresses broken so that no client links them.
+It is one message, shortened to fit. The answer of a command such as `/model` or
+`/rename` is literal too, at once and late, since it repeats what was typed; it
+may take several messages. A command that has to wait for the running turn says so.
+
+Some answers come after the message was taken: the output of a `!` line, the
+answer of a command that waited in the queue, a refusal of something queued.
+The host marks those `message.created` rows with `chatReply` (`shell_output`,
+`command_output`, `refused`) and the router posts them for the whole
+conversation, redacted and chunked like a reply. Shell output is a code block
+its content cannot close, sent in the `extendedmarkdown` format: Teams documents
+code blocks for no other, and `markdown` would make links and pictures in the
+output live. Microsoft does not list the clients that show it, so try it in the
+desktop, web and phone clients your people use. Direction marks in the output
+are written out (`\u202e`). More than 40 lines or 4000 characters are cut, with a
+note. A row without the field, or with a word this version does not know, is
+not shown.
 
 ## §7.1 — State files are private at birth (D4)
 
@@ -78,18 +111,48 @@ never silently dropped.
 
 ## §7.9 — Approval presentation posture
 
+What an approver is shown is what runs, or the chat offers no way to allow it.
+The prompt (`SugarCraft\Plugins\Bridge\ApprovalPrompt`) gives every argument of the
+call a line of its own, what runs first and the agent's own description last,
+with each value as JSON. Letters of one language stay readable there; what is
+invisible, passes for ASCII or changes the order on the line is written as
+`\uXXXX` (`ReadableJson`), and so are right-to-left scripts, emoji and short
+words made only of letters that look Latin. If the call does not fit one message, or a secret was
+taken out of it, or it is not valid text, or the host kept it back, the prompt
+says so and offers only Deny; the session itself (terminal, web) can still allow
+it. An answer that would be refused is not on offer: "always" needs a named
+approver, a host that offers it and a scope, which is shown, and a question of
+the agent can only be declined here.
+`/approve <askId> once|always` follows the same rule as the buttons: an ask that
+did not arrive where the answer comes from is shown there first and allowed by a
+second answer. Shown means that Teams took the message. If it refuses the card,
+the same prompt goes out as text with the `/approve` line, after a rate limit
+once its time is up; if the text fails too, the next `/approve` or reconnect
+shows the ask again.
+
 `approvals.enabled: false` falls back to the same-chat `/approve` text (the
 ask stays answerable, only the buttons go away); `target` restricts buttons
 to dm or channel conversations; `sessionFilter`/`agentFilter` are regex
 doors; `approvers` is the answer roster re-checked on EVERY answer, never
 only in the card.
 
+An answer by someone who is not on that roster is ignored, whatever its
+verdict: the host never hears of it, the ask stays open for an approver, and
+the person is told once per ask, where they answered. An answer without a user
+id is ignored the same way, on an empty roster too.
+
 ## §7.11 — Multi-account
 
 One face per account under the same platform: conversation keys carry the
 account segment, routing is `<platform>:<account>` with a bare-platform
 fallback for keys whose account lost its face, and `accounts.<id>` config
-rows override everything above per account.
+rows override everything above per account. The approver roster is one for the
+whole channel: `approvals.approvers` or `approvalRoster` in an account's row has
+no effect and is named at start like a key nothing reads.
+
+A settings key nothing reads, at the top, in a section or in an account's row,
+is named once at start in the log (`channels.msteams.unknown_setting`), without
+its value.
 
 ## §8 — The Teams transport
 
@@ -130,8 +193,10 @@ mention-only even under `open`.
 
 ## §8.4 — The adaptive-card approval dialect
 
-An approval becomes an adaptive card carrying the ask, the summary and the
-button row; retiring a card REPLACES it with a plain one-line card (Teams
+An approval becomes an adaptive card carrying the prompt of §7.9 and the
+button row. Teams reads markdown in a text block, so everything from the ask is
+in text runs of rich text blocks, which it shows as they are; a card stays under
+25,000 bytes. Retiring a card REPLACES it with a plain one-line card (Teams
 cannot delete). Cards are pure payload builders so the shape law is testable
 offline.
 
@@ -163,6 +228,11 @@ Every conversation the bridge binds carries
 `<platform>:<account>:<channel-or-thread-id>`; personal chats resolve through
 the `dmScope` ladder (`dm:main`, `dm:<peer>`, `dm:<chan>:<peer>`,
 `dm:acc:<chan>:<peer>`). The grammar is documented for this bundle since P1.
+
+With `main` every DM sender shares one
+session. What comes after the message was taken (a late answer, an approval, a
+reply after a restart) goes to the chat that wrote last, which may be somebody
+else's. Use it only where everybody who may write to the bot may read all of it.
 
 ## §9.2 — The queue vocabulary
 

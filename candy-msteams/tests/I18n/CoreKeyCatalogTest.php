@@ -6,10 +6,12 @@ namespace CandyCode\Bundles\MsTeams\Tests\I18n;
 
 use CandyCode\Bundles\MsTeams\Bridge\ConversationRouter;
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
 
 /**
- * Every catalog key the shared ConversationRouterCore asks for must resolve in
+ * Every catalog key the shared ConversationRouterCore, or the approval prompt it
+ * builds, asks for must resolve in
  * the bundle's own lang/ catalog, English and every shipped locale. The core
  * names its keys as core-relative literals ($this->t('approval.not_yours')) and
  * the router maps each one through catalogKey(); a key missing from that map
@@ -23,14 +25,15 @@ final class CoreKeyCatalogTest extends TestCase
     /** @return list<string> catalog keys the core can ask this router for */
     private static function coreCatalogKeys(): array
     {
-        $core = (string) \file_get_contents((string) (new \ReflectionClass(ConversationRouterCore::class))->getFileName());
-        \preg_match_all('/\$this->t\(\s*\'([a-z][a-z0-9_.]*)\'/', $core, $coreKeys);
-        self::assertNotEmpty($coreKeys[1], 'the core must name its catalog keys as literals');
-
         $catalogKey = new \ReflectionMethod(ConversationRouter::class, 'catalogKey');
         $keys = [];
-        foreach (\array_unique($coreKeys[1]) as $coreKey) {
-            $keys[] = (string) $catalogKey->invoke(null, $coreKey);
+        foreach ([ConversationRouterCore::class, ApprovalPrompt::class] as $class) {
+            $source = (string) \file_get_contents((string) (new \ReflectionClass($class))->getFileName());
+            \preg_match_all('/(?:\$this->t|\(\$this->t\)|\$t)\(\s*\'([a-z][a-z0-9_.]*)\'/', $source, $coreKeys);
+            self::assertNotEmpty($coreKeys[1], $class . ' must name its catalog keys as literals');
+            foreach (\array_unique($coreKeys[1]) as $coreKey) {
+                $keys[] = (string) $catalogKey->invoke(null, $coreKey);
+            }
         }
 
         return \array_values(\array_unique($keys));
@@ -41,6 +44,7 @@ final class CoreKeyCatalogTest extends TestCase
         $keys = self::coreCatalogKeys();
         self::assertContains('channels.msteams.approval.not_yours', $keys);
         self::assertContains('channels.msteams.prompt.failed', $keys);
+        self::assertContains('channels.msteams.approval.cut', $keys);
 
         $missing = [];
         foreach (\glob(self::LANG_DIR . '/*.php') ?: [] as $catalog) {

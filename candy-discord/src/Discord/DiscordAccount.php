@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace CandyCode\Bundles\Discord\Discord;
 
 use CandyCode\Bundles\Discord\Lang;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 use SugarCraft\Plugins\Host\AskExpiry;
+use SugarCraft\Plugins\Host\HostRefusal;
 use CandyCode\Bundles\Discord\Bridge\ConversationRouter;
 use CandyCode\Bundles\Discord\Bridge\PlatformFace;
 use CandyCode\Bundles\Discord\Support\BotsMode;
 use CandyCode\Bundles\Discord\Support\Keys;
+use CandyCode\Bundles\Discord\Support\LiteralText;
 use CandyCode\Bundles\Discord\Support\Log;
 use CandyCode\Bundles\Discord\Support\PairingCodes;
 use CandyCode\Bundles\Discord\Support\TextSafety;
@@ -178,38 +181,29 @@ final class DiscordAccount implements PlatformFace
         return $this->rest->send($channelId, $chunk, $extra + ['allowed_mentions' => ['parse' => []]]);
     }
 
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return Buttons::approvalFits($prompt);
+    }
+
     /**
-     * docs/SPEC.md §7.9: render-once (the Bridge's presentedAsks gate is upstream), with
-     * the approver roster stamped per button (`allowed_users` is the
-     * platform-side courtesy filter; the roster check in the Bridge's
-     * answerApproval is one wall, the C-1 nonce + conversation binding
-     * carried from here is the other), and an expiry timer that RETIRES
+     * docs/SPEC.md §7.9: render-once (the Bridge's presentedAsks gate is upstream). Who may
+     * answer is the Bridge's answerApproval() to say: the roster check is one wall, the C-1
+     * nonce + conversation binding carried from here is the other. An expiry timer RETIRES
      * the prompt when nobody answers — the same disable-on-resolve PATCH,
      * clock-triggered. The window self-clamps to the core expiry ceiling
      * (see approvalTtlSeconds(), co-TTL docs/SPEC.md §11.6) so the card can
      * never advertise an answer window the core will not honor.
      */
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface
     {
         $channelId = (string) ($ref['channelId'] ?? '');
         if ($channelId === '') {
-            return;
+            return \React\Promise\reject(new \RuntimeException('discord approval without a channelId ref'));
         }
-        $roster = \array_map('strval', $this->listCfg('approvalRoster'));
-        // @redaction-choke: the card is server-derived text like every other
-        // outbound leg — headline tool and reason ride the choke here, the
-        // arguments inside approvalSummary. The 400-clip bounds size, never
-        // secrecy, so redaction runs BEFORE the clip.
-        $safe = $ask;
-        $safe['tool'] = $this->safety->outbound((string) ($ask['tool'] ?? 'tool'));
-        $safe['reason'] = $this->safety->outbound((string) ($ask['reason'] ?? ''));
-        $payload = Buttons::approvalPayload($safe, $this->approvalSummary($safe), $roster, $nonce);
-        // @redaction-choke: every display field of $payload was swept above.
-        $this->rest->send($channelId, (string) $payload['content'], [
-            'components' => $payload['components'],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-            'allowed_mentions' => ['parse' => []],
-        ])->then(
+
+        // @redaction-choke: $prompt arrives swept, like every chunk of deliver().
+        return $this->rest->post("/channels/{$channelId}/messages", Buttons::approvalPayload((string) ($ask['askId'] ?? ''), $prompt, $nonce))->then(
             function (array $sent) use ($channelId, $ask): void {
                 $askId = (string) ($ask['askId'] ?? '');
                 if ($askId === '') {
@@ -224,7 +218,6 @@ final class DiscordAccount implements PlatformFace
                     },
                 );
             },
-            fn (\Throwable $e) => $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]),
         );
     }
 
@@ -261,14 +254,15 @@ final class DiscordAccount implements PlatformFace
      * The retire copy (014/038): only an approval whose card window was
      * SHORTER than the core ceiling can honestly advertise the text
      * answer — at the ceiling the ask itself is dead at this instant, so
-     * the bare expiry line stands.
+     * the bare expiry line stands. Where no answer counts there is none to
+     * advertise.
      */
     public function approvalExpiryNotice(): string
     {
         $line = Lang::t('channels.discord.approval.expired');
         $expiredEarly = $this->approvalTtlSeconds() < AskExpiry::ASK_EXPIRY_SECONDS;
 
-        return $expiredEarly ? $line . ' ' . Lang::t('channels.discord.approve.usage') : $line;
+        return $expiredEarly && $this->router->approvalsClosed() === null ? $line . ' ' . Lang::t('channels.discord.approve.usage') : $line;
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -283,11 +277,7 @@ final class DiscordAccount implements PlatformFace
             return;
         }
         unset($this->approvalMessages[$askId]);
-        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", [
-            'content' => $line,
-            'components' => [],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-        ])->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
+        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", Buttons::retiredPayload($line))->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
     }
 
     public function typing(array $ref): void
@@ -390,25 +380,26 @@ final class DiscordAccount implements PlatformFace
 
         // A command is text-only by definition — media posted beside a
         // slash-word is disclosed as skipped, never silently fetched.
+        $actor = ['userId' => $authorId, 'name' => (string) ($author['global_name'] ?? $author['username'] ?? $authorId)];
         $command = Commands::parseText($content);
         if ($command !== null) {
             // A RESUME replays MESSAGE_CREATE and a command is not idempotent
             // (/new mints a session). Prompts are deduped by the router's inbound().
-            if ($inboundId !== '' && !$this->router->claimInbound('discord', $inboundId)) {
+            if ($inboundId !== '' && !$this->router->claimInbound('discord', $this->account, $inboundId)) {
                 $this->log->debug('discord_command_duplicate');
 
                 return;
             }
             if ($command['name'] === 'pair') {
                 $this->handlePairCommand($ref, (array) $command['args'], $authorId, $isDm, null);
-                $this->router->confirmInbound('discord', $inboundId);
+                $this->router->confirmInbound('discord', $this->account, $inboundId);
 
                 return;
             }
-            $this->router->runCommand('discord', $key, $ref + ['__actor' => ['userId' => $authorId, 'name' => (string) ($author['global_name'] ?? $author['username'] ?? $authorId)]], $command);
+            $this->router->runCommand('discord', $key, $ref + ['__actor' => $actor], $command);
             // (043) the command reached its handler — the enqueue-equivalent
             // moment — so the claim confirms and a replay must not re-run it.
-            $this->router->confirmInbound('discord', $inboundId);
+            $this->router->confirmInbound('discord', $this->account, $inboundId);
 
             return;
         }
@@ -425,14 +416,14 @@ final class DiscordAccount implements PlatformFace
         }
 
         if ($rawAttachments === []) {
-            $this->router->inbound('discord', $key, $ref, $text, $isMention, $inboundId);
+            $this->router->inbound('discord', $key, $ref, $text, $isMention, $inboundId, actor: $actor);
 
             return;
         }
         // docs/SPEC.md §7.8: media rides the settled batch — nothing is fetched before
         // the policy doors have said yes, and the ONE inbound carries
         // whatever the down-select kept.
-        $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention, $inboundId);
+        $this->collectMediaAndDispatch($rawAttachments, $key, $ref, $text, $isMention, $inboundId, $actor);
     }
 
     /**
@@ -537,8 +528,9 @@ final class DiscordAccount implements PlatformFace
      * per entry: {name, mime, data: strict-base64} (docs/SPEC.md §9 media contract).
      *
      * @param list<mixed> $raw
+     * @param array{userId: string, name: string} $actor who sent the message
      */
-    private function collectMediaAndDispatch(array $raw, string $key, array $ref, string $text, bool $isMention, string $inboundId): void
+    private function collectMediaAndDispatch(array $raw, string $key, array $ref, string $text, bool $isMention, string $inboundId, array $actor): void
     {
         $maxMb = (int) $this->nested('media', 'maxMb', 100);
         $maxBytes = \max(1, $maxMb) * 1048576;
@@ -594,7 +586,7 @@ final class DiscordAccount implements PlatformFace
         }
 
         if ($jobs === []) {
-            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, [], [], $notes);
+            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, [], [], $notes, $actor);
 
             return;
         }
@@ -605,7 +597,7 @@ final class DiscordAccount implements PlatformFace
                 static fn (\Throwable $e): array => ['error' => $e->getMessage()],
             );
         }
-        \React\Promise\all($promises)->then(function (array $settled) use ($key, $ref, $text, $isMention, $inboundId, $jobs, $notes, $maxBytes, $maxTotalMb, $totalCapBytes): void {
+        \React\Promise\all($promises)->then(function (array $settled) use ($key, $ref, $text, $isMention, $inboundId, $jobs, $notes, $maxBytes, $maxTotalMb, $totalCapBytes, $actor): void {
             // The batch settled — release every reservation FIRST, so a
             // throwing row below can never strand the shared budget.
             foreach ($jobs as $job) {
@@ -640,7 +632,7 @@ final class DiscordAccount implements PlatformFace
                     $documents[] = $entry;
                 }
             }
-            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, $images, $documents, $notes);
+            $this->finishMedia($key, $ref, $text, $isMention, $inboundId, $images, $documents, $notes, $actor);
         })->then(null, function (\Throwable $e) use ($ref, $inboundId): void {
             // (candy-discord-003) A throw inside the settle above (the
             // claim's ledger dying under finishMedia, a Lang::t misclaim)
@@ -660,7 +652,7 @@ final class DiscordAccount implements PlatformFace
                     // The claim (if one landed) must not strand pending:
                     // the user is being answered below, so confirm once
                     // and a RESUME replay is honestly suppressed.
-                    $this->router->confirmInbound('discord', $inboundId);
+                    $this->router->confirmInbound('discord', $this->account, $inboundId);
                 } catch (\Throwable $inner) {
                     $this->log->warn('discord_media_confirm_failed', ['error' => $inner->getMessage()]);
                 }
@@ -684,11 +676,12 @@ final class DiscordAccount implements PlatformFace
      * @param list<array<string,string>> $images
      * @param list<array<string,string>> $documents
      * @param list<string> $notes
+     * @param array{userId: string, name: string} $actor
      */
-    private function finishMedia(string $key, array $ref, string $text, bool $isMention, string $inboundId, array $images, array $documents, array $notes): void
+    private function finishMedia(string $key, array $ref, string $text, bool $isMention, string $inboundId, array $images, array $documents, array $notes, array $actor): void
     {
         $caption = $text !== '' ? $text : Lang::t('channels.discord.attachments.no_caption');
-        $this->router->inbound('discord', $key, $ref, $caption, $isMention, $inboundId, $images, $documents);
+        $this->router->inbound('discord', $key, $ref, $caption, $isMention, $inboundId, $images, $documents, $actor);
         if ($notes === []) {
             return;
         }
@@ -698,8 +691,10 @@ final class DiscordAccount implements PlatformFace
         }
         $notice = Lang::t('channels.discord.attachments.skipped', ['count' => (string) \count($notes), 'notes' => \implode('; ', $notes)]);
         // @redaction-choke: inbound attachment names could echo a registered
-        // secret, so even the fixed-template notice rides the choke.
-        $this->rest->send($channelId, $this->safety->outbound($notice), ['allowed_mentions' => ['parse' => []]])
+        // secret, so even the fixed-template notice rides the choke. They are the sender's words
+        // in the bot's voice, so they go out literally; cut, since Discord refuses a longer message
+        // and the notice would be lost.
+        $this->rest->send($channelId, LiteralText::of(HostRefusal::plain($this->safety->outbound($notice), 900)), ['allowed_mentions' => ['parse' => []]])
             ->then(null, fn (\Throwable $e) => $this->log->debug('drop_notice_failed', ['error' => $e->getMessage()]));
     }
 
@@ -739,7 +734,7 @@ final class DiscordAccount implements PlatformFace
 
                 return;
             }
-            $this->router->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName], $parsed['nonce'], $key, 'button');
+            $this->router->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName], $parsed['nonce'], $key, 'button', ['channelId' => $channelId, 'messageId' => '']);
             // ACK the button so Discord stops the spinner; the message is
             // retired by the permission.resolved event, not here.
             $this->rest->respondInteraction($id, $token, Buttons::RESPONSE_TYPE_DEFERRED_UPDATE_MESSAGE, [])->then(null, fn (\Throwable $e) => $this->log->debug('button_ack_failed', ['error' => $e->getMessage()]));
@@ -1074,22 +1069,5 @@ final class DiscordAccount implements PlatformFace
                 $this->log->debug('discord_thread_probe_failed', ['channel' => $channelId, 'error' => $e->getMessage()]);
             },
         );
-    }
-
-    /** @param array<string,mixed> $ask */
-    private function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? Lang::t('channels.discord.approval.unknown_tool'));
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        // The arguments blob is model-authored: it rides the choke before
-        // the size clip, so a clipped tail can never expose half a secret.
-        $rendered = $this->safety->outbound($rendered);
-        if (\strlen($rendered) > 400) {
-            $rendered = \substr($rendered, 0, 400) . '…';
-        }
-
-        return \trim(Lang::t('channels.discord.approval.summary', ['tool' => $tool, 'reason' => $reason, 'args' => $rendered]));
     }
 }

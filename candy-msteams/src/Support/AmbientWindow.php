@@ -18,7 +18,7 @@ namespace CandyCode\Bundles\MsTeams\Support;
  */
 final class AmbientWindow
 {
-    /** @var array<string, list<array{id: int, author: string, text: string, at: int}>> */
+    /** @var array<string, list<array{id: int, author: string, authorId: string, text: string, at: int}>> */
     private array $rows = [];
 
     private int $nextId = 1;
@@ -34,8 +34,11 @@ final class AmbientWindow
         }
     }
 
-    /** Remember one unaddressed message. Blank text is not chat worth keeping. */
-    public function record(string $conversationId, string $author, string $text, int $now): void
+    /**
+     * Remember one unaddressed message. Blank text is not chat worth keeping. $authorId is the
+     * author's platform user id, kept so the turn that quotes the text knows whose it is.
+     */
+    public function record(string $conversationId, string $author, string $text, int $now, string $authorId = ''): void
     {
         $text = \trim($text);
         if ($text === '') {
@@ -46,7 +49,7 @@ final class AmbientWindow
         }
 
         $list = $this->fresh($conversationId, $now);
-        $list[] = ['id' => $this->nextId++, 'author' => $author, 'text' => $text, 'at' => $now];
+        $list[] = ['id' => $this->nextId++, 'author' => $author, 'authorId' => $authorId, 'text' => $text, 'at' => $now];
         while (\count($list) > $this->maxMessages) {
             \array_shift($list);
         }
@@ -63,7 +66,7 @@ final class AmbientWindow
      * The live entries for one conversation, oldest first. Expired entries are
      * dropped as a side effect, so a quiet conversation empties itself.
      *
-     * @return list<array{id: int, author: string, text: string}>
+     * @return list<array{id: int, author: string, authorId: string, text: string}>
      */
     public function snapshot(string $conversationId, int $now): array
     {
@@ -76,7 +79,7 @@ final class AmbientWindow
         $this->rows[$conversationId] = $list;
 
         return \array_map(
-            static fn (array $row): array => ['id' => $row['id'], 'author' => $row['author'], 'text' => $row['text']],
+            static fn (array $row): array => ['id' => $row['id'], 'author' => $row['author'], 'authorId' => $row['authorId'], 'text' => $row['text']],
             $list,
         );
     }
@@ -100,7 +103,7 @@ final class AmbientWindow
         $this->rows[$conversationId] = $kept;
     }
 
-    /** @return list<array{id: int, author: string, text: string, at: int}> */
+    /** @return list<array{id: int, author: string, authorId: string, text: string, at: int}> */
     private function fresh(string $conversationId, int $now): array
     {
         return \array_values(\array_filter(

@@ -108,7 +108,10 @@ tunnel. Discord needs no inbound port at all (outbound WSS only).
 - serve token: full write authority over the candy-code server (it can
   create sessions and answer permissions). It lives in the state dir or
   `CANDY_CODE_SERVER_TOKEN`; treat both as root-equivalent. Set
-  `policy.approvers` to bind who may answer approval asks over channels.
+  `policy.approvers` to bind who may answer approval asks over channels. With
+  approvers named, an answer from anyone else is ignored: the ask stays open,
+  and that person is told once that it is not theirs. An answer that carries no
+  user id is ignored the same way, with or without approvers named.
 
 ## What the bridge does with your words
 
@@ -120,6 +123,17 @@ directions. Outbound model text is chunked per platform (2000 chars /
 output can never ping humans. Approval buttons/cards resolve through
 `permission.respond` — first valid answer wins, so double presses are
 harmless, and answered asks are retired in-channel.
+
+An approval message shows the whole call, one line per argument, with
+nothing in it live. If the call does not fit one message, or can't be shown
+as it is (a redacted secret, for example), the message says so and offers
+only *Deny*: allow it in the session itself. `/approve <askId> once|always`
+follows the same rule. "Always" is on offer only when the server offers it,
+together with what it covers. If the platform refuses the card, the same
+text comes as a plain message with the `/approve` line, after a rate limit
+once its time is up. An ask that did not arrive where you answer it is shown
+there first; answer it again then. `/approve` from another conversation is
+refused, and a question of the agent can only be declined.
 
 ## Sessions and recovery
 

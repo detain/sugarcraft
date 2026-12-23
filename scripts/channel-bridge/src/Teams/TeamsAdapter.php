@@ -17,6 +17,7 @@ use React\Http\Middleware\RequestBodyBufferMiddleware;
 use React\Http\Middleware\StreamingRequestMiddleware;
 use React\Promise\PromiseInterface;
 use React\Socket\SocketServer;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 /**
  * Teams side (§8): the inbound webhook receiver AND the ChannelInterface
@@ -111,13 +112,37 @@ final class TeamsAdapter implements ChannelInterface
 
     public function deliver(array $ref, string $chunk): PromiseInterface
     {
-        return $this->connector->sendActivity($ref, ['type' => 'message', 'text' => $chunk, 'summary' => \substr($chunk, 0, 80)]);
+        $activity = ['type' => 'message', 'text' => $chunk, 'summary' => \substr($chunk, 0, 80)];
+        if (isset($ref['textFormat'])) {
+            $activity['textFormat'] = $ref['textFormat'];
+        }
+
+        return $this->connector->sendActivity($ref, $activity);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    /**
+     * Teams documents no way to escape a character in markdown, so this goes out in the `plain`
+     * format. A client may still link an address by itself; a zero-width space keeps it from that.
+     * A command in backticks is there to be copied, so only what is surely an address is broken in it.
+     */
+    public function literal(array $ref, string $text): array
     {
-        $this->connector->sendActivity($ref, ConnectorApi::approvalCard($ask, self::approvalSummary($ask)))
-            ->then(null, fn (\Throwable $e) => $this->log->warn('teams_approval_prompt_failed', ['error' => $e->getMessage()]));
+        $text = (string) \preg_replace(['~:(?=//)~', '/\bwww\.(?=\S)/i'], [":\u{200B}", "\$0\u{200B}"], $text);
+
+        return [
+            ['textFormat' => 'plain'] + $ref,
+            (string) \preg_replace('/`[^`]*`(*SKIP)(*FAIL)|(?<=[\p{L}\p{N}])\.(?=\p{L}{2})/u', ".\u{200B}", $text),
+        ];
+    }
+
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return ConnectorApi::approvalFits($prompt);
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
+    {
+        return $this->connector->sendActivity($ref, ConnectorApi::approvalCard((string) ($ask['askId'] ?? ''), $prompt));
     }
 
     public function retireApproval(string $askId, string $line): void
@@ -250,7 +275,7 @@ final class TeamsAdapter implements ChannelInterface
             return;
         }
         $actorId = (string) ($activity['from']['userObjectId'] ?? $activity['from']['id'] ?? '');
-        $this->bridge->answerByAskId($askId, $verdict, ['userId' => $actorId, 'name' => (string) ($activity['from']['name'] ?? $actorId)]);
+        $this->bridge->answerByAskId($askId, $verdict, ['userId' => $actorId, 'name' => (string) ($activity['from']['name'] ?? $actorId)], 'msteams', $reference);
     }
 
     /** @return array<string,mixed> */
@@ -308,19 +333,5 @@ final class TeamsAdapter implements ChannelInterface
         $allow = \array_map('strval', (array) ($this->cfg['allowGroups'] ?? []));
 
         return $allow !== [] && \in_array($conversationId, $allow, true);
-    }
-
-    /** @param array<string,mixed> $ask */
-    private static function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? 'a tool');
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        if (\strlen($rendered) > 360) {
-            $rendered = \substr($rendered, 0, 360) . '...';
-        }
-
-        return \trim($tool . ' - ' . $reason . "\n" . $rendered);
     }
 }

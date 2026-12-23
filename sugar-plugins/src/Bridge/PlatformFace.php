@@ -33,14 +33,18 @@ interface PlatformFace
      */
     public function deliver(array $ref, string $chunk): PromiseInterface;
 
+    /** Whether {@see promptApproval()} can show all of $prompt in one message. */
+    public function approvalFits(ApprovalPrompt $prompt): bool;
+
     /**
-     * Present an open approval ask. The nonce is the per-ask answer secret the
-     * router later checks on a button or card answer.
+     * Present an open approval ask with buttons for what $prompt allows, and no others. The nonce
+     * is the per-ask answer secret the router later checks on a button or card answer.
      *
      * @param array<string,mixed> $ref
      * @param array<string,mixed> $ask
+     * @return PromiseInterface<mixed> rejected when the platform did not take it; the router says it as text then
      */
-    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce = ''): void;
+    public function promptApproval(array $ref, string $sessionId, array $ask, string $nonce, ApprovalPrompt $prompt): PromiseInterface;
 
     /** Replace an approval's presentation with its resolved line. */
     public function retireApproval(string $askId, string $line): void;

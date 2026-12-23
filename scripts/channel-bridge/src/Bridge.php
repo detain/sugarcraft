@@ -8,6 +8,9 @@ use ChannelBridge\Candy\ServeBridge;
 use ChannelBridge\Discord\Buttons;
 use React\EventLoop\LoopInterface;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
+use SugarCraft\Plugins\Bridge\RetryLater;
+use SugarCraft\Plugins\Host\AskExpiry;
 
 /**
  * The bridge's middle: channel inbounds become session prompts, serve
@@ -48,6 +51,35 @@ final class Bridge
 
     /** @var array<string, bool> askId → whether it is a question of the agent's, which an approval does not answer */
     private array $askIsQuestion = [];
+
+    /**
+     * What arrived of an ask, and so may be allowed, by where it arrived: people who write to the
+     * bot in different places may share one session.
+     *
+     * @var array<string, array<string, ApprovalPrompt>> askId → place → prompt
+     */
+    private array $askShown = [];
+
+    /** @var array<string, array<string, true>> askId → place → a message waits there for the end of a rate limit */
+    private array $askWaits = [];
+
+    /**
+     * The conversation an ask was presented in. The place is kept too, because a slash command in
+     * a Discord DM comes with another key than what is written there.
+     *
+     * @var array<string, array{key: string, place: string}>
+     */
+    private array $askConversation = [];
+
+    private const QUESTION = '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.';
+
+    private const NONE_HERE = '⛔ No approval with that id is open in this conversation.';
+
+    /** @var array<string, string> askId and person → askId, for who has been told the ask is not theirs */
+    private array $toldNotYours = [];
+
+    /** Anyone in a channel can name any ask id, so what is remembered about them has an end. */
+    private const TOLD_NOT_YOURS_MAX = 256;
 
     public function __construct(
         private readonly ServeBridge $serve,
@@ -170,7 +202,7 @@ final class Bridge
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback']);
+                $this->answerApproval($sessionId, $askId, $verdict, (array) ($ref['__actor'] ?? []), $platform, $ref, $key);
                 break;
             case 'queue':
                 $text = \implode(' ', $args);
@@ -243,10 +275,11 @@ final class Bridge
             case 'permission.resolved':
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
-                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId]);
+                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askShown[$askId], $this->askConversation[$askId]);
+                    $this->forgetToldNotYours($askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channels as $candidate) {
-                        $candidate->retireApproval($askId, self::resolvedLine($verdict, $data));
+                        $candidate->retireApproval($askId, self::resolvedLine($candidate, $verdict, $data));
                     }
                 }
                 break;
@@ -256,7 +289,7 @@ final class Bridge
             case 'turn.completed':
                 $stop = (string) ($data['stopReason'] ?? '');
                 if ($stop === 'error') {
-                    $this->deliver($channel, $conversation['ref'], '⚠ The turn ended in an error: ' . (string) ($data['error'] ?? 'unknown'));
+                    $this->sayLiterally($channel, $conversation['ref'], '⚠ The turn ended in an error: ' . (string) ($data['error'] ?? 'unknown'));
                 }
                 break;
             case 'spend_cap.breached':
@@ -290,7 +323,8 @@ final class Bridge
             }
         }
         foreach ($orphaned as $askId) {
-            unset($this->askSession[$askId], $this->presentedAsks[$askId], $this->askIsQuestion[$askId]);
+            unset($this->askSession[$askId], $this->presentedAsks[$askId], $this->askIsQuestion[$askId], $this->askShown[$askId], $this->askConversation[$askId]);
+            $this->forgetToldNotYours($askId);
         }
         foreach ($this->channels as $channel) {
             foreach ($orphaned as $askId) {
@@ -302,9 +336,10 @@ final class Bridge
         $this->serve->unfollow($sessionId);
     }
 
-    private static function resolvedLine(string $verdict, array $data): string
+    private static function resolvedLine(ChannelInterface $channel, string $verdict, array $data): string
     {
-        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? " ({$data['note']})" : '';
+        // The note is a name its owner chose.
+        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? ' (' . $channel->literal([], self::oneLine($data['note']))[1] . ')' : '';
 
         return match ($verdict) {
             'once' => '✅ Approved once' . $who,
@@ -332,51 +367,216 @@ final class Bridge
         $this->presentedAsks[$askId] = true;
         $this->askSession[$askId] = $sessionId;
         $this->askIsQuestion[$askId] = self::isQuestion($ask);
-        $channel->promptApproval($conversation['ref'], $sessionId, $ask);
+        $ref = $conversation['ref'];
+        $this->askConversation[$askId] = ['key' => $conversation['key'], 'place' => self::placeOf($ref)];
+        $prompt = $this->approvalPrompt($ask)->fitting($channel->approvalFits(...));
+        $channel->promptApproval($ref, $sessionId, $ask, $prompt)->then(
+            fn () => $this->arrived($askId, $ref, $prompt),
+            function (\Throwable $e) use ($channel, $ref, $askId, $ask): void {
+                $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]);
+                if (!$this->waitedFor($e, $askId, $ref, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
+                    $this->sayApproval($channel, $ref, $askId, $ask);
+                }
+            },
+        );
+    }
+
+    /**
+     * Only what arrived counts as shown, and only while the ask is open.
+     *
+     * @param array<string,mixed> $ref
+     */
+    private function arrived(string $askId, array $ref, ApprovalPrompt $prompt): void
+    {
+        if (isset($this->askSession[$askId])) {
+            $this->askShown[$askId][self::placeOf($ref)] = $prompt;
+        }
+    }
+
+    /**
+     * Whether $error ends by itself while the ask can still be answered; $again runs then, unless
+     * the ask has arrived at $ref meanwhile. A place has one wait per ask at a time.
+     *
+     * @param array<string,mixed> $ref
+     * @param \Closure(): void $again
+     */
+    private function waitedFor(\Throwable $error, string $askId, array $ref, \Closure $again): bool
+    {
+        $seconds = $error instanceof RetryLater ? $error->retryAfter() : 0.0;
+        if ($seconds <= 0.0 || $seconds > AskExpiry::ASK_EXPIRY_SECONDS) {
+            return false;
+        }
+        $place = self::placeOf($ref);
+        if (isset($this->askWaits[$askId][$place])) {
+            return true;
+        }
+        $this->askWaits[$askId][$place] = true;
+        $this->loop->addTimer($seconds, function () use ($askId, $place, $again): void {
+            unset($this->askWaits[$askId][$place]);
+            if (($this->askWaits[$askId] ?? []) === []) {
+                unset($this->askWaits[$askId]);
+            }
+            if (isset($this->askSession[$askId]) && !isset($this->askShown[$askId][$place])) {
+                $again();
+            }
+        });
+
+        return true;
+    }
+
+    /** @param array<string,mixed> $ref */
+    private static function placeOf(array $ref): string
+    {
+        return (string) ($ref['channelId'] ?? $ref['conversation']['id'] ?? '');
+    }
+
+    /**
+     * What $ask looks like here, without the answers {@see answerApproval()} would refuse.
+     *
+     * @param array<string,mixed> $ask
+     */
+    private function approvalPrompt(array $ask): ApprovalPrompt
+    {
+        $prompt = ApprovalPrompt::of($ask, $this->safety->outbound(...), self::approvalText(...));
+
+        return self::isQuestion($ask) ? $prompt->denyOnly(self::QUESTION) : $prompt;
+    }
+
+    /**
+     * Show the ask as one literal message, with the line that answers it. The text a channel takes
+     * is not what a card takes, so what may be allowed is found out again.
+     *
+     * If the message does not arrive, the next `/approve` or follow shows the ask again.
+     *
+     * @param array<string,mixed> $ref
+     * @param array<string,mixed> $ask
+     * @param bool $mayWait whether a rate limit is worth one more try
+     */
+    private function sayApproval(ChannelInterface $channel, array $ref, string $askId, array $ask, bool $mayWait = true): void
+    {
+        $literal = static fn (ApprovalPrompt $prompt): array => $channel->literal($ref, $prompt->text() . "\n/approve {$askId} <" . \implode('|', $prompt->words()) . '>');
+        $prompt = $this->approvalPrompt($ask)->fitting(static fn (ApprovalPrompt $prompt): bool => \count(OutboundChunker::split($literal($prompt)[1], $channel->textChunkLimit(), $channel->maxLinesPerMessage())) <= 1);
+        $this->deliver($channel, ...$literal($prompt))->then(function (?\Throwable $failure) use ($channel, $ref, $askId, $ask, $prompt, $mayWait): void {
+            if ($failure === null) {
+                $this->arrived($askId, $ref, $prompt);
+            } elseif (!$mayWait || !$this->waitedFor($failure, $askId, $ref, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
+                $this->log->warn('approval_not_shown', ['ask' => $askId]);
+                unset($this->presentedAsks[$askId]);
+            }
+        });
+    }
+
+    /** @param array<string,string> $params */
+    private static function approvalText(string $key, array $params = []): string
+    {
+        $text = match ($key) {
+            'approval.asks' => 'candy-code is asking to run {tool}.',
+            'approval.reason' => 'Reason: {reason}',
+            'approval.own_words' => "the agent's own words",
+            'approval.scope' => '"always" covers: {pattern}',
+            'approval.cut' => 'Only {shown} of {total} characters are shown here, so this can only be allowed in the session itself.',
+            'approval.not_on_offer' => '⛔ This call can only be allowed in the session itself.',
+            'approval.inexact' => "Part of this call can't be shown here as it is, so it can only be allowed in the session itself.",
+        };
+
+        return \strtr($text, \array_combine(\array_map(static fn (string $name): string => '{' . $name . '}', \array_keys($params)), $params));
+    }
+
+    /**
+     * Where an answer came from: $answerRef, or the conversation the session last spoke in.
+     *
+     * @param array<string,mixed> $answerRef
+     *
+     * @return array{ChannelInterface, array<string,mixed>}|null
+     */
+    private function whereAnswered(string $sessionId, string $platform, array $answerRef): ?array
+    {
+        $channel = $answerRef === [] ? null : $this->channel($platform);
+        if ($channel !== null) {
+            return [$channel, $answerRef];
+        }
+        $conversation = $this->map->lastConversation($sessionId);
+        $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
+
+        return $conversation === null || $channel === null ? null : [$channel, $conversation['ref']];
+    }
+
+    /** @param array{ChannelInterface, array<string,mixed>}|null $where */
+    private function sayAt(?array $where, string $line): void
+    {
+        if ($where !== null) {
+            $this->deliver($where[0], $where[1], $line);
+        }
     }
 
     /**
      * A human answered (button press, card submit, or the text fallback).
      *
+     * Nobody allows what they were not shown: an ask that did not arrive where
+     * the answer comes from is shown there and waits for the next answer, and
+     * what did not fit, or was not on offer, is refused with a line that says so.
+     *
      * @param array<string,mixed> $actor
+     * @param string $platform where they answered, with $answerRef as the address there
+     * @param array<string,mixed> $answerRef
+     * @param ?string $conversationKey the conversation a typed answer came from; a button is where the ask is
      */
-    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor): void
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $platform = '', array $answerRef = [], ?string $conversationKey = null): void
     {
-        $approvers = (array) ($this->policy['approvers'] ?? []);
+        if ($this->ignoresNonApprover($sessionId, $askId, $actor, $platform, $answerRef)) {
+            return;
+        }
         $userId = (string) ($actor['userId'] ?? '');
-        if ($approvers !== [] && !\in_array($userId, \array_map('strval', $approvers), true)) {
-            $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
-            $this->serve->respondPermission($sessionId, $askId, 'reject', "refused: {$userId} is not an approver")
-                ->then(null, fn (\Throwable $e) => $this->log->warn('approval_refuse_failed', ['error' => $e->getMessage()]));
+        $bound = $this->askConversation[$askId] ?? null;
+        if ($conversationKey !== null && $bound !== null && $bound['key'] !== $conversationKey && $bound['place'] !== self::placeOf($answerRef)) {
+            $this->log->warn('approval_from_another_conversation', ['ask' => $askId, 'actor' => $userId]);
+            $this->sayAt($this->whereAnswered($sessionId, $platform, $answerRef), self::NONE_HERE);
 
             return;
         }
+        $shown = $this->askShown[$askId][self::placeOf($answerRef)] ?? null;
         // A question the agent put to the user takes words for an answer, and
         // an approval carries none: passed on, it would reach the agent as the
         // approver's name in the user's mouth. It stays open.
-        if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
-            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor): void {
-                if ($ask === null) {
+        if ($verdict !== 'reject' && $shown === null) {
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $userId, $platform, $answerRef, $conversationKey): void {
+                $where = $this->whereAnswered($sessionId, $platform, $answerRef);
+                if ($ask === null || (string) ($ask['sessionId'] ?? $sessionId) !== $sessionId) {
+                    // An ask of another conversation is none of this one's, nor is what it would run.
                     $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
+                    $this->sayAt($where, self::NONE_HERE);
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $actor);
+                if ($this->askIsQuestion[$askId]) {
+                    $this->refuseQuestion($askId, $userId, $where);
+
+                    return;
+                }
+                $this->askSession[$askId] = $sessionId;
+                if ($conversationKey !== null) {
+                    $this->askConversation[$askId] = ['key' => $conversationKey, 'place' => self::placeOf($answerRef)];
+                }
+                if ($where !== null) {
+                    $this->log->info('approval_shown_before_answer', ['ask' => $askId]);
+                    $this->sayApproval($where[0], $where[1], $askId, $ask);
+                }
             });
 
             return;
         }
         if ($verdict !== 'reject' && $this->askIsQuestion[$askId]) {
-            $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
-            $conversation = $this->map->lastConversation($sessionId);
-            $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
-            if ($conversation !== null && $channel !== null) {
-                $this->deliver(
-                    $channel,
-                    $conversation['ref'],
-                    '⛔ This is a question from the agent, so approving it answers nothing. It is still open: answer it in candy-code, or deny it to decline.',
-                );
-            }
+            $this->refuseQuestion($askId, $userId, $this->whereAnswered($sessionId, $platform, $answerRef));
+
+            return;
+        }
+        if ($verdict !== 'reject' && !$shown->allows($verdict)) {
+            $this->log->warn('approval_not_on_offer', ['ask' => $askId, 'actor' => $userId, 'verdict' => $verdict]);
+            $this->sayAt($this->whereAnswered($sessionId, $platform, $answerRef), match (true) {
+                $shown->allows('once') => '⛔ "always" is not on offer here. Answer once or deny.',
+                $shown->isWhole => self::approvalText('approval.not_on_offer'),
+                default => "⛔ The channel was not shown all of this call, so it can't be allowed from here. Allow it in the session itself, or deny it.",
+            });
 
             return;
         }
@@ -397,23 +597,34 @@ final class Bridge
             );
     }
 
+    /** @param array{ChannelInterface, array<string,mixed>}|null $where */
+    private function refuseQuestion(string $askId, string $userId, ?array $where): void
+    {
+        $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
+        $this->sayAt($where, self::QUESTION);
+    }
+
     /**
      * The ask-first spelling an adapter reaches with only an askId: the
      * session is whatever the ask was presented on. Unknown asks (answered
      * after a restart, before the re-follow landed) resolve through
-     * `permission.pending` so a stale button still answers correctly.
+     * `permission.pending`, so a stale button still finds its ask.
      *
      * @param array<string,mixed> $actor
+     * @param array<string,mixed> $answerRef
      */
-    public function answerByAskId(string $askId, string $verdict, array $actor): void
+    public function answerByAskId(string $askId, string $verdict, array $actor, string $platform = '', array $answerRef = []): void
     {
         $sessionId = $this->askSession[$askId] ?? null;
+        if ($this->ignoresNonApprover($sessionId, $askId, $actor, $platform, $answerRef)) {
+            return;
+        }
         if ($sessionId !== null) {
-            $this->answerApproval($sessionId, $askId, $verdict, $actor);
+            $this->answerApproval($sessionId, $askId, $verdict, $actor, $platform, $answerRef);
 
             return;
         }
-        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor): void {
+        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $platform, $answerRef): void {
             $sid = (string) ($ask['sessionId'] ?? '');
             if ($sid === '') {
                 $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
@@ -421,8 +632,53 @@ final class Bridge
                 return;
             }
             $this->askSession[$askId] = $sid;
-            $this->answerApproval($sid, $askId, $verdict, $actor);
+            $this->answerApproval($sid, $askId, $verdict, $actor, $platform, $answerRef);
         });
+    }
+
+    /**
+     * Whether this answer comes from outside the configured approvers, or from a person without
+     * an id, and is dropped.
+     *
+     * It must not reach the serve as a refusal: that would let anybody in the channel end the turn
+     * an approver is about to allow. The person is told once per ask, where they answered.
+     *
+     * @param array<string,mixed> $actor
+     * @param array<string,mixed> $answerRef
+     */
+    private function ignoresNonApprover(?string $sessionId, string $askId, array $actor, string $platform, array $answerRef): bool
+    {
+        $approvers = \array_map('strval', (array) ($this->policy['approvers'] ?? []));
+        $userId = (string) ($actor['userId'] ?? '');
+        // Somebody the platform did not name is nobody's approver, on an open roster either.
+        if ($userId !== '' && ($approvers === [] || \in_array($userId, $approvers, true))) {
+            return false;
+        }
+        $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
+        $told = $askId . "\0" . $userId;
+        if (isset($this->toldNotYours[$told])) {
+            return true;
+        }
+        $this->toldNotYours[$told] = $askId;
+        if (\count($this->toldNotYours) > self::TOLD_NOT_YOURS_MAX) {
+            unset($this->toldNotYours[\array_key_first($this->toldNotYours)]);
+        }
+        $channel = $answerRef === [] ? null : $this->channel($platform);
+        if ($channel === null) {
+            $conversation = $sessionId === null ? null : $this->map->lastConversation($sessionId);
+            $channel = $conversation === null ? null : $this->channel(Keys::parse($conversation['key'])['platform']);
+            $answerRef = $conversation['ref'] ?? [];
+        }
+        if ($channel !== null) {
+            $this->deliver($channel, $answerRef, '⛔ This approval is not yours to answer. It stays open for an approver.');
+        }
+
+        return true;
+    }
+
+    private function forgetToldNotYours(string $askId): void
+    {
+        $this->toldNotYours = \array_filter($this->toldNotYours, static fn (string $told): bool => $told !== $askId);
     }
 
     /**
@@ -514,25 +770,66 @@ final class Bridge
      * itself (a channel that throws on the way in, an unwritable log file);
      * ignoring that link would strand every chunk behind it, which is the one
      * regression chaining could otherwise introduce.
+     *
+     * @return PromiseInterface<?\Throwable> why a piece did not arrive, null when all did; never rejected
      */
-    private function deliver(ChannelInterface $channel, array $ref, string $text): void
+    private function deliver(ChannelInterface $channel, array $ref, string $text): PromiseInterface
     {
+        $failed = null;
         $next = \React\Promise\resolve(null);
         foreach (OutboundChunker::split($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()) as $chunk) {
-            $send = function () use ($channel, $ref, $chunk): PromiseInterface {
+            $send = function () use ($channel, $ref, $chunk, &$failed): PromiseInterface {
                 return $channel->deliver($ref, $chunk)
-                    ->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+                    ->then(null, function (\Throwable $e) use (&$failed): void {
+                        $failed ??= $e;
+                        $this->log->warn('deliver_failed', ['error' => $e->getMessage()]);
+                    });
             };
             $next = $next->then($send, $send);
         }
         // The chain's tail is a promise like any other, and fire-and-forget
         // left no rejection unhandled: keep a handler on it too.
-        $next->then(null, fn (\Throwable $e) => $this->log->warn('deliver_failed', ['error' => $e->getMessage()]));
+        return $next->then(
+            static function () use (&$failed): ?\Throwable {
+                return $failed;
+            },
+            function (\Throwable $e): \Throwable {
+                $this->log->warn('deliver_failed', ['error' => $e->getMessage()]);
+
+                return $e;
+            },
+        );
     }
 
     private function failWith(ChannelInterface $channel, array $ref, string $message): void
     {
         $this->log->error('bridge_failure', ['channel' => $channel->name(), 'error' => $message]);
-        $this->deliver($channel, $ref, $message);
+        $this->sayLiterally($channel, $ref, $message);
+    }
+
+    /**
+     * Say $message with nothing in it live. A refusal or an error quotes what somebody typed, and
+     * in the bot's voice their link would be the bot's.
+     *
+     * It is always one message. Split, the escape of a character could end up in the message
+     * before the character.
+     *
+     * @param array<string,mixed> $ref
+     */
+    private function sayLiterally(ChannelInterface $channel, array $ref, string $message): void
+    {
+        $text = $this->safety->outbound(self::oneLine($message));
+        $keep = \min(1000, \mb_strlen($text));
+        do {
+            [$to, $literal] = $channel->literal($ref, \mb_strlen($text) > $keep ? \mb_substr($text, 0, $keep) . '…' : $text);
+            $keep = \intdiv($keep * 3, 4);
+        } while ($keep > 0 && \count(OutboundChunker::split($literal, $channel->textChunkLimit(), $channel->maxLinesPerMessage())) > 1);
+        $this->deliver($channel, $to, $literal);
+    }
+
+    /** What somebody typed, without line breaks, control characters and direction marks. */
+    private static function oneLine(string $text): string
+    {
+        return \trim((string) \preg_replace('/[\p{C}\p{Zl}\p{Zp}]+/u', ' ', \mb_scrub($text, 'UTF-8')));
     }
 }

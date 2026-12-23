@@ -300,6 +300,19 @@ An **approver** pairs them, in a direct message with the bot:
 `/pair` answers only approvers, and an empty `approvals.approvers` roster answers
 nobody. In a group, `/pair` names no code and tells you to use a direct message.
 
+With a roster, only the people on it can answer a tool approval. An answer by
+anyone else, from the card or with `/approve`, is ignored: the request stays
+open for an approver, and the person is told once that it is not theirs.
+
+An approval shows the whole call or does not offer to allow it. If the call is
+too long for one message, or a secret was taken out of it, the prompt says so
+and offers only Deny: allow it in the session itself. *Always* appears only with
+what it covers. Letters that could pass for others are written as `\uXXXX`,
+and that includes the Turkish `ı` and short words made only of letters that look
+Latin, such as the Russian `как` or the Greek `και`.
+`/approve` follows the same rule, and an ask you have not
+been shown where you write is shown there first; send the line again to answer it.
+
 ## Commands
 
 Typed as messages (a leading `@bot` mention is stripped first).
@@ -329,6 +342,10 @@ messages. If an edit is refused, the reply posts as a new message instead. A
 turn that ends without a reply edits the placeholder to `No reply was produced.`
 
 With it off (the default), each reply is one or more posts, as before.
+
+The output of a `!` line, and the answer to a command that had to wait, arrive
+the same way and are visible to everyone in the conversation. Output longer than
+40 lines or 4000 characters is cut, with a note.
 
 ## Proactive notify
 
@@ -396,7 +413,7 @@ group, grepping only the core misses `ttlMinutes`.
 | --- | --- | --- |
 | `enabled` | `false` | Must be exactly `true`. |
 | `access.dmPolicy` | `pairing` | `pairing`, `allowlist`, `open`, `disabled`. |
-| `access.dmScope` | `per-peer` | `main`, `per-peer`, `per-channel-peer`, `per-account-channel-peer`. |
+| `access.dmScope` | `per-peer` | `main`, `per-peer`, `per-channel-peer`, `per-account-channel-peer`. With `main` all DM senders share one session, and a late answer or an approval goes to whoever wrote last: only for people who may read all of it. |
 | `access.allowFrom` | `[]` | Ids allowed in DMs (see above). |
 | `access.allowBots` | `mentions` | Strings, matched exactly: `"mentions"`, `"true"`, `"false"`. A JSON boolean is not read — `true` arrives as `"1"` and refuses all bots. |
 | `access.ignoreOtherMentions` | `true` | |
@@ -408,6 +425,9 @@ group, grepping only the core misses `ttlMinutes`.
 | `groups.rows.<conversationId>.requireMention` | `true` | |
 | `groups.rows.<conversationId>.allowFrom` | unset | **New.** Per-user list for one group; unset or empty means anyone. |
 | `streamReplies` | `false` | **New.** Progressive `working…` placeholder. |
+| `ambient.enabled` | `false` | Exactly `true`: the next prompt in a served group carries the messages the bot was not addressed in. |
+| `ambient.maxMessages` / `maxChars` / `maxAgeSeconds` | `20` / `500` / `3600` | How many messages, how much of each, and how old. Kept in memory only. |
+| `threadContext.enabled` | `false` | Exactly `true`: a prompt in a channel thread carries the thread's earlier replies. Needs the Graph application permission `ChannelMessage.Read.All` with admin consent. |
 | `outbound.typing` | `true` | |
 | `outbound.textChunkLimit` | `3800` | Integer. Values below 100, or a non-integer, fall back to the default `3800`. |
 | `outbound.maxLinesPerMessage` | `40` | |
@@ -423,7 +443,13 @@ group, grepping only the core misses `ttlMinutes`.
 | `transport.authBaseUrl` | `https://login.microsoftonline.com` | Override needs https, or loopback with the opt-in below. |
 | `transport.jwksUrl` | `https://login.botframework.com/v1/.well-known/keys` | Override needs https, loopback with the opt-in, or `file:///`. |
 | `transport.insecureLoopbackProxy` | `false` | Allows `http://` for a loopback host only. |
-| `accounts.<name>` | none | Per-account overrides of the rows above. |
+| `accounts.<name>` | none | Per-account overrides, written flat: `dmPolicy`, `allowFrom`, `groupPolicy`, `groups` (the rows themselves), `ambient`, … The approvers can't differ by account: `approvals.approvers` is one list for the whole channel. |
+
+A key nothing reads, at the top or inside a section or an account, is named once
+at start as `channels.msteams.unknown_setting` in the channel log, without its value.
+A message with other people's words in front of it (`ambient`, `threadContext`)
+carries the lowest right to approve among all of them; the bot's own thread
+replies count as nobody's.
 
 ### Environment overrides
 

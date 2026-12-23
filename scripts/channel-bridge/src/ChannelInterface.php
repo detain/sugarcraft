@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ChannelBridge;
 
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
+
 /**
  * What the Bridge may ask of any platform: three verbs (a text chunk, an
  * approval prompt, a retired approval prompt) and a typing nudge. The
@@ -30,13 +32,28 @@ interface ChannelInterface
     public function deliver(array $ref, string $chunk): \React\Promise\PromiseInterface;
 
     /**
-     * Present an approval ask. The prompt carries a callable-free answer
+     * $text so that the platform shows every character of it as typed (no link, mention or
+     * formatting), and the address to send it to.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array{array<string,mixed>, string}
+     */
+    public function literal(array $ref, string $text): array;
+
+    /** Whether {@see promptApproval()} can show all of $prompt in one message. */
+    public function approvalFits(ApprovalPrompt $prompt): bool;
+
+    /**
+     * Present an approval ask, with buttons for what $prompt allows and no
+     * others. Rejected when the platform did not take it; the Bridge says it
+     * as text then. The prompt carries a callable-free answer
      * contract: when a human answers, the adapter calls back into the
      * Bridge via the closure it was handed at construction.
      *
      * @param array<string,mixed> $ask the permission.requested data
      */
-    public function promptApproval(array $ref, string $sessionId, array $ask): void;
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): \React\Promise\PromiseInterface;
 
     /** Retire a presented approval prompt once answered (§7.5 single-use). */
     public function retireApproval(string $askId, string $line): void;

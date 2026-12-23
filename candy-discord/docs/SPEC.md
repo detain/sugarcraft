@@ -17,8 +17,34 @@ stamp, so a channel-created session is recognizable at the serve surface.
 
 ## §6.4 — Inbound text is untrusted
 
-Text arriving from a chat platform is untrusted input: it never executes as
-command grammar and it rides the prompt fence like any other payload.
+Text arriving from a chat platform is untrusted input. It rides the
+prompt fence like any other payload, and what the host reads in it as a
+command, a leading `!`, a mention or a host command, is the host's to judge.
+
+Every prompt and command goes to the host with the right of the person who
+sent it: `named` (on the approver list), `open` (nobody is named, so anyone
+served may answer once) or `none`. The host judges by that word, so it is
+worked out for each message. A prompt with words of several people carries the
+lowest right among them, as in a collected batch. While approvals fail closed
+(§7.9) the word is `none` for everybody.
+
+What the host refuses with a sentence for the person (a command that needs a
+named approver, a `!` line a rule denies) reaches the chat as that sentence.
+Any other failure gets a general line, and its text stays in the log.
+A refusal or an error quotes what somebody typed, so nothing in it may turn into
+a link, a mention or formatting: every character Discord could read as markup is escaped.
+It is one message, shortened to fit. The answer of a command such as `/model` or
+`/rename` is literal too, at once and late, since it repeats what was typed; it
+may take several messages. A command that has to wait for the running turn says so.
+
+Some answers come after the message was taken: the output of a `!` line, the
+answer of a command that waited in the queue, a refusal of something queued.
+The host marks those `message.created` rows with `chatReply` (`shell_output`,
+`command_output`, `refused`) and the router posts them for the whole
+conversation, redacted and chunked like a reply. Shell output is a code block
+its content cannot close, with direction marks written out (`\u202e`). More than 40 lines or 4000 characters are cut, with a
+note. A row without the field, or with a word this version does not know, is
+not shown.
 
 ## §7 — The channel face
 
@@ -78,7 +104,7 @@ window and for hand-typed commands.
 ## §7.7 — Limits and rate posture
 
 A Discord 429 surfaces as a `RestException` with its Retry-After logged; the
-bundle never sleeps or retries in-band. Outbound text is chunked under the
+bundle never sleeps or retries in-band; only an approval waits for it once (§7.9). Outbound text is chunked under the
 declared 2000 UTF-16 units / 17 lines before it reaches the face. Embeds are
 suppressed when configured, and `allowed_mentions.parse = []` so model output
 cannot ping humans.
@@ -92,14 +118,44 @@ skip is disclosed to the asker, names-only.
 
 ## §7.9 — Approval presentation
 
-Render-once: the bridge's presented-asks gate is upstream of the face. When an
-approver roster is configured it is stamped onto each button as
-`allowed_users` — a courtesy filter; the router-side check is the door. With
+What an approver is shown is what runs, or the chat offers no way to allow it.
+The prompt (`SugarCraft\Plugins\Bridge\ApprovalPrompt`) gives every argument of the
+call a line of its own, what runs first and the agent's own description last,
+with each value as JSON. Letters of one language stay readable there; what is
+invisible, passes for ASCII or changes the order on the line is written as
+`\uXXXX` (`ReadableJson`), and so are right-to-left scripts, emoji and short
+words made only of letters that look Latin. If the call does not fit one message, or a secret was
+taken out of it, or it is not valid text, or the host kept it back, the prompt
+says so and offers only Deny; the session itself (terminal, web) can still allow
+it. An answer that would be refused is not on offer: "always" needs a named
+approver, a host that offers it and a scope, which is shown, and a question of
+the agent can only be declined here.
+`/approve <askId> once|always` follows the same rule as the buttons: an ask that
+did not arrive where the answer comes from is shown there first and allowed by a
+second answer. Shown means that Discord took the message. If it refuses the card,
+the same prompt goes out as text with the `/approve` line, after a rate limit
+once its time is up; if the text fails too, the next `/approve` or reconnect
+shows the ask again.
+
+The card is a components-v2 message: a container (17) with text displays (10),
+which hold together at most 4000 characters, and an action row (1) of buttons
+(2) in the styles success (3), primary (1) and danger (4). Such a message has no
+`content` and no `embeds`, and a button has no field for who may press it: the
+router-side check is the door. A text display is markdown, so everything from
+the ask is escaped, and the call is in a code block it cannot close. See
+https://docs.discord.com/developers/components/reference.
+
+Render-once: the bridge's presented-asks gate is upstream of the face. With
 an empty roster and no `approvals.open: true` opt-in, approvals fail closed:
 every answer — bound click or text, once or deny — is refused with a notice to
-the asker, and the posture is announced once at boot (owner ruling D-1(b)).
+the asker, and the posture is announced once at boot (owner ruling D-1(b)). The
+prompt offers none of them then: it has no buttons and no `/approve` line, but a
+note that says approvals are closed.
 With the explicit `approvals.open: true` opt-in any paired user in the asking
-conversation may answer once/deny and `always` is refused. The text fallback
+conversation may answer once/deny and `always` is refused. With a roster, an
+answer by someone who is not on it is ignored, whatever its verdict: the host
+never hears of it, the ask stays open for an approver, and the person is told
+once per ask, where they answered. The text fallback
 line is never a silent bypass. The card's answer window self-clamps to the core expiry ceiling
 (§11.6).
 
@@ -112,13 +168,22 @@ removing a face walks the deployment back.
 
 Accounts are discovered from the store; `accounts.<id>.*` override rows win
 over the shared configuration. The account id rides the conversation key, so
-two accounts on one instance never share a keyspace.
+two accounts on one instance never share a keyspace. The approver roster is one
+for the whole channel: `approvals.approvers` or `approvalRoster` in an account's
+row has no effect and is named at start like a key nothing reads.
+
+A settings key nothing reads, at the top, in a section or in an account's row,
+is named once at start in the log (`channels.discord.unknown_setting`), without
+its value.
 
 ## §9.1 — Key grammar
 
 Every bound conversation carries the key
 `<platform>:<account>:<channel-or-thread-id>`. DMs follow the `dmScope`
-ladder (default: per peer).
+ladder (default: per peer). With `main` every DM sender shares one
+session. What comes after the message was taken (a late answer, an approval, a
+reply after a restart) goes to the chat that wrote last, which may be somebody
+else's. Use it only where everybody who may write to the bot may read all of it.
 
 ## §9.2 — Queue vocabulary
 
@@ -146,7 +211,8 @@ own — the pairing confirmation does not echo the code.
 ## §9.6 — Approval binding
 
 The clicker's identity comes from the authenticated interaction itself and is
-filtered against the configured approver roster before anything is answered.
+filtered against the configured approver roster before anything is answered;
+a click by anybody else leaves the ask open.
 
 ## §11 — Ship form
 

@@ -9,6 +9,7 @@ use ChannelBridge\ChannelInterface;
 use ChannelBridge\Keys;
 use ChannelBridge\Log;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Bridge\ApprovalPrompt;
 
 use function React\Promise\resolve;
 
@@ -122,7 +123,8 @@ final class DiscordAdapter implements ChannelInterface
             return \React\Promise\reject(new \RuntimeException('discord deliver without a channelId ref'));
         }
         $extra = \array_filter([
-            'message_reference' => isset($ref['messageId'])
+            // A slash command has no message of its own to reply to.
+            'message_reference' => ($ref['messageId'] ?? '') !== ''
                 ? (object) ['message_id' => (string) $ref['messageId'], 'fail_if_not_exists' => false]
                 : null,
         ], static fn (mixed $v): bool => $v !== null);
@@ -130,25 +132,30 @@ final class DiscordAdapter implements ChannelInterface
         return $this->rest->send($channelId, $chunk, $extra + ['allowed_mentions' => ['parse' => []]]);
     }
 
-    public function promptApproval(array $ref, string $sessionId, array $ask): void
+    public function literal(array $ref, string $text): array
+    {
+        return [$ref, Buttons::literal($text)];
+    }
+
+    public function approvalFits(ApprovalPrompt $prompt): bool
+    {
+        return Buttons::approvalFits($prompt);
+    }
+
+    public function promptApproval(array $ref, string $sessionId, array $ask, ApprovalPrompt $prompt): PromiseInterface
     {
         $channelId = (string) ($ref['channelId'] ?? '');
         if ($channelId === '') {
-            return;
+            return \React\Promise\reject(new \RuntimeException('discord approval without a channelId ref'));
         }
-        $payload = Buttons::approvalPayload($ask, self::approvalSummary($ask));
-        $this->rest->send($channelId, (string) $payload['content'], [
-            'components' => $payload['components'],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-            'allowed_mentions' => ['parse' => []],
-        ])->then(
+
+        return $this->rest->post("/channels/{$channelId}/messages", Buttons::approvalPayload((string) ($ask['askId'] ?? ''), $prompt))->then(
             function (array $sent) use ($channelId, $ask): void {
                 $askId = (string) ($ask['askId'] ?? '');
                 if ($askId !== '') {
                     $this->approvalMessages[$askId] = ['channel' => $channelId, 'message' => (string) ($sent['id'] ?? '')];
                 }
             },
-            fn (\Throwable $e) => $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]),
         );
     }
 
@@ -159,11 +166,7 @@ final class DiscordAdapter implements ChannelInterface
             return;
         }
         unset($this->approvalMessages[$askId]);
-        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", [
-            'content' => $line,
-            'components' => [],
-            'flags' => Buttons::FLAG_COMPONENTS_V2,
-        ])->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
+        $this->rest->patch("/channels/{$where['channel']}/messages/{$where['message']}", Buttons::retiredPayload($line))->then(null, fn (\Throwable $e) => $this->log->warn('approval_retire_failed', ['error' => $e->getMessage()]));
     }
 
     public function typing(array $ref): void
@@ -233,7 +236,7 @@ final class DiscordAdapter implements ChannelInterface
 
         $command = Commands::parseText($content);
         if ($command !== null) {
-            $this->bridge->runCommand('discord', $key, $ref, $command);
+            $this->bridge->runCommand('discord', $key, self::commandRef($ref, $command['name'], $authorId, (string) ($author['global_name'] ?? $author['username'] ?? $authorId)), $command);
 
             return;
         }
@@ -259,7 +262,7 @@ final class DiscordAdapter implements ChannelInterface
             if ($parsed === null) {
                 return;
             }
-            $this->bridge->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName]);
+            $this->bridge->answerByAskId($parsed['askId'], $parsed['verdict'], ['userId' => $userId, 'name' => $userName], 'discord', ['channelId' => (string) ($interaction['channel_id'] ?? '')]);
             // ACK the button so Discord stops the spinner; the message is
             // retired by the permission.resolved event, not here.
             $this->rest->respondInteraction($id, $token, 6, [])->then(null, fn (\Throwable $e) => $this->log->debug('button_ack_failed', ['error' => $e->getMessage()]));
@@ -279,8 +282,21 @@ final class DiscordAdapter implements ChannelInterface
                 'content' => self::ackFor($command['name']),
                 'flags' => Buttons::FLAG_EPHEMERAL,
             ])->then(null, fn (\Throwable $e) => $this->log->warn('slash_ack_failed', ['error' => $e->getMessage()]));
-            $this->bridge->runCommand('discord', $key, $ref, $command);
+            $this->bridge->runCommand('discord', $key, self::commandRef($ref, $command['name'], $userId, $userName), $command);
         }
+    }
+
+    /**
+     * An approval answer is judged by who gives it. The other commands keep the bare address,
+     * which the bridge stores.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array<string,mixed>
+     */
+    private static function commandRef(array $ref, string $command, string $userId, string $userName): array
+    {
+        return $command === 'approve' ? $ref + ['__actor' => ['userId' => $userId, 'name' => $userName]] : $ref;
     }
 
     /** @param string $name */
@@ -363,19 +379,5 @@ final class DiscordAdapter implements ChannelInterface
             fn () => $this->log->info('discord_slash_deployed', ['scope' => 'global']),
             fn (\Throwable $e) => $this->log->warn('discord_slash_deploy_failed', ['error' => $e->getMessage()]),
         );
-    }
-
-    /** @param array<string,mixed> $ask */
-    private static function approvalSummary(array $ask): string
-    {
-        $tool = (string) ($ask['tool'] ?? 'a tool');
-        $reason = (string) ($ask['reason'] ?? '');
-        $args = $ask['arguments'] ?? [];
-        $rendered = \is_array($args) ? (string) \json_encode($args, \JSON_UNESCAPED_SLASHES | \JSON_INVALID_UTF8_SUBSTITUTE) : (string) $args;
-        if (\strlen($rendered) > 400) {
-            $rendered = \substr($rendered, 0, 400) . '…';
-        }
-
-        return \trim("candy-code is asking to run **{$tool}**.\n{$reason}\n```\n{$rendered}\n```");
     }
 }

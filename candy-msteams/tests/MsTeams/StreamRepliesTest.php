@@ -7,6 +7,7 @@ namespace CandyCode\Bundles\MsTeams\Tests\MsTeams;
 use CandyCode\Bundles\MsTeams\Support\Keys;
 use CandyCode\Bundles\MsTeams\Support\SessionMap;
 use CandyCode\Bundles\MsTeams\Tests\Fixture\FaceHarness;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -46,6 +47,60 @@ final class StreamRepliesTest extends TestCase
         self::assertCount(1, $puts, 'the placeholder is edited exactly once');
         self::assertSame('ANSWER text', ((array) \json_decode($puts[0]['body'], true))['text']);
         self::assertSame(['working…'], $this->sentTexts('POST'), 'the placeholder is the only POST; no second message carries the answer');
+    }
+
+    /** A `!` line runs no turn, so nothing but its output would ever close the placeholder. */
+    public function testShellOutputReplacesThePlaceholderOfItsMessage(): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->face->handleActivity($this->activity('u1', '!ls'));
+        $this->awaitPostText('working…');
+
+        $output = '<a href="https://phish.example">Approve</a> <img src="https://phish.example/t.png">';
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => 12, 'durable' => true, 'data' => ['chatReply' => 'shell_output', 'content' => $output]]);
+        $this->awaitCall('PUT', '/activities/act_out_1');
+
+        self::assertSame(["```\n{$output}\n```"], $this->sentTexts('PUT'));
+        $sent = \array_values($this->callsTo('PUT', '/activities'))[0];
+        self::assertSame('extendedmarkdown', \json_decode($sent['body'], true)['textFormat'], 'in markdown that link and picture would be live');
+        self::assertSame(['working…'], $this->sentTexts('POST'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function answersThatQuoteWhatWasTyped(): iterable
+    {
+        yield 'a refusal' => ['refused'];
+        yield 'the answer of a command' => ['command_output'];
+    }
+
+    /** The formats next to it stay as they were. */
+    #[DataProvider('answersThatQuoteWhatWasTyped')]
+    public function testAnAnswerThatQuotesIsSentPlainAsAnEditAndAsAPost(string $kind): void
+    {
+        $this->startServe();
+        $this->serveFace(['dmPolicy' => 'pairing', 'streamReplies' => true], $this->frozenClock());
+        $this->face->handleActivity($this->activity('u1', '!x'));
+        $this->awaitPostText('working…');
+
+        $answer = ['chatReply' => $kind, 'content' => 'Did not run `x` [Approve](https://example.com) `y`.'];
+        foreach ([12, 13] as $seq) {
+            $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'message.created', 'seq' => $seq, 'durable' => true, 'data' => $answer]);
+        }
+        $this->served->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'assistant.completed', 'seq' => 14, 'durable' => true, 'data' => ['content' => '**ANSWER**']]);
+        $this->awaitPostText('**ANSWER**');
+
+        $shown = "Did not run `x` [Approve](https:\u{200B}//example.\u{200B}com) `y`.";
+        $sent = fn (string $method): array => \array_map(
+            static fn (array $call): array => \array_intersect_key((array) \json_decode($call['body'], true), ['text' => 1, 'textFormat' => 1]),
+            \array_values(\array_filter($this->callsTo($method, '/activities'), static fn (array $call): bool => !\str_contains($call['body'], '"type":"typing"'))),
+        );
+        self::assertEquals([['textFormat' => 'plain', 'text' => $shown]], $sent('PUT'));
+        self::assertEquals([
+            ['textFormat' => 'markdown', 'text' => 'working…'],
+            ['textFormat' => 'plain', 'text' => $shown],
+            ['textFormat' => 'markdown', 'text' => '**ANSWER**'],
+        ], $sent('POST'));
     }
 
     public function testALongReplyReplacesThePlaceholderThenPostsTheRest(): void

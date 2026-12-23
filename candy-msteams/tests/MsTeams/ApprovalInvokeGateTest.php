@@ -167,7 +167,7 @@ final class ApprovalInvokeGateTest extends TestCase
         self::assertSame(1, $serve->sendSeen);
 
         $serve->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'permission.requested', 'seq' => 80, 'durable' => true,
-            'data' => ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]]);
+            'data' => ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]]);
         for ($tick = 0; $tick < 40; $tick++) {
             $this->settle(50);
         }
@@ -226,7 +226,7 @@ final class ApprovalInvokeGateTest extends TestCase
             $this->settle(50);
         }
         $serve->pushEvent(['sessionId' => 'sess_fixture_1', 'type' => 'permission.requested', 'seq' => 80, 'durable' => true,
-            'data' => ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => []]]);
+            'data' => ['askId' => 'ask_9', 'tool' => 'Bash', 'arguments' => [], 'options' => ['once', 'reject']]]);
         for ($tick = 0; $tick < 40; $tick++) {
             $this->settle(50);
         }

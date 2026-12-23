@@ -7,6 +7,10 @@ namespace SugarCraft\Plugins\Bridge;
 use React\EventLoop\LoopInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
+use SugarCraft\Plugins\Host\ApprovalRight;
+use SugarCraft\Plugins\Host\AskExpiry;
+use SugarCraft\Plugins\Host\ChatReply;
+use SugarCraft\Plugins\Host\HostRefusal;
 
 /**
  * The platform-neutral middle of a chat bridge: channel inbounds become
@@ -31,19 +35,19 @@ use React\Promise\PromiseInterface;
  * `enabled: false` falls back to the same-chat `/approve` text, `target`
  * restricts buttons to dm/channel conversations, `sessionFilter`/`agentFilter`
  * are regex doors, and `approvers` is the answer roster enforced by
- * {@see answerApproval()}. Behind the roster rides the C-1 answer gate: every
- * answer must prove conversation binding, and unbound answers are refused
- * fail-closed before they reach the permission response.
+ * {@see answerApproval()}. An answer from outside the roster is ignored: the
+ * host never hears of it and the ask stays open. Behind the roster rides the
+ * C-1 answer gate: every answer must prove conversation binding, and unbound
+ * answers are refused fail-closed before they reach the permission response.
  *
  * EXTENSION. A bundle extends this class and supplies its platform code
  * through the protected hooks: {@see failureReason()} for error text,
- * {@see sessionName()} for the session grammar, {@see deliver()} and
- * {@see deliverReply()} for the reply path, {@see sendPrompt()} for the prompt
+ * {@see sessionName()} for the session grammar, {@see deliverChunks()} for
+ * the reply path, {@see sendPrompt()} for the prompt
  * door, and the event and command hooks. The hooks default to the shared
  * behavior, so a bundle overrides only where its platform differs.
- * {@see channelFaces()} and {@see commandResultText()} have no shared default:
- * each bundle supplies its own, so the user-facing fallback text ('Done.') rides
- * that bundle's catalog review and never lives in this package.
+ * {@see channelFaces()} and {@see asLiteral()} have no shared default: no
+ * platform goes without its own way to show text as typed.
  *
  * MUTABLE ON PURPOSE: it mirrors live session state.
  */
@@ -58,6 +62,9 @@ abstract class ConversationRouterCore
 
     /** The host's tool that puts a question of the agent's to the user. */
     private const QUESTION_TOOL = 'AskUser';
+
+    /** How many (ask, person) pairs {@see ignoresNonApprover()} remembers, against made-up ask ids. */
+    private const TOLD_NOT_YOURS_MAX = 256;
 
     /** @var array<string, PlatformFace> "<platform>:<account>" (plus a bare "<platform>" fallback alias) → face */
     protected array $channels = [];
@@ -77,6 +84,17 @@ abstract class ConversationRouterCore
     /** @var array<string,bool> askId → whether it is a question the agent put to the user, which an approval does not answer */
     private array $askIsQuestion = [];
 
+    /**
+     * What arrived of an ask, and so may be allowed, by where it arrived: people who write to the
+     * bot in different places may share one session.
+     *
+     * @var array<string, array<string, ApprovalPrompt>> askId → place → prompt
+     */
+    private array $askShown = [];
+
+    /** @var array<string, array<string, true>> askId → place → a message waits there for the end of a rate limit */
+    private array $askWaits = [];
+
     /** @var array<string, string> askId → per-ask answer nonce minted at presentation (C-1) */
     protected array $askNonce = [];
 
@@ -86,7 +104,13 @@ abstract class ConversationRouterCore
     /** @var array<string, array<string,mixed>> askId → presentation ref (where refusal lines are delivered) */
     protected array $askRef = [];
 
+    /** @var array<string, string> "<askId>\0<userId>" → askId, for everybody told that the ask is not theirs, oldest first */
+    private array $toldNotYours = [];
+
     protected ?QueueGate $queueGate = null;
+
+    /** @var array<string, list<ApprovalRight>> conversation key → the rights of the texts waiting in the collect gate, oldest first */
+    private array $collectedRights = [];
 
     /** @var \Closure(string, array<string,mixed>, list<string>): void|null */
     protected ?\Closure $pairHandler = null;
@@ -148,15 +172,21 @@ abstract class ConversationRouterCore
      * dispatching anything that is not idempotent (commands), since inbound()
      * only claims prompts.
      */
-    public function claimInbound(string $platform, string $inboundId): bool
+    public function claimInbound(string $platform, string $account, string $inboundId): bool
     {
-        return $this->map->claimInbound($platform, $inboundId);
+        return $this->map->claimInbound($platform, self::claimId($account, $inboundId));
     }
 
     /** Release the crash window: the claimed inbound reached its dispatch stage (043). */
-    public function confirmInbound(string $platform, string $inboundId): void
+    public function confirmInbound(string $platform, string $account, string $inboundId): void
     {
-        $this->map->confirmInbound($platform, $inboundId);
+        $this->map->confirmInbound($platform, self::claimId($account, $inboundId));
+    }
+
+    /** Two accounts in one room each get the message, under the same id, and each answers for itself. */
+    private static function claimId(string $account, string $inboundId): string
+    {
+        return $account . ':' . $inboundId;
     }
 
     /** (042) an archived thread releases its binding so the sidecar stops growing monotonically. */
@@ -171,10 +201,13 @@ abstract class ConversationRouterCore
      * @param array<string,mixed> $ref the adapter's reply address
      * @param list<array{name?:string,mime:string,data:string}> $images
      * @param list<array{name?:string,mime:string,data:string}> $documents
+     * @param array<string,mixed> $actor who sent it (`userId`, `name`); without one the sender counts as unknown
+     * @param list<string> $quotedAuthors user ids of other people whose words the face put into $text, '' for one it can't name
      */
-    public function inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = []): void
+    public function inbound(string $platform, string $key, array $ref, string $text, bool $isMention, ?string $inboundId = null, array $images = [], array $documents = [], array $actor = [], array $quotedAuthors = []): void
     {
-        if ($inboundId !== null && !$this->map->claimInbound($platform, $inboundId)) {
+        $account = ConversationKey::parse($key)['account'];
+        if ($inboundId !== null && !$this->claimInbound($platform, $account, $inboundId)) {
             $this->log->debug('inbound_duplicate', ['platform' => $platform]);
 
             return;
@@ -186,18 +219,23 @@ abstract class ConversationRouterCore
             return;
         }
 
-        $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($platform, $key, $ref, $text, $isMention, $channel, $images, $documents, $inboundId): void {
+        $approval = ApprovalRight::lowest(
+            $this->approvalRight((string) ($actor['userId'] ?? '')),
+            ...\array_map(fn (string $author): ApprovalRight => $this->approvalRight($author), $quotedAuthors),
+        );
+
+        $this->sessionFor($key, $ref)->then(function (string $sessionId) use ($platform, $account, $key, $ref, $text, $isMention, $channel, $images, $documents, $inboundId, $approval): void {
             $confirmFirst = $this->confirmsInboundFirst();
             if ($confirmFirst && $inboundId !== null) {
-                $this->map->confirmInbound($platform, $inboundId);
+                $this->confirmInbound($platform, $account, $inboundId);
             }
             $this->map->rememberConversation($sessionId, $key, $ref);
-            $this->dispatch($channel, $ref, $sessionId, $key, $text, $isMention, $images, $documents);
+            $this->dispatch($channel, $ref, $sessionId, $key, $text, $isMention, $images, $documents, $approval);
             // (043) post-enqueue is the honest "we have it now" moment: the
             // dispatch synchronously reached the queue/prompt stage, so a
             // later redelivery must suppress even across restarts.
             if (!$confirmFirst && $inboundId !== null) {
-                $this->map->confirmInbound($platform, $inboundId);
+                $this->confirmInbound($platform, $account, $inboundId);
             }
         }, fn (\Throwable $e) => $this->failWith($channel, $ref, $this->t('session.could_not_open', ['error' => $this->failureReason($e)])));
     }
@@ -213,7 +251,7 @@ abstract class ConversationRouterCore
      * @param list<array{name?:string,mime:string,data:string}> $images
      * @param list<array{name?:string,mime:string,data:string}> $documents
      */
-    private function dispatch(PlatformFace $channel, array $ref, string $sessionId, string $key, string $text, bool $isMention, array $images, array $documents): void
+    private function dispatch(PlatformFace $channel, array $ref, string $sessionId, string $key, string $text, bool $isMention, array $images, array $documents, ApprovalRight $approval): void
     {
         $busy = ($this->busy[$sessionId] ?? 'idle') !== 'idle';
         $mode = (string) (($this->policy['queue']['mode'] ?? 'steer'));
@@ -222,7 +260,7 @@ abstract class ConversationRouterCore
         if ($busy && $isMention && $mode === 'interrupt') {
             $this->serve->cancel($sessionId)
                 ->then(
-                    fn () => $this->sendPrompt($channel, $ref, $sessionId, $fenced, 'queue', $images, $documents),
+                    fn () => $this->sendPrompt($channel, $ref, $sessionId, $fenced, 'queue', $images, $documents, $approval),
                     fn (\Throwable $e) => $this->failWith($channel, $ref, $this->t('turn.cancel_failed', ['error' => $this->failureReason($e)])),
                 );
             $channel->typing($ref);
@@ -235,8 +273,9 @@ abstract class ConversationRouterCore
         if ($delivery === 'queue' && $mode === 'collect' && $this->queueGate !== null && $images === [] && $documents === [] && $text !== '') {
             //  collect coalesces plain queued text; media always rides its own
             //  prompt — the serve media caps (docs/SPEC.md §9.4) forbid surprise merges.
-            $dropped = $this->queueGate->push($key, $fenced, function (array $items) use ($channel, $ref, $sessionId): void {
-                $this->sendPrompt($channel, $ref, $sessionId, \implode("\n\n", $items), 'queue');
+            $this->collectedRights[$key][] = $approval;
+            $dropped = $this->queueGate->push($key, $fenced, function (array $items) use ($channel, $ref, $sessionId, $key): void {
+                $this->sendPrompt($channel, $ref, $sessionId, \implode("\n\n", $items), 'queue', approval: $this->collectedRight($key, \count($items)));
                 $channel->typing($ref);
             });
 
@@ -247,11 +286,53 @@ abstract class ConversationRouterCore
             return;
         }
 
-        $this->sendPrompt($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents);
+        $this->sendPrompt($channel, $ref, $sessionId, $fenced, $delivery, $images, $documents, $approval);
         $channel->typing($ref);
     }
 
-    /** @param array{name:string, args:list<string>} $command */
+    /**
+     * What $userId may do about approvals, by the roster {@see answerApproval()} enforces. A
+     * bundle with a stricter answer posture overrides this to match it.
+     */
+    protected function approvalRight(string $userId): ApprovalRight
+    {
+        if ($userId === '') {
+            return ApprovalRight::None;
+        }
+        $approvers = $this->approvers();
+        if ($approvers === []) {
+            return ApprovalRight::Open;
+        }
+
+        return \in_array($userId, $approvers, true) ? ApprovalRight::Named : ApprovalRight::None;
+    }
+
+    /** @return list<string> the configured approver roster; empty when nobody is named */
+    private function approvers(): array
+    {
+        return \array_values(\array_map('strval', (array) ($this->policy['approvals']['approvers'] ?? $this->policy['approvers'] ?? [])));
+    }
+
+    /**
+     * The right of one flushed collect batch: the lowest among its $count texts. The gate drops
+     * the oldest texts first, so the batch is the newest $count of what was pushed. A batch this
+     * router holds no rights for has none.
+     */
+    private function collectedRight(string $key, int $count): ApprovalRight
+    {
+        $rights = $this->collectedRights[$key] ?? [];
+        unset($this->collectedRights[$key]);
+
+        return $count < 1 || \count($rights) < $count
+            ? ApprovalRight::None
+            : ApprovalRight::lowest(...\array_slice($rights, -$count));
+    }
+
+    /**
+     * One command from the chat. Its sender rides in `$ref['__actor']` (`userId`, `name`).
+     *
+     * @param array{name:string, args:list<string>} $command
+     */
     public function runCommand(string $platform, string $key, array $ref, array $command): void
     {
         $channel = $this->channelFor($key);
@@ -304,7 +385,7 @@ abstract class ConversationRouterCore
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $ref['__actor'] ?? ['userId' => 'text-fallback'], '', $key, 'text');
+                $this->answerApproval($sessionId, $askId, $verdict, (array) ($ref['__actor'] ?? []), '', $key, 'text', $ref);
                 break;
             case 'model':
                 $sessionId = $this->map->sessionIdFor($key);
@@ -317,13 +398,21 @@ abstract class ConversationRouterCore
                 // wire refuses an empty args string with invalid_params. Same shape as
                 // candy-code's Chat.php command.exec (the trimmed-empty check there).
                 $argText = \trim(\implode(' ', $args));
-                $params = ['sessionId' => $sessionId, 'name' => 'model'];
+                $params = [
+                    'sessionId' => $sessionId,
+                    'name' => 'model',
+                    'approval' => $this->approvalRight((string) ($ref['__actor']['userId'] ?? ''))->value,
+                ];
                 if ($argText !== '') {
                     $params['args'] = $argText;
                 }
                 $this->serve->call('command.exec', $params)->then(
-                    fn (array $result) => $this->deliver($channel, $ref, $this->commandResultText($result)),
-                    fn (\Throwable $e) => $this->failWith($channel, $ref, $this->t('model.failed', ['error' => $this->failureReason($e)])),
+                    fn (array $result) => $this->sayAnswer($channel, $ref, ChatReply::CommandOutput, $this->commandAnswer($result)),
+                    function (\Throwable $e) use ($channel, $ref): void {
+                        if (!$this->saysWhatTheHostSaid($channel, $ref, $e)) {
+                            $this->failWith($channel, $ref, $this->t('model.failed', ['error' => $this->failureReason($e)]));
+                        }
+                    },
                 );
                 break;
             case 'pair':
@@ -342,7 +431,7 @@ abstract class ConversationRouterCore
 
                     return;
                 }
-                $this->inbound($platform, $key, $ref, $text, false);
+                $this->inbound($platform, $key, $ref, $text, false, actor: (array) ($ref['__actor'] ?? []));
                 break;
             default:
                 $this->log->debug('command_unhandled', ['name' => $name]);
@@ -394,13 +483,17 @@ abstract class ConversationRouterCore
                     $this->deliverReply($channel, $conversation['ref'], $content);
                 }
                 break;
+            case 'message.created':
+                $this->showChatReply($channel, $conversation['ref'], $data);
+                break;
             case 'permission.requested':
                 $this->presentApproval($sessionId, $data);
                 break;
             case 'permission.resolved':
                 $askId = (string) ($data['askId'] ?? '');
                 if ($askId !== '') {
-                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
+                    unset($this->presentedAsks[$askId], $this->askSession[$askId], $this->askIsQuestion[$askId], $this->askShown[$askId], $this->askNonce[$askId], $this->askConversation[$askId], $this->askRef[$askId]);
+                    $this->toldNotYours = \array_filter($this->toldNotYours, static fn (string $told): bool => $told !== $askId);
                     $verdict = (string) ($data['reply'] ?? 'resolved');
                     foreach ($this->channelFaces() as $candidate) {
                         $candidate->retireApproval($askId, $this->resolvedLine($verdict, $data));
@@ -413,7 +506,7 @@ abstract class ConversationRouterCore
             case 'turn.completed':
                 $stop = (string) ($data['stopReason'] ?? '');
                 if ($stop === 'error') {
-                    $this->deliver($channel, $conversation['ref'], $this->t('turn.error', ['error' => (string) ($data['error'] ?? $this->t('turn.error_unknown'))]));
+                    $this->sayLiterally($channel, $conversation['ref'], $this->t('turn.error', ['error' => (string) ($data['error'] ?? $this->t('turn.error_unknown'))]));
                 }
                 $this->turnCompleted($channel, $conversation['ref']);
                 break;
@@ -425,9 +518,85 @@ abstract class ConversationRouterCore
         }
     }
 
+    /**
+     * A transcript row that answers the chat, shown to everyone in the room. Any other row is
+     * either on its way as an event of its own or was typed somewhere else.
+     *
+     * @param array<string,mixed> $ref
+     * @param array<string,mixed> $row
+     */
+    private function showChatReply(PlatformFace $channel, array $ref, array $row): void
+    {
+        $kind = ChatReply::on($row);
+        if ($kind === null || !\is_string($row['content'] ?? null)) {
+            return;
+        }
+        // As a reply, so it takes over a progress line its message opened: no turn follows to close that.
+        if ($kind === ChatReply::Refused) {
+            $this->sayLiterally($channel, $ref, $row['content'], true);
+
+            return;
+        }
+        $this->sayAnswer($channel, $ref, $kind, $row['content'], true);
+    }
+
+    /**
+     * What the host answered, now or late. The output of a command is a code block; the answer of
+     * a host command is literal, since it repeats what was typed (the title of a `/rename`).
+     *
+     * @param array<string,mixed> $ref
+     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     */
+    private function sayAnswer(PlatformFace $channel, array $ref, ChatReply $kind, string $content, bool $asReply = false): void
+    {
+        $text = ChatReplyText::of($kind, $content, $this->safety, fn (int $shown, int $total): string => $this->t('reply.cut', ['shown' => (string) $shown, 'total' => (string) $total]));
+        if ($text === '') {
+            return;
+        }
+        $limit = $channel->textChunkLimit();
+        if ($kind === ChatReply::ShellOutput) {
+            $this->deliverChunks($channel, $this->codeBlockAddress($ref), $this->chunker->chunk($text, $limit, $channel->maxLinesPerMessage()), $asReply);
+
+            return;
+        }
+        [$to, $literal] = $this->asLiteral($ref, $text);
+        $chunks = $this->chunker->chunk($literal, $limit, $channel->maxLinesPerMessage());
+        if (\count($chunks) > 1) {
+            // Cut before the escape, so that none is cut from its character; one at most doubles the text.
+            $chunks = \array_map(
+                fn (string $chunk): string => $this->asLiteral($ref, $chunk)[1],
+                $this->chunker->chunk($text, \max(1, \intdiv($limit, 2) - 16), $channel->maxLinesPerMessage()),
+            );
+        }
+        $this->deliverChunks($channel, $to, $chunks, $asReply);
+    }
+
+    /**
+     * The answer in a `command.exec` result, `{rows: [{role, content, uiOnly}], effects: []}`. The
+     * row of the user only repeats the command. `uiOnly` says that the model is not shown a row,
+     * and nearly every answer has it.
+     *
+     * @param array<string,mixed> $result
+     */
+    private function commandAnswer(array $result): string
+    {
+        $parts = [];
+        foreach ((array) ($result['rows'] ?? []) as $row) {
+            if (\is_array($row) && ($row['role'] ?? '') !== 'user' && \trim((string) ($row['content'] ?? '')) !== '') {
+                $parts[] = \trim((string) $row['content']);
+            }
+        }
+        if ($parts !== []) {
+            return \implode("\n\n", $parts);
+        }
+
+        return ($result['admitted'] ?? '') === 'queued' ? $this->t('command.queued') : $this->t('turn.done');
+    }
+
     private function resolvedLine(string $verdict, array $data): string
     {
-        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? " ({$data['note']})" : '';
+        // The note is a name its owner chose.
+        $who = isset($data['note']) && \is_string($data['note']) && $data['note'] !== '' ? ' (' . $this->asLiteral([], \str_replace("\n", ' ', HostRefusal::plain($data['note'])))[1] . ')' : '';
 
         return match ($verdict) {
             'once' => $this->t('approve.resolved_once', ['who' => $who]),
@@ -490,26 +659,134 @@ abstract class ConversationRouterCore
         $this->askNonce[$askId] = $nonce;
         $this->askConversation[$askId] = $conversationKey;
         $this->askRef[$askId] = (array) $conversation['ref'];
-        if ((bool) ($approvals['enabled'] ?? true)) {
-            $channel->promptApproval($conversation['ref'], $sessionId, $ask, $nonce);
+        if (!(bool) ($approvals['enabled'] ?? true)) {
+            $this->sayApproval($channel, $this->askRef[$askId], $askId, $ask);
 
             return;
         }
-        $this->deliver($channel, $conversation['ref'], $this->t('approve.hint', ['askId' => (string) $askId]));
+        $ref = $this->askRef[$askId];
+        $prompt = $this->approvalPrompt($ask)->fitting($channel->approvalFits(...));
+        $channel->promptApproval($ref, $sessionId, $ask, $nonce, $prompt)->then(
+            fn () => $this->arrived($askId, $ref, $prompt),
+            function (\Throwable $e) use ($channel, $ref, $askId, $ask): void {
+                $this->log->warn('approval_prompt_failed', ['error' => $e->getMessage()]);
+                if (!$this->waitedFor($e, $askId, $ref, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
+                    $this->sayApproval($channel, $ref, $askId, $ask);
+                }
+            },
+        );
+    }
+
+    /**
+     * Only what arrived counts as shown, and only while the ask is open.
+     *
+     * @param array<string,mixed> $ref
+     */
+    private function arrived(string $askId, array $ref, ApprovalPrompt $prompt): void
+    {
+        if (isset($this->askSession[$askId])) {
+            $this->askShown[$askId][self::placeOf($ref)] = $prompt;
+        }
+    }
+
+    /**
+     * Whether $error ends by itself while the ask can still be answered; $again runs then, unless
+     * the ask has arrived at $ref meanwhile. A place has one wait per ask at a time.
+     *
+     * @param array<string,mixed> $ref
+     * @param \Closure(): void $again
+     */
+    private function waitedFor(\Throwable $error, string $askId, array $ref, \Closure $again): bool
+    {
+        $seconds = $error instanceof RetryLater ? $error->retryAfter() : 0.0;
+        if ($seconds <= 0.0 || $seconds > AskExpiry::ASK_EXPIRY_SECONDS) {
+            return false;
+        }
+        $place = self::placeOf($ref);
+        if (isset($this->askWaits[$askId][$place])) {
+            return true;
+        }
+        $this->askWaits[$askId][$place] = true;
+        $this->loop->addTimer($seconds, function () use ($askId, $place, $again): void {
+            unset($this->askWaits[$askId][$place]);
+            if (($this->askWaits[$askId] ?? []) === []) {
+                unset($this->askWaits[$askId]);
+            }
+            if (isset($this->askSession[$askId]) && !isset($this->askShown[$askId][$place])) {
+                $again();
+            }
+        });
+
+        return true;
+    }
+
+    /** @param array<string,mixed> $ref */
+    private static function placeOf(array $ref): string
+    {
+        return (string) ($ref['conversationId'] ?? $ref['channelId'] ?? '');
+    }
+
+    /**
+     * What $ask looks like here, without the answers {@see answerApproval()} would refuse.
+     *
+     * @param array<string,mixed> $ask
+     */
+    private function approvalPrompt(array $ask): ApprovalPrompt
+    {
+        $prompt = ApprovalPrompt::of($ask, $this->safety->outbound(...), $this->t(...));
+        $closed = $this->approvalsClosed();
+        if ($closed !== null) {
+            return $prompt->unanswerable($closed);
+        }
+        if (self::isQuestion($ask)) {
+            return $prompt->denyOnly($this->t('approval.is_question'));
+        }
+
+        return $this->approvers() === [] ? $prompt->withoutAlways() : $prompt;
+    }
+
+    /** Why this bundle refuses every answer to an approval, null when it takes answers. */
+    protected function approvalsClosed(): ?string
+    {
+        return null;
+    }
+
+    /**
+     * Show the ask at $ref as one literal message, with the line that answers it. The text a chat
+     * takes is not what a card takes, so what may be allowed is found out again.
+     *
+     * If the message does not arrive, the next `/approve` or follow shows the ask again.
+     *
+     * @param array<string,mixed> $ref
+     * @param array<string,mixed> $ask
+     * @param bool $mayWait whether a rate limit is worth one more try
+     */
+    private function sayApproval(PlatformFace $channel, array $ref, string $askId, array $ask, bool $mayWait = true): void
+    {
+        $literal = fn (ApprovalPrompt $prompt): array => $this->asLiteral($ref, $prompt->text() . ($prompt->words() === [] ? '' : "\n" . $this->t('approve.hint', ['askId' => $askId, 'words' => \implode('|', $prompt->words())])));
+        $chunks = fn (ApprovalPrompt $prompt): array => $this->chunker->chunk($literal($prompt)[1], $channel->textChunkLimit(), $channel->maxLinesPerMessage());
+        $prompt = $this->approvalPrompt($ask)->fitting(static fn (ApprovalPrompt $prompt): bool => \count($chunks($prompt)) <= 1);
+        $this->deliverChunks($channel, $literal($prompt)[0], $chunks($prompt))->then(function (?\Throwable $failure) use ($channel, $ref, $askId, $ask, $prompt, $mayWait): void {
+            if ($failure === null) {
+                $this->arrived($askId, $ref, $prompt);
+            } elseif (!$mayWait || !$this->waitedFor($failure, $askId, $ref, fn () => $this->sayApproval($channel, $ref, $askId, $ask, false))) {
+                $this->log->warn('approval_not_shown', ['ask' => $askId]);
+                unset($this->presentedAsks[$askId]);
+            }
+        });
     }
 
     /**
      * A human answered (button press, card submit, or the text fallback).
      *
-     * Two walls, in order (C-1): the configured approver roster rejects
-     * non-approvers ON the permission wire (the ask resolves denied — the
-     * pre-existing shape, unchanged); then the BINDING wall refuses
-     * fail-closed, BEFORE anything reaches respondPermission, any answer
-     * that cannot prove it belongs to this ask: the button/card face must
-     * carry the nonce minted at presentation and answer inside the ask's
-     * conversation; the text face must answer inside the ask's
-     * conversation. A refused answer leaves the ask pending for a
-     * legitimate approver and is surfaced as a deny line.
+     * Two walls, in order (C-1), both BEFORE anything reaches
+     * respondPermission: an answer from outside the configured approver
+     * roster is ignored ({@see ignoresNonApprover()}); then the BINDING wall
+     * refuses fail-closed any answer that cannot prove it belongs to this
+     * ask: the button/card face must carry the nonce minted at presentation
+     * and answer inside the ask's conversation; the text face must answer
+     * inside the ask's conversation. Either way the ask stays pending for a
+     * legitimate approver, and the chat gets a line that says so.
      *
      * A question the agent put to the user (`AskUser`) takes words for an
      * answer, and an approval carries none: passed on, it reached the agent
@@ -517,24 +794,23 @@ abstract class ConversationRouterCore
      * is refused with a line that says so, and the question stays open.
      * Denying one declines it.
      *
+     * Nobody allows what they were not shown: an ask that did not arrive where
+     * the answer comes from is shown there and waits for the next answer, and
+     * what did not fit, or was not on offer, is refused with a line that says so.
+     *
      * @param array<string,mixed> $actor
      * @param string              $nonce           custom_id / card-data nonce ('' = text face)
      * @param string|null         $conversationKey the conversation the ANSWER arrived on
      * @param string              $face            'button' | 'card' | 'text'
+     * @param array<string,mixed> $answerRef       where the answer arrived, to tell its author something; [] = where the ask was presented
      */
-    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    public function answerApproval(string $sessionId, string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text', array $answerRef = []): void
     {
-        $approvers = (array) ($this->policy['approvals']['approvers'] ?? $this->policy['approvers'] ?? []);
-        $userId = (string) ($actor['userId'] ?? '');
-        if ($approvers !== [] && !\in_array($userId, \array_map('strval', $approvers), true)) {
-            $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
-            $this->refuseNonApprover($askId);
-            $this->serve->respondPermission($sessionId, $askId, 'reject', "refused: {$userId} is not an approver")
-                ->then(null, fn (\Throwable $e) => $this->log->warn('approval_refuse_failed', ['error' => $e->getMessage()]));
-
+        if ($this->ignoresNonApprover($askId, $actor, $conversationKey, $answerRef)) {
             return;
         }
-        if ($approvers === [] && $verdict === 'always') {
+        $userId = (string) ($actor['userId'] ?? '');
+        if ($this->approvers() === [] && $verdict === 'always') {
             // A persistent grant needs a named approver; an open roster may
             // still answer once or deny, and the ask stays open otherwise.
             $this->log->warn('approval_always_without_approver', ['ask' => $askId, 'actor' => $userId]);
@@ -547,24 +823,49 @@ abstract class ConversationRouterCore
 
             return;
         }
-        if ($verdict !== 'reject' && !isset($this->askIsQuestion[$askId])) {
-            // Never presented here (`/approve` after a restart): what it is
-            // comes first, and an ask the host does not know is not approved.
-            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
-                if ($ask === null) {
+        // A button is on the card that was presented; a text says where it comes from.
+        $there = $face === 'text' && $answerRef !== [] ? $answerRef : $this->askRef[$askId];
+        $shown = $this->askShown[$askId][self::placeOf($there)] ?? null;
+        if ($verdict !== 'reject' && $shown === null) {
+            // Not presented here (`/approve` after a restart, an ask a filter
+            // keeps out of this chat, or one that went to somebody else), or
+            // the message failed.
+            $this->pendingAsk($askId)->then(function (?array $ask) use ($sessionId, $askId, $userId, $conversationKey, $there): void {
+                if ($ask === null || (string) ($ask['sessionId'] ?? $sessionId) !== $sessionId) {
+                    // An ask of another conversation is none of this one's, nor is what it would run.
                     $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
-                    $this->sayWhereAsked($askId, 'approval.refused');
+                    $this->sayAt((string) $conversationKey, $there, 'approval.refused');
+                    unset($this->askConversation[$askId], $this->askRef[$askId]);
 
                     return;
                 }
-                $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+                if ($this->askIsQuestion[$askId]) {
+                    $this->refuseQuestion($askId, $userId, (string) $conversationKey, $there);
+
+                    return;
+                }
+                $this->askSession[$askId] = $sessionId;
+                $channel = $this->channelFor((string) $conversationKey);
+                if ($channel !== null) {
+                    $this->log->info('approval_shown_before_answer', ['ask' => $askId]);
+                    $this->sayApproval($channel, $there, $askId, $ask);
+                }
             });
 
             return;
         }
         if ($verdict !== 'reject' && $this->askIsQuestion[$askId]) {
-            $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
-            $this->sayWhereAsked($askId, 'approval.is_question');
+            $this->refuseQuestion($askId, $userId, (string) $conversationKey, $there);
+
+            return;
+        }
+        if ($verdict !== 'reject' && !$shown->allows($verdict)) {
+            $this->log->warn('approval_not_on_offer', ['ask' => $askId, 'actor' => $userId, 'verdict' => $verdict]);
+            $this->sayAt((string) $conversationKey, $there, match (true) {
+                $shown->allows('once') => 'approval.no_always',
+                $shown->isWhole => 'approval.not_on_offer',
+                default => 'approval.not_shown_whole',
+            });
 
             return;
         }
@@ -600,16 +901,20 @@ abstract class ConversationRouterCore
      * @param string              $nonce           button/card face: the per-ask secret from the payload
      * @param string|null         $conversationKey the conversation the answer arrived on
      * @param string              $face            'button' | 'card' | 'text'
+     * @param array<string,mixed> $answerRef       as in {@see answerApproval()}
      */
-    public function answerByAskId(string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text'): void
+    public function answerByAskId(string $askId, string $verdict, array $actor, string $nonce = '', ?string $conversationKey = null, string $face = 'text', array $answerRef = []): void
     {
+        if ($this->ignoresNonApprover($askId, $actor, $conversationKey, $answerRef)) {
+            return;
+        }
         $sessionId = $this->askSession[$askId] ?? null;
         if ($sessionId !== null) {
-            $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+            $this->answerApproval($sessionId, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
 
             return;
         }
-        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $nonce, $conversationKey, $face): void {
+        $this->pendingAsk($askId)->then(function (?array $ask) use ($askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef): void {
             $sid = (string) ($ask['sessionId'] ?? '');
             if ($sid === '') {
                 $this->log->warn('answer_for_unknown_ask', ['ask' => $askId]);
@@ -617,8 +922,52 @@ abstract class ConversationRouterCore
                 return;
             }
             $this->askSession[$askId] = $sid;
-            $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face);
+            $this->answerApproval($sid, $askId, $verdict, $actor, $nonce, $conversationKey, $face, $answerRef);
         });
+    }
+
+    /** @param array<string,mixed> $ref */
+    private function refuseQuestion(string $askId, string $userId, string $conversationKey, array $ref): void
+    {
+        $this->log->warn('approval_of_a_question', ['ask' => $askId, 'actor' => $userId]);
+        $this->sayAt($conversationKey, $ref, 'approval.is_question');
+    }
+
+    /**
+     * Whether this answer comes from outside the configured approver roster, or from a person
+     * without an id, and is dropped.
+     *
+     * It must not reach the host as a refusal: that would let anybody in the chat end the turn an
+     * approver is about to allow. The person is told once per ask, where they answered.
+     *
+     * @param array<string,mixed> $actor
+     * @param array<string,mixed> $answerRef
+     */
+    private function ignoresNonApprover(string $askId, array $actor, ?string $conversationKey, array $answerRef): bool
+    {
+        $approvers = $this->approvers();
+        $userId = (string) ($actor['userId'] ?? '');
+        // Somebody the platform did not name is nobody's approver, on an open roster either.
+        if ($userId !== '' && ($approvers === [] || \in_array($userId, $approvers, true))) {
+            return false;
+        }
+        $this->log->warn('approval_by_non_approver', ['ask' => $askId]);
+        $told = $askId . "\0" . $userId;
+        if (isset($this->toldNotYours[$told])) {
+            return true;
+        }
+        $this->toldNotYours[$told] = $askId;
+        if (\count($this->toldNotYours) > self::TOLD_NOT_YOURS_MAX) {
+            unset($this->toldNotYours[\array_key_first($this->toldNotYours)]);
+        }
+        $channel = $answerRef === [] || $conversationKey === null ? null : $this->channelFor($conversationKey);
+        if ($channel === null) {
+            $this->sayWhereAsked($askId, 'approval.not_yours');
+        } else {
+            $this->deliver($channel, $answerRef, $this->t('approval.not_yours'));
+        }
+
+        return true;
     }
 
     /**
@@ -724,7 +1073,15 @@ abstract class ConversationRouterCore
     {
         $key = $this->askConversation[$askId] ?? null;
         $ref = $this->askRef[$askId] ?? null;
-        $channel = $key === null || !\is_array($ref) ? null : $this->channelFor($key);
+        if ($key !== null && \is_array($ref)) {
+            $this->sayAt($key, $ref, $line);
+        }
+    }
+
+    /** @param array<string,mixed> $ref */
+    private function sayAt(string $conversationKey, array $ref, string $line): void
+    {
+        $channel = $this->channelFor($conversationKey);
         if ($channel !== null) {
             $this->deliver($channel, $ref, $this->t($line));
         }
@@ -906,21 +1263,26 @@ abstract class ConversationRouterCore
      * naming the truncation (chunk k of N), and nothing is sent after it.
      *
      * A bundle whose platform needs a different chain (per-conversation tails,
-     * for example) overrides this method.
+     * for example) or has a progress line a reply takes over overrides this method.
+     *
+     * @param array<string,mixed> $ref
+     * @param list<string> $chunks already redacted
+     * @param bool $asReply whether they take over an open progress line
+     *
+     * @return PromiseInterface<?\Throwable> why a chunk did not arrive, null when all did; never rejected
      */
-    protected function deliver(PlatformFace $channel, array $ref, string $text): void
+    protected function deliverChunks(PlatformFace $channel, array $ref, array $chunks, bool $asReply = false): PromiseInterface
     {
-        $chunks = \array_values($this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()));
         $sequence = \React\Promise\resolve(null);
-        $failed = false;
+        $failed = null;
         foreach ($chunks as $index => $chunk) {
             $sequence = $sequence->then(function () use ($channel, $ref, $chunk, $index, $chunks, &$failed): PromiseInterface {
-                if ($failed) {
+                if ($failed !== null) {
                     return \React\Promise\resolve(null);
                 }
 
                 return $channel->deliver($ref, $chunk)->then(null, function (\Throwable $error) use ($index, $chunks, &$failed): void {
-                    $failed = true;
+                    $failed = $error;
                     $this->log->warn('deliver_failed', [
                         'error' => $error->getMessage(),
                         'chunk' => $index + 1,
@@ -930,15 +1292,29 @@ abstract class ConversationRouterCore
                 });
             });
         }
+
+        return $sequence->then(
+            static function () use (&$failed): ?\Throwable {
+                return $failed;
+            },
+            function (\Throwable $error): \Throwable {
+                $this->log->warn('deliver_failed', ['error' => $error->getMessage()]);
+
+                return $error;
+            },
+        );
     }
 
-    /**
-     * The final reply of a turn. The shared behavior is the plain chunk chain;
-     * a bundle with a progressive reply placeholder overrides this.
-     */
+    /** Say $text, in as many messages as it takes. */
+    protected function deliver(PlatformFace $channel, array $ref, string $text): void
+    {
+        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()));
+    }
+
+    /** {@see deliver()} for the final reply of a turn. */
     protected function deliverReply(PlatformFace $channel, array $ref, string $text): void
     {
-        $this->deliver($channel, $ref, $text);
+        $this->deliverChunks($channel, $ref, $this->chunker->chunk($this->safety->outbound($text), $channel->textChunkLimit(), $channel->maxLinesPerMessage()), true);
     }
 
     /**
@@ -969,22 +1345,6 @@ abstract class ConversationRouterCore
     }
 
     /**
-     * Refusal text shown in the ask's own conversation when an answer comes
-     * from outside the approver roster. The bundle decides whether to say so.
-     */
-    protected function refuseNonApprover(string $askId): void
-    {
-        $askKey = $this->askConversation[$askId] ?? null;
-        $askRef = $this->askRef[$askId] ?? null;
-        if ($askKey !== null && \is_array($askRef)) {
-            $channel = $this->channelFor($askKey);
-            if ($channel !== null) {
-                $this->deliver($channel, $askRef, $this->t('approval.not_yours'));
-            }
-        }
-    }
-
-    /**
      * Chat-safe reason for a failure. The shared default is the exception's
      * message; a bundle whose errors carry a user-facing rendering overrides it.
      */
@@ -1004,10 +1364,75 @@ abstract class ConversationRouterCore
         return ($this->translate)($key, $params);
     }
 
+    /**
+     * Pass on the sentence the host wrote for the person it refused, if $error carries one. It
+     * may quote what they typed, so the log gets the kind only.
+     *
+     * @return bool whether there was one; if not, the caller says something general
+     */
+    protected function saysWhatTheHostSaid(PlatformFace $channel, array $ref, \Throwable $error): bool
+    {
+        $refusal = HostRefusal::in($error);
+        if ($refusal === null) {
+            return false;
+        }
+        $this->log->info('host_refused', ['channel' => $channel->name(), 'kind' => $refusal->kind]);
+        $this->sayLiterally($channel, $ref, $refusal->sentence);
+
+        return true;
+    }
+
+    /**
+     * Say $text with nothing in it live: no link, mention, heading or formatting. A refusal or an
+     * error quotes what somebody typed, and in the bot's voice their link would be the bot's.
+     *
+     * It is always one message. Split, the escape of a character could end up in the message
+     * before the character.
+     *
+     * @param array<string,mixed> $ref
+     * @param bool $asReply whether it takes over an open progress line, as a turn's reply does
+     */
+    protected function sayLiterally(PlatformFace $channel, array $ref, string $text, bool $asReply = false): void
+    {
+        $text = HostRefusal::plain($this->safety->outbound(HostRefusal::plain($text, \PHP_INT_MAX)));
+        if ($text === '') {
+            return;
+        }
+        $keep = \mb_strlen($text);
+        do {
+            [$to, $literal] = $this->asLiteral($ref, HostRefusal::plain($text, $keep));
+            $keep = \intdiv($keep * 3, 4);
+        } while ($keep > 0 && \count($this->chunker->chunk($literal, $channel->textChunkLimit(), $channel->maxLinesPerMessage())) > 1);
+
+        $asReply ? $this->deliverReply($channel, $to, $literal) : $this->deliver($channel, $to, $literal);
+    }
+
+    /**
+     * $text so that the platform shows every character of it as typed, and the address to send it
+     * to, on which a bundle may note how it is to be sent.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array{array<string,mixed>, string}
+     */
+    abstract protected function asLiteral(array $ref, string $text): array;
+
+    /**
+     * The address of a message that is a code block, for a platform that shows one only when told to.
+     *
+     * @param array<string,mixed> $ref
+     *
+     * @return array<string,mixed>
+     */
+    protected function codeBlockAddress(array $ref): array
+    {
+        return $ref;
+    }
+
     protected function failWith(PlatformFace $channel, array $ref, string $message): void
     {
         $this->log->error('bridge_failure', ['channel' => $channel->name(), 'error' => $message]);
-        $this->deliver($channel, $ref, $message);
+        $this->sayLiterally($channel, $ref, $message);
     }
 
     /**
@@ -1017,6 +1442,7 @@ abstract class ConversationRouterCore
     public function setQueueGate(QueueGate $gate): void
     {
         $this->queueGate = $gate;
+        $this->collectedRights = [];
     }
 
     /**
@@ -1063,10 +1489,10 @@ abstract class ConversationRouterCore
      * @param list<array{name?:string,mime:string,data:string}> $documents
      * @return PromiseInterface<mixed>
      */
-    protected function sendPrompt(PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = []): PromiseInterface
+    protected function sendPrompt(PlatformFace $channel, array $ref, string $sessionId, string $fenced, string $delivery, array $images = [], array $documents = [], ApprovalRight $approval = ApprovalRight::None): PromiseInterface
     {
         if ($images === [] && $documents === []) {
-            return $this->serve->send($sessionId, $fenced, $delivery)->then(
+            return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(
                 fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery]),
                 function (\Throwable $error) use ($channel, $ref, $sessionId): void {
                     $this->refusePrompt($channel, $ref, $sessionId, $error);
@@ -1074,9 +1500,9 @@ abstract class ConversationRouterCore
             );
         }
 
-        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents)->then(
+        return $this->serve->send($sessionId, $fenced, $delivery, null, $images, $documents, $approval)->then(
             fn () => $this->log->info('prompt_admitted', ['session' => $sessionId, 'delivery' => $delivery, 'media' => 1]),
-            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery): PromiseInterface {
+            function (\Throwable $error) use ($channel, $ref, $sessionId, $fenced, $delivery, $approval): PromiseInterface {
                 if (!$this->isMediaRefusal($error)) {
                     $this->refusePrompt($channel, $ref, $sessionId, $error);
 
@@ -1085,7 +1511,7 @@ abstract class ConversationRouterCore
                 $this->log->warn('media_refused', ['session' => $sessionId, 'kind' => $this->refusalKind($error)]);
                 $this->deliver($channel, $ref, $this->t('media.refused'));
 
-                return $this->serve->send($sessionId, $fenced, $delivery)->then(null, function (\Throwable $retryError) use ($channel, $ref, $sessionId): void {
+                return $this->serve->send($sessionId, $fenced, $delivery, approval: $approval)->then(null, function (\Throwable $retryError) use ($channel, $ref, $sessionId): void {
                     $this->refusePrompt($channel, $ref, $sessionId, $retryError);
                 });
             },
@@ -1113,19 +1539,12 @@ abstract class ConversationRouterCore
      */
     private function refusePrompt(PlatformFace $channel, array $ref, string $sessionId, \Throwable $error): void
     {
+        if ($this->saysWhatTheHostSaid($channel, $ref, $error)) {
+            return;
+        }
         $this->log->warn('prompt_refused', ['session' => $sessionId, 'kind' => $this->refusalKind($error)]);
         $this->failWith($channel, $ref, $this->t('prompt.failed', ['error' => $this->failureReason($error)]));
     }
-
-    /**
-     * command.exec returns {rows: [{role, content, uiOnly}], effects: []}
-     * (CommandResult::toArray). uiOnly rows are transcript chrome for the
-     * TUI — the channel gets the human text, joined. A bundle supplies the
-     * empty-result fallback in its own catalog.
-     *
-     * @param array<string,mixed> $result
-     */
-    abstract protected function commandResultText(array $result): string;
 
     /**
      * Operator-written regex doors. A pattern that fails to compile is a

@@ -44,6 +44,10 @@ final class FakeHostServices implements HostServices
         return $this->record('unsubscribeSession', [$sessionId], null);
     }
 
+    /**
+     * The right is recorded as `not said` when the caller left it out: the host reads that as the
+     * lowest one, which would hide that nobody passed it on.
+     */
     public function sendTurn(
         string $sessionId,
         string $text,
@@ -51,10 +55,11 @@ final class FakeHostServices implements HostServices
         ?string $idempotencyKey,
         array $images,
         array $documents,
+        string $approval = 'not said',
     ): PromiseInterface {
         return $this->record(
             'sendTurn',
-            [$sessionId, $text, $delivery, $idempotencyKey, $images, $documents],
+            [$sessionId, $text, $delivery, $idempotencyKey, $images, $documents, $approval],
             [],
         );
     }
@@ -79,9 +84,9 @@ final class FakeHostServices implements HostServices
         return $this->record('sessionSnapshot', [$sessionId, $limit], []);
     }
 
-    public function execCommand(string $sessionId, string $name, string $args): PromiseInterface
+    public function execCommand(string $sessionId, string $name, string $args, string $approval = 'not said'): PromiseInterface
     {
-        return $this->record('execCommand', [$sessionId, $name, $args], []);
+        return $this->record('execCommand', [$sessionId, $name, $args, $approval], []);
     }
 
     public function pendingPermissions(): PromiseInterface
