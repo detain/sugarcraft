@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => 'Agréger le registre de dépenses persistant par jour et par modèle',
     'cli.completion.verb.workflow' => 'Exécute un flux enregistré sans interface, signale son état ou continue une exécution qui n\'est pas allée au bout',
     'cli.completion.verb_argument' => 'Argument {verb}',
+    'cli.config.launch_file_gone' => '{path}, le fichier avec lequel cette session a été lancée (--config), n\'existe plus. Plus rien n\'est enregistré, pas même la disposition des panneaux, tant qu\'il n\'est pas revenu.',
     'cli.deferral.instruction_one' => '{count} fichier d\'instructions a été exclu du prompt système — {list}',
     'cli.deferral.instruction_other' => '{count} fichiers d\'instructions ont été exclus du prompt système — {list}',
     'cli.deferral.skill_one' => '{count} skill activé dépasse le budget de skills ; seuls son titre et un pointeur atteignent le prompt système — {list}',

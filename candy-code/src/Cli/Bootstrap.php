@@ -5125,20 +5125,20 @@ public static function useMaxCost(?string $maxCost): void
     public static function mutateUserConfig(\Closure $change): void
     {
         $path = self::userConfigPath();
+        // Not a new file with this one setting in it.
+        if (LaunchContext::configFileIsGone()) {
+            return;
+        }
 
         // The write, not the read, is what earns the directory — see
         // {@see userConfigPath()}. Taken from the target FILE rather than from
         // configDirPath(): the two name the same directory until `--config`
         // points the target somewhere else ({@see useConfigPath()}), and then
-        // configDirPath() is the wrong one in two ways at once. The sibling
-        // check below would still PASS — tempnam() put the temp file exactly
-        // where it was asked to — and the rename() under it would then be a
-        // cross-directory move that is atomic only by luck and fails outright
-        // across a mount, losing the persist; and ensureDir() would create
-        // ~/.candy-code purely as scratch space on a run that was told to
-        // stay out of it. MEASURED: with configDirPath() here, a persist to a
-        // /tmp override still lands (same filesystem) but leaves that stray
-        // directory behind, which is what
+        // configDirPath() is the wrong one in two ways at once: the rename()
+        // below would be a cross-directory move that is atomic only by luck
+        // and fails outright across a mount, losing the persist; and
+        // ensureDir() would create ~/.candy-code purely as scratch space on a
+        // run that was told to stay out of it, which is what
         // {@see BootstrapConfigPathOverrideTest::testWriteUserConfigPersistsIntoTheOverrideFile()}
         // pins. A symlinked config's directory holds the link, so it exists.
         self::ensureDir(\dirname($path));

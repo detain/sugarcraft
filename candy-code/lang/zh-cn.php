@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => '按日期和模型汇总持久消费账本',
     'cli.completion.verb.workflow' => '以无头方式运行已保存的工作流，报告其状态，或继续未完成的运行',
     'cli.completion.verb_argument' => '{verb} 参数',
+    'cli.config.launch_file_gone' => '启动本会话时使用的文件 {path}（--config）已不存在。在它恢复之前，不再保存任何内容，包括窗格布局。',
     'cli.deferral.instruction_one' => '有 {count} 个指令文件被排除在系统提示之外 — {list}',
     'cli.deferral.instruction_other' => '有 {count} 个指令文件被排除在系统提示之外 — {list}',
     'cli.deferral.skill_one' => '有 {count} 个已启用的技能超出技能预算，因此只有其标题和一个指针会进入系统提示 — {list}',

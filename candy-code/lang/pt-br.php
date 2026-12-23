@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => 'Consolidar o livro-razão de gastos por dia e modelo',
     'cli.completion.verb.workflow' => 'Execute um fluxo salvo sem interface, informe seu estado ou continue uma execução que não terminou',
     'cli.completion.verb_argument' => 'argumento {verb}',
+    'cli.config.launch_file_gone' => '{path}, o arquivo com que esta sessão foi iniciada (--config), não existe mais. Nada mais é salvo, nem a disposição dos painéis, até que ele volte.',
     'cli.deferral.instruction_one' => '{count} arquivo de instruções ficou de fora do prompt do sistema — {list}',
     'cli.deferral.instruction_other' => '{count} arquivos de instruções ficaram de fora do prompt do sistema — {list}',
     'cli.deferral.skill_one' => '{count} skill habilitada passa do orçamento de skills, então só o cabeçalho e um ponteiro chegam ao prompt do sistema — {list}',

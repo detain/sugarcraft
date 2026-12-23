@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => '永続的な支出台帳を日別・モデル別に集計',
     'cli.completion.verb.workflow' => '保存済みワークフローをヘッドレスで実行し、状態を報告し、終わらなかった実行を続けます',
     'cli.completion.verb_argument' => '{verb} 引数',
+    'cli.config.launch_file_gone' => 'このセッションの起動に使ったファイル {path} (--config) がなくなりました。元に戻るまで、ペインの配置を含めて何も保存されません。',
     'cli.deferral.instruction_one' => '指示ファイル {count} 個がシステムプロンプトから除外されました — {list}',
     'cli.deferral.instruction_other' => '指示ファイル {count} 個がシステムプロンプトから除外されました — {list}',
     'cli.deferral.skill_one' => '有効なスキル {count} 個がスキル予算を超過したため、システムプロンプトには見出しとポインタのみが届きます — {list}',

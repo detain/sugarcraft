@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => 'Agrupar el registro de gasto persistente por día y modelo',
     'cli.completion.verb.workflow' => 'Ejecuta un flujo guardado sin interfaz, informa su estado o continúa una ejecución que no terminó',
     'cli.completion.verb_argument' => 'argumento {verb}',
+    'cli.config.launch_file_gone' => '{path}, el archivo con el que se inició esta sesión (--config), ya no está. No se guarda nada más, tampoco la disposición de los paneles, hasta que vuelva.',
     'cli.deferral.instruction_one' => '{count} archivo de instrucciones quedó fuera del prompt del sistema — {list}',
     'cli.deferral.instruction_other' => '{count} archivos de instrucciones quedaron fuera del prompt del sistema — {list}',
     'cli.deferral.skill_one' => '{count} skill habilitado supera el presupuesto de skills, así que solo su encabezado y un puntero llegan al prompt del sistema — {list}',

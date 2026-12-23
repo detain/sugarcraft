@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => 'Riepiloga il registro di spesa persistente per giorno e modello',
     'cli.completion.verb.workflow' => "Esegue un flusso salvato senza interfaccia, segnala il suo stato o prosegue un'esecuzione non terminata",
     'cli.completion.verb_argument' => 'argomento {verb}',
+    'cli.config.launch_file_gone' => '{path}, il file con cui è stata avviata questa sessione (--config), non c\'è più. Non viene salvato altro, nemmeno la disposizione dei riquadri, finché non torna.',
     'cli.deferral.instruction_one' => '{count} file di istruzioni è stato escluso dal prompt di sistema — {list}',
     'cli.deferral.instruction_other' => '{count} file di istruzioni sono stati esclusi dal prompt di sistema — {list}',
     'cli.deferral.skill_one' => '{count} skill abilitata supera il budget delle skill, quindi al prompt di sistema arrivano solo la sua intestazione e un puntatore — {list}',

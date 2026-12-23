@@ -65,6 +65,12 @@ final class LaunchOverrides
      */
     private ?string $configPathOverride = null;
 
+    /** Whether the file `--config` named was there when it was registered. */
+    private bool $configFileSeen = false;
+
+    /** Whether the user was told that it is gone. */
+    private bool $configLossTold = false;
+
     /**
      * The model `--model` named, or null when no flag was passed.
      */
@@ -160,6 +166,8 @@ final class LaunchOverrides
     public function setConfigPath(?string $path): void
     {
         $this->configPathOverride = $path;
+        $this->configFileSeen = $path !== null && is_file($path);
+        $this->configLossTold = false;
     }
 
     /**
@@ -283,6 +291,25 @@ final class LaunchOverrides
     public function configPathOverride(): ?string
     {
         return $this->configPathOverride;
+    }
+
+    /** Whether the file `--config` named was there at the start and is not any more. */
+    public function configFileIsGone(): bool
+    {
+        if (!$this->configFileSeen || $this->configPathOverride === null) {
+            return false;
+        }
+        clearstatcache(true, $this->configPathOverride);
+
+        return !file_exists($this->configPathOverride) && !is_link($this->configPathOverride);
+    }
+
+    /** True the first time it is asked: the loss of the file is told once. */
+    public function tellsConfigLoss(): bool
+    {
+        [$told, $this->configLossTold] = [$this->configLossTold, true];
+
+        return !$told;
     }
 
     /** The model `--model` named; null means no flag was passed. */

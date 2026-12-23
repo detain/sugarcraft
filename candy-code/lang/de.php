@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => 'Dauerhaftes Ausgabenkonto nach Tag und Modell zusammenfassen',
     'cli.completion.verb.workflow' => 'Einen gespeicherten Workflow headlos ausführen, seinen Status berichten oder mit einem Lauf weitermachen, der nicht fertig wurde',
     'cli.completion.verb_argument' => '{verb}-Argument',
+    'cli.config.launch_file_gone' => '{path}, die Datei, mit der diese Sitzung gestartet wurde (--config), ist nicht mehr da. Bis sie zurück ist, wird nichts mehr gespeichert, auch nicht die Anordnung der Bereiche.',
     'cli.deferral.instruction_one' => '{count} Anweisungsdatei wurde aus dem System-Prompt ausgeschlossen — {list}',
     'cli.deferral.instruction_other' => '{count} Anweisungsdateien wurden aus dem System-Prompt ausgeschlossen — {list}',
     'cli.deferral.skill_one' => '{count} aktivierter Skill liegt über dem Skill-Budget, daher erreichen nur seine Überschrift und ein Verweis den System-Prompt — {list}',

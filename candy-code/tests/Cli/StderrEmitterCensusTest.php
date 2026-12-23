@@ -195,8 +195,8 @@ use SugarCraft\Code\Tests\Support\SplitsTopLevelArgumentsTrait;
  *     {@see \SugarCraft\Code\Cli\Bootstrap::STDERR_LINE_FORMAT}, to a
  *     message that does not carry it.
  *  6. Call sites of
- *     {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()} — FIFTY-SEVEN
- *     of them, in TWENTY-FIVE files. THE SECOND EMITTER-SIDE FUNNEL, and the same
+ *     {@see \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn()} — FIFTY-EIGHT
+ *     of them, in TWENTY-SIX files. THE SECOND EMITTER-SIDE FUNNEL, and the same
  *     alphabet trap as channel 5 one round later: `warn()` writes
  *     `error_log()` from inside the sink, so channel 3 credits the whole family
  *     with the ONE site in `src/Diagnostics/RuntimeNoticeSink.php` and cannot
@@ -872,6 +872,11 @@ final class StderrEmitterCensusTest extends TestCase
         // deliberately and never a second launch banner, so the keymap state a
         // live session is running on stays visible without a restart notice.
         'src/Cli/Bootstrap.php' => 5,
+        // The file `--config` named was removed while the session ran, so what
+        // is to be saved is lost. The routing decision: the session can no
+        // longer save a setting, and its panes move without a word otherwise.
+        // Once per launch.
+        'src/Cli/LaunchContext.php' => 1,
         // Audit R1's last residual (wave 11): a nested CLAUDE.md/AGENTS.md
         // that loadForPath() refused or deferred mid-session. The routing
         // decision: a file the user wrote and expects obeyed is NOT being

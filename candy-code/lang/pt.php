@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => 'Agrupar o registo de despesas por dia e modelo',
     'cli.completion.verb.workflow' => 'Execute um fluxo guardado sem interface, informe o seu estado ou continue uma execução que não terminou',
     'cli.completion.verb_argument' => 'argumento {verb}',
+    'cli.config.launch_file_gone' => '{path}, o ficheiro com que esta sessão foi iniciada (--config), já não existe. Nada mais é guardado, nem a disposição dos painéis, até que ele volte.',
     'cli.deferral.instruction_one' => '{count} ficheiro de instruções ficou de fora do prompt do sistema — {list}',
     'cli.deferral.instruction_other' => '{count} ficheiros de instruções ficaram de fora do prompt do sistema — {list}',
     'cli.deferral.skill_one' => '{count} skill ativada excede o orçamento de skills, pelo que só o cabeçalho e um ponteiro chegam ao prompt do sistema — {list}',

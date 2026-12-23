@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => '依日期與模型匯總持久支出帳本',
     'cli.completion.verb.workflow' => '以無頭方式執行已儲存的工作流，報告其狀態，或繼續未完成的執行',
     'cli.completion.verb_argument' => '{verb} 引數',
+    'cli.config.launch_file_gone' => '啟動本工作階段時使用的檔案 {path}（--config）已不存在。在它恢復之前，不再儲存任何內容，包括窗格配置。',
     'cli.deferral.instruction_one' => '有 {count} 個指令檔案被排除在系統提示之外 — {list}',
     'cli.deferral.instruction_other' => '有 {count} 個指令檔案被排除在系統提示之外 — {list}',
     'cli.deferral.skill_one' => '有 {count} 個已啟用的技能超出技能預算，因此只有其標題和一個指標會進入系統提示 — {list}',

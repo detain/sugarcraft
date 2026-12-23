@@ -827,7 +827,7 @@ final class SettingsWriter
         $now = LayeredSettings::decodedFile($path);
         foreach ($set as $key => $value) {
             if (!\array_key_exists($key, $now) || $now[$key] !== $value) {
-                throw new \RuntimeException("{$path} was not updated (is it readable JSON, owned by you and not a link to another account's file?)");
+                throw new \RuntimeException("{$path} was not updated (is it still there, readable JSON, owned by you and not a link to another account's file?)");
             }
         }
 

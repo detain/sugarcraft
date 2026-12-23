@@ -238,6 +238,7 @@ return [
     'cli.completion.verb.usage' => '영구 지출 대장을 일별·모델별로 집계',
     'cli.completion.verb.workflow' => '저장된 워크플로를 헤드리스로 실행하고 상태를 보고하거나 끝나지 않은 실행을 이어갑니다',
     'cli.completion.verb_argument' => '{verb} 인자',
+    'cli.config.launch_file_gone' => '이 세션을 시작한 파일 {path}(--config)이(가) 없어졌습니다. 다시 생길 때까지 창 배치를 포함해 아무것도 저장되지 않습니다.',
     'cli.deferral.instruction_one' => '지침 파일 {count}개가 시스템 프롬프트에서 제외되었습니다 — {list}',
     'cli.deferral.instruction_other' => '지침 파일 {count}개가 시스템 프롬프트에서 제외되었습니다 — {list}',
     'cli.deferral.skill_one' => '활성화된 스킬 {count}개가 스킬 예산을 초과해 제목과 포인터만 시스템 프롬프트에 전달됩니다 — {list}',

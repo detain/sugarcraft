@@ -5,7 +5,11 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Cli;
 
 use PHPUnit\Framework\TestCase;
+use SugarCraft\Code\Background\InheritedLaunch;
 use SugarCraft\Code\Cli\Bootstrap;
+use SugarCraft\Code\Cli\LaunchContext;
+use SugarCraft\Code\Config\Settings\SettingsTier;
+use SugarCraft\Code\Diagnostics\RuntimeNoticeSink;
 use SugarCraft\Code\Cli\PermissionConfigException;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\Permissions\PermissionMode;
@@ -184,6 +188,56 @@ final class BootstrapConfigPathOverrideTest extends TestCase
      * unreadable file is a hard usage error rather than a fallback: this is
      * the policy that moves with the flag.
      */
+    private static function refusalOf(\Closure $do): string
+    {
+        try {
+            $do();
+        } catch (\RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return '';
+    }
+
+    /**
+     * A file with one saved setting in it would be without the rules of the one
+     * that was removed, and a background run would start under it.
+     */
+    public function testAFileThatWasRemovedIsNotMadeAnewByASavedSetting(): void
+    {
+        $override = $this->tempDir . '/elsewhere/launch.json';
+        \file_put_contents($override, '{"permissionRules":[{"pattern":"Bash(rm *)","action":"deny"}]}');
+        Bootstrap::useConfigPath($override);
+        RuntimeNoticeSink::reset();
+        RuntimeNoticeSink::arm(crossFork: false);
+        try {
+            Bootstrap::writeUserConfig(['theme' => 'light']);
+            self::assertSame([], RuntimeNoticeSink::drain());
+            \unlink($override);
+
+            // The layout of the panes, a theme, and one through the settings editor.
+            Bootstrap::writeUserConfig(['layout' => ['v' => 1]]);
+            Bootstrap::writeUserConfig(['theme' => 'dark']);
+            self::assertStringContainsString('was not updated', self::refusalOf(
+                static fn () => LaunchContext::settingsWriter(null)->write(SettingsTier::You, ['maxToolSteps' => 40]),
+            ), 'the editor says that it did not save');
+
+            self::assertFileDoesNotExist($override);
+            $told = RuntimeNoticeSink::drain();
+            self::assertCount(1, $told, 'said once');
+            self::assertStringContainsString($override, $told[0]);
+        } finally {
+            RuntimeNoticeSink::reset();
+        }
+
+        // So the next background run is refused as the first one is.
+        self::assertStringContainsString('cannot be read', self::refusalOf(InheritedLaunch::requireConfig(...)));
+
+        \file_put_contents($override, '{}');
+        Bootstrap::writeUserConfig(['theme' => 'dark']);
+        self::assertStringContainsString('dark', (string) \file_get_contents($override), 'back again, it is written to');
+    }
+
     public function testThePermissionGateIsBuiltFromTheOverrideFile(): void
     {
         Bootstrap::useConfigPath($this->writeOverrideFile([

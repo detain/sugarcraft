@@ -19,7 +19,8 @@ use SugarCraft\Code\Cli\LaunchContext;
  * has when it delegates, not one of the launch, and travels with the work
  * ({@see BackgroundSupervisor::spawnSessionAsync()},
  * {@see DelegatedPermissionGate}); a `/bg` session has a mode of its own. An
- * answer given in the session stays there.
+ * answer given in the session is not packed: it answers what the run asks,
+ * where that is put to the session ({@see BackgroundPermissionRelay}).
  *
  * Only the file's path goes over the command line, which others can read.
  */

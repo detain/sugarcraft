@@ -2160,7 +2160,10 @@ while the operator believes a restrictive one is in force is worse than not
 starting. So is a `--config` with no value at all, or one followed by another
 option (`--config -p "hi"` — where the `-p` must not be eaten as the file name): a
 missing value is indistinguishable from an absent flag once parsed, so
-accepting it is the same silent fall-back to discovery.
+accepting it is the same silent fall-back to discovery. A file that is removed
+while the session runs is not made anew with one saved setting in it, for that
+one would lack the rules: what is to be saved, the layout of the panes included,
+is lost then, which the session says once, and a background run does not start.
 
 Because the named file carries the permission policy, it is held to the **same
 standard as `~/.candy-code/config.json`**: the agent may read it and never write it

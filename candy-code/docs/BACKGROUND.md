@@ -163,9 +163,12 @@ separate line when the process is up.
 - A dispatched workflow run's summary names its full report,
   `<workflows dir>/.running/<runId>.report.md`. The run has no wall-clock bound
   of its own; each stage agent is held to its stage's timeout.
-- A background session has no one at its terminal to answer a permission prompt. A
-  call that needs approval is refused at the daemon's console approver, unless your
-  permission rules already allow it. Set those rules before you start the session.
+- A call of a background session that needs approval is put to you by the terminal
+  or the server that started it, with the answers it would have in the turn. What you
+  allowed for the session answers the calls it covers in its background runs in the
+  same directory, and an "always" given to one holds for the others too. With no
+  terminal or server open to answer in time the call is refused, so set your
+  permission rules before you leave a run alone.
 - A background session, a `/bg` task as well as a workflow run or a background `Task`,
   reads the settings of the launch that started it: the file `--config` named (its
   provider, permission mode and rules, not those of `~/.candy-code/config.json`), and
@@ -173,8 +176,7 @@ separate line when the process is up.
   ends the session before anything runs. Work handed over by the session, a workflow
   run, its resume or a `Task`, starts in the mode the session is in at that moment,
   however it was launched; on a server, never in a wider one than the server admitted
-  it with. An answer you gave in the
-  session, "always allow" among them, stays there
+  it with
   ([`PERMISSIONS.md`](PERMISSIONS.md#a-sub-agents-mode)).
 - `/fork` shares the spawn path, and `/bg` has no argument-less form. An empty `/bg`
   prints usage. It does not background the live conversation.

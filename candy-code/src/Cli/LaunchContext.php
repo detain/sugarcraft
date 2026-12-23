@@ -3133,4 +3133,25 @@ final class LaunchContext
 
         return new PaneAutoShow([], $toggled);
     }
+
+    /**
+     * Whether the file `--config` named was removed since the launch. It is not
+     * made anew with one saved setting in it: that file would be without the
+     * permission rules of the one it replaces, and the next background run
+     * would take it for the file it was launched with
+     * ({@see \SugarCraft\Code\Background\InheritedLaunch::requireConfig()}).
+     * What was to be saved is lost, which is said once.
+     */
+    public static function configFileIsGone(): bool
+    {
+        $overrides = self::launchOverrides();
+        if (!$overrides->configFileIsGone()) {
+            return false;
+        }
+        if ($overrides->tellsConfigLoss()) {
+            \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::warn(\SugarCraft\Code\Lang::t('cli.config.launch_file_gone', ['path' => (string) $overrides->configPathOverride()]));
+        }
+
+        return true;
+    }
 }

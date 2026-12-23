@@ -276,6 +276,7 @@ return [
     'cli.completion.verb.usage' => 'Roll up the durable spend ledger by day and model',
     'cli.completion.verb.workflow' => 'Run a saved workflow headlessly, report its status, or go on with a run that did not finish',
     'cli.completion.verb_argument' => '{verb} argument',
+    'cli.config.launch_file_gone' => '{path}, the file this session was launched with (--config), is gone. Nothing more is saved, the layout of the panes included, until it is back.',
     'cli.deferral.instruction_one' => '{count} instruction file was left out of the system prompt — {list}',
     'cli.deferral.instruction_other' => '{count} instruction files were left out of the system prompt — {list}',
     'cli.deferral.skill_one' => '{count} enabled skill is over the skill budget, so only its heading and a pointer reach the system prompt — {list}',

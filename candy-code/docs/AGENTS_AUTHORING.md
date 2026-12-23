@@ -5,7 +5,7 @@ delegation target and tunes it. Presets are discovered at launch, merged into a
 roster, and shown by `/agents`.
 
 This page documents what the frontmatter *does* on this checkout, which is
-narrower than what it declares. `AgentPreset` carries twenty-one fields and the path that puts a preset onto
+narrower than what it declares. `AgentPreset` carries twenty-two fields and the path that puts a preset onto
 the roster reads every one of them onto the `Agent` row except the presenting
 filter `mode`, which stops at the preset itself (see the table below). The per-field
 account is below rather than implied, because a preset whose
@@ -230,14 +230,15 @@ carrying both is asking for the declared one.
 ### Which fields reach the roster
 
 `Bootstrap::agentRoster()` maps each preset through `Agent::fromPreset()`; across
-that path **every one of the twenty-one** `AgentPreset` fields is accounted for —
-twenty carried onto the `Agent` row, `mode` read and stopped at the preset
+that path **every one of the twenty-two** `AgentPreset` fields is accounted for —
+twenty-one carried onto the `Agent` row, `mode` read and stopped at the preset
 (below):
 `name`, `description`, `initialPrompt`, `model` (`inherit`/empty → the
 launch's model), `tools`, `skills`, `disallowedTools`, `maxTurns`, `timeout`,
 `mcpServers`, `memory`, `background`, `effort`, `isolation`, `jailAllow`, `color`,
 `source`, `sourcePath`, `bashPatternsOnly` (set by an import, never by a
-file's own key), `mode`, and — gated on provenance, alone among them —
+file's own key), `declaresDefaultMode` (whether the file asks for the default
+mode by name), `mode`, and — gated on provenance, alone among them —
 `permissionMode`. `mode` sits inside the count but outside the crossing: the
 presenting filter is read and validated by the registry and travels
 on the preset, yet never lands on the row — the Agent is constructed only
