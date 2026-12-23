@@ -205,24 +205,22 @@ final class GitHardeningTest extends TestCase
 
     public function testTermIgnoringChildEscalatesToSigkillAfterBoundedGrace(): void
     {
-        // Only meaningful when PHP can trap signals in the child.
-        $probe = Process::run(['php', '-r', 'exit(function_exists("pcntl_signal") ? 0 : 1);']);
-        if ($probe['exit'] !== 0) {
-            $this->markTestSkipped('child PHP lacks pcntl for the TERM-ignoring fixture');
+        if (\PHP_OS_FAMILY === 'Windows') {
+            $this->markTestSkipped('Windows has no SIGTERM to ignore');
         }
 
+        // The shell ignores SIGTERM before anything else and the sleeper keeps
+        // that over exec; the limit leaves a busy host time to start the shell.
+        $limit = 1.5;
         $start = microtime(true);
-        $r     = Process::run([
-            'php', '-r',
-            'pcntl_signal(SIGTERM, function () {}); while (true) { usleep(10000); }',
-        ], null, 0.4);
-        $wall = microtime(true) - $start;
+        $r     = Process::run(['sh', '-c', "trap '' TERM; exec sleep 30"], null, $limit);
+        $wall  = microtime(true) - $start;
 
         self::assertTrue($r['timedOut']);
         // Grace honored (child could not die before ~timeout+grace) and the
         // KILL rung bounded the wait (no unbounded proc_close hang).
         self::assertGreaterThan(
-            0.4 + Process::TERMINATE_GRACE_SECONDS - 0.1,
+            $limit + Process::TERMINATE_GRACE_SECONDS - 0.1,
             $wall,
             'ladder killed before the grace window elapsed',
         );
