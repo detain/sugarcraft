@@ -224,6 +224,8 @@ final class ChatTextTest extends TestCase
     #[TestWith(['see @https://example.com/a', ['WebFetch', 'deny'], 'named', 0])]
     #[TestWith(['see @https://example.com/a', ['WebFetch', 'ask'], 'none', 0])]
     #[TestWith(['see @mcp:docs:file://a', ['mcp__docs__*', 'deny'], 'named', 0])]
+    #[TestWith(['see @mcp:my_docs:file://a', ['mcp__my_5Fdocs__*', 'deny'], 'named', 0])]
+    #[TestWith(['see @mcp:docs:file://a', ['mcp__docs__read_5Fresource', 'deny'], 'named', 0])]
     #[TestWith(['see $howto', ['Skill(howto)', 'deny'], 'named', 0])]
     #[TestWith(['see $howto', ['Skill', 'allow'], 'none', 1])]
     #[TestWith(['/howto now', ['Skill(howto)', 'deny'], 'named', 0])]

@@ -1824,7 +1824,7 @@ rules, mode and guard hooks (`src/Host/ChatTextJudge.php`):
 | `@path` | `Read(path)`; a path outside the project is refused |
 | `@diff`, `@pr:12` | `Bash(git diff)`, `Bash(gh pr diff 12)` |
 | `@https://…` | `WebFetch(…)` |
-| `@mcp:server:…` | `mcp__server__read_resource` |
+| `@mcp:server:…` | `mcp__server__read_5Fresource`, the name of such a tool of that server: a character other than a letter, a digit or `-` is spelled by its code |
 | `@session:…` | `Recall`, and only for a named approver: the mention reads any conversation, the tool its own |
 | `$skill`, `/skill` | `Skill(name)` |
 

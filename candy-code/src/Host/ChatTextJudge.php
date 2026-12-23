@@ -9,6 +9,7 @@ use SugarCraft\Code\Backend\CallForecast;
 use SugarCraft\Code\Lang;
 use SugarCraft\Code\Permissions\PermissionDecision;
 use SugarCraft\Code\ToolCall;
+use SugarCraft\Code\Tools\McpToolBridge;
 use SugarCraft\Code\Tools\PathJail;
 use SugarCraft\Core\Util\PathJail as CorePathJail;
 
@@ -205,7 +206,7 @@ final class ChatTextJudge
             // one, also somebody else's, so the tool's own answer is not enough.
             'session' => $this->refusal(new ToolCall('Recall', ['ref' => $keyword])) ?? $this->needsNamed(),
             'mcp' => $this->refusal(new ToolCall(
-                'mcp__' . explode(':', $rest, 2)[0] . '__read_resource',
+                McpToolBridge::wireNameFor(explode(':', $rest, 2)[0], 'read_resource'),
                 ['uri' => explode(':', $rest, 2)[1] ?? ''],
             )),
             // Attaches one sentence that names the agent; the model's own call is judged when it makes it.
