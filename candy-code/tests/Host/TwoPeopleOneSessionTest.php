@@ -270,6 +270,35 @@ final class TwoPeopleOneSessionTest extends TestCase
         self::assertSame(['later' => 'removed', self::touch('jane') => 'sent'], array_column($left, 'reason', 'text'), 'those who follow the queue are told what became of each');
     }
 
+    /** A command file with a shell line leaves the queue and is prepared first, so no turn says that it was sent. */
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function testWhatGoesOnIsNotCalledRemovedBeforeItsTurnBegins(bool $stop): void
+    {
+        $chat = GuardedSession::open(static fn (string $root): array => [new Bash($root)], files: ['.candy-code/commands/slow.md' => "---\ndescription: slow\n---\nSay !`echo prepared`\n"]);
+        try {
+            $jane = $chat->authorize('Jane', GuardedSession::policy(['Read']));
+            $john = $chat->authorize('John', GuardedSession::policy(['Bash'], commands: ['slow']));
+            $chat->hold();
+            $chat->send('WAIT', $jane);
+            $chat->send('/slow', $john);
+            if ($stop) {
+                $chat->send('later', $jane);
+                self::assertSame(['cancelled' => true, 'mode' => 'hard', 'cleared' => 1], $chat->cancel($jane));
+            } else {
+                $chat->authorize('Jane', GuardedSession::policy());
+            }
+            $chat->reap();
+            $chat->release();
+            $chat->settle();
+
+            self::assertNotSame([], preg_grep('/Say prepared/', $chat->read()));
+            self::assertEquals(['/slow' => 'sent'] + ($stop ? ['later' => 'removed'] : []), array_column($chat->events(SessionEvent::TURN_DEQUEUED), 'reason', 'text'));
+        } finally {
+            $chat->close();
+        }
+    }
+
     public function testAStopThatStopsNothingDropsNothing(): void
     {
         $this->chat->hold();

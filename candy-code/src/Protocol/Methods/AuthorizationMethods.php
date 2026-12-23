@@ -132,7 +132,7 @@ final class AuthorizationMethods
             $refusal = AccessRefusal::notGuarded();
             throw RpcError::of(ErrorCode::Conflict, $refusal->message, $refusal->kind);
         }
-        $feed->reconcileQueue('removed');
+        $feed->reconcileQueue();
 
         return [self::PARAM => $id];
     }
