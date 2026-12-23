@@ -604,9 +604,13 @@ above: each one is a sized widget (`setSize()` then `render()` onto a
 
 ### Which family? — the decision rule
 
-Four names appear twice in this library — `Chart`, `Heatmap`, `Sparkline` and
-`Bar` — once among the `view()` renderers above, once among the `render()`
-widgets below. Neither spelling is an alias of the other, and no rename is
+Seven short names appear twice in this library. Four are chart classes —
+`Chart`, `Heatmap`, `Sparkline` and `Bar` — once among the `view()` renderers
+above, once among the `render()` widgets below. The other three — `Canvas`,
+`Cell` and `Graph` — collide between `Charts\Canvas\*` and `Charts\Plot\**`
+as well (`Charts\Plot\Canvas\Canvas`, `Charts\Plot\Foundation\Cell`,
+`Charts\Plot\Graph\Graph`); each pair sits on opposite sides of the same
+family split. Neither spelling is an alias of the other, and no rename is
 planned: it would break every consumer of both families to settle a
 documentation-grade ambiguity. Pick by the door you paint through.
 
@@ -615,7 +619,7 @@ documentation-grade ambiguity. Pick by the door you paint through.
 | a one-shot terminal chart you `echo` — a report, CLI output, one string of ANSI | `Charts\Chart\Chart` and the Components table above (`Charts\BarChart\*`, `Charts\LineChart\*`, `Charts\Heatmap\*`, `Charts\Sparkline\*`, …) | `view(): string` — the object paints itself in one call; no size negotiation |
 | a sized dashboard widget with thresholds and color ramps that lives in a grid | `Charts\Plot\Chart\*` and the rest of `Charts\Plot\**` below | `setSize()` then `render(): string` — the widget reports `innerSize()` so its container can place it |
 
-The four collisions, resolved:
+The four chart collisions, resolved:
 
 | Family 1 (`view()`) | Family 2 (`render()`) | How they differ |
 |---|---|---|
