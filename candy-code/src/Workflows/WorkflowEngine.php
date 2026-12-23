@@ -1319,6 +1319,33 @@ final class WorkflowEngine implements WorkflowEngineInterface
         return WorkflowRunId::isValid($runId) && (self::readOwnJson($this->planFilePath($runId))['saved'] ?? null) === true;
     }
 
+    /**
+     * What plan run $runId goes on with when nobody hands it a plan: for a
+     * workflow the user saved its file as it is now, as for a run of the shell
+     * ({@see resumeSaved()}), for a plan written in a call the stored one.
+     *
+     * @return array{plan: string, workflow: Workflow, saved: ?string, edited: bool} the text, what it says, the name
+     *         it is saved under, and whether that file is another one than the run had
+     * @throws WorkflowNotRunningException when no plan is stored for it, or the workflow's file is gone
+     * @throws WorkflowLoadException when the plan no longer parses
+     */
+    public function planToResume(string $runId): array
+    {
+        $plan = $this->storedPlan($runId);
+        $stored = self::readOwnJson($this->planFilePath($runId)) ?? [];
+        if (($stored['saved'] ?? null) !== true) {
+            return ['plan' => $plan, 'workflow' => $this->registry->fromYamlString($plan, self::PLAN_SOURCE), 'saved' => null, 'edited' => false];
+        }
+        // One from before the name was stored: the plan's own name is the file's as a rule.
+        $name = is_string($stored['savedAs'] ?? null) ? $stored['savedAs'] : $this->registry->fromYamlString($plan, self::PLAN_SOURCE)->name;
+        $file = $this->registry->loadsPhp($name) ? null : $this->registry->yamlDefinition($name);
+        if ($file === null) {
+            throw new WorkflowNotRunningException("Workflow run {$runId} was not resumed: the YAML file of its workflow \"{$name}\" is not there any more under that name, or not in this project. The run's record is kept, so it can be resumed once the file is back");
+        }
+
+        return ['plan' => $file['text'], 'workflow' => $this->registry->fromYamlString($file['text'], $file['path']), 'saved' => $name, 'edited' => $file['text'] !== $plan];
+    }
+
     /** @throws WorkflowNotRunningException when $runId is not the ID of a Workflow-tool run */
     private static function refuseOtherIds(string $runId): void
     {
@@ -2268,10 +2295,10 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * No SIGINT/SIGTERM handlers, for the reason {@see runWorkflow()} gives.
      *
      * @param array<string, mixed> $context
-     * @param bool $saved whether $planYaml is a workflow the user saved, not one written in the call
+     * @param ?string $saved the name $planYaml is saved under as a workflow of the user's; null for a plan written in the call
      * @throws \InvalidArgumentException When a context key is reserved, or $budgetTokens is below 1.
      */
-    public function runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null, bool $saved = false): WorkflowResult
+    public function runPlan(Workflow $workflow, string $planYaml, array $context = [], ?CancellationSource $cancellation = null, ?int $budgetTokens = null, ?string $saved = null): WorkflowResult
     {
         self::refuseReservedContextKeys($context);
         if ($budgetTokens !== null && $budgetTokens < 1) {
@@ -2286,7 +2313,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->pruneRuns($runId);
             $this->runStartedSink?->__invoke($runId, $workflow, $this->startedBy[$runId] ?? null);
 
-            return $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $context, 0, [], $cancellation, $saved));
+            return $this->underBudget($budgetTokens, fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $context, 0, [], $cancellation, $saved !== null));
         } finally {
             WorkflowRunLease::release(\dirname($this->planFilePath($runId)), $runId);
         }
@@ -2294,8 +2321,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * P1-8: resume Workflow-tool run $runId with $workflow — the plan as it
-     * stands now, possibly edited; null re-reads the stored plan, which is
-     * what `/workflow resume <runId>` does.
+     * stands now, possibly edited; null takes what {@see planToResume()} says,
+     * which is what `/workflow resume <runId>` does.
      *
      * THE LONGEST-UNCHANGED-PREFIX RULE. Walking the plan's stages in order
      * against the record's settled rows (successes and `when:` skips, up to
@@ -2324,13 +2351,13 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * resuming often enough.
      *
      * @param ?array<string, mixed> $context
-     * @param bool $saved whether $planYaml is a workflow the user saved; the stored plan carries its own answer
+     * @param ?string $saved the name $planYaml is saved under as a workflow of the user's; not read when none is given
      * @throws WorkflowNotRunningException When $runId names no Workflow-tool run (unknown, or a saved workflow's
      *                                      run), it has no stored plan, or its writer is live in another process.
-     * @throws WorkflowLoadException When the stored plan no longer parses.
+     * @throws WorkflowLoadException When the plan to run no longer parses.
      * @throws \InvalidArgumentException When a context key is reserved, or $budgetTokens is below 1.
      */
-    public function resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationSource $cancellation = null, ?int $budgetTokens = null, bool $saved = false): WorkflowResult
+    public function resumePlan(string $runId, ?Workflow $workflow = null, ?string $planYaml = null, ?array $context = null, ?CancellationSource $cancellation = null, ?int $budgetTokens = null, ?string $saved = null): WorkflowResult
     {
         if ($budgetTokens !== null && $budgetTokens < 1) {
             throw new \InvalidArgumentException("a workflow token budget must be at least 1, got {$budgetTokens}");
@@ -2366,11 +2393,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
             WorkflowResumeRequest::discard(\dirname($planFile), $runId);
 
             if ($planYaml === null || $workflow === null) {
-                // The stored plan runs again, so whose plan it is stays as it was.
-                $planYaml = $stored['plan'];
-                $saved = ($stored['saved'] ?? null) === true;
+                ['plan' => $planYaml, 'workflow' => $current, 'saved' => $saved] = $this->planToResume($runId);
+                $workflow ??= $current;
             }
-            $workflow ??= $this->registry->fromYamlString($planYaml, self::PLAN_SOURCE);
             $storedContext = is_array($stored['context'] ?? null) ? $stored['context'] : [];
             $context ??= $storedContext;
             self::refuseReservedContextKeys($context);
@@ -2380,6 +2405,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
             }
             [$carry, $prior, $changed] = $data === null ? [0, [], []] : $this->resumeCredit($workflow, $data, self::contextRecord($context));
             $prior['spentBefore'] = self::recordedSpend($data ?? []);
+            $prior['editedFile'] = $saved !== null && $planYaml !== $stored['plan'] ? $saved : null;
             $runContext = $carry > 0 || isset($prior['loopRound']) || isset($prior['mapProgress'])
                 ? [...array_diff_key(self::recordedContext($workflow, $data, $carry), array_flip($changed ?? [])), ...$context]
                 : $context;
@@ -2395,7 +2421,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
             return $this->underBudget(
                 $budgetTokens,
-                fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $runContext, $carry, $prior, $cancellation, $saved),
+                fn (): WorkflowResult => $this->runPlanFrom($runId, $workflow, $runContext, $carry, $prior, $cancellation, $saved !== null),
             )->withStagesCarried($carry)->withTokensBefore($prior['spentBefore']['tokens']);
         } finally {
             WorkflowRunLease::release(\dirname($planFile), $runId);
@@ -2655,6 +2681,8 @@ final class WorkflowEngine implements WorkflowEngineInterface
      * written, claimed or refused.
      *
      * @param ?array<array-key, mixed> $context
+     * @throws WorkflowNotRunningException without a $workflow, as {@see planToResume()} does
+     * @throws WorkflowLoadException likewise
      */
     public function resumePreview(string $runId, ?Workflow $workflow = null, ?array $context = null): ?PlanResumePreview
     {
@@ -2662,7 +2690,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
         if ($stored === null || !is_string($stored['plan'] ?? null)) {
             return null;
         }
-        $workflow ??= $this->registry->fromYamlString($stored['plan'], self::PLAN_SOURCE);
+        $workflow ??= $this->planToResume($runId)['workflow'];
         $storedContext = is_array($stored['context'] ?? null) ? $stored['context'] : [];
         $context ??= $storedContext;
         $stages = $this->stagesAsRun($workflow);
@@ -2980,7 +3008,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<string, mixed> $context
      */
-    private function claimPlanRunId(string $planYaml, array $context, bool $saved): string
+    private function claimPlanRunId(string $planYaml, array $context, ?string $saved): string
     {
         $digest = substr(hash('sha256', $planYaml), 0, 8);
         $directory = \dirname($this->getPauseFilePath(self::PLAN_RUN_PREFIX . $digest . '-1'));
@@ -3025,7 +3053,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<string, mixed> $context
      */
-    public function claimPlanRun(string $planYaml, array $context = [], bool $saved = false): string
+    public function claimPlanRun(string $planYaml, array $context = [], ?string $saved = null): string
     {
         $runId = $this->claimPlanRunId($planYaml, $context, $saved);
         $this->pruneRuns($runId);
@@ -3039,7 +3067,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
      *
      * @param array<string, mixed> $context
      */
-    private function storePlan(string $runId, string $planYaml, array $context, bool $saved): void
+    private function storePlan(string $runId, string $planYaml, array $context, ?string $saved): void
     {
         // The plan once more as a file to edit and hand back. It is written only
         // when the plan is another one: a resume that says nothing of the plan
@@ -3061,9 +3089,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
                 'plan' => $planYaml,
                 'context' => $context,
                 // Absent or false: the plan was written in a call.
-                'saved' => $saved,
+                'saved' => $saved !== null,
                 'storedAt' => (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM),
-            ] + (($this->startedBy[$runId] ?? null) === null ? [] : ['session' => $this->startedBy[$runId]]));
+            ] + ($saved === null ? [] : ['savedAs' => $saved]) + (($this->startedBy[$runId] ?? null) === null ? [] : ['session' => $this->startedBy[$runId]]));
     }
 
     /** @throws WorkflowNotRunningException when $runId was a run that has been pruned */
@@ -3185,7 +3213,7 @@ final class WorkflowEngine implements WorkflowEngineInterface
 
     /**
      * P2-2: stream every announcement as it is made — `$sink($line, $meta)`
-     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round|optional|closing|started-over,
+     * with `$meta = ['kind' => announce|truncation|casualties|budget|ceiling|messages|command-retry|review-round|optional|closing|started-over|edited,
      * 'stage' => ?string, 'workflowId' => string]`. Called synchronously on
      * the run's own path; a sink that throws is the caller's bug and is
      * swallowed so it can never break the run. Null (the default) streams
@@ -4691,6 +4719,9 @@ final class WorkflowEngine implements WorkflowEngineInterface
             $this->modelAliases = null;
             $this->announceRunId = $resolvedWorkflowId;
             $this->announceStage = null;
+            if (is_string($prior['editedFile'] ?? null)) {
+                $this->announce("The file of the workflow \"{$prior['editedFile']}\" was edited since this run last started; the run goes on with it as it is now.", 'edited', null);
+            }
             if ($loadPath !== null && !isset($this->planRuns[$interruptId])) {
                 // A plan run was announced when it was claimed.
                 $this->runStartedSink?->__invoke($resolvedWorkflowId, $workflow, $this->startedBy[$interruptId] ?? null);

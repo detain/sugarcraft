@@ -136,12 +136,13 @@ How to keep them:
   unchanged is **carried** at zero cost; the first changed, failed or unsettled stage and every
   stage after it run live. Omit `context` to reuse the run's own; one that changes a key a
   finished stage read is refused with the keys and stages named, unless you add `restart: true`.
-  `resumeFrom` alone runs the stored plan again; `dryRun: true` beside it says what would be
-  carried. To iterate, edit the plan (the launch message names a `plan.yaml` to copy) and resume
+  `resumeFrom` alone runs the stored plan again, or, when the run is of a saved workflow, that
+  workflow's file as it is now; `dryRun: true` beside it says what would be carried. To iterate, edit the plan (the launch message names a `plan.yaml` to copy) and resume
   from the same `runId`. `/workflow status|resume <runId>` reach the same record.
-- A run of a saved workflow started from a shell or with `/workflow run` has an ID like
-  `deploy-1a2b3c4d`. Pass it as `resumeFrom` alone: it goes on, in this turn, with the
-  workflow's file as it is now, so edit that file first if the run failed on it.
+- A run of a saved workflow always goes on with the workflow's file as it is now, so edit that
+  file first if the run failed on it, then pass the ID as `resumeFrom` alone. `/workflow run`
+  gives a run to the background under a `plan-…` ID; one from a shell or with `--wait` has an ID
+  like `deploy-1a2b3c4d` and goes on in this turn only.
 
 **Saved files.**
 

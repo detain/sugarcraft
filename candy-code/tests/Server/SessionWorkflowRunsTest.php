@@ -388,7 +388,7 @@ final class SessionWorkflowRunsTest extends TestCase
     private function savedRun(): void
     {
         $this->engine->setSession($this->session);
-        $this->run = $this->engine->claimPlanRun(self::SURVEY, saved: true);
+        $this->run = $this->engine->claimPlanRun(self::SURVEY, saved: 'survey');
         WorkflowProgressJournal::forRun($this->engine->runRecordDirectory(), $this->run)->runStarted($this->run, 'survey', ['look'], $this->session);
     }
 

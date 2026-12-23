@@ -150,11 +150,12 @@ final class ResumableRuns
         $runs = [];
         foreach (glob($this->recordDirectory . '/*.json') ?: [] as $file) {
             $facts = WorkflowRecordFacts::of($file);
-            if ($facts === null || (($facts['planRun'] ?? null) === true && !$this->isSavedPlan(basename($file, '.json')))) {
+            $plan = ($facts['planRun'] ?? null) === true ? $this->savedPlan(basename($file, '.json')) : null;
+            if ($facts === null || (($facts['planRun'] ?? null) === true && $plan === null)) {
                 continue;
             }
             $run = $this->describe($file, $facts);
-            if ($run['name'] === $name || (($facts['planRun'] ?? null) !== true && (basename($file, '.json') === $name || ($facts['workflowPath'] ?? null) === $name))) {
+            if ($run['name'] === $name || $plan === $name || ($plan === null && (basename($file, '.json') === $name || ($facts['workflowPath'] ?? null) === $name))) {
                 $runs[] = $run;
             }
         }
@@ -163,12 +164,16 @@ final class ResumableRuns
         return $runs;
     }
 
-    /** Whether plan run $runId runs a workflow the user saved, as `/workflow run` hands it to the daemon. */
-    private function isSavedPlan(string $runId): bool
+    /**
+     * The name of the workflow the user saved that plan run $runId runs, as
+     * `/workflow run` hands it to the daemon: '' when it was not stored, null
+     * for a plan written in a call.
+     */
+    private function savedPlan(string $runId): ?string
     {
         $stored = json_decode((string) @file_get_contents($this->recordDirectory . '/' . $runId . '.plan'), true);
 
-        return is_array($stored) && ($stored['saved'] ?? null) === true;
+        return is_array($stored) && ($stored['saved'] ?? null) === true ? (string) ($stored['savedAs'] ?? '') : null;
     }
 
     /**

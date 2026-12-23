@@ -91,7 +91,7 @@ final class WorkflowToolBackgroundTest extends TestCase
         $result = $this->daemonTool(new ScriptedProvider([]), $workflows, $spawned)->execute(['resumeFrom' => $runId]);
 
         self::assertSame([], $spawned);
-        self::assertStringStartsWith("Foreground note: a saved workflow's run that was not started through this tool goes on only in the process that resumes it. The run executes here instead. Workflow 'review' failed", $result->content());
+        self::assertStringStartsWith("Foreground note: this run was started from a shell or with `/workflow run --wait`, and such a run can only be resumed in the foreground. The run executes here instead. Workflow 'review' failed", $result->content());
     }
 
     /**
@@ -346,7 +346,37 @@ final class WorkflowToolBackgroundTest extends TestCase
         self::assertSame($runId, $spawned[1]['delegation']['workflowRun'], 'the same run resumes');
         $token = $spawned[1]['delegation']['resumeToken'] ?? '';
         self::assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $token, 'the daemon is told which staged edit is its own');
-        self::assertSame(['plan' => $edited, 'saved' => false, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId, $token), 'the daemon will run the edit');
+        self::assertSame(['plan' => $edited, 'saved' => null, 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId, $token), 'the daemon will run the edit');
+    }
+
+    /** Of a workflow the user saved the file counts, not the text it had when the run began. */
+    public function testAResumeByIdAloneRunsTheFileOfASavedWorkflow(): void
+    {
+        $workflows = $this->root();
+        $spawned = [];
+        $provider = new ScriptedProvider([new CompleteResponse(content: 'done')]);
+        $tool = $this->daemonTool($provider, $workflows, $spawned);
+        file_put_contents($workflows . '/ship.yaml', "name: bg\nstages:\n  - name: a\n    prompt: first\n");
+        $tool->execute(['workflow' => 'ship']);
+        $runId = $spawned[0]['delegation']['workflowRun'];
+        self::assertStringNotContainsString('was edited since', $tool->execute(['resumeFrom' => $runId])->content());
+        $edited = "name: bg\nstages:\n  - name: a\n    prompt: second\n";
+        file_put_contents($workflows . '/ship.yaml', $edited);
+        $note = 'The file of the workflow "ship" was edited since the run last started; it goes on with the file as it is now.';
+        self::assertStringContainsString($note, $tool->execute(['resumeFrom' => $runId, 'dryRun' => true])->content());
+
+        $launched = $tool->execute(['resumeFrom' => $runId]);
+
+        self::assertStringContainsString($note, $launched->content());
+        self::assertStringContainsString('(with the file of the workflow "ship" as it is then)', $launched->content());
+        self::assertSame(['plan' => $edited, 'saved' => 'ship', 'context' => null], WorkflowResumeRequest::take($workflows . '/.running', $runId, $spawned[2]['delegation']['resumeToken'] ?? ''), 'the daemon will run the file');
+        self::assertFalse($tool->execute(['resumeFrom' => $runId, 'background' => false])->isError());
+        self::assertStringContainsString('second', print_r($provider->requests[0]->messages, true));
+        unlink($workflows . '/ship.yaml');
+        $refused = $tool->execute(['resumeFrom' => $runId]);
+        self::assertTrue($refused->isError());
+        self::assertStringContainsString('the YAML file of its workflow "ship" is not there any more', $refused->content());
+        self::assertCount(3, $spawned);
     }
 
     /**

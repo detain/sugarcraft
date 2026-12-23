@@ -31,6 +31,7 @@ use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunRetention;
 
 /**
@@ -117,14 +118,29 @@ final class WorkflowDaemonControlTest extends TestCase
     public function testANameTakesUpTheRunTheDaemonHadOfThatWorkflow(): void
     {
         $engine = $this->engine();
-        $runId = $engine->claimPlanRun("name: ship\nstages:\n  - name: a\n    prompt: go\n", saved: true);
+        $runId = $engine->claimPlanRun("name: ship\nstages:\n  - name: a\n    prompt: go\n", saved: 'ship');
         $directory = $engine->runRecordDirectory();
         WorkflowProgressJournal::forRun($directory, $runId)->runStarted($runId, 'ship', ['a'], 'conv-1', ResumableRuns::place(null));
         file_put_contents($directory . '/' . $runId . '.json', json_encode(['workflowId' => $runId, 'planRun' => true, 'status' => 'failed']));
 
-        $result = (new WorkflowCommand())->run($this->context(new BackgroundSupervisor(tempRoot: $this->dir)), '/workflow resume ship');
+        $context = $this->context(new BackgroundSupervisor(tempRoot: $this->dir));
+        file_put_contents($this->workflows . '/ship.yaml', "name: ship\nstages:\n  - name: a\n    prompt: go\n");
+        $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
 
         self::assertSame(Lang::t('host.workflow.resume_background', ['id' => $runId]), self::lastRow($result));
+
+        $edited = "name: ship\nstages:\n  - name: a\n    prompt: go on\n";
+        file_put_contents($this->workflows . '/ship.yaml', $edited);
+        $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
+
+        self::assertSame(Lang::t('host.workflow.resume_background', ['id' => $runId]) . ' ' . Lang::t('host.workflow.resume_edited', ['name' => 'ship']), self::lastRow($result));
+        $token = json_decode((string) file_get_contents(WorkflowResumeRequest::pathFor($directory, $runId)), true)['token'];
+        self::assertSame(['plan' => $edited, 'saved' => 'ship', 'context' => null], WorkflowResumeRequest::take($directory, $runId, $token), 'what the daemon is handed');
+
+        unlink($this->workflows . '/ship.yaml');
+        $result = (new WorkflowCommand())->run($context, '/workflow resume ship');
+        self::assertStringContainsString('the YAML file of its workflow "ship" is not there any more', self::lastRow($result));
+        self::assertSame([], $result->effects);
     }
 
     public function testResumeIsRefusedWhileTheDaemonStillRunsTheRun(): void

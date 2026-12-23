@@ -2743,7 +2743,8 @@ paused at once: a new run never takes over the record of one that can still be
 resumed. A `Workflow` tool run's ID
 (`plan-1a2b3c4d-1`, from its result) works here too: `status <runId>` reads
 its kept record and stage ledger (`completed`, `failed`, `cancelled` or
-`paused`), and `resume <runId>` resumes it from its stored plan and context
+`paused`), and `resume <runId>` resumes it with its stored context, from its
+stored plan or, for a saved workflow, from that workflow's file as it is now,
 under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-tool)
 — the record is kept, not consumed, so a tool run can be resumed again.
 
@@ -2777,8 +2778,12 @@ under the [longest-unchanged-prefix rule](#model-authored-plans-the-workflow-too
   the [longest unchanged prefix](#model-authored-plans-the-workflow-tool) of
   the finished stages, the finished items, agents and inner stages of the one
   that was not. The workflow file is read again, so fix what made the run fail
-  and resume; a stage you edited runs again, and so do those after it. (A run
-  the daemon had goes on from the plan it stored, not from the edited file.) A
+  and resume; a stage you edited runs again, and so do those after it. That
+  holds for a run the daemon had as well: when its file was edited since, the
+  answer and the report say so. When the file is gone, has another name or does
+  not load, the resume is refused with that reason and the run's record stays.
+  Only a plan that was written in a call of the `Workflow` tool has no file and
+  goes on from what the run stored. A
   run that can be resumed says so in the last line of its report, and
   `/workflow list` and `status` name the command.
 - **Nothing left to do is said, not run.** A run that completed is not resumed:
@@ -3172,7 +3177,9 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   prefix to resume.
 - **`resumeFrom: <runId>` carries the longest unchanged prefix.** Call again
   with the plan as it stands now and the ID, or with the ID alone to run the
-  plan the run stored; that one is linted again like any other. The
+  plan the run stored, or the file as it is now when the run is of a saved
+  workflow (the answer says when that was edited since); it is linted again like
+  any other. The
   engine walks the plan's stages against the record's settled rows
   (successes and `when:` skips, up to the first failure): stage *i* is
   **carried** — its row, output and context reused, nothing dispatched, no
@@ -3208,7 +3215,8 @@ and an optional `resumeFrom` run ID (with `restart` beside it):
   returned.`
 - **`resumeFrom` takes a run started from a shell too.** The ID of a saved
   workflow's run (`deploy-1a2b3c4d`, from `candy-code workflow run` or
-  `/workflow run`) goes on as `/workflow resume` would: with the workflow's file
+  `/workflow run --wait`; one that `/workflow run` gave to the background has a
+  `plan-…` ID) goes on as `/workflow resume` would: with the workflow's file
   as it is now and the context the run was started with, under this session's
   tools and permissions. Give the ID alone, with `dryRun: true` to see what is
   carried first; a `plan`, `workflow` or `context` beside it is refused, so to

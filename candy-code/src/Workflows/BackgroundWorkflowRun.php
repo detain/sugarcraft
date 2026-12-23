@@ -202,29 +202,32 @@ final class BackgroundWorkflowRun
     }
 
     /**
-     * The plan, its YAML, the context this resume runs with and whether the
-     * plan is a workflow the user saved: the staged
+     * The plan, its YAML, the context this resume runs with and the name the
+     * plan is saved under as a workflow of the user's: the staged
      * request's when one was left for this daemon, else the stored plan with
      * the stored context (null). A request staged for another daemon is
      * stale and is discarded by the take.
      *
-     * @return array{0: Workflow, 1: string, 2: ?array<string, mixed>, 3: bool}
+     * @return array{0: Workflow, 1: string, 2: ?array<string, mixed>, 3: ?string}
      */
     private function planToRun(WorkflowRegistry $registry, string $recordDirectory, string $runId, ?string $resumeToken): array
     {
         $staged = WorkflowResumeRequest::take($recordDirectory, $runId, $resumeToken);
         $planYaml = $staged['plan'] ?? null;
-        $saved = $staged['saved'] ?? false;
+        $saved = $staged['saved'] ?? null;
         if ($planYaml === null) {
             $stored = json_decode((string) @file_get_contents(rtrim($recordDirectory, '/') . '/' . $runId . '.plan'), true);
             if (!is_array($stored) || !is_string($stored['plan'] ?? null)) {
                 throw new WorkflowNotRunningException("No Workflow-tool run found with ID '{$runId}' (no stored plan under {$recordDirectory}); nothing was dispatched");
             }
             $planYaml = $stored['plan'];
-            $saved = ($stored['saved'] ?? null) === true;
+            $saved = ($stored['saved'] ?? null) === true ? ($stored['savedAs'] ?? '') : null;
         }
 
-        return [$registry->fromYamlString($planYaml, '(Workflow tool plan)'), $planYaml, $staged['context'] ?? null, $saved];
+        $workflow = $registry->fromYamlString($planYaml, '(Workflow tool plan)');
+
+        // A plan stored before the name was: its own name is the file's as a rule.
+        return [$workflow, $planYaml, $staged['context'] ?? null, $saved === '' ? $workflow->name : $saved];
     }
 
     /**

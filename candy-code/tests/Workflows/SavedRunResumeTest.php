@@ -13,6 +13,7 @@ use SugarCraft\Code\Tests\Workflows\Support\DrivesPlansTrait;
 use SugarCraft\Code\Workflows\ResumableRuns;
 use SugarCraft\Code\Workflows\WorkflowEngine;
 use SugarCraft\Code\Workflows\WorkflowFeedAttachment;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
 use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowProgressJournal;
 use SugarCraft\Code\Workflows\WorkflowResult;
@@ -315,13 +316,87 @@ final class SavedRunResumeTest extends TestCase
         self::assertSame($failed, $this->goOn('review')->workflowId);
     }
 
-    public function testAWorkflowTheDaemonRanAsAPlanIsKnownByItsNameToo(): void
+    /** The ID of a run of the workflow in the file $file that the daemon had and that failed in its second stage. */
+    private function failedInTheDaemon(string $file = 'review'): string
+    {
+        $this->save(self::THREE, $file);
+        $this->answers = ['judge' => AgentStatus::Failed];
+        $engine = $this->engine();
+        $plan = $engine->claimPlanRun(self::THREE, [], $file);
+        WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $engine->resumePlan($plan), transcriptRoot: $this->root . '/transcripts');
+        $this->answers = [];
+
+        return $plan;
+    }
+
+    /** @return iterable<string, array{string, list<string>}> */
+    public static function edits(): iterable
+    {
+        yield 'the stage that failed' => ['"judge {{look.output}}"', ['weigh ok', 'tell ok']];
+        yield 'one that had finished' => ['look around', ['weigh', 'judge ok', 'tell ok']];
+    }
+
+    /** @param list<string> $prompts */
+    #[DataProvider('edits')]
+    public function testARunTheDaemonHadGoesOnWithTheFileAsItIsNow(string $stage, array $prompts): void
+    {
+        $plan = $this->failedInTheDaemon();
+        $this->save(str_replace($stage, str_replace(['judge', 'look around'], 'weigh', $stage), self::THREE));
+
+        $resumed = $this->goOn($plan);
+
+        self::assertSame(WorkflowStatus::Completed, $resumed->status, (string) $resumed->firstFailure()?->error);
+        self::assertSame($prompts, $this->prompts());
+        self::assertSame(['The file of the workflow "review" was edited since this run last started; the run goes on with it as it is now.'], $resumed->announcements);
+    }
+
+    public function testARunTheDaemonHadIsRefusedWithoutItsFileAndKept(): void
+    {
+        $plan = $this->failedInTheDaemon();
+        $file = $this->root . '/workflows/review.yaml';
+        unlink($file);
+        self::assertStringContainsString('the YAML file of its workflow "review" is not there any more', $this->refusal($plan));
+
+        file_put_contents($file, "name: review\nstages: [\n");
+        try {
+            $this->goOn($plan);
+            self::fail('a broken file was taken');
+        } catch (WorkflowLoadException $e) {
+            self::assertStringContainsString($file, $e->getMessage());
+        }
+
+        $this->save(self::THREE);
+        $resumed = $this->goOn($plan);
+        self::assertSame(['judge ok', 'tell ok'], $this->prompts(), 'nothing of it was lost');
+        self::assertSame([], $resumed->announcements);
+    }
+
+    /** The name in the file says nothing of what the file is called. */
+    public function testARunTheDaemonHadIsKnownByTheNameOfItsFile(): void
+    {
+        $plan = $this->failedInTheDaemon('weekly');
+
+        self::assertSame($plan, $this->goOn('weekly')->workflowId);
+    }
+
+    /** A plan that was written in a call has no file, also when a workflow is called the same. */
+    public function testAPlanOfTheModelGoesOnAsItWasStored(): void
     {
         $this->answers = ['judge' => AgentStatus::Failed];
         $engine = $this->engine();
-        $plan = $engine->claimPlanRun(self::THREE, [], saved: true);
-        WorkflowFeedAttachment::around($engine, static fn (): WorkflowResult => $engine->resumePlan($plan), transcriptRoot: $this->root . '/transcripts');
+        $workflow = $this->plans()->fromYamlString(self::THREE);
+        $plan = $engine->runPlan($workflow, self::THREE)->workflowId;
         $this->answers = [];
+        $this->save(str_replace('tell', 'say', self::THREE));
+
+        $this->goOn($plan);
+
+        self::assertSame(['judge ok', 'tell ok'], $this->prompts());
+    }
+
+    public function testAWorkflowTheDaemonRanAsAPlanIsKnownByItsNameToo(): void
+    {
+        $plan = $this->failedInTheDaemon();
 
         self::assertSame($plan, $this->goOn('review')->workflowId);
         self::assertSame(['judge ok', 'tell ok'], $this->prompts());

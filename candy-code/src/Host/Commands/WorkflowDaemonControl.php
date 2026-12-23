@@ -18,7 +18,10 @@ use SugarCraft\Code\Tools\BuiltIn\WorkflowTool;
 use SugarCraft\Code\Tools\ToolLimits;
 use SugarCraft\Code\Workflows\WorkflowBackgroundLaunch;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowLoadException;
+use SugarCraft\Code\Workflows\WorkflowNotRunningException;
 use SugarCraft\Code\Workflows\WorkflowRegistry;
+use SugarCraft\Code\Workflows\WorkflowResumeRequest;
 use SugarCraft\Code\Workflows\WorkflowRunId;
 
 /**
@@ -90,11 +93,11 @@ final class WorkflowDaemonControl
         if ($supervisor === null || !$backend instanceof EngineBackend || !WorkflowRunId::isValid($runId)) {
             return null;
         }
-        $recordDirectory = $context->workflowEngine instanceof WorkflowEngine
-            ? $context->workflowEngine->runRecordDirectory()
-            : $registry->workflowsPath() . '/' . WorkflowEngine::PAUSE_DIR;
-        $planFile = rtrim($recordDirectory, '/') . '/' . $runId . '.plan';
-        if (str_contains($runId, '/') || !is_file($planFile)) {
+        $planEngine = WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry);
+        // The one whose runs are meant.
+        $runs = $context->workflowEngine instanceof WorkflowEngine ? $context->workflowEngine : $planEngine;
+        $recordDirectory = $runs->runRecordDirectory();
+        if (str_contains($runId, '/') || !is_file(rtrim($recordDirectory, '/') . '/' . $runId . '.plan')) {
             return null;
         }
 
@@ -105,20 +108,27 @@ final class WorkflowDaemonControl
         }
 
         try {
-            $stored = json_decode((string) file_get_contents($planFile), true, 512, JSON_THROW_ON_ERROR);
-            $workflow = $registry->fromYamlString(is_array($stored) && is_string($stored['plan'] ?? null) ? $stored['plan'] : '', '(Workflow tool plan)');
+            // A saved workflow goes on with its file as it is now, which the
+            // daemon has to be handed: it knows the stored plan only.
+            try {
+                ['plan' => $plan, 'workflow' => $workflow, 'saved' => $saved, 'edited' => $edited] = $runs->planToResume($runId);
+            } catch (WorkflowNotRunningException | WorkflowLoadException $e) {
+                return CommandResult::errorReply($inputText, Lang::t('host.workflow.error', ['error' => $e->getMessage()]));
+            }
+            $why = $planEngine->askFreeReason($workflow, $supervisor->spawnPermissionMode());
+            if ($why !== null) {
+                return $why;
+            }
+            $token = $saved === null ? null : WorkflowResumeRequest::write($recordDirectory, $runId, $plan, null, $saved);
         } catch (\Throwable) {
+            // The resume in this process meets the same trouble and words it.
             return null;
-        }
-        $why = WorkflowTool::backgroundEngine($backend, $context->root ?? '', $registry)->askFreeReason($workflow, $supervisor->spawnPermissionMode());
-        if ($why !== null) {
-            return $why;
         }
 
         // The daemon resumes the record this engine keeps, so it is handed the
         // directory that record lives under.
-        return CommandResult::reply($inputText, Lang::t('host.workflow.resume_background', ['id' => $runId]))
-            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, self::inConversation($backend, $context), \dirname($recordDirectory), $recordDirectory)));
+        return CommandResult::reply($inputText, Lang::t('host.workflow.resume_background', ['id' => $runId]) . ($edited ? ' ' . Lang::t('host.workflow.resume_edited', ['name' => (string) $saved]) : ''))
+            ->withEffect(self::spawn($supervisor, $inputText, $launch->arguments($runId, $workflow->name, self::inConversation($backend, $context), \dirname($recordDirectory), $recordDirectory, resumeToken: $token)));
     }
 
     /**
@@ -153,7 +163,7 @@ final class WorkflowDaemonControl
                 return $why;
             }
             $engine->setSession($context->sessionId);
-            $runId = $engine->claimPlanRun($found['text'], $runContext, saved: true);
+            $runId = $engine->claimPlanRun($found['text'], $runContext, $name);
         } catch (\Throwable) {
             // The run in this process meets the same trouble and words it.
             return null;

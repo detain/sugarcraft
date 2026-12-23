@@ -288,8 +288,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 'resumeFrom' => [
                     'type' => 'string',
                     'description' => 'A `runId` an earlier Workflow call returned: resume that run with this (possibly edited) plan, or with '
-                        . 'the one it stored when neither `plan` nor `workflow` is given. The ID of a saved workflow\'s run that was started '
-                        . 'from a shell or with `/workflow run` is taken too, alone: that run goes on with the workflow\'s file as it is now. '
+                        . 'the one it stored when neither `plan` nor `workflow` is given. A run of a saved workflow, also one started from a '
+                        . 'shell or with `/workflow run`, goes on with the workflow\'s file as it is now: give its ID alone. '
                         . 'Unchanged leading stages are carried at no cost; the first changed stage and every later one run live.',
                 ],
                 'restart' => [
@@ -379,7 +379,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $planSource = self::PLAN_SOURCE;
         // Only a file from the workflow directories is the user's saved
         // workflow; any other path may be one the model has just written.
-        $isSaved = false;
+        $savedAs = null;
         if ($saved !== null) {
             $saved = trim($saved);
             if (str_contains($saved, '/')) {
@@ -397,7 +397,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                 }
                 $plan = $bytes;
                 $planSource = $foundPath;
-                $isSaved = self::isSavedWorkflow($registry, $foundPath);
+                $savedAs = self::isSavedWorkflow($registry, $foundPath) ? basename($foundPath, '.yaml') : null;
             } else {
                 // `deploy` and `deploy.yaml` name the same saved file; the
                 // registry's walk wants the bare name.
@@ -421,7 +421,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
 
                 $plan = $found['text'];
                 $planSource = $found['path'];
-                $isSaved = true;
+                $savedAs = $name;
             }
         }
 
@@ -519,6 +519,7 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         // model), and the model probe says which names the session would
         // substitute.
         $preview = null;
+        $editedNote = '';
         $storedContext = null;
         if ($savedRun) {
             try {
@@ -530,10 +531,14 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         } elseif ($resumeFrom !== null) {
             try {
                 // Without a plan of its own the call runs the one it was given
-                // last, which meets the same checks: the session may have
-                // changed since.
-                $storedPlan = $workflows->storedPlan($resumeFrom);
-                $workflow ??= $registry->fromYamlString($storedPlan, self::PLAN_SOURCE);
+                // last, or a saved workflow's file as it is now. That meets the
+                // same checks: the session may have changed since.
+                if ($workflow === null) {
+                    ['plan' => $plan, 'workflow' => $workflow, 'saved' => $savedAs, 'edited' => $edited] = $workflows->planToResume($resumeFrom);
+                    $editedNote = $edited ? sprintf(' The file of the workflow "%s" was edited since the run last started; it goes on with the file as it is now.', $savedAs) : '';
+                } else {
+                    $workflows->storedPlan($resumeFrom);
+                }
                 $preview = $workflows->resumePreview($resumeFrom, $workflow, $contextGiven ? $context : null);
             } catch (WorkflowNotRunningException | WorkflowLoadException $e) {
                 return new ToolResult($toolCallId, 'Error: the plan was not resumed: ' . $e->getMessage(), true);
@@ -550,11 +555,11 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             self::includeResolver($registry),
             $presetNames,
             WorkflowEngine::modelProbeFor($engine),
-            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null, carried: $preview->carried ?? 0, carriedInside: $preview->carriedInside ?? [], saved: $savedRun || ($idOnlyResume ? $workflows->storedPlanIsSaved((string) $resumeFrom) : $isSaved), workflow: $workflow, budget: $budget),
+            $workflows->surroundings($runsOn, contextIsFinal: !$dryRun || $contextGiven || $resumeFrom !== null, carried: $preview->carried ?? 0, carriedInside: $preview->carriedInside ?? [], saved: $savedRun || $savedAs !== null, workflow: $workflow, budget: $budget),
         );
 
         if ($dryRun) {
-            $resume = $preview === null ? '' : "\n\nResume of {$resumeFrom}: " . $preview->line() . '.'
+            $resume = $preview === null ? '' : "\n\nResume of {$resumeFrom}: " . $preview->line() . '.' . $editedNote
                 . ($discards === null ? '' : "\nA real run would be refused: {$discards}");
 
             return new ToolResult($toolCallId, self::dryRunReport($workflow, $lint) . $resume, $lint->hasErrors() || $discards !== null);
@@ -584,9 +589,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
         $wantBackground = ($background ?? $this->backgroundDefault) && $this->backgroundSupervisor !== null;
         $foregroundNote = '';
         if ($wantBackground) {
-            // The daemon takes a plan that was stored for it, and this run has none.
+            // The daemon takes plan runs only, and this is none.
             $why = $savedRun
-                ? 'a saved workflow\'s run that was not started through this tool goes on only in the process that resumes it'
+                ? 'this run was started from a shell or with `/workflow run --wait`, and such a run can only be resumed in the foreground'
                 : $workflows->askFreeReason($workflow, $this->backgroundSupervisor->spawnPermissionMode());
             if ($why === null) {
                 $recordDirectory = $workflows->runRecordDirectory();
@@ -600,11 +605,11 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                     // The edit the caller sent is the edit that runs: the
                     // daemon spawned with this token takes this request
                     // before it resumes, and no other daemon ever does.
-                    if (!$idOnlyResume || $contextGiven) {
-                        $resumeToken = WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume ? null : (string) $plan, $contextGiven ? $context : null, $isSaved);
+                    if (!$idOnlyResume || $contextGiven || $savedAs !== null) {
+                        $resumeToken = WorkflowResumeRequest::write($recordDirectory, $resumeFrom, $idOnlyResume && $savedAs === null ? null : (string) $plan, $contextGiven ? $context : null, $savedAs);
                     }
                 }
-                $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context, $isSaved);
+                $runId = $resumeFrom ?? $workflows->claimPlanRun((string) $plan, $context, $savedAs);
                 try {
                     $session = $launch->launch(
                         $runId,
@@ -637,12 +642,14 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
                         self::LAUNCHED . ' Do not sleep or poll for it: when it settles, its summary '
                             . 'and report path arrive in this conversation as a new message, and a turn starts for it if none is running. '
                             . 'The Subagents tool lists it (with its stage progress), waits on it and cancels it; a stopped or failed run '
-                            . 'resumes with resumeFrom %s (its plan is kept at %s; to change it, pass an edited copy as `workflow`). Carry on with other work meanwhile.',
+                            . 'resumes with resumeFrom %s (%s). Carry on with other work meanwhile.',
                         $runId,
                         $session->id,
                         $runId,
-                        WorkflowRunSidecars::editablePlanPath($recordDirectory, $runId),
-                    ) . ($preview === null ? '' : "\n\nResume: " . $preview->line() . '.')
+                        $savedAs !== null
+                            ? sprintf('with the file of the workflow "%s" as it is then', $savedAs)
+                            : sprintf('its plan is kept at %s; to change it, pass an edited copy as `workflow`', WorkflowRunSidecars::editablePlanPath($recordDirectory, $runId)),
+                    ) . ($preview === null ? '' : "\n\nResume: " . $preview->line() . '.' . $editedNote)
                         . ($warnings === '' ? '' : "\n\n" . $warnings . "\n\nThe run goes on with them. If one means that work will be wasted, cancel the run with the Subagents tool now, correct the plan and call again with it and resumeFrom {$runId}."),
                 );
             }
@@ -680,9 +687,9 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
             $result = WorkflowFeedAttachment::around(
                 $workflows,
                 static fn (): WorkflowResult => match (true) {
-                    $resumeFrom === null => $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $isSaved),
+                    $resumeFrom === null => $workflows->runPlan($workflow, (string) $plan, $context, null, $budget, $savedAs),
                     $savedRun => $workflows->resume($resumeFrom, null, $budget)->withStagesCarried((int) $preview?->carried),
-                    default => $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget, $isSaved),
+                    default => $workflows->resumePlan($resumeFrom, $workflow, $plan, $contextGiven ? $context : null, null, $budget, $savedAs),
                 },
                 $onStarted,
             );
@@ -721,9 +728,8 @@ final readonly class WorkflowTool implements Tool, BuildsFromCatalog, DelegatesT
     private function savedWorkflow(WorkflowRegistry $registry, string $name): Workflow
     {
         $found = $registry->yamlDefinition($name);
-        $directory = $registry->workflowsPath();
         // Beside a YAML file of the user's, a PHP one of the same name wins.
-        if (is_file("{$directory}/{$name}.php") && ($found === null || \dirname($found['path']) === $directory)) {
+        if ($registry->loadsPhp($name)) {
             throw new WorkflowNotFoundException("\"{$name}\" is a PHP workflow; resume it with `/workflow resume`.");
         }
         if ($found === null) {
