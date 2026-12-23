@@ -33,15 +33,21 @@ final class IncognitoRunLogsTest extends TestCase
             $log = SubAgentTranscriptLog::forRun($sessionId, 'run_1');
             $log->user('fix it');
             $beat = static fn (string $op, string $outcome = ''): SubAgentActivity => new SubAgentActivity($op, 'run_1', 'coder', 'fix it', 1, '', parentCallId: 'c1', outcome: $outcome, transcriptLog: $log->path(), parentSessionId: $sessionId);
+            $told = static function (string $event) use ($fixture, $client): void {
+                for ($i = 0; $i < 500 && $client->events($event) === []; $i++) {
+                    $fixture->run(0.01);
+                }
+                self::assertNotSame([], $client->events($event), $event);
+            };
             $fixture->backend->emit($beat(SubAgentActivity::OP_STARTED));
-            $fixture->run();
+            $told('subagent.started');
             self::assertFalse($manager->unkeptRuns()->waiting());
             if ($cancelled) {
                 $client->call('session.cancel', ['sessionId' => $sessionId]);
             } else {
                 $fixture->backend->emit($beat(SubAgentActivity::OP_FINISHED, SubAgentActivity::OUTCOME_COMPLETE));
+                $told('subagent.finished');
             }
-            $fixture->run();
 
             $read = $client->call('agents.transcript', ['sessionId' => $sessionId, 'agentId' => 'run_1']);
             self::assertNotSame([], $read['items'] ?? [], 'a client reads the end of it after it was told');

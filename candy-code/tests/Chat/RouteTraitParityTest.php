@@ -92,6 +92,7 @@ final class RouteTraitParityTest extends TestCase
         'RemoteFeedPumpMsg',
         'RuntimeNoticePumpMsg',
         'ScheduleFiredMsg', // P4-12 CC-1 row f: the schedule clock's late launch verdicts (HandlesSessionSurface) — arm landed with its roster row
+        'SessionGrantMsg',
         'SessionLockRetryMsg',
         'SessionPickerSearchMsg', // C-SES-2 arm landed without its roster row — base red cured in-step (P-CTX.d, 2026-10-27)
         'SessionTitledMsg',
