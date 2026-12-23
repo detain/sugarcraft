@@ -83,8 +83,10 @@ final class FinishedBeforeCancelTest extends TestCase
         $engine = $this->engine();
         $run = new \Fiber(static fn (): WorkflowResult => $engine->run('ship', ['items' => ['quick a', 'slow b'], 'one' => ['a']], $cancel));
         $run->start();
-        // Everything that starts together has started; it waits for this.
-        $this->step($run, fn (): bool => array_diff($ended, $this->asked()) === []);
+        // Everything that starts together has started; it waits for this. What is slow
+        // too: one that finds the file `go` when it starts is not slow any more.
+        $together = [...$ended, ...array_filter($left, static fn (string $work): bool => str_starts_with($work, 'slow'))];
+        $this->step($run, fn (): bool => array_diff($together, $this->asked()) === []);
         touch($this->dir . '/go');
         $this->waitFor(fn (): bool => $this->running($ended) === []);
 
@@ -178,6 +180,8 @@ final class FinishedBeforeCancelTest extends TestCase
         touch($this->dir . '/go.1_b');
         [$run, $cancel] = $this->started($stage);
         $this->step($run, fn (): bool => $this->sorted() === $asked);
+        // Those that answer at once have been asked, and on a busy host may still be at it.
+        $this->waitFor(fn (): bool => $this->running(array_values(array_filter($asked, static fn (string $work): bool => str_starts_with($work, 'now')))) === []);
 
         $cancel->cancel();
         $this->step($run, static fn (): bool => $run->isTerminated());
