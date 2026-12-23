@@ -132,7 +132,10 @@ final class Width
      * {@see clipBytes()}, {@see clipCells()} and {@see truncateMiddle()}.
      *
      * M46 (2026-12-17) names the split rule these two consts encode; minting
-     * them flipped no default and moved no byte. The rule as it actually is:
+     * them flipped no default and moved no byte. The seat id is
+     * sugar-core-STEP-46: the landing commit 06a302b102 carried only the
+     * annotation id in its subject, so the id is kept here for discovery.
+     * The rule as it actually is:
      * a cutter whose marker competes with the text for the SAME cell budget
      * charges the marker, so it defaults to the 1-cell `…` — three dots would
      * eat three cells of visible context in every tight slot (a 10-cell path
