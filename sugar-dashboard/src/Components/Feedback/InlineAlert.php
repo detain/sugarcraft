@@ -316,7 +316,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMessage(string $message): self
     {
-        return new self(
+        $next = new self(
             message: $message,
             level: $this->level,
             title: $this->title,
@@ -325,6 +325,9 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             backgroundColor: $this->backgroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -334,7 +337,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLevel(string|Level $level): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             level: $level,
             title: $this->title,
@@ -343,6 +346,9 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             backgroundColor: $this->backgroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -350,7 +356,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(?string $title): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             level: $this->level,
             title: $title,
@@ -359,6 +365,9 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             backgroundColor: $this->backgroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -366,7 +375,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             level: $this->level,
             title: $this->title,
@@ -375,6 +384,9 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             backgroundColor: $this->backgroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -382,7 +394,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             level: $this->level,
             title: $this->title,
@@ -391,6 +403,9 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $color,
             backgroundColor: $this->backgroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -398,7 +413,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderChar(string $char): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             level: $this->level,
             title: $this->title,
@@ -407,6 +422,9 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             backgroundColor: $this->backgroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -414,7 +432,7 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             message: $this->message,
             level: $this->level,
             title: $this->title,
@@ -423,5 +441,8 @@ final class InlineAlert implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             borderColor: $this->borderColor,
             backgroundColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

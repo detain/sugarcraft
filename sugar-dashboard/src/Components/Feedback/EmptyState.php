@@ -244,7 +244,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             icon: $icon,
             title: $this->title,
             description: $this->description,
@@ -253,6 +253,9 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $this->titleColor,
             descriptionColor: $this->descriptionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -260,7 +263,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitle(string $title): self
     {
-        return new self(
+        $next = new self(
             icon: $this->icon,
             title: $title,
             description: $this->description,
@@ -269,6 +272,9 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $this->titleColor,
             descriptionColor: $this->descriptionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -276,7 +282,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDescription(?string $description): self
     {
-        return new self(
+        $next = new self(
             icon: $this->icon,
             title: $this->title,
             description: $description,
@@ -285,6 +291,9 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $this->titleColor,
             descriptionColor: $this->descriptionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -292,7 +301,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAction(?string $action): self
     {
-        return new self(
+        $next = new self(
             icon: $this->icon,
             title: $this->title,
             description: $this->description,
@@ -301,6 +310,9 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $this->titleColor,
             descriptionColor: $this->descriptionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -308,7 +320,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIconColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             icon: $this->icon,
             title: $this->title,
             description: $this->description,
@@ -317,6 +329,9 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $this->titleColor,
             descriptionColor: $this->descriptionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -324,7 +339,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTitleColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             icon: $this->icon,
             title: $this->title,
             description: $this->description,
@@ -333,6 +348,9 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $color,
             descriptionColor: $this->descriptionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -340,7 +358,7 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDescriptionColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             icon: $this->icon,
             title: $this->title,
             description: $this->description,
@@ -349,5 +367,8 @@ final class EmptyState implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             titleColor: $this->titleColor,
             descriptionColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
