@@ -22,8 +22,8 @@ use SugarCraft\Vterm\Sgr\Sgr;
  * Handler implementation for SGR (Select Graphic Rendition) state parsing.
  *
  * The state machine itself is sugar-ansi-parser's (the port of
- * charmbracelet/x/ansi); the rendition pen is sugar-vterm's {@see Sgr}
- * (P3-1c): every attribute arm, 16-color paint and extended-color paint
+ * charmbracelet/x/ansi); the rendition pen is sugar-vterm's {@see Sgr}:
+ * every attribute arm, 16-color paint and extended-color paint
  * walks through {@see Sgr::applyParams()}, and the 256-entry table resolves
  * through {@see Palette}. What stays here is the legacy malformed-parameter
  * READING this lib pins (flat cross-boundary color fallback, non-38/48
@@ -94,8 +94,8 @@ final class SgrStateHandler implements SubparamsAwareHandler
     private array $subparams = [];
 
     /**
-     * The rendition pen — sugar-vterm's state truth while a line parses
-     * (P3-1c). The five {@see SgrState} fields segments read are a projection
+     * The rendition pen — sugar-vterm's state truth while a line parses.
+     * The five {@see SgrState} fields segments read are a projection
      * of it, so a carried-over style seeds the pen before the first dispatch.
      */
     private Sgr $pen;
@@ -476,7 +476,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * THROUGH {@see Palette::tryColor()} onto the pen as truecolor, so the
      * table DATA stays consumer-owned (AnsiParser::xterm256ToHex(), public
      * and pinned) while the lookup is the library's (family iv of the
-     * codeshot/vterm palette disagreement VT-PALETTE-1 documented).
+     * documented codeshot/vterm palette disagreement).
      */
     private static function indexedTable(): Palette
     {
@@ -492,7 +492,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
         return self::$table = Palette::new($entries);
     }
 
-    /** Seed the pen from a carried-over (or fresh) projected state, P3-1c. */
+    /** Seed the pen from a carried-over (or fresh) projected state. */
     private static function penForState(SgrState $state): Sgr
     {
         return new Sgr(
@@ -534,7 +534,7 @@ final class SgrStateHandler implements SubparamsAwareHandler
      * Pen color → the `#rrggbb` string the historic walk stored. Indexeds
      * resolve through THIS app's tables (ANSI16 for 0..15, the xterm cube for
      * 0..255) — never vterm's own Theme palette, whose index 1 is maroon
-     * where codeshot's is #cd0000 (VT-PALETTE-1's documented disagreement).
+     * where codeshot's is #cd0000 (the documented palette disagreement).
      */
     private static function hexForColour(?Color $colour): ?string
     {

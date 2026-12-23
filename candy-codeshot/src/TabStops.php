@@ -10,9 +10,9 @@ namespace SugarCraft\CodeShot;
  * {@see SgrStateHandler} advances cells while parsing a line (it paints the
  * pad), and {@see LayoutCalculator::paintedColumns()} walks the same
  * arithmetic over the raw stripped text (it budgets the frame). Both hands
- * now call {@see pad()} from this one home — the historic twin-walker note
- * (PHP-CS-07: "the two constants MUST stay equal") collapses into a
- * definition that cannot drift.
+ * now call {@see pad()} from this one home — the historic twin-walker rule
+ * that "the two constants MUST stay equal" collapses into a definition
+ * that cannot drift.
  *
  * 8 cells mirrors xterm's default stops. sugar-core's Width::TAB_WIDTH is 4
  * and is deliberately not used here: the paint side already pads to 8-cell
