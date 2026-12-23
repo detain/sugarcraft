@@ -270,9 +270,11 @@ $png = PngRenderer::dracula()
 
 The table lists the public render and theme surface. The SGR-parsing
 machinery behind `AnsiParser` (`SgrState`, `SgrStateHandler`, `TabStops`) is
-`@internal` and omitted. Two `Support\*` exceptions stay named because a
+`@internal` and omitted. Four `Support\*` exceptions stay named because a
 library caller must catch them: `OutputTooLarge` (a render over the pixel
-ceiling) and `FontTooLarge` (a font too big to embed) — see [Known
+ceiling), `FontTooLarge` (a font too big to embed), and the two PNG/GD
+refusals `GdImageCreateFailed` (GD would not allocate the canvas) and
+`GdWriteFailed` (`imagepng()` emitted nothing) — see [Known
 limitations](#known-limitations). `Support\Version` is the single source of
 the printed version string.
 
