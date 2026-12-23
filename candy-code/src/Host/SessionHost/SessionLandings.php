@@ -286,6 +286,16 @@ trait SessionLandings
         }
 
         $this->turn = null;
+        $this->goOnAfterVerdict($msg);
+        if ($this->turn === null) {
+            // The check held the session without a turn whose end says that it is free.
+            $this->announceSessionStatus('idle');
+        }
+    }
+
+    /** What the judge's verdict means for the goal, now that nothing holds the session. */
+    private function goOnAfterVerdict(GoalJudgedMsg $msg): void
+    {
         $goal = GoalState::activeIn($this->history);
         if ($goal === null) {
             // `/goal clear` (or a resume that rewrote the transcript) during

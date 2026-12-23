@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SugarCraft\Code\Tests\Host;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use SugarCraft\Async\CancellationSource;
 use SugarCraft\Code\Backend\EngineBackend;
@@ -14,6 +15,7 @@ use SugarCraft\Code\Goal\GoalMode;
 use SugarCraft\Code\Goal\GoalState;
 use SugarCraft\Code\App\GoalJudgedMsg;
 use SugarCraft\Code\Goal\GoalVerdict;
+use SugarCraft\Code\Host\SessionEvent;
 use SugarCraft\Code\Host\SessionHost;
 use SugarCraft\Code\Host\WorkspaceContext;
 use SugarCraft\Code\Message;
@@ -104,6 +106,37 @@ final class GoalHostLoopTest extends TestCase
         self::assertSame(2, substr_count($listing, GoalState::MARKER_PREFIX), 'the live round-0 marker and its met twin — nothing else was written');
         self::assertStringNotContainsString('follow-up 1 of 10', $listing, 'a met verdict sends no next round');
         self::assertSame(1, $this->recordedModels()['judge-model'] ?? 0, 'one turn settled, one judge call, loop over');
+    }
+
+    /**
+     * The check holds the session without a turn, so nothing else says that it is free again.
+     * Between the rounds it is not.
+     *
+     * @param list<CompleteResponse|\Throwable> $verdicts
+     */
+    #[DataProvider('ends')]
+    public function testAGoalThatEndedLeavesTheSessionIdleAndSaysSoOnce(array $verdicts): void
+    {
+        $host = $this->loopHost(new ScriptedProvider($verdicts));
+        $statuses = [];
+        $host->onEvent(static function (SessionEvent $event) use (&$statuses): void {
+            if ($event->type === SessionEvent::SESSION_STATUS) {
+                $statuses[] = $event->data['status'];
+            }
+        });
+
+        $host->runCommand('goal', 'ship the demo');
+        $this->drain($host);
+
+        self::assertSame(['idle'], $statuses);
+    }
+
+    /** @return iterable<string, array{list<CompleteResponse|\Throwable>}> */
+    public static function ends(): iterable
+    {
+        yield 'met' => [[self::verdictReply(true, 95)]];
+        yield 'not to be judged' => [[new \RuntimeException('judge transport boom')]];
+        yield 'given up after its rounds' => [[self::verdictReply(false, 40, ['the demo still does not run'])]];
     }
 
     public function testAFailedJudgeCallStopsTheGoalNamingTheError(): void
