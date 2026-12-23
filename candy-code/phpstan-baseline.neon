@@ -301,91 +301,7 @@ parameters:
 			path: src/Backend/EngineBackend.php
 
 		-
-			message: '#^Anonymous function has an unused use \$answeredElsewhere\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$asks\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$cancellation\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
 			message: '#^Anonymous function has an unused use \$handle\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$host\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$loop\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$offsets\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$onEvent\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$onReasoning\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$onStep\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$onToken\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$put\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$reply\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$softTimer\.$#'
-			identifier: closure.unusedUse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Anonymous function has an unused use \$streamed\.$#'
 			identifier: closure.unusedUse
 			count: 1
 			path: src/Backend/RemoteBackend.php
@@ -403,12 +319,6 @@ parameters:
 			path: src/Backend/RemoteBackend.php
 
 		-
-			message: '#^Left side of \|\| is always false\.$#'
-			identifier: booleanOr.leftAlwaysFalse
-			count: 1
-			path: src/Backend/RemoteBackend.php
-
-		-
 			message: '#^Negated boolean expression is always true\.$#'
 			identifier: booleanNot.alwaysTrue
 			count: 1
@@ -418,12 +328,6 @@ parameters:
 			message: '#^Result of && is always false\.$#'
 			identifier: booleanAnd.alwaysFalse
 			count: 3
-			path: src/Backend/RemoteBackend.php
-
-		-
-			message: '#^Result of \|\| is always true\.$#'
-			identifier: booleanOr.alwaysTrue
-			count: 1
 			path: src/Backend/RemoteBackend.php
 
 		-
@@ -447,13 +351,13 @@ parameters:
 		-
 			message: '#^Strict comparison using \=\=\= between null and null will always evaluate to true\.$#'
 			identifier: identical.alwaysTrue
-			count: 2
+			count: 1
 			path: src/Backend/RemoteBackend.php
 
 		-
 			message: '#^Unreachable statement \- code above always terminates\.$#'
 			identifier: deadCode.unreachable
-			count: 3
+			count: 1
 			path: src/Backend/RemoteBackend.php
 
 		-
