@@ -95,34 +95,70 @@ final class ConvHygieneTest extends TestCase
      * candy-tetris-037/-041/-009/-001 (STEP-37): the README's own standard is
      * "piece" (24+ uses); the one prose seat that said "tetromino" was fixed
      * to match. Pin the vocabulary so a re-introduction goes red here, not in
-     * the next review round. Class names/citations stay exempt — the guard
-     * reads the README only.
+     * the next review round. The seat bans the PROSE word and exempts class
+     * names and citations, so the guard reads the README with its code
+     * stripped: naming the public enum (`Tetromino::color()`) or a test file
+     * (`tests/TetrominoTest.php`) is legal copy, calling a piece a tetromino
+     * in a sentence is not.
      */
     public function testTheReadmeSaysPieceNotTetromino(): void
     {
         $readme = (string) file_get_contents(__DIR__ . '/../README.md');
         self::assertNotSame('', $readme, 'the README census found an empty file');
 
-        self::assertStringNotContainsString(
-            'tetromino',
-            strtolower($readme),
-            'prose says "piece"; "tetromino" is retired from the README (candy-tetris-041)',
-        );
+        // The two prose pins also prove the strip left the document standing:
+        // an unbalanced fence would empty $prose and make the ban vacuous.
+        $prose = self::readmeProse($readme);
         self::assertStringContainsString(
             'per-piece background style',
-            $readme,
+            $prose,
             'the fixed seat keeps its meaning after the sweep (candy-tetris-037)',
         );
         self::assertStringContainsString(
             'ghost-piece',
-            $readme,
+            $prose,
             'the compound term the same sentence carries is untouched',
+        );
+
+        self::assertStringNotContainsString(
+            'tetromino',
+            strtolower($prose),
+            'prose says "piece"; "tetromino" is retired from the README prose (candy-tetris-041)',
         );
         self::assertGreaterThanOrEqual(
             24,
             preg_match_all('/piece/i', $readme),
             'the document\'s own standard is "piece" — if this floor ever breaks, the sweep lost its anchor (candy-tetris-009)',
         );
+    }
+
+    public function testTheTetrominoBanExemptsACitationButNotAProseUse(): void
+    {
+        $citation = "Colour comes from `Tetromino::color()`; see `tests/TetrominoTest.php`.\n"
+            . "```php\n\$shape = Tetromino::I;\n```\n";
+        self::assertStringNotContainsString(
+            'tetromino',
+            strtolower(self::readmeProse($citation)),
+            'a cited class name must not trip the ban — the exemption the seat grants has to live in the guard',
+        );
+
+        self::assertStringContainsString(
+            'tetromino',
+            strtolower(self::readmeProse("The tetromino sits on the board.\n")),
+            'a prose use must survive the strip, or the ban has nothing to read',
+        );
+    }
+
+    /**
+     * The README's prose with its code removed: fenced blocks and inline
+     * backtick spans carry identifiers, and identifiers are what candy-tetris-041
+     * exempts from the vocabulary ban.
+     */
+    private static function readmeProse(string $readme): string
+    {
+        $prose = (string) preg_replace('/^```.*?^```[^\r\n]*\r?\n?/ms', '', $readme);
+
+        return (string) preg_replace('/`[^`\r\n]*`/', '', $prose);
     }
 
     public function testTheFriendAccessTheContractNamesStillExists(): void
