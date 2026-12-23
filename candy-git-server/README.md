@@ -403,9 +403,11 @@ processes, and the knobs that bound them are sshd's own — `MaxSessions`
 (`ControlMaster`) may open on one TCP connection, and `MaxStartups` caps
 concurrent unauthenticated connections. Nothing in this dispatcher
 serialises one client against another beyond what sshd already does. The
-one-request-then-exit shape is what `tests/BinServeSshTest.php` pins:
-each leg spawns a fresh bounded child and observes it exit after its
-single request.
+bounded-child discipline is what `tests/BinServeSshTest.php` pins: each
+leg spawns a fresh child and observes it exit — at an argv refusal, a
+refused shell, an auth failure or a refused route, never after a served
+request. The one-request-then-exit happy path itself is pinned at the
+`SSHServer` level in `tests/SSH/ServeSshHappyPathTest.php`.
 
 Wire it with a `Match` block in sshd config:
 
