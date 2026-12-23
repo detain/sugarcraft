@@ -60,7 +60,7 @@ final readonly class Scrollbar
     /**
      * One-cell door for the bar's runes (finding-004), mirroring the
      * in-lib precedent
-     * {@see \SugarCraft\Flexbox\Table\Table::assertRulerRune()}: the
+     * {@see \SugarCraft\Flexbox\Table\Table::assertSingleCellRune()}: the
      * rune is sanitized and must come back as exactly ONE codepoint
      * measuring exactly one terminal cell, or the door refuses it loudly
      * and by name. The Viewport column path slices a rendered bar one

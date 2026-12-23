@@ -483,7 +483,7 @@ final readonly class Viewport implements Model
      * One-cell door for the scrollbar runes (finding-004).
      *
      * Mirrors the in-lib precedent
-     * {@see \SugarCraft\Flexbox\Table\Table::assertRulerRune()}: the rune
+     * {@see \SugarCraft\Flexbox\Table\Table::assertSingleCellRune()}: the rune
      * is sanitized and must come back as exactly ONE codepoint measuring
      * exactly one terminal cell, or the door refuses it loudly and by name.
      * Before the door a raw "a\nb" rode the fallback path whole (the row
