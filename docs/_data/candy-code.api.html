@@ -206,7 +206,9 @@
 <tr><td><code>ownsEnter(): bool</code></td><td>Whether Enter answers something that is open at the input box: it picks the highlighted row of the <code>/</code> or <code>@</code> popup or of the history search, or confirms a <code>#</code> note. A view that sends the draft with Enter leaves it to them.</td></tr>
 <tr><td><code>ownsEscape(): bool</code></td><td>Whether Escape closes one of those, or throws a running voice take away.</td></tr>
 <tr><td><code>escapesHeard(): int</code></td><td>How many Escapes found nothing open to close and so were for the turn, or for vim&#039;s insert mode. The shell compares it: a press that does not move it went to something over the chat, whatever that is.</td></tr>
+<tr><td><code>sessionGrants(): \SugarCraft\Code\Permissions\SessionGrants</code></td><td>What this conversation has allowed for its session.</td></tr>
 <tr><td><code>permissionRelayed(): bool</code></td><td>Whether the prompt up is a relayed background question — the modal then names <code>x</code> as stopping THAT run, not the foreground turn.</td></tr>
+<tr><td><code>permissionHoldsForRun(): bool</code></td><td>Whether an <code>always</code> to the question that is up holds for the background run that asked, and for nothing else.</td></tr>
 <tr><td><code>leavingTheFront(): self</code></td><td>This Chat as its tab leaves the front. The tab in front reads the runtime notices and polls the background runs, so a question of such a run goes back in line for it: left here, no later question could be shown, and one its run withdrew would stay up.</td></tr>
 <tr><td><code>queuedPrompts(): array</code></td><td>Prompts typed and sent while a turn was in flight, oldest first — see the constructor param&#039;s docblock.</td></tr>
 <tr><td><code>queuedEntries(): array</code></td><td>The entries still waiting to go out, oldest first — what the outbox above the input draws (\SugarCraft\Code\Tui\Outbox).</td></tr>
@@ -620,6 +622,7 @@
 <tr><td><code>toggleAgentExpanded(string $runId): self</code></td><td>Expand a delegated run&#039;s row, or collapse it if it was expanded.</td></tr>
 <tr><td><code>isAgentExpanded(string $runId): bool</code></td><td></td></tr>
 <tr><td><code>runEntries(): array</code></td><td>The rows of the run list: this tab&#039;s runs, minus what the user dismissed. Empty with no chat.</td></tr>
+<tr><td><code>closeUnkeptRuns(): void</code></td><td>The session of every tab is over: nothing of an incognito one is left.</td></tr>
 <tr><td><code>withRunList(?\SugarCraft\Code\Tui\Runs\RunListState $list): self</code></td><td>Open the run list in state $list, or with null close it.</td></tr>
 <tr><td><code>withRunStopAsked(\SugarCraft\Code\Agents\Live\AgentLiveState $run): ?self</code></td><td>The shell asking whether to stop $run, or having said that it is over; null when it has asked already, so that this is the answer. The question is the one a chip&#039;s <code>×</code> asks, and lives as long.</td></tr>
 <tr><td><code>withoutRunStopAsked(): self</code></td><td>With the question of withRunStopAsked() or a chip&#039;s <code>×</code> taken back.</td></tr>
@@ -875,7 +878,7 @@
 <tr><td><code>static useSafeMode(bool $safeMode): void</code></td><td>Register <code>--safe-mode</code>, with the same one-launch-notice discipline as useRestricted() — the flags can be combined, and each states its own narrowing because each can be set without the other.</td></tr>
 <tr><td><code>static safeMode(): bool</code></td><td>Whether this launch ignores all trust — LaunchContext::safeMode().</td></tr>
 <tr><td><code>static pinPromptHistoryPath(?string $path): void</code></td><td>Delegates to LaunchContext::pinPromptHistoryPath() — the store and its full doc-block moved to the launch-context shelf in the v4 S1b split; the seam stays here so every caller reaches its registration there.</td></tr>
-<tr><td><code>static promptHistory(): PromptHistory</code></td><td>The cross-session prompt file ↑/↓ recall reads and Enter appends to.</td></tr>
+<tr><td><code>static promptHistory(): PromptHistory</code></td><td>The cross-session prompt file ↑/↓ recall reads and Enter appends to, unless the session is an incognito one.</td></tr>
 <tr><td><code>static sessionLaunchError(): ?string</code></td><td>Why the session <code>--resume &lt;target&gt;</code> named cannot be opened, or null when it can (or when no target was named). <code>bin/candy-code</code> asks before the TUI takes the terminal, so a typo is a usage error rather than a silent fresh session. Since D1 (RS-DRIVER a) this is also the pre-flight that collides a <code>--session-id</code> preset against the store — same reason: a driver that asked for a taken address must be told, not silently re-pointed. NonInteractive::run() asks it on the <code>-p</code> path.</td></tr>
 <tr><td><code>static openSession(SessionStore|EnhancedSessionStore $store, string $provider = &#039;candy-code&#039;, string $model = &#039;unknown&#039;): array</code></td><td>Open the session this launch runs in, as useSessionLaunch() registered it, with the conversation to put back on screen.</td></tr>
 <tr><td><code>static useModel(?string $model): void</code></td><td>Delegates to LaunchContext::useModel() — the store and its full doc-block moved to the launch-context shelf in the v4 S1b split; the seam stays here so every caller reaches its registration there.</td></tr>
@@ -1187,8 +1190,8 @@
 <li><code>SugarCraft\Code\Acp</code>: 6 public types</li>
 <li><code>SugarCraft\Code\Agents</code>: 74 public types</li>
 <li><code>SugarCraft\Code\Agents\Board</code>: 7 public types</li>
-<li><code>SugarCraft\Code\Agents\Live</code>: 31 public types</li>
-<li><code>SugarCraft\Code\App</code>: 80 public types, 1 of them with a row above</li>
+<li><code>SugarCraft\Code\Agents\Live</code>: 32 public types</li>
+<li><code>SugarCraft\Code\App</code>: 81 public types, 1 of them with a row above</li>
 <li><code>SugarCraft\Code\App\Tabs</code>: 8 public types</li>
 <li><code>SugarCraft\Code\Attachments</code>: 4 public types</li>
 <li><code>SugarCraft\Code\Automation</code>: 4 public types</li>
@@ -1238,7 +1241,7 @@
 <li><code>SugarCraft\Code\Notebook</code>: 2 public types</li>
 <li><code>SugarCraft\Code\Observability</code>: 10 public types</li>
 <li><code>SugarCraft\Code\Palette</code>: 8 public types</li>
-<li><code>SugarCraft\Code\Permissions</code>: 53 public types</li>
+<li><code>SugarCraft\Code\Permissions</code>: 55 public types</li>
 <li><code>SugarCraft\Code\Protocol</code>: 26 public types</li>
 <li><code>SugarCraft\Code\Protocol\Methods</code>: 27 public types</li>
 <li><code>SugarCraft\Code\Protocol\Schema</code>: 7 public types</li>

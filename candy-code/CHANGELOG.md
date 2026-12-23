@@ -21,7 +21,55 @@ tagged commit's author date (`git log -1 --format=%ad <tag>`).
 |---|---|---|---|
 | `candy-code/v0.1.0` | 2026-10-20 | Original build, Remediation pass, Second audit pass, Feature-parity pass, Review wave (2026-10-14) | everything below it in time |
 | `candy-code/v0.1.1` | 2026-10-20 | (same set as v0.1.0 — a same-day re-tag) | Security and one-shot hardening (2026-10-21) onward |
-| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to eleventh part (2026-12-22, 2026-12-23) |
+| `candy-code/latest` | rolling (last moved 2026-12-22, `dccac639f3`) | everything through the first part of round 6 (2026-12-22) | round 6, second to twelfth part (2026-12-22, 2026-12-23) |
+
+## Fixed — issue sweep round 6, twelfth part, 2026-12-23
+
+The last lane, in the same form: background runs report where they were started,
+and what a launch forbids or promises holds in more places.
+
+- **A message that arrived while another was being handled**: what one of the two
+  had changed could be lost. It waits now until the first is done
+  (`2f72a17e29`,
+  `4d0b64caed`).
+- **Background runs.**
+  - The result goes to the tab that started the run, and is sent also in a resumed
+    session (`9710ac35bb`).
+  - A run that is over before anybody looked is reported once
+    (`54f8cae2f1`,
+    `22f3575e48`).
+  - At the spend cap the result is held for the agent only, and `/budget` lets it
+    go (`c13f4c421e`).
+- **Permissions.**
+  - A sub-agent runs in the permission mode of its session, and a question of a
+    background agent offers the same answers as one in the turn
+    (`07f9cf5872`).
+  - "Always" to a question of a background run holds for the session that started
+    it. Where only the run can remember it, the choice says "for this run"
+    (`022d04f29f`,
+    `2b9b749160`,
+    `189807d509`).
+- **What a launch was limited to.**
+  - `--restricted` also takes the tools of MCP servers and the user's script tools
+    (`12c7cee2e9`).
+  - `--model`, `--max-cost` and `--max-turns` reach background sessions and the
+    sessions of other projects on the same server (`000cba8f9c`).
+  - The file named with `--config`: a shell line that only reads it, or only says
+    its name, is no longer refused; one that would write it or copy a file into its
+    place is, also through a wildcard (`0cfef5ff67`,
+    `c4feae1c89`, `0f5b21d78a`,
+    `d258bb7c7d`, `68df59cd59`). Removed
+    during the session, it is not made anew with a single setting in it
+    (`7a6e0e52ac`).
+- **`--incognito`** no longer writes what is typed to the prompt history, nor to
+  the browser's storage (`7b4f7f6711`),
+  and the logs of its sub-agents are removed when they are over
+  (`e3cb82cb3e`, `0f945cd4c8`). The
+  audit log goes on.
+- **Resuming a workflow run by its ID.** Of several resumes asked for at once only
+  the first is accepted (`90add289ff`); one that was dropped before it
+  ran no longer refuses the next (`15db967b36`). The run keeps
+  its workflow's name in the list (`86e6ba8708`).
 
 ## Fixed — issue sweep round 6, eleventh part, 2026-12-23
 
