@@ -85,8 +85,8 @@ echo OptionRow::renderRow('Update ms', TextEdit::new('2000', numeric: true),
 <tr><td>Paginator</td><td>totalPages(): int</td><td>Return total page count, derived from the total item count and the per-page size (0 until both are set)</td></tr>
 <tr><td>Tree</td><td>new(Node ...$roots)</td><td>Create tree view from root nodes via the <code>Tree::new()</code> factory — immutable-fluent; the constructor itself is private</td></tr>
 <tr><td>Tree</td><td>withStyle(...)</td><td>Immutable override of the chrome knobs — cursorPrefix / unselectedPrefix / expandedGlyph / collapsedGlyph / leafGlyph (sanitized to single-line)</td></tr>
-<tr><td>Progress</td><td>new(ratio)</td><td>Create progress bar from a 0.0–1.0 ratio (clamped; NaN renders 0%)</td></tr>
-<tr><td>Progress</td><td>withPercent(float)</td><td>Return a new bar at the given ratio (same clamp; accepts NaN → 0%)</td></tr>
+<tr><td>Progress</td><td>new(ratio)</td><td>Create progress bar from a 0.0–1.0 ratio (a value above 1.0 throws <code>InvalidArgumentException</code> naming the 0–1 scale; NaN renders 0%)</td></tr>
+<tr><td>Progress</td><td>withPercent(float)</td><td>Return a new bar at the given ratio (same scale gate — above 1.0 throws; accepts NaN → 0%)</td></tr>
 <tr><td>Progress</td><td>withColorFunc(?Closure)</td><td>Per-filled-cell color <code>fn(int $i, int $filledCells, float $percent, int $barWidth): Color</code> — the 4th arg (true bar width) enables btop position-colored ramps; 3-arg closures still work</td></tr>
 <tr><td>Progress</td><td>withRenderMode(ProgressRenderMode)</td><td>Switch the glyph set — Block / Line / Slim render modes</td></tr>
 <tr><td>Progress</td><td>withPercentFormat(string $fmt)</td><td>Custom % suffix printf format receiving the 0–100 integer (default <code>'%3d%%'</code>)</td></tr>
