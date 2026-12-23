@@ -580,11 +580,29 @@ $ok = SignalForwarder::forwardSignalsTo(
 An immutable description of how a child is ended: a first signal
 (SIGHUP by default, the signal a PTY session gets when its terminal goes
 away), a grace period, SIGKILL, a window to confirm it, and whether each
-signal reaches the child's whole process group (on by default, so the
-program under a shell dies with the shell). `apply()` blocks for at most
-the two budgets; `applyAsync()` runs the same ladder on loop timers and
-returns a `PromiseInterface<bool>`. Neither reimplements the ladder: they
-run sugar-core's `BoundedShutdown::escalate()` and `escalateAsync()`.
+signal reaches the child's whole process group (on by default). `apply()`
+blocks for at most the two budgets; `applyAsync()` runs the same ladder on
+loop timers and returns a `PromiseInterface<bool>`. Neither reimplements the
+ladder: they run sugar-core's `BoundedShutdown::escalate()` and
+`escalateAsync()`.
+
+**Reaching the program under the shell takes the master.** Group reach
+signals the group the child leads, and for a plain `proc_open()` child or a
+shell with job control off, that group is where the work lives. A job-
+controlled shell (`bash -i`, `bash -m`) is different: it runs each job in its
+OWN process group, so the foreground `npm` or editor is not a member of the
+shell's group at all and no rung of the ladder aimed at the shell can reach
+it. Pass the session's master and the policy reads the terminal's foreground
+group off it with `ioctl(TIOCGPGRP)`, signals that group on every rung, and
+refuses to report the child gone while it still holds a live member. The
+SIGKILL rung is what makes this worth having: a job can trap SIGHUP, it
+cannot trap SIGKILL.
+
+Without a master the policy cannot see the foreground group, so `true`
+answers for the child's own group and nothing more — it is not a claim that
+the program under the shell died. The foreground leg carries a validated
+request number on Linux only; other families read no foreground group and
+keep the child-group semantics.
 
 ```php
 use SugarCraft\Pty\TerminationPolicy;
@@ -593,9 +611,14 @@ $policy = TerminationPolicy::new()
     ->withGraceSeconds(0.5)       // SIGHUP, then 0.5 s before SIGKILL
     ->withKillGraceSeconds(1.0);  // window to confirm the SIGKILL landed
 
-$gone = $policy->apply($child);   // $child is a PosixChild
-$policy->applyAsync($child, $loop)->then(fn (bool $gone) => null);
+// $master is the session's master: it is what lets the foreground job be seen.
+$gone = $policy->apply($child, $master);
+$policy->applyAsync($child, $loop, $master)->then(fn (bool $gone) => null);
 ```
+
+Both apply methods type their child on the `Contract\Child` interface, not
+on `PosixChild`, so a Windows ConPTY child can take a teardown policy too
+(the ConPTY arm simply has no foreground group to read).
 
 Kill on drop is opt-in. `PosixChild::withKillOnDrop(?TerminationPolicy)`
 returns a second handle on the same child that runs the policy (the default

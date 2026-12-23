@@ -219,8 +219,8 @@
 <tr><td><code>withGraceSeconds(float $seconds): self</code></td><td>Seconds the child gets after the first signal before SIGKILL.</td></tr>
 <tr><td><code>withKillGraceSeconds(float $seconds): self</code></td><td>Seconds allowed to confirm the SIGKILL landed.</td></tr>
 <tr><td><code>withGroupReach(bool $groupReach): self</code></td><td>Whether each signal goes to the child&#039;s process group.</td></tr>
-<tr><td><code>apply(PosixChild $child): bool</code></td><td>Run the policy against $child, blocking for at most the two budgets.</td></tr>
-<tr><td><code>applyAsync(PosixChild $child, ?LoopInterface $loop = null): PromiseInterface</code></td><td>apply() on loop timers: the wait costs the loop nothing.</td></tr>
+<tr><td><code>apply(Child $child, ?MasterPty $master = null): bool</code></td><td>Run the policy against $child, blocking for at most the two budgets.</td></tr>
+<tr><td><code>applyAsync(Child $child, ?LoopInterface $loop = null, ?MasterPty $master = null): PromiseInterface</code></td><td>apply() on loop timers: the wait costs the loop nothing.</td></tr>
 </tbody>
 </table>
 <h4 id="api-sugarcraft-pty-termiosfactory"><code>TermiosFactory</code> <small>final class</small></h4>

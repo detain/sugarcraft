@@ -10,7 +10,8 @@ use React\EventLoop\TimerInterface;
 use React\Promise\Deferred;
 use React\Promise\PromiseInterface;
 use SugarCraft\Core\Util\Proc\BoundedShutdown;
-use SugarCraft\Pty\Posix\PosixChild;
+use SugarCraft\Pty\Contract\Child;
+use SugarCraft\Pty\Contract\MasterPty;
 
 /**
  * How a PTY child is torn down: a first signal (SIGHUP by default), a grace
@@ -25,10 +26,34 @@ use SugarCraft\Pty\Posix\PosixChild;
  *
  * WHY GROUP REACH IS ON BY DEFAULT. The PTY spawn path makes the child a
  * session leader, and the child is usually a shell, not the program the user
- * ran. Signalling only the shell leaves its foreground job running; the group
- * signal reaches both. A child that leads no group (a plain `proc_open()`
- * child in the parent's group) falls back to the single-pid signal, so the
- * flag never reaches the caller's own group.
+ * ran. Signalling only the shell leaves its foreground job running, so each
+ * signal goes to the child's whole process group.
+ *
+ * WHAT GROUP REACH DOES NOT COVER, AND WHY THE MASTER IS THE FIX. A group
+ * signal reaches the group the shell leads, but a job-controlled shell
+ * (`bash -i`, `bash -m`) runs each job in its OWN group: the foreground
+ * `sleep`, `npm` or editor is not a member of the shell's group at all, so
+ * `kill(-shellPid)` cannot reach it however many rungs the ladder spends.
+ * Reading the child's group alone therefore reports a teardown as complete
+ * while the real work survives, reparented to init and still draining a
+ * master nobody owns. That is why {@see apply()} and {@see applyAsync()}
+ * take the session's master: `ioctl(TIOCGPGRP)` on the master fd names the
+ * terminal's foreground process group, which is the job itself, and the
+ * policy signals and confirms that group as a second target. The SIGKILL
+ * rung is what makes this worth doing — a job can trap SIGHUP, it cannot
+ * trap SIGKILL.
+ *
+ * WITHOUT THE MASTER the policy cannot see the foreground group, so it
+ * signals the child's own group only, exactly as before. Callers that own a
+ * PTY session and want the foreground job to die pass the master; callers
+ * that pass none get the child's group and nothing more, and must not read a
+ * `true` as "the program under the shell died".
+ *
+ * The foreground leg is measured on Linux only (see
+ * {@see foregroundGroup()}); other families read no foreground group and
+ * keep the child-group semantics. A child that leads no group (a plain
+ * `proc_open()` child in the parent's group) falls back to the single-pid
+ * signal, so the flag never reaches the caller's own group.
  *
  * ONE LADDER. The rung sequence is not reimplemented here: {@see apply()}
  * runs sugar-core's {@see BoundedShutdown::escalate()} and {@see applyAsync()}
@@ -46,6 +71,16 @@ final class TerminationPolicy
 
     /** "No such process": the only kill(-pgid, 0) failure that means an empty group. */
     private const ERRNO_ESRCH = 3;
+
+    /**
+     * Linux TIOCGPGRP request code (asm-generic/ioctls.h: _IO(0x54, 15)),
+     * the same bare-_IO numbering as {@see ControllingTerminal}'s TIOCSCTTY.
+     *
+     * Measured on this host: against a live session's master fd it names the
+     * foreground job's group, and against a freshly opened slave fd the same
+     * call returns ENOTTY.
+     */
+    private const TIOCGPGRP_LINUX = 0x540F;
 
     /**
      * When each group last had a live member seen by the libc arm's /proc
@@ -105,6 +140,13 @@ final class TerminationPolicy
     /**
      * Run the policy against $child, blocking for at most the two budgets.
      *
+     * Pass the session's $master to make the teardown cover the terminal's
+     * foreground job: with group reach, a job-controlled shell runs that job
+     * in its own process group, invisible to a signal aimed at the shell's
+     * group, and only `TIOCGPGRP` on the master names it. Without a master
+     * the child's own group is the widest target this policy can see, and a
+     * `true` answers only for that group.
+     *
      * An already-gone child is answered at once with no signal spent. With
      * group reach, a group left holding only unreaped zombies reads gone
      * where /proc can be read; without /proc (Darwin) a zombie counts as a
@@ -114,18 +156,27 @@ final class TerminationPolicy
      * unprivileged caller) does not throw: the child stays up, so the
      * budgets run out to false.
      *
-     * @return bool whether the child (and, with group reach, its group) is
+     * @param Child $child the handle to tear down; any contract
+     *                                implementation works, a ConPTY child
+     *                                included (the parameter widened to the
+     *                                contract on 2026-12-23, sugar-pty-030)
+     * @param MasterPty|null   $master the session's master, when the caller
+     *                                has one: it is what lets the foreground
+     *                                job be seen and reached
+     *
+     * @return bool whether the child (and, with group reach, its group, and
+     *              with a $master the terminal's foreground group too) is
      *              gone by the end of the budgets
      */
-    public function apply(PosixChild $child): bool
+    public function apply(Child $child, ?MasterPty $master = null): bool
     {
-        $isGone = $this->goneProbe($child, walkProc: true);
+        $isGone = $this->goneProbe($child, walkProc: true, master: $master);
         if ($isGone()) {
             return true;
         }
 
         return BoundedShutdown::escalate(
-            $this->deliverer($child),
+            $this->deliverer($child, $master),
             $isGone,
             $this->graceSeconds,
             $this->killGraceSeconds,
@@ -154,17 +205,26 @@ final class TerminationPolicy
      * A refused signal never throws, here or from a loop timer: it resolves
      * false once the budgets run out, as {@see apply()} returns false.
      *
+     * $master carries the same meaning as in {@see apply()}: it names the
+     * terminal's foreground group, which is the only way a job-controlled
+     * shell's running job becomes visible to this policy at all.
+     *
+     * @param Child $child
+     * @param MasterPty|null   $master
+     *
      * @return PromiseInterface<bool> resolves with whether the child (and,
-     *                                with group reach, its group) reads gone
-     *                                by the end of the budgets; false also
-     *                                covers a group left holding only zombies
+     *                                with group reach, its group, and with a
+     *                                $master the terminal's foreground group
+     *                                too) reads gone by the end of the
+     *                                budgets; false also covers a group left
+     *                                holding only zombies
      */
-    public function applyAsync(PosixChild $child, ?LoopInterface $loop = null): PromiseInterface
+    public function applyAsync(Child $child, ?LoopInterface $loop = null, ?MasterPty $master = null): PromiseInterface
     {
         $loop ??= Loop::get();
         // The loop-driven probe skips the /proc walk: a walk costs tens of
         // milliseconds and would run on every poll tick (BoundedShutdown::groupEmpty).
-        $isGone = $this->goneProbe($child, walkProc: false);
+        $isGone = $this->goneProbe($child, walkProc: false, master: $master);
 
         /** @var TimerInterface|null $timer */
         $timer = null;
@@ -183,7 +243,7 @@ final class TerminationPolicy
 
         $timer = BoundedShutdown::escalateAsync(
             $loop,
-            $this->deliverer($child),
+            $this->deliverer($child, $master),
             $isGone,
             static function (bool $gone) use ($deferred): void {
                 $deferred->resolve($gone);
@@ -203,16 +263,26 @@ final class TerminationPolicy
      * also what keeps it safe after the leader is reaped: Linux does not hand
      * a pid out again while a live group still uses it as its id.
      *
+     * The terminal's foreground group gets the same signal on the same rung.
+     * It is a separate target, not a substitute: the shell's group and the
+     * job's group are different groups under job control, and either can hold
+     * the work the caller means to end. Its signal is aimed only while it is
+     * genuinely a different group, so an idle shell (whose foreground group
+     * IS its own) is never signalled twice.
+     *
      * @return callable(int):void
      */
-    private function deliverer(PosixChild $child): callable
+    private function deliverer(Child $child, ?MasterPty $master = null): callable
     {
         $first = $this->signal;
         $groupReach = $this->groupReach;
 
-        return static function (int $rung) use ($child, $first, $groupReach): void {
+        return static function (int $rung) use ($child, $first, $groupReach, $master): void {
             $signal = $rung === 9 ? 9 : $first;
             $pid = $child->pid();
+            if ($groupReach) {
+                self::signalForegroundGroup($master, $pid, $signal);
+            }
             if ($groupReach && (!$child->exited() || !self::groupEmpty($pid, false))
                 && Libc::kill(-$pid, $signal)
             ) {
@@ -236,19 +306,130 @@ final class TerminationPolicy
      * an empty group, so a grandchild that survives the first signal still
      * gets the SIGKILL rung after the shell itself has exited.
      *
+     * With a $master the terminal's foreground group is part of the answer
+     * too. This is the half that makes the reported verdict honest: the
+     * child's own group empties the moment the shell is reaped, and a
+     * job-controlled foreground job outlives that group as its own leader, so
+     * a probe that stops at the child reports GONE over a still-running
+     * `npm` (sugar-pty-001). The foreground group is only required to be
+     * empty while it is a group this policy could actually signal — an
+     * unreadable or already-zero foreground id adds no obligation.
+     *
      * @return callable():bool
      */
-    private function goneProbe(PosixChild $child, bool $walkProc): callable
+    private function goneProbe(Child $child, bool $walkProc, ?MasterPty $master = null): callable
     {
         $groupReach = $this->groupReach;
 
-        return static function () use ($child, $groupReach, $walkProc): bool {
+        return static function () use ($child, $groupReach, $walkProc, $master): bool {
             if (!$child->exited()) {
                 return false;
             }
+            if (!$groupReach) {
+                return true;
+            }
+            if (!self::groupEmpty($child->pid(), $walkProc)) {
+                return false;
+            }
 
-            return !$groupReach || self::groupEmpty($child->pid(), $walkProc);
+            return self::foregroundGroupGone($master, $child->pid(), $walkProc);
         };
+    }
+
+    /**
+     * Signal the terminal's foreground group, when it is one apart from the
+     * child's own.
+     *
+     * A refused or unreadable foreground id is not an error here: the child
+     * signal that follows is the ladder's own business, and a master with no
+     * session on it simply has nothing extra to end.
+     */
+    private static function signalForegroundGroup(?MasterPty $master, int $childPid, int $signal): void
+    {
+        $fg = self::foregroundGroup($master);
+        if ($fg === null || $fg === $childPid || $fg <= 0) {
+            return;
+        }
+        // A group already read empty needs no signal, and after the shell is
+        // reaped its pid could in principle be reused; the emptiness check is
+        // what keeps this leg from ever signalling a stranger.
+        if (self::groupEmpty($fg, false)) {
+            return;
+        }
+        Libc::kill(-$fg, $signal);
+    }
+
+    /**
+     * Whether the terminal's foreground group is gone, or is not a separate
+     * group this policy owes an answer for.
+     */
+    private static function foregroundGroupGone(?MasterPty $master, int $childPid, bool $walkProc): bool
+    {
+        $fg = self::foregroundGroup($master);
+        if ($fg === null || $fg <= 0 || $fg === $childPid) {
+            // No master, no readable foreground id, or the shell leads the
+            // foreground itself: the child-group answer already covers it.
+            return true;
+        }
+
+        return self::groupEmpty($fg, $walkProc);
+    }
+
+    /**
+     * The terminal's foreground process group, read with
+     * `ioctl(TIOCGPGRP)` on the master fd.
+     *
+     * The master is the handle that answers: measured on Linux, an ioctl
+     * against a freshly opened slave fd returns ENOTTY where the master
+     * returns the job's group id, which is why the policy takes a master and
+     * not a slave or a path.
+     *
+     * Null is the answer whenever the group cannot be read — no master, no
+     * ext-ffi to issue the ioctl, a platform family with no validated request
+     * number, or an ioctl the kernel refused. Callers treat null as "this
+     * policy sees no foreground job" and answer for the child's group alone,
+     * which is the pre-2026-12-23 semantics, still true and still documented.
+     *
+     * Only Linux carries a validated request number. Darwin and the BSDs
+     * encode TIOCGPGRP differently and this leg has no seat that can execute
+     * them, so they are deliberately unmapped rather than shipped as
+     * plausible-but-unexercised constants — the same posture
+     * {@see SizeIoctl::requestsFor()} takes for families it cannot validate.
+     */
+    private static function foregroundGroup(?MasterPty $master): ?int
+    {
+        if ($master === null || $master->isClosed()) {
+            return null;
+        }
+        if (!\extension_loaded('ffi')) {
+            return null;
+        }
+        if (\PHP_OS_FAMILY !== 'Linux') {
+            return null;
+        }
+
+        try {
+            $fd = $master->fd();
+        } catch (\Throwable) {
+            // A backend whose master is not a file descriptor (ConPTY) has no
+            // terminal foreground group to name.
+            return null;
+        }
+
+        try {
+            $ffi = Libc::lib();
+            $arg = $ffi->new('int');
+            $arg->cdata = 0;
+            if ($ffi->ioctl($fd, self::TIOCGPGRP_LINUX, \FFI::addr($arg)) !== 0) {
+                return null;
+            }
+        } catch (\Throwable) {
+            // No libc to bind, or an FFI refusal: unseen, not an error. The
+            // teardown keeps working at the child-group scope.
+            return null;
+        }
+
+        return $arg->cdata;
     }
 
     /**
