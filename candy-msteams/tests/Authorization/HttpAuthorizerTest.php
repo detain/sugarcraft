@@ -86,13 +86,18 @@ final class HttpAuthorizerTest extends TestCase
 
     public function testSendsTheTokenAndDoesNotTakeItToAnotherAddress(): void
     {
-        $file = (string) \tempnam(\sys_get_temp_dir(), 'token');
+        // Not directly in the temporary directory: others may write there, so a secret
+        // in it is refused.
+        $dir = \sys_get_temp_dir() . '/authorizer-token-' . \bin2hex(\random_bytes(6));
+        \mkdir($dir, 0700);
         try {
-            \file_put_contents($file, "hunter2\n");
-            self::assertInstanceOf(AuthorizerAnswer::class, $this->ask('/yes', 10.0, $file));
-            self::assertInstanceOf(AuthorizerException::class, $this->ask('/redirect', 10.0, $file));
+            \file_put_contents($dir . '/token', "hunter2\n");
+            \chmod($dir . '/token', 0600);
+            self::assertInstanceOf(AuthorizerAnswer::class, $this->ask('/yes', 10.0, $dir . '/token'));
+            self::assertInstanceOf(AuthorizerException::class, $this->ask('/redirect', 10.0, $dir . '/token'));
         } finally {
-            \unlink($file);
+            \unlink($dir . '/token');
+            \rmdir($dir);
         }
 
         self::assertCount(2, $this->requests);
