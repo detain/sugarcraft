@@ -117,7 +117,9 @@ final class StopLeavesNobodyStoppedTest extends TestCase
 
         $end();
         $this->until(static function () use ($holder, $lock): bool {
-            self::assertNotSame('T', ProcessTree::stat($holder())['state'] ?? 'gone', 'the loop turns while the holder of the lock is stopped');
+            if ((ProcessTree::stat($holder())['state'] ?? 'gone') === 'T') {
+                self::fail('the loop turns while the holder of the lock is stopped');
+            }
 
             return flock($lock, LOCK_EX | LOCK_NB);
         }, $each);

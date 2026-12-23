@@ -168,7 +168,9 @@ final class WorkflowRunInTheSessionTest extends TestCase
 
         $host->answer($host->pendingAsks()[0]->askId, PermissionReply::Always, byUser: true);
         $this->until($host, static function () use ($host): bool {
-            self::assertSame([], $host->pendingAsks(), 'nothing is asked again');
+            if ($host->pendingAsks() !== []) {
+                self::fail('it asked again');
+            }
 
             return !$host->isBusy();
         });
@@ -437,7 +439,9 @@ final class WorkflowRunInTheSessionTest extends TestCase
         self::assertStringContainsString('stopping · Esc to cancel now', Renderer::render($chat));
         $this->loop(static function () use (&$chat, $done): bool {
             [$chat] = $chat->update(new ToolEventPumpMsg());
-            self::assertNull($chat->pendingPermission(), 'nothing asks any more');
+            if ($chat->pendingPermission() !== null) {
+                self::fail('nothing may ask any more');
+            }
 
             return $done->count() > 0;
         });

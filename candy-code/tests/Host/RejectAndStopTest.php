@@ -89,7 +89,9 @@ final class RejectAndStopTest extends TestCase
         $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
         $host->rejectAndStop($host->pendingAsks()[0]->askId, byUser: true);
         $this->until($host, static function () use ($host): bool {
-            self::assertSame([], $host->pendingAsks());
+            if ($host->pendingAsks() !== []) {
+                self::fail('it asked again');
+            }
 
             return !$host->isBusy();
         });
@@ -158,7 +160,9 @@ final class RejectAndStopTest extends TestCase
         $this->until($host, static fn (): bool => $host->pendingAsks() !== []);
         $host->rejectAndStop($host->pendingAsks()[0]->askId, byUser: true);
         $this->until($host, static function () use ($host): bool {
-            self::assertSame([], $host->pendingAsks());
+            if ($host->pendingAsks() !== []) {
+                self::fail('it asked again');
+            }
 
             return !$host->isBusy();
         });

@@ -223,7 +223,9 @@ final class ReadOnlySedAndLoopsTest extends TestCase
             stream_set_blocking($pipe, false);
             for ($text = ''; !str_ends_with($text, "\n.\n"); $text .= stream_get_contents($pipe)) {
                 [$read, $write, $except] = [[$pipe], null, null];
-                self::assertSame(1, stream_select($read, $write, $except, 30), 'the shell names what it exports');
+                if (stream_select($read, $write, $except, 30) !== 1) {
+                    self::fail('the shell never named what it exports');
+                }
             }
             $names = array_slice(explode("\n", $text), 0, -2);
         } finally {

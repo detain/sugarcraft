@@ -271,7 +271,9 @@ final class RemoteBackendReconnectTest extends TestCase
     {
         $deadline = \microtime(true) + 10.0;
         while (!$condition()) {
-            self::assertLessThan($deadline, \microtime(true), $failure . "\ntold: " . \implode("\n", $this->told()));
+            if (\microtime(true) >= $deadline) {
+                self::fail($failure . "\ntold: " . \implode("\n", $this->told()));
+            }
             $this->fixture->run(0.01);
         }
     }
