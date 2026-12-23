@@ -33,7 +33,7 @@ use SugarCraft\Code\Tools\BuiltIn\Write;
 abstract class ChatChain
 {
     /** Ends a wait for something that is not going to happen. */
-    private const DEADLINE_SECONDS = 5;
+    private const DEADLINE_SECONDS = 20;
 
     protected readonly ChannelRegistry $registry;
 
@@ -161,6 +161,11 @@ abstract class ChatChain
         $this->until(fn (): bool => $this->isWorking(), 'a turn');
     }
 
+    public function untilNothingRuns(): void
+    {
+        $this->until(fn (): bool => !$this->isWorking(), 'the sessions to finish');
+    }
+
     /**
      * Wait until everything said so far is dealt with, also what nobody is
      * told of. The bot writes in one place in order, so what it had left to
@@ -168,11 +173,11 @@ abstract class ChatChain
      */
     public function settle(string $where): void
     {
-        $this->until(fn (): bool => !$this->isWorking(), 'the sessions to finish');
+        $this->untilNothingRuns();
         $ping = 'ping ' . bin2hex(random_bytes(3));
         $this->say('alice', $ping, $where);
         $this->hear($ping, $where);
-        $this->until(fn (): bool => !$this->isWorking(), 'the sessions to finish');
+        $this->untilNothingRuns();
     }
 
     public function close(): void

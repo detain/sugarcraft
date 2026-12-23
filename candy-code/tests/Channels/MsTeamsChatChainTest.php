@@ -113,9 +113,9 @@ final class MsTeamsChatChainTest extends TestCase
     /** The model reads escaped text, a shell must not. */
     public function testAShellLineRunsAsItWasTyped(): void
     {
-        $chain = $this->open(['env' => 'a blue lobster']);
+        $chain = $this->open(['user-rules' => 'a blue lobster']);
 
-        $chain->say('alice', '!cat <env >copy');
+        $chain->say('alice', '!cat <user-rules >copy');
         $chain->settle();
 
         self::assertStringEqualsFile($chain->path('copy'), 'a blue lobster');
@@ -129,10 +129,12 @@ final class MsTeamsChatChainTest extends TestCase
     {
         $chain = $this->open(settings: $settings);
 
-        $chain->chat('bob', 'nice weather');
         $chain->say('bob', 'hello');
-        $chain->say('alice', '!touch by-alice');
+        $chain->hear('hello');
+        $chain->untilNothingRuns();
+        $chain->chat('bob', 'nice weather');
         $chain->say('bob', '!touch by-bob');
+        $chain->say('alice', '!touch by-alice');
         $chain->say('bob', '/permissions mode plan');
         $chain->settle();
 
@@ -142,7 +144,7 @@ final class MsTeamsChatChainTest extends TestCase
         self::assertStringStartsWith('```', $this->only('touch by-alice', $texts));
         self::assertStringStartsWith('Did not run', $this->only('touch by-bob', $texts));
         self::assertStringStartsWith('Did not run', $this->only('/permissions', $texts));
-        self::assertCount(5, $texts);
+        self::assertCount(5, $texts, implode("\n", $texts));
     }
 
     public function testOnlyTheApproverAnswersACard(): void

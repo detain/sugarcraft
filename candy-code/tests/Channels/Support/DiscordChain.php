@@ -114,6 +114,20 @@ final class DiscordChain extends ChatChain
         return json_encode(array_values($shown), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
     }
 
+    /** What the first answered approval was changed into. */
+    public function outcome(): string
+    {
+        return $this->until(function (): ?string {
+            foreach ($this->api->calls as $call) {
+                if ($call['method'] === 'PATCH') {
+                    return stripslashes(json_encode($call['body'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+                }
+            }
+
+            return null;
+        }, 'an answered approval');
+    }
+
     public function close(): void
     {
         parent::close();
