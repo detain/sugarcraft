@@ -16,7 +16,7 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 
 - [Features](#features)
 - [Install](#install)
-- [Quick Start](#quick-start)
+- [Quickstart](#quickstart)
 - [Where this fits](#where-this-fits)
 - [Columns](#columns)
 - [Rows](#rows)
@@ -93,7 +93,7 @@ sugar-table — a customizable data table component for PHP 8.3+ terminal UIs: p
 composer require sugarcraft/sugar-table
 ```
 
-## Quick Start
+## Quickstart
 
 Plain key-map arrays are coerced to rows — write `Row::new(RowData::from(…))`
 only when you need row-level styling or per-cell `StyledCell`s (see Rows).
