@@ -255,6 +255,22 @@ final class SessionWorkflowRunsTest extends TestCase
         self::assertSame('survey', $this->client->call('workflow.steps', ['sessionId' => $this->session, 'runId' => $this->run])['run']['name'], 'and it can be opened');
     }
 
+    /** The panel offers a resume by this, also of a run that has no more than a message in the transcript. */
+    public function testAFailedSavedWorkflowOfTheBackgroundStaysAndCanBeResumed(): void
+    {
+        $this->savedRun();
+        file_put_contents("{$this->engine->runRecordDirectory()}/{$this->run}.json", json_encode(['workflowId' => $this->run, 'planRun' => true, 'savedAs' => 'survey', 'status' => 'failed']));
+        $this->report("Workflow 'survey' failed: 0 of 1 stage succeeded, 10 tokens, \$0.0000.");
+        $row = ['command', 'survey', 'failed', false, true, $this->run];
+        $shown = fn (): array => array_map(static fn (array $row): array => [$row['source'], $row['name'], $row['status'], $row['running'], $row['resumable'] ?? null, $row['workflowId']], $this->runs());
+
+        $this->daemonSettled('failed');
+        self::assertSame([$row], $shown());
+
+        @unlink($this->indexFile());
+        self::assertSame([$row], $shown(), 'once the index has forgotten the session too');
+    }
+
     /** The daemon's index forgets a session it announced; what the run left is kept with it. */
     public function testItStaysThereAfterARestartOfTheServer(): void
     {
@@ -412,14 +428,19 @@ final class SessionWorkflowRunsTest extends TestCase
         $this->record(['pid' => 0, 'settled' => ['status' => $status, 'output' => '', 'error' => $error]]);
     }
 
+    private function indexFile(): string
+    {
+        return $this->root . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . BackgroundSupervisor::INDEX_DIR_SUFFIX . '/' . self::DAEMON_SESSION . '.json';
+    }
+
     /** @param array<string, mixed> $state */
     private function record(array $state): void
     {
-        $directory = $this->root . '/' . BackgroundSupervisor::IPC_DIR_PREFIX . posix_getuid() . BackgroundSupervisor::INDEX_DIR_SUFFIX;
+        $directory = \dirname($this->indexFile());
         if (!is_dir($directory)) {
             mkdir($directory, 0o700);
         }
-        file_put_contents($directory . '/' . self::DAEMON_SESSION . '.json', (string) json_encode([
+        file_put_contents($this->indexFile(), (string) json_encode([
             'id' => self::DAEMON_SESSION,
             'name' => 'workflow: survey',
             'tags' => [WorkflowRunProjection::WORKFLOW_TAG, WorkflowRunProjection::RUN_TAG_PREFIX . $this->run, BackgroundSession::PARENT_TAG_PREFIX . $this->session],

@@ -135,7 +135,8 @@ final class ResumableRuns
 
     /**
      * Whether run $runId has a record to go on from, and has not completed.
-     * One that has goes on only when its workflow is edited.
+     * One that has goes on only when its workflow is edited. It may be held
+     * still, or again: {@see canResume()} says whether a resume is taken now.
      */
     public static function isUnfinished(string $recordDirectory, string $runId): bool
     {

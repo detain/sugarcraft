@@ -26,6 +26,7 @@ use SugarCraft\Code\Tui\Workflow\WorkflowViewState;
 use SugarCraft\Code\Tui\WorkflowChip;
 use SugarCraft\Code\ToolResult;
 use SugarCraft\Code\Workflows\WorkflowEngine;
+use SugarCraft\Code\Workflows\WorkflowRunLease;
 use SugarCraft\Code\Workflows\WorkflowStep;
 use SugarCraft\Core\BatchMsg;
 use SugarCraft\Core\KeyType;
@@ -231,6 +232,20 @@ final class WorkflowViewTest extends TestCase
 
         self::assertStringContainsString('⏸ build · login', self::plain($app));
         self::assertSame(Lang::t($says), $app->workflowOutlook?->reason);
+    }
+
+    /** The journal says that the run is over before the process that ran it has let go of it. */
+    public function testTheHeaderOffersAResumeOnceNobodyHoldsTheRun(): void
+    {
+        $app = $this->open();
+        $this->run->keepRecord();
+        $this->run->end($app->chat?->agentLive() ?? self::fail(), 'failed');
+        WorkflowRunLease::acquire($this->run->engine()->runRecordDirectory(), $this->run->runId);
+        $app = $this->tick($app);
+        self::assertStringNotContainsString(Lang::t('tui.agent.resumable'), self::plain($app));
+
+        WorkflowRunLease::release($this->run->engine()->runRecordDirectory(), $this->run->runId);
+        self::assertStringContainsString(Lang::t('tui.agent.resumable'), self::plain($this->tick($app)));
     }
 
     public function testARunWithNoStepYetWritesToNobody(): void

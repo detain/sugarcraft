@@ -54,6 +54,8 @@ final readonly class WorkflowViewState
         public bool $over = false,
         /** Whether it is over and `/workflow resume` can go on with it. */
         public bool $resumable = false,
+        /** Whether it is over and left something to go on from, which somebody still holds, if only until its process is done. */
+        private bool $held = false,
         private array $transcripts = [],
         private int $revision = -1,
     ) {
@@ -74,7 +76,8 @@ final readonly class WorkflowViewState
     public function refreshed(bool $mayMove): self
     {
         $this->feed->poll();
-        $next = $this->feed->revision() === $this->revision && (!$mayMove || !$this->follows || $this->at === $this->newest()) ? $this : $this->read($mayMove);
+        $free = $this->held && $this->canResume();
+        $next = !$free && $this->feed->revision() === $this->revision && (!$mayMove || !$this->follows || $this->at === $this->newest()) ? $this : $this->read($mayMove);
         if ($next->step()?->id !== $this->step()?->id) {
             return $next->shown();
         }
@@ -166,6 +169,7 @@ final readonly class WorkflowViewState
     private function read(bool $mayMove): self
     {
         $id = $this->step()?->id;
+        $resumable = $this->feed->isOver() && $this->canResume();
         $next = $this->with([
             'steps' => $this->feed->steps(),
             'name' => $this->feed->name(),
@@ -175,7 +179,8 @@ final readonly class WorkflowViewState
                 static fn (string $part): bool => $part !== '',
             )),
             'over' => $this->feed->isOver(),
-            'resumable' => $this->feed->isOver() && ResumableRuns::isUnfinished(\dirname($this->feed->path()), HostRuns::runIdOf($this->feed)),
+            'resumable' => $resumable,
+            'held' => $this->feed->isOver() && !$resumable && ResumableRuns::isUnfinished(\dirname($this->feed->path()), HostRuns::runIdOf($this->feed)),
             'revision' => $this->feed->revision(),
         ]);
         if ($id === null || ($this->follows && $mayMove)) {
@@ -188,6 +193,12 @@ final readonly class WorkflowViewState
         }
 
         return $next->with(['at' => $next->newest(), 'follows' => true]);
+    }
+
+    /** Whether `/workflow resume` would go on with the run now. */
+    private function canResume(): bool
+    {
+        return ResumableRuns::canResume(\dirname($this->feed->path()), HostRuns::runIdOf($this->feed), $this->feed->name());
     }
 
     /** With the selected step's transcript open, and only the last few others. */

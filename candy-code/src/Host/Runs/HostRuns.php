@@ -346,6 +346,7 @@ final class HostRuns
             // A step that has done its work reads nothing more, however long the run goes on.
             WorkflowStep::RUNNING => $feed->step($step->id)?->status === WorkflowStep::COMPLETED ? RunEnd::Over : RunEnd::Going,
             WorkflowStep::COMPLETED => RunEnd::Over,
+            // Also while another process has it: the step then reads what waits for it.
             default => $feed->ended() === '' || ResumableRuns::isUnfinished(\dirname($feed->path()), $runId) ? RunEnd::Resumable : RunEnd::Over,
         };
 

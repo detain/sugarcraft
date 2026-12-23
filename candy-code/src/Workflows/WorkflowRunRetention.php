@@ -233,7 +233,7 @@ final class WorkflowRunRetention
 
             return false;
         }
-        // What a killed run left; one that failed took its record with it.
+        // Of a run that did not finish there is still something to go on from.
         foreach (array_keys($records) as $file) {
             @unlink($file);
             @unlink(ItemJournal::pathFor($file));
