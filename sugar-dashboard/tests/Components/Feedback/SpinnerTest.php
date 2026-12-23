@@ -464,7 +464,7 @@ final class SpinnerTest extends TestCase
      * allocation is never read back by Spinner::render()/innerSize(), so
      * no public seam can observe a wither that drops it — this probe
      * stays reflection-backed and is named in the dated present-suite
-     * allowlist (tests/Components/Feedback/ReflectionProbeAllowlistTest).
+     * allowlist (tests/Components/PresentReflectionAllowlistTest.php).
      */
     private function invokePrivate(string $getter, Spinner $spinner): mixed
     {

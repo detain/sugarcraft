@@ -7,7 +7,7 @@ namespace SugarCraft\Dashboard\Tests\Components;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Dated guard for finding sugar-dashboard-140 (S56 / D21).
+ * Dated guard for finding sugar-dashboard-140 (S56 / D21, dated 2026-12-23).
  *
  * The presentation suite (tests/Components/{Feedback,Card,System,Media}) used
  * to pin PRIVATE state through reflection — reading the frames array, the

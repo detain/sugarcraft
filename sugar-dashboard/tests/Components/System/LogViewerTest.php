@@ -323,6 +323,11 @@ final class LogViewerTest extends TestCase
         );
         $viewer = (new LogViewer($entries))->withVisibleLines(0);
 
+        // A zero-line render is empty and has the same newline count as the
+        // clamped single line, so pin the painted entry's content too
+        // (S56 r1 MAJOR-01): without this the max(1, $lines) clamp is
+        // unobserved. scrollToBottom shows the last fed entry, 'e'.
+        $this->assertStringContainsString('e', $viewer->render());
         $this->assertSame(0, substr_count($viewer->render(), "\n")); // exactly one line
 
         $twoLines = (new LogViewer($entries))->withVisibleLines(2);
