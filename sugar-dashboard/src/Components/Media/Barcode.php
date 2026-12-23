@@ -261,12 +261,15 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeight(int $height): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             height: max(1, $height),
             showText: $this->showText,
             barColor: $this->barColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -274,12 +277,15 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowText(bool $show): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             height: $this->height,
             showText: $show,
             barColor: $this->barColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -287,12 +293,15 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBarColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             height: $this->height,
             showText: $this->showText,
             barColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -300,11 +309,14 @@ final class Barcode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContent(string $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             height: $this->height,
             showText: $this->showText,
             barColor: $this->barColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }

@@ -415,7 +415,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withUrl(?string $url): self
     {
-        return new self(
+        $next = new self(
             url: $url,
             alt: $this->alt,
             caption: $this->caption,
@@ -427,6 +427,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -434,7 +437,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAlt(?string $alt): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $alt,
             caption: $this->caption,
@@ -446,6 +449,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -453,7 +459,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCaption(?string $caption): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $caption,
@@ -465,6 +471,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -472,7 +481,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withWidthHint(int $width): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -484,6 +493,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -491,7 +503,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withHeightHint(int $height): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -503,6 +515,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -510,7 +525,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFallbackType(string $type): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -522,6 +537,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -529,7 +547,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFallbackValue(?string $value): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -541,6 +559,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -548,7 +569,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -560,6 +581,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -567,7 +591,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -579,6 +603,9 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $color,
             captionColor: $this->captionColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -586,7 +613,7 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCaptionColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             url: $this->url,
             alt: $this->alt,
             caption: $this->caption,
@@ -598,5 +625,8 @@ final class Picture implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             backgroundColor: $this->backgroundColor,
             captionColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

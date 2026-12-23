@@ -183,7 +183,7 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withIcon(string $icon): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             icon: $icon,
             iconWidth: $this->iconWidth,
@@ -192,6 +192,9 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showValues: $this->showValues,
             stacked: $this->stacked,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -199,7 +202,7 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxIcons(int $max): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             icon: $this->icon,
             iconWidth: $this->iconWidth,
@@ -208,6 +211,9 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showValues: $this->showValues,
             stacked: $this->stacked,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -215,7 +221,7 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowLabels(bool $show): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             icon: $this->icon,
             iconWidth: $this->iconWidth,
@@ -224,6 +230,9 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showValues: $this->showValues,
             stacked: $this->stacked,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -231,7 +240,7 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowValues(bool $show): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             icon: $this->icon,
             iconWidth: $this->iconWidth,
@@ -240,6 +249,9 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showValues: $show,
             stacked: $this->stacked,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -247,7 +259,7 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStacked(bool $stacked): self
     {
-        return new self(
+        $next = new self(
             items: $this->items,
             icon: $this->icon,
             iconWidth: $this->iconWidth,
@@ -256,5 +268,8 @@ final class Pictogram implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             showValues: $this->showValues,
             stacked: $stacked,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

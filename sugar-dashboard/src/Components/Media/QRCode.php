@@ -264,13 +264,16 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSize(int $size): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             size: $size,
             bordered: $this->bordered,
             filledColor: $this->filledColor,
             emptyColor: $this->emptyColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -278,13 +281,16 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBordered(bool $bordered): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             size: $this->size,
             bordered: $bordered,
             filledColor: $this->filledColor,
             emptyColor: $this->emptyColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -292,13 +298,16 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFilledColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             size: $this->size,
             bordered: $this->bordered,
             filledColor: $color,
             emptyColor: $this->emptyColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -306,13 +315,16 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEmptyColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             size: $this->size,
             bordered: $this->bordered,
             filledColor: $this->filledColor,
             emptyColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 
     /**
@@ -320,12 +332,15 @@ final class QRCode implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withContent(string $content): self
     {
-        return new self(
+        $next = new self(
             content: $content,
             size: $this->size,
             bordered: $this->bordered,
             filledColor: $this->filledColor,
             emptyColor: $this->emptyColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->sizerHeight = $this->sizerHeight;
+        return $next;
     }
 }

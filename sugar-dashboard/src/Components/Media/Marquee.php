@@ -309,7 +309,7 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSpeed(int $speed): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             speed: $speed,
             leftToRight: $this->leftToRight,
@@ -317,6 +317,9 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             fadeEdges: $this->fadeEdges,
             offset: $this->offset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -324,7 +327,7 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withDirection(bool $leftToRight): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             speed: $this->speed,
             leftToRight: $leftToRight,
@@ -332,6 +335,9 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             fadeEdges: $this->fadeEdges,
             offset: $this->offset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -339,7 +345,7 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             speed: $this->speed,
             leftToRight: $this->leftToRight,
@@ -347,6 +353,9 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             fadeEdges: $this->fadeEdges,
             offset: $this->offset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -354,7 +363,7 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFadeEdges(bool $fade): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             speed: $this->speed,
             leftToRight: $this->leftToRight,
@@ -362,5 +371,8 @@ final class Marquee implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             fadeEdges: $fade,
             offset: $this->offset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

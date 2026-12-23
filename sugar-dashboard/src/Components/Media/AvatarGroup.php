@@ -231,7 +231,7 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAvatars(array $avatars): self
     {
-        return new self(
+        $next = new self(
             avatars: $avatars,
             overlap: $this->overlap,
             maxDisplay: $this->maxDisplay,
@@ -239,6 +239,9 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             overflowBackgroundColor: $this->overflowBackgroundColor,
             overflowForegroundColor: $this->overflowForegroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -246,7 +249,7 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withAppended(Avatar $avatar): self
     {
-        return new self(
+        $next = new self(
             avatars: [...$this->avatars, $avatar],
             overlap: $this->overlap,
             maxDisplay: $this->maxDisplay,
@@ -254,6 +257,9 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             overflowBackgroundColor: $this->overflowBackgroundColor,
             overflowForegroundColor: $this->overflowForegroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -261,7 +267,7 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOverlap(int $overlap): self
     {
-        return new self(
+        $next = new self(
             avatars: $this->avatars,
             overlap: max(0, $overlap),
             maxDisplay: $this->maxDisplay,
@@ -269,6 +275,9 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             overflowBackgroundColor: $this->overflowBackgroundColor,
             overflowForegroundColor: $this->overflowForegroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -276,7 +285,7 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withMaxDisplay(?int $maxDisplay): self
     {
-        return new self(
+        $next = new self(
             avatars: $this->avatars,
             overlap: $this->overlap,
             maxDisplay: $maxDisplay,
@@ -284,6 +293,9 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             overflowBackgroundColor: $this->overflowBackgroundColor,
             overflowForegroundColor: $this->overflowForegroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -291,7 +303,7 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOverflowIndicator(?string $indicator): self
     {
-        return new self(
+        $next = new self(
             avatars: $this->avatars,
             overlap: $this->overlap,
             maxDisplay: $this->maxDisplay,
@@ -299,6 +311,9 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             overflowBackgroundColor: $this->overflowBackgroundColor,
             overflowForegroundColor: $this->overflowForegroundColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -306,7 +321,7 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOverflowColors(?Color $background, ?Color $foreground): self
     {
-        return new self(
+        $next = new self(
             avatars: $this->avatars,
             overlap: $this->overlap,
             maxDisplay: $this->maxDisplay,
@@ -314,5 +329,8 @@ final class AvatarGroup implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             overflowBackgroundColor: $background,
             overflowForegroundColor: $foreground,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

@@ -265,13 +265,16 @@ final class Emoji implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withEmoji(string $emoji): self
     {
-        return new self(
+        $next = new self(
             emoji: $emoji,
             label: $this->label,
             size: $this->size,
             tintColor: $this->tintColor,
             showLabel: $this->showLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -279,13 +282,16 @@ final class Emoji implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(?string $label): self
     {
-        return new self(
+        $next = new self(
             emoji: $this->emoji,
             label: $label,
             size: $this->size,
             tintColor: $this->tintColor,
             showLabel: $this->showLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -293,7 +299,7 @@ final class Emoji implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSize(int $size): self
     {
-        return new self(
+        $next = new self(
             emoji: $this->emoji,
             label: $this->label,
             size: match ($size) {
@@ -303,6 +309,9 @@ final class Emoji implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             tintColor: $this->tintColor,
             showLabel: $this->showLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -310,13 +319,16 @@ final class Emoji implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTintColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             emoji: $this->emoji,
             label: $this->label,
             size: $this->size,
             tintColor: $color,
             showLabel: $this->showLabel,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -324,12 +336,15 @@ final class Emoji implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowLabel(bool $show): self
     {
-        return new self(
+        $next = new self(
             emoji: $this->emoji,
             label: $this->label,
             size: $this->size,
             tintColor: $this->tintColor,
             showLabel: $show,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

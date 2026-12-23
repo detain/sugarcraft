@@ -353,11 +353,14 @@ final class FigletText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             textColor: $color,
             font: $this->font,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -365,10 +368,13 @@ final class FigletText implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withFont(string $font): self
     {
-        return new self(
+        $next = new self(
             text: $this->text,
             textColor: $this->textColor,
             font: $font,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

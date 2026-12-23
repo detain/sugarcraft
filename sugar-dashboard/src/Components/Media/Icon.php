@@ -317,13 +317,16 @@ final class Icon implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withGlyph(string $glyph): self
     {
-        return new self(
+        $next = new self(
             glyph: $glyph,
             label: $this->label,
             size: $this->size,
             color: $this->color,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -331,13 +334,16 @@ final class Icon implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabel(?string $label): self
     {
-        return new self(
+        $next = new self(
             glyph: $this->glyph,
             label: $label,
             size: $this->size,
             color: $this->color,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -345,13 +351,16 @@ final class Icon implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSize(int $size): self
     {
-        return new self(
+        $next = new self(
             glyph: $this->glyph,
             label: $this->label,
             size: max(1, $size),
             color: $this->color,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -359,13 +368,16 @@ final class Icon implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             glyph: $this->glyph,
             label: $this->label,
             size: $this->size,
             color: $color,
             labelColor: $this->labelColor,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -373,12 +385,15 @@ final class Icon implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLabelColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             glyph: $this->glyph,
             label: $this->label,
             size: $this->size,
             color: $this->color,
             labelColor: $color,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

@@ -274,7 +274,7 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSubtitle(?string $subtitle): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $subtitle,
             borderColor: $this->borderColor,
@@ -282,6 +282,9 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -289,7 +292,7 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorderColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $color,
@@ -297,6 +300,9 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -304,7 +310,7 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -312,6 +318,9 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -319,7 +328,7 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -327,6 +336,9 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $style,
             padding: $this->padding,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -334,7 +346,7 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withPadding(int $padding): self
     {
-        return new self(
+        $next = new self(
             title: $this->title,
             subtitle: $this->subtitle,
             borderColor: $this->borderColor,
@@ -342,5 +354,8 @@ final class ASCIIBanner implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             style: $this->style,
             padding: max(0, $padding),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

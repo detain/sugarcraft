@@ -194,7 +194,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withShowControls(bool $show): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $show,
             controlsStyle: $this->controlsStyle,
@@ -206,6 +206,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -213,7 +216,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withControlsStyle(ControlsStyle $style): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $style,
@@ -225,6 +228,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -232,7 +238,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withProgressColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $this->controlsStyle,
@@ -244,6 +250,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -251,7 +260,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTrackColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $this->controlsStyle,
@@ -263,6 +272,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -270,7 +282,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withTextColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $this->controlsStyle,
@@ -282,6 +294,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -289,7 +304,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $this->controlsStyle,
@@ -301,6 +316,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -308,7 +326,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSource(?string $source): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $this->controlsStyle,
@@ -320,6 +338,9 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $source,
             style: $this->style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -327,7 +348,7 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             maxLength: $this->maxLength,
             showControls: $this->showControls,
             controlsStyle: $this->controlsStyle,
@@ -339,5 +360,8 @@ final class Video implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             source: $this->source,
             style: $style,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }

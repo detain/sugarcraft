@@ -284,13 +284,16 @@ final class Shadow implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStyle(string $style): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             style: $style,
             color: $this->color,
             xOffset: $this->xOffset,
             yOffset: $this->yOffset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -298,13 +301,16 @@ final class Shadow implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             style: $this->style,
             color: $color,
             xOffset: $this->xOffset,
             yOffset: $this->yOffset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -312,13 +318,16 @@ final class Shadow implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withXOffset(int $offset): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             style: $this->style,
             color: $this->color,
             xOffset: max(0, $offset),
             yOffset: $this->yOffset,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -326,13 +335,16 @@ final class Shadow implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withYOffset(int $offset): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             style: $this->style,
             color: $this->color,
             xOffset: $this->xOffset,
             yOffset: max(0, $offset),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -340,13 +352,16 @@ final class Shadow implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withOffset(int $x, int $y): self
     {
-        return new self(
+        $next = new self(
             content: $this->content,
             style: $this->style,
             color: $this->color,
             xOffset: max(0, $x),
             yOffset: max(0, $y),
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**

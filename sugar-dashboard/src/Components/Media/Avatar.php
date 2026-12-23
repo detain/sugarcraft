@@ -265,7 +265,7 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withImageUrl(?string $url): self
     {
-        return new self(
+        $next = new self(
             imageUrl: $url,
             name: $this->name,
             size: $this->size,
@@ -273,6 +273,9 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             status: $this->status,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -280,7 +283,7 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withName(?string $name): self
     {
-        return new self(
+        $next = new self(
             imageUrl: $this->imageUrl,
             name: $name,
             size: $this->size,
@@ -288,6 +291,9 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             status: $this->status,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -295,7 +301,7 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSize(int $size): self
     {
-        return new self(
+        $next = new self(
             imageUrl: $this->imageUrl,
             name: $this->name,
             size: $size,
@@ -303,6 +309,9 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             status: $this->status,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -310,7 +319,7 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackgroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             imageUrl: $this->imageUrl,
             name: $this->name,
             size: $this->size,
@@ -318,6 +327,9 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             status: $this->status,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -325,7 +337,7 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForegroundColor(?Color $color): self
     {
-        return new self(
+        $next = new self(
             imageUrl: $this->imageUrl,
             name: $this->name,
             size: $this->size,
@@ -333,6 +345,9 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $color,
             status: $this->status,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -340,7 +355,7 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withStatus(?string $status): self
     {
-        return new self(
+        $next = new self(
             imageUrl: $this->imageUrl,
             name: $this->name,
             size: $this->size,
@@ -348,5 +363,8 @@ final class Avatar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             foregroundColor: $this->foregroundColor,
             status: $status,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
