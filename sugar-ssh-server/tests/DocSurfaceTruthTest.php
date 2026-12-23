@@ -996,6 +996,28 @@ final class DocSurfaceTruthTest extends TestCase
         );
     }
 
+    public function testTheSiteBodyCarriesNoPhantomPromiseCite(): void
+    {
+        // sugar-ssh-server-STEP-26 struck the `charmbracelet/wish
+        // PromiseDispatch.awaitPromise` mirror from the shipped docblocks —
+        // wish is synchronous Go and carries no promise machinery — but the
+        // sweep missed the site body, whose upstream-mapping list kept
+        // selling the phantom symbol. The acceptance grep is repo-wide, so
+        // the row is pinned here as well.
+        $body = $this->siteBody();
+        if ($body === null) {
+            $this->markTestSkipped('monorepo docs surface is absent in a standalone checkout');
+        }
+
+        self::assertStringNotContainsString('PromiseDispatch.awaitPromise', $body);
+        self::assertStringContainsString('ships no promise machinery', $body);
+        self::assertStringContainsString(
+            'Await::until()',
+            $body,
+            'the row must name the real shipped sibling, not an invented one',
+        );
+    }
+
     private function readme(): ?string
     {
         $path = \dirname(__DIR__) . '/README.md';

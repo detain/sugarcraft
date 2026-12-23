@@ -817,7 +817,7 @@ vendor/bin/phpunit</code></pre>
     <p>The server is inspired by charmbracelet/wish, which is also cited in the docblocks. Other classes mirror Go concepts directly.</p>
     <ul>
       <li><code>Context</code>: Go <code>context.Context</code>: <code>Done()</code> and <code>Deadline()</code> semantics</li>
-      <li>Promise handling in the transports: charmbracelet/wish <code>PromiseDispatch.awaitPromise</code></li>
+      <li>Promise handling in the transports: the library's own react/promise settle loop (<code>PromiseAwait</code>). charmbracelet/wish is synchronous Go and ships no promise machinery, so there is no upstream symbol to mirror here; the nearest shipped sibling is <code>\SugarCraft\Async\Await::until()</code>.</li>
       <li><code>HostSshdTransport</code>: sugar-ssh-server's own pre-PTY-upgrade architecture, kept for existing deployments. It has no upstream counterpart.</li>
     </ul>
 
