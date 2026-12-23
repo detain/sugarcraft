@@ -77,6 +77,7 @@ return [
     'channels.msteams.prompt.failed' => '⚠ Your prompt could not be delivered: {error}',
     'channels.msteams.prompt.refused' => '⛔ Your message never reached the agent — it was refused. Try again; if this keeps happening the served session may need /new.',
     'channels.msteams.queue.usage' => 'Usage: `/queue <text>`',
+    'channels.msteams.quote.someone' => 'Someone',
     'channels.msteams.replay.gap' => '⚠ The serve log could not replay seq {from}–{to} while this bridge was away — {count} snapshot row(s) were discarded; some replies may be missing here.',
     'channels.msteams.reply.cut' => '… cut: {shown} of {total} characters shown. The rest is in the session.',
     'channels.msteams.router.dropped_queued' => 'Dropped {count} queued prompt(s) over the cap.',

@@ -29,6 +29,9 @@ served may answer once) or `none`. The host judges by that word, so it is
 worked out for each message. A prompt with words of several people carries the
 lowest right among them: a collected batch, quoted group chat, thread replies.
 An author nobody can name counts as `none`.
+Each quoted message is one line, `name: text`: line breaks, control characters
+and direction marks become a space, and the name has no colon and at most 64
+characters, so nobody can write a line for somebody else.
 
 What the host refuses with a sentence for the person (a command that needs a
 named approver, a `!` line a rule denies) reaches the chat as that sentence.

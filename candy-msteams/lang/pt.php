@@ -77,6 +77,7 @@ return [
     'channels.msteams.prompt.failed' => '⚠ Sua mensagem não pôde ser entregue: {error}',
     'channels.msteams.prompt.refused' => '⛔ A sua mensagem nunca chegou ao agente — foi recusada. Tente novamente; se continuar a acontecer, a sessão pode precisar de /new.',
     'channels.msteams.queue.usage' => 'Uso: `/queue <text>`',
+    'channels.msteams.quote.someone' => 'Alguém',
     'channels.msteams.replay.gap' => '⚠ O log do serve não conseguiu reproduzir as sequências {from}–{to} enquanto esta ponte esteve ausente; {count} linha(s) de snapshot foram descartadas e algumas respostas podem faltar aqui.',
     'channels.msteams.reply.cut' => '… cortado: são mostrados {shown} de {total} caracteres. O resto está na sessão.',
     'channels.msteams.router.dropped_queued' => '{count} prompt(s) em fila foram descartados por exceder o limite.',

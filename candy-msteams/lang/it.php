@@ -77,6 +77,7 @@ return [
     'channels.msteams.prompt.failed' => '⚠ Il tuo messaggio non è stato recapitato: {error}',
     'channels.msteams.prompt.refused' => '⛔ Il tuo messaggio non ha mai raggiunto l\'agente: è stato rifiutato. Riprova; se succede ancora, la sessione potrebbe dover essere riavviata con /new.',
     'channels.msteams.queue.usage' => 'Uso: `/queue <text>`',
+    'channels.msteams.quote.someone' => 'Qualcuno',
     'channels.msteams.replay.gap' => '⚠ Il log del server non ha potuto riprodurre le sequenze {from}–{to} mentre questo bridge era assente; {count} righe di snapshot sono state scartate, alcune risposte potrebbero mancare qui.',
     'channels.msteams.reply.cut' => '… troncato: mostrati {shown} caratteri su {total}. Il resto è nella sessione.',
     'channels.msteams.router.dropped_queued' => 'Scartati {count} prompt in coda oltre il limite.',

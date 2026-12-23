@@ -77,6 +77,7 @@ return [
     'channels.msteams.prompt.failed' => '⚠ Не удалось доставить ваш запрос: {error}',
     'channels.msteams.prompt.refused' => '⛔ Ваше сообщение так и не дошло до агента — оно было отклонено. Попробуйте ещё раз; если так будет продолжаться, сессии может понадобиться /new.',
     'channels.msteams.queue.usage' => 'Использование: `/queue <text>`',
+    'channels.msteams.quote.someone' => 'Кто-то',
     'channels.msteams.replay.gap' => '⚠ Журнал serve не смог воспроизвести seq {from}–{to}, пока мост был недоступен; отброшено строк снимка: {count}, часть ответов здесь может отсутствовать.',
     'channels.msteams.reply.cut' => '… сокращено: показано символов: {shown} из {total}. Остальное — в сессии.',
     'channels.msteams.router.dropped_queued' => 'Отброшено подсказок в очереди сверх лимита: {count}.',

@@ -15,6 +15,7 @@ use CandyCode\Bundles\MsTeams\Support\Log;
 use CandyCode\Bundles\MsTeams\Support\MediaSniff;
 use CandyCode\Bundles\MsTeams\Support\OutboundChunker;
 use CandyCode\Bundles\MsTeams\Support\PairingCodes;
+use CandyCode\Bundles\MsTeams\Support\QuotedLine;
 use CandyCode\Bundles\MsTeams\Support\TextSafety;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
@@ -553,7 +554,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
         if ($replies === []) {
             return $text;
         }
-        $lines = \array_map(static fn (array $row): string => $row['author'] . ': ' . $row['text'], $replies);
+        $lines = \array_map(static fn (array $row): string => QuotedLine::of($row['author'], $row['text']), $replies);
 
         return Lang::t('channels.msteams.thread.block', ['lines' => \implode("\n", $lines), 'text' => $text]);
     }
@@ -812,7 +813,7 @@ final class MsTeamsAccount implements PlatformFace, StreamingFace
             return [$text, []];
         }
         $window->release($conversationId, \array_column($seen, 'id'));
-        $lines = \array_map(static fn (array $row): string => $row['author'] . ': ' . $row['text'], $seen);
+        $lines = \array_map(static fn (array $row): string => QuotedLine::of($row['author'], $row['text']), $seen);
 
         return [
             Lang::t('channels.msteams.ambient.block', ['lines' => \implode("\n", $lines), 'text' => $text]),

@@ -77,6 +77,7 @@ return [
     'channels.msteams.prompt.failed' => '⚠ プロンプトを配信できませんでした: {error}',
     'channels.msteams.prompt.refused' => '⛔ メッセージはエージェントに届かず、拒否されました。もう一度お試しください。繰り返す場合は、提供中のセッションで /new が必要かもしれません。',
     'channels.msteams.queue.usage' => '使い方: `/queue <text>`',
+    'channels.msteams.quote.someone' => '参加者',
     'channels.msteams.replay.gap' => '⚠ このブリッジの不在中に serve ログ seq {from}–{to} を再生できませんでした。スナップショット行 {count} 件を破棄したため、一部の返信がここに無い可能性があります。',
     'channels.msteams.reply.cut' => '… 省略: {shown} 文字を表示（全 {total} 文字）。残りはセッションにあります。',
     'channels.msteams.router.dropped_queued' => '上限を超えた待機中のプロンプト {count} 件を破棄しました。',
