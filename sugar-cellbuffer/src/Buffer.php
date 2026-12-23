@@ -863,12 +863,12 @@ final class Buffer implements \JsonSerializable
     }
 
     /**
-     * Upper bound on the cells a grid constructor may mint. The three
-     * dimension-driven allocation doors — {@see new()}, {@see fromGrid()}
-     * and {@see BufferBuilder::__construct()} — refuse a width×height
-     * product above it before touching memory, so a hostile or buggy
-     * caller cannot use dimensions as an unbounded allocation multiplier
-     * (MM15 / sugar-cellbuffer-023). Same fail-fast shape as
+     * Upper bound on the cells a grid constructor may mint. The four
+     * dimension-driven allocation doors — {@see new()}, {@see fromGrid()},
+     * {@see fromString()} and {@see BufferBuilder::__construct()} — refuse
+     * a width×height product above it before touching memory, so a hostile
+     * or buggy caller cannot use dimensions as an unbounded allocation
+     * multiplier (MM15 / sugar-cellbuffer-023). Same fail-fast shape as
      * {@see self::MAX_COPY_CELLS}, the region-side precedent this cap
      * pairs with; the cap counts cells, not bytes.
      */
