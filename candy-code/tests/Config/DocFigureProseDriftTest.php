@@ -7776,7 +7776,7 @@ final class DocFigureProseDriftTest extends TestCase
         self::assertStringContainsString('McpPromptCommands::materialize($spec, $arguments, $this->mcpProvider)', $host, 'the sync served route lost its at-submission fetch');
         self::assertStringContainsString('McpPromptCommands::materialize($spec, $arguments, $provider)', $host, 'the forked served route lost its in-child fetch — the round trip must be paid there');
         $hostSync = (string) substr($host, (int) strpos($host, 'McpPromptCommands::isMcpPrompt($spec)'), 600);
-        self::assertStringContainsString('admitExpanded($text, \'\')', str_replace("\n", ' ', $hostSync), 'a null materialisation on the sync route no longer expands to nothing — the empty-turn refusal path the page promises lost its served door');
+        self::assertStringContainsString('admitExpanded($text, \'\', $options)', str_replace("\n", ' ', $hostSync), 'a null materialisation on the sync route no longer expands to nothing — the empty-turn refusal path the page promises lost its served door');
         $hostPark = (string) substr($host, (int) strrpos($host, 'McpPromptCommands::isMcpPrompt($spec)'), 600);
         self::assertStringContainsString('return [\'\', $gated];', str_replace("\n", ' ', $hostPark), 'a null materialisation in the child no longer expands to nothing');
         $hostGet = strpos($hostPark, 'materialize(');

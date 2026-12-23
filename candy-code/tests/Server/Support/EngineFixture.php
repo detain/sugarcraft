@@ -20,10 +20,6 @@ use SugarCraft\Code\Host\EventLog;
  */
 final class EngineFixture
 {
-    private function __construct()
-    {
-    }
-
     /**
      * @param array<string, mixed> $workspace named {@see WorkspaceContext::new()} arguments beside the fixture's own
      * @param string|null $channelsDir a directory whose `channels.json` limits the sessions of the bundle `candy-discord`

@@ -51,6 +51,9 @@ final class ChatTextTest extends TestCase
 
     private string $dir;
 
+    /** @var resource held while a turn has to go on */
+    private $turnLock;
+
     protected function setUp(): void
     {
         $this->dir = sys_get_temp_dir() . '/ctt' . bin2hex(random_bytes(4));
@@ -60,7 +63,7 @@ final class ChatTextTest extends TestCase
     protected function tearDown(): void
     {
         if ($this->fixture !== null) {
-            touch($this->dir . '/release');
+            flock($this->turnLock, \LOCK_UN);
             $this->fixture->await($this->host->disconnect());
             $this->fixture->tearDown();
         }
@@ -292,10 +295,15 @@ final class ChatTextTest extends TestCase
     /** @param array<string, string> $files under the project root */
     private function open(PermissionGate $gate, array $files = [], ?Bash $bash = null, ?ScheduleRegistry $schedules = null): void
     {
-        $release = $this->dir . '/release';
-        $answer = static function () use ($release): CompleteResponse {
-            while (!is_file($release)) {
-                usleep(5_000);
+        $path = $this->dir . '/turn';
+        $lock = fopen($path, 'c');
+        self::assertIsResource($lock);
+        $this->turnLock = $lock;
+        $answer = static function () use ($path): CompleteResponse {
+            // Waits, in the child the turn runs in, for as long as occupy() holds the lock.
+            $lock = fopen($path, 'c');
+            if ($lock === false || !flock($lock, \LOCK_SH)) {
+                throw new \RuntimeException('no lock to wait for');
             }
 
             return new CompleteResponse(content: 'done');
@@ -325,7 +333,6 @@ final class ChatTextTest extends TestCase
         $this->host = InProcessHostServices::new($this->fixture->dispatcher, Loop::get());
         $this->fixture->await($this->host->connect());
         $this->id = $this->call($this->host->createSession(null, null))['id'];
-        touch($release);
     }
 
     private function fixture(): ProtocolFixture
@@ -346,13 +353,13 @@ final class ChatTextTest extends TestCase
     /** Start a turn that ends at {@see release()}. */
     private function occupy(): void
     {
-        unlink($this->dir . '/release');
+        self::assertTrue(flock($this->turnLock, \LOCK_EX));
         self::assertSame('started', $this->send('wait')['admitted']);
     }
 
     private function release(): void
     {
-        touch($this->dir . '/release');
+        flock($this->turnLock, \LOCK_UN);
         $this->settle();
     }
 
