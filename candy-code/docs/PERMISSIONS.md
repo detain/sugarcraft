@@ -1774,6 +1774,12 @@ an `Allow` rule nor `bypass-permissions` gets past them, and they never grant
 anything (`src/Permissions/ChannelToolScope.php`). A stored limit that cannot
 be read refuses every tool.
 
+Which chat a session belongs to is written into the session when it is created
+under its `agent:…` name (`src/Session/ChannelIdentity.php`), so `/rename`, a
+generated title or a cleared name does not take the limits off. A branch,
+handoff or sub-agent session made from it is held to the same limits. For a
+session from before that was written down, the name counts.
+
 An entry is a tool name or a name glob, without arguments. What it covers is
 what the tool can do, not only the name:
 

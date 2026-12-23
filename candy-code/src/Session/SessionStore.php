@@ -308,10 +308,10 @@ final class SessionStore
         ?string $gitBranch = null,
     ): void {
         $stmt = $this->pdo->prepare('
-            INSERT INTO sessions (id, provider, model, system_prompt, name, cwd, git_branch)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO sessions (id, provider, model, system_prompt, name, metadata, cwd, git_branch)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ');
-        $stmt->execute([$id, $provider, $model, $systemPrompt, $name, self::blankToNull($cwd), self::blankToNull($gitBranch)]);
+        $stmt->execute([$id, $provider, $model, $systemPrompt, $name, ChannelIdentity::into(null, ChannelIdentity::of(null, $name)), self::blankToNull($cwd), self::blankToNull($gitBranch)]);
         $this->sessionWriteSeq++;
     }
 
@@ -319,7 +319,8 @@ final class SessionStore
      * Open a session under $parentId — a Task sub-agent's transcript or a
      * background run — and return its id.
      *
-     * The child inherits the parent's `cwd` and `git_branch`, and starts
+     * The child inherits the parent's `cwd`, `git_branch` and
+     * {@see ChannelIdentity}, and starts
      * `running`. SQLite cannot add a foreign key with `ALTER TABLE`, so the
      * parent is checked here, and {@see deleteSession()} walks the link in
      * code.
@@ -348,13 +349,14 @@ final class SessionStore
 
             $id = bin2hex(random_bytes(16));
             $this->pdo->prepare('
-                INSERT INTO sessions (id, provider, model, name, kind, parent_id, parent_call_id, agent, status, cwd, git_branch)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO sessions (id, provider, model, name, metadata, kind, parent_id, parent_call_id, agent, status, cwd, git_branch)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ')->execute([
                 $id,
                 $provider,
                 $model,
                 self::blankToNull($name),
+                ChannelIdentity::into(null, $this->channelIdentity($parentId)),
                 $kind->value,
                 $parentId,
                 self::blankToNull($parentCallId),
@@ -429,6 +431,7 @@ final class SessionStore
      */
     public function renameSession(string $id, string $name, TitleSource $source = TitleSource::User): bool
     {
+        $this->keepChannelIdentity($id);
         $sql = 'UPDATE sessions SET name = ?, title_source = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?';
         if ($source === TitleSource::Auto) {
             $sql .= " AND (name IS NULL OR name = '') AND (title_source IS NULL OR title_source = 'auto')";
@@ -439,6 +442,35 @@ final class SessionStore
         $this->sessionWriteSeq++;
 
         return $renamed;
+    }
+
+    /** Which chat conversation $id belongs to ({@see ChannelIdentity}), or null when none. */
+    public function channelIdentity(string $id): ?string
+    {
+        $row = $this->session($id);
+
+        return $row === null ? null : ChannelIdentity::of(
+            \is_string($row['metadata'] ?? null) ? $row['metadata'] : null,
+            \is_string($row['name'] ?? null) ? $row['name'] : null,
+        );
+    }
+
+    /**
+     * Write down the identity that only $id's name carries, before the name
+     * goes: a row from before {@see ChannelIdentity}, or one a bridge renamed
+     * into the grammar.
+     */
+    private function keepChannelIdentity(string $id): void
+    {
+        $this->immediateTransaction(function () use ($id): void {
+            $row = $this->session($id);
+            $metadata = \is_string($row['metadata'] ?? null) ? $row['metadata'] : null;
+            $kept = ChannelIdentity::into($metadata, $this->channelIdentity($id));
+            if ($row !== null && $kept !== $metadata) {
+                $this->pdo->prepare('UPDATE sessions SET metadata = ? WHERE id = ?')->execute([$kept, $id]);
+                $this->sessionWriteSeq++;
+            }
+        });
     }
 
     /**
@@ -462,6 +494,7 @@ final class SessionStore
      */
     public function clearSessionName(string $id): bool
     {
+        $this->keepChannelIdentity($id);
         $stmt = $this->pdo->prepare('UPDATE sessions SET name = NULL, title_source = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?');
         $stmt->execute([$id]);
         $cleared = $stmt->rowCount() > 0;
@@ -872,8 +905,8 @@ final class SessionStore
 
         // Insert new session with forked data (but new id and fresh timestamps)
         $stmt = $this->pdo->prepare('
-            INSERT INTO sessions (id, provider, model, system_prompt, name, kind, parent_id, title_source, cwd, git_branch, turns, last_preview)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO sessions (id, provider, model, system_prompt, name, metadata, kind, parent_id, title_source, cwd, git_branch, turns, last_preview)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ');
         $stmt->execute([
             $newId,
@@ -881,6 +914,9 @@ final class SessionStore
             $session['model'],
             $session['system_prompt'],
             $name,
+            // A copy of a channel's conversation is still that channel's, so
+            // it is held to the same tool limits.
+            ChannelIdentity::into(null, $this->channelIdentity($id)),
             $kind->value,
             $id,
             // The "(branch)" name is derived from the parent's, so it keeps

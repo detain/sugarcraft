@@ -432,6 +432,7 @@ candy-code/tests/Protocol/ChannelSubscriberFeedTest.php	2.514	5
 candy-code/tests/Commands/UsageCommandTest.php	2.505	21
 candy-code/tests/Workflows/ParallelStepTest.php	2.500	26
 candy-code/tests/Workflows/WorkflowAnswerTest.php	2.500	42
+candy-code/tests/Session/ChannelIdentityTest.php	2.500	13
 candy-code/tests/Server/Push/PushCredentialPruneTest.php	2.493	4
 candy-code/tests/Integration/MultiAgentRefactorTest.php	2.491	4
 candy-code/tests/Host/WebTwoHostCommandsTest.php	2.470	22

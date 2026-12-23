@@ -338,6 +338,12 @@ final class EnhancedSessionStore
         return $this->sessionStore->renameSessionIfUnnamed($id, $name);
     }
 
+    /** @see SessionStore::channelIdentity() */
+    public function channelIdentity(string $id): ?string
+    {
+        return $this->sessionStore->channelIdentity($id);
+    }
+
     /** @see SessionStore::clearSessionName() */
     public function clearSessionName(string $id): bool
     {
@@ -1097,22 +1103,26 @@ final class EnhancedSessionStore
      */
     public function savePermissionGrants(string $sessionId, array $grants): bool
     {
-        $stmt = $this->pdo->prepare('SELECT metadata FROM sessions WHERE id = ?');
-        $stmt->execute([$sessionId]);
-        $raw = $stmt->fetchColumn();
-        if ($raw === false) {
-            return false;
-        }
-        $metadata = is_string($raw) ? json_decode($raw, true) : null;
-        $metadata = is_array($metadata) ? $metadata : [];
-        $metadata['permissionGrants'] = array_values(array_unique(array_filter($grants, 'is_string')));
+        // One transaction, so a rename that writes the session's
+        // {@see ChannelIdentity} meanwhile does not lose it to this copy.
+        return $this->sessionStore->immediateTransaction(function () use ($sessionId, $grants): bool {
+            $stmt = $this->pdo->prepare('SELECT metadata FROM sessions WHERE id = ?');
+            $stmt->execute([$sessionId]);
+            $raw = $stmt->fetchColumn();
+            if ($raw === false) {
+                return false;
+            }
+            $metadata = is_string($raw) ? json_decode($raw, true) : null;
+            $metadata = is_array($metadata) ? $metadata : [];
+            $metadata['permissionGrants'] = array_values(array_unique(array_filter($grants, 'is_string')));
 
-        $update = $this->pdo->prepare('UPDATE sessions SET metadata = ? WHERE id = ?');
+            $update = $this->pdo->prepare('UPDATE sessions SET metadata = ? WHERE id = ?');
 
-        return $update->execute([
-            json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
-            $sessionId,
-        ]);
+            return $update->execute([
+                json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE),
+                $sessionId,
+            ]);
+        });
     }
 
     /**

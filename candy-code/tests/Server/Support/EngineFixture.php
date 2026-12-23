@@ -51,9 +51,11 @@ final class EngineFixture
         };
     }
 
-    /** Limit every session of the channel `discord` to $tools in $dir's `channels.json`. */
-    public static function limit(string $dir, array $tools): void
+    /** Limit every session of the channel `discord`, or only of its $group, to $tools in $dir's `channels.json`. */
+    public static function limit(string $dir, array $tools, ?string $group = null): void
     {
-        file_put_contents($dir . '/channels.json', json_encode(['channels' => ['candy-discord|discord' => ['tools' => $tools]]], JSON_THROW_ON_ERROR));
+        $limits = ['tools' => $tools];
+        $channel = $group === null ? $limits : ['groups' => [$group => $limits]];
+        file_put_contents($dir . '/channels.json', json_encode(['channels' => ['candy-discord|discord' => $channel]], JSON_THROW_ON_ERROR));
     }
 }

@@ -381,6 +381,9 @@ final class SessionHost
      */
     private readonly NoticeSink $notices;
 
+    /** Whose channel tool limits bind this session; {@see channelScoped()} looks it up. */
+    private ?string $channelIdentity = null;
+
     /**
      * C-SES-4.d: this session's OTLP export sink — built lazily from the
      * workspace's {@see EventSinkFactory} when serve has the endpoint lit,
@@ -2332,8 +2335,8 @@ final class SessionHost
     /**
      * The code-chat D6 admission door: when the workspace carries a
      * {@see ChannelToolPolicyService} — every Bootstrap workspace build does,
-     * the local chat launch included — the session's name is parsed for the
-     * §2.3 channel grammar and the live channel tool policy is attached to
+     * the local chat launch included — the session's {@see ChannelIdentity} is
+     * parsed for the §2.3 channel grammar and the live channel tool policy is attached to
      * the gate about to run — RESOLVED AT ADMISSION, fresh every dispatch,
      * exactly the way the memo grants ride {@see TurnRunner::backendForTurn()}.
      * An unscoped session, a workspace hand-built without the service, or an
@@ -2353,13 +2356,13 @@ final class SessionHost
             return $gate;
         }
 
-        $name = $this->ephemeralName;
-        if ($name === null && !$this->ephemeral) {
-            $row = $this->workspace->sessionStore?->session($this->sessionId);
-            $name = \is_array($row) ? ($row['name'] ?? null) : null;
-        }
+        // Kept once found: an identity never changes, and a row deleted under
+        // an open session must not take its limits off.
+        $this->channelIdentity ??= $this->ephemeral
+            ? $this->ephemeralName
+            : $this->workspace->sessionStore?->channelIdentity($this->sessionId);
 
-        return $gate->withChannelScope($service->scopeFor($name));
+        return $gate->withChannelScope($service->scopeFor($this->channelIdentity));
     }
 
     private function root(): string
