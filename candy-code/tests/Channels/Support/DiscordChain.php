@@ -19,7 +19,7 @@ use SugarCraft\Code\Permissions\PermissionGate;
  */
 final class DiscordChain extends ChatChain
 {
-    public const ROOM = 'room-1';
+    public const CHANNEL = 'room-1';
 
     private int $events = 1;
 
@@ -59,7 +59,7 @@ final class DiscordChain extends ChatChain
         return new self($api, $gateway, $gate);
     }
 
-    public function say(string $who, string $text, string $where = self::ROOM): void
+    public function say(string $who, string $text, string $where = self::CHANNEL): void
     {
         $this->push('MESSAGE_CREATE', $where, [
             'content' => $text,
@@ -69,7 +69,7 @@ final class DiscordChain extends ChatChain
     }
 
     /** Press the button that carries $id. */
-    public function click(string $who, string $id, string $where = self::ROOM): void
+    public function click(string $who, string $id, string $where = self::CHANNEL): void
     {
         $this->push('INTERACTION_CREATE', $where, [
             'type' => 3,
@@ -80,13 +80,13 @@ final class DiscordChain extends ChatChain
         ]);
     }
 
-    public function texts(string $where = self::ROOM): array
+    public function texts(string $where = self::CHANNEL): array
     {
         return array_values(array_filter(array_map(static fn (array $body): string => $body['content'] ?? '', $this->sent($where))));
     }
 
     /** The id of the button that answers $word, once there is an approval to press it on. */
-    public function button(string $word, string $where = self::ROOM): string
+    public function button(string $word, string $where = self::CHANNEL): string
     {
         return $this->until(function () use ($word, $where): ?string {
             $ids = [];
@@ -107,7 +107,7 @@ final class DiscordChain extends ChatChain
     }
 
     /** Everything of the approvals as they were sent. */
-    public function approvals(string $where = self::ROOM): string
+    public function approvals(string $where = self::CHANNEL): string
     {
         $shown = array_filter($this->sent($where), static fn (array $body): bool => isset($body['components']));
 

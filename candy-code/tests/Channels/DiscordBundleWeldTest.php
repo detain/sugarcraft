@@ -35,10 +35,13 @@ final class DiscordBundleWeldTest extends TestCase
 
     private string $tempDir = '';
 
+    private string $installed = '';
+
     protected function setUp(): void
     {
         $this->tempDir = sys_get_temp_dir() . '/candy-code-discord-weld-' . uniqid((string) getmypid(), true);
         mkdir($this->tempDir, 0777, true);
+        $this->installed = InstalledBundle::dir('candy-discord');
         // Hermeticity, per the house sandbox law: every HOME-rooted reader
         // (trustedConfigDirPath, the raw user config behind
         // channelsDiscordSettings, the CredentialStore default path) must
@@ -58,14 +61,14 @@ final class DiscordBundleWeldTest extends TestCase
 
     public function testTheRepoBundleParsesAndNamesItself(): void
     {
-        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-discord'), 'user');
+        $bundle = Bundle::fromDir($this->installed, 'user');
         self::assertNotNull($bundle, 'the repo bundle carries a readable manifest');
         self::assertSame('candy-discord', $bundle->name);
     }
 
     public function testAnUntrustedNameOpensNothingAtAll(): void
     {
-        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-discord'), 'user');
+        $bundle = Bundle::fromDir($this->installed, 'user');
         self::assertNotNull($bundle);
         $buckets = BundleChannelLoader::load([$bundle], [], $this->store());
         self::assertSame([], $buckets['loaded']);
@@ -82,7 +85,7 @@ final class DiscordBundleWeldTest extends TestCase
      */
     public function testTheTrustDoorLoadsTheRealBundleOnSecondLaunchAndTheDarkChannelTouchesNothing(): void
     {
-        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-discord'), 'user');
+        $bundle = Bundle::fromDir($this->installed, 'user');
         self::assertNotNull($bundle);
         $store = $this->store();
 

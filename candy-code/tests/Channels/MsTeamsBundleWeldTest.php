@@ -48,10 +48,13 @@ final class MsTeamsBundleWeldTest extends TestCase
 
     private string $tempDir = '';
 
+    private string $installed = '';
+
     protected function setUp(): void
     {
         $this->tempDir = sys_get_temp_dir() . '/candy-code-msteams-weld-' . uniqid((string) getmypid(), true);
         mkdir($this->tempDir, 0777, true);
+        $this->installed = InstalledBundle::dir('candy-msteams');
         // Hermeticity, per the house sandbox law (the same ordering the
         // discord twin documents): every HOME-rooted reader —
         // trustedConfigDirPath, the raw user config behind
@@ -72,7 +75,7 @@ final class MsTeamsBundleWeldTest extends TestCase
 
     public function testTheRepoBundleParsesAndNamesItself(): void
     {
-        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-msteams'), 'user');
+        $bundle = Bundle::fromDir($this->installed, 'user');
         self::assertNotNull($bundle, 'the repo bundle carries a readable manifest');
         self::assertSame('candy-msteams', $bundle->name);
 
@@ -91,7 +94,7 @@ final class MsTeamsBundleWeldTest extends TestCase
 
     public function testAnUntrustedNameOpensNothingAtAll(): void
     {
-        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-msteams'), 'user');
+        $bundle = Bundle::fromDir($this->installed, 'user');
         self::assertNotNull($bundle);
         $buckets = BundleChannelLoader::load([$bundle], [], $this->store());
         self::assertSame([], $buckets['loaded']);
@@ -108,7 +111,7 @@ final class MsTeamsBundleWeldTest extends TestCase
      */
     public function testTheTrustDoorLoadsTheRealBundleAndTheWebhookDoorKeepsItsLaw(): void
     {
-        $bundle = Bundle::fromDir(InstalledBundle::dir('candy-msteams'), 'user');
+        $bundle = Bundle::fromDir($this->installed, 'user');
         self::assertNotNull($bundle);
         $store = $this->store();
 

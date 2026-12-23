@@ -33,7 +33,7 @@ use SugarCraft\Code\Tools\BuiltIn\Write;
 abstract class ChatChain
 {
     /** Ends a wait for something that is not going to happen. */
-    private const DEADLINE_SECONDS = 20;
+    private const GIVE_UP_AFTER_SECONDS = 20;
 
     protected readonly ChannelRegistry $registry;
 
@@ -96,14 +96,14 @@ abstract class ChatChain
     }
 
     /** Send what $who writes in $where, to the bot. */
-    abstract public function say(string $who, string $text, string $where): void;
+    abstract protected function say(string $who, string $text, string $where): void;
 
     /**
      * What the bot has written in $where, oldest first; an approval is no text.
      *
      * @return list<string>
      */
-    abstract public function texts(string $where): array;
+    abstract protected function texts(string $where): array;
 
     /** The directory of the project the sessions work in. */
     public function path(string $name): string
@@ -131,7 +131,7 @@ abstract class ChatChain
      */
     public function until(\Closure $condition, string $what): mixed
     {
-        $deadline = hrtime(true) + self::DEADLINE_SECONDS * 1_000_000_000;
+        $deadline = hrtime(true) + self::GIVE_UP_AFTER_SECONDS * 1_000_000_000;
         while (!($answer = $condition())) {
             if (hrtime(true) > $deadline) {
                 Assert::fail("Waited in vain for {$what}.\n" . $this->report());

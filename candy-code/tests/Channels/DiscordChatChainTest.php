@@ -49,7 +49,7 @@ final class DiscordChatChainTest extends TestCase
     {
         $this->chain->say('alice', '!touch by-alice');
         $this->chain->say('bob', '!touch by-bob');
-        $this->chain->settle(DiscordChain::ROOM);
+        $this->chain->settle(DiscordChain::CHANNEL);
 
         self::assertFileExists($this->chain->path('by-alice'));
         self::assertFileDoesNotExist($this->chain->path('by-bob'));
@@ -66,11 +66,11 @@ final class DiscordChatChainTest extends TestCase
         self::assertStringContainsString('touch ran', $this->chain->approvals());
 
         $this->chain->click('bob', $button);
-        $this->chain->hear('not yours', DiscordChain::ROOM);
+        $this->chain->hear('not yours', DiscordChain::CHANNEL);
         self::assertFileDoesNotExist($this->chain->path('ran'));
 
         $this->chain->click('alice', $button);
-        $this->chain->hear('The command answered', DiscordChain::ROOM);
+        $this->chain->hear('The command answered', DiscordChain::CHANNEL);
         self::assertFileExists($this->chain->path('ran'));
         self::assertStringContainsString('Approved once (Alice)', $this->chain->outcome());
     }
