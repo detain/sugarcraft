@@ -220,7 +220,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withLeft(string $left): self
     {
-        return new self(
+        $next = new self(
             left: $left,
             center: $this->center,
             right: $this->right,
@@ -229,6 +229,9 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $this->leftBorder,
             rightBorder: $this->rightBorder,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -236,7 +239,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withCenter(string $center): self
     {
-        return new self(
+        $next = new self(
             left: $this->left,
             center: $center,
             right: $this->right,
@@ -245,6 +248,9 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $this->leftBorder,
             rightBorder: $this->rightBorder,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -252,7 +258,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withRight(string $right): self
     {
-        return new self(
+        $next = new self(
             left: $this->left,
             center: $this->center,
             right: $right,
@@ -261,6 +267,9 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $this->leftBorder,
             rightBorder: $this->rightBorder,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -268,7 +277,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withSegments(string $left, string $center, string $right): self
     {
-        return new self(
+        $next = new self(
             left: $left,
             center: $center,
             right: $right,
@@ -277,6 +286,9 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $this->leftBorder,
             rightBorder: $this->rightBorder,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -284,7 +296,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withForeground(?Color $color): self
     {
-        return new self(
+        $next = new self(
             left: $this->left,
             center: $this->center,
             right: $this->right,
@@ -293,6 +305,9 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $this->leftBorder,
             rightBorder: $this->rightBorder,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -300,7 +315,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBackground(?Color $color): self
     {
-        return new self(
+        $next = new self(
             left: $this->left,
             center: $this->center,
             right: $this->right,
@@ -309,6 +324,9 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $this->leftBorder,
             rightBorder: $this->rightBorder,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 
     /**
@@ -316,7 +334,7 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
      */
     public function withBorders(string $left, string $right): self
     {
-        return new self(
+        $next = new self(
             left: $this->left,
             center: $this->center,
             right: $this->right,
@@ -325,5 +343,8 @@ final class StatusBar implements \SugarCraft\Charts\Plot\Foundation\SizedItem
             leftBorder: $left,
             rightBorder: $right,
         );
+        $next->width = $this->width; // S81 allocation carry (finding sugar-dashboard-030)
+        $next->height = $this->height;
+        return $next;
     }
 }
