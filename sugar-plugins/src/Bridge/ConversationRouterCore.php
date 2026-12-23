@@ -11,6 +11,7 @@ use SugarCraft\Plugins\Host\ApprovalRight;
 use SugarCraft\Plugins\Host\AskExpiry;
 use SugarCraft\Plugins\Host\ChatReply;
 use SugarCraft\Plugins\Host\HostRefusal;
+use SugarCraft\Plugins\Support\PromptFence;
 
 /**
  * The platform-neutral middle of a chat bridge: channel inbounds become
@@ -109,7 +110,7 @@ abstract class ConversationRouterCore
 
     protected ?QueueGate $queueGate = null;
 
-    /** @var array<string, list<array{ApprovalRight, bool}>> conversation key → the right of each text waiting in the collect gate, and whether it is a command, oldest first */
+    /** @var array<string, list<ApprovalRight>> conversation key → the right of each text waiting in the collect gate, oldest first */
     private array $collected = [];
 
     /** @var \Closure(string, array<string,mixed>, list<string>): void|null */
@@ -256,7 +257,9 @@ abstract class ConversationRouterCore
         $busy = ($this->busy[$sessionId] ?? 'idle') !== 'idle';
         $mode = (string) (($this->policy['queue']['mode'] ?? 'steer'));
         // A shell reads every character, so the escapes for the model would run another command.
-        $fenced = CommandLine::isShell($text) ? $this->safety->outbound($text) : $this->safety->fence($text);
+        // It is judged as the host will see it: without the characters the fence deletes.
+        $line = $this->safety->outbound(PromptFence::stripUnicodeTags($text));
+        $fenced = CommandLine::isShell($line) ? $line : $this->safety->fence($text);
 
         if ($busy && $isMention && $mode === 'interrupt') {
             $this->serve->cancel($sessionId)
@@ -274,7 +277,7 @@ abstract class ConversationRouterCore
         if ($delivery === 'queue' && $mode === 'collect' && $this->queueGate !== null && $images === [] && $documents === [] && $text !== '') {
             //  collect coalesces plain queued text; media always rides its own
             //  prompt — the serve media caps (docs/SPEC.md §9.4) forbid surprise merges.
-            $this->collected[$key][] = [$approval, CommandLine::is($text)];
+            $this->collected[$key][] = $approval;
             $dropped = $this->queueGate->push($key, $fenced, function (array $items) use ($channel, $ref, $sessionId, $key): void {
                 foreach ($this->collectedPrompts($key, $items) as [$prompt, $right]) {
                     $this->sendPrompt($channel, $ref, $sessionId, $prompt, 'queue', approval: $right);
@@ -317,10 +320,11 @@ abstract class ConversationRouterCore
     }
 
     /**
-     * One flushed collect batch as the prompts to send, in order: a command goes alone, with the
-     * right of its sender, and the texts between two commands go as one, with the lowest right
-     * among them. The gate drops the oldest texts first, so the batch is the newest of what was
-     * pushed. A batch this router knows too few senders of has no right.
+     * One flushed collect batch as the prompts to send, in order: what could be a command goes
+     * alone, with the right of its sender ({@see CommandLine::joins()}), and the texts between two
+     * of those go as one, with the lowest right among them. The gate drops the oldest texts first,
+     * so the batch is the newest of what was pushed. A batch this router knows too few senders of
+     * has no right.
      *
      * @param list<string> $items
      * @return list<array{string, ApprovalRight}>
@@ -330,20 +334,17 @@ abstract class ConversationRouterCore
         $known = $this->collected[$key] ?? [];
         unset($this->collected[$key]);
         $known = \count($known) < \count($items)
-            ? \array_fill(0, \count($items), [ApprovalRight::None, false])
+            ? \array_fill(0, \count($items), ApprovalRight::None)
             : \array_slice($known, \count($known) - \count($items));
 
         $prompts = [];
-        $joinable = false;
         foreach ($items as $i => $item) {
-            [$right, $isCommand] = $known[$i];
-            if ($joinable && !$isCommand) {
-                [$before, $rightBefore] = \array_pop($prompts);
-                $prompts[] = [$before . "\n\n" . $item, ApprovalRight::lowest($rightBefore, $right)];
+            [$before, $rightBefore] = \end($prompts) ?: [null, null];
+            if ($before !== null && CommandLine::joins($before, $item)) {
+                $prompts[\array_key_last($prompts)] = [$before . "\n\n" . $item, ApprovalRight::lowest($rightBefore, $known[$i])];
             } else {
-                $prompts[] = [$item, $right];
+                $prompts[] = [$item, $known[$i]];
             }
-            $joinable = !$isCommand;
         }
 
         return $prompts;

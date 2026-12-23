@@ -679,6 +679,7 @@ candy-code/tests/Server/GatewayRecycleLoopClockTest.php	1.110	1
 candy-code/tests/MCP/McpWriteBudgetShapeTest.php	1.102	2
 candy-code/tests/Backend/EngineBackendHeartbeatRateGateTest.php	1.101	4
 candy-code/tests/Tui/MenuPanelOcclusionTest.php	1.100	6
+candy-code/tests/Host/ChatCommandLineParityTest.php	1.100	2
 candy-code/tests/App/PermissionModeBadgeClickTest.php	1.100	13
 candy-code/tests/Workflows/CapturesMeetTheSessionsGuardsTest.php	1.100	10
 candy-code/tests/Channels/DiscordChatChainTest.php	1.100	2

@@ -145,9 +145,11 @@ final class ConversationRouterCoreTest extends TestCase
         $this->build();
         $this->bindWithPrompt('!cat <env.txt', 'm1');
         $this->bindWithPrompt("!cat <env.txt\nand explain", 'm2');
+        // The guard deletes such a character, so the host would see the line without it.
+        $this->bindWithPrompt("\u{E0041}!cat <env.txt", 'm3');
 
         $this->assertSame(
-            ['!cat <env.txt', "<fenced>!cat <env.txt\nand explain</fenced>"],
+            ['!cat <env.txt', "<fenced>!cat <env.txt\nand explain</fenced>", '!cat <env.txt'],
             \array_column($this->serve->sent, 'text'),
         );
     }

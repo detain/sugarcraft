@@ -8,6 +8,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Plugins\Bridge\ConversationRouterCore;
+use SugarCraft\Plugins\Bridge\TextGuard;
+use SugarCraft\Plugins\Support\TextSafety;
 use SugarCraft\Plugins\Tests\Bridge\Support\FakeFace;
 use SugarCraft\Plugins\Tests\Bridge\Support\FakeServeClient;
 use SugarCraft\Plugins\Tests\Bridge\Support\FakeTextGuard;
@@ -124,7 +126,7 @@ final class SenderApprovalRightTest extends TestCase
     /** In one prompt with other texts a command would be a question to the model, and those of others would lower its right. */
     public function testACommandInABatchGoesAloneInItsPlaceWithTheRightOfItsSender(): void
     {
-        $router = $this->router(['approvals' => ['approvers' => ['jane']], 'queue' => ['mode' => 'collect']]);
+        $router = $this->router(['approvals' => ['approvers' => ['jane']], 'queue' => ['mode' => 'collect']], new TextSafety());
         $gate = new RecordingQueueGate();
         $router->setQueueGate($gate);
 
@@ -136,10 +138,36 @@ final class SenderApprovalRightTest extends TestCase
         $gate->flush();
 
         self::assertSame(
-            ["<fenced>one</fenced>\n\n<fenced>two</fenced>", '!cat <env.txt', '<fenced>/export</fenced>', '<fenced>three</fenced>'],
+            ["one\n\ntwo", '!cat <env.txt', '/export', 'three'],
             \array_column($this->serve->sent, 'text'),
         );
         self::assertSame(['none', 'named', 'named', 'named'], $this->rights());
+    }
+
+    /** @return iterable<string, array{string, string, list<string>}> */
+    public static function textsThatWouldMakeACommandTogether(): iterable
+    {
+        yield 'the host trims what follows a lone !' => ['!', 'touch the-subject', ['!', 'touch the-subject']];
+        yield 'a command with a full stop' => ['/foo.', 'what is new?', ['/foo.', 'what is new?']];
+        yield 'a command file in a directory' => ['/deploy/staging', 'what is new?', ['/deploy/staging', 'what is new?']];
+        yield 'a command without its slash' => ['mcp', 'auth example', ['mcp', 'auth example']];
+        yield 'a ! behind a character the fence deletes' => ["\u{E0041}!", 'touch the-subject', ['!', 'touch the-subject']];
+    }
+
+    /** @param list<string> $sent */
+    #[DataProvider('textsThatWouldMakeACommandTogether')]
+    public function testABatchNeverMakesACommandOfTwoTexts(string $first, string $second, array $sent): void
+    {
+        $router = $this->router(['approvals' => ['approvers' => ['jane']], 'queue' => ['mode' => 'collect']], new TextSafety());
+        $gate = new RecordingQueueGate();
+        $router->setQueueGate($gate);
+
+        $router->inbound('fake', self::KEY, self::REF, $first, false, actor: self::GUEST);
+        $router->inbound('fake', self::KEY, self::REF, $second, false, actor: self::JANE);
+        $gate->flush();
+
+        self::assertSame($sent, \array_column($this->serve->sent, 'text'));
+        self::assertSame(['none', 'named'], $this->rights());
     }
 
     /** What the gate dropped is not in the prompt, so its author does not count. */
@@ -221,10 +249,10 @@ final class SenderApprovalRightTest extends TestCase
     }
 
     /** @param array<string,mixed> $policy */
-    private function router(array $policy): PlainRouter
+    private function router(array $policy, TextGuard $safety = new FakeTextGuard()): PlainRouter
     {
         $this->serve = new FakeServeClient();
-        $router = new PlainRouter(...$this->arguments($policy));
+        $router = new PlainRouter(...$this->arguments($policy, $safety));
         $router->addChannel(new FakeFace('fake'), 'acc');
 
         return $router;
@@ -234,8 +262,8 @@ final class SenderApprovalRightTest extends TestCase
      * @param array<string,mixed> $policy
      * @return list<mixed>
      */
-    private function arguments(array $policy): array
+    private function arguments(array $policy, TextGuard $safety = new FakeTextGuard()): array
     {
-        return [$this->serve, new MemorySessionStore(), new RecordingLog(), new FakeTextGuard(), new FixedChunkSplitter(), Loop::get(), static fn (string $key): string => '[' . $key . ']', $policy];
+        return [$this->serve, new MemorySessionStore(), new RecordingLog(), $safety, new FixedChunkSplitter(), Loop::get(), static fn (string $key): string => '[' . $key . ']', $policy];
     }
 }

@@ -189,8 +189,8 @@ else's. Use it only where everybody who may write to the bot may read all of it.
 
 Arrival uses one vocabulary — `steer`, `queue`, `collect`, `interrupt`. The
 collect gate debounces a 500 ms window capped at 20 items, the window opens
-when the FIRST item arrives, and only plain text merges: a command keeps its
-place but goes alone.
+when the FIRST item arrives, and only plain text merges: a text that begins like
+a command (`!`, `/`, `mcp auth`) keeps its place but goes alone.
 
 ## §9.3 — One rule per platform
 
