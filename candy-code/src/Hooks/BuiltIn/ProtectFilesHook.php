@@ -601,6 +601,7 @@ final readonly class ProtectFilesHook implements HookInterface
 
         // What a policy directory leads to by a link is that directory, for a
         // call that writes; reading it needs no more than reading any file.
+        $spelled = $inputs;
         if (!$readOnly) {
             $inputs = LinkedPolicyPaths::of($context->projectRoot)->named(array_values($inputs));
         }
@@ -618,6 +619,7 @@ final readonly class ProtectFilesHook implements HookInterface
                 if (\is_string($input) && preg_match($pattern, $input) === 1) {
                     return HookResult::deny(
                         "This hook prevents modification of files matching: $pattern"
+                        . (\in_array($input, $spelled, true) ? '' : " (this call names {$input})")
                     );
                 }
             }

@@ -2151,7 +2151,8 @@ missing value is indistinguishable from an absent flag once parsed, so
 accepting it is the same silent fall-back to discovery.
 
 Because the named file carries the permission policy, it is held to the **same
-standard as `~/.candy-code/config.json`**: it must be owned by you, and
+standard as `~/.candy-code/config.json`**: the agent may read it and never write it
+([what is protected](docs/PERMISSIONS.md)), it must be owned by you, and
 neither it nor its directory may be world-writable. That rules out the two
 paths people reach for first — a file under `/tmp` is refused for the
 directory's `o+w` bit, and a root-owned `/etc/crush.json` for its ownership —

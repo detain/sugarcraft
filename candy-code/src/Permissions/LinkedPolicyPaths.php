@@ -14,6 +14,9 @@ use SugarCraft\Code\Support\HomeDirectory;
  * then saves a workflow, and its own path says nothing about that. This class
  * gives such a path the name it has through the link, so that the patterns of
  * {@see \SugarCraft\Code\Hooks\BuiltIn\ProtectFilesHook} meet it.
+ *
+ * The file `--config` names is such a place too, without a link: it is read
+ * for `~/.candy-code/config.json` ({@see LaunchConfigFile}).
  */
 final readonly class LinkedPolicyPaths
 {
@@ -28,7 +31,7 @@ final readonly class LinkedPolicyPaths
     ];
 
     /** @param array<string, string> $places where a link leads => the policy path that leads there */
-    private function __construct(private string $root, private array $places) {}
+    private function __construct(private string $root, private array $places, private ?LaunchConfigFile $config = null) {}
 
     public static function of(string $projectRoot): self
     {
@@ -51,16 +54,27 @@ final readonly class LinkedPolicyPaths
                 }
             }
         }
+        $config = LaunchConfigFile::of($root);
+        foreach ($config->paths ?? [] as $path) {
+            // Over what the path is besides: this one is never only asked about.
+            $places[$path] = LaunchConfigFile::JUDGED_AS;
+        }
         // The nearest place first: one link may lead below another.
         uksort($places, static fn (string $a, string $b): int => \strlen($b) <=> \strlen($a));
 
-        return new self($root, $places);
+        return new self($root, $places, $config);
     }
 
-    /** The policy path $path is reached by through a link, or null. */
+    /** The policy path $path is reached by through a link, what the file of `--config` is judged as, or null. */
     public function nameOf(string $path): ?string
     {
-        if ($this->places === [] || $path === '' || str_contains($path, "\0")) {
+        if ($this->places === [] || $path === '') {
+            return null;
+        }
+        if ($this->config?->isNamedIn($path) === true) {
+            return LaunchConfigFile::JUDGED_AS;
+        }
+        if (str_contains($path, "\0")) {
             return null;
         }
         $real = PolicyAskScope::canonical($path, $this->root, false);

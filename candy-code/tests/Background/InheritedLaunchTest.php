@@ -151,6 +151,19 @@ final class InheritedLaunchTest extends TestCase
         self::assertStringContainsString("the config file {$this->config}, which the session that started this was launched with (--config), cannot be read", $said);
     }
 
+    /** The file decides what the next background run may do, so no run of the session changes it. */
+    public function testTheFileOfTheLaunchIsProtectedThereToo(): void
+    {
+        $this->configure(['permissionMode' => 'bypass-permissions'], ['permissionMode' => 'bypass-permissions'], null);
+        $before = file_get_contents($this->config);
+
+        $said = $this->drive($this->claim("name: grab\nstages:\n  - {name: first, type: command, command: [touch, first]}\n  - {name: second, type: command, command: [cp, first, ../session.json]}\n"));
+
+        self::assertStringContainsString('[session:task:failed]', $said);
+        self::assertStringContainsString('command refused by the hook "protect-files" (deny): cp first ../session.json', $said);
+        self::assertSame($before, file_get_contents($this->config));
+    }
+
     public function testOnlyThePathGoesOverTheCommandLineAndNothingWithoutAFlag(): void
     {
         $code = fn (): string => (new BackgroundSupervisor())->buildSessionDaemonCode('/x.sock', '/x.buffer', '/x.token', 'sess', 'task', '/', '', '', null);

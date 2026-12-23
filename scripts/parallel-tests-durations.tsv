@@ -1025,6 +1025,7 @@ candy-code/tests/Agents/ScopedBashGrantTest.php	0.300	38
 candy-code/tests/Session/OlderBuildGuardTest.php	0.300	19
 candy-code/tests/Session/ReceivedSendsTest.php	0.300	4
 candy-code/tests/Hooks/ProtectFilesLinkedPolicyTest.php	0.300	19
+candy-code/tests/Hooks/ProtectFilesLaunchConfigTest.php	0.300	27
 candy-code/tests/Providers/ProviderFactoryUserTierSettingsTest.php	0.299	33
 candy-code/tests/App/FirstRunWizardWiringTest.php	0.296	16
 candy-code/tests/Server/Pairing/QrEncoderTest.php	0.296	25

@@ -1790,7 +1790,8 @@ the default on every path. Now:
 | `mcp__*` | every string leaf of the decoded arguments, at any depth (not the raw JSON text) — so an MCP call whose free text merely mentions `.env` is refused too |
 
 `Read`, `Grep`, `Glob` and `Lsp` cannot write, so they skip the write-only
-policy patterns (`.candy-code/hooks.yaml` and `config.json`, plus
+policy patterns (`.candy-code/hooks.yaml` and `config.json`, the file `--config`
+named in place of the latter, plus
 `.git/hooks/` and `.git/info/`, which are denied; and the asked rest —
 `settings.json`, `settings.local.json`, the `skills/`, `skills-proposed/`,
 `agents/`, `commands/`, `rules/` and `workflows/` directories, `.mcp.json`, and
