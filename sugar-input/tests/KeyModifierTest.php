@@ -285,6 +285,16 @@ final class KeyModifierTest extends TestCase
         $this->assertSame(KeyModifier::shiftAltCtrl(), KeyModifier::fromSgrMouse(7));
     }
 
+    public function testRetiredAllAliasStaysDeleted(): void
+    {
+        // STEP-20 took the deletion half of its acceptance; this is the
+        // method_exists pin that half names. Without it, re-introducing an
+        // all() alias — the name that overstated the legacy trio's coverage
+        // and whose retirement terms were "one release" — would keep the
+        // suite green.
+        $this->assertFalse(method_exists(KeyModifier::class, 'all'));
+    }
+
     // --- fromMask() public IPC/bridge seam (SI-18) ---
 
     public function testFromMaskRoundTripsAStoredValue(): void
