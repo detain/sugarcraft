@@ -2968,7 +2968,7 @@ final class Runtime
                 $beat = $tool instanceof \SugarCraft\Code\Tools\AcceptsHeartbeat && !$tool instanceof ExemptFromParallelDeadline
                     ? ToolIpcFiles::reserve(ToolIpcFiles::RUNTIME_PREFIX, 'beat')
                     : null;
-                $pid = pcntl_fork();
+                $pid = \SugarCraft\Code\Support\ForkedChild::forkProcess();
 
                 if ($pid === -1) {
                     // This call only: run it here, same as the no-pcntl path.

@@ -986,16 +986,18 @@ final class ProcessContainment
     }
 
     /**
-     * Upper bound on {@see killTree()}'s freeze walk: passes × poll (plus one
-     * /proc snapshot per pass) is how long a teardown may sit on the caller's
-     * thread while a tree that will not hold still is chased. A quiet tree
-     * settles in two or three passes. {@see killTreeAsync()} shares the bound but
-     * spends it one pass per loop tick, which is why the TUI's Escape-Escape
-     * paths use that spelling (audit R3).
+     * How long {@see strikeTree()} chases a tree that will not hold still
+     * before its signal goes out regardless. A quiet tree takes a millisecond
+     * or two.
      */
-    private const TREE_FREEZE_MAX_PASSES = 50;
+    private const TREE_FREEZE_SECONDS = 0.25;
 
-    private const TREE_FREEZE_POLL_US = 5000;
+    /**
+     * How long a member in an uninterruptible wait is waited for. One is the
+     * parent of a vfork() whose child was stopped before its exec: it waits
+     * for that child and cannot stop, but it cannot fork again either.
+     */
+    private const TREE_FREEZE_UNINTERRUPTIBLE_SECONDS = 0.02;
 
     /**
      * KILL $pid AND EVERYTHING IT STARTED — the public group-kill entry point
@@ -1023,7 +1025,7 @@ final class ProcessContainment
      *     process cannot fork, so the set stops growing; and while the root is
      *     alive its children stay ITS children — once it dies they reparent to
      *     init and the tree can no longer be recovered. So the walk always
-     *     runs BEFORE any kill. Bounded ({@see TREE_FREEZE_MAX_PASSES}): a
+     *     runs BEFORE any kill. Bounded ({@see TREE_FREEZE_SECONDS}): a
      *     process stuck in an uninterruptible wait cannot stop, and the kill
      *     below still goes out.
      *  2. For every distinct process group a collected member is in, signal
@@ -1109,22 +1111,12 @@ final class ProcessContainment
             return;
         }
 
-        // SIGSTOP/SIGCONT numbers differ by architecture (19/18 on x86 and
-        // arm, 17/19 on some others), unlike 9 and 15, so they come from
-        // ext-pcntl when it is loaded and fall back to the Linux x86/arm
-        // values only when it is not.
-        $stop = \defined('SIGSTOP') ? \SIGSTOP : 19;
-        $cont = \defined('SIGCONT') ? \SIGCONT : 18;
-        $ownGroup = \posix_getpgrp();
-
-        $members = self::freezeTree($pid, $self, $stop);
-        $deliver = self::treeDeliverer($members, $ownGroup, $cont);
-
         if ($termGraceSeconds <= 0.0) {
-            $deliver(9);
+            self::strikeTree($pid, $self, 9);
 
             return;
         }
+        [$members, $deliver] = self::strikeTree($pid, $self, 15);
 
         BoundedShutdown::escalate(
             $deliver,
@@ -1142,56 +1134,33 @@ final class ProcessContainment
     }
 
     /**
-     * {@see killTree()} WITHOUT HOLDING THE CALLER'S THREAD — the spelling for
-     * a teardown that runs inside an event-loop callback (the
-     * Escape-Escape cancel of an engine turn, a Chat tool fan-out or a
-     * forked hook chain). Resolves once signal 9 has gone out to the whole
-     * tree; like killTree() it never reaps.
+     * {@see killTree()} for a teardown that runs inside an event-loop callback
+     * (the Escape-Escape cancel of an engine turn, a Chat tool fan-out or a
+     * forked hook chain): nothing here waits for a process to end. Resolves
+     * once signal 9 has gone out to the whole tree; like killTree() it never
+     * reaps.
      *
-     * WHERE THE ~110 ms WENT. MEASURED on this host (1,155 processes in
-     * /proc): one {@see ProcessTree::snapshot()} costs ~33 ms, a quiet tree
-     * needs three of them to settle (a pass that finds the children, then two
-     * clean passes), plus the 5 ms polls between them — ~90-100 ms inside
-     * killTree() and ~5 ms in the caller's reap. Every millisecond of it was
-     * spent on the TUI's loop thread, so Escape froze the spinner, the
-     * keyboard and the stream it had just cancelled. The bounded REAP was the
-     * small half; the freeze walk was the big one.
-     *
-     * WHAT MOVES AND WHAT DOES NOT. The freeze, the walk and the kill are the
-     * same code killTree() runs ({@see freezePass()}, {@see treeDeliverer()}),
-     * in the same order and to the same bound: the root is SIGSTOPped HERE,
-     * synchronously, so from this call on it cannot fork and its children stay
-     * its children; then each walk pass runs in its own loop tick, the waits
-     * between passes are a timer instead of usleep(), and the kill goes out in
-     * the tick the walk settles in. The loop now blocks for at most one pass
-     * (one snapshot) at a time instead of for the whole walk.
-     *
-     * WHY THIS IS SAFE TO SPREAD OVER TICKS. Nothing about the walk relied on
-     * being uninterrupted: it already re-scans until two consecutive passes
-     * find nothing new, precisely because a scan is not atomic, and a stopped
-     * member cannot fork while the loop runs something else. The root is the
-     * caller's unreaped child at every call site (EngineBackend's turn child,
-     * Chat's tool and hook forks), so its pid cannot be recycled while the
-     * walk runs. What a deferred kill DOES add is a way to never happen: a loop
-     * that stops (Ctrl+C right after Escape) would leave a SIGSTOPped tree
-     * behind forever. So every walk in flight is registered, and a shutdown
-     * function owned by the registering pid finishes it synchronously — the
-     * exact killTree() sequence — before this process exits. A fork of this
-     * process inherits the registry but never acts on it (the owner check in
-     * {@see finishPendingTreeKills()}), and every forked child here exits via
-     * {@see ForkedChild::exitNow()}, which skips shutdown functions anyway.
+     * STOP, WALK AND SIGNAL HAPPEN IN THIS CALL ({@see strikeTree()}), and the
+     * loop does not turn between them. They used to be spread over its ticks,
+     * because a walk over all of /proc took 100 ms; but a stopped process keeps
+     * every lock it holds, and what the loop ran in between could wait for
+     * one. A server whose turn was stopped while it stored a compiled class
+     * loaded its next class, waited for the same OPcache lock without a limit,
+     * and the tick that would have killed the child never came. The walk reads
+     * only the tree itself now and takes a millisecond or two.
      *
      * $termGraceSeconds > 0 is killTree()'s SIGTERM-first ladder on the same
      * terms (audit R3 residual: AgentWorkerPool's cancel, which asks a stage
-     * to wind down rather than shooting it): once the walk settles the frozen
-     * set is handed to {@see graceThenKill()}, which runs sugar-core's
-     * {@see BoundedShutdown::escalateAsync()} ladder over it — 15 (and SIGCONT,
-     * so a stopped member can act on it), a loop-timer poll (not the sync
-     * ladder's usleep()) until every member is gone or the grace is spent, then
-     * 9 to whatever is left. The promise resolves once that 9 has gone out (or
+     * to wind down rather than shooting it). The 15 goes out in this call, with
+     * SIGCONT, so nobody stays stopped through the grace; then
+     * {@see graceThenKill()} polls on a loop timer (not the sync ladder's
+     * usleep()) until every member is gone or the grace is spent, and sends 9
+     * to whatever is left. The promise resolves once that 9 has gone out (or
      * as soon as the set is gone), so it still means "the tree has been dealt
-     * with". A shutdown that interrupts the grace finishes with 9 at once: a
-     * process that is exiting has no grace left to give.
+     * with". A loop that stops during the grace leaves the 9 to a shutdown
+     * function: a process that is exiting has no grace left to give. A fork of
+     * this process inherits that but never acts on it (the owner check in
+     * {@see finishPendingTreeKills()}).
      *
      * Same degradations as killTree(): without /proc or ext-posix's getpgrp
      * this is the direct `posix_kill($pid, 9)`, resolved at once — or, with a
@@ -1242,100 +1211,20 @@ final class ProcessContainment
             );
         }
 
-        $stop = \defined('SIGSTOP') ? \SIGSTOP : 19;
-        $cont = \defined('SIGCONT') ? \SIGCONT : 18;
-        $ownGroup = \posix_getpgrp();
-        $loop ??= \React\EventLoop\Loop::get();
-        $deferred = new \React\Promise\Deferred();
+        if ($termGraceSeconds <= 0.0) {
+            self::strikeTree($pid, $self, 9);
 
-        // Step 1 starts NOW, not on the first tick: the root stops forking
-        // the moment the caller asked for the kill.
-        @\posix_kill($pid, $stop);
-        $walk = ['members' => [$pid => true], 'stable' => 0, 'passes' => 0];
-        $timer = null;
-        $done = false;
+            return \React\Promise\resolve(null);
+        }
+        [$members, $deliver] = self::strikeTree($pid, $self, 15);
 
-        $finish = static function () use (&$walk, &$timer, &$done, $pid, $self, $stop, $cont, $ownGroup, $loop): bool {
-            if ($done) {
-                return false;
-            }
-            $done = true;
-            if ($timer !== null) {
-                $loop->cancelTimer($timer);
-                $timer = null;
-            }
-            unset(self::$pendingTreeKills[$pid]);
-            // A walk cut short (the shutdown sweep) runs its remaining passes
-            // here, to the same bound killTree() uses; one that already
-            // settled or hit the bound goes straight to the kill.
-            while ($walk['stable'] < 2 && $walk['passes'] < self::TREE_FREEZE_MAX_PASSES) {
-                if (self::freezePass($walk, $pid, $self, $stop)) {
-                    break;
-                }
-                \usleep(self::TREE_FREEZE_POLL_US);
-            }
-            self::treeDeliverer(\array_keys($walk['members']), $ownGroup, $cont)(9);
-
-            return true;
-        };
-
-        self::armPendingTreeKillSweep();
-        self::$pendingTreeKills[$pid] = $finish;
-
-        $timer = $loop->addPeriodicTimer(
-            self::TREE_FREEZE_POLL_US / 1_000_000,
-            static function () use (&$walk, &$done, &$timer, $pid, $self, $stop, $cont, $ownGroup, $termGraceSeconds, $finish, $deferred, $loop): void {
-                if ($done) {
-                    return;
-                }
-                // An inherited copy of this timer in a fork that runs a loop
-                // must not walk (or kill) on the parent's behalf, nor keep
-                // that fork's loop alive.
-                if ($self !== self::currentPid()) {
-                    if ($timer !== null) {
-                        $loop->cancelTimer($timer);
-                    }
-
-                    return;
-                }
-                if (!self::freezePass($walk, $pid, $self, $stop) && $walk['passes'] < self::TREE_FREEZE_MAX_PASSES) {
-                    return;
-                }
-                if ($termGraceSeconds > 0.0) {
-                    // The walk has settled and the set is fixed: retire the
-                    // walk (its timer and its shutdown entry) and hand the
-                    // frozen set to the shared grace ladder, which registers
-                    // its own shutdown entry under the same root pid (the
-                    // walk's first member) and sends the 9 if the loop stops.
-                    $done = true;
-                    $loop->cancelTimer($timer);
-                    $timer = null;
-                    unset(self::$pendingTreeKills[$pid]);
-                    $members = \array_keys($walk['members']);
-                    self::graceThenKill(
-                        self::treeDeliverer($members, $ownGroup, $cont),
-                        $members,
-                        $termGraceSeconds,
-                        $loop,
-                    )->then(static function () use ($deferred): void {
-                        $deferred->resolve(null);
-                    });
-
-                    return;
-                }
-                if ($finish()) {
-                    $deferred->resolve(null);
-                }
-            },
-        );
-
-        return $deferred->promise();
+        return self::graceThenKill($deliver, $members, $termGraceSeconds, $loop ?? \React\EventLoop\Loop::get());
     }
 
     /**
      * The grace ladder of {@see killTreeAsync()}, for the degraded (no /proc,
-     * or no getpgrp) root-only kill and for a frozen tree once its walk has
-     * settled: sugar-core's {@see BoundedShutdown::escalateAsync()} rungs over
+     * or no getpgrp) root-only kill and for a tree that has been struck:
+     * sugar-core's {@see BoundedShutdown::escalateAsync()} rungs over
      * $deliver — 15 now, a loop-timer poll until every pid is gone or the grace
      * is spent, then 9 — with NO confirmation budget after the 9 (the kill
      * window is 0.0): this ladder never reaps, the caller's own bounded reap is
@@ -1471,8 +1360,8 @@ final class ProcessContainment
     }
 
     /**
-     * Walks {@see killTreeAsync()} has started and not yet finished, keyed by
-     * root pid; each value finishes its walk synchronously and kills.
+     * The trees {@see killTreeAsync()} has asked to end and not yet killed,
+     * keyed by root pid; each value kills one.
      *
      * @var array<int, \Closure(): bool>
      */
@@ -1487,9 +1376,9 @@ final class ProcessContainment
     }
 
     /**
-     * Register the shutdown sweep once per process that starts an async kill.
+     * Register the shutdown sweep once per process that gives a tree a grace.
      * A fork inherits the flag but not the registration's meaning: the owner
-     * is re-stamped when a forked process starts a walk of its own.
+     * is re-stamped when a forked process does the same.
      */
     private static function armPendingTreeKillSweep(): void
     {
@@ -1497,7 +1386,7 @@ final class ProcessContainment
         if (self::$pendingTreeKillOwner === $me) {
             return;
         }
-        // A fork that starts its own walk drops the parent's: those trees are
+        // A fork that has a tree of its own drops the parent's: those trees are
         // the parent's to finish, and it still will.
         self::$pendingTreeKills = [];
         self::$pendingTreeKillOwner = $me;
@@ -1507,9 +1396,9 @@ final class ProcessContainment
     }
 
     /**
-     * Finish every {@see killTreeAsync()} walk still in flight, synchronously
-     * — the shutdown backstop, so a loop that stopped mid-walk cannot leave a
-     * SIGSTOPped tree behind. Only in the process that started them.
+     * Kill what is still in its grace — the shutdown backstop, so a loop that
+     * stopped cannot leave a tree behind that ignored its SIGTERM. Only in the
+     * process that started them.
      */
     private static function finishPendingTreeKills(): void
     {
@@ -1561,70 +1450,110 @@ final class ProcessContainment
     }
 
     /**
-     * Step 1 of {@see killTree()}: stop $root and every descendant until the
-     * set holds still, returning root + descendants (never $self).
+     * Steps 1 to 3 of {@see killTree()} in one go: stop $root and everything
+     * below it, and send all of them $signal. Returns the members and the
+     * sender for the signals after this one; it skips a first repetition of
+     * $signal, which a ladder starts with.
      *
-     * @return list<int>
+     * NOTHING MAY COME BETWEEN THE FIRST STOP AND THE SIGNAL THAT ENDS IT. A
+     * stopped process keeps its locks: OPcache's, a flock(), SQLite's, a
+     * session's lease. Whoever waited for one here would wait for ever, since
+     * only this call sets the process free. So no class is loaded in between,
+     * no handler of a signal or of a warning runs, nothing is logged, and the
+     * loop does not turn. It also means that a caller that is itself killed
+     * leaves a stopped tree behind only if that happens within the call.
+     *
+     * @return array{0: non-empty-list<int>, 1: \Closure(int): void}
      */
-    private static function freezeTree(int $root, int $self, int $stop): array
+    private static function strikeTree(int $root, int $self, int $signal): array
     {
-        @\posix_kill($root, $stop);
-        $walk = ['members' => [$root => true], 'stable' => 0, 'passes' => 0];
+        // SIGSTOP/SIGCONT numbers differ by architecture (19/18 on x86 and
+        // arm, 17/19 on some others), unlike 9 and 15, so they come from
+        // ext-pcntl when it is loaded and fall back to the Linux x86/arm
+        // values only when it is not.
+        $stop = \defined('SIGSTOP') ? \SIGSTOP : 19;
+        $cont = \defined('SIGCONT') ? \SIGCONT : 18;
+        $ownGroup = \posix_getpgrp();
+        ProcessTree::children($self); // loaded, and asked whether the kernel tells
 
-        while ($walk['passes'] < self::TREE_FREEZE_MAX_PASSES) {
-            if (self::freezePass($walk, $root, $self, $stop)) {
-                break;
+        $held = \function_exists('pcntl_async_signals') && \pcntl_async_signals(false);
+        // A process that ends while it is looked at is a warning, silenced or not.
+        \set_error_handler(static fn (): bool => true);
+        try {
+            $members = self::freezeTree($root, $self, $stop);
+            $deliver = self::treeDeliverer($members, $ownGroup, $cont);
+            $deliver($signal);
+        } finally {
+            \restore_error_handler();
+            if ($held) {
+                \pcntl_async_signals(true);
+                \pcntl_signal_dispatch();
             }
-
-            \usleep(self::TREE_FREEZE_POLL_US);
         }
 
-        return \array_keys($walk['members']);
+        $sent = true;
+
+        return [$members, static function (int $next) use ($deliver, $signal, &$sent): void {
+            if ($sent && $next === $signal) {
+                $sent = false;
+
+                return;
+            }
+            $deliver($next);
+        }];
     }
 
     /**
-     * ONE pass of the freeze walk, shared by {@see freezeTree()} (back to
-     * back, usleep between) and {@see killTreeAsync()} (one per loop tick):
-     * scan, SIGSTOP every descendant not yet seen, and report whether the set
-     * has now held still for two consecutive passes. Counts itself in
-     * $walk['passes'] so both callers share the one bound.
+     * Stop $root and every descendant until the set holds still, returning
+     * root + descendants (never $self).
      *
-     * @param array{members: array<int, true>, stable: int, passes: int} $walk
+     * @return non-empty-list<int>
      */
-    private static function freezePass(array &$walk, int $root, int $self, int $stop): bool
+    private static function freezeTree(int $root, int $self, int $stop): array
     {
-        $walk['passes']++;
-        $snapshot = ProcessTree::snapshot() ?? [];
-        $grew = false;
-        foreach (ProcessTree::descendants($root, $snapshot) as $descendant) {
-            if ($descendant === $self || isset($walk['members'][$descendant])) {
-                continue;
-            }
-            @\posix_kill($descendant, $stop);
-            $walk['members'][$descendant] = true;
-            $grew = true;
-        }
+        $started = \hrtime(true);
+        @\posix_kill($root, $stop);
+        $members = [$root => true];
+        $stable = 0;
+        $pause = 50;
 
-        $allHeld = true;
-        foreach (\array_keys($walk['members']) as $member) {
-            $state = $snapshot[$member]['state'] ?? 'X';
+        while (true) {
+            $grew = false;
+            foreach (ProcessTree::descendantsOfStopped($root) as $descendant) {
+                if ($descendant !== $self && !isset($members[$descendant])) {
+                    @\posix_kill($descendant, $stop);
+                    $members[$descendant] = true;
+                    $grew = true;
+                }
+            }
+
+            $spent = (\hrtime(true) - $started) / 1e9;
             // T stopped, t tracing-stop, Z zombie, X dead/absent: none of
             // these can fork again.
-            if (!\in_array($state, ['T', 't', 'Z', 'X'], true)) {
-                $allHeld = false;
+            $still = $spent < self::TREE_FREEZE_UNINTERRUPTIBLE_SECONDS ? 'TtZX' : 'TtZXD';
+            $allHeld = !$grew;
+            foreach ($allHeld ? \array_keys($members) : [] as $member) {
+                if (!\str_contains($still, ProcessTree::stat($member)['state'] ?? 'X')) {
+                    $allHeld = false;
 
-                break;
+                    break;
+                }
+            }
+
+            // TWO clean passes, not one: a scan is not atomic, so a member
+            // that forked after its children were listed and stopped before its
+            // own stat was read looks "held" with a child the listing missed.
+            // A second pass that starts after everything was seen stopped
+            // cannot miss anything — nothing in the set can fork any more.
+            $stable = $allHeld ? $stable + 1 : 0;
+            if ($stable >= 2 || $spent >= self::TREE_FREEZE_SECONDS) {
+                return \array_keys($members);
+            }
+            if ($stable === 0) {
+                \usleep($pause);
+                $pause = \min($pause * 2, 5000);
             }
         }
-
-        // TWO clean passes, not one: a scan is not atomic, so a member
-        // that forked after the directory listing and stopped before its
-        // own stat was read looks "held" with a child the listing missed.
-        // A second pass that starts after everything was seen stopped
-        // cannot miss anything — nothing in the set can fork any more.
-        $walk['stable'] = (!$grew && $allHeld) ? $walk['stable'] + 1 : 0;
-
-        return $walk['stable'] >= 2;
     }
 
     /**

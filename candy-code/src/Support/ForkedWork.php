@@ -198,6 +198,7 @@ final class ForkedWork
         try {
             $task = ForkedTask::run(
                 static function (ForkChannel $channel) use ($work, $undelivered, $sink, $progress, $expendable, $parent, $alarm): void {
+                    ForkedChild::enter();
                     if ($expendable) {
                         ForkedChild::endWith($parent, $alarm);
                     }
@@ -311,7 +312,6 @@ final class ForkedWork
     private static function child(ForkChannel $channel, \Closure $work, ?\Closure $undelivered, \SugarCraft\Code\Diagnostics\NoticeSink $sink, bool $reports, bool $expendable): never
     {
         try {
-            ForkedChild::enter();
             RuntimeNoticeSink::enterForkedChild($sink);
             // A handler, not SIG_IGN: exec resets a handler to the default, so
             // the git this child runs still ends on a SIGTERM of its own.

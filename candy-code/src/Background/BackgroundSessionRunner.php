@@ -492,7 +492,7 @@ final class BackgroundSessionRunner
             return $this->executeTask($backend);
         }
 
-        $worker = \pcntl_fork();
+        $worker = \SugarCraft\Code\Support\ForkedChild::forkProcess();
         if ($worker === 0) {
             $this->exitWorker($this->executeTask($backend));
         }

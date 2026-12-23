@@ -550,8 +550,8 @@ final class AgentWorkerPool
         try {
             // Never deferred to the loop here: a destructor can run after the
             // loop is gone for good (PHP's shutdown), when a timer would never
-            // fire and a killTreeAsync() walk would have no shutdown sweep left
-            // to finish it — a SIGSTOPped tree, stranded.
+            // fire and a killTreeAsync() grace would have no shutdown sweep left
+            // to end it — a tree that ignored its SIGTERM, stranded.
             $this->releaseForkedWorkers(mayDefer: false);
             $this->reapTerminatedWorkers();
         } catch (\Throwable) {
@@ -1669,7 +1669,6 @@ final class AgentWorkerPool
         }
 
         if ($pid === 0) {
-            \SugarCraft\Code\Support\ForkedChild::enter();
             if ($relay !== null && $executor instanceof AsksThroughRelay) {
                 $executor->askOver($relay);
             }
@@ -2001,8 +2000,8 @@ final class AgentWorkerPool
      * agent runs build their own pools (WorkflowEngine's stage pools,
      * AgentManager's default), and those do not carry the Workflow tool's
      * `probeLoop: false`. The turn's loop stops the moment the turn returns, so
-     * a kill armed on it could still be pending when the child exits, leaving
-     * the worker SIGSTOPped and unreaped. A synchronous kill finishes before
+     * a kill armed on it could still be in its grace when the child exits,
+     * leaving the worker running and unreaped. A synchronous kill finishes before
      * the turn returns, which is what the mark buys.
      *
      * Called by {@see \SugarCraft\Code\Backend\LoopDrivenTurn::run()}, which
@@ -2039,8 +2038,8 @@ final class AgentWorkerPool
      * ({@see \SugarCraft\Code\Chat::driveWorkflowFiber()}), but a Fiber can
      * equally be resumed by a plain `while` loop that never runs the event
      * loop at all — and a teardown that armed killTreeAsync()'s timers there
-     * would wait for ticks that never come, leaving the worker SIGSTOPped and
-     * unreaped. The tick either runs or it does not, and that is exactly the
+     * would wait for ticks that never come, leaving a worker that ignores
+     * SIGTERM running and unreaped. The tick either runs or it does not, and that is exactly the
      * question. One probe at a time; a WeakReference so a queued tick never
      * keeps a dropped pool alive.
      */
@@ -2305,7 +2304,7 @@ final class AgentWorkerPool
      * instead.) Without /proc or ext-posix's getpgrp, killTree() degrades to
      * the same SIGTERM-then-SIGKILL ladder against the root alone; without
      * ext-posix it does nothing, exactly like the guarded posix_kill() it
-     * replaces. On a live event loop the same kill runs over loop ticks
+     * replaces. On a live event loop the grace runs over loop ticks
      * instead of on the caller's thread ({@see terminatePid()}, audit R3).
      */
     private function terminateWorker(string $agentId): void
@@ -2323,15 +2322,15 @@ final class AgentWorkerPool
      *
      * ON THE EVENT LOOP (audit R3 residual) — the TUI process, where the
      * workflow Fiber runs this pool and a cancel arrives from a key press —
-     * the synchronous killTree() held the loop for the whole freeze walk
-     * (~100 ms of /proc scans) plus up to {@see TERMINATE_GRACE_SECONDS} of
-     * usleep() polling for a member that ignores SIGTERM, plus escalate()'s
-     * own wait after the 9. So there it is {@see killOnLoop()}: the same walk,
-     * the same SIGTERM grace and the same 9, spread over loop ticks.
+     * the synchronous killTree() would hold the loop for up to
+     * {@see TERMINATE_GRACE_SECONDS} of usleep() polling for a member that
+     * ignores SIGTERM, plus escalate()'s own wait after the 9. So there it is
+     * {@see killOnLoop()}: the same SIGTERM, and the grace and the 9 on loop
+     * ticks.
      *
      * OFF THE LOOP — `bin/`, a plain foreach over executeAll(), a destructor —
      * it stays the synchronous killTree(): nothing else is waiting on the
-     * thread, and there may be no loop turning to finish an async walk.
+     * thread, and there may be no loop turning to end an async grace.
      *
      * $reapAfter: whether the pool must reap the pid itself once the kill
      * settles (a released worker), rather than leave it to
@@ -2366,10 +2365,9 @@ final class AgentWorkerPool
      * next sweep, exactly as a synchronous give-up does.
      *
      * The pid sits in {@see $killsInFlight} until the kill settles, which is
-     * what stops the poll and the sweep from reaping a root the walk is still
-     * signalling by pid. killTreeAsync() SIGSTOPs the root before it returns,
-     * so from the caller's next statement on the worker can neither fork nor
-     * write.
+     * what stops the poll and the sweep from reaping a root the ladder is still
+     * signalling by pid. The whole tree has its SIGTERM when killTreeAsync()
+     * returns, and nobody in it stays stopped.
      */
     private function killOnLoop(int $pid, float $termGraceSeconds, bool $reapAfter): void
     {
@@ -2987,7 +2985,7 @@ final class AgentWorkerPool
             return -1;
         }
 
-        return pcntl_fork();
+        return \SugarCraft\Code\Support\ForkedChild::forkProcess();
     }
 
     /**

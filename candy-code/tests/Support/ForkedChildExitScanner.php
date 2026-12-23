@@ -34,7 +34,9 @@ final class ForkedChildExitScanner
      * around `pcntl_fork()`; it is listed here because adopting the reaper
      * trait replaces the raw call at a site and must not thereby make the site
      * invisible to this scanner. `forkProcess()` is listed for the same
-     * reason at its own shape (E291): {@see
+     * reason at its own shape (E291), and as {@see
+     * \SugarCraft\Code\Support\ForkedChild::forkProcess()}, through which
+     * all of `src/` forks: {@see
      * \SugarCraft\Code\Agents\AgentWorkerPool::forkProcess()} is a
      * seam-wrapped `return pcntl_fork();` whose child branch lives in the
      * CALLER — naming the wrapper here makes every caller of it a scanned
@@ -185,6 +187,11 @@ final class ForkedChildExitScanner
         // anything else still falls through to a red rather than an
         // exemption.
         $before = self::prev($tokens, $forkAt);
+        // `return ForkedChild::forkProcess();` is the same thing.
+        if ($before !== null && \is_array($tokens[$before]) && $tokens[$before][0] === \T_DOUBLE_COLON) {
+            $class = self::prev($tokens, $before);
+            $before = $class === null ? null : self::prev($tokens, $class);
+        }
         if ($before !== null && \is_array($tokens[$before]) && $tokens[$before][0] === \T_RETURN
             && $enclosing !== null && \in_array($enclosing, self::FORK_SPELLINGS, true)) {
             return self::SHAPE_FORK_WRAPPER;

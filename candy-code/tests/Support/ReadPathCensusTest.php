@@ -1644,8 +1644,10 @@ final class ReadPathCensusTest extends TestCase
         ],
         'Support/ProcessTree.php|file_get_contents' => [
             'PROCESS_DERIVED — /proc/<pid>/stat for an integer pid: the kernel\'s process table',
+            'PROCESS_DERIVED — children() reads /proc/<pid>/task/<tid>/children, integers both: the same table',
         ],
         'Support/ProcessTree.php|scandir' => [
+            'PROCESS_DERIVED — children() lists the threads of an integer pid in /proc/<pid>/task',
             'PROCESS_DERIVED — snapshot() lists /proc, the kernel\'s process table',
         ],
         'Support/SiblingSpendLedger.php|fopen' => [

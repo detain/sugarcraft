@@ -25,14 +25,13 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  * Audit R3, the Chat half: both of Chat's cancel kill sites — the tool fan-out
  * ({@see Chat::waitForToolChildrenAsync()}) and the forked hook / `!` command
  * child ({@see Chat::forkedPayloadCmd()}) — ran killTree() and the bounded reap
- * inside the loop timer that noticed the cancel, ~110 ms of frozen frame per
- * Escape (MEASURED on the engine path, the same walk here).
+ * inside the loop timer that noticed the cancel. The reap waits on loop timers
+ * now, and the kill no longer walks all of /proc.
  *
- * The discriminating observation is the one
- * {@see \SugarCraft\Code\Tests\Backend\EngineBackendCancelKeepsLoopLiveTest}
- * makes: a heartbeat must catch the killed fork STOPPED while the command is
- * still unsettled. Synchronously, stop-kill-reap-settle all happened in one
- * callback and no other callback could ever see the stop.
+ * What a heartbeat must never see is the fork STOPPED while the command is
+ * still unsettled: whatever the loop runs then could wait for a lock the
+ * stopped fork holds, and the kill would never come
+ * ({@see \SugarCraft\Code\Tests\Host\StopLeavesNobodyStoppedTest}).
  */
 final class ChatCancelKeepsLoopLiveTest extends TestCase
 {
@@ -65,7 +64,7 @@ final class ChatCancelKeepsLoopLiveTest extends TestCase
         parent::tearDown();
     }
 
-    public function testCancellingAToolFanOutKeepsTheLoopTurningWhileTheTreeDies(): void
+    public function testCancellingAToolFanOutLeavesNobodyStoppedWhileTheLoopTurns(): void
     {
         $marker = 'sleep 30.' . \random_int(100000, 999999);
         $chat = (new Chat())->registerTool(
@@ -89,12 +88,12 @@ final class ChatCancelKeepsLoopLiveTest extends TestCase
         [$resolved, $held] = $this->settleWatching($asyncCmd->promise, $fork);
 
         self::assertInstanceOf(ToolResultsMsg::class, $resolved, 'the cancelled batch never settled');
-        self::assertGreaterThan(0, $held, 'no loop tick ran between the tool child being stopped and the batch settling');
+        self::assertSame(0, $held, 'the loop turned while the tool child was stopped');
         self::assertSame([], $this->survivors($marker), 'a cancelled Chat tool call\'s command outlived it');
         self::assertSame(-1, \pcntl_waitpid($fork, $status, \WNOHANG), 'the killed tool child was never reaped');
     }
 
-    public function testCancellingAForkedPayloadCommandKeepsTheLoopTurningWhileTheTreeDies(): void
+    public function testCancellingAForkedPayloadCommandLeavesNobodyStoppedWhileTheLoopTurns(): void
     {
         $marker = 'sleep 30.' . \random_int(100000, 999999);
         $cancellation = new CancellationSource();
@@ -115,7 +114,7 @@ final class ChatCancelKeepsLoopLiveTest extends TestCase
         [$resolved, $held] = $this->settleWatching($asyncCmd->promise, $fork);
 
         self::assertNull($resolved, 'a cancelled forked command resolves null so nothing is dispatched');
-        self::assertGreaterThan(0, $held, 'no loop tick ran between the forked child being stopped and the command settling');
+        self::assertSame(0, $held, 'the loop turned while the forked child was stopped');
         self::assertSame([], $this->survivors($marker), 'the cancelled command\'s shell outlived it');
         self::assertSame(-1, \pcntl_waitpid($fork, $status, \WNOHANG), 'the killed child was never reaped');
     }

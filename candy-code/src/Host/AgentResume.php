@@ -129,7 +129,7 @@ final class AgentResume
         // An exec-free fork of this process, like a turn's: our own code, no
         // argv — outside ProcessContainment's remit, which contains command
         // children.
-        $pid = pcntl_fork();
+        $pid = ForkedChild::forkProcess();
         if ($pid === -1) {
             fclose($parentEnd);
             fclose($childEnd);
@@ -139,7 +139,6 @@ final class AgentResume
 
         if ($pid === 0) {
             fclose($parentEnd);
-            ForkedChild::enter();
             self::runInChild($childEnd, $task, $this->engine, $args);
             ForkedChild::exitNow(0);
         }

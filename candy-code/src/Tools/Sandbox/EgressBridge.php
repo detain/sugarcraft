@@ -221,7 +221,7 @@ final class EgressBridge
         $program = self::resolveProgram($program);
         $loop ??= Loop::get();
         $listener = self::bind($tcpPort, $loop);
-        $pid = pcntl_fork();
+        $pid = ForkedChild::forkProcess();
         if ($pid === -1) {
             $listener->close();
             throw new RuntimeException('Egress bridge fork failed');

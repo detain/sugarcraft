@@ -631,7 +631,7 @@ parameters:
 			path: src/Chat.php
 
 		-
-			message: '#^Parameter \$inbox of method SugarCraft\\Code\\Host\\TurnRunner\:\:start\(\) expects ArrayObject\<int, array\{int, object\}\>, ArrayObject\<int, array\{int, SugarCraft\\Code\\Events\\MediaProgress\|SugarCraft\\Code\\Events\\ReasoningDelta\|SugarCraft\\Code\\Events\\SpendCapBreached\|SugarCraft\\Code\\Events\\StepStarted\|SugarCraft\\Code\\Events\\SubAgentActivity\|SugarCraft\\Code\\Events\\TokenDelta\|SugarCraft\\Code\\Events\\ToolFinished\|SugarCraft\\Code\\Events\\ToolProgress\|SugarCraft\\Code\\Events\\ToolStarted\|SugarCraft\\Code\\Events\\UsageUpdated\}\> given\.$#'
+			message: '#^Parameter \$inbox of method SugarCraft\\Code\\Host\\TurnRunner\:\:start\(\) expects ArrayObject\<int, array\{int, object\}\>, ArrayObject\<int, array\{int, SugarCraft\\Code\\Events\\MediaProgress\|SugarCraft\\Code\\Events\\PermissionAsked\|SugarCraft\\Code\\Events\\PermissionResolved\|SugarCraft\\Code\\Events\\ReasoningDelta\|SugarCraft\\Code\\Events\\SpendCapBreached\|SugarCraft\\Code\\Events\\StepStarted\|SugarCraft\\Code\\Events\\SubAgentActivity\|SugarCraft\\Code\\Events\\TokenDelta\|SugarCraft\\Code\\Events\\ToolFinished\|SugarCraft\\Code\\Events\\ToolProgress\|SugarCraft\\Code\\Events\\ToolStarted\|SugarCraft\\Code\\Events\\UsageUpdated\}\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: src/Chat.php
@@ -1917,7 +1917,7 @@ parameters:
 		-
 			message: '#^Strict comparison using \!\=\= between null and null will always evaluate to false\.$#'
 			identifier: notIdentical.alwaysFalse
-			count: 2
+			count: 1
 			path: src/Support/ProcessContainment.php
 
 		-

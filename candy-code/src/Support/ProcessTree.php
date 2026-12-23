@@ -23,6 +23,9 @@ namespace SugarCraft\Code\Support;
  */
 final class ProcessTree
 {
+    /** Whether this kernel has `/proc/<pid>/task/<tid>/children`; null until asked. */
+    private static ?bool $listsChildren = null;
+
     /**
      * Whether this host exposes a readable `/proc/<pid>/stat` at all.
      */
@@ -126,6 +129,35 @@ final class ProcessTree
     }
 
     /**
+     * The children of $pid, as the kernel lists them per thread; empty for a
+     * process that is gone. Null where it does not (CONFIG_PROC_CHILDREN is a
+     * build option). The list is complete for a stopped process only: one that
+     * runs can fork or lose a child while it is read.
+     *
+     * @return list<int>|null
+     */
+    public static function children(int $pid): ?array
+    {
+        self::$listsChildren ??= \is_file('/proc/self/task/' . (int) \getmypid() . '/children');
+        if (!self::$listsChildren) {
+            return null;
+        }
+
+        $children = [];
+        foreach ($pid > 0 ? (@\scandir("/proc/{$pid}/task") ?: []) : [] as $thread) {
+            if (\ctype_digit($thread)) {
+                foreach (\explode(' ', (string) @\file_get_contents("/proc/{$pid}/task/{$thread}/children")) as $child) {
+                    if (\ctype_digit($child)) {
+                        $children[] = (int) $child;
+                    }
+                }
+            }
+        }
+
+        return $children;
+    }
+
+    /**
      * Every pid below $pid in the parent→child relation, breadth first, NOT
      * including $pid itself. Read from $snapshot when one is given (so a
      * caller can pair the walk with the states of the same scan), from a fresh
@@ -146,11 +178,37 @@ final class ProcessTree
             $children[$row['ppid']][] = $row['pid'];
         }
 
+        return self::closure($pid, static fn (int $parent): array => $children[$parent] ?? []);
+    }
+
+    /**
+     * {@see descendants()} by way of {@see children()}: it costs the size of
+     * the tree and not that of the host's process table, a fraction of a
+     * millisecond instead of tens. Complete once the whole tree is stopped,
+     * which is what a caller has to look for. A fresh {@see snapshot()} where
+     * the kernel has no such list.
+     *
+     * @return list<int>
+     */
+    public static function descendantsOfStopped(int $pid): array
+    {
+        return self::children($pid) === null
+            ? self::descendants($pid)
+            : self::closure($pid, static fn (int $parent): array => self::children($parent) ?? []);
+    }
+
+    /**
+     * @param \Closure(int): list<int> $childrenOf
+     *
+     * @return list<int>
+     */
+    private static function closure(int $pid, \Closure $childrenOf): array
+    {
         $found = [];
         $queue = [$pid];
         while ($queue !== []) {
             $parent = \array_shift($queue);
-            foreach ($children[$parent] ?? [] as $child) {
+            foreach ($childrenOf($parent) as $child) {
                 if ($child === $pid || isset($found[$child])) {
                     continue;
                 }

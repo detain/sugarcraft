@@ -189,7 +189,7 @@ final class BangShell
 
             $file = ToolIpcFiles::reserve(ToolIpcFiles::CHAT_PREFIX, 'json');
             $self = getmypid();
-            $pid = pcntl_fork();
+            $pid = ForkedChild::forkProcess();
 
             if ($pid === -1) {
                 ToolIpcFiles::discard($file);
@@ -199,7 +199,6 @@ final class BangShell
             }
 
             if ($pid === 0) {
-                ForkedChild::enter();
                 try {
                     $json = json_encode(self::run($command, $root, ParentProcessGuard::capture('candy-code that ran it', $self === false ? null : $self)), JSON_INVALID_UTF8_SUBSTITUTE);
                     ToolIpcFiles::write($file, $json === false ? '' : $json);

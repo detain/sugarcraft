@@ -411,7 +411,7 @@ final class EngineBackendReapTest extends TestCase
         $source = self::turnSource();
 
         $sweepAt = strpos($source, 'self::sweepUnreapedChildren(');
-        $forkAt = strpos($source, 'pcntl_fork()');
+        $forkAt = strpos($source, 'ForkedChild::forkProcess()');
 
         $this->assertIsInt($sweepAt, 'completeAsync() must sweep stragglers from earlier turns');
         $this->assertIsInt($forkAt);

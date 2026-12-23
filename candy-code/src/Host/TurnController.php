@@ -1178,7 +1178,7 @@ final class TurnController
         }
 
         $file = ToolIpcFiles::reserve(ToolIpcFiles::CHAT_PREFIX, 'json');
-        $pid = pcntl_fork();
+        $pid = ForkedChild::forkProcess();
 
         if ($pid === -1) {
             ToolIpcFiles::discard($file);
@@ -1188,7 +1188,6 @@ final class TurnController
         }
 
         if ($pid === 0) {
-            ForkedChild::enter();
             ToolIpcFiles::write($file, $childWork());
             ForkedChild::exitNow(0);
         }

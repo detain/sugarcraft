@@ -4852,7 +4852,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         // choke point contains COMMAND children (spawn→env→detach), while a fork
         // of this process runs our own code with no argv, no PATH lookup, and no
         // interactive-prompt surface to fail fast against.
-        $pid = pcntl_fork();
+        $pid = \SugarCraft\Code\Support\ForkedChild::forkProcess();
 
         if ($pid === -1) {
             fclose($parentSocket);
@@ -4862,13 +4862,6 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         }
 
         if ($pid === 0) {
-            // O-3a: under `candy-code serve` this child inherited the
-            // listener and every browser socket. They go before anything
-            // else: held here, the listener keeps the port bound after the
-            // server closes it and accepts into a backlog nobody reads
-            // (o0-spikes (c)). A no-op in the TUI and `-p`, which register
-            // nothing.
-            \SugarCraft\Code\Support\ForkedChild::enter();
             // B3. The parent's end goes FIRST: a copy of it held here would
             // keep the socket half-open after the parent closes its own, so a
             // child whose parent is gone would never see EPIPE. Then the
@@ -5016,14 +5009,11 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
             // of them running for nobody. killTreeAsync() falls back to
             // exactly that direct kill where /proc or ext-posix is missing.
             //
-            // R3: on the loop, not on it. This closure runs inside a loop
-            // callback (the cancel poll, the idle timer, a corrupt frame), and
-            // the synchronous killTree() + reapChild() pair held that callback
-            // ~110 ms - MEASURED, almost all of it the /proc walk - so the
-            // Escape that cancelled a turn froze the frame it was cancelling.
-            // The root is SIGSTOPped before this returns; the walk, the kill
-            // and the bounded reap then take a loop tick each, and the turn
-            // settles only after all three, so "settled" still means "tree
+            // R3: this closure runs inside a loop callback (the cancel poll,
+            // the idle timer, a corrupt frame). The tree is dead when the call
+            // returns, since nobody in it may stay stopped while the loop
+            // turns; the bounded reap takes loop ticks, and the turn settles
+            // only after it, so "settled" still means "tree
             // signalled and child reaped" (or handed to the straggler sweep).
             ProcessContainment::killTreeAsync($pid, $loop)
                 ->then(static fn(): PromiseInterface => self::reapChildAsync($pid, $loop))
@@ -5633,7 +5623,7 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         $noticeSink = \SugarCraft\Code\Diagnostics\RuntimeNoticeSink::current();
         // N-P4a: the same per-turn idle ceiling a turn gets, read pre-fork.
         $idleSeconds = self::turnIdleTimeoutSeconds();
-        $pid = $sockets === false ? -1 : pcntl_fork();
+        $pid = $sockets === false ? -1 : \SugarCraft\Code\Support\ForkedChild::forkProcess();
         if ($pid === -1) {
             // A loop, not an `if`: the fork-exit guard reads the branches
             // after a fork as the -1 and the 0 one, and a nested `if` here
@@ -5654,7 +5644,6 @@ final class EngineBackend implements Backend, ReportsContextWindow, ReportsPromp
         if ($pid === 0) {
             // The child's half of completeAsync()'s fork, in the same order
             // and for the same reasons (see there).
-            \SugarCraft\Code\Support\ForkedChild::enter();
             fclose($parentSocket);
             ProcessContainment::closeOnExec($childSocket);
             stream_set_timeout($childSocket, self::CHILD_WRITE_TIMEOUT_SECONDS);

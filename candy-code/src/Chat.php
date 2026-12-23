@@ -318,7 +318,7 @@ final class Chat implements Model
      * and {@see \SugarCraft\Code\Events\UsageUpdated} ride it too, for the
      * status bar; they never reach a {@see BackendToolEventsMsg}.
      *
-     * @var \ArrayObject<int, array{0: int, 1: ToolStarted|ToolFinished|SpendCapBreached|MediaProgress|ToolProgress|SubAgentActivity|TokenDelta|ReasoningDelta|\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated}>
+     * @var \ArrayObject<int, array{0: int, 1: ToolStarted|ToolFinished|SpendCapBreached|MediaProgress|ToolProgress|SubAgentActivity|TokenDelta|ReasoningDelta|\SugarCraft\Code\Events\StepStarted|\SugarCraft\Code\Events\UsageUpdated|\SugarCraft\Code\Events\PermissionAsked|\SugarCraft\Code\Events\PermissionResolved}>
      */
     private readonly \ArrayObject $liveToolEvents;
 
@@ -4997,7 +4997,7 @@ final class Chat implements Model
                 \SugarCraft\Code\Support\ToolIpcFiles::CHAT_PREFIX,
                 'json',
             );
-            $pid = pcntl_fork();
+            $pid = \SugarCraft\Code\Support\ForkedChild::forkProcess();
 
             if ($pid === -1) {
                 // Fork failed for this call only - run it synchronously right
@@ -5007,7 +5007,6 @@ final class Chat implements Model
             }
 
             if ($pid === 0) {
-                \SugarCraft\Code\Support\ForkedChild::enter();
                 $this->storeToolResult($file, $toolCall);
                 \SugarCraft\Code\Support\ForkedChild::exitNow(0);
             }
@@ -6235,11 +6234,9 @@ final class Chat implements Model
             // group and pid, degrades to the old single-pid kill without
             // /proc, and leaves the root for the reap below.
             //
-            // Audit R3: killTreeAsync(), so each tree's /proc walk takes its
-            // own loop ticks instead of ~110 ms of the render thread per
-            // child, and the shared reap budget is a timer too. All trees are
-            // walked concurrently and the batch settles once every one is
-            // signalled and the shared window has collected what it can.
+            // Audit R3: each tree is dead when its call returns, and the
+            // shared reap budget is a timer. The batch settles once that
+            // window has collected what it can.
             $settled = true;
             $loop->cancelTimer($timer);
 

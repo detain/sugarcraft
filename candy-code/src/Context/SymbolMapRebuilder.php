@@ -73,18 +73,17 @@ final class SymbolMapRebuilder
         \flock($probe, \LOCK_UN);
         \fclose($probe);
 
-        $first = \pcntl_fork();
+        $first = ForkedChild::forkProcess();
         if ($first === -1) {
             return false;
         }
         if ($first === 0) {
             \posix_setsid();
-            $second = \pcntl_fork();
+            $second = ForkedChild::forkProcess();
             if ($second === 0) {
                 while (\ob_get_level() > 0) {
                     \ob_end_clean();
                 }
-                ForkedChild::enter();
                 Daemonize::redirectStdio('/dev/null');
                 ForkedChild::exitNow(self::run($root, $cachePath));
             }

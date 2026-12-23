@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use React\EventLoop\Loop;
 use SugarCraft\Code\Server\Listener;
 use SugarCraft\Code\Support\ForkedChild;
+use SugarCraft\Code\Tests\Server\Support\ProtocolFixture;
 use SugarCraft\Code\Tests\Support\HostProc;
 use SugarCraft\Code\Tests\Support\ReapsForkedChildrenTrait;
 
@@ -98,29 +99,25 @@ final class ForkFdHygieneTest extends TestCase
     }
 
     /**
-     * The turn child is where it matters, and order matters there: the close
-     * must run before anything else the child does, so nothing it spawns or
-     * forks first inherits the sockets. Pinned on the source because the
-     * window it guards is a moment inside a forked child.
+     * Order matters: the close must run before anything else the child does,
+     * so nothing it spawns or forks first inherits the sockets; and OPcache
+     * must be off before anything is loaded, since storing a class takes a
+     * lock the parent waits for. Pinned on the source because the window it
+     * guards is a moment inside a forked child.
      */
-    public function testTheTurnChildClosesServerDescriptorsFirst(): void
+    public function testAForkedChildLetsGoOfWhatItSharesBeforeAnythingElse(): void
     {
-        $method = new \ReflectionMethod(\SugarCraft\Code\Backend\EngineBackend::class, 'runTurnApart');
-        $lines = \array_slice(
-            (array) \file((string) $method->getFileName()),
-            (int) $method->getStartLine() - 1,
-            (int) $method->getEndLine() - (int) $method->getStartLine() + 1,
-        );
-        $body = \implode('', $lines);
+        self::assertMatchesRegularExpression('/^\s*\$pid = \\\\pcntl_fork\(\);\s*if \(\$pid === 0\) \{\s*self::enter\(\);/', self::body('forkProcess'));
+        self::assertMatchesRegularExpression('/^\s*@\\\\ini_set\(\'opcache\.enable\', \'0\'\);\s*self::closeInheritedServerFds\(\);/', self::body('enter'));
+    }
 
-        $branch = \strpos($body, 'if ($pid === 0) {');
-        self::assertNotFalse($branch, 'the turn lost its child branch');
-        $statements = \preg_replace('#^\s*//.*$#m', '', \substr($body, $branch + \strlen('if ($pid === 0) {')));
-        self::assertMatchesRegularExpression(
-            '/^\s*\\\\?(?:SugarCraft\\\\Code\\\\Support\\\\)?ForkedChild::enter\(\);/',
-            (string) $statements,
-            'the turn child does something before dropping the server sockets',
-        );
+    /** The statements of a method of {@see ForkedChild}. */
+    private static function body(string $method): string
+    {
+        $method = new \ReflectionMethod(ForkedChild::class, $method);
+        $lines = \array_slice((array) \file((string) $method->getFileName()), (int) $method->getStartLine() + 1, (int) $method->getEndLine() - (int) $method->getStartLine() - 2);
+
+        return \implode('', $lines);
     }
 
     /**
@@ -156,34 +153,69 @@ final class ForkFdHygieneTest extends TestCase
     }
 
     /** So that the next fork somebody adds gets it as well. */
-    public function testEveryForkEntersItsChildInTheOnePlace(): void
+    public function testEveryForkGoesThroughTheOnePlace(): void
     {
         $exempt = [
-            'Runtime.php' => 'a tool group is forked by a turn child, which has entered, or by a run without a screen',
-            'MCP/McpBackgroundCalls.php' => 'the same: an MCP call goes out from the turn child',
-            'Tools/Sandbox/EgressBridge.php' => 'its child only execs',
-            'Background/PtyRelay.php' => 'a process of its own that serves and paints nothing',
-            'Background/BackgroundSessionRunner.php' => 'the same, a background session\'s daemon',
-            'Support/Daemonize.php' => 'detaches before there is a server or a screen',
+            'Support/Daemonize.php' => 'detaches before there is a server or a screen, and the daemon is no child that somebody kills: it keeps its OPcache',
+            'Support/ForkedChild.php' => 'the one place',
         ];
         $src = \dirname(__DIR__, 2) . '/src/';
-        $without = [];
+        $raw = [];
+        $entered = 0;
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS)) as $file) {
             if ($file->getExtension() !== 'php') {
                 continue;
             }
             $source = (string) \file_get_contents($file->getPathname());
             // Statements only; prose names the call too.
-            $forks = \preg_match('/^(?!\s*(?:\*|\/\/)).*(?:=|return)[^\'"\n]*pcntl_fork\(\)/m', $source) === 1 || \preg_match('/= ForkedTask::run\(/', $source) === 1;
-            if ($forks && !\str_contains($source, 'ForkedChild::enter();')) {
-                $without[] = \str_replace($src, '', $file->getPathname());
+            if (\preg_match('/^(?!\s*(?:\*|\/\/)).*(?:=|return)[^\'"\n]*pcntl_fork\(\)/m', $source) === 1) {
+                $raw[] = \str_replace($src, '', $file->getPathname());
+            }
+            // That one forks for itself, and its child calls back.
+            if (\str_contains($source, 'ForkedTask::run(')) {
+                self::assertMatchesRegularExpression('/ForkedTask::run\(\s*static function \([^{]*\{\s*ForkedChild::enter\(\);/', $source, $file->getPathname());
+                ++$entered;
             }
         }
-        \sort($without);
-        $listed = \array_keys($exempt);
-        \sort($listed);
+        \sort($raw);
 
-        self::assertSame($listed, $without);
+        self::assertSame(\array_keys($exempt), $raw);
+        self::assertSame(1, $entered);
+    }
+
+    /**
+     * Storing takes a lock the parent waits for without a limit, and a child
+     * can be stopped or killed at any moment of it. In a PHP of its own,
+     * which has OPcache on whatever this one has.
+     */
+    public function testAForkedChildStoresNothingInTheOpcacheItShares(): void
+    {
+        if (!\extension_loaded('Zend OPcache')) {
+            self::markTestSkipped('needs OPcache');
+        }
+        $dir = \sys_get_temp_dir() . '/cc_fork_opcache_' . \bin2hex(\random_bytes(6));
+        \mkdir($dir, 0o700);
+        foreach (['raw', 'ours', 'task'] as $name) {
+            \file_put_contents("{$dir}/{$name}.php", '<?php return 1;');
+            \touch("{$dir}/{$name}.php", \time() - 3600); // a fresh file is not cached
+        }
+        \file_put_contents($dir . '/main.php', '<?php
+            require ' . \var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';
+            $dir = __DIR__;
+            if (($pid = pcntl_fork()) === 0) { include "$dir/raw.php"; posix_kill(getmypid(), 9); }
+            pcntl_waitpid($pid, $status);
+            if (($pid = SugarCraft\Code\Support\ForkedChild::forkProcess()) === 0) { include "$dir/ours.php"; posix_kill(getmypid(), 9); }
+            pcntl_waitpid($pid, $status);
+            $loop = new React\EventLoop\StreamSelectLoop();
+            SugarCraft\Async\ForkedTask::run(static function () use ($dir): void { include "$dir/task.php"; }, static function (): void {}, $loop);
+            $loop->run();
+            foreach (["raw", "ours", "task"] as $name) { echo $name, opcache_is_script_cached("$dir/$name.php") ? " shared\n" : " alone\n"; }
+            echo "parent ", ini_get("opcache.enable"), "\n";
+        ');
+        \exec(HostProc::sh('timeout -s KILL 30 ' . \escapeshellarg(\PHP_BINARY) . ' -d opcache.enable=1 -d opcache.enable_cli=1 -d opcache.file_cache_only=0 -d opcache.restrict_api= ' . \escapeshellarg($dir . '/main.php') . ' 2>&1'), $lines);
+        ProtocolFixture::removeTree($dir);
+
+        self::assertSame(['raw shared', 'ours alone', 'task alone', 'parent 1'], $lines);
     }
 
     /**

@@ -575,7 +575,7 @@ final class StatusLineCommand
             }
 
             $file = ToolIpcFiles::reserve(ToolIpcFiles::CHAT_PREFIX, 'json');
-            $pid = pcntl_fork();
+            $pid = ForkedChild::forkProcess();
 
             if ($pid === -1) {
                 ToolIpcFiles::discard($file);
@@ -585,7 +585,6 @@ final class StatusLineCommand
             }
 
             if ($pid === 0) {
-                ForkedChild::enter();
                 ToolIpcFiles::write($file, json_encode(['line' => $command->run($cwd, $stdin)], JSON_INVALID_UTF8_SUBSTITUTE) ?: '{}');
                 ForkedChild::exitNow(0);
             }

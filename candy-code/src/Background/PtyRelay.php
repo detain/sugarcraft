@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace SugarCraft\Code\Background;
 
+use SugarCraft\Code\Support\ForkedChild;
 use SugarCraft\Code\Support\ProcessContainment;
 use SugarCraft\Pty\Posix\PosixPtySystem;
 
@@ -211,7 +212,7 @@ final class PtyRelay
 
             return 2;
         }
-        $pump = @\pcntl_fork();
+        $pump = @ForkedChild::forkProcess();
         if ($pump === -1) {
             \fwrite(\STDERR, "pty relay: refused — the pump could not be forked\n");
 

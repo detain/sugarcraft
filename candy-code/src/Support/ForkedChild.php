@@ -92,10 +92,38 @@ final class ForkedChild
     }
 
     /**
+     * How this codebase forks: `pcntl_fork()`, and {@see enter()} in the child
+     * before anything else can happen there. Being in a class the parent has
+     * loaded by then is part of it: the child may load nothing before.
+     *
+     * @return int the child's pid in the parent, 0 in the child, -1 on failure
+     */
+    public static function forkProcess(): int
+    {
+        $pid = \pcntl_fork();
+        if ($pid === 0) {
+            self::enter();
+
+            return 0;
+        }
+
+        return $pid;
+    }
+
+    /**
      * The first thing a forked child does: let go of what it inherited and
      * may not keep.
      *
-     * That is the server's descriptors ({@see closeInheritedServerFds()}),
+     * That is OPcache first. Its memory, and the lock a process holds while it
+     * stores a compiled file there, are shared with the parent, which waits
+     * for that lock without a limit when it next loads a class. A child is
+     * stopped and killed at any moment ({@see ProcessContainment::killTree()}):
+     * stopped with the lock in its hands it froze the whole server for good,
+     * and killed there it leaves the parent half an entry. With OPcache off
+     * the child compiles what it still has to load by itself, some 40 ms for
+     * a turn with a few tools; what the parent had loaded it has.
+     *
+     * Then the server's descriptors ({@see closeInheritedServerFds()}),
      * and the parent's pause of PHP's cycle collector: the TUI holds it off
      * while it lays out a long transcript
      * ({@see \SugarCraft\Code\Tui\Transcript\TranscriptFill}), and in a child
@@ -103,6 +131,7 @@ final class ForkedChild
      */
     public static function enter(): void
     {
+        @\ini_set('opcache.enable', '0');
         self::closeInheritedServerFds();
         gc_enable();
     }

@@ -623,7 +623,7 @@ final class ModelMetadata
             return;
         }
 
-        $child = pcntl_fork();
+        $child = ForkedChild::forkProcess();
         if ($child === 0) {
             $this->detachAndRefresh();
         }
@@ -655,9 +655,8 @@ final class ModelMetadata
      */
     private function detachAndRefresh(): never
     {
-        $worker = pcntl_fork();
+        $worker = ForkedChild::forkProcess();
         if ($worker === 0) {
-            ForkedChild::enter();
             if (\function_exists('posix_setsid')) {
                 @posix_setsid();
             }

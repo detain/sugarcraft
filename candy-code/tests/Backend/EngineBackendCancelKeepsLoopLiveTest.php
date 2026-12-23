@@ -20,17 +20,14 @@ use SugarCraft\Code\Tools\ToolCall;
 /**
  * Audit R3: the cancel teardown of {@see EngineBackend::completeAsync()} ran
  * killTree() and the bounded reap synchronously inside the loop callback that
- * noticed the cancel — MEASURED ~110 ms with the event loop frozen, on the
- * Escape whose whole job is getting the user out of a stuck turn.
+ * noticed the cancel. The reap waits on loop timers now, and the kill no
+ * longer walks all of /proc.
  *
- * WHAT IS OBSERVED, AND WHY IT DISCRIMINATES. A heartbeat timer looks at the
- * turn child on every tick. Before the fix the child went from running to
- * SIGSTOPped to SIGKILLed to reaped within ONE callback, so no other callback
- * could ever see it stopped while the turn was still unsettled. After it, the
- * root is stopped at once and the walk, kill and reap each take loop ticks —
- * so the heartbeat must catch the child held ('T') with the turn pending. The
- * end state (turn rejected as cancelled, command dead) is asserted too, so the
- * loop staying live never costs the kill.
+ * WHAT IS OBSERVED. A heartbeat timer looks at the turn child on every tick,
+ * and must never see it stopped ('T') with the turn pending: whatever the loop
+ * runs then could wait for a lock the stopped child holds, and the kill would
+ * never come. The end state (turn rejected as cancelled, command dead) is
+ * asserted too.
  */
 final class EngineBackendCancelKeepsLoopLiveTest extends TestCase
 {
@@ -65,7 +62,7 @@ final class EngineBackendCancelKeepsLoopLiveTest extends TestCase
         parent::tearDown();
     }
 
-    public function testTheLoopKeepsTurningWhileACancelledTurnsTreeIsKilled(): void
+    public function testNobodyIsStoppedWhileTheLoopTurnsAfterACancelledTurn(): void
     {
         $marker = 'sleep 30.' . \random_int(100000, 999999);
         $provider = new ScriptedProvider([
@@ -126,11 +123,7 @@ final class EngineBackendCancelKeepsLoopLiveTest extends TestCase
         self::assertTrue($settled, 'the cancelled turn never settled');
         self::assertInstanceOf(\RuntimeException::class, $error);
         self::assertStringContainsString('cancelled', $error->getMessage());
-        self::assertGreaterThan(
-            0,
-            $heldWhilePending,
-            'no loop tick ran between the turn child being stopped and the turn settling: the teardown froze the loop',
-        );
+        self::assertSame(0, $heldWhilePending, 'the loop turned while the turn child was stopped');
         self::assertSame([], ProcessTreeKillTest::survivingAfter($marker, 2.0), 'the cancelled turn\'s command kept running');
         self::assertArrayNotHasKey($turnChild, $tracked->getValue(), 'the killed turn child was never reaped');
     }

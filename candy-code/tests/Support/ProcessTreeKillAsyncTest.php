@@ -17,13 +17,9 @@ use SugarCraft\Code\Tools\BuiltIn\Bash;
  * {@see ProcessContainment::reapAsync()} do the work killTree() and the
  * bounded WNOHANG reaps did, without holding the event-loop thread for it.
  *
- * MEASURED before the fix: killTree() spent ~90-100 ms of one loop callback on
- * its /proc walk (three ~33 ms snapshots on a 1,155-process host) and the reap
- * after it ~5 ms more, so the Escape that cancelled a turn froze the frame. The
- * properties pinned here are the ones that make the async spelling a drop-in:
- * the root is held from the call on, the loop turns while the walk runs, the
- * whole tree still dies, and a walk the loop never finishes is finished at
- * shutdown instead of leaving a stopped tree behind.
+ * What waits is the grace and the reap. Stopping the tree and signaling it is
+ * one step inside the call: what the loop would run between the two can wait
+ * for a lock a stopped process holds, and then the signal never comes.
  */
 final class ProcessTreeKillAsyncTest extends TestCase
 {
@@ -67,11 +63,11 @@ final class ProcessTreeKillAsyncTest extends TestCase
     }
 
     /**
-     * The R3 property itself. Before the fix there was no spelling that let
-     * the loop run between "Escape was seen" and "the tree is dead": the
-     * whole walk happened inside the caller's callback.
+     * A stopped process keeps its locks, so it may not stay stopped while the
+     * caller does something else: when the call returns, the whole tree has
+     * its signal, and no tick of the loop was needed for it.
      */
-    public function testTheRootIsHeldAtOnceAndTheLoopTurnsWhileTheTreeIsWalked(): void
+    public function testTheTreeIsKilledWhenTheCallReturns(): void
     {
         $marker = 'sleep 30.' . \random_int(100000, 999999);
         $child = $this->forkTracked();
@@ -83,38 +79,11 @@ final class ProcessTreeKillAsyncTest extends TestCase
         \array_push($this->strays, ...$command);
         self::assertNotSame([], $command, 'fixture: the command never started');
 
-        $loop = Loop::get();
-        $promise = ProcessContainment::killTreeAsync($child, $loop);
-
         $resolved = false;
-        $promise->then(static function () use (&$resolved): void {
+        ProcessContainment::killTreeAsync($child, new \React\EventLoop\StreamSelectLoop())->then(static function () use (&$resolved): void {
             $resolved = true;
         });
-        self::assertFalse($resolved, 'the kill went out inside the call, so the walk still ran on the caller\'s thread');
-        // SIGSTOP went out inside the call, but the kernel applies it when the
-        // target next runs: a root busy on another CPU still reads 'R' for a
-        // moment (measured on CI). Poll WITHOUT turning the loop, so nothing
-        // the promise schedules can be what stopped it.
-        $state = null;
-        for ($i = 0; $i < 200 && $state !== 'T'; $i++) {
-            $state = ProcessTree::stat($child)['state'] ?? null;
-            if ($state !== 'T') {
-                \usleep(5_000);
-            }
-        }
-        self::assertSame('T', $state, 'the root must be stopped before the call returns');
-
-        $ticksWhilePending = 0;
-        $heartbeat = $loop->addPeriodicTimer(0.001, static function () use (&$ticksWhilePending, &$resolved): void {
-            if (!$resolved) {
-                $ticksWhilePending++;
-            }
-        });
-        $this->settle($promise);
-        $loop->cancelTimer($heartbeat);
-
-        self::assertTrue($resolved, 'the async kill never resolved');
-        self::assertGreaterThanOrEqual(2, $ticksWhilePending, 'the loop did not turn while the tree was being walked');
+        self::assertTrue($resolved, 'the kill was left to a loop');
 
         \pcntl_waitpid($child, $status);
         $this->forgetForkedChild($child);
@@ -122,80 +91,113 @@ final class ProcessTreeKillAsyncTest extends TestCase
         self::assertSame([], ProcessTreeKillTest::survivingAfter($marker, 2.0), 'the setsid command outlived the async tree kill');
     }
 
-    /**
-     * A deferred kill can be stranded: Ctrl+C right after Escape stops the
-     * loop with the walk half done, and the tree it already SIGSTOPped would
-     * sit stopped for ever. The shutdown backstop must finish it.
-     *
-     * Driven in a separate PHP process whose loop is never run, so the only
-     * thing that can finish the walk is that process's shutdown. Its output
-     * goes to a file, never to a pipe this test reads, so a tree left stopped
-     * cannot hold the exec() open; timeout(1) bounds it anyway.
-     */
-    public function testAWalkTheLoopNeverFinishesIsFinishedAtShutdown(): void
+    /** Nothing of the kill is left for later, when the caller may be gone. */
+    public function testACallerThatIsKilledRightAfterItLeavesNoStoppedProcessBehind(): void
     {
-        $marker = 'sleep 30.' . \random_int(100000, 999999);
-        $script = $this->dir . '/stranded.php';
-        $log = $this->dir . '/stranded.log';
-        \file_put_contents($script, \sprintf(<<<'PHP'
-            <?php
-            declare(strict_types=1);
-            require %s;
-            $child = pcntl_fork();
+        $caller = $this->forkTracked();
+        if ($caller === 0) {
+            $child = $this->forkTracked();
             if ($child === 0) {
-                (new \SugarCraft\Code\Tools\BuiltIn\Bash(%s))->execute(['command' => %s]);
-                \SugarCraft\Code\Support\ForkedChild::exitNow(0);
-            }
-            echo $child, "\n";
-            $up = static function (): bool {
-                foreach (glob('/proc/[0-9]*/cmdline') ?: [] as $path) {
-                    if (str_contains(str_replace("\0", ' ', (string) @file_get_contents($path)), %s)) {
-                        return true;
-                    }
+                for ($i = 0; $i < 4_000; $i++) {
+                    \usleep(5_000);
                 }
-
-                return false;
-            };
-            $deadline = microtime(true) + 5.0;
-            while (!$up() && microtime(true) < $deadline) {
-                usleep(20000);
+                ForkedChild::exitNow(0);
             }
-            // A loop nobody will ever run: no tick can finish this walk.
-            \SugarCraft\Code\Support\ProcessContainment::killTreeAsync($child, new \React\EventLoop\StreamSelectLoop());
-            echo "returned\n";
-            PHP,
-            \var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true),
-            \var_export($this->dir, true),
-            \var_export($marker, true),
-            \var_export($marker, true),
-        ));
-
-        \exec(
-            HostProc::sh('timeout -s KILL 20 ' . \escapeshellarg(\PHP_BINARY) . ' ' . \escapeshellarg($script)
-                . ' > ' . \escapeshellarg($log) . ' 2>&1'),
-            $unused,
-            $exit,
-        );
-        $lines = \file($log, \FILE_IGNORE_NEW_LINES) ?: [];
-        $root = (int) ($lines[0] ?? 0);
-        if ($root > 0) {
-            $this->strays[] = $root;
+            \file_put_contents($this->dir . '/child', (string) $child);
+            ProcessContainment::killTreeAsync($child, new \React\EventLoop\StreamSelectLoop());
+            ForkedChild::exitNow(0);
         }
-        \array_push($this->strays, ...ProcessTreeKillTest::pidsRunning($marker));
+        \pcntl_waitpid($caller, $status);
+        $this->forgetForkedChild($caller);
+        $child = (int) \file_get_contents($this->dir . '/child');
+        self::assertGreaterThan(0, $child);
+        $this->strays[] = $child;
 
-        self::assertSame(0, $exit, 'the driver script failed: ' . \implode("\n", $lines));
-        self::assertContains('returned', $lines, 'killTreeAsync() did not return before the kill: ' . \implode("\n", $lines));
-        self::assertSame([], ProcessTreeKillTest::survivingAfter($marker, 2.0), 'a walk stranded by a stopped loop left its tree alive (stopped) after the process exited');
+        $this->await(static fn (): bool => ProcessTree::stat($child) === null);
+    }
+
+    /** The same with a grace: nobody is stopped through it, and each is asked once. */
+    public function testAGraceBeginsWithEverybodyRunningAndAskedOnce(): void
+    {
+        $child = $this->forkTracked();
+        if ($child === 0) {
+            \pcntl_async_signals(true);
+            \pcntl_signal(\SIGTERM, function (): void {
+                \file_put_contents($this->dir . '/terms', 'x', \FILE_APPEND);
+            });
+            \file_put_contents($this->dir . '/up', '');
+            for ($i = 0; $i < 4_000; $i++) {
+                \usleep(5_000);
+            }
+            ForkedChild::exitNow(0);
+        }
+        $this->await(fn (): bool => \is_file($this->dir . '/up'));
+
+        $loop = new \React\EventLoop\StreamSelectLoop();
+        $done = false;
+        ProcessContainment::killTreeAsync($child, $loop, 0.3)->then(static function () use (&$done): void {
+            $done = true;
+        });
+        // No tick yet, and it runs: it hears the signal.
+        $this->await(fn (): bool => \is_file($this->dir . '/terms'));
+        self::assertFalse($done);
+        $loop->run();
+
+        self::assertTrue($done);
+        \pcntl_waitpid($child, $status);
+        $this->forgetForkedChild($child);
+        self::assertTrue(\pcntl_wifsignaled($status) && \pcntl_wtermsig($status) === 9);
+        self::assertSame('x', \file_get_contents($this->dir . '/terms'));
+    }
+
+    /** What runs between two statements could wait for a lock the stopped tree holds. */
+    public function testNoSignalHandlerRunsWhileTheTreeIsStopped(): void
+    {
+        $child = $this->forkTracked();
+        if ($child === 0) {
+            for ($i = 0; $i < 4_000; $i++) {
+                \usleep(5_000);
+            }
+            ForkedChild::exitNow(0);
+        }
+        $seen = [];
+        $previous = \pcntl_async_signals(true);
+        \pcntl_signal(\SIGCHLD, static function () use (&$seen, $child): void {
+            $seen[] = ProcessTree::stat($child)['state'] ?? 'gone';
+        });
+        try {
+            ProcessContainment::killTree($child);
+            $this->await(static function () use (&$seen): bool {
+                return $seen !== [];
+            });
+        } finally {
+            \pcntl_signal(\SIGCHLD, \SIG_DFL);
+            \pcntl_async_signals($previous);
+        }
+        \pcntl_waitpid($child, $status);
+        $this->forgetForkedChild($child);
+
+        self::assertNotContains('T', $seen);
+    }
+
+    /** @param \Closure(): bool $done */
+    private function await(\Closure $done): void
+    {
+        $deadline = \microtime(true) + 5.0;
+        while (!$done() && \microtime(true) < $deadline) {
+            \usleep(5_000);
+        }
+        self::assertTrue($done());
     }
 
     /**
-     * The other stranded state: the walk has settled, the frozen set has had
-     * its SIGTERM, and the loop stops while the grace is still running. The
-     * walk's own shutdown entry is retired by then, so only the grace
-     * ladder's entry (settle, then 9) stands between a SIGTERM-ignoring tree
+     * The loop stops while the grace is still running, Ctrl+C right after
+     * Escape: only the shutdown entry stands between a SIGTERM-ignoring tree
      * and a process that exits leaving it alive.
      *
-     * Driven in a separate PHP process, as above. Both tree members trap
+     * Driven in a separate PHP process. Its output goes to a file, never to a
+     * pipe this test reads, so a tree that is left cannot hold the exec() open;
+     * timeout(1) bounds it anyway. Both tree members trap
      * SIGTERM and drop a marker file instead of exiting; the driver runs its
      * loop until both markers exist (so the 15 provably went out and the 9,
      * 30 s of grace away, provably did not), then stops the loop and exits.

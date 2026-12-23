@@ -32,20 +32,17 @@ use SugarCraft\Code\Workflows\WorkflowResult;
  * Audit R3 residual: {@see AgentWorkerPool}'s cancel path ran
  * `ProcessContainment::killTree($pid, 0.5)` on whatever thread called it — on
  * the TUI that is the event loop's, because the workflow Fiber runs the pool
- * in the TUI process and a cancel arrives from a loop callback. The freeze
- * walk held the loop for ~100 ms, and a member that ignores SIGTERM held it
- * for the whole 0.5 s grace on top.
+ * in the TUI process and a cancel arrives from a loop callback. A member that
+ * ignores SIGTERM held it for the whole 0.5 s grace.
  *
  * The run here is driven exactly the way the TUI drives it: a Fiber resumed
  * from a periodic loop timer (`Chat::driveWorkflowFiber()`), with the cancel
  * issued from another loop callback while the run is suspended.
  *
- * WHAT IS OBSERVED, AND WHY IT DISCRIMINATES — the same instrument as
+ * WHAT IS OBSERVED — the same instrument as
  * EngineBackendCancelKeepsLoopLiveTest. A heartbeat timer looks at the forked
- * worker on every tick. Before the fix the worker went from running to
- * SIGSTOPped to dead inside ONE callback, so no other callback could ever see
- * it stopped. After it, the root is stopped at once and the walk takes loop
- * ticks, so the heartbeat must catch it held ('T'). The grace case adds the
+ * worker on every tick and must never see it stopped ('T'): whatever the loop
+ * runs then could wait for a lock the stopped worker holds. The grace case adds the
  * longest gap between two heartbeats, which a 0.5 s usleep() ladder cannot
  * hide. The end state (worker and command dead, agent settled, nothing left
  * unreaped) is asserted every time, so a live loop never costs the kill. The
@@ -111,11 +108,7 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
         self::assertTrue($run['terminated'], 'executeAll() never settled the cancelled agent');
         self::assertCount(1, $run['results'], 'a cancelled agent still yields exactly one result');
         self::assertSame(AgentStatus::Stopped, $run['results'][0]->status);
-        self::assertGreaterThan(
-            0,
-            $run['heldTicks'],
-            'no loop tick ran between the worker being stopped and the run settling: the cancel froze the loop',
-        );
+        self::assertSame(0, $run['heldTicks'], 'the loop turned while a worker was stopped');
         self::assertTrue(self::goneWithin($worker, 2.0), 'the forked worker survived cancel()');
         self::assertTrue(self::goneWithin($command, 2.0), 'the command the worker started survived cancel()');
         $this->assertNothingLeftToReap($pool, $worker);
@@ -166,11 +159,7 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
         );
 
         self::assertTrue($run['terminated'], 'executeAll() kept running after cancelAll()');
-        self::assertGreaterThan(
-            0,
-            $run['heldTicks'],
-            'no loop tick ran between the workers being stopped and their reap: cancelAll() froze the loop',
-        );
+        self::assertSame(0, $run['heldTicks'], 'the loop turned while a worker was stopped');
         foreach (['one', 'two'] as $id) {
             [$worker, $command] = $this->recordedPids($id);
             self::assertTrue(self::goneWithin($command, 2.0), "the command agent {$id} started survived cancelAll()");
@@ -180,8 +169,8 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
 
     /**
      * The deadline path (audit WF-1's expireWorker()) runs inside the same
-     * loop-driven run, so it kills over loop ticks too: the agent settles
-     * TimedOut at once and its tree is walked, killed and reaped afterwards.
+     * loop-driven run: the agent settles TimedOut at once and its tree is
+     * killed and reaped afterwards.
      */
     public function testAnAgentsDeadlineOnTheLoopKillsItsTreeWithoutFreezingIt(): void
     {
@@ -198,11 +187,7 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
         [$worker, $command] = $this->recordedPids('overrun');
         self::assertTrue($run['terminated'], 'executeAll() never settled the overrunning agent');
         self::assertSame(AgentStatus::TimedOut, $run['results'][0]->status ?? null);
-        self::assertGreaterThan(
-            0,
-            $run['heldTicks'],
-            'no loop tick ran between the worker being stopped and its reap: the deadline kill froze the loop',
-        );
+        self::assertSame(0, $run['heldTicks'], 'the loop turned while a worker was stopped');
         self::assertTrue(self::goneWithin($command, 2.0), 'the command the overrunning agent started survived its deadline');
         $this->assertNothingLeftToReap($pool, $worker);
     }
@@ -557,9 +542,8 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
             self::markTestSkipped('the command needs a setsid-detached spawn');
         }
         $sleep = (string) self::COMMAND_SLEEP_SECONDS;
-        $argv = $trapsTerm
-            ? [$detached, 'sh', '-c', 'trap "" TERM; exec sleep ' . $sleep]
-            : [$detached, 'sleep', $sleep];
+        // Says when it is ready: before that a SIGTERM would still end it.
+        $argv = [$detached, 'sh', '-c', ($trapsTerm ? 'trap "" TERM; ' : '') . 'echo up >&2; exec sleep ' . $sleep];
 
         return new class ($this->dir, $argv, self::COMMAND_SLEEP_SECONDS) implements ExecutorInterface {
             /** @param list<string> $argv */
@@ -581,6 +565,9 @@ final class AgentWorkerPoolCancelKeepsLoopLiveTest extends TestCase
                     [0 => ['file', HostProc::devNull(), 'r'], 1 => ['file', HostProc::devNull(), 'w'], 2 => ['pipe', 'w']],
                     $pipes,
                 );
+                if (\is_resource($process)) {
+                    \fgets($pipes[2]);
+                }
                 $pids = \getmypid() . (\is_resource($process) ? ' ' . \proc_get_status($process)['pid'] : '');
                 \file_put_contents($this->dir . '/' . $agent->id . '.tmp', $pids);
                 \rename($this->dir . '/' . $agent->id . '.tmp', $this->dir . '/' . $agent->id);

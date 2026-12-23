@@ -187,6 +187,18 @@ final class OpcacheFlagsTest extends TestCase
         return (string) $out;
     }
 
+    /** A forked child turns its own cache off, not that of a php it starts. */
+    public function testAProcessThatTurnedItsOwnCacheOffStillConfiguresItsChildren(): void
+    {
+        $flags = 'require ' . var_export(\dirname(__DIR__, 2) . '/vendor/autoload.php', true) . ';'
+            . 'echo implode(" ", \\' . OpcacheFlags::class . '::forChild(' . var_export($this->home, true) . '));';
+        $on = ['-d', 'opcache.enable=1', '-d', 'opcache.enable_cli=1', '-r'];
+
+        $given = $this->printed([...$on, $flags]);
+        self::assertStringContainsString('opcache.file_cache=', $given);
+        self::assertSame($given, $this->printed([...$on, 'ini_set("opcache.enable", "0");' . $flags]));
+    }
+
     public function testTheOptOutIsAFlag(): void
     {
         foreach (['1' => false, 'yes' => false, '0' => true, '' => true] as $value => $on) {

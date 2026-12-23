@@ -164,6 +164,10 @@ final class ForkedTask
     /** Child side: run the work, close the channel, and exit without returning. */
     private static function runChild(callable $child, ForkChannel $channel, ForkChannel $parentEnd): never
     {
+        // Off before anything is loaded: OPcache's memory and its lock are
+        // shared with the parent, and this child may be killed at any moment,
+        // also while it stores a compiled file there.
+        @\ini_set('opcache.enable', '0');
         $parentEnd->close();
         $code = 0;
         try {

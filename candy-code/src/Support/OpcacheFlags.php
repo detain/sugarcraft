@@ -293,12 +293,14 @@ final class OpcacheFlags
     }
 
     /**
-     * An opcache setting of this process. Not `ini_get()`: compiled into the
+     * An opcache setting this process was started with: a forked child has
+     * turned its own cache off ({@see ForkedChild::enter()}), which says
+     * nothing about a process it starts. Not `ini_get()`: compiled into the
      * cache, that would be the answer of the process that compiled it.
      */
     private static function setting(string $name): string
     {
-        return (string) ((ini_get_all(null, false) ?: [])[$name] ?? '');
+        return (string) ((ini_get_all(null, true) ?: [])[$name]['global_value'] ?? '');
     }
 
     private static function isOn(string $name): bool

@@ -196,7 +196,7 @@ final class McpBackgroundCalls
         }
 
         $job = self::newJobId($server, $tool);
-        $pid = pcntl_fork();
+        $pid = ForkedChild::forkProcess();
         if ($pid === 0) {
             self::publishChild($exchange, $directory, $job, $server, $tool, $callId);
         }
